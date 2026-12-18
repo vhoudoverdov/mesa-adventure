@@ -1,6 +1,7 @@
 """RPG character leveling, experience curve (levels 1–99), and monster level/XP scaling."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from core.stats import STAT_KEYS
@@ -170,91 +171,281 @@ class CharacterProgression:
                 self.allocated_stats[k] = max(0, _int(raw.get(k)))
 
 
-# Authoritative `(monster_level, base_xp)` table for every monster species in `MONSTER_TYPES`.
-# Examples from specification:
-#   - Skeleton: level 2, base 10 XP (full XP if player < level 10, scaled down to 0 above)
-#   - Ogre: level 10, base 20 XP (full XP if player < level 20, scaled down to 0 above)
-MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
-    # Destructibles & player allies (grant 0 XP)
-    "loot_chest": (1, 0),
-    "merc_rogue": (8, 0),
-    "merc_barbarian": (10, 0),
-    "merc_hedge_mage": (9, 0),
-    # Passive ambient critters (level 1, 0 XP)
-    "butterfly": (1, 0),
-    "church_mouse": (1, 0),
-    "firefly": (1, 0),
-    "glow_moth": (1, 0),
-    "sara": (1, 0),
-    "crab": (1, 0),
-    "frog": (1, 0),
-    "lizard": (1, 0),
-    "snake": (1, 0),
-    "squirrel": (1, 0),
-    "stoat": (1, 0),
-    "penguin": (1, 0),
-    "lantern_turtle": (1, 0),
-    # Early tier (levels 2–4, 10–14 XP)
-    "skeleton": (2, 10),
-    "soot_imp": (2, 10),
-    "brimstone_imp": (3, 12),
-    "cobalt_demon": (5, 16),
-    "goblin": (3, 12),
-    "mage": (3, 12),
-    "machine_elf": (3, 12),
-    "echo_shade": (3, 12),
-    "mushroom": (3, 12),
-    "badger": (4, 13),
-    "red_salamander": (4, 13),
-    "snow_wolf": (4, 14),
-    "ink_blot": (4, 14),
-    "sconce_crawler": (4, 14),
-    # Mid-early tier (levels 5–7, 14–18 XP)
-    "brown_horse": (5, 14),
-    "zombie": (5, 15),
-    "ghost": (5, 15),
-    "ozone": (5, 15),
-    "undead_cleric": (5, 16),
-    "zombie_dwarf": (5, 16),
-    "acolyte": (6, 16),
-    "pirate": (6, 16),
-    "seaweed": (6, 16),
-    "dwarven_miner": (6, 16),
-    "forestman": (6, 17),
-    "seer": (6, 17),
-    "drowned_deckhand": (7, 18),
-    "candelabra_wraith": (7, 18),
-    "censer_bearer": (7, 18),
-    "sea_hag": (7, 18),
-    "hierophant": (7, 18),
-    "bear": (7, 18),
-    "keep_sapper": (7, 18),
-    "mummy": (7, 18),
-    # Mid tier (levels 8–10, 19–22 XP)
-    "overseer": (8, 19),
-    "crownwatch_guard": (8, 19),
-    "orc": (8, 19),
-    "dread_skull": (8, 19),
-    "brown_bear": (8, 19),
-    "quicksilver": (9, 20),
-    "banner_shaman": (9, 20),
-    "chapel_guardian": (9, 20),
-    "ogre": (10, 20),
-    "cosmic_tear": (10, 22),
-    # High / Elite / Boss tier (levels 11–18, 24–65 XP)
-    "ogre_mage": (11, 24),
-    "barnacled_hulk": (11, 25),
-    "tesseract": (12, 28),
-    "yeti": (12, 30),
-    "petrified_golem": (13, 32),
-    "arch_tesseract": (18, 65),
-    # End-game undead brute (Crownwatch Catacombs)
-    "dweller": (90, 400),
-    "embalmed": (90, 380),
-    "gravestepper": (90, 370),
-    "ectoplasm": (90, 390),
-    "congregation": (90, 420),
+# ---------------------------------------------------------------------------
+# Monster Level Taxonomy (Levels 1–99), Role/Rank Budgets & Anchor Scaling
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class LevelTier:
+    """Progression tier band spanning levels 1–99 (plus Tier 0 for ambient/allies)."""
+
+    index: int
+    id: str
+    label: str
+    min_level: int
+    max_level: int
+
+
+LEVEL_TIERS: tuple[LevelTier, ...] = (
+    LevelTier(0, "ambient", "Ambient / Companion", 1, 1),
+    LevelTier(1, "novice", "Novice", 1, 5),
+    LevelTier(2, "wilds", "Wilds", 6, 14),
+    LevelTier(3, "frontier", "Frontier & Ruins", 15, 24),
+    LevelTier(4, "sanctum", "Deep Wilds & Sanctum", 25, 38),
+    LevelTier(5, "veteran", "Veteran Depths", 39, 55),
+    LevelTier(6, "champion", "Champion Wastes", 56, 72),
+    LevelTier(7, "abyssal", "Abyssal Threshold", 73, 89),
+    LevelTier(8, "apex", "Apex / Catacombs", 90, 99),
+)
+
+_COMBAT_TIERS: tuple[LevelTier, ...] = tuple(t for t in LEVEL_TIERS if t.index > 0)
+
+
+def tier_for_level(level: int, *, ambient: bool = False) -> LevelTier:
+    """Return the `LevelTier` containing `level` (or Tier 0 when `ambient=True`)."""
+    if ambient:
+        return LEVEL_TIERS[0]
+    lvl = max(MIN_LEVEL, min(MAX_LEVEL, int(level)))
+    for tier in _COMBAT_TIERS:
+        if tier.min_level <= lvl <= tier.max_level:
+            return tier
+    return _COMBAT_TIERS[-1]
+
+
+# Role multipliers: (hp_mult, dmg_mult)
+ROLE_MULTIPLIERS: dict[str, tuple[float, float]] = {
+    "skirmisher": (0.85, 1.05),
+    "caster": (0.80, 0.85),
+    "standard": (1.00, 1.00),
+    "brute": (1.50, 1.20),
+    "support": (1.10, 0.50),
+    "boss": (1.80, 1.25),
+    "critter": (0.20, 0.00),
+    "destructible": (0.20, 0.00),
 }
+
+# Rank multipliers: (hp_mult, dmg_mult, xp_mult)
+RANK_MULTIPLIERS: dict[str, tuple[float, float, float]] = {
+    "ambient": (1.00, 1.00, 0.00),
+    "minion": (0.85, 0.90, 0.85),
+    "standard": (1.00, 1.00, 1.00),
+    "elite": (1.35, 1.15, 1.50),
+    "boss": (1.75, 1.25, 2.50),
+}
+
+
+def reference_hp(level: int) -> float:
+    """Continuous baseline monster HP curve across L1–99 (L1≈5, L30≈18, L90≈252, L99≈374)."""
+    lvl = max(MIN_LEVEL, min(MAX_LEVEL, int(level)))
+    return 5.0 * (1.045 ** (lvl - 1))
+
+
+def reference_damage(level: int) -> float:
+    """Continuous baseline monster damage curve across L1–99 (L1≈1.2, L30≈3.8, L90≈43, L99≈61)."""
+    lvl = max(MIN_LEVEL, min(MAX_LEVEL, int(level)))
+    return 1.2 * (1.041 ** (lvl - 1))
+
+
+def level_scale_factors(base_level: int, target_level: int) -> tuple[float, float]:
+    """Return `(hp_scale, dmg_scale)` for scaling a species anchored at `base_level` to `target_level`.
+
+    Returns exact `(1.0, 1.0)` when `base_level == target_level` so hand-tuned baselines never drift.
+    """
+    b = max(MIN_LEVEL, min(MAX_LEVEL, int(base_level)))
+    t = max(MIN_LEVEL, min(MAX_LEVEL, int(target_level)))
+    if b == t:
+        return (1.0, 1.0)
+    return (reference_hp(t) / reference_hp(b), reference_damage(t) / reference_damage(b))
+
+
+def monster_xp_for_level(level: int, rank: str = "standard") -> int:
+    """Compute base XP reward from `(level, rank)` (0 for ambient critters/allies/destructibles).
+
+    Calibrated to both existing anchors: L2 standard (Skeleton) -> 10 XP; L90 standard (Catacombs) -> ~410 XP.
+    """
+    _, _, xp_mult = RANK_MULTIPLIERS.get(rank, RANK_MULTIPLIERS["standard"])
+    if xp_mult <= 0.0:
+        return 0
+    lvl = max(MIN_LEVEL, min(MAX_LEVEL, int(level)))
+    raw = (8.0 + 1.05 * lvl + 0.038 * (lvl * lvl)) * xp_mult
+    return max(1, int(round(raw)))
+
+
+def monster_stat_budget(
+    level: int,
+    *,
+    role: str = "standard",
+    rank: str = "standard",
+) -> tuple[int, int, int]:
+    """Compute formula-driven `(max_hp, attack_damage, base_xp)` for a monster of `(level, role, rank)`."""
+    r_hp, r_dmg = ROLE_MULTIPLIERS.get(role, ROLE_MULTIPLIERS["standard"])
+    k_hp, k_dmg, _ = RANK_MULTIPLIERS.get(rank, RANK_MULTIPLIERS["standard"])
+    hp = max(1, int(round(reference_hp(level) * r_hp * k_hp)))
+    dmg = 0 if r_dmg <= 0.0 else max(1, int(round(reference_damage(level) * r_dmg * k_dmg)))
+    xp = monster_xp_for_level(level, rank)
+    return (hp, dmg, xp)
+
+
+@dataclass(frozen=True)
+class MonsterLevelSpec:
+    """Authoritative level taxonomy entry for a monster species."""
+
+    base_level: int
+    level_range: tuple[int, int]
+    role: str = "standard"
+    rank: str = "standard"
+
+    @property
+    def is_ambient(self) -> bool:
+        return self.rank == "ambient"
+
+    @property
+    def tier(self) -> LevelTier:
+        return tier_for_level(self.base_level, ambient=self.is_ambient)
+
+    @property
+    def base_xp(self) -> int:
+        return monster_xp_for_level(self.base_level, self.rank)
+
+
+def _spec(
+    base_level: int,
+    lo: int | None = None,
+    hi: int | None = None,
+    *,
+    role: str = "standard",
+    rank: str = "standard",
+) -> MonsterLevelSpec:
+    low = base_level if lo is None else max(MIN_LEVEL, int(lo))
+    high = base_level if hi is None else min(MAX_LEVEL, int(hi))
+    if high < low:
+        high = low
+    return MonsterLevelSpec(
+        base_level=max(MIN_LEVEL, min(MAX_LEVEL, int(base_level))),
+        level_range=(low, high),
+        role=role,
+        rank=rank,
+    )
+
+
+# Authoritative taxonomy for every monster species in `MONSTER_TYPES` (all 72 registered entries).
+# Existing monsters keep their hand-tuned `max_hp`/`attack_damage` as their canonical anchor at `base_level`;
+# spawning or scaling them to another level applies `level_scale_factors(base_level, level)` smoothly.
+MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
+    # --- Tier 0: Destructibles, Mercenary Allies & Passive Ambient Critters (0 XP) ---
+    "loot_chest": _spec(1, role="destructible", rank="ambient"),
+    "merc_rogue": _spec(5, 5, 99, role="skirmisher", rank="ambient"),
+    "merc_barbarian": _spec(5, 5, 99, role="brute", rank="ambient"),
+    "merc_hedge_mage": _spec(5, 5, 99, role="caster", rank="ambient"),
+    "butterfly": _spec(1, role="critter", rank="ambient"),
+    "church_mouse": _spec(1, role="critter", rank="ambient"),
+    "firefly": _spec(1, role="critter", rank="ambient"),
+    "glow_moth": _spec(1, role="critter", rank="ambient"),
+    "sara": _spec(1, role="critter", rank="ambient"),
+    "crab": _spec(1, role="critter", rank="ambient"),
+    "frog": _spec(1, role="critter", rank="ambient"),
+    "lizard": _spec(1, role="critter", rank="ambient"),
+    "snake": _spec(1, role="critter", rank="ambient"),
+    "squirrel": _spec(1, role="critter", rank="ambient"),
+    "stoat": _spec(1, role="critter", rank="ambient"),
+    "penguin": _spec(1, role="critter", rank="ambient"),
+    "lantern_turtle": _spec(1, role="critter", rank="ambient"),
+    # --- Tier I: Novice (Levels 1–5) — Starter undead, hollow wisps & forest imps ---
+    "skeleton": _spec(2, 1, 3, role="skirmisher"),
+    "soot_imp": _spec(2, 1, 3, role="skirmisher"),
+    "machine_elf": _spec(2, 1, 4, role="caster"),
+    "echo_shade": _spec(2, 1, 4, role="skirmisher"),
+    "mage": _spec(3, 2, 4, role="caster"),
+    "ghost": _spec(3, 2, 4, role="skirmisher"),
+    "mummy": _spec(3, 2, 5, role="brute"),
+    "goblin": _spec(3, 2, 5, role="skirmisher"),
+    "mushroom": _spec(3, 2, 5, role="caster"),
+    "brimstone_imp": _spec(4, 3, 5, role="caster"),
+    "zombie": _spec(5, 4, 6, role="standard"),
+    # --- Tier II: Wilds (Levels 6–14) — Overworld fauna, oozes & early dungeon denizens ---
+    "badger": _spec(6, 5, 8, role="skirmisher"),
+    "red_salamander": _spec(6, 5, 8, role="standard"),
+    "snow_wolf": _spec(7, 6, 9, role="skirmisher"),
+    "ink_blot": _spec(7, 6, 9, role="caster"),
+    "sconce_crawler": _spec(7, 6, 9, role="skirmisher"),
+    "ozone": _spec(8, 7, 10, role="caster"),
+    "undead_cleric": _spec(8, 7, 10, role="caster"),
+    "zombie_dwarf": _spec(9, 8, 11, role="standard"),
+    "brown_horse": _spec(9, 8, 11, role="standard"),
+    "cobalt_demon": _spec(10, 9, 12, role="brute"),
+    "acolyte": _spec(11, 10, 13, role="caster"),
+    "pirate": _spec(11, 10, 13, role="skirmisher"),
+    "seaweed": _spec(12, 10, 14, role="caster"),
+    "dwarven_miner": _spec(12, 10, 14, role="standard"),
+    "forestman": _spec(13, 11, 15, role="skirmisher"),
+    "seer": _spec(14, 12, 16, role="caster"),
+    # --- Tier III: Frontier & Ruins (Levels 15–24) — Heavy beasts, ruin cultists & armed humanoids ---
+    "drowned_deckhand": _spec(15, 14, 17, role="standard"),
+    "candelabra_wraith": _spec(16, 14, 18, role="caster"),
+    "censer_bearer": _spec(16, 14, 18, role="standard"),
+    "sea_hag": _spec(17, 15, 19, role="caster"),
+    "hierophant": _spec(17, 15, 19, role="support"),
+    "bear": _spec(18, 16, 20, role="brute"),
+    "keep_sapper": _spec(18, 16, 20, role="skirmisher"),
+    "dread_skull": _spec(19, 17, 21, role="standard"),
+    "overseer": _spec(20, 18, 22, role="caster"),
+    "crownwatch_guard": _spec(21, 19, 23, role="standard"),
+    "orc": _spec(21, 19, 23, role="brute"),
+    "brown_bear": _spec(22, 20, 24, role="brute"),
+    "quicksilver": _spec(22, 20, 24, role="caster"),
+    "banner_shaman": _spec(23, 21, 25, role="support"),
+    "chapel_guardian": _spec(24, 22, 26, role="brute"),
+    # --- Tier IV: Deep Wilds & Sanctum (Levels 25–38) — Elite heavies & sanctum boss ---
+    "cosmic_tear": _spec(26, 24, 28, role="caster", rank="elite"),
+    "ogre": _spec(28, 26, 30, role="brute"),
+    "ogre_mage": _spec(29, 27, 32, role="caster", rank="elite"),
+    "barnacled_hulk": _spec(30, 28, 33, role="brute", rank="elite"),
+    "tesseract": _spec(31, 29, 34, role="caster", rank="elite"),
+    "yeti": _spec(32, 30, 35, role="brute", rank="elite"),
+    "petrified_golem": _spec(34, 32, 37, role="brute", rank="elite"),
+    "arch_tesseract": _spec(36, 35, 38, role="boss", rank="boss"),
+    # --- Tiers V–VII (Levels 39–89): Reserved for future Veteran, Champion & Abyssal content ---
+    # --- Tier VIII: Apex / Crownwatch Catacombs (Levels 90–99) ---
+    "gravestepper": _spec(90, 90, 94, role="skirmisher"),
+    "embalmed": _spec(91, 90, 95, role="standard"),
+    "ectoplasm": _spec(91, 90, 95, role="standard"),
+    "dweller": _spec(92, 90, 96, role="brute"),
+    "congregation": _spec(92, 90, 96, role="support"),
+}
+
+# Backwards-compatible `(monster_level, base_xp)` view derived directly from `MONSTER_TAXONOMY`.
+MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
+    sid: (spec.base_level, spec.base_xp)
+    for sid, spec in MONSTER_TAXONOMY.items()
+}
+
+
+def monster_taxonomy_for(
+    species_id: str,
+    *,
+    max_hp: int = 5,
+    attack_damage: int = 1,
+    never_engages: bool = False,
+    base_level: int | None = None,
+    level_range: tuple[int, int] | None = None,
+    role: str = "standard",
+    rank: str = "standard",
+) -> MonsterLevelSpec:
+    """Return the `MonsterLevelSpec` for `species_id`, falling back cleanly for new/custom subclasses."""
+    entry = MONSTER_TAXONOMY.get(species_id)
+    if entry is not None:
+        return entry
+    if never_engages:
+        return _spec(1, role="critter", rank="ambient")
+    if base_level is not None:
+        lvl = max(MIN_LEVEL, min(MAX_LEVEL, int(base_level)))
+        if level_range is not None:
+            return _spec(lvl, level_range[0], level_range[1], role=role, rank=rank)
+        return _spec(lvl, max(MIN_LEVEL, lvl - 1), min(MAX_LEVEL, lvl + 1), role=role, rank=rank)
+    # Infer approximate level from the inverse of `reference_hp(L) = 5 * 1.045^(L - 1)`
+    eff_hp = max(5.0, float(max_hp) + float(attack_damage) * 1.2)
+    est_level = max(MIN_LEVEL, min(MAX_LEVEL, int(round(1.0 + math.log(eff_hp / 5.0) / math.log(1.045)))))
+    return _spec(est_level, max(MIN_LEVEL, est_level - 1), min(MAX_LEVEL, est_level + 1), role=role, rank=rank)
 
 
 def monster_level_and_xp(
@@ -265,14 +456,13 @@ def monster_level_and_xp(
     never_engages: bool = False,
 ) -> tuple[int, int]:
     """Return `(monster_level, base_xp)` for `species_id`, falling back cleanly for custom subclasses."""
-    entry = MONSTER_LEVEL_XP.get(species_id)
-    if entry is not None:
-        return entry
-    if never_engages:
-        return (1, 0)
-    est_level = max(1, min(MAX_LEVEL, int(round(max_hp / 2.8 + attack_damage * 0.4))))
-    est_xp = max(5, int(round(6 + est_level * 1.6)))
-    return (est_level, est_xp)
+    spec = monster_taxonomy_for(
+        species_id,
+        max_hp=max_hp,
+        attack_damage=attack_damage,
+        never_engages=never_engages,
+    )
+    return (spec.base_level, spec.base_xp)
 
 
 def scaled_monster_xp(base_xp: int, monster_level: int, player_level: int) -> int:

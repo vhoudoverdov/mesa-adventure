@@ -2390,6 +2390,93 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
 
+    def test_monster_level_taxonomy_and_scaling(self) -> None:
+        from assets.monsters import MONSTER_TYPES, Monster, spawn_monster
+        from core.leveling import (
+            LEVEL_TIERS,
+            MONSTER_LEVEL_XP,
+            MONSTER_TAXONOMY,
+            RANK_MULTIPLIERS,
+            ROLE_MULTIPLIERS,
+            level_scale_factors,
+            monster_stat_budget,
+            tier_for_level,
+        )
+
+        # 1. Complete 1:1 coverage across all registered monsters & synced MONSTER_LEVEL_XP
+        self.assertEqual(set(MONSTER_TAXONOMY.keys()), set(MONSTER_TYPES.keys()))
+        self.assertEqual(set(MONSTER_LEVEL_XP.keys()), set(MONSTER_TYPES.keys()))
+        self.assertEqual(len(LEVEL_TIERS), 9)  # Tier 0 (ambient) + Tiers 1..8 (L1..99)
+        for sid, cls in MONSTER_TYPES.items():
+            spec = MONSTER_TAXONOMY[sid]
+            self.assertIn(spec.role, ROLE_MULTIPLIERS, sid)
+            self.assertIn(spec.rank, RANK_MULTIPLIERS, sid)
+            lo, hi = spec.level_range
+            self.assertTrue(1 <= lo <= spec.base_level <= hi <= 99, (sid, spec))
+            self.assertEqual(MONSTER_LEVEL_XP[sid], (spec.base_level, spec.base_xp), sid)
+            m = cls("tax_t", 0.0, 0.0)
+            self.assertEqual(m.level, spec.base_level, sid)
+            self.assertEqual(m.xp_reward, spec.base_xp, sid)
+            self.assertEqual(m.level_tier.id, spec.tier.id, sid)
+
+        # 2. Anchors: weakest undead in Tier I (L1-3), Catacombs apex in Tier VIII (L90+)
+        for sid in ("skeleton", "mummy", "mage", "ghost"):
+            spec = MONSTER_TAXONOMY[sid]
+            self.assertLessEqual(spec.base_level, 3, sid)
+            self.assertEqual(spec.tier.id, "novice", sid)
+        for sid in ("dweller", "embalmed", "gravestepper", "ectoplasm", "congregation"):
+            spec = MONSTER_TAXONOMY[sid]
+            self.assertGreaterEqual(spec.base_level, 90, sid)
+            self.assertEqual(spec.tier.id, "apex", sid)
+
+        # 3. Exact identity at base_level & smooth anchor-relative scaling via spawn_monster / set_level
+        self.assertEqual(level_scale_factors(2, 2), (1.0, 1.0))
+        skel_base = spawn_monster("skeleton", "sk_base", 0.0, 0.0)
+        self.assertEqual((skel_base.level, skel_base.max_hp, skel_base.attack_damage, skel_base.xp_reward), (2, 5, 1, 10))
+        skel_vet = spawn_monster("skeleton", "sk_vet", 0.0, 0.0, level=45)
+        self.assertEqual(skel_vet.level, 45)
+        self.assertEqual(skel_vet.level_tier.id, "veteran")
+        self.assertGreater(skel_vet.max_hp, skel_base.max_hp * 5)
+        self.assertEqual(skel_vet.hp, skel_vet.max_hp)
+        self.assertGreater(skel_vet.attack_damage, skel_base.attack_damage * 3)
+        self.assertGreater(skel_vet.xp_reward, skel_base.xp_reward * 10)
+        # Restoring base_level returns exact anchor stats
+        skel_vet.set_level(2)
+        self.assertEqual((skel_vet.max_hp, skel_vet.attack_damage, skel_vet.xp_reward), (5, 1, 10))
+
+        # Non-attacking monsters stay at 0 attack_damage even when scaled
+        cong = spawn_monster("congregation", "cg_hi", 0.0, 0.0, level=98)
+        self.assertEqual(cong.attack_damage, 0)
+        self.assertGreater(cong.max_hp, 260)
+
+        # 4. Future formula-driven monster subclass (omits max_hp / attack_damage)
+        class _FutureDepthBrute(Monster):
+            species_id = "future_depth_brute"
+            name = "Depth Brute"
+            base_level = 50
+            level_range = (48, 54)
+            combat_role = "brute"
+            monster_rank = "elite"
+
+        brute = _FutureDepthBrute("fb1", 0.0, 0.0)
+        exp_hp, exp_dmg, exp_xp = monster_stat_budget(50, role="brute", rank="elite")
+        self.assertEqual((brute.level, brute.max_hp, brute.attack_damage, brute.xp_reward), (50, exp_hp, exp_dmg, exp_xp))
+        self.assertEqual(brute.level_tier, tier_for_level(50))
+        brute.set_level(75)
+        self.assertGreater(brute.max_hp, exp_hp * 2)
+        self.assertEqual(brute.level_tier.id, "abyssal")
+
+        # 5. Mercenaries use CharacterProgression for live level & ignore Monster.set_level
+        merc = spawn_monster("merc_barbarian", "mb_tax", 0.0, 0.0)
+        self.assertEqual(merc.level, merc.progress.level)
+        self.assertEqual(merc.xp_reward, 0)
+        base_merc_hp = merc.max_hp
+        merc.set_level(90)  # no-op for uses_character_progression
+        self.assertEqual(merc.level, merc.progress.level)
+        self.assertEqual(merc.max_hp, base_merc_hp)
+        merc.progress.add_xp(100_000)
+        self.assertGreater(merc.level, 5)
+
 
 class TestAdeptSlowOnMonsters(MesaWorldTestCase):
     """Adept's Slow hexes any target but the caster: monsters (cast by player/allies) and allies (cast by monsters)."""

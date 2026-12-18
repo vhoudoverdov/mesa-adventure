@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-17T23:17:37Z",
+  "generated_at": "2026-12-18T03:14:15Z",
   "summary": {
     "total_monsters": 72,
     "total_biomes": 13,
@@ -31,6 +31,19 @@
       "name": "Skeleton",
       "class_name": "Skeleton",
       "family": "undead",
+      "level": 2,
+      "level_range": [
+        1,
+        3
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 10,
       "weaknesses": [
         {
           "element": "holy",
@@ -873,6 +886,19 @@
       "name": "Zombie",
       "class_name": "Zombie",
       "family": "undead",
+      "level": 5,
+      "level_range": [
+        4,
+        6
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 14,
       "weaknesses": [
         {
           "element": "holy",
@@ -2003,6 +2029,19 @@
       "name": "Dweller",
       "class_name": "Dweller",
       "family": "undead",
+      "level": 92,
+      "level_range": [
+        90,
+        96
+      ],
+      "tier": {
+        "index": 8,
+        "id": "apex",
+        "label": "Apex / Catacombs"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 426,
       "weaknesses": [
         {
           "element": "holy",
@@ -3249,6 +3288,19 @@
       "name": "Embalmed",
       "class_name": "Embalmed",
       "family": "undead",
+      "level": 91,
+      "level_range": [
+        90,
+        95
+      ],
+      "tier": {
+        "index": 8,
+        "id": "apex",
+        "label": "Apex / Catacombs"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 418,
       "weaknesses": [
         {
           "element": "holy",
@@ -4772,6 +4824,19 @@
       "name": "Gravestepper",
       "class_name": "Gravestepper",
       "family": "undead",
+      "level": 90,
+      "level_range": [
+        90,
+        94
+      ],
+      "tier": {
+        "index": 8,
+        "id": "apex",
+        "label": "Apex / Catacombs"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 410,
       "weaknesses": [
         {
           "element": "holy",
@@ -5977,6 +6042,19 @@
       "name": "Ectoplasm",
       "class_name": "Ectoplasm",
       "family": "ooze",
+      "level": 91,
+      "level_range": [
+        90,
+        95
+      ],
+      "tier": {
+        "index": 8,
+        "id": "apex",
+        "label": "Apex / Catacombs"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 418,
       "weaknesses": [
         {
           "element": "holy",
@@ -6655,6 +6733,19 @@
       "name": "Mummy",
       "class_name": "Mummy",
       "family": "undead",
+      "level": 3,
+      "level_range": [
+        2,
+        5
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 11,
       "weaknesses": [
         {
           "element": "fire",
@@ -7451,6 +7542,19 @@
       "name": "Ghost",
       "class_name": "Ghost",
       "family": "undead",
+      "level": 3,
+      "level_range": [
+        2,
+        4
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 11,
       "weaknesses": [
         {
           "element": "holy",
@@ -7960,6 +8064,19 @@
       "name": "Mage",
       "class_name": "Mage",
       "family": "undead",
+      "level": 3,
+      "level_range": [
+        2,
+        4
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 11,
       "weaknesses": [
         {
           "element": "holy",
@@ -9291,6 +9408,19 @@
       "name": "Undead Cleric",
       "class_name": "UndeadCleric",
       "family": "undead",
+      "level": 8,
+      "level_range": [
+        7,
+        10
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 19,
       "weaknesses": [
         {
           "element": "holy",
@@ -10674,6 +10804,19 @@
       "name": "Acolyte",
       "class_name": "Acolyte",
       "family": "humanoid",
+      "level": 11,
+      "level_range": [
+        10,
+        13
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 24,
       "weaknesses": [
         {
           "element": "shadow",
@@ -11623,6 +11766,19 @@
       "name": "Hierophant",
       "class_name": "Hierophant",
       "family": "humanoid",
+      "level": 17,
+      "level_range": [
+        15,
+        19
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "support",
+      "rank": "standard",
+      "xp_reward": 37,
       "weaknesses": [
         {
           "element": "shadow",
@@ -12576,6 +12732,19 @@
       "name": "Crimson Congregation",
       "class_name": "Congregation",
       "family": "humanoid",
+      "level": 92,
+      "level_range": [
+        90,
+        96
+      ],
+      "tier": {
+        "index": 8,
+        "id": "apex",
+        "label": "Apex / Catacombs"
+      },
+      "role": "support",
+      "rank": "standard",
+      "xp_reward": 426,
       "weaknesses": [
         {
           "element": "shadow",
@@ -15512,6 +15681,19 @@
       "name": "Censer-Bearer",
       "class_name": "CenserBearer",
       "family": "humanoid",
+      "level": 16,
+      "level_range": [
+        14,
+        18
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 35,
       "weaknesses": [
         {
           "element": "water",
@@ -16565,6 +16747,19 @@
       "name": "Brimstone Imp",
       "class_name": "BrimstoneImp",
       "family": "fiend",
+      "level": 4,
+      "level_range": [
+        3,
+        5
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 13,
       "weaknesses": [
         {
           "element": "holy",
@@ -17555,6 +17750,19 @@
       "name": "Cobalt Demon",
       "class_name": "CobaltDemon",
       "family": "fiend",
+      "level": 10,
+      "level_range": [
+        9,
+        12
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 22,
       "weaknesses": [
         {
           "element": "holy",
@@ -18723,6 +18931,19 @@
       "name": "Soot Imp",
       "class_name": "SootImp",
       "family": "fiend",
+      "level": 2,
+      "level_range": [
+        1,
+        3
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 10,
       "weaknesses": [
         {
           "element": "holy",
@@ -19652,6 +19873,19 @@
       "name": "Seer",
       "class_name": "Seer",
       "family": "fiend",
+      "level": 14,
+      "level_range": [
+        12,
+        16
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 30,
       "weaknesses": [
         {
           "element": "holy",
@@ -20358,6 +20592,19 @@
       "name": "Overseer",
       "class_name": "Overseer",
       "family": "fiend",
+      "level": 20,
+      "level_range": [
+        18,
+        22
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 44,
       "weaknesses": [
         {
           "element": "holy",
@@ -21352,6 +21599,19 @@
       "name": "Tesseract",
       "class_name": "Tesseract",
       "family": "fiend",
+      "level": 31,
+      "level_range": [
+        29,
+        34
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "caster",
+      "rank": "elite",
+      "xp_reward": 116,
       "weaknesses": [
         {
           "element": "holy",
@@ -22757,6 +23017,19 @@
       "name": "The Arch-Tesseract",
       "class_name": "ArchTesseract",
       "family": "fiend",
+      "level": 36,
+      "level_range": [
+        35,
+        38
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "boss",
+      "rank": "boss",
+      "xp_reward": 238,
       "weaknesses": [
         {
           "element": "holy",
@@ -24150,6 +24423,19 @@
       "name": "Machine Elf",
       "class_name": "MachineElf",
       "family": "fiend",
+      "level": 2,
+      "level_range": [
+        1,
+        4
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 10,
       "weaknesses": [
         {
           "element": "lightning",
@@ -25162,6 +25448,19 @@
       "name": "Echo Shade",
       "class_name": "EchoShade",
       "family": "fiend",
+      "level": 2,
+      "level_range": [
+        1,
+        4
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 10,
       "weaknesses": [
         {
           "element": "holy",
@@ -25724,6 +26023,19 @@
       "name": "Badger",
       "class_name": "Badger",
       "family": "beast",
+      "level": 6,
+      "level_range": [
+        5,
+        8
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 16,
       "weaknesses": [],
       "resistances": [],
       "description": "Squat, sturdy woodland badger roaming grassy meadows, armed with a sharp Trident and an Iron-Rimmed Shield.",
@@ -26942,6 +27254,19 @@
       "name": "Bear",
       "class_name": "Bear",
       "family": "beast",
+      "level": 18,
+      "level_range": [
+        16,
+        20
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 39,
       "weaknesses": [],
       "resistances": [],
       "description": "Large, sturdy Boreal Taiga bear\u2014peaceful as it roams the pines, but fierce with heavy paw swipes if provoked.",
@@ -27628,6 +27953,19 @@
       "name": "Brown Bear",
       "class_name": "BrownBear",
       "family": "beast",
+      "level": 22,
+      "level_range": [
+        20,
+        24
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 49,
       "weaknesses": [],
       "resistances": [],
       "description": "Deep-coated Dark Forest brown bear\u2014darker and slightly sturdier than its Taiga cousin, roaming mossy trails beneath the ancient canopy.",
@@ -28314,6 +28652,19 @@
       "name": "Yeti Stalker",
       "class_name": "Yeti",
       "family": "beast",
+      "level": 32,
+      "level_range": [
+        30,
+        35
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "brute",
+      "rank": "elite",
+      "xp_reward": 121,
       "weaknesses": [
         {
           "element": "fire",
@@ -29149,6 +29500,19 @@
       "name": "Snow Wolf",
       "class_name": "SnowWolf",
       "family": "beast",
+      "level": 7,
+      "level_range": [
+        6,
+        9
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 17,
       "weaknesses": [
         {
           "element": "fire",
@@ -29859,6 +30223,19 @@
       "name": "Brown Horse",
       "class_name": "BrownHorse",
       "family": "beast",
+      "level": 9,
+      "level_range": [
+        8,
+        11
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 21,
       "weaknesses": [],
       "resistances": [],
       "description": "Warm bay-brown mare with dark black mane, tail, lower stockings, and black eyes patrolling near the Royal Forest Road wagon in Dark Forest.",
@@ -30850,6 +31227,19 @@
       "name": "Chapel Guardian",
       "class_name": "ChapelGuardian",
       "family": "beast",
+      "level": 24,
+      "level_range": [
+        22,
+        26
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 55,
       "weaknesses": [
         {
           "element": "shadow",
@@ -31973,6 +32363,19 @@
       "name": "Dwarven Miner",
       "class_name": "DwarvenMiner",
       "family": "humanoid",
+      "level": 12,
+      "level_range": [
+        10,
+        14
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 26,
       "weaknesses": [],
       "resistances": [],
       "description": "Stout, bearded dwarven miner working the southwest mountain ridges with a trusty Pickaxe. Peaceful unless provoked.",
@@ -32881,6 +33284,19 @@
       "name": "Zombie Dwarf",
       "class_name": "ZombieDwarf",
       "family": "undead",
+      "level": 9,
+      "level_range": [
+        8,
+        11
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 21,
       "weaknesses": [
         {
           "element": "holy",
@@ -33875,6 +34291,19 @@
       "name": "Mushroom",
       "class_name": "Mushroom",
       "family": "beast",
+      "level": 3,
+      "level_range": [
+        2,
+        5
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 11,
       "weaknesses": [
         {
           "element": "fire",
@@ -34421,6 +34850,19 @@
       "name": "Red Salamander",
       "class_name": "RedSalamander",
       "family": "beast",
+      "level": 6,
+      "level_range": [
+        5,
+        8
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 16,
       "weaknesses": [
         {
           "element": "water",
@@ -35179,6 +35621,19 @@
       "name": "Goblin",
       "class_name": "Goblin",
       "family": "beast",
+      "level": 3,
+      "level_range": [
+        2,
+        5
+      ],
+      "tier": {
+        "index": 1,
+        "id": "novice",
+        "label": "Novice"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 11,
       "weaknesses": [],
       "resistances": [],
       "description": "Scrappy, green-skinned Caldera raider with long pointed ears, red eyes, shabby cloth rags, and a small club.\n\nAlways aggressive and typically hunts in packs of three across the Obsidian Caldera.",
@@ -36158,6 +36613,19 @@
       "name": "Orc",
       "class_name": "Orc",
       "family": "beast",
+      "level": 21,
+      "level_range": [
+        19,
+        23
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 47,
       "weaknesses": [],
       "resistances": [],
       "description": "Tall, broad-shouldered dark-green Caldera warrior clad in forged iron armor with glowing red eyes and a large sword.\n\nAlways aggressive and patrols the Obsidian Caldera alone.",
@@ -37329,6 +37797,19 @@
       "name": "Ogre",
       "class_name": "Ogre",
       "family": "humanoid",
+      "level": 28,
+      "level_range": [
+        26,
+        30
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "brute",
+      "rank": "standard",
+      "xp_reward": 67,
       "weaknesses": [],
       "resistances": [],
       "description": "Towering, beige-skinned Petrified Badlands brute (~2x Orc height) with half-closed white eyes,\nforged armor, a crimson mohawk, and a Huge Club. Can be enraged by an Ogre Mage's Strength Buff.",
@@ -38738,6 +39219,19 @@
       "name": "Ogre Mage",
       "class_name": "OgreMage",
       "family": "humanoid",
+      "level": 29,
+      "level_range": [
+        27,
+        32
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "caster",
+      "rank": "elite",
+      "xp_reward": 106,
       "weaknesses": [],
       "resistances": [],
       "description": "Towering, bald beige-skinned Ogre shaman draped in a crimson cape. Casts a Strength Buff\nthat enrages nearby Ogres (boosting their damage and speed) and hurls arcane bolts at intruders.",
@@ -40228,6 +40722,19 @@
       "name": "Pirate",
       "class_name": "Pirate",
       "family": "humanoid",
+      "level": 11,
+      "level_range": [
+        10,
+        13
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 24,
       "weaknesses": [],
       "resistances": [],
       "description": "Always-aggressive buccaneer haunting Smuggler's Grotto with a wooden peg leg,\na colorful shoulder parrot, a tricorn hat, and a curved Cutlass.",
@@ -41392,6 +41899,19 @@
       "name": "Barnacled Hulk",
       "class_name": "BarnacledHulk",
       "family": "aquatic",
+      "level": 30,
+      "level_range": [
+        28,
+        33
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "brute",
+      "rank": "elite",
+      "xp_reward": 111,
       "weaknesses": [
         {
           "element": "lightning",
@@ -42725,6 +43245,19 @@
       "name": "Sea Hag",
       "class_name": "SeaHag",
       "family": "humanoid",
+      "level": 17,
+      "level_range": [
+        15,
+        19
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 37,
       "weaknesses": [
         {
           "element": "lightning",
@@ -44959,6 +45492,19 @@
       "name": "Drowned Deckhand",
       "class_name": "DrownedDeckhand",
       "family": "undead",
+      "level": 15,
+      "level_range": [
+        14,
+        17
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 32,
       "weaknesses": [
         {
           "element": "holy",
@@ -46099,6 +46645,19 @@
       "name": "Goblin Sapper",
       "class_name": "KeepSapper",
       "family": "humanoid",
+      "level": 18,
+      "level_range": [
+        16,
+        20
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 39,
       "weaknesses": [],
       "resistances": [],
       "description": "Pint-sized Goblin Sapper in brass blast-goggles with a strapped black-powder keg.\nFollows a skirmishing hit-and-run cycle: approaches into throwing range, lobs an explosive\npowder bomb (non-spell ranged physical attack), sprints away briefly, then turns to throw again.",
@@ -47367,6 +47926,19 @@
       "name": "Banner Shaman",
       "class_name": "BannerShaman",
       "family": "humanoid",
+      "level": 23,
+      "level_range": [
+        21,
+        25
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "support",
+      "rank": "standard",
+      "xp_reward": 52,
       "weaknesses": [],
       "resistances": [],
       "description": "Scarred siege-shaman bearing a towering crimson-and-bone war-banner totem staff in Shattered Keep.\nCasts single-instance multi-target `Archmage's Haste` and `Archmage's Enrage` to empower all nearby\nallied monsters at once, and fires `Adept's Magic Bolt` at intruders between chants.",
@@ -49173,6 +49745,19 @@
       "name": "Petrified Golem",
       "class_name": "PetrifiedGolem",
       "family": "humanoid",
+      "level": 34,
+      "level_range": [
+        32,
+        37
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "brute",
+      "rank": "elite",
+      "xp_reward": 131,
       "weaknesses": [
         {
           "element": "time",
@@ -50165,6 +50750,19 @@
       "name": "Dread Skull",
       "class_name": "DreadSkull",
       "family": "undead",
+      "level": 19,
+      "level_range": [
+        17,
+        21
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 42,
       "weaknesses": [
         {
           "element": "holy",
@@ -51170,6 +51768,19 @@
       "name": "Candelabra Wraith",
       "class_name": "CandelabraWraith",
       "family": "undead",
+      "level": 16,
+      "level_range": [
+        14,
+        18
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 35,
       "weaknesses": [
         {
           "element": "holy",
@@ -52871,6 +53482,19 @@
       "name": "Sconce-Crawler",
       "class_name": "SconceCrawler",
       "family": "fiend",
+      "level": 7,
+      "level_range": [
+        6,
+        9
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 17,
       "weaknesses": [
         {
           "element": "holy",
@@ -54171,6 +54795,19 @@
       "name": "Torvald the Barbarian",
       "class_name": "BarbarianMercenary",
       "family": "humanoid",
+      "level": 5,
+      "level_range": [
+        5,
+        99
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "brute",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Fur-clad northern warrior wielding a huge battle-axe with a 360-degree Whirlwind attack.",
@@ -55882,6 +56519,19 @@
       "name": "Vex the Shadow-Rogue",
       "class_name": "RogueMercenary",
       "family": "humanoid",
+      "level": 5,
+      "level_range": [
+        5,
+        99
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "skirmisher",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Agile hooded shadow-rogue in stealth mode \u2014 phases through 25% (1/4) of incoming attacks.",
@@ -57276,6 +57926,19 @@
       "name": "Fennick the Prodigy",
       "class_name": "HedgeMageMercenary",
       "family": "humanoid",
+      "level": 5,
+      "level_range": [
+        5,
+        99
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "caster",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Self-taught caster: Archmage-tier instincts, Apprentice-tier discipline.\n\nCarries an individual `SpellSlot` charge pool for every non-Wizard spell. He casts from a standoff range,\nsometimes fizzles / forgets his notes / grabs the wrong-rank spell / over-channels charges, and every\n`BRILLIANCE_EVERY`th cast (or when the party is in trouble) he locks in and lands a clean spell.\nOut of damage charges he whacks foes with his staff until a couple of charges have trickled back.",
@@ -59784,6 +60447,19 @@
       "name": "Forestman",
       "class_name": "Forestman",
       "family": "humanoid",
+      "level": 13,
+      "level_range": [
+        11,
+        15
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "skirmisher",
+      "rank": "standard",
+      "xp_reward": 28,
       "weaknesses": [
         {
           "element": "fire",
@@ -60972,6 +61648,19 @@
       "name": "Crownwatch Escort",
       "class_name": "CrownwatchGuard",
       "family": "humanoid",
+      "level": 21,
+      "level_range": [
+        19,
+        23
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "standard",
+      "rank": "standard",
+      "xp_reward": 47,
       "weaknesses": [],
       "resistances": [],
       "description": "Armored royal-blue Crownwatch Escort stationed by the Royal Forest Road wagon.\nPeaceful toward travelers unless provoked or the Royal Wagon's Brown Horses are attacked.",
@@ -61839,6 +62528,19 @@
       "name": "Ozone",
       "class_name": "Ozone",
       "family": "ooze",
+      "level": 8,
+      "level_range": [
+        7,
+        10
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 19,
       "weaknesses": [
         {
           "element": "water",
@@ -62428,6 +63130,19 @@
       "name": "Ink Blot",
       "class_name": "InkBlot",
       "family": "ooze",
+      "level": 7,
+      "level_range": [
+        6,
+        9
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 17,
       "weaknesses": [
         {
           "element": "lightning",
@@ -62981,6 +63696,19 @@
       "name": "Quicksilver",
       "class_name": "Quicksilver",
       "family": "ooze",
+      "level": 22,
+      "level_range": [
+        20,
+        24
+      ],
+      "tier": {
+        "index": 3,
+        "id": "frontier",
+        "label": "Frontier & Ruins"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 49,
       "weaknesses": [
         {
           "element": "lightning",
@@ -63403,6 +64131,19 @@
       "name": "Cosmic Tear",
       "class_name": "CosmicTear",
       "family": "ooze",
+      "level": 26,
+      "level_range": [
+        24,
+        28
+      ],
+      "tier": {
+        "index": 4,
+        "id": "sanctum",
+        "label": "Deep Wilds & Sanctum"
+      },
+      "role": "caster",
+      "rank": "elite",
+      "xp_reward": 91,
       "weaknesses": [
         {
           "element": "time",
@@ -64641,6 +65382,19 @@
       "name": "Seaweed",
       "class_name": "Seaweed",
       "family": "ooze",
+      "level": 12,
+      "level_range": [
+        10,
+        14
+      ],
+      "tier": {
+        "index": 2,
+        "id": "wilds",
+        "label": "Wilds"
+      },
+      "role": "caster",
+      "rank": "standard",
+      "xp_reward": 26,
       "weaknesses": [
         {
           "element": "fire",
@@ -65535,6 +66289,19 @@
       "name": "Penguin",
       "class_name": "Penguin",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [
         {
           "element": "fire",
@@ -66001,6 +66768,19 @@
       "name": "Butterfly",
       "class_name": "Butterfly",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Colorful fluttering Golden Prairie butterfly drifting lazily over sunlit wildflowers.",
@@ -66314,6 +67094,19 @@
       "name": "Squirrel",
       "class_name": "Squirrel",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Nimble, bushy-tailed Emerald Valley squirrel darting between towering pine trunks.",
@@ -66804,6 +67597,19 @@
       "name": "White Stoat",
       "class_name": "Stoat",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Sleek winter-white Boreal Taiga stoat with a black-tipped tail, weaving through snowy pines.",
@@ -67270,6 +68076,19 @@
       "name": "Marsh Frog",
       "class_name": "Frog",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [
         {
           "element": "lightning",
@@ -67530,6 +68349,19 @@
       "name": "Lantern Turtle",
       "class_name": "LanternTurtle",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [
         {
           "element": "lightning",
@@ -68103,6 +68935,19 @@
       "name": "Badlands Lizard",
       "class_name": "Lizard",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Zippy Petrified Badlands lizard basking on sun-baked sandstone and fossilized logs.",
@@ -68381,6 +69226,19 @@
       "name": "Beach Crab",
       "class_name": "Crab",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [
         {
           "element": "lightning",
@@ -68752,6 +69610,19 @@
       "name": "Will-o'-Wisp",
       "class_name": "GlowMoth",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [
         {
           "element": "fire",
@@ -68929,6 +69800,19 @@
       "name": "Firefly",
       "class_name": "Firefly",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [
         {
           "element": "fire",
@@ -69047,6 +69931,19 @@
       "name": "Red Marsh Snake",
       "class_name": "Snake",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Slender crimson-red marsh snake slithering quietly along the mossy banks of Lantern Fen.",
@@ -69375,6 +70272,19 @@
       "name": "Sara",
       "class_name": "Sara",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Unique small black-and-brown mottled tortoiseshell cat residing inside The Pinecrest Inn\nin Emerald Valley. Often found perched along the guarded second-floor gallery overlooking the\nstairs or curled up downstairs. Cannot be knocked out.",
@@ -70272,6 +71182,19 @@
       "name": "Church Mouse",
       "class_name": "ChurchMouse",
       "family": "critter",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "critter",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Tiny, skittish 1 HP mouse inhabiting the Forsaken Chapel in groups of 1\u20133.\nAppears in brown, black, white, or tan/beige coats and uses an ultra-low-tick (~2 Hz)\nactivity sensor to skitter away from nearby players, other monsters, or active combat.",
@@ -70573,6 +71496,19 @@
       "name": "Metal Loot Chest",
       "class_name": "LootChest",
       "family": "destructible",
+      "level": 1,
+      "level_range": [
+        1,
+        1
+      ],
+      "tier": {
+        "index": 0,
+        "id": "ambient",
+        "label": "Ambient / Companion"
+      },
+      "role": "destructible",
+      "rank": "ambient",
+      "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
       "description": "Heavy iron-bound treasure chest tucked away in forgotten chambers\u2014shatter it to spill out glittering loot.",
@@ -237857,9 +238793,9 @@
           },
           {
             "p": [
-              -0.0344,
-              0.1365,
-              -0.6912
+              -0.4537,
+              0.5969,
+              0.6356
             ],
             "r": [
               45.0,
@@ -237882,9 +238818,9 @@
           },
           {
             "p": [
-              1.0358,
-              0.4972,
-              -0.2227
+              -1.0957,
+              0.0835,
+              -0.0596
             ],
             "r": [
               45.0,
@@ -237907,9 +238843,9 @@
           },
           {
             "p": [
-              0.4918,
-              0.6965,
-              0.3816
+              -0.1784,
+              0.823,
+              -0.4704
             ],
             "r": [
               45.0,
@@ -237932,9 +238868,9 @@
           },
           {
             "p": [
-              -0.3904,
-              0.0531,
-              0.3435
+              0.5951,
+              0.2874,
+              -0.213
             ],
             "r": [
               45.0,
@@ -237957,9 +238893,9 @@
           },
           {
             "p": [
-              -0.8123,
-              0.7665,
-              -0.1424
+              0.637,
+              0.3077,
+              0.3344
             ],
             "r": [
               45.0,
@@ -238903,9 +239839,9 @@
           },
           {
             "p": [
-              -0.0227,
-              0.1359,
-              -0.4813
+              -0.3167,
+              0.5963,
+              0.4424
             ],
             "r": [
               45.0,
@@ -238928,9 +239864,9 @@
           },
           {
             "p": [
-              0.848,
-              0.4981,
-              -0.1814
+              -0.8965,
+              0.0838,
+              -0.0494
             ],
             "r": [
               45.0,
@@ -238953,9 +239889,9 @@
           },
           {
             "p": [
-              0.6361,
-              0.6958,
-              0.4953
+              -0.2301,
+              0.8232,
+              -0.6098
             ],
             "r": [
               45.0,
@@ -238978,9 +239914,9 @@
           },
           {
             "p": [
-              -0.3095,
-              0.0532,
-              0.2714
+              0.471,
+              0.2868,
+              -0.1682
             ],
             "r": [
               45.0,
@@ -239003,9 +239939,9 @@
           },
           {
             "p": [
-              -1.0172,
-              0.7671,
-              -0.1794
+              0.7972,
+              0.3083,
+              0.4194
             ],
             "r": [
               45.0,
@@ -240003,9 +240939,9 @@
           },
           {
             "p": [
-              -0.0272,
-              0.1356,
-              -0.6016
+              -0.3979,
+              0.5952,
+              0.5524
             ],
             "r": [
               45.0,
@@ -240028,9 +240964,9 @@
           },
           {
             "p": [
-              0.4725,
-              0.4987,
-              -0.1007
+              -0.4993,
+              0.0843,
+              -0.0282
             ],
             "r": [
               45.0,
@@ -240053,9 +240989,9 @@
           },
           {
             "p": [
-              0.4096,
-              0.6953,
-              0.3197
+              -0.1469,
+              0.8236,
+              -0.3935
             ],
             "r": [
               45.0,
@@ -240078,9 +241014,9 @@
           },
           {
             "p": [
-              -0.5996,
-              0.0533,
-              0.5246
+              0.9122,
+              0.2857,
+              -0.3241
             ],
             "r": [
               45.0,
@@ -240103,9 +241039,9 @@
           },
           {
             "p": [
-              -0.5618,
-              0.7675,
-              -0.0995
+              0.4396,
+              0.3095,
+              0.2323
             ],
             "r": [
               45.0,
@@ -241054,9 +241990,9 @@
           },
           {
             "p": [
-              -0.0207,
-              0.1352,
-              -0.4767
+              -0.3165,
+              0.5943,
+              0.4374
             ],
             "r": [
               45.0,
@@ -241079,9 +242015,9 @@
           },
           {
             "p": [
-              0.9098,
-              0.4994,
-              -0.1932
+              -0.9607,
+              0.0847,
+              -0.0552
             ],
             "r": [
               45.0,
@@ -241104,9 +242040,9 @@
           },
           {
             "p": [
-              0.2988,
-              0.6948,
-              0.2337
+              -0.1065,
+              0.8239,
+              -0.2875
             ],
             "r": [
               45.0,
@@ -241129,9 +242065,9 @@
           },
           {
             "p": [
-              -0.4154,
-              0.0534,
-              0.3626
+              0.6316,
+              0.2849,
+              -0.2235
             ],
             "r": [
               45.0,
@@ -241154,9 +242090,9 @@
           },
           {
             "p": [
-              -0.5613,
-              0.7678,
-              -0.0998
+              0.4387,
+              0.3103,
+              0.2326
             ],
             "r": [
               45.0,
@@ -242159,9 +243095,9 @@
           },
           {
             "p": [
-              -0.0153,
-              0.1348,
-              -0.3682
+              -0.2457,
+              0.5931,
+              0.3375
             ],
             "r": [
               45.0,
@@ -242184,9 +243120,9 @@
           },
           {
             "p": [
-              0.9612,
-              0.5,
-              -0.2034
+              -1.0144,
+              0.0852,
+              -0.0596
             ],
             "r": [
               45.0,
@@ -242209,9 +243145,9 @@
           },
           {
             "p": [
-              0.5452,
-              0.6943,
-              0.4274
+              -0.1927,
+              0.8244,
+              -0.5256
             ],
             "r": [
               45.0,
@@ -242234,9 +243170,9 @@
           },
           {
             "p": [
-              -0.4709,
-              0.0534,
-              0.41
+              0.7157,
+              0.2837,
+              -0.252
             ],
             "r": [
               45.0,
@@ -242259,9 +243195,9 @@
           },
           {
             "p": [
-              -1.0489,
-              0.7682,
-              -0.1873
+              0.8184,
+              0.3115,
+              0.4359
             ],
             "r": [
               45.0,
@@ -243210,9 +244146,9 @@
           },
           {
             "p": [
-              -0.0228,
-              0.1344,
-              -0.5742
+              -0.3851,
+              0.592,
+              0.5259
             ],
             "r": [
               45.0,
@@ -243235,9 +244171,9 @@
           },
           {
             "p": [
-              0.98,
-              0.5006,
-              -0.2067
+              -1.0337,
+              0.0857,
+              -0.0621
             ],
             "r": [
               45.0,
@@ -243260,9 +244196,9 @@
           },
           {
             "p": [
-              0.7291,
-              0.6938,
-              0.5728
+              -0.2555,
+              0.8248,
+              -0.7043
             ],
             "r": [
               45.0,
@@ -243285,9 +244221,9 @@
           },
           {
             "p": [
-              -0.4663,
-              0.0535,
-              0.4051
+              0.7086,
+              0.2826,
+              -0.2482
             ],
             "r": [
               45.0,
@@ -243310,9 +244246,9 @@
           },
           {
             "p": [
-              -0.7358,
-              0.7686,
-              -0.1319
+              0.5732,
+              0.3126,
+              0.3066
             ],
             "r": [
               45.0,
@@ -244261,9 +245197,9 @@
           },
           {
             "p": [
-              -0.014,
-              0.1342,
-              -0.3592
+              -0.2415,
+              0.5914,
+              0.3288
             ],
             "r": [
               45.0,
@@ -244286,9 +245222,9 @@
           },
           {
             "p": [
-              1.0914,
-              0.5009,
-              -0.2298
+              -1.1508,
+              0.0859,
+              -0.0699
             ],
             "r": [
               45.0,
@@ -244311,9 +245247,9 @@
           },
           {
             "p": [
-              0.5428,
-              0.6936,
-              0.427
+              -0.1894,
+              0.825,
+              -0.5248
             ],
             "r": [
               45.0,
@@ -244336,9 +245272,9 @@
           },
           {
             "p": [
-              -0.6875,
-              0.0536,
-              0.5965
+              1.0445,
+              0.282,
+              -0.365
             ],
             "r": [
               45.0,
@@ -244361,9 +245297,9 @@
           },
           {
             "p": [
-              -0.5784,
-              0.7688,
-              -0.1039
+              0.4502,
+              0.3132,
+              0.2414
             ],
             "r": [
               45.0,
@@ -245312,9 +246248,9 @@
           },
           {
             "p": [
-              -0.017,
-              0.1335,
-              -0.4842
+              -0.3273,
+              0.5901,
+              0.4427
             ],
             "r": [
               45.0,
@@ -245337,9 +246273,9 @@
           },
           {
             "p": [
-              0.5732,
-              0.5021,
-              -0.1198
+              -0.6037,
+              0.0865,
+              -0.0376
             ],
             "r": [
               45.0,
@@ -245362,9 +246298,9 @@
           },
           {
             "p": [
-              0.7527,
-              0.6926,
-              0.5948
+              -0.2604,
+              0.8255,
+              -0.7303
             ],
             "r": [
               45.0,
@@ -245387,9 +246323,9 @@
           },
           {
             "p": [
-              -0.2872,
-              0.0537,
-              0.248
+              0.4356,
+              0.2808,
+              -0.1514
             ],
             "r": [
               45.0,
@@ -245412,9 +246348,9 @@
           },
           {
             "p": [
-              -0.5705,
-              0.7695,
-              -0.1033
+              0.4434,
+              0.3145,
+              0.2389
             ],
             "r": [
               45.0,
@@ -246363,9 +247299,9 @@
           },
           {
             "p": [
-              -0.0192,
-              0.1331,
-              -0.5748
+              -0.3886,
+              0.5901,
+              0.5256
             ],
             "r": [
               45.0,
@@ -246388,9 +247324,9 @@
           },
           {
             "p": [
-              0.9595,
-              0.5027,
-              -0.1999
+              -1.0102,
+              0.0865,
+              -0.0629
             ],
             "r": [
               45.0,
@@ -246413,9 +247349,9 @@
           },
           {
             "p": [
-              0.5713,
-              0.6921,
-              0.4525
+              -0.1979,
+              0.8255,
+              -0.5551
             ],
             "r": [
               45.0,
@@ -246438,9 +247374,9 @@
           },
           {
             "p": [
-              -0.3991,
-              0.0538,
-              0.3438
+              0.6043,
+              0.2808,
+              -0.21
             ],
             "r": [
               45.0,
@@ -246463,9 +247399,9 @@
           },
           {
             "p": [
-              -0.4584,
-              0.7699,
-              -0.0833
+              0.3564,
+              0.3145,
+              0.192
             ],
             "r": [
               45.0,
@@ -247414,9 +248350,9 @@
           },
           {
             "p": [
-              -0.0115,
-              0.1331,
-              -0.3444
+              -0.2339,
+              0.589,
+              0.3146
             ],
             "r": [
               45.0,
@@ -247439,9 +248375,9 @@
           },
           {
             "p": [
-              1.0382,
-              0.5027,
-              -0.2163
+              -1.0929,
+              0.087,
+              -0.0694
             ],
             "r": [
               45.0,
@@ -247464,9 +248400,9 @@
           },
           {
             "p": [
-              0.6445,
-              0.6921,
-              0.5105
+              -0.2211,
+              0.8259,
+              -0.6265
             ],
             "r": [
               45.0,
@@ -247489,9 +248425,9 @@
           },
           {
             "p": [
-              -0.5195,
-              0.0538,
-              0.4476
+              0.7876,
+              0.2797,
+              -0.2724
             ],
             "r": [
               45.0,
@@ -247514,9 +248450,9 @@
           },
           {
             "p": [
-              -0.4434,
-              0.7699,
-              -0.0806
+              0.3441,
+              0.3156,
+              0.1862
             ],
             "r": [
               45.0,
@@ -248465,9 +249401,9 @@
           },
           {
             "p": [
-              -0.0199,
-              0.1327,
-              -0.633
+              -0.4315,
+              0.5882,
+              0.5778
             ],
             "r": [
               45.0,
@@ -248490,9 +249426,9 @@
           },
           {
             "p": [
-              1.0081,
-              0.5033,
-              -0.2092
+              -1.0606,
+              0.0874,
+              -0.0684
             ],
             "r": [
               45.0,
@@ -248515,9 +249451,9 @@
           },
           {
             "p": [
-              0.4161,
-              0.6916,
-              0.3303
+              -0.1418,
+              0.8262,
+              -0.4052
             ],
             "r": [
               45.0,
@@ -248540,9 +249476,9 @@
           },
           {
             "p": [
-              -0.3242,
-              0.0539,
-              0.2786
+              0.4911,
+              0.2789,
+              -0.1692
             ],
             "r": [
               45.0,
@@ -248565,9 +249501,9 @@
           },
           {
             "p": [
-              -0.761,
-              0.7703,
-              -0.1389
+              0.5898,
+              0.3165,
+              0.3202
             ],
             "r": [
               45.0,
@@ -249516,9 +250452,9 @@
           },
           {
             "p": [
-              -0.0143,
-              0.1323,
-              -0.4835
+              -0.3304,
+              0.5876,
+              0.4411
             ],
             "r": [
               45.0,
@@ -249541,9 +250477,9 @@
           },
           {
             "p": [
-              1.1732,
-              0.5039,
-              -0.2427
+              -1.2337,
+              0.0877,
+              -0.0805
             ],
             "r": [
               45.0,
@@ -249566,9 +250502,9 @@
           },
           {
             "p": [
-              0.3978,
-              0.6911,
-              0.3165
+              -0.1351,
+              0.8264,
+              -0.388
             ],
             "r": [
               45.0,
@@ -249591,9 +250527,9 @@
           },
           {
             "p": [
-              -0.4537,
-              0.054,
-              0.3891
+              0.6868,
+              0.2783,
+              -0.236
             ],
             "r": [
               45.0,
@@ -249616,9 +250552,9 @@
           },
           {
             "p": [
-              -0.6171,
-              0.7706,
-              -0.1131
+              0.478,
+              0.3171,
+              0.2601
             ],
             "r": [
               45.0,
@@ -250616,9 +251552,9 @@
           },
           {
             "p": [
-              -0.0201,
-              0.132,
-              -0.7235
+              -0.4956,
+              0.587,
+              0.6597
             ],
             "r": [
               45.0,
@@ -250641,9 +251577,9 @@
           },
           {
             "p": [
-              0.7423,
-              0.5046,
-              -0.153
+              -0.7801,
+              0.0879,
+              -0.0514
             ],
             "r": [
               45.0,
@@ -250666,9 +251602,9 @@
           },
           {
             "p": [
-              0.7413,
-              0.6906,
-              0.5912
+              -0.2508,
+              0.8267,
+              -0.7244
             ],
             "r": [
               45.0,
@@ -250691,9 +251627,9 @@
           },
           {
             "p": [
-              -0.6414,
-              0.0541,
-              0.5487
+              0.9699,
+              0.2778,
+              -0.3324
             ],
             "r": [
               45.0,
@@ -250716,9 +251652,9 @@
           },
           {
             "p": [
-              -0.4685,
-              0.771,
-              -0.0862
+              0.3626,
+              0.3177,
+              0.1977
             ],
             "r": [
               45.0,
@@ -251716,9 +252652,9 @@
           },
           {
             "p": [
-              -0.0192,
-              0.1316,
-              -0.7395
+              -0.5103,
+              0.5853,
+              0.6733
             ],
             "r": [
               45.0,
@@ -251741,9 +252677,9 @@
           },
           {
             "p": [
-              0.9597,
-              0.5052,
-              -0.1971
+              -1.0079,
+              0.0887,
+              -0.0684
             ],
             "r": [
               45.0,
@@ -251766,9 +252702,9 @@
           },
           {
             "p": [
-              0.2912,
-              0.6901,
-              0.2328
+              -0.0971,
+              0.8273,
+              -0.2852
             ],
             "r": [
               45.0,
@@ -251791,9 +252727,9 @@
           },
           {
             "p": [
-              -0.3826,
-              0.0542,
-              0.3266
+              0.5788,
+              0.2761,
+              -0.1968
             ],
             "r": [
               45.0,
@@ -251816,9 +252752,9 @@
           },
           {
             "p": [
-              -0.7057,
-              0.7714,
-              -0.1303
+              0.5448,
+              0.3194,
+              0.2991
             ],
             "r": [
               45.0,
@@ -252767,9 +253703,9 @@
           },
           {
             "p": [
-              -0.0077,
-              0.1312,
-              -0.3191
+              -0.2212,
+              0.5841,
+              0.2902
             ],
             "r": [
               45.0,
@@ -252792,9 +253728,9 @@
           },
           {
             "p": [
-              0.8339,
-              0.5058,
-              -0.1706
+              -0.8753,
+              0.0892,
+              -0.0606
             ],
             "r": [
               45.0,
@@ -252817,9 +253753,9 @@
           },
           {
             "p": [
-              0.492,
-              0.6897,
-              0.3941
+              -0.1625,
+              0.8277,
+              -0.4827
             ],
             "r": [
               45.0,
@@ -252842,9 +253778,9 @@
           },
           {
             "p": [
-              -0.6631,
-              0.0543,
-              0.5646
+              1.0028,
+              0.275,
+              -0.3393
             ],
             "r": [
               45.0,
@@ -252867,9 +253803,9 @@
           },
           {
             "p": [
-              -0.7047,
-              0.7717,
-              -0.1306
+              0.5431,
+              0.3206,
+              0.2994
             ],
             "r": [
               45.0,
@@ -253824,9 +254760,9 @@
           },
           {
             "p": [
-              -0.0144,
-              0.1309,
-              -0.6452
+              -0.4489,
+              0.5832,
+              0.5863
             ],
             "r": [
               45.0,
@@ -253849,9 +254785,9 @@
           },
           {
             "p": [
-              0.437,
-              0.5064,
-              -0.0891
+              -0.4585,
+              0.0896,
+              -0.0322
             ],
             "r": [
               45.0,
@@ -253874,9 +254810,9 @@
           },
           {
             "p": [
-              0.366,
-              0.6892,
-              0.2939
+              -0.1201,
+              0.828,
+              -0.3597
             ],
             "r": [
               45.0,
@@ -253899,9 +254835,9 @@
           },
           {
             "p": [
-              -0.6128,
-              0.0544,
-              0.5206
+              0.9261,
+              0.2742,
+              -0.3122
             ],
             "r": [
               45.0,
@@ -253924,9 +254860,9 @@
           },
           {
             "p": [
-              -1.1569,
-              0.7721,
-              -0.2153
+              0.8905,
+              0.3214,
+              0.4926
             ],
             "r": [
               45.0,
@@ -254875,9 +255811,9 @@
           },
           {
             "p": [
-              -0.0123,
-              0.1303,
-              -0.6287
+              -0.4398,
+              0.582,
+              0.5707
             ],
             "r": [
               45.0,
@@ -254900,9 +255836,9 @@
           },
           {
             "p": [
-              0.5477,
-              0.5073,
-              -0.111
+              -0.574,
+              0.0902,
+              -0.0411
             ],
             "r": [
               45.0,
@@ -254925,9 +255861,9 @@
           },
           {
             "p": [
-              0.7356,
-              0.6884,
-              0.5927
+              -0.239,
+              0.8284,
+              -0.725
             ],
             "r": [
               45.0,
@@ -254950,9 +255886,9 @@
           },
           {
             "p": [
-              -0.6828,
-              0.0545,
-              0.578
+              1.0308,
+              0.273,
+              -0.3455
             ],
             "r": [
               45.0,
@@ -254975,9 +255911,9 @@
           },
           {
             "p": [
-              -1.1733,
-              0.7727,
-              -0.2196
+              0.9017,
+              0.3227,
+              0.5012
             ],
             "r": [
               45.0,
@@ -255926,9 +256862,9 @@
           },
           {
             "p": [
-              -0.0056,
-              0.1299,
-              -0.3168
+              -0.2227,
+              0.5808,
+              0.2873
             ],
             "r": [
               45.0,
@@ -255951,9 +256887,9 @@
           },
           {
             "p": [
-              0.6723,
-              0.5079,
-              -0.1358
+              -0.7042,
+              0.0908,
+              -0.0514
             ],
             "r": [
               45.0,
@@ -255976,9 +256912,9 @@
           },
           {
             "p": [
-              0.5771,
-              0.6879,
-              0.4661
+              -0.1857,
+              0.8288,
+              -0.5699
             ],
             "r": [
               45.0,
@@ -256001,9 +256937,9 @@
           },
           {
             "p": [
-              -0.6108,
-              0.0546,
-              0.5158
+              0.9218,
+              0.2718,
+              -0.3073
             ],
             "r": [
               45.0,
@@ -256026,9 +256962,9 @@
           },
           {
             "p": [
-              -0.7635,
-              0.773,
-              -0.1435
+              0.5857,
+              0.3239,
+              0.327
             ],
             "r": [
               45.0,
@@ -257026,9 +257962,9 @@
           },
           {
             "p": [
-              -0.0056,
-              0.1296,
-              -0.3499
+              -0.2465,
+              0.5802,
+              0.3171
             ],
             "r": [
               45.0,
@@ -257051,9 +257987,9 @@
           },
           {
             "p": [
-              1.0633,
-              0.5085,
-              -0.214
+              -1.1132,
+              0.091,
+              -0.082
             ],
             "r": [
               45.0,
@@ -257076,9 +258012,9 @@
           },
           {
             "p": [
-              0.472,
-              0.6874,
-              0.3821
+              -0.1512,
+              0.829,
+              -0.4668
             ],
             "r": [
               45.0,
@@ -257101,9 +258037,9 @@
           },
           {
             "p": [
-              -0.5178,
-              0.0547,
-              0.4363
+              0.7808,
+              0.2713,
+              -0.2596
             ],
             "r": [
               45.0,
@@ -257126,9 +258062,9 @@
           },
           {
             "p": [
-              -0.6133,
-              0.7734,
-              -0.1157
+              0.4702,
+              0.3245,
+              0.2631
             ],
             "r": [
               45.0,
@@ -258126,9 +259062,9 @@
           },
           {
             "p": [
-              -0.0051,
-              0.1292,
-              -0.3667
+              -0.2589,
+              0.5796,
+              0.3321
             ],
             "r": [
               45.0,
@@ -258151,9 +259087,9 @@
           },
           {
             "p": [
-              0.5222,
-              0.5091,
-              -0.1047
+              -0.5464,
+              0.0913,
+              -0.0406
             ],
             "r": [
               45.0,
@@ -258176,9 +259112,9 @@
           },
           {
             "p": [
-              0.5488,
-              0.6869,
-              0.4453
+              -0.1751,
+              0.8292,
+              -0.5438
             ],
             "r": [
               45.0,
@@ -258201,9 +259137,9 @@
           },
           {
             "p": [
-              -0.4996,
-              0.0548,
-              0.4199
+              0.7526,
+              0.2707,
+              -0.2496
             ],
             "r": [
               45.0,
@@ -258226,9 +259162,9 @@
           },
           {
             "p": [
-              -0.497,
-              0.7738,
-              -0.0941
+              0.3807,
+              0.3251,
+              0.2135
             ],
             "r": [
               45.0,
@@ -259226,9 +260162,9 @@
           },
           {
             "p": [
-              -0.0091,
-              0.1288,
-              -0.7431
+              -0.5259,
+              0.579,
+              0.6728
             ],
             "r": [
               45.0,
@@ -259251,9 +260187,9 @@
           },
           {
             "p": [
-              0.6176,
-              0.5098,
-              -0.1234
+              -0.6459,
+              0.0916,
+              -0.0485
             ],
             "r": [
               45.0,
@@ -259276,9 +260212,9 @@
           },
           {
             "p": [
-              0.6717,
-              0.6864,
-              0.5463
+              -0.2134,
+              0.8294,
+              -0.6667
             ],
             "r": [
               45.0,
@@ -259301,9 +260237,9 @@
           },
           {
             "p": [
-              -0.4523,
-              0.0549,
-              0.3793
+              0.6808,
+              0.2702,
+              -0.2252
             ],
             "r": [
               45.0,
@@ -259326,9 +260262,9 @@
           },
           {
             "p": [
-              -1.1091,
-              0.7741,
-              -0.2109
+              0.8491,
+              0.3257,
+              0.4772
             ],
             "r": [
               45.0,
@@ -260277,9 +261213,9 @@
           },
           {
             "p": [
-              -0.0033,
-              0.1284,
-              -0.3213
+              -0.2279,
+              0.5785,
+              0.2907
             ],
             "r": [
               45.0,
@@ -260302,9 +261238,9 @@
           },
           {
             "p": [
-              1.0916,
-              0.5104,
-              -0.2173
+              -1.141,
+              0.0919,
+              -0.0864
             ],
             "r": [
               45.0,
@@ -260327,9 +261263,9 @@
           },
           {
             "p": [
-              0.4261,
-              0.6859,
-              0.3473
+              -0.1348,
+              0.8296,
+              -0.4236
             ],
             "r": [
               45.0,
@@ -260352,9 +261288,9 @@
           },
           {
             "p": [
-              -0.4875,
-              0.055,
-              0.4079
+              0.733,
+              0.2696,
+              -0.2419
             ],
             "r": [
               45.0,
@@ -260377,9 +261313,9 @@
           },
           {
             "p": [
-              -0.6895,
-              0.7745,
-              -0.1316
+              0.5275,
+              0.3263,
+              0.2971
             ],
             "r": [
               45.0,
@@ -261323,9 +262259,9 @@
           },
           {
             "p": [
-              -0.003,
-              0.1281,
-              -0.3565
+              -0.2535,
+              0.5779,
+              0.3225
             ],
             "r": [
               45.0,
@@ -261348,9 +262284,9 @@
           },
           {
             "p": [
-              0.9015,
-              0.511,
-              -0.1788
+              -0.9418,
+              0.0921,
+              -0.0719
             ],
             "r": [
               45.0,
@@ -261373,9 +262309,9 @@
           },
           {
             "p": [
-              0.4953,
-              0.6854,
-              0.4046
+              -0.156,
+              0.8298,
+              -0.4932
             ],
             "r": [
               45.0,
@@ -261398,9 +262334,9 @@
           },
           {
             "p": [
-              -0.6386,
-              0.0551,
-              0.5331
+              0.9593,
+              0.2691,
+              -0.3157
             ],
             "r": [
               45.0,
@@ -261423,9 +262359,9 @@
           },
           {
             "p": [
-              -1.0547,
-              0.7748,
-              -0.202
+              0.8063,
+              0.3268,
+              0.4552
             ],
             "r": [
               45.0,
@@ -262374,9 +263310,9 @@
           },
           {
             "p": [
-              -0.0025,
-              0.1277,
-              -0.3766
+              -0.2684,
+              0.5773,
+              0.3404
             ],
             "r": [
               45.0,
@@ -262399,9 +263335,9 @@
           },
           {
             "p": [
-              0.9756,
-              0.5116,
-              -0.1928
+              -1.0188,
+              0.0924,
+              -0.0785
             ],
             "r": [
               45.0,
@@ -262424,9 +263360,9 @@
           },
           {
             "p": [
-              0.3355,
-              0.6849,
-              0.2748
+              -0.1052,
+              0.83,
+              -0.3347
             ],
             "r": [
               45.0,
@@ -262449,9 +263385,9 @@
           },
           {
             "p": [
-              -0.5592,
-              0.0552,
-              0.4657
+              0.8393,
+              0.2685,
+              -0.2755
             ],
             "r": [
               45.0,
@@ -262474,9 +263410,9 @@
           },
           {
             "p": [
-              -0.5045,
-              0.7752,
-              -0.097
+              0.3855,
+              0.3274,
+              0.2181
             ],
             "r": [
               45.0,
@@ -263430,9 +264366,9 @@
           },
           {
             "p": [
-              -0.0015,
-              0.1274,
-              -0.3164
+              -0.226,
+              0.5767,
+              0.2858
             ],
             "r": [
               45.0,
@@ -263455,9 +264391,9 @@
           },
           {
             "p": [
-              0.601,
-              0.5122,
-              -0.1183
+              -0.6273,
+              0.0927,
+              -0.0488
             ],
             "r": [
               45.0,
@@ -263480,9 +264416,9 @@
           },
           {
             "p": [
-              0.4301,
-              0.6844,
-              0.353
+              -0.1343,
+              0.8302,
+              -0.4298
             ],
             "r": [
               45.0,
@@ -263505,9 +264441,9 @@
           },
           {
             "p": [
-              -0.5808,
-              0.0553,
-              0.4826
+              0.8709,
+              0.268,
+              -0.2851
             ],
             "r": [
               45.0,
@@ -263530,9 +264466,9 @@
           },
           {
             "p": [
-              -1.1654,
-              0.7756,
-              -0.2249
+              0.8898,
+              0.328,
+              0.5045
             ],
             "r": [
               45.0,
@@ -264481,9 +265417,9 @@
           },
           {
             "p": [
-              -0.0016,
-              0.127,
-              -0.527
+              -0.3795,
+              0.5746,
+              0.4752
             ],
             "r": [
               45.0,
@@ -264506,9 +265442,9 @@
           },
           {
             "p": [
-              0.7726,
-              0.5128,
-              -0.1515
+              -0.8057,
+              0.0937,
+              -0.0645
             ],
             "r": [
               45.0,
@@ -264531,9 +265467,9 @@
           },
           {
             "p": [
-              0.5662,
-              0.6839,
-              0.4658
+              -0.1734,
+              0.8309,
+              -0.567
             ],
             "r": [
               45.0,
@@ -264556,9 +265492,9 @@
           },
           {
             "p": [
-              -0.6647,
-              0.0554,
-              0.551
+              0.9972,
+              0.2661,
+              -0.3235
             ],
             "r": [
               45.0,
@@ -264581,9 +265517,9 @@
           },
           {
             "p": [
-              -0.767,
-              0.7759,
-              -0.1486
+              0.5837,
+              0.3301,
+              0.3335
             ],
             "r": [
               45.0,
@@ -265532,9 +266468,9 @@
           },
           {
             "p": [
-              -0.0002,
-              0.1264,
-              -0.6104
+              -0.4407,
+              0.574,
+              0.5502
             ],
             "r": [
               45.0,
@@ -265557,9 +266493,9 @@
           },
           {
             "p": [
-              0.9435,
-              0.5137,
-              -0.184
+              -0.9833,
+              0.094,
+              -0.0794
             ],
             "r": [
               45.0,
@@ -265582,9 +266518,9 @@
           },
           {
             "p": [
-              0.6242,
-              0.6832,
-              0.5153
+              -0.1904,
+              0.831,
+              -0.6267
             ],
             "r": [
               45.0,
@@ -265607,9 +266543,9 @@
           },
           {
             "p": [
-              -0.7248,
-              0.0555,
-              0.5988
+              1.0857,
+              0.2655,
+              -0.3512
             ],
             "r": [
               45.0,
@@ -265632,9 +266568,9 @@
           },
           {
             "p": [
-              -0.8214,
-              0.7764,
-              -0.16
+              0.6247,
+              0.3307,
+              0.3578
             ],
             "r": [
               45.0,
@@ -266588,9 +267524,9 @@
           },
           {
             "p": [
-              0.0012,
-              0.1261,
-              -0.728
+              -0.5267,
+              0.5735,
+              0.6558
             ],
             "r": [
               45.0,
@@ -266613,9 +267549,9 @@
           },
           {
             "p": [
-              0.8122,
-              0.5143,
-              -0.1578
+              -0.846,
+              0.0942,
+              -0.0689
             ],
             "r": [
               45.0,
@@ -266638,9 +267574,9 @@
           },
           {
             "p": [
-              0.604,
-              0.6827,
-              0.4998
+              -0.1835,
+              0.8312,
+              -0.6075
             ],
             "r": [
               45.0,
@@ -266663,9 +267599,9 @@
           },
           {
             "p": [
-              -0.4334,
-              0.0556,
-              0.3572
+              0.6486,
+              0.265,
+              -0.2093
             ],
             "r": [
               45.0,
@@ -266688,9 +267624,9 @@
           },
           {
             "p": [
-              -0.5098,
-              0.7768,
-              -0.0997
+              0.3874,
+              0.3313,
+              0.2224
             ],
             "r": [
               45.0,
@@ -267635,9 +268571,9 @@
           },
           {
             "p": [
-              0.0016,
-              0.1257,
-              -0.4537
+              -0.329,
+              0.5729,
+              0.4085
             ],
             "r": [
               45.0,
@@ -267660,9 +268596,9 @@
           },
           {
             "p": [
-              0.5811,
-              0.5149,
-              -0.1125
+              -0.605,
+              0.0945,
+              -0.0497
             ],
             "r": [
               45.0,
@@ -267685,9 +268621,9 @@
           },
           {
             "p": [
-              0.6412,
-              0.6822,
-              0.5318
+              -0.1939,
+              0.8314,
+              -0.646
             ],
             "r": [
               45.0,
@@ -267710,9 +268646,9 @@
           },
           {
             "p": [
-              -0.4636,
-              0.0557,
-              0.3812
+              0.6931,
+              0.2644,
+              -0.223
             ],
             "r": [
               45.0,
@@ -267735,9 +268671,9 @@
           },
           {
             "p": [
-              -1.0415,
-              0.7772,
-              -0.2045
+              0.791,
+              0.3319,
+              0.455
             ],
             "r": [
               45.0,
@@ -268686,9 +269622,9 @@
           },
           {
             "p": [
-              0.0026,
-              0.1254,
-              -0.4889
+              -0.3562,
+              0.5717,
+              0.4397
             ],
             "r": [
               45.0,
@@ -268711,9 +269647,9 @@
           },
           {
             "p": [
-              0.9338,
-              0.5155,
-              -0.1801
+              -0.9715,
+              0.0951,
+              -0.0811
             ],
             "r": [
               45.0,
@@ -268736,9 +269672,9 @@
           },
           {
             "p": [
-              0.6034,
-              0.6817,
-              0.5016
+              -0.1805,
+              0.8318,
+              -0.6091
             ],
             "r": [
               45.0,
@@ -268761,9 +269697,9 @@
           },
           {
             "p": [
-              -0.3531,
-              0.0558,
-              0.2897
+              0.5278,
+              0.2633,
+              -0.1689
             ],
             "r": [
               45.0,
@@ -268786,9 +269722,9 @@
           },
           {
             "p": [
-              -0.9074,
-              0.7775,
-              -0.1788
+              0.688,
+              0.333,
+              0.3975
             ],
             "r": [
               45.0,
@@ -269791,9 +270727,9 @@
           },
           {
             "p": [
-              0.0051,
-              0.125,
-              -0.7122
+              -0.52,
+              0.5711,
+              0.6402
             ],
             "r": [
               45.0,
@@ -269816,9 +270752,9 @@
           },
           {
             "p": [
-              0.9982,
-              0.5161,
-              -0.1918
+              -1.038,
+              0.0954,
+              -0.0873
             ],
             "r": [
               45.0,
@@ -269841,9 +270777,9 @@
           },
           {
             "p": [
-              0.6977,
-              0.6812,
-              0.5814
+              -0.2077,
+              0.832,
+              -0.7055
             ],
             "r": [
               45.0,
@@ -269866,9 +270802,9 @@
           },
           {
             "p": [
-              -0.6389,
-              0.0559,
-              0.5229
+              0.9539,
+              0.2628,
+              -0.3046
             ],
             "r": [
               45.0,
@@ -269891,9 +270827,9 @@
           },
           {
             "p": [
-              -0.7322,
-              0.7779,
-              -0.1448
+              0.5547,
+              0.3336,
+              0.3212
             ],
             "r": [
               45.0,
@@ -270847,9 +271783,9 @@
           },
           {
             "p": [
-              0.0053,
-              0.125,
-              -0.7406
+              -0.542,
+              0.5705,
+              0.6654
             ],
             "r": [
               45.0,
@@ -270872,9 +271808,9 @@
           },
           {
             "p": [
-              0.5553,
-              0.5161,
-              -0.1067
+              -0.5774,
+              0.0957,
+              -0.049
             ],
             "r": [
               45.0,
@@ -270897,9 +271833,9 @@
           },
           {
             "p": [
-              0.4286,
-              0.6812,
-              0.3571
+              -0.1268,
+              0.8321,
+              -0.4334
             ],
             "r": [
               45.0,
@@ -270922,9 +271858,9 @@
           },
           {
             "p": [
-              -0.3883,
-              0.0559,
-              0.3178
+              0.5802,
+              0.2622,
+              -0.1847
             ],
             "r": [
               45.0,
@@ -270947,9 +271883,9 @@
           },
           {
             "p": [
-              -1.0214,
-              0.7779,
-              -0.202
+              0.773,
+              0.3342,
+              0.4486
             ],
             "r": [
               45.0,
@@ -271947,9 +272883,9 @@
           },
           {
             "p": [
-              0.0032,
-              0.1246,
-              -0.3572
+              -0.2623,
+              0.5696,
+              0.3206
             ],
             "r": [
               45.0,
@@ -271972,9 +272908,9 @@
           },
           {
             "p": [
-              0.7314,
-              0.5168,
-              -0.14
+              -0.76,
+              0.0961,
+              -0.0652
             ],
             "r": [
               45.0,
@@ -271997,9 +272933,9 @@
           },
           {
             "p": [
-              0.5932,
-              0.6807,
-              0.4955
+              -0.1741,
+              0.8324,
+              -0.6011
             ],
             "r": [
               45.0,
@@ -272022,9 +272958,9 @@
           },
           {
             "p": [
-              -0.4703,
-              0.056,
-              0.3841
+              0.7023,
+              0.2614,
+              -0.2227
             ],
             "r": [
               45.0,
@@ -272047,9 +272983,9 @@
           },
           {
             "p": [
-              -0.8651,
-              0.7782,
-              -0.1717
+              0.6539,
+              0.3351,
+              0.3807
             ],
             "r": [
               45.0,
@@ -273043,9 +273979,9 @@
           },
           {
             "p": [
-              0.004,
-              0.1243,
-              -0.3717
+              -0.2736,
+              0.569,
+              0.3335
             ],
             "r": [
               45.0,
@@ -273068,9 +274004,9 @@
           },
           {
             "p": [
-              0.5441,
-              0.5174,
-              -0.1038
+              -0.5651,
+              0.0964,
+              -0.0489
             ],
             "r": [
               45.0,
@@ -273093,9 +274029,9 @@
           },
           {
             "p": [
-              0.3935,
-              0.6802,
-              0.3294
+              -0.1149,
+              0.8326,
+              -0.3994
             ],
             "r": [
               45.0,
@@ -273118,9 +274054,9 @@
           },
           {
             "p": [
-              -0.3693,
-              0.0561,
-              0.3008
+              0.5508,
+              0.2609,
+              -0.1742
             ],
             "r": [
               45.0,
@@ -273143,9 +274079,9 @@
           },
           {
             "p": [
-              -0.9362,
-              0.7786,
-              -0.1865
+              0.7071,
+              0.3357,
+              0.4127
             ],
             "r": [
               45.0,
@@ -274094,9 +275030,9 @@
           },
           {
             "p": [
-              0.0058,
-              0.1239,
-              -0.4607
+              -0.3406,
+              0.5679,
+              0.4129
             ],
             "r": [
               45.0,
@@ -274119,9 +275055,9 @@
           },
           {
             "p": [
-              0.7047,
-              0.518,
-              -0.1339
+              -0.7314,
+              0.097,
+              -0.0643
             ],
             "r": [
               45.0,
@@ -274144,9 +275080,9 @@
           },
           {
             "p": [
-              0.5988,
-              0.6797,
-              0.5025
+              -0.1729,
+              0.833,
+              -0.6089
             ],
             "r": [
               45.0,
@@ -274169,9 +275105,9 @@
           },
           {
             "p": [
-              -0.5458,
-              0.0562,
-              0.4436
+              0.8139,
+              0.2598,
+              -0.256
             ],
             "r": [
               45.0,
@@ -274194,9 +275130,9 @@
           },
           {
             "p": [
-              -1.0552,
-              0.7789,
-              -0.211
+              0.7956,
+              0.3369,
+              0.4664
             ],
             "r": [
               45.0,
@@ -275194,9 +276130,9 @@
           },
           {
             "p": [
-              0.0105,
-              0.1236,
-              -0.7246
+              -0.5369,
+              0.5673,
+              0.6491
             ],
             "r": [
               45.0,
@@ -275219,9 +276155,9 @@
           },
           {
             "p": [
-              0.4719,
-              0.5186,
-              -0.0893
+              -0.4896,
+              0.0972,
+              -0.0433
             ],
             "r": [
               45.0,
@@ -275244,9 +276180,9 @@
           },
           {
             "p": [
-              0.3883,
-              0.6791,
-              0.3266
+              -0.1116,
+              0.8331,
+              -0.3956
             ],
             "r": [
               45.0,
@@ -275269,9 +276205,9 @@
           },
           {
             "p": [
-              -0.5143,
-              0.0564,
-              0.417
+              0.7662,
+              0.2592,
+              -0.2404
             ],
             "r": [
               45.0,
@@ -275294,9 +276230,9 @@
           },
           {
             "p": [
-              -0.8941,
-              0.7793,
-              -0.1794
+              0.6736,
+              0.3375,
+              0.3957
             ],
             "r": [
               45.0,
@@ -276250,9 +277186,9 @@
           },
           {
             "p": [
-              0.0052,
-              0.1232,
-              -0.3204
+              -0.2379,
+              0.5667,
+              0.2868
             ],
             "r": [
               45.0,
@@ -276275,9 +277211,9 @@
           },
           {
             "p": [
-              0.685,
-              0.5192,
-              -0.1291
+              -0.7102,
+              0.0975,
+              -0.0634
             ],
             "r": [
               45.0,
@@ -276300,9 +277236,9 @@
           },
           {
             "p": [
-              0.4283,
-              0.6786,
-              0.361
+              -0.1224,
+              0.8333,
+              -0.437
             ],
             "r": [
               45.0,
@@ -276325,9 +277261,9 @@
           },
           {
             "p": [
-              -0.2917,
-              0.0565,
-              0.2361
+              0.4343,
+              0.2587,
+              -0.1359
             ],
             "r": [
               45.0,
@@ -276350,9 +277286,9 @@
           },
           {
             "p": [
-              -0.4534,
-              0.7796,
-              -0.0913
+              0.3414,
+              0.3381,
+              0.201
             ],
             "r": [
               45.0,
@@ -277301,9 +278237,9 @@
           },
           {
             "p": [
-              0.01,
-              0.1227,
-              -0.5279
+              -0.3937,
+              0.5655,
+              0.4721
             ],
             "r": [
               45.0,
@@ -277326,9 +278262,9 @@
           },
           {
             "p": [
-              0.7307,
-              0.5201,
-              -0.1369
+              -0.7569,
+              0.0981,
+              -0.0686
             ],
             "r": [
               45.0,
@@ -277351,9 +278287,9 @@
           },
           {
             "p": [
-              0.6579,
-              0.6779,
-              0.5566
+              -0.1861,
+              0.8337,
+              -0.6732
             ],
             "r": [
               45.0,
@@ -277376,9 +278312,9 @@
           },
           {
             "p": [
-              -0.5186,
-              0.0566,
-              0.4181
+              0.7711,
+              0.2576,
+              -0.24
             ],
             "r": [
               45.0,
@@ -277401,9 +278337,9 @@
           },
           {
             "p": [
-              -0.4398,
-              0.7801,
-              -0.0891
+              0.3306,
+              0.3393,
+              0.1955
             ],
             "r": [
               45.0,
@@ -278357,9 +279293,9 @@
           },
           {
             "p": [
-              0.0102,
-              0.1223,
-              -0.4887
+              -0.3653,
+              0.5649,
+              0.4369
             ],
             "r": [
               45.0,
@@ -278382,9 +279318,9 @@
           },
           {
             "p": [
-              0.584,
-              0.5207,
-              -0.109
+              -0.6046,
+              0.0984,
+              -0.0552
             ],
             "r": [
               45.0,
@@ -278407,9 +279343,9 @@
           },
           {
             "p": [
-              0.2897,
-              0.6774,
-              0.2457
+              -0.0815,
+              0.8338,
+              -0.2969
             ],
             "r": [
               45.0,
@@ -278432,9 +279368,9 @@
           },
           {
             "p": [
-              -0.4132,
-              0.0567,
-              0.3324
+              0.6139,
+              0.2571,
+              -0.1905
             ],
             "r": [
               45.0,
@@ -278457,9 +279393,9 @@
           },
           {
             "p": [
-              -0.9364,
-              0.7805,
-              -0.1904
+              0.7034,
+              0.3398,
+              0.4169
             ],
             "r": [
               45.0,
@@ -279413,9 +280349,9 @@
           },
           {
             "p": [
-              0.0127,
-              0.1223,
-              -0.61
+              -0.457,
+              0.5643,
+              0.5449
             ],
             "r": [
               45.0,
@@ -279438,9 +280374,9 @@
           },
           {
             "p": [
-              0.9562,
-              0.5207,
-              -0.1785
+              -0.9899,
+              0.0987,
+              -0.091
             ],
             "r": [
               45.0,
@@ -279463,9 +280399,9 @@
           },
           {
             "p": [
-              0.6424,
-              0.6774,
-              0.5447
+              -0.1795,
+              0.834,
+              -0.6585
             ],
             "r": [
               45.0,
@@ -279488,9 +280424,9 @@
           },
           {
             "p": [
-              -0.3376,
-              0.0567,
-              0.2716
+              0.5018,
+              0.2565,
+              -0.1553
             ],
             "r": [
               45.0,
@@ -279513,9 +280449,9 @@
           },
           {
             "p": [
-              -1.0644,
-              0.7805,
-              -0.2164
+              0.7987,
+              0.3404,
+              0.4744
             ],
             "r": [
               45.0,
@@ -280469,9 +281405,9 @@
           },
           {
             "p": [
-              0.0083,
-              0.122,
-              -0.3666
+              -0.2762,
+              0.5628,
+              0.3271
             ],
             "r": [
               45.0,
@@ -280494,9 +281430,9 @@
           },
           {
             "p": [
-              0.5259,
-              0.5213,
-              -0.0978
+              -0.544,
+              0.0995,
+              -0.0509
             ],
             "r": [
               45.0,
@@ -280519,9 +281455,9 @@
           },
           {
             "p": [
-              0.5324,
-              0.6769,
-              0.4525
+              -0.1465,
+              0.8345,
+              -0.5468
             ],
             "r": [
               45.0,
@@ -280544,9 +281480,9 @@
           },
           {
             "p": [
-              -0.5149,
-              0.0569,
-              0.4132
+              0.7653,
+              0.2552,
+              -0.2353
             ],
             "r": [
               45.0,
@@ -280569,9 +281505,9 @@
           },
           {
             "p": [
-              -0.4934,
-              0.7808,
-              -0.1007
+              0.3693,
+              0.342,
+              0.2206
             ],
             "r": [
               45.0,
@@ -281515,9 +282451,9 @@
           },
           {
             "p": [
-              0.0094,
-              0.1216,
-              -0.3833
+              -0.29,
+              0.5616,
+              0.3415
             ],
             "r": [
               45.0,
@@ -281540,9 +282476,9 @@
           },
           {
             "p": [
-              0.7694,
-              0.5219,
-              -0.1425
+              -0.7953,
+              0.1001,
+              -0.0755
             ],
             "r": [
               45.0,
@@ -281565,9 +282501,9 @@
           },
           {
             "p": [
-              0.4779,
-              0.6764,
-              0.4071
+              -0.1299,
+              0.8348,
+              -0.4918
             ],
             "r": [
               45.0,
@@ -281590,9 +282526,9 @@
           },
           {
             "p": [
-              -0.7458,
-              0.057,
-              0.5973
+              1.1082,
+              0.2541,
+              -0.3389
             ],
             "r": [
               45.0,
@@ -281615,9 +282551,9 @@
           },
           {
             "p": [
-              -0.861,
-              0.7812,
-              -0.1763
+              0.6434,
+              0.3431,
+              0.386
             ],
             "r": [
               45.0,
@@ -282620,9 +283556,9 @@
           },
           {
             "p": [
-              0.0189,
-              0.1209,
-              -0.6709
+              -0.5087,
+              0.561,
+              0.5975
             ],
             "r": [
               45.0,
@@ -282645,9 +283581,9 @@
           },
           {
             "p": [
-              0.767,
-              0.5231,
-              -0.141
+              -0.7922,
+              0.1004,
+              -0.0758
             ],
             "r": [
               45.0,
@@ -282670,9 +283606,9 @@
           },
           {
             "p": [
-              0.6864,
-              0.6753,
-              0.5875
+              -0.1858,
+              0.835,
+              -0.7087
             ],
             "r": [
               45.0,
@@ -282695,9 +283631,9 @@
           },
           {
             "p": [
-              -0.4256,
-              0.0572,
-              0.3393
+              0.6309,
+              0.2535,
+              -0.1924
             ],
             "r": [
               45.0,
@@ -282720,9 +283656,9 @@
           },
           {
             "p": [
-              -1.0692,
-              0.7819,
-              -0.2205
+              0.7986,
+              0.3437,
+              0.4802
             ],
             "r": [
               45.0,
