@@ -264,7 +264,7 @@ class HistoryBookUI:
                     parent=self._chart_root,
                     text="",
                     origin=(-0.5, 0.0),
-                    position=(_CHART_X0 + 0.01 + i * 0.19, _CHART_Y1 + 0.020, -0.25),
+                    position=(_CHART_X0 + 0.01 + i * 0.19, _CHART_Y1 + 0.008, -0.25),
                     scale=0.62,
                     color=color.rgb32(*_CHART_RGB[grp]),
                     use_tags=False,
