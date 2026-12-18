@@ -179,6 +179,7 @@ class Monster(ABC):
         self.summon_materialize_timer: float = 0.0
         self.summon_dissipate_timer: float = 0.0
         self.is_dissipating: bool = False
+        self.errand_fade: float = 1.0  # mercenary errand visibility (1.0 = visible, 0.0 = invisible); see core/merc_errand.py
         self.last_hit_phased: bool = False
 
         # Restorative & blessing status effects (Heal cast bars, Bless 10m, Regen 2m)

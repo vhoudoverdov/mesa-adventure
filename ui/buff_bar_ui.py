@@ -664,8 +664,83 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
         self._fill.color = color.rgb32(226, 122, 26)
         self._highlight.color = color.rgba32(255, 184, 82, 165)
         self.buff_bar = ActiveBuffBarUI()
+        self._errand_mode: bool = False
+        self._build_hourglass()
         self.root.enabled = False
         self.buff_bar.root.enabled = False
+
+    # Errand ("away on a quest turn-in") palette: cool slate-blue instead of warm orange
+    _ERRAND_TROUGH = (14, 30, 52, 240)
+    _ERRAND_FILL = (74, 150, 212)
+    _ERRAND_HIGHLIGHT = (170, 218, 255, 165)
+
+    def _build_hourglass(self) -> None:
+        """Pixel hourglass glyph at the bar's left end (top/bottom caps, two bulbs, a sand level quad)."""
+        gx = -self._panel_w * 0.5 + 0.022
+        self._hg_root = Entity(parent=self.root, position=(gx, 0.0), enabled=False)
+        parts = (
+            # (x, y, w, h, rgba, order)
+            (0.0, 0.0155, 0.026, 0.004, (236, 214, 150, 255), 34),  # top cap
+            (0.0, -0.0155, 0.026, 0.004, (236, 214, 150, 255), 34),  # bottom cap
+            (0.0, 0.0090, 0.020, 0.006, (190, 226, 255, 200), 33),  # upper bulb (wide)
+            (0.0, 0.0035, 0.012, 0.006, (190, 226, 255, 200), 33),  # upper bulb (narrow)
+            (0.0, 0.0, 0.004, 0.004, (190, 226, 255, 220), 33),  # neck
+            (0.0, -0.0035, 0.012, 0.006, (190, 226, 255, 200), 33),  # lower bulb (narrow)
+            (0.0, -0.0090, 0.020, 0.006, (190, 226, 255, 200), 33),  # lower bulb (wide)
+        )
+        for x, y, w, h, rgba, order in parts:
+            _ui_layer(
+                Entity(parent=self._hg_root, model="quad", position=(x, y), scale=(w, h), color=color.rgba32(*rgba)),
+                order,
+            )
+        # Sand: shrinks in the top bulb as the lower pile grows (driven by errand progress)
+        self._hg_sand_top = _ui_layer(
+            Entity(parent=self._hg_root, model="quad", position=(0.0, 0.0090), scale=(0.016, 0.004), color=color.rgb32(238, 196, 96)),
+            35,
+        )
+        self._hg_sand_bot = _ui_layer(
+            Entity(parent=self._hg_root, model="quad", position=(0.0, -0.0105), scale=(0.016, 0.001), color=color.rgb32(238, 196, 96)),
+            35,
+        )
+
+    def _set_errand_mode(self, on: bool) -> None:
+        if on == self._errand_mode:
+            return
+        self._errand_mode = on
+        self._hg_root.enabled = on
+        self._last_hp_label = ""
+        if on:
+            self._trough.color = color.rgba32(*self._ERRAND_TROUGH)
+            self._fill.color = color.rgb32(*self._ERRAND_FILL)
+            self._highlight.color = color.rgba32(*self._ERRAND_HIGHLIGHT)
+        else:
+            self._trough.color = color.rgba32(62, 30, 10, 240)
+            self._fill.color = color.rgb32(226, 122, 26)
+            self._highlight.color = color.rgba32(255, 184, 82, 165)
+
+    def update_errand(self, errand, *, show_hud: bool = True) -> None:
+        """Errand view: blue bar that fills as the mercenary's quest turn-in timer runs, with an hourglass."""
+        vis = show_hud and errand is not None
+        if self.root.enabled != vis:
+            self.root.enabled = vis
+        if not vis:
+            self._dragging = False
+            self.buff_bar.update(PlayerEffectManager(), show_hud=False)
+            return
+        self._set_errand_mode(True)
+        self.buff_bar.update(PlayerEffectManager(), show_hud=False)
+        prog = float(errand.progress)
+        super().update(int(round(prog * 1000)), 1000, rested=False)
+        short_name = str(getattr(errand.merc, "name", "Mercenary")).split()[0]
+        lbl = errand.label(short_name)
+        if self._last_hp_label != lbl:
+            self._last_hp_label = lbl
+            self._text.text = lbl
+        # sand drains from the top bulb into the bottom one
+        self._hg_sand_top.scale_y = max(0.0005, 0.004 * (1.0 - prog))
+        self._hg_sand_top.y = 0.0090 - 0.002 * prog
+        self._hg_sand_bot.scale_y = max(0.0005, 0.005 * prog)
+        self._hg_sand_bot.y = -0.0120 + 0.0025 * prog
 
     def is_pointer_over(self) -> bool:
         return super().is_pointer_over() or self.buff_bar.is_pointer_over()
@@ -680,6 +755,7 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
             self._dragging = False
             self.buff_bar.update(PlayerEffectManager(), show_hud=False)
             return
+        self._set_errand_mode(False)
 
         super().update(merc.hp, merc.max_hp, rested=False)
         short_name = str(getattr(merc, "name", "Mercenary")).split()[0]

@@ -60,6 +60,54 @@ _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int
 }
 
 
+_ERRAND_TINT = (138, 226, 255)  # same cool shimmer as Vex's phase flash
+
+
+def _apply_errand_fade(m_vis, vis: float, time_s: float) -> None:
+    """Mercenary errand fade: ghost the rig out (or back in) like Vex's shadow-stealth, down to fully invisible.
+
+    `vis` is 1.0 (fully visible) .. 0.0 (gone); driven by `Monster.errand_fade` (core/merc_errand.py).
+    Recolors every rig/equipment part with a shimmering alpha; once `vis` returns to 1.0 the original
+    colours are restored and the visual's own colour cache is invalidated so it repaints normally.
+    """
+    painted = getattr(m_vis, "_errand_painted", False)
+    if vis >= 0.999:
+        if painted:
+            m_vis._errand_painted = False
+            for ent, rgb in getattr(m_vis, "_parts", ()):
+                ent.color = color.rgb32(*rgb)
+            for ent, rgb, _unlit in getattr(m_vis, "_equip_parts", ()):
+                ent.color = color.rgb32(*rgb)
+            if hasattr(m_vis, "_last_visual_mode"):
+                m_vis._last_visual_mode = None
+            _set_enabled(m_vis.root, True)
+            sh = getattr(m_vis, "shadow", None)
+            base_a = getattr(m_vis, "_errand_shadow_alpha", None)
+            if sh is not None and base_a is not None:
+                sh.alpha = base_a
+        return
+    m_vis._errand_painted = True
+    shimmer = 0.88 + 0.12 * math.sin(time_s * 9.0)
+    alpha = int(255 * max(0.0, min(1.0, vis)) * shimmer)
+    mix = 0.45 * (1.0 - vis)  # drift toward the cool phase tint as it dissolves
+    for ent, rgb in getattr(m_vis, "_parts", ()):
+        r, g, b = (int(rgb[i] + (_ERRAND_TINT[i] - rgb[i]) * mix) for i in range(3))
+        ent.color = color.rgba32(r, g, b, alpha)
+    for ent, rgb, _unlit in getattr(m_vis, "_equip_parts", ()):
+        r, g, b = (int(rgb[i] + (_ERRAND_TINT[i] - rgb[i]) * mix) for i in range(3))
+        ent.color = color.rgba32(r, g, b, alpha)
+    sh = getattr(m_vis, "shadow", None)
+    if sh is not None:
+        if getattr(m_vis, "_errand_shadow_alpha", None) is None:
+            m_vis._errand_shadow_alpha = float(sh.alpha)
+        sh.alpha = m_vis._errand_shadow_alpha * vis
+    _set_enabled(m_vis.root, vis > 0.02)
+    for ui_attr in ("hp_bg", "hp_fill", "label_text"):
+        ui_ent = getattr(m_vis, ui_attr, None)
+        if ui_ent is not None:
+            _set_enabled(ui_ent, False)
+
+
 class _MagicProjectileVisual:
     """Glowing spinning 3D arcane projectile rendered for any `MagicProjectile` (extensible by `spell_id`)."""
 
@@ -2322,6 +2370,7 @@ class CombatVisualManager:
                     ui_ent = getattr(m_vis, ui_attr, None)
                     if ui_ent is not None:
                         _set_enabled(ui_ent, False)
+            _apply_errand_fade(m_vis, float(getattr(m, "errand_fade", 1.0)), time_s)
             mat_s = float(getattr(m, "summon_transition_scale", getattr(m, "summon_materialize_scale", 1.0)))
             if (m.alive or getattr(m, "is_dissipating", False)) and mat_s < 0.999:
                 m_vis._was_materializing = True
