@@ -6890,6 +6890,52 @@ class WorldScene:
                 n_courses=3, n_cols=3, seed_tag=260 + p_i, curb_w=0.18,
             )
 
+    def _add_auction_house_dressing(self, x: float, z: float, rot_deg: float, width: float, depth: float) -> None:
+        """Dress townhouse 0 as the Auction House: a gavel hanging sign by the door and a lot notice board in front.
+
+        All coordinates are local to the house (+Z = door face). Every added surface stands >= 0.01 proud of what
+        it rests on so the world Z-fight audit (0.006) stays clean.
+        """
+        y = float(sample_terrain_height(x, z))
+        piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
+        iron = (46, 48, 54)
+        timber = (66, 46, 30)
+        timber_mid = (112, 74, 46)
+        brass = (218, 178, 72)
+        parchment = (232, 218, 182)
+        hz1 = depth * 0.5
+
+        # Hanging gavel sign on an iron bracket at the north (-X local) corner, clear of the left window & shutters.
+        sx = -(width * 0.5 - 0.14)
+        self._box((sx, 2.30, hz1 + 0.13), (0.12, 0.30, 0.06), iron, parent=piv)           # wall plate
+        self._box((sx, 2.30, hz1 + 0.52), (0.06, 0.06, 0.86), iron, parent=piv)           # projecting arm
+        for cz in (hz1 + 0.30, hz1 + 0.74):
+            self._box((sx, 2.17, cz), (0.02, 0.22, 0.02), iron, parent=piv)               # chains
+        self._box((sx, 1.84, hz1 + 0.52), (0.07, 0.46, 0.74), timber_mid, parent=piv)     # sign board
+        for side in (-1.0, 1.0):
+            fx = sx + side * 0.055
+            self._box((fx, 1.84, hz1 + 0.52), (0.02, 0.38, 0.62), brass, parent=piv)      # gilt panel
+            ex = sx + side * 0.085
+            self._box((ex, 1.94, hz1 + 0.52), (0.02, 0.12, 0.28), timber, parent=piv)     # gavel head
+            self._box((ex, 1.76, hz1 + 0.52), (0.02, 0.26, 0.06), timber, parent=piv)     # gavel handle
+
+        # Lot notice board on two posts in front of the house, south of the stoop, facing the street.
+        bx, bz = width * 0.5 - 0.70, hz1 + 1.40
+        wx = x + bz * math.sin(math.radians(rot_deg)) + bx * math.cos(math.radians(rot_deg))
+        wz = z + bz * math.cos(math.radians(rot_deg)) - bx * math.sin(math.radians(rot_deg))
+        gy = float(sample_terrain_height(wx, wz)) - y
+        for px_o in (-0.52, 0.52):
+            self._box((bx + px_o, gy + 0.78, bz), (0.10, 1.56, 0.10), timber, parent=piv)
+        self._box((bx, gy + 1.28, bz), (1.20, 0.86, 0.08), timber_mid, parent=piv)
+        self._box((bx, gy + 1.78, bz), (1.40, 0.07, 0.30), timber, parent=piv)            # little roof cap
+        card_cols = ((232, 218, 182), (222, 206, 164), (236, 226, 196), (226, 212, 172))
+        seal_cols = ((176, 44, 48), (44, 84, 170), (212, 160, 60), (176, 44, 48))
+        for i, (cdx, cdy) in enumerate(((-0.34, 0.22), (0.14, 0.26), (-0.18, -0.20), (0.34, -0.14))):
+            cz = bz + 0.04 + 0.015
+            self._box((bx + cdx, gy + 1.28 + cdy, cz), (0.30, 0.34, 0.02), card_cols[i], parent=piv)
+            self._box((bx + cdx, gy + 1.28 + cdy + 0.10, cz + 0.03), (0.07, 0.07, 0.02), seal_cols[i], parent=piv)
+            self._box((bx + cdx, gy + 1.28 + cdy - 0.04, cz + 0.03), (0.20, 0.02, 0.02), (96, 80, 60), parent=piv)
+
     def _build_crownwatch_village(self, rng: np.random.Generator) -> None:
         """Build Crownwatch Village: staggered stone walkways, 6 Tudor townhouses, fences, market & red/blue pennants."""
         cw_x, cw_z = CROWNWATCH_CENTER
@@ -6928,6 +6974,14 @@ class WorldScene:
         )
         for h_idx, (hx, hz, hrot, rcol, hw, hd, pen) in enumerate(houses):
             self._add_medieval_townhouse(cw_x + hx, cw_z + hz, hrot, rcol, width=hw, depth=hd, pennant=pen, variant=h_idx)
+
+        # Townhouse 0 is the Crownwatch Auction House (no interior yet; the auctioneer works the stoop).
+        from assets.npcs.townsfolk import AUCTION_HOUSE_OFFSET, AUCTION_HOUSE_ROT_DEG
+
+        self._add_auction_house_dressing(
+            cw_x + AUCTION_HOUSE_OFFSET[0], cw_z + AUCTION_HOUSE_OFFSET[1], AUCTION_HOUSE_ROT_DEG,
+            width=houses[0][4], depth=houses[0][5],
+        )
 
         # Crownwatch Temple: dedicated pale-limestone sanctuary with colonnade portico & spire facing East onto the Square
         self._add_crownwatch_temple_exterior(cw_x - 9.2, cw_z + 0.5)

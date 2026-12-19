@@ -373,6 +373,63 @@ def make_faire_merchants(
     ]
 
 
+AUCTIONEER_ID: str = "auctioneer_perrin"
+# Local offsets from the auction house (Crownwatch townhouse 0): the auctioneer stands just off its front stoop.
+AUCTION_HOUSE_OFFSET: tuple[float, float] = (-8.5, -10.0)   # from CROWNWATCH_CENTER
+AUCTION_HOUSE_ROT_DEG: float = 90.0                         # door faces +X, onto the main street
+
+
+def make_hall_auctioneer(x: float, z: float) -> TownsfolkNPC:
+    """Auctioneer Perrin Vale, behind the rostrum inside the Crownwatch Auction House hall (`[F]` opens the compact
+    menu: Talk / Auctions / Collect; see `core/auction_house.py`)."""
+    return TownsfolkNPC(
+        npc_id=AUCTIONEER_ID,
+        name="Auctioneer Perrin Vale",
+        title="Crownwatch Auctioneer",
+        role="auctioneer",
+        zone="auction_hall",
+        x=x,
+        y=0.0,
+        z=z,
+        facing_deg=180.0,
+        robe_primary_rgb=(40, 62, 120),     # royal-blue frock coat
+        robe_accent_rgb=(226, 182, 74),     # gilt buttons and cuffs
+        hair_rgb=(188, 190, 196),           # powdered silver
+        hair_style="parted",
+        skin_rgb=(230, 196, 166),
+        held_item="book",
+        book_rgb=(120, 36, 40),             # the lot ledger
+        dialogue_lines=(
+            "Going once, going twice... every piece on the block is honest steel and honestly appraised!",
+            "Bid early or bid late, friend, but mind the clock: when the hour runs out, the gavel falls.",
+            "The House keeps a modest cut on a sale and a small deposit to hold your place. Fair is fair.",
+        ),
+    )
+
+
+# Regulars in the hall's gallery: (npc_id, name, title, x, z, facing, robe, accent, hair, hair_style, line)
+_HALL_REGULARS = (
+    ("hall_garrick", "Master Garrick", "Collector of Blades", -4.4, 0.6, 20.0, (96, 40, 36), (210, 168, 70), (84, 60, 44), "parted",
+     "A good edge is a patient investment. I never bid on the first hour."),
+    ("hall_vespera", "Vespera", "Trinket Dealer", 4.6, -1.8, 340.0, (88, 44, 110), (190, 150, 226), (40, 30, 52), "bun",
+     "Watch the hour before the gavel. That is when the quiet ones strike."),
+    ("hall_toren", "Toren", "Armorer", -4.8, -4.4, 10.0, (62, 74, 92), (170, 178, 190), (110, 84, 60), "shoulder",
+     "Steel is steel, but provenance is gold. Ask what a piece has seen."),
+)
+
+
+def make_hall_regulars() -> list[TownsfolkNPC]:
+    """Three of the House's named bidders, standing in the gallery of the auction hall."""
+    out: list[TownsfolkNPC] = []
+    for nid, name, title, x, z, face, robe, accent, hair, style, line in _HALL_REGULARS:
+        out.append(TownsfolkNPC(
+            npc_id=nid, name=name, title=title, role="bidder", zone="auction_hall", x=x, y=0.0, z=z, facing_deg=face,
+            robe_primary_rgb=robe, robe_accent_rgb=accent, hair_rgb=hair, hair_style=style,
+            dialogue_lines=(line,),
+        ))
+    return out
+
+
 def make_alpine_residents(
     alpine_x: float,
     alpine_z: float,

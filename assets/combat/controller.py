@@ -2860,7 +2860,7 @@ class CombatController:
         moved = False
         prev_ax, prev_az = ally.x, ally.z
         if hasattr(ally, "tick_stealth"):
-            in_town_area = bool(biome_id in ("crownwatch", "tavern", "library", "temple"))
+            in_town_area = bool(biome_id in ("crownwatch", "tavern", "library", "temple", "auction_hall"))
             st_reason = ally.tick_stealth(dt, target_enemy=best_enemy, in_town=in_town_area)
             if getattr(ally, "stealth_active", False):
                 _threat.forget(ally.id, hostiles)  # stealth wipes aggro (hostiles in spot range)

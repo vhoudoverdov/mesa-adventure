@@ -57,6 +57,7 @@ from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoar
 from assets.magic import ApprenticeBless
 from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, MercenaryHealthBarUI, PlayerHealthBarUI, PlayerSpellAuraVisual, SummonBuffBarsUI
 from ui.fortress_ui import ExplorerNotesModalUI, ForestmanTollUI
+from ui.auction_house_ui import AuctionHouseUI
 from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
 from ui.game_cursor import GameCursorController
@@ -83,6 +84,7 @@ from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearb
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
 from assets.npcs.mmo_visuals import MMOVisuals
+from assets.npcs.townsfolk import AUCTIONEER_ID
 from core.player import CameraRig, ExplorerController, front_facing_cam_yaw
 from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
 from core.updater import ManualUpdater, spawn_restarted_game
@@ -92,6 +94,8 @@ from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
 from world.tavern_scene import TavernScene
 from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
+from world.auction_hall_data import HALL_ENTRY_SPAWN, AuctionHallWorldData
+from world.auction_hall_scene import AuctionHallScene
 from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
 from world.bell_shrine_data import (
@@ -226,6 +230,7 @@ class MesaUrsinaApp:
         self.tavern_darts_vis: TavernDartsVisuals | None = None
         self.library_data = LibraryWorldData()
         self.temple_data = TempleWorldData()
+        self.auction_hall_data = AuctionHallWorldData()
         self.fortress_data = FortressWorldData()
         self.bell_shrine_data = BellShrineWorldData()
         self.castle_data = CastleWorldData()
@@ -299,6 +304,8 @@ class MesaUrsinaApp:
         self.notice_board_ui = TavernNoticeBoardUI(on_select_slot=self._handle_notice_board_slot)
         self._history_pre_inv_open: bool = False
         self.history_book_ui = HistoryBookUI(on_close=self._on_history_book_closed)
+        self.auction_ui = AuctionHouseUI()
+        self._auction_event_timer: float = 0.0
         self.inventory_ui.on_open_chronicle = self._open_chronicle_from_inventory
         self.player_effects = PlayerEffectManager()
         from assets.professions.core import set_shiny_bonus_provider
@@ -390,6 +397,20 @@ class MesaUrsinaApp:
         )
         self.zones.register(
             ZoneSpec(
+                "auction_hall",
+                self.auction_hall_data,
+                scene_factory=lambda: AuctionHallScene(self.auction_hall_data),
+                unload_on_exit=True,
+                is_safe_zone=True,
+                entry_spawn=HALL_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.auction_house_exit_pos,
+                landmark_id="crownwatch_auction_house",
+                exit_toast="Stepped back outside into Crownwatch Village",
+                history_entry="You entered the Crownwatch Auction House.",
+            )
+        )
+        self.zones.register(
+            ZoneSpec(
                 "temple",
                 self.temple_data,
                 scene_factory=lambda: TempleScene(self.temple_data),
@@ -460,6 +481,7 @@ class MesaUrsinaApp:
         self.modals.register("stash", self.stash_ui, close_on_zone_change=True)
         self.modals.register("notice_board", self.notice_board_ui, close_on_zone_change=True)
         self.modals.register("history_book", self.history_book_ui, close_on_zone_change=True)
+        self.modals.register("auction_house", self.auction_ui, close_on_zone_change=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True)
@@ -635,6 +657,7 @@ class MesaUrsinaApp:
         "tavern": "Loading The Pinecrest Inn...",
         "library": "Loading Crownwatch Library...",
         "temple": "Loading Crownwatch Temple...",
+        "auction_hall": "Loading the Auction House...",
         "fortress": "Loading Hollow Tree Fortress...",
         "bell_shrine": "Loading Sunken Bell-Shrine...",
         "castle": "Loading Crownwatch Castle...",
@@ -722,6 +745,10 @@ class MesaUrsinaApp:
     @property
     def library_scene(self) -> LibraryScene | None:
         return self.zones.get_scene("library", create=False)
+
+    @property
+    def auction_hall_scene(self) -> AuctionHallScene | None:
+        return self.zones.get_scene("auction_hall", create=False)
 
     @property
     def temple_scene(self) -> TempleScene | None:
@@ -827,6 +854,8 @@ class MesaUrsinaApp:
             return "Pinecrest Inn"
         if self.current_zone == "library":
             return "Crownwatch Library"
+        if self.current_zone == "auction_hall":
+            return "Crownwatch Auction House"
         if self.current_zone == "temple":
             return "Crownwatch Temple"
         if self.current_zone == "fortress":
@@ -1506,6 +1535,57 @@ class MesaUrsinaApp:
         self.profile.npc_purses.update(self.profile.emergence.market.bound_purses())
         save_profile(self.profile, self.save_path)
 
+    def _open_auction_house(self) -> None:
+        em = self.profile.emergence
+        self.auction_ui.open(
+            em.item_market.auction, em.item_market, self.profile.inventory, self.profile.currency,
+            toast=lambda m: self.set_toast(m, 3.2), persist=self.persist,
+        )
+
+    def _open_auctioneer_menu(self, npc) -> None:
+        ah = self.profile.emergence.item_market.auction
+
+        def _talk() -> None:
+            line = ah.remark(random) or npc.next_dialogue_line()
+            npc.chat_text = line
+            npc.chat_until = self.elapsed + 5.5
+            self.mmo.push_dialogue(npc.name, "Crownwatch Auction House", line, rgb=(214, 226, 255))
+
+        options = [
+            NpcMenuOption("Talk", _talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+            NpcMenuOption("Auctions", self._open_auction_house, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+        ]
+        if ah.pending_claims():
+            options.append(NpcMenuOption(f"Collect ({ah.pending_claims()})", self._open_auction_house, ROW_COLOR_ALT, TXT_COLOR_WARM))
+        self.npc_menu_ui.open_menu(npc.name, options, target=npc)
+
+    def _update_auction_events(self, dt: float) -> None:
+        """Toast the player's own auction results (won / lost / sold); outbids and expiries stay quiet."""
+        self._auction_event_timer += dt
+        if self._auction_event_timer < 1.0:
+            return
+        self._auction_event_timer = 0.0
+        ah = self.profile.emergence.item_market.auction
+        if not ah.events:
+            return
+        from core.auction_house import TOASTED_EVENTS
+        from core.currency import format_copper as _fc
+
+        for ev in ah.pop_events():
+            kind = ev.get("kind")
+            if kind not in TOASTED_EVENTS:
+                if kind == "outbid":
+                    self.mmo.push_dialogue("Auction House", "Crownwatch", f"You were outbid on {ev['name']} by {ev['by']}.", rgb=(246, 214, 150))
+                elif kind == "watching":
+                    self.mmo.push_dialogue("Auction House", "Crownwatch", f"The {ev['name']} you are watching closes in {ev['hours']} hours.", rgb=(246, 214, 150))
+                continue
+            if kind == "won":
+                self.set_toast(f"Auction won: {ev['name']} for {_fc(int(ev['price']))}. Collect it at the auction house.", 4.6)
+            elif kind == "lost":
+                self.set_toast(f"Auction lost: {ev['name']} sold to {ev['to']} for {_fc(int(ev['price']))}. Collect your refund at the auction house.", 4.6)
+            else:
+                self.set_toast(f"Auction sold: {ev['name']} for {_fc(int(ev['price']))} (you receive {_fc(int(ev['net']))}). Collect at the auction house.", 4.6)
+
     def _npc_talk_line(self, npc) -> str:
         """Townsfolk dialogue: Sybil forecasts, Orin astral remarks, market/ledger asides, or round-robin lines."""
         em = self.profile.emergence
@@ -1820,7 +1900,7 @@ class MesaUrsinaApp:
         if (
             merc is not None
             and merc.species_id == "merc_rogue"
-            and zone_id in ("tavern", "temple", "library", "castle")
+            and zone_id in ("tavern", "temple", "library", "castle", "auction_hall")
             and random.random() < 0.25
         ):
             self._schedule_zone_remark("town_lay_low", chance=0.60)
@@ -3412,6 +3492,9 @@ class MesaUrsinaApp:
         if self.current_zone == "library":
             self.set_toast("No map needed inside Crownwatch Library!", 2.2)
             return
+        if self.current_zone == "auction_hall":
+            self.set_toast("No map needed inside the Auction House!", 2.2)
+            return
         if self.current_zone == "temple":
             self.set_toast("No map needed inside Crownwatch Temple!", 2.2)
             return
@@ -3893,6 +3976,7 @@ class MesaUrsinaApp:
             tavern_data=self.tavern_data,
             library_data=self.library_data,
             temple_data=self.temple_data,
+            auction_hall_data=self.auction_hall_data,
             fortress_data=self.fortress_data,
             bell_shrine_data=self.bell_shrine_data,
             castle_data=self.castle_data,
@@ -4119,6 +4203,19 @@ class MesaUrsinaApp:
             near_lib_npc.chat_text = line
             near_lib_npc.chat_until = self.elapsed + 5.5
             self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
+        elif k == "auction_hall_board":
+            self._open_auction_house()
+        elif k == "auction_hall_exit":
+            self.exit_interior("auction_hall")
+        elif k == "auction_hall_npc":
+            npc = ix.target
+            if npc.npc_id == AUCTIONEER_ID:
+                self._open_auctioneer_menu(npc)
+            else:
+                line = self._npc_talk_line(npc)
+                npc.chat_text = line
+                npc.chat_until = self.elapsed + 5.5
+                self.mmo.push_dialogue(npc.name, "Crownwatch Auction House", line, rgb=(214, 226, 255))
         elif k == "temple_exit":
             self.exit_temple()
         elif k == "temple_cleric":
@@ -4180,7 +4277,9 @@ class MesaUrsinaApp:
                     self.set_toast("Rusted counterweight chains groan as the stone platform rises back up the shaft...", 3.8)
         elif k == "overworld_npc":
             npc = ix.target
-            if getattr(npc, "shop_id", ""):
+            if npc.npc_id == AUCTIONEER_ID:
+                self._open_auctioneer_menu(npc)
+            elif getattr(npc, "shop_id", ""):
                 self._active_merchant = npc
                 self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
             else:
@@ -4227,6 +4326,9 @@ class MesaUrsinaApp:
             return False
         if self.current_zone == "library":
             self.set_toast("No need to pitch a tent inside Crownwatch Library!", 2.4)
+            return False
+        if self.current_zone == "auction_hall":
+            self.set_toast("No need to pitch a tent inside the Auction House!", 2.4)
             return False
         if self.current_zone == "castle":
             self.set_toast("Can't pitch a camp inside Crownwatch Castle!", 2.4)
@@ -4600,6 +4702,9 @@ class MesaUrsinaApp:
                 if self.explorer_trade_ui.handle_click():
                     return
 
+        if self.auction_ui.is_open:
+            self.auction_ui.handle_input(key)
+            return
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return
@@ -5071,6 +5176,8 @@ class MesaUrsinaApp:
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
+        self.auction_ui.tick(dt)
+        self._update_auction_events(dt)
 
         # Poll manually-triggered updater (never runs automatically)
         upd_res = self.updater.poll_result()
@@ -5441,6 +5548,21 @@ class MesaUrsinaApp:
             self.history_book_ui.update()
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
+        elif self.current_zone == "auction_hall":
+            from ursina import scene as u_scene
+
+            u_scene.fog_density = 0.0
+            self.atmo.sun_light.color = color.rgb32(240, 214, 170)
+            self.atmo.ambient_light.color = color.rgb32(160, 138, 112)
+            self.auction_hall_scene.update(
+                self.elapsed,
+                time_of_day=self.time_of_day,
+                show_ui=(not self.auction_ui.is_open and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
+                auction=self.profile.emergence.item_market.auction,
+                dt=dt,
+            )
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.auction_ui.is_open))
         elif self.current_zone == "temple":
             from ursina import scene as u_scene
 

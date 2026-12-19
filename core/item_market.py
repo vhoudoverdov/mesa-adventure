@@ -63,6 +63,7 @@ BUZZ_DECAY = 0.965
 BIDDING_WAR_CHANCE = 0.04       # a sale may turn into a bidding war that sparks a bubble
 RESERVE = 0.88                   # a seller refuses bids below this fraction of the lot's current value
 TREND_HOURS = 24.0               # `trend` compares the value against the ledger one in-game day ago
+AUCTION_LIST_SHARE = 0.65        # share of hourly collector trades that go through the Crownwatch auction block
 
 AFFIX_KEYS: tuple[str, ...] = (
     "strength", "dexterity", "magic", "vitality",
@@ -175,7 +176,7 @@ class Lot:
                 mods=max(0, int(mods)), quality=max(0.0, min(1.0, float(quality))),
                 affix_keys=tuple(str(k) for k in akeys if str(k) in AFFIX_KEYS),
                 tags=tuple(str(t) for t in tags)[:3],
-                holder=str(holder) if str(holder) in _PATRON_BY_ID else PATRONS[0].patron_id,
+                holder=str(holder)[:40] if str(holder) in _PATRON_BY_ID or str(holder).strip() else PATRONS[0].patron_id,
                 buzz=max(-0.3, min(0.9, float(buzz))), trades=max(0, int(trades)),
                 peak=max(0.0, float(peak)), ref_value=max(0.0, float(ref)), player_origin=bool(origin),
                 lost_in=lost_in, lost_hours=lost_hours, lost_item=lost_item,
@@ -262,6 +263,9 @@ class ItemMarket:
         self._fad_accum: float = 0.0
         self._kind_pool: list[str] | None = None       # tradable (non-stackable) catalog ids for ambient drift
         self.total_trades: int = 0
+        from core.auction_house import AuctionHouse  # local import: auction_house imports this module's constants
+
+        self.auction: AuctionHouse = AuctionHouse(self)
 
     # --- tastes ---------------------------------------------------------------------------------------------
     def _factor(self, item_id: str, subtype: str, rarity: str, mods: int, quality: float,
@@ -314,7 +318,9 @@ class ItemMarket:
             d *= self.market.index(good) ** 0.5
         return d
 
-    def _make_lot(self, inv: Any, holder: str, *, player_origin: bool = False) -> Lot:
+    @staticmethod
+    def lot_fields(inv: Any) -> tuple[tuple[str, ...], tuple[str, ...], int, float]:
+        """`(affix_keys, tags, fair, quality)` read off a rolled `InventoryItem` (shared with the auction house)."""
         akeys = affix_keys_of(inv)
         tags: list[str] = []
         for a in getattr(inv, "affixes", None) or ():
@@ -328,11 +334,16 @@ class ItemMarket:
             tags.append("spell charges")
         fair = max(1, int(getattr(inv, "value_copper", 1)))
         q = float(getattr(inv, "roll_quality", 0.5))
+        return akeys, tuple(tags[:3]), fair, (q if q >= 0.0 else 0.5)
+
+    def _make_lot(self, inv: Any, holder: str, *, player_origin: bool = False) -> Lot:
+        akeys, tags_t, fair, q = self.lot_fields(inv)
+        tags = list(tags_t)
         lot = Lot(
             uid=self._next_uid, item_id=str(inv.item_id), name=str(inv.name), rarity=_rarity_id(inv),
             category=str(getattr(inv, "category", "") or "").lower(),
             subtype=str(getattr(inv, "subtype", "") or "").lower(), fair=fair, value=float(fair),
-            mods=mod_count(inv), quality=q if q >= 0.0 else 0.5, affix_keys=akeys, tags=tuple(tags[:3]),
+            mods=mod_count(inv), quality=q, affix_keys=akeys, tags=tuple(tags[:3]),
             holder=holder, player_origin=player_origin,
         )
         self._next_uid += 1
@@ -497,7 +508,9 @@ class ItemMarket:
 
     def holder_name(self, lot: Lot) -> str:
         p = _PATRON_BY_ID.get(lot.holder)
-        return p.name if p is not None else "an unknown collector"
+        if p is not None:
+            return p.name
+        return lot.holder if lot.holder else "an unknown collector"   # an explorer who won it at auction
 
     def status_clause(self, lot: Lot) -> str:
         """Ledger provenance clause: either `lost in <Dungeon>` or `held by <Patron>`."""
@@ -584,6 +597,7 @@ class ItemMarket:
         while self._trade_accum >= 1.0:
             self._trade_accum -= 1.0
             self._trade()
+        self.auction.step_hour()
 
         # 4. Lots follow fundamentals and cool off; lost lots age and accrue quiet notoriety.
         for lot in self.lots:
@@ -631,13 +645,18 @@ class ItemMarket:
 
     def _trade(self) -> None:
         """One virtual sale attempt: a patron bids on a lot; the price (and the tastes) move on the outcome."""
-        tradable = [l for l in self.lots if not l.lost_in]
+        on_block = self.auction.lot_uids()
+        tradable = [l for l in self.lots if not l.lost_in and l.uid not in on_block]
         if not tradable:
             return
         rng = self.rng
         # Hot pieces trade more; cheaper pieces are more liquid.
         weights = [max(0.05, 1.0 + lot.buzz * 2.0) / math.sqrt(max(1.0, lot.value / 20_000.0)) for lot in tradable]
         lot = rng.choices(tradable, weights)[0]
+        # Most sales now happen in the open: the holder puts the piece on the Crownwatch auction block and the
+        # sale settles (through `record_sale`) when the auction closes. Full block or a failed roll sells privately.
+        if self.auction.open_npc_slots() > 0 and rng.random() < AUCTION_LIST_SHARE and self.auction.list_lot(lot, rng):
+            return
         buyers = [p for p in PATRONS if p.patron_id != lot.holder and p.wealth >= lot.value * 0.8]
         if not buyers:
             lot.buzz = max(-0.3, lot.buzz - 0.02)
@@ -650,12 +669,16 @@ class ItemMarket:
             lot.buzz = min(0.9, lot.buzz + 0.2)
         bid = _clamp(bid, lot.fair * LOT_MIN_MULT, lot.fair * LOT_MAX_MULT)
         bid = min(bid, float(buyer.wealth))
-        prev = lot.value
-        if bid < prev * RESERVE:
+        if bid < lot.value * RESERVE:
             lot.buzz = max(-0.3, lot.buzz - 0.03)          # no takers at the asking price
             return
+        self.record_sale(lot, buyer.patron_id, bid)
+
+    def record_sale(self, lot: Lot, buyer_id: str, bid: float) -> None:
+        """A lot changed hands at `bid`: move its value, hand it over and warm/cool its kind, family and affixes."""
+        prev = lot.value
         lot.value = _clamp(prev + (bid - prev) * 0.5, lot.fair * LOT_MIN_MULT, lot.fair * LOT_MAX_MULT)
-        lot.holder = buyer.patron_id
+        lot.holder = str(buyer_id)
         lot.trades += 1
         self.total_trades += 1
         lot.peak = max(lot.peak, lot.value)
@@ -736,6 +759,7 @@ class ItemMarket:
             "ref_accum": round(self._ref_accum, 3),
             "fad_accum": round(self._fad_accum, 3),
             "total_trades": self.total_trades,
+            "auction": self.auction.to_dict(),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -768,6 +792,7 @@ class ItemMarket:
             self._ref_accum = max(0.0, float(data.get("ref_accum", 0.0)))
             self._fad_accum = max(0.0, float(data.get("fad_accum", 0.0)))
             self.total_trades = max(0, int(data.get("total_trades", 0)))
+            self.auction.load_dict(data.get("auction"))
         except (TypeError, ValueError, AttributeError):
             # A corrupt block must never break loading: start with a fresh ledger.
             self.lots = []

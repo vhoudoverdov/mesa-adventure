@@ -113,6 +113,7 @@ def resolve_contextual_interaction(
     tavern_data: Any = None,
     library_data: Any = None,
     temple_data: Any = None,
+    auction_hall_data: Any = None,
     fortress_data: Any = None,
     bell_shrine_data: Any = None,
     castle_data: Any = None,
@@ -269,6 +270,23 @@ def resolve_contextual_interaction(
             )
         return None
 
+    if zone == "auction_hall" and auction_hall_data is not None:
+        if auction_hall_data.is_near_exit(px, pz):
+            return ContextualInteraction("auction_hall_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
+        if auction_hall_data.is_near_board(px, pz):
+            return ContextualInteraction("auction_hall_board", "[F] Browse the Lot Board", (255, 232, 160), (44, 40, 70))
+        near_npc = auction_hall_data.find_nearby_npc(px, pz)
+        if near_npc is not None:
+            auctioneer = getattr(near_npc, "role", "") == "auctioneer"
+            return ContextualInteraction(
+                "auction_hall_npc",
+                f"[F] Talk to {near_npc.name}",
+                (255, 232, 160) if auctioneer else (214, 232, 255),
+                (44, 40, 70) if auctioneer else (32, 36, 56),
+                target=near_npc,
+            )
+        return None
+
     if zone == "temple" and temple_data is not None:
         if temple_data.is_near_exit(px, pz):
             return ContextualInteraction("temple_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
@@ -366,6 +384,7 @@ def resolve_contextual_interaction(
     overworld_entrances = (
         ("is_near_tavern_entrance", "enter_zone", "tavern", "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)),
         ("is_near_library_entrance", "enter_zone", "library", "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)),
+        ("is_near_auction_house_entrance", "enter_zone", "auction_hall", "[F] Enter the Auction House", (255, 232, 160), (44, 40, 70)),
         ("is_near_temple_entrance", "enter_zone", "temple", "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)),
         ("is_near_castle_entrance", "enter_zone", "castle", "[F] Enter Crownwatch Castle", (198, 224, 255), (34, 42, 78)),
         ("is_near_fortress_entrance", "enter_zone", "fortress", "[F] Enter Hollow Tree Fortress", (198, 246, 182), (30, 52, 28)),
