@@ -80,7 +80,7 @@ class AuctionHallScene:
         for i in range(n):
             tone = (146, 100, 62) if i % 2 == 0 else (130, 88, 54)
             box((-hx + 0.12 + (i + 0.5) * pitch, 0.012, 0.0), (pitch - 0.03, 0.024, hz * 2 - 0.24), tone)
-        box((0.0, 0.034, -0.4), (2.7, 0.020, 15.4), (112, 34, 40))
+        box((0.0, 0.034, -0.4), (2.84, 0.020, 15.4), (112, 34, 40))
         box((0.0, 0.046, -0.4), (2.2, 0.016, 14.9), gold)
         box((0.0, 0.056, -0.4), (1.9, 0.016, 14.5), (128, 38, 44))
 
@@ -92,12 +92,12 @@ class AuctionHallScene:
         box((0.0, cy + 0.25, 0.0), (hx * 2 + 1.4, 0.5, hz * 2 + 1.4), oak_dark)
         for bz in (-7.5, -3.8, -0.1, 3.6, 7.3):
             box((0.0, cy - 0.22, bz), (hx * 2, 0.36, 0.32), oak_mid)
-        # Dark wainscot and chair rail on all four walls
+        # Dark wainscot and chair rail on all four walls (rail rests flush on top of wainscot)
         for sgn in (-1, 1):
             box((0.0, 0.70, sgn * (hz - 0.03)), (hx * 2, 1.40, 0.06), oak_mid)
-            box((0.0, 1.43, sgn * (hz - 0.05)), (hx * 2, 0.10, 0.10), oak_dark)
+            box((0.0, 1.45, sgn * (hz - 0.05)), (hx * 2, 0.10, 0.10), oak_dark)
             box((sgn * (hx - 0.03), 0.70, 0.0), (0.06, 1.40, hz * 2 - 0.12), oak_mid)
-            box((sgn * (hx - 0.05), 1.43, 0.0), (0.10, 0.10, hz * 2 - 0.20), oak_dark)
+            box((sgn * (hx - 0.05), 1.45, 0.0), (0.10, 0.10, hz * 2 - 0.20), oak_dark)
 
         # South exit door
         box((0.0, 1.55, -hz + 0.09), (2.4, 3.1, 0.18), oak_dark)
@@ -139,7 +139,7 @@ class AuctionHallScene:
         # Gallery benches
         for bx, bz, hw, hd in self.data.benches:
             box((bx, 0.46, bz), (hw * 2, 0.10, hd * 2), oak_warm)
-            box((bx, 0.80, bz - hd + 0.03), (hw * 2, 0.62, 0.06), oak_mid)                    # backrest toward the door
+            box((bx, 0.82, bz - hd + 0.03), (hw * 2, 0.62, 0.06), oak_mid)                    # backrest rests flush on seat top
             for lx in (-hw + 0.18, hw - 0.18):
                 box((bx + lx, 0.22, bz), (0.12, 0.44, hd * 2 - 0.1), oak_dark)
 
@@ -161,8 +161,8 @@ class AuctionHallScene:
         box((0.0, cy - 2.2, 0.0), (0.12, 0.12, 2.6), iron)
         box((0.0, cy - 1.2, 0.0), (0.10, 2.0, 0.10), iron)
         for dx, dz in ((-1.3, 0.0), (1.3, 0.0), (0.0, -1.3), (0.0, 1.3)):
-            box((dx, cy - 2.0, dz), (0.12, 0.30, 0.12), (232, 222, 196))
-            self._box(unlit_b, (dx, cy - 1.78, dz), (0.12, 0.16, 0.12), glow, emissive=True)
+            box((dx, cy - 1.99, dz), (0.10, 0.30, 0.10), (232, 222, 196))
+            self._box(unlit_b, (dx, cy - 1.76, dz), (0.08, 0.16, 0.08), glow, emissive=True)
         for sx, sz in ((-hx + 0.30, -7.0), (-hx + 0.30, 8.0), (hx - 0.30, -7.0), (hx - 0.30, 8.0)):
             box((sx, 3.2, sz), (0.18, 0.38, 0.18), iron)
             self._box(unlit_b, (sx, 3.52, sz), (0.12, 0.16, 0.12), glow, emissive=True)

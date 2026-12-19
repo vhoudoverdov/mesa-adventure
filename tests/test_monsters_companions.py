@@ -2331,6 +2331,10 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         npcs += townsfolk.make_faire_merchants(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_alpine_residents(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_fen_residents(0.0, 0.0, lambda x, z: 0.0, 0.0)
+        npcs += [townsfolk.make_hall_auctioneer(0.0, 0.0)]
+        npcs += townsfolk.make_hall_regulars()
+        npcs += list(townsfolk.make_shop_keepers().values())
+        npcs += [townsfolk.make_wandering_jester(0.0, 0.0, 0.0, "test")]
         self.assertTrue(any(n.held_item == "book" for n in npcs))
         with patch.multiple(town_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor):
             for npc in npcs:

@@ -353,29 +353,29 @@ class TownsfolkVisual:
         plum = (86, 40, 96)
         shoe = (60, 34, 76)
 
-        # Striped hose (left teal, right cream) + curled-toe shoes
+        # Striped hose (left teal, right cream) + curled-toe shoes (stepped proud in X and -Z of legs)
         part((-0.13, 0.30, 0.0), (0.17, 0.52, 0.19), teal)
         part((0.13, 0.30, 0.0), (0.17, 0.52, 0.19), cream)
-        part((-0.13, 0.07, 0.06), (0.17, 0.14, 0.30), shoe)
-        part((0.13, 0.07, 0.06), (0.17, 0.14, 0.30), shoe)
+        part((-0.13, 0.07, 0.05), (0.205, 0.14, 0.32), shoe)
+        part((0.13, 0.07, 0.05), (0.205, 0.14, 0.32), shoe)
         part((-0.13, 0.14, 0.24), (0.09, 0.07, 0.10), gold, rot=(-30.0, 0.0, 0.0))
         part((0.13, 0.14, 0.24), (0.09, 0.07, 0.10), gold, rot=(-30.0, 0.0, 0.0))
-        # Motley tunic: left half red, right half gold, plum belt, scalloped hem points
-        part((-0.12, 0.84, 0.0), (0.25, 0.60, 0.32), red)
-        part((0.12, 0.84, 0.0), (0.25, 0.60, 0.32), gold)
-        part((0.0, 0.58, 0.0), (0.54, 0.09, 0.36), plum)
-        part((0.0, 0.58, 0.19), (0.12, 0.07, 0.03), gold)
+        # Motley tunic: left half red, right half gold (butt cleanly at x=0, zero overlap), plum belt, scalloped hem
+        part((-0.12, 0.84, 0.0), (0.24, 0.60, 0.32), red)
+        part((0.12, 0.84, 0.0), (0.24, 0.60, 0.32), gold)
+        part((0.0, 0.57, 0.0), (0.54, 0.11, 0.36), plum)
+        part((0.0, 0.57, 0.19), (0.12, 0.07, 0.03), gold)
         for i, tx in enumerate((-0.20, -0.07, 0.07, 0.20)):
             part((tx, 0.50, 0.0), (0.12, 0.14, 0.34), red if i < 2 else gold, rot=(0.0, 0.0, 45.0))
         # Ruff collar of cream and teal points
         part((0.0, 1.17, 0.0), (0.52, 0.09, 0.40), cream)
         for sx in (-0.2, -0.07, 0.07, 0.2):
             part((sx, 1.15, 0.20), (0.07, 0.10, 0.03), teal)
-        # Satchel of curios: feather, a rolled map and a glint
-        part((0.30, 0.62, -0.10), (0.18, 0.22, 0.26), (120, 74, 52))
-        part((0.30, 0.79, -0.10), (0.04, 0.22, 0.03), (96, 220, 168), rot=(0.0, 0.0, -14.0))
-        part((0.30, 0.55, -0.10), (0.20, 0.06, 0.28), gold)
-        part((0.30, 0.72, -0.24), (0.14, 0.05, 0.05), (220, 220, 232), rot=(0.0, 0.0, 20.0))
+        # Satchel of curios: feather, a rolled map and a glint (bottom clear of plum belt -Y)
+        part((0.30, 0.64, -0.10), (0.18, 0.22, 0.26), (120, 74, 52))
+        part((0.30, 0.81, -0.10), (0.04, 0.22, 0.03), (96, 220, 168), rot=(0.0, 0.0, -14.0))
+        part((0.30, 0.57, -0.10), (0.20, 0.06, 0.28), gold)
+        part((0.30, 0.74, -0.24), (0.14, 0.05, 0.05), (220, 220, 232), rot=(0.0, 0.0, 20.0))
 
         # Arms: left waves low, right raised, juggling
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.34, 1.08, 0.0))
@@ -387,11 +387,13 @@ class TownsfolkVisual:
         part((0.0, -0.40, 0.0), (0.17, 0.07, 0.19), red, par=self.arm_r)
         part((0.0, -0.48, 0.02), (0.11, 0.11, 0.11), cream, par=self.arm_r)
         for k, (rgb, ph) in enumerate(((red, 0.0), (teal, 2.09), (gold, 4.19))):
+            rad = 0.20 + 0.04 * k
             ball = Entity(
                 parent=self.body_pivot, model="cube", scale=(0.12, 0.12, 0.12),
-                position=(0.34, 1.7, 0.1), color=color.rgb32(*rgb), shader=unlit_shader, unlit=True,
+                position=(0.34 + math.cos(ph) * (0.16 + rad), 1.72 + abs(math.sin(ph)) * 0.34, 0.12 + math.sin(ph) * 0.10),
+                color=color.rgb32(*rgb), shader=unlit_shader, unlit=True,
             )
-            self._juggle.append((ball, ph, 0.20 + 0.04 * k))
+            self._juggle.append((ball, ph, rad))
 
         # Head: painted face, teal diamond, grin, belled two-horned cap
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
