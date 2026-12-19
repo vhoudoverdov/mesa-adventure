@@ -114,6 +114,7 @@ def resolve_contextual_interaction(
     library_data: Any = None,
     temple_data: Any = None,
     auction_hall_data: Any = None,
+    shop_hall_data: Any = None,
     fortress_data: Any = None,
     bell_shrine_data: Any = None,
     castle_data: Any = None,
@@ -287,6 +288,16 @@ def resolve_contextual_interaction(
             )
         return None
 
+    if zone.startswith("shop_") and shop_hall_data is not None:
+        if shop_hall_data.is_near_exit(px, pz):
+            return ContextualInteraction("shop_hall_exit", "[F] Leave the Shop", (255, 224, 134), (48, 32, 18))
+        keeper = shop_hall_data.find_nearby_npc(px, pz)
+        if keeper is not None:
+            return ContextualInteraction(
+                "shop_hall_npc", f"[F] Browse {keeper.name}'s Wares", (255, 224, 134), (56, 32, 24), target=keeper,
+            )
+        return None
+
     if zone == "temple" and temple_data is not None:
         if temple_data.is_near_exit(px, pz):
             return ContextualInteraction("temple_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
@@ -379,6 +390,13 @@ def resolve_contextual_interaction(
                 lbl = f"[F] Talk to {near_ow_npc.name}"
                 tc, bc = (232, 240, 255), (34, 42, 58)
             return ContextualInteraction("overworld_npc", lbl, tc, bc, target=near_ow_npc)
+
+    # Specialty shop doors (Crownwatch tailor/tanner, taiga lodge, Deepforge)
+    shop_at = getattr(world_data, "shop_site_at", None)
+    if shop_at is not None:
+        site = shop_at(px, pz)
+        if site is not None:
+            return ContextualInteraction("enter_zone", f"[F] Enter {site.name}", (255, 232, 170), (48, 34, 24), target=site.zone_id)
 
     # Overworld entrances (buildings & dungeons)
     overworld_entrances = (

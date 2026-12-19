@@ -462,7 +462,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.currency import COPPER_PER_SILVER, Currency
         from core.interactions import resolve_contextual_interaction
         from ui.merchant_shop_ui import (
-            get_merchant_stock,
+            get_merchant_pool,
             paginate_merchant_stock,
             purchase_merchant_item,
         )
@@ -485,10 +485,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(ix_toren.kind, "overworld_npc")
         self.assertIs(ix_toren.target, toren)
 
-        armor_stock = get_merchant_stock("faire_armor")
+        armor_stock = get_merchant_pool("faire_armor")
         self.assertEqual(len(armor_stock), 160)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 42)
+        self.assertEqual(len(get_merchant_pool("faire_weapons")), 42)
 
         # Pagination slices 160 items into 7 pages: 25 x 6, 10 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -500,7 +500,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (7, 0, 1, 2, 3, 4, 6))
         self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 10])
         # Weapon stock (42 items) spans two pages
-        _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
+        _, _, w_tot = paginate_merchant_stock(get_merchant_pool("faire_weapons"), 0)
         self.assertEqual(w_tot, 2)
 
         # Buying an armor piece from Toren credits Toren's purse and adds it to player inventory
@@ -592,7 +592,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.currency import COPPER_PER_SILVER, Currency
         from core.interactions import resolve_contextual_interaction
         from core.inventory import default_starter_inventory
-        from ui.merchant_shop_ui import get_merchant_stock, paginate_merchant_stock, purchase_merchant_item
+        from ui.merchant_shop_ui import get_merchant_pool, paginate_merchant_stock, purchase_merchant_item
 
         # 1. 20 Common trinkets: 10 Necklaces + 10 Charms
         self.assertEqual(len(TRINKET_CATALOG), 20)
@@ -645,7 +645,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(ix.kind, "overworld_npc")
         self.assertIs(ix.target, vespera)
 
-        stock = get_merchant_stock("faire_trinkets")
+        stock = get_merchant_pool("faire_trinkets")
         self.assertEqual(len(stock), 27)
         self.assertTrue(set(TRINKET_CATALOG.keys()).issubset({it.item_id for it in stock}))
         _, _, tot_pages = paginate_merchant_stock(stock, 0)
@@ -870,7 +870,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             make_inventory_item,
         )
         from assets.magic import SPELL_CATALOG
-        from ui.merchant_shop_ui import get_merchant_stock
+        from ui.merchant_shop_ui import get_merchant_pool
 
         # 1. All 42 Magic/Renowned items exist (32 Magic + 10 Renowned)
         self.assertEqual(len(MAGIC_ITEM_CATALOG), 69)
@@ -913,10 +913,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertGreater(low_r, 200)
 
         # 4. Faire vendors stock their corresponding Magic & Renowned items
-        self.assertTrue(set(MAGIC_ARMOR_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_armor")}))
-        self.assertTrue(set(MAGIC_STAFF_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_magic_weapons")}))
-        self.assertTrue(set(MAGIC_TRINKET_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_trinkets")}))
-        self.assertTrue(set(MAGIC_SWORD_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_weapons")}))
+        self.assertTrue(set(MAGIC_ARMOR_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_armor")}))
+        self.assertTrue(set(MAGIC_STAFF_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_magic_weapons")}))
+        self.assertTrue(set(MAGIC_TRINKET_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_trinkets")}))
+        self.assertTrue(set(MAGIC_SWORD_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_weapons")}))
 
         # 5. No real-world countries or real-world geographic regions in any item name or description
         banned = re.compile(
@@ -932,7 +932,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         """25 wands/distaves/divining rods/blasting rods can roll any spell in the library."""
         from assets.items.magic_catalog import ARCANE_FOCUS_SPECS, FULL_SPELL_LIBRARY, MAGIC_STAFF_CATALOG
         from assets.magic import SPELL_CATALOG
-        from ui.merchant_shop_ui import get_merchant_stock
+        from ui.merchant_shop_ui import get_merchant_pool
 
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
 
@@ -940,7 +940,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(set(FULL_SPELL_LIBRARY), wand_spells)
         self.assertEqual(len(ARCANE_FOCUS_SPECS), 25)
         self.assertEqual({s.base_weapon for s in ARCANE_FOCUS_SPECS}, {"Wand", "Distaff", "Divining Rod", "Blasting Rod"})
-        stock = {x.item_id for x in get_merchant_stock("faire_magic_weapons")}
+        stock = {x.item_id for x in get_merchant_pool("faire_magic_weapons")}
         for sp in ARCANE_FOCUS_SPECS:
             self.assertIn(sp.id, MAGIC_STAFF_CATALOG)
             self.assertIn(sp.id, stock)
@@ -1010,7 +1010,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.inventory import Inventory, InventoryItem
         from core.player_effects import PlayerEffectManager
         from core.stats import BASE_STAT_VALUE, compute_character_stats
-        from ui.merchant_shop_ui import get_merchant_stock
+        from ui.merchant_shop_ui import get_merchant_pool
 
         # 1. Tattooed affix counts by rarity: Common=0, Magic=1, Renowned=3..5, Sacred=4..7
         common_sw = make_inventory_item("short_sword", rng=_rnd.Random(1))
@@ -1095,7 +1095,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         # 3. Vendor Bazaar rolls fresh instances each time a shop window opens
         seen_hood_affixes = set()
         for _ in range(12):
-            stock = get_merchant_stock("faire_armor")
+            stock = get_merchant_pool("faire_armor")
             hood = next(it for it in stock if it.item_id == "vesper_chant_hood")
             seen_hood_affixes.add((hood.affixes[0]["stat"], hood.affixes[0]["value"]))
         self.assertGreater(len(seen_hood_affixes), 1)
@@ -1623,7 +1623,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from assets.monsters import BarbarianMercenary, Forestman, RogueMercenary
         from core.inventory import Inventory
         from core.stats import compute_character_stats
-        from ui.merchant_shop_ui import get_merchant_stock
+        from ui.merchant_shop_ui import get_merchant_pool
 
         # 1. Exactly 20 shields across Common, Magic, and Renowned rarities, including Forestman's Shield with brown stag
         self.assertEqual(len(SHIELD_CATALOG), 20)
@@ -1650,7 +1650,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             self.assertGreaterEqual(len(inst.affixes), 1 if m_sh.rarity == ItemRarity.MAGIC else 3)
 
         # 2. Toren (Armor Merchant) sells strictly 5 shields; the other 15 are loot-only
-        armor_stock = get_merchant_stock("faire_armor")
+        armor_stock = get_merchant_pool("faire_armor")
         sold_shields = [it for it in armor_stock if it.category == "shield"]
         self.assertEqual(len(VENDOR_SHIELD_IDS), 5)
         self.assertEqual(len(sold_shields), 5)
@@ -1658,7 +1658,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertNotIn("forestmans_shield", VENDOR_SHIELD_IDS)
         # Other vendors do not sell shields
         for other_shop in ("faire_weapons", "faire_trinkets", "faire_apothecary", "faire_magic_weapons"):
-            self.assertFalse(any(it.category == "shield" for it in get_merchant_stock(other_shop)))
+            self.assertFalse(any(it.category == "shield" for it in get_merchant_pool(other_shop)))
 
         # Monsters and tomb chests can drop non-vendor shields
         fm = Forestman("fm_shield_check", 0.0, 0.0, seed=12)

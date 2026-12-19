@@ -439,10 +439,15 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertIsNotNone(orin)
         self.assertEqual(orin.name, "Cantor Orin")
         self.assertEqual(orin.shop_id, "faire_magic_weapons")
-        stock_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}
+        from ui.merchant_shop_ui import get_merchant_pool
+
+        stock_ids = {it.item_id for it in get_merchant_pool("faire_magic_weapons")}
         self.assertIn("simple_wooden_staff", stock_ids)
         self.assertIn("cantors_apprentice_stave", stock_ids)
         self.assertEqual(len(stock_ids), 36)
+        shelf_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}   # Orin's shelf is a subset
+        self.assertLess(len(shelf_ids), 36)
+        self.assertTrue({"simple_wooden_staff", "cantors_apprentice_stave"} <= shelf_ids)
 
         cur = Currency(total_copper=200)
         orin_purse = Currency(total_copper=orin.purse.total_copper)

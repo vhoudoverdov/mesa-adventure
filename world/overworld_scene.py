@@ -95,6 +95,9 @@ from world.overworld_data import (
 
 
 CHUNK_SIZE = 34.0
+NPC_SPAWN_RANGE = 64.0      # overworld NPC rigs are built inside this radius...
+NPC_DESPAWN_RANGE = 90.0    # ...and destroyed beyond this one (hysteresis stops pop-in/out flicker)
+NPC_STREAM_PERIOD = 0.5     # seconds between streaming passes
 CHUNK_VIEW_RADIUS = 58.0
 TERRAIN_VIEW_RADIUS = 96.0
 # Isometric-only camera: tighter active radii (scaled by 1/zoom when zoomed out; never exceed the legacy radii).
@@ -293,10 +296,12 @@ class WorldScene:
             HerbNodeVisual(hn, parent=self.root) for hn in self.data.herb_nodes
         ]
         self._npc_ui_root = PlateGroup(parent=camera.ui)
-        self._overworld_npc_visuals: list[TownsfolkVisual] = [
-            TownsfolkVisual(npc, self.root, self._npc_ui_root)
-            for npc in getattr(self.data, "overworld_npcs", ())
-        ]
+        # Overworld NPC rigs are spawned lazily by proximity (`_update_overworld_npc_visuals`): built when the player
+        # comes within NPC_SPAWN_RANGE and destroyed beyond NPC_DESPAWN_RANGE, so a populated world costs memory only
+        # near the player. Keyed by npc_id; a moved NPC (the travelling jester) is rebuilt at its new spot.
+        self._overworld_npc_visuals: list[TownsfolkVisual] = []
+        self._ow_npc_by_id: dict[str, TownsfolkVisual] = {}
+        self._ow_npc_accum: float = NPC_STREAM_PERIOD  # force a pass on the first frame
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
         self._fountains: list[tuple[FountainWater, float, float]] = []  # (water rig, world x, world z)
@@ -3741,6 +3746,7 @@ class WorldScene:
 
         # --- 13. CROWNWATCH VILLAGE: Half-timbered medieval border hamlet with red & blue pennants ---
         self._build_crownwatch_village(rng)
+        self._build_shop_exteriors()
 
         # --- 14. GRAND MERCHANT FAIRE: Traveling medieval pavilions, striped tents & display wares ---
         self._build_medieval_faire(rng)
@@ -6890,6 +6896,110 @@ class WorldScene:
                 n_courses=3, n_cols=3, seed_tag=260 + p_i, curb_w=0.18,
             )
 
+    def _update_overworld_npc_visuals(self, px: float, pz: float, dt_s: float = 0.016, force: bool = False) -> None:
+        """Stream overworld NPC rigs in/out around the player (~2 Hz): spawn inside NPC_SPAWN_RANGE, destroy outside
+        NPC_DESPAWN_RANGE (hysteresis), and rebuild a rig whose NPC has moved (the travelling jester)."""
+        self._ow_npc_accum += dt_s
+        if not force and self._ow_npc_accum < NPC_STREAM_PERIOD:
+            return
+        self._ow_npc_accum = 0.0
+        live = self._ow_npc_by_id
+        for npc in getattr(self.data, "overworld_npcs", ()):
+            d2 = (npc.x - px) ** 2 + (npc.z - pz) ** 2
+            vis = live.get(npc.npc_id)
+            if vis is not None:
+                moved = abs(vis.root.x - npc.x) > 0.01 or abs(vis.root.z - npc.z) > 0.01
+                if moved or d2 > NPC_DESPAWN_RANGE * NPC_DESPAWN_RANGE:
+                    self._drop_overworld_npc_visual(npc.npc_id)
+                    vis = None
+            if vis is None and d2 <= NPC_SPAWN_RANGE * NPC_SPAWN_RANGE:
+                vis = TownsfolkVisual(npc, self.root, self._npc_ui_root)
+                live[npc.npc_id] = vis
+                self._overworld_npc_visuals.append(vis)
+
+    def _drop_overworld_npc_visual(self, npc_id: str) -> None:
+        vis = self._ow_npc_by_id.pop(npc_id, None)
+        if vis is None:
+            return
+        if vis in self._overworld_npc_visuals:
+            self._overworld_npc_visuals.remove(vis)
+        if hasattr(self._npc_ui_root, "remove_plate"):
+            self._npc_ui_root.remove_plate(vis.plate)
+        vis.destroy_all()
+
+    def _shop_sign_glyph(self, piv: Entity, kind: str, sx: float, sy: float, sz: float) -> None:
+        """Small boxy emblem (both faces) on a shop sign board centred at local (sx, sy, sz); every layer >= 0.01 proud."""
+        cream, gold, brown, dark = (238, 228, 200), (222, 182, 78), (150, 100, 62), (52, 40, 34)
+        for side in (-1.0, 1.0):
+            fx = sx + side * 0.055
+            if kind == "tailor":      # spool of thread + needle
+                self._box((fx, sy, sz), (0.02, 0.30, 0.10), cream, parent=piv)
+                self._box((fx, sy + 0.17, sz), (0.02, 0.05, 0.26), gold, parent=piv)
+                self._box((fx, sy - 0.17, sz), (0.02, 0.05, 0.26), gold, parent=piv)
+                self._box((fx + side * 0.02, sy, sz + 0.20), (0.02, 0.40, 0.025), (196, 200, 212), parent=piv, rot_x=24.0)
+            elif kind == "tanner":    # stretched hide
+                self._box((fx, sy, sz), (0.02, 0.28, 0.40), brown, parent=piv)
+                for dz_, dy_ in ((-0.22, 0.17), (0.22, 0.17), (-0.22, -0.17), (0.22, -0.17)):
+                    self._box((fx, sy + dy_, sz + dz_), (0.02, 0.10, 0.10), brown, parent=piv)
+            elif kind == "lodge":     # antlers over a pine
+                self._box((fx, sy - 0.08, sz), (0.02, 0.24, 0.05), cream, parent=piv)
+                for sgn in (-1.0, 1.0):
+                    self._box((fx, sy + 0.10, sz + sgn * 0.14), (0.02, 0.24, 0.04), cream, parent=piv, rot_x=sgn * 28.0)
+                    self._box((fx, sy + 0.20, sz + sgn * 0.24), (0.02, 0.12, 0.04), cream, parent=piv, rot_x=sgn * 52.0)
+            else:                     # anvil
+                self._box((fx, sy - 0.06, sz), (0.02, 0.10, 0.34), dark, parent=piv)
+                self._box((fx, sy + 0.04, sz), (0.02, 0.10, 0.22), dark, parent=piv)
+                self._box((fx, sy + 0.14, sz), (0.02, 0.07, 0.44), (86, 90, 100), parent=piv)
+
+    def _build_shop_exteriors(self) -> None:
+        """Dress the four specialty shops: hanging signs on Crownwatch townhouses 1 and 3, and the two stand-alone
+        cabins (trapper's lodge in Boreal Taiga, the Deepforge in the Dwarven Mountains)."""
+        from world.shop_sites import SHOP_SITES
+
+        iron, timber, timber_mid = (46, 48, 54), (66, 46, 30), (112, 74, 46)
+        board_rgb = {"tailor": (96, 54, 112), "tanner": (122, 82, 50), "lodge": (52, 82, 70), "forge": (86, 44, 36)}
+        for site in SHOP_SITES:
+            x, z = site.x, site.z
+            y = float(sample_terrain_height(x, z))
+            piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=site.rot_deg)
+            if site.kind == "townhouse":
+                width, depth = (5.4, 4.5) if site.house_index == 1 else (5.2, 4.4)
+                hz1 = depth * 0.5
+                sx = -(width * 0.5 - 0.14)
+                self._box((sx, 2.30, hz1 + 0.13), (0.12, 0.30, 0.06), iron, parent=piv)
+                self._box((sx, 2.30, hz1 + 0.52), (0.06, 0.06, 0.86), iron, parent=piv)
+                for cz in (hz1 + 0.30, hz1 + 0.74):
+                    self._box((sx, 2.17, cz), (0.02, 0.22, 0.02), iron, parent=piv)
+                self._box((sx, 1.84, hz1 + 0.52), (0.07, 0.46, 0.74), timber_mid, parent=piv)
+                for side in (-1.0, 1.0):
+                    self._box((sx + side * 0.055, 1.84, hz1 + 0.52), (0.02, 0.38, 0.62), board_rgb[site.key], parent=piv)
+                self._shop_sign_glyph(piv, site.key, sx, 1.84, hz1 + 0.52)
+                continue
+            # Stand-alone cabin (door on local +Z) with a standing signboard to the left of the stoop.
+            if not site.existing:
+                self._add_cabin(x, z, rot_deg=site.rot_deg, snow_roof=(site.kind == "lodge"))
+            wx, wz = self._local_to_world(x, z, site.rot_deg, -1.75, 1.9)
+            wy = float(sample_terrain_height(wx, wz))
+            sp = Entity(parent=self._static_parent(wx, wz), position=(wx, wy, wz), rotation_y=site.rot_deg + 90.0)
+            for oz in (-0.34, 0.34):                                      # sign faces the door's direction
+                self._box((0.0, 0.62, oz), (0.09, 1.24, 0.09), timber, parent=sp)
+            self._box((0.0, 1.10, 0.0), (0.07, 0.50, 0.84), board_rgb[site.key], parent=sp)
+            self._box((0.0, 1.38, 0.0), (0.12, 0.06, 0.96), timber, parent=sp)
+            self._shop_sign_glyph(sp, site.key, 0.0, 1.10, 0.0)
+            if site.kind == "forge":
+                piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y, z), rotation_y=site.rot_deg)
+                ax, az = 1.9, 1.7                                        # outdoor anvil and a glowing coal basket
+                agy = float(sample_terrain_height(*self._local_to_world(x, z, site.rot_deg, ax, az))) - y
+                self._box((ax, agy + 0.24, az), (0.46, 0.48, 0.50), (66, 62, 60), parent=piv)
+                self._box((ax, agy + 0.56, az), (0.62, 0.16, 0.34), (44, 46, 54), parent=piv)
+                self._box((ax, agy + 0.22, az + 0.9), (0.5, 0.44, 0.5), (60, 52, 48), parent=piv)
+                self._box((ax, agy + 0.47, az + 0.9), (0.40, 0.06, 0.40), (255, 132, 44), parent=piv_u, emissive=True)
+
+    @staticmethod
+    def _local_to_world(x: float, z: float, rot_deg: float, lx: float, lz: float) -> tuple[float, float]:
+        r = math.radians(rot_deg)
+        return x + lz * math.sin(r) + lx * math.cos(r), z + lz * math.cos(r) - lx * math.sin(r)
+
     def _add_auction_house_dressing(self, x: float, z: float, rot_deg: float, width: float, depth: float) -> None:
         """Dress townhouse 0 as the Auction House: a gavel hanging sign by the door and a lot notice board in front.
 
@@ -7818,6 +7928,7 @@ class WorldScene:
                 )
 
         # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
+        self._update_overworld_npc_visuals(px, pz, dt_s=dt)
         if self._overworld_npc_visuals:
             self._npc_ui_root.enabled = bool(self.root.enabled and show_npc_ui)
             for nvis in self._overworld_npc_visuals:

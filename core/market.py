@@ -62,7 +62,7 @@ GOOD_TARGET: dict[str, float] = {
     "meals": 50.0, "arms": 30.0, "armor": 30.0, "charms": 24.0,
 }
 GOOD_SPOILAGE: dict[str, float] = {"herbs": 0.025, "fish": 0.03, "meals": 0.02}
-GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "elixirs": 1.8, "meals": 3.4, "arms": 0.95, "armor": 0.85, "charms": 0.58}
+GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "elixirs": 1.8, "meals": 3.4, "arms": 0.95, "armor": 1.95, "charms": 0.58}  # armor: four more outfitters (`assets/npcs/vendors.py`) share the shoppers
 # Raw gathering verb per good, used in explorer remarks.
 _GATHER_VERB: dict[str, str] = {"ore": "swinging a pick", "herbs": "filling a basket", "fish": "working a line"}
 
@@ -113,6 +113,19 @@ CRAFTERS: tuple[Crafter, ...] = (
     Crafter("tavern_patron_tomas", "Tomas", (("fish", 0.9),), "meals", 0.8),
 )
 
+# Newer vendors (`assets/npcs/vendors.py`) declare their own crafting role, so a profile is all a vendor needs.
+def _vendor_crafters() -> tuple[Crafter, ...]:
+    from assets.npcs.vendors import iter_profiles
+
+    return tuple(
+        Crafter(p.vendor_id, p.display_name or p.vendor_id, p.craft_inputs, p.good, p.craft_rate)
+        for p in iter_profiles() if p.craft_rate > 0.0 and p.craft_inputs
+    )
+
+
+CRAFTERS = CRAFTERS + _vendor_crafters()
+_VENDOR_IDS = frozenset(__import__("assets.npcs.vendors", fromlist=["VENDOR_PROFILES"]).VENDOR_PROFILES)
+
 # Purse owners that are Faire/overworld `TownsfolkNPC` instances or tavern/virtual states.
 _MERCHANT_FOCUS: dict[str, tuple[str, str | None]] = {
     # npc_id -> (good they sell, main input good)
@@ -126,6 +139,8 @@ _MERCHANT_FOCUS: dict[str, tuple[str, str | None]] = {
     "bog_witch_maren": ("elixirs", "herbs"),
     "tavern_innkeeper": ("meals", "fish"),
 }
+for _vp in __import__("assets.npcs.vendors", fromlist=["iter_profiles"]).iter_profiles():
+    _MERCHANT_FOCUS.setdefault(_vp.vendor_id, (_vp.good, _vp.craft_inputs[0][0] if _vp.craft_inputs else None))
 
 
 @dataclass(frozen=True)
@@ -222,7 +237,7 @@ class MarketSim:
     def _baseline_for(self, actor: str) -> int:
         base = self._baseline.get(actor)
         if base is None:
-            base = 900 if actor.startswith(("tavern_", "merchant_")) else 450
+            base = 900 if (actor.startswith(("tavern_", "merchant_")) or actor in _VENDOR_IDS) else 450
             self._baseline[actor] = base
         return base
 

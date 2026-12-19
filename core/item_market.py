@@ -110,6 +110,21 @@ PATRONS: tuple[Patron, ...] = (
     Patron("iron_bram", "Iron Bram", 70_000, ("weapon", "armor")),
     Patron("pinecrest_inn", "the Pinecrest Inn", 60_000),
 )
+
+
+def _vendor_patrons() -> tuple[Patron, ...]:
+    """Specialty vendors (`assets/npcs/vendors.py`) with an estate collect for their trade as well as sell it."""
+    from assets.npcs.vendors import iter_profiles
+
+    out = []
+    for vp in iter_profiles():
+        if vp.estate > 0:
+            taste = tuple(c for c in vp.categories if c in ("weapon", "armor", "shield", "trinket"))
+            out.append(Patron(vp.vendor_id, vp.display_name or vp.vendor_id, vp.estate, taste))
+    return tuple(out)
+
+
+PATRONS = PATRONS + _vendor_patrons()
 _PATRON_BY_ID: dict[str, Patron] = {p.patron_id: p for p in PATRONS}
 
 
@@ -727,7 +742,7 @@ class ItemMarket:
             if fashion and r.random() < 0.5:
                 line += f" Collectors are chasing {fashion} of late."
             return line
-        if npc_id.startswith("merchant_"):
+        if npc_id.startswith("merchant_") or npc_id in _PATRON_BY_ID:
             lost = self.lost_lots()
             if lost and r.random() < 0.25:
                 ll = r.choice(lost)

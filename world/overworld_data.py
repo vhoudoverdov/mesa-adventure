@@ -1235,6 +1235,27 @@ class WorldData:
             + make_alpine_residents(ax, az, sample_terrain_height)
             + make_fen_residents(fen_x, fen_z, sample_terrain_height, fen_deck_y + 0.06, wcx, wcz)
         )
+        # The travelling jester-peddler: one NPC whose pitch moves weekly (`set_jester_week`); no collider (he roams).
+        from assets.npcs.townsfolk import make_wandering_jester
+
+        self.jester = make_wandering_jester(0.0, 0.0, 0.0)
+        self.overworld_npcs.append(self.jester)
+        self.set_jester_week(0)
+
+        # Specialty shops: the trapper's lodge (Boreal Taiga) and the Deepforge (Dwarven Mountains) are solid cabins
+        # with a front door; the two Crownwatch townhouse shops reuse the village house colliders above.
+        from world.shop_sites import SHOP_SITES
+
+        for site in SHOP_SITES:
+            if site.kind == "townhouse":
+                continue
+            if not site.existing:
+                self.add_box_collider(site.x, site.z, 1.42, 1.22, site.rot_deg)
+            self.landmarks.append(Landmark(site.landmark_id, site.name, "taiga" if site.kind == "lodge" else "dwarven",
+                                           site.x, site.z, 5.0, kind="building"))
+        for site in SHOP_SITES:
+            if site.kind == "townhouse":
+                self.landmarks.append(Landmark(site.landmark_id, site.name, "crownwatch", site.x, site.z, 4.5, kind="building"))
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         # Spread across each biome's wider wilderness, well clear of spawn, tombs, dungeons, and towns.
@@ -1599,6 +1620,35 @@ class WorldData:
 
         x, z = self._auction_house_door(4.5)
         return x, z, float(AUCTION_HOUSE_ROT_DEG)
+
+    def shop_site_at(self, px: float, pz: float, radius: float = 1.9):
+        """The specialty `ShopSite` whose front door the player stands at (None when not at one)."""
+        from world.shop_sites import SHOP_SITES
+
+        for site in SHOP_SITES:
+            dx, dz = site.door_point(site.entry_out)
+            if (px - dx) ** 2 + (pz - dz) ** 2 <= radius * radius:
+                return site
+        return None
+
+    def shop_exit_pos(self, key: str) -> tuple[float, float, float]:
+        from world.shop_sites import SITE_BY_KEY
+
+        site = SITE_BY_KEY[key]
+        x, z = site.door_point(site.exit_out)
+        return x, z, float(site.rot_deg)
+
+    def set_jester_week(self, week: int) -> bool:
+        """Move the jester to this realm week's stop. Returns True when his position changed."""
+        from world.shop_sites import jester_stop
+
+        label, jx, jz = jester_stop(int(week))
+        j = self.jester
+        moved = abs(j.x - jx) > 1e-6 or abs(j.z - jz) > 1e-6
+        j.x, j.z = jx, jz
+        j.y = float(sample_terrain_height(jx, jz))
+        self.jester_stop_label = label
+        return moved
 
     def is_near_temple_entrance(self, px: float, pz: float, radius: float = 3.8) -> bool:
         tx, tz = TEMPLE_EXTERIOR_CENTER
