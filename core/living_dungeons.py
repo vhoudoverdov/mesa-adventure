@@ -16,8 +16,12 @@ import random
 from dataclasses import dataclass
 from typing import Any
 
+from core.explorer_roster import WANDERER_HANDLES
+
 MAX_LOST_LOTS = 3
 NPC_RECOVERY_MIN_HOURS = 48.0
+CLEAR_DEED_PER_TIER = 3.0   # guild deed points each crew member banks for a cleared dungeon (x tier)
+RETREAT_DEED = 1.0
 DELVE_INTERVAL_HOURS = 5.5
 MAX_STEPS_PER_TICK = 72
 
@@ -44,12 +48,7 @@ DUNGEON_SPECS: tuple[DungeonSpec, ...] = (
 
 DUNGEON_BY_ID: dict[str, DungeonSpec] = {d.dungeon_id: d for d in DUNGEON_SPECS}
 
-_DELVER_HANDLES: tuple[str, ...] = (
-    "cactus_jack", "mesa_milo", "prairie_wren", "trout_wizard", "frost_pip",
-    "taiga_tor", "taiga_astrid", "iron_bram", "coral_claire", "fen_fiona",
-    "spore_sylvie", "forest_rowan", "briar_wren", "watch_garrick",
-    "badlands_kade", "caldera_nora",
-)
+_DELVER_HANDLES: tuple[str, ...] = WANDERER_HANDLES
 
 
 def dungeon_display_name(dungeon_id: str) -> str:
@@ -250,12 +249,31 @@ class LivingDungeonsSim:
                 events.append(ev)
         return events
 
-    def _pick_delver_handle(self, virtual_explorers: Any | None) -> str:
-        if virtual_explorers is not None:
-            pool = getattr(virtual_explorers, "explorers", None)
-            if pool:
-                return str(self.rng.choice(pool).handle)
-        return self.rng.choice(_DELVER_HANDLES)
+    def _pick_crew(self, virtual_explorers: Any | None, spec: DungeonSpec) -> list[Any]:
+        """Pick a 2-4 explorer delve crew (leader first) from those who are home; the more skilled go down."""
+        pool = getattr(virtual_explorers, "explorers", None) if virtual_explorers is not None else None
+        if not pool:
+            return []
+        home = [ex for ex in pool if getattr(ex, "away_hours", 0.0) <= 0.0]
+        size = min(len(home), self.rng.randint(2, 4))
+        if size <= 0:
+            return []
+        picks = self.rng.sample(home, min(len(home), size * 3))
+        picks.sort(key=lambda ex: -float(getattr(ex, "skill", 1.0)))
+        return picks[:size]
+
+    def _apply_crew(self, crew: list[Any], spec: DungeonSpec, outcome: str) -> None:
+        """Take the crew off the gathering pool for a few hours and bank guild deeds / wipe consequences."""
+        for ex in crew:
+            if outcome == "wiped":
+                ex.away_hours = float(self.rng.randint(8, 12))  # recovering
+                ex.purse_copper = int(ex.purse_copper * 0.75)
+            elif outcome == "cleared":
+                ex.away_hours = float(self.rng.randint(4, 7))
+                ex.bonus_deeds += CLEAR_DEED_PER_TIER * spec.tier
+            else:
+                ex.away_hours = float(self.rng.randint(3, 5))
+                ex.bonus_deeds += RETREAT_DEED
 
     def _run_offscreen_delve(
         self,
@@ -270,8 +288,21 @@ class LivingDungeonsSim:
             for spec in DUNGEON_SPECS
         ]
         spec = r.choices(DUNGEON_SPECS, weights=weights, k=1)[0]
+        crew = self._pick_crew(virtual_explorers, spec)
+        leader = str(crew[0].handle) if crew else r.choice(_DELVER_HANDLES)
+        ev = self._resolve_delve(spec, leader, item_market=item_market)
+        self._apply_crew(crew, spec, self.state(spec.dungeon_id).last_outcome)
+        return ev
+
+    def _resolve_delve(
+        self,
+        spec: DungeonSpec,
+        leader: str,
+        *,
+        item_market: Any | None = None,
+    ) -> tuple[str, str] | None:
+        r = self.rng
         st = self.state(spec.dungeon_id)
-        leader = self._pick_delver_handle(virtual_explorers)
         self.total_delves += 1
         st.last_delver = leader
         st.hours_since_delve = 0.0

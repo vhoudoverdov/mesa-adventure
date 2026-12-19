@@ -21,6 +21,7 @@ from core.astral import AstralTidesSim
 from core.currency import Currency, format_copper
 from core.economy import scale_income
 from core.ecology import EcologySim
+from core.explorer_roster import WANDERER_HANDLES
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
 from core.living_dungeons import LivingDungeonsSim
@@ -794,6 +795,13 @@ _OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
     "delvers warned that Sconce Crawlers in Forsaken Chapel sit disguised as three-candle votive dishes",
     "travelers returning from Desecrated Fane described inverted bronze bells floating above flooded flagstones",
     "a caravan guard saw Forestmen step onto the Dark Forest road at dusk to collect the Greenwood toll",
+)
+
+
+# Cadence timers persisted so save/load does not restart every beat (pulses, arcs, visitor, chronicle...).
+_SAVED_ACCUMS: tuple[str, ...] = (
+    "_offscreen_hours_accum", "_record_hours_accum", "_arc_hours_accum", "_pulse_hours_accum",
+    "_visitor_hours_accum", "_chronicle_hours_accum", "_tavern_game_accum",
 )
 
 
@@ -1616,14 +1624,7 @@ class EmergenceManager:
             ev = self.rng.choice(_OFFSCREEN_EVENT_TEMPLATES)
             self.record_event(ev)
             new_events.append(ev)
-            all_handles = (
-                "cactus_jack", "mesa_milo", "sunset_sam", "prairie_wren", "prairie_finn",
-                "trout_wizard", "shiny_hunter99", "dock_gremlin", "frost_pip",
-                "pine_lofi", "taiga_tor", "taiga_astrid", "iron_bram", "coral_claire",
-                "fen_fiona", "spore_sylvie", "forest_rowan", "briar_wren",
-                "watch_garrick", "baker_marta", "smith_toren", "scribe_elara",
-                "badlands_kade", "caldera_nora",
-            )
+            all_handles = WANDERER_HANDLES
             ea, eb = self.rng.sample(all_handles, 2)
             verb = self.rng.choice((
                 "traded supplies with",
@@ -1712,6 +1713,7 @@ class EmergenceManager:
             market=self.market,
             ecology=self.ecology,
             emergence=self,
+            hour_of_day=getattr(cal, "hour", None),
         )
         if self.history is not None and ve_res.history_lines:
             for cat, line in ve_res.history_lines:
@@ -1973,6 +1975,7 @@ class EmergenceManager:
             "living_dungeons": self.living_dungeons.to_dict(),
             "astral": self.astral.to_dict(),
             "weather_fronts": self.weather_fronts.to_dict(),
+            "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
 
@@ -2038,6 +2041,12 @@ class EmergenceManager:
         self.living_dungeons.load_dict(data.get("living_dungeons"))
         self.astral.load_dict(data.get("astral"))
         self.weather_fronts.load_dict(data.get("weather_fronts"))
+        raw_accums = data.get("accums")
+        if isinstance(raw_accums, dict):
+            for k in _SAVED_ACCUMS:
+                v = raw_accums.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    setattr(self, k, max(0.0, float(v)))
         raw_streaks = data.get("patron_streaks")
         self._patron_streaks = {}
         if isinstance(raw_streaks, dict):

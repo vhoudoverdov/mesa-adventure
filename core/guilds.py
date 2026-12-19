@@ -25,16 +25,24 @@ import random
 from dataclasses import dataclass, field
 from typing import Any
 
-from core.virtual_explorers import BIOME_PRETTY, hash_stable
+from core.virtual_explorers import BIOME_PRETTY, hash_stable, rhythm_factor
 
 MOOT_HOURS: float = 120.0
 FOCUS_BONUS: float = 1.5
+FOCUS_REF_SHARE: float = 0.38  # share of a guild on-trade at which the focus bonus is exactly FOCUS_BONUS
 LEAD_CHANGE_COOLDOWN_HOURS: float = 12.0
+# Lead changes are only announced once enough of the moot has elapsed and the new leader is clearly ahead.
+LEAD_CHANGE_MIN_HOURS: float = 24.0
+LEAD_CHANGE_MARGIN: float = 0.04
 MAX_STEPS_PER_TICK: int = 240
 LEADERS_SHOWN: int = 10
-ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.0, "herb": 1.0, "trade": 0.8, "idle": 0.15}
+ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.0, "herb": 1.0, "trade": 0.95, "idle": 0.15}
+# An explorer on an off-screen delve crew (`VirtualExplorer.away_hours`) scores as this, with no focus bonus.
+DELVE_WEIGHT: float = 1.1
 PODIUM_RENOWN: tuple[int, ...] = (3, 2, 1)
 MAX_RECENT_RUMORS: int = 6
+# Rivals gang up on a dynasty: each consecutive Moot win trims the champion's next-Moot score by this much (max 3).
+STREAK_HANDICAP: float = 0.05
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +98,7 @@ class GuildSim:
     lead_cooldown: float = 0.0
     leader_handle: str = ""
     last_winner: str = ""
+    win_streak: int = 0
     recent_rumors: list[str] = field(default_factory=list)
     _member_idx: list[int] = field(default_factory=list)
 
@@ -98,6 +107,9 @@ class GuildSim:
         """Attach the virtual explorer roster whose members the guilds score."""
         self.ve = ve
         self._member_idx = []
+        # Guild loyalty: virtual explorers drift toward their guild's focus trade when choosing work.
+        if ve is not None and hasattr(ve, "loyalty_focus"):
+            ve.loyalty_focus = lambda ex: self.guild_of(ex.handle).focus
         n = len(getattr(ve, "explorers", ()) or ())
         if len(self.deeds) != n:
             self.deeds = (self.deeds + [0.0] * n)[:n]
@@ -119,10 +131,17 @@ class GuildSim:
         return sum(1 for m in idx if m == gi)
 
     # --- standings -------------------------------------------------------------------------------------------
+    def standing_score(self, guild_id: str) -> float:
+        """Moot score: the guild's period points per member, so roster-size luck never decides a Moot."""
+        score = self.states[guild_id].period_points / max(1, self.member_count(guild_id))
+        if guild_id == self.last_winner and self.win_streak > 0:
+            score *= 1.0 - STREAK_HANDICAP * min(3, self.win_streak)
+        return score
+
     def ranked_guilds(self) -> list[tuple[GuildSpec, GuildState]]:
         return sorted(
             ((g, self.states[g.guild_id]) for g in GUILD_SPECS),
-            key=lambda gs: (-gs[1].period_points, -gs[1].renown, gs[0].guild_id),
+            key=lambda gs: (-self.standing_score(gs[0].guild_id), -gs[1].renown, gs[0].guild_id),
         )
 
     def leaders(self, n: int = LEADERS_SHOWN) -> list[LeaderRow]:
@@ -154,13 +173,14 @@ class GuildSim:
         out: list[tuple[str, str]] = []
         if dt_game_hours <= 0.0 or self.ve is None:
             return out
+        hour_end = getattr(calendar, "hour", None)
         self._hour_accum += dt_game_hours
         steps = min(MAX_STEPS_PER_TICK, int(self._hour_accum))
         if steps <= 0:
             return out
         self._hour_accum = 0.0 if steps >= MAX_STEPS_PER_TICK else self._hour_accum - steps
-        for _ in range(steps):
-            self._score_hour()
+        for _i in range(steps):
+            self._score_hour(None if hour_end is None else hour_end - (steps - 1 - _i))
             self.hours_in_moot += 1.0
             self.lead_cooldown = max(0.0, self.lead_cooldown - 1.0)
             out.extend(self._check_leaders())
@@ -169,18 +189,39 @@ class GuildSim:
                 out.extend(self._close_moot())
         return out
 
-    def _score_hour(self) -> None:
+    def _score_hour(self, hour_of_day: float | None = None) -> None:
         members = self._ensure_members()
         exs = self.ve.explorers
         gain = [0.0] * len(GUILD_SPECS)
+        # Shared focus credit: the bonus is a guild-wide credit spread over the members who are on-trade this
+        # hour, so a guild that happens to be mostly on-trade (a popular focus) earns less per head. The
+        # square root keeps some reward for loyalty (more members on-trade still pays the guild more overall).
+        size = [0] * len(GUILD_SPECS)
+        on_focus = [0] * len(GUILD_SPECS)
         for i, ex in enumerate(exs):
-            w = ACTIVITY_WEIGHT.get(ex.activity, 0.15)
-            if w <= 0.0:
-                continue
             gi = members[i]
-            pts = w * float(ex.skill)
+            size[gi] += 1
             if GUILD_SPECS[gi].focus == ex.activity:
-                pts *= FOCUS_BONUS
+                on_focus[gi] += 1
+        focus_mult = [
+            1.0 + (FOCUS_BONUS - 1.0) * max(0.6, min(1.6, (FOCUS_REF_SHARE / max(0.02, on_focus[g] / max(1, size[g]))) ** 1.0))
+            for g in range(len(GUILD_SPECS))
+        ]
+        for i, ex in enumerate(exs):
+            gi = members[i]
+            bonus = float(getattr(ex, "bonus_deeds", 0.0))
+            if bonus > 0.0:
+                ex.bonus_deeds = 0.0
+            delving = float(getattr(ex, "away_hours", 0.0)) > 0.0
+            w = DELVE_WEIGHT if delving else ACTIVITY_WEIGHT.get(ex.activity, 0.15)
+            if w <= 0.0 and bonus <= 0.0:
+                continue
+            pts = w * float(ex.skill)
+            if hour_of_day is not None:
+                pts *= rhythm_factor(hour_of_day, ex.phase_slot)
+            if not delving and GUILD_SPECS[gi].focus == ex.activity:
+                pts *= focus_mult[gi]
+            pts += bonus
             gain[gi] += pts
             self.deeds[i] += pts
         for gi, g in enumerate(GUILD_SPECS):
@@ -218,7 +259,12 @@ class GuildSim:
         if not self.lead_guild:
             self.lead_guild = gid
             return []
+        if self.hours_in_moot < LEAD_CHANGE_MIN_HOURS:
+            self.lead_guild = gid  # early-moot churn is tracked silently
+            return []
         if gid == self.lead_guild or self.lead_cooldown > 0.0:
+            return []
+        if self.standing_score(gid) < self.standing_score(self.lead_guild) * (1.0 + LEAD_CHANGE_MARGIN):
             return []
         old = GUILD_BY_ID[self.lead_guild]
         self.lead_guild = gid
@@ -235,12 +281,14 @@ class GuildSim:
         for k, (g, st) in enumerate(ranked[: len(PODIUM_RENOWN)]):
             st.renown += PODIUM_RENOWN[k]
         wst.titles += 1
-        margin = wst.period_points - sec[1].period_points
-        close = margin <= 0.06 * max(1.0, wst.period_points)
+        win_score = self.standing_score(win.guild_id)
+        margin = win_score - self.standing_score(sec[0].guild_id)
+        close = margin <= 0.06 * max(1.0, win_score)
         for _, st in ranked:
             st.period_points = 0.0
         self.hours_in_moot = 0.0
         self.lead_guild = ""
+        self.win_streak = self.win_streak + 1 if win.guild_id == self.last_winner else 1
         self.last_winner = win.guild_id
         word = _FOCUS_WORD.get(win.focus, "work")
         if close:
@@ -250,6 +298,8 @@ class GuildSim:
             )
         else:
             line = f"{win.name.capitalize()} won the {_ordinal(self.moot_no)} Moot, carried by their {word}."
+        if self.win_streak >= 3:
+            line += f" It is their {_ordinal(self.win_streak)} straight title."
         self._remember(f"{win.name} won the {_ordinal(self.moot_no)} Moot")
         return [("world", line)]
 
@@ -298,6 +348,7 @@ class GuildSim:
             "lcd": round(self.lead_cooldown, 2),
             "lh": self.leader_handle,
             "win": self.last_winner,
+            "ws": self.win_streak,
             "rum": list(self.recent_rumors[-MAX_RECENT_RUMORS:]),
         }
 
@@ -334,6 +385,10 @@ class GuildSim:
         self.leader_handle = str(data.get("lh", "") or "")
         win = str(data.get("win", "") or "")
         self.last_winner = win if win in GUILD_BY_ID else ""
+        try:
+            self.win_streak = max(0, int(data.get("ws", 1 if self.last_winner else 0))) if self.last_winner else 0
+        except (TypeError, ValueError):
+            self.win_streak = 1 if self.last_winner else 0
         rum = data.get("rum")
         if isinstance(rum, list):
             self.recent_rumors = [str(x) for x in rum][-MAX_RECENT_RUMORS:]
