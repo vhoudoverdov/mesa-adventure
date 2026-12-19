@@ -210,7 +210,8 @@ class TestHooks(unittest.TestCase):
     def test_long_run_through_emergence_stays_sane(self) -> None:
         em = EmergenceManager(seed=6)
         em.history = WorldHistory()
-        for _ in range(24 * 200):
+        # Full 100-day 4-season realm year + rollover into year 2 (21 Moot cycles)
+        for _ in range(24 * 105):
             em.history.advance_hours(1.0)
             em.tick_game_hours(1.0)
         for g in ("ore", "herbs", "fish"):

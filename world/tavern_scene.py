@@ -28,7 +28,7 @@ from world.candle_props import (
     spawn_candle_flames,
 )
 from world.painted_art import mount_art_frame
-from world.mesh_utils import release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 from world.tavern_data import (
     BAR_STOOL_X,
     BAR_STOOL_ZS,
@@ -50,27 +50,7 @@ from world.tavern_data import (
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
     """Combine static geometry into 1 GPU draw call with NaN-safe flat face normals."""
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    if mesh is None or not mesh.vertices:
-        return
-    if not emissive:
-        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
-        n_tris = len(verts) // 3
-        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
-        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
-        lens = np.linalg.norm(n, axis=1, keepdims=True)
-        n = n / np.maximum(lens, 1e-6)
-        norms = np.repeat(n, 3, axis=0)
-        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
-        mesh.generate()
-        bucket.shader = lit_with_shadows_shader
-    else:
-        bucket.shader = unlit_shader
-        bucket.unlit = True
-    bucket.double_sided = True
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, name="tavern_batch")
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:

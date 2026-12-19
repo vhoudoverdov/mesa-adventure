@@ -25,34 +25,14 @@ from world.candle_props import (
 from world.statue_props import add_orthodox_statue
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.indoor_cutaway import WALL_KEYS, WALL_LOW_SCALE, classify_box, hidden_walls, occluding_pillars
-from world.mesh_utils import release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 from world.tomb_layouts import sample_floor_zones
 
 
 def _batch_room_bucket(bucket: Entity, emissive: bool = False, lit_shader=None) -> None:
     """Combine static room geometry into 1 GPU draw call with NaN-safe flat face normals."""
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    if mesh is None or not mesh.vertices:
-        return
-    if not emissive:
-        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
-        n_tris = len(verts) // 3
-        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
-        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
-        lens = np.linalg.norm(n, axis=1, keepdims=True)
-        n = n / np.maximum(lens, 1e-6)
-        norms = np.repeat(n, 3, axis=0)
-        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
-        mesh.generate()
-        bucket.shader = lit_shader if lit_shader is not None else lit_with_shadows_shader
-    else:
-        bucket.shader = unlit_shader
-        bucket.unlit = True
-    bucket.double_sided = True
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, lit_shader=lit_shader, name="tomb_room_batch")
 
 
 def _get_fog_gate_texture(size: int = 64) -> Texture:

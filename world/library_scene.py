@@ -24,16 +24,11 @@ from world.library_data import (
     LibraryWorldData,
 )
 from world.book_rows import BookRowMeshBuilder, get_book_atlas, pick_row_window
-from world.mesh_utils import release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
-    bucket.unlit = emissive
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, name="library_batch")
 
 
 class LibraryScene:

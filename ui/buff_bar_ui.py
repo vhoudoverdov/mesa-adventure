@@ -29,15 +29,24 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
+def _set_enabled(ent: Entity, vis: bool) -> None:
+    if ent.enabled != vis:
+        ent.enabled = vis
+
+
+_EMPTY_EFFECTS = PlayerEffectManager()
+
+
 class ActiveBuffBarUI:
     """Compact bottom-of-screen active spell icon bar (e.g. blue cross on white square for Bless)."""
 
     _MAX_SLOTS: int = 6
 
     def __init__(self) -> None:
-        self.root = Entity(parent=camera.ui)
-        self._slots: list[dict[str, Entity]] = []
+        self.root = Entity(parent=camera.ui, enabled=False)
+        self._slots: list[dict] = []
         self._slot_effects: list[ActiveSpellEffect | None] = [None] * self._MAX_SLOTS
+        self._has_any_slot: bool = False
         self._last_anchor_x: float = 0.0
         self._last_anchor_y: float = -0.376
         self._last_tip_text: str = ""
@@ -133,6 +142,9 @@ class ActiveBuffBarUI:
                 "mask_root": mask_root,
                 "timer_bg": timer_bg,
                 "timer_txt": timer_txt,
+                "_last_timer": "",
+                "_last_style": None,
+                "_last_pos": None,
             })
 
         # Compact hover tooltip above the hovered buff/debuff icon
@@ -200,19 +212,26 @@ class ActiveBuffBarUI:
         self._last_anchor_x = anchor_x
         self._last_anchor_y = anchor_y
         if not show_hud:
-            self.root.enabled = False
-            self._tip_root.enabled = False
-            for i in range(self._MAX_SLOTS):
-                self._slot_effects[i] = None
+            _set_enabled(self.root, False)
+            _set_enabled(self._tip_root, False)
+            if self._has_any_slot:
+                for i in range(self._MAX_SLOTS):
+                    self._slot_effects[i] = None
+                    _set_enabled(self._slots[i]["root"], False)
+                self._has_any_slot = False
             return
         active = [e for e in effects.active_list() if not getattr(e, "is_cast_fx", False)][: self._MAX_SLOTS]
-        self.root.enabled = bool(active)
         if not active:
-            self._tip_root.enabled = False
-            for i in range(self._MAX_SLOTS):
-                self._slot_effects[i] = None
-                self._slots[i]["root"].enabled = False
+            _set_enabled(self.root, False)
+            _set_enabled(self._tip_root, False)
+            if self._has_any_slot:
+                for i in range(self._MAX_SLOTS):
+                    self._slot_effects[i] = None
+                    _set_enabled(self._slots[i]["root"], False)
+                self._has_any_slot = False
             return
+        _set_enabled(self.root, True)
+        self._has_any_slot = True
         n = len(active)
         spacing = 0.072
         start_x = anchor_x - 0.5 * (n - 1) * spacing
@@ -224,47 +243,56 @@ class ActiveBuffBarUI:
                 eff: ActiveSpellEffect = active[i]
                 self._slot_effects[i] = eff
                 sx = start_x + i * spacing
-                slot["root"].enabled = True
-                slot["root"].position = (sx, base_y, 0.0)
+                _set_enabled(slot["root"], True)
+                pos_key = (sx, base_y)
+                if slot["_last_pos"] != pos_key:
+                    slot["_last_pos"] = pos_key
+                    slot["root"].position = (sx, base_y, 0.0)
                 is_hov = abs(mx - sx) <= 0.032 and (base_y - 0.052) <= my <= (base_y + 0.032)
                 if is_hov:
                     hovered_idx = i
-                is_clock = eff.icon_style == "analog_clock"
-                is_mask = eff.icon_style == "bandit_mask"
-                slot["clock_root"].enabled = is_clock
-                slot["mask_root"].enabled = is_mask
-                slot["cross_v"].enabled = not (is_clock or is_mask)
-                slot["cross_h"].enabled = not (is_clock or is_mask)
-                if is_mask:
-                    slot["bg"].color = color.rgb32(52, 44, 78)
-                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(112, 56, 176)
-                elif is_clock:
-                    slot["bg"].color = color.rgb32(250, 252, 255)
-                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(18, 20, 26)
-                elif eff.is_debuff:
-                    slot["bg"].color = color.rgb32(255, 236, 236)
-                    slot["cross_v"].color = color.rgb32(204, 42, 42)
-                    slot["cross_h"].color = color.rgb32(204, 42, 42)
-                    slot["border"].color = color.rgb32(198, 46, 46)
-                elif eff.icon_style == "blue_cross":
-                    slot["bg"].color = color.rgb32(248, 250, 255)
-                    slot["cross_v"].color = color.rgb32(42, 108, 224)
-                    slot["cross_h"].color = color.rgb32(42, 108, 224)
-                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(46, 86, 168)
-                elif eff.icon_style == "green_cross":
-                    slot["bg"].color = color.rgb32(244, 255, 246)
-                    slot["cross_v"].color = color.rgb32(48, 178, 86)
-                    slot["cross_h"].color = color.rgb32(48, 178, 86)
-                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(36, 124, 62)
-                else:
-                    slot["bg"].color = color.rgb32(255, 242, 238)
-                    slot["cross_v"].color = color.rgb32(218, 62, 46)
-                    slot["cross_h"].color = color.rgb32(218, 62, 46)
-                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(142, 38, 32)
-                slot["timer_txt"].text = eff.format_remaining()
+                style_key = (eff.icon_style, bool(eff.is_debuff), is_hov)
+                if slot["_last_style"] != style_key:
+                    slot["_last_style"] = style_key
+                    is_clock = eff.icon_style == "analog_clock"
+                    is_mask = eff.icon_style == "bandit_mask"
+                    _set_enabled(slot["clock_root"], is_clock)
+                    _set_enabled(slot["mask_root"], is_mask)
+                    _set_enabled(slot["cross_v"], not (is_clock or is_mask))
+                    _set_enabled(slot["cross_h"], not (is_clock or is_mask))
+                    if is_mask:
+                        slot["bg"].color = color.rgb32(52, 44, 78)
+                        slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(112, 56, 176)
+                    elif is_clock:
+                        slot["bg"].color = color.rgb32(250, 252, 255)
+                        slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(18, 20, 26)
+                    elif eff.is_debuff:
+                        slot["bg"].color = color.rgb32(255, 236, 236)
+                        slot["cross_v"].color = color.rgb32(204, 42, 42)
+                        slot["cross_h"].color = color.rgb32(204, 42, 42)
+                        slot["border"].color = color.rgb32(198, 46, 46)
+                    elif eff.icon_style == "blue_cross":
+                        slot["bg"].color = color.rgb32(248, 250, 255)
+                        slot["cross_v"].color = color.rgb32(42, 108, 224)
+                        slot["cross_h"].color = color.rgb32(42, 108, 224)
+                        slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(46, 86, 168)
+                    elif eff.icon_style == "green_cross":
+                        slot["bg"].color = color.rgb32(244, 255, 246)
+                        slot["cross_v"].color = color.rgb32(48, 178, 86)
+                        slot["cross_h"].color = color.rgb32(48, 178, 86)
+                        slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(36, 124, 62)
+                    else:
+                        slot["bg"].color = color.rgb32(255, 242, 238)
+                        slot["cross_v"].color = color.rgb32(218, 62, 46)
+                        slot["cross_h"].color = color.rgb32(218, 62, 46)
+                        slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(142, 38, 32)
+                rem_txt = eff.format_remaining()
+                if slot["_last_timer"] != rem_txt:
+                    slot["_last_timer"] = rem_txt
+                    slot["timer_txt"].text = rem_txt
             else:
                 self._slot_effects[i] = None
-                slot["root"].enabled = False
+                _set_enabled(slot["root"], False)
 
         if hovered_idx >= 0:
             heff = self._slot_effects[hovered_idx]
@@ -285,11 +313,11 @@ class ActiveBuffBarUI:
                 half_tip = float(self._tip_bg.scale_x) * 0.5
                 hx = max(-half_sw + half_tip + 0.012, min(half_sw - half_tip - 0.012, hx))
                 self._tip_root.position = (hx, hy, 0.0)
-                self._tip_root.enabled = True
+                _set_enabled(self._tip_root, True)
             else:
-                self._tip_root.enabled = False
+                _set_enabled(self._tip_root, False)
         else:
-            self._tip_root.enabled = False
+            _set_enabled(self._tip_root, False)
 
 
 class PlayerHealthBarUI:
@@ -640,7 +668,7 @@ class SummonBuffBarsUI:
                     tip_label=str(getattr(live[i], "name", "Summon")),
                 )
             else:
-                bar.update(PlayerEffectManager(), show_hud=False)
+                bar.update(_EMPTY_EFFECTS, show_hud=False)
 
 
 class MercenaryHealthBarUI(PlayerHealthBarUI):
@@ -725,10 +753,10 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
             self.root.enabled = vis
         if not vis:
             self._dragging = False
-            self.buff_bar.update(PlayerEffectManager(), show_hud=False)
+            self.buff_bar.update(_EMPTY_EFFECTS, show_hud=False)
             return
         self._set_errand_mode(True)
-        self.buff_bar.update(PlayerEffectManager(), show_hud=False)
+        self.buff_bar.update(_EMPTY_EFFECTS, show_hud=False)
         prog = float(errand.progress)
         super().update(int(round(prog * 1000)), 1000, rested=False)
         short_name = str(getattr(errand.merc, "name", "Mercenary")).split()[0]
@@ -753,7 +781,7 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
             self.root.enabled = vis
         if not vis:
             self._dragging = False
-            self.buff_bar.update(PlayerEffectManager(), show_hud=False)
+            self.buff_bar.update(_EMPTY_EFFECTS, show_hud=False)
             return
         self._set_errand_mode(False)
 
@@ -859,12 +887,12 @@ class PlayerSpellAuraVisual:
     def update(self, effects: PlayerEffectManager, px: float, py: float, pz: float, time_s: float, visible: bool = True) -> None:
         active = effects.active_list()
         if not visible or not active:
-            self.root.enabled = False
+            _set_enabled(self.root, False)
             self._last_spell_id = ""
             return
         cycling = len(active) > 1
         eff, slot_p = self.select_active_buff(active, time_s, self._CYCLE_INTERVAL_S)
-        self.root.enabled = True
+        _set_enabled(self.root, True)
         if self._last_spell_id != eff.spell_id:
             self._last_spell_id = eff.spell_id
             self._aura_kind = self._classify_aura(eff)
@@ -873,17 +901,18 @@ class PlayerSpellAuraVisual:
             use_rising_arrows = self._aura_kind == "rising_arrows"
             use_clock = self._aura_kind == "overhead_clock"
             use_cross = self._aura_kind == "overhead_cross"
-            self._cross_root.enabled = use_cross
-            self._rising_arrows_root.enabled = use_rising_arrows
+            _set_enabled(self._cross_root, use_cross)
+            _set_enabled(self._rising_arrows_root, use_rising_arrows)
             self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
+            show_bars = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross)
             for bar in self._bars:
-                bar.enabled = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross)
+                _set_enabled(bar, show_bars)
             for idx_r, ring in enumerate(self._rings):
-                ring.enabled = use_rings and (idx_r < self._active_ring_count)
+                _set_enabled(ring, use_rings and (idx_r < self._active_ring_count))
             for a_root, _ in self._arrows:
-                a_root.enabled = use_arrows
-            self._clock_root.enabled = use_clock
-            if not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross):
+                _set_enabled(a_root, use_arrows)
+            _set_enabled(self._clock_root, use_clock)
+            if show_bars:
                 c1 = color.rgba32(*eff.color_rgb, 216)
                 c2 = color.rgba32(*eff.core_rgb, 234)
                 for i, bar in enumerate(self._bars):

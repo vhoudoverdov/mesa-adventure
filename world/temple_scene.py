@@ -14,7 +14,7 @@ from world.candle_props import (
     spawn_candle_flames,
 )
 from world.door_props import emit_planked_door
-from world.mesh_utils import release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 from world.statue_props import add_orthodox_statue
 from world.temple_data import (
     TEMPLE_ALTAR_POS,
@@ -26,12 +26,7 @@ from world.temple_data import (
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
-    bucket.unlit = emissive
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, name="temple_batch")
 
 
 class TempleScene:

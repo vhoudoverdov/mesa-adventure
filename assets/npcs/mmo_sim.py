@@ -1379,6 +1379,7 @@ class MMOSimulator:
 
     def push_chat(self, msg: ChatMessage) -> None:
         self.chat_log.append(msg)
+        self.chat_revision = int(getattr(self, "chat_revision", 0)) + 1
         if msg.is_economy:
             # Mirror green economy chatter into the Crownwatch Library Chronicle ("Economy" tab).
             hist = getattr(self.emergence, "history", None)

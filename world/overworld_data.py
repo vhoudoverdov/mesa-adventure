@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -95,13 +95,23 @@ class BridgeDeck:
     curve_amp: float  # positive = arch, negative = suspension sag
     axis: str = "x"
     rot_deg: float = 0.0
+    _sin_r: float = field(init=False, repr=False, compare=False)
+    _cos_r: float = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self.rot_deg:
+            r = math.radians(self.rot_deg)
+            object.__setattr__(self, "_sin_r", math.sin(r))
+            object.__setattr__(self, "_cos_r", math.cos(r))
+        else:
+            object.__setattr__(self, "_sin_r", 0.0)
+            object.__setattr__(self, "_cos_r", 1.0)
 
     def height_at(self, x: float, z: float) -> float | None:
         dx = x - self.cx
         dz = z - self.cz
         if self.rot_deg:
-            r = math.radians(self.rot_deg)
-            s, c = math.sin(r), math.cos(r)
+            s, c = self._sin_r, self._cos_r
             lx = dx * c - dz * s
             lz = dx * s + dz * c
         else:
@@ -131,11 +141,21 @@ class BoxCollider:
     half_x: float
     half_z: float
     rot_deg: float = 0.0
+    _sin_r: float = field(init=False, repr=False, compare=False)
+    _cos_r: float = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self.rot_deg:
+            r = math.radians(self.rot_deg)
+            object.__setattr__(self, "_sin_r", math.sin(r))
+            object.__setattr__(self, "_cos_r", math.cos(r))
+        else:
+            object.__setattr__(self, "_sin_r", 0.0)
+            object.__setattr__(self, "_cos_r", 1.0)
 
     def push_out(self, px: float, pz: float, radius: float) -> tuple[float, float]:
         """Return (px, pz) pushed out of this box so a circle of `radius` no longer overlaps it."""
-        r = math.radians(self.rot_deg)
-        s, c = math.sin(r), math.cos(r)
+        s, c = self._sin_r, self._cos_r
         dx, dz = px - self.x, pz - self.z
         lx = dx * c - dz * s
         lz = dx * s + dz * c
@@ -399,26 +419,38 @@ BELL_SHRINE_RETURN_SPAWN = (BELL_SHRINE_EXTERIOR_CENTER[0], BELL_SHRINE_EXTERIOR
 FEN_WITCH_CLEARING_CENTER = (-155.0, 143.0)
 
 
+_BIOME_WEIGHT_SPECS: tuple[tuple[float, float, float, float, float], ...] = (
+    (MESA_CENTER[0], MESA_CENTER[1], 1.0 / 42.0, 1.0 / 42.0, 2.15),
+    (VALLEY_CENTER[0], VALLEY_CENTER[1], 1.0 / 52.0, 1.0 / 50.0, 2.15),
+    (ALPINE_CENTER[0], ALPINE_CENTER[1], 1.0 / 50.0, 1.0 / 50.0, 2.15),
+    (TAIGA_CENTER[0], TAIGA_CENTER[1], 1.0 / 52.0, 1.0 / 52.0, 2.15),
+    (PRAIRIE_CENTER[0], PRAIRIE_CENTER[1], 1.0 / 56.0, 1.0 / 54.0, 2.00),
+    (DWARVEN_CENTER[0], DWARVEN_CENTER[1], 1.0 / 62.0, 1.0 / 60.0, 1.95),
+    (FEN_CENTER[0], FEN_CENTER[1], 1.0 / 52.0, 1.0 / 52.0, 2.05),
+    (BADLANDS_CENTER[0], BADLANDS_CENTER[1], 1.0 / 52.0, 1.0 / 52.0, 2.05),
+    (COAST_CENTER[0], COAST_CENTER[1], 1.0 / 54.0, 1.0 / 52.0, 2.05),
+    (HOLLOW_CENTER[0], HOLLOW_CENTER[1], 1.0 / 54.0, 1.0 / 52.0, 2.05),
+    (CALDERA_CENTER[0], CALDERA_CENTER[1], 1.0 / 54.0, 1.0 / 54.0, 2.05),
+    (DARK_FOREST_CENTER[0], DARK_FOREST_CENTER[1], 1.0 / 96.0, 1.0 / 34.0, 2.05),
+    (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1], 1.0 / 56.0, 1.0 / 34.0, 2.05),
+)
+
+
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
-    """Smooth, wide-radius continuous biome weights across all 11 connected overworld biomes summing to 1."""
-    specs = (
-        (MESA_CENTER, 42.0, 42.0, 2.15),
-        (VALLEY_CENTER, 52.0, 50.0, 2.15),
-        (ALPINE_CENTER, 50.0, 50.0, 2.15),
-        (TAIGA_CENTER, 52.0, 52.0, 2.15),
-        (PRAIRIE_CENTER, 56.0, 54.0, 2.00),
-        (DWARVEN_CENTER, 62.0, 60.0, 1.95),
-        (FEN_CENTER, 52.0, 52.0, 2.05),
-        (BADLANDS_CENTER, 52.0, 52.0, 2.05),
-        (COAST_CENTER, 54.0, 52.0, 2.05),
-        (HOLLOW_CENTER, 54.0, 52.0, 2.05),
-        (CALDERA_CENTER, 54.0, 54.0, 2.05),
-        (DARK_FOREST_CENTER, 96.0, 34.0, 2.05),
-        (CROWNWATCH_CENTER, 56.0, 34.0, 2.05),
-    )
+    """Smooth, wide-radius continuous biome weights across all 13 connected overworld biomes summing to 1."""
+    if isinstance(x, (int, float)) and isinstance(z, (int, float)):
+        fx, fz = float(x), float(z)
+        _exp = math.exp
+        exps = [
+            _exp(-decay * (((fx - cx) * inv_rx) ** 2 + ((fz - cz) * inv_rz) ** 2))
+            for cx, cz, inv_rx, inv_rz, decay in _BIOME_WEIGHT_SPECS
+        ]
+        tot = sum(exps) + 1e-8
+        inv_tot = 1.0 / tot
+        return tuple(e * inv_tot for e in exps)
     exps = [
-        np.exp(-decay * (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2))
-        for (cx, cz), rx, rz, decay in specs
+        np.exp(-decay * (((x - cx) * inv_rx) ** 2 + ((z - cz) * inv_rz) ** 2))
+        for cx, cz, inv_rx, inv_rz, decay in _BIOME_WEIGHT_SPECS
     ]
     tot = sum(exps) + 1e-8
     return tuple(e / tot for e in exps)
@@ -770,6 +802,8 @@ class WorldData:
         self.seed: int | None = seed
         self._locked_chest_rng = random.Random(seed)
         self.bridges: list[BridgeDeck] = []
+        self._bridge_grid: dict[tuple[int, int], list[BridgeDeck]] = {}
+        self._bridge_grid_len: int = 0
         self.colliders: list[CircleCollider] = []
         self._col_grid: dict[tuple[int, int], list[CircleCollider]] = {}
         self.box_colliders: list[BoxCollider] = []
@@ -1690,6 +1724,22 @@ class WorldData:
         self._box_grid = {}
         for box in self.box_colliders:
             self._index_box(box)
+        self._rebuild_bridge_grid()
+
+    def _rebuild_bridge_grid(self) -> None:
+        """Index every walkable `BridgeDeck` into 16u spatial cells so `sample_ground` stays O(1)."""
+        bgrid: dict[tuple[int, int], list[BridgeDeck]] = {}
+        for br in self.bridges:
+            reach = math.hypot(br.half_x, br.half_z) + 0.25
+            x0 = int(math.floor((br.cx - reach) / 16.0))
+            x1 = int(math.floor((br.cx + reach) / 16.0))
+            z0 = int(math.floor((br.cz - reach) / 16.0))
+            z1 = int(math.floor((br.cz + reach) / 16.0))
+            for ix in range(x0, x1 + 1):
+                for iz in range(z0, z1 + 1):
+                    bgrid.setdefault((ix, iz), []).append(br)
+        self._bridge_grid = bgrid
+        self._bridge_grid_len = len(self.bridges)
 
     def _index_box(self, box: BoxCollider) -> None:
         """Register `box` in every 16u grid cell its rotated bounding circle touches."""
@@ -1731,14 +1781,18 @@ class WorldData:
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
         """Return (walkable_y, is_in_water) including bridges and walkable stairs/stoops."""
         ty, wy = sample_ground_fast(x, z)
-        best_y: float | None = None
-        for br in self.bridges:
-            by = br.height_at(x, z)
-            if by is not None and by >= ty - 0.15:
-                if best_y is None or by > best_y:
-                    best_y = by
-        if best_y is not None:
-            return best_y, False
+        if len(self.bridges) != self._bridge_grid_len:
+            self._rebuild_bridge_grid()
+        cell_bridges = self._bridge_grid.get((int(math.floor(x / 16.0)), int(math.floor(z / 16.0))))
+        if cell_bridges:
+            best_y: float | None = None
+            for br in cell_bridges:
+                by = br.height_at(x, z)
+                if by is not None and by >= ty - 0.15:
+                    if best_y is None or by > best_y:
+                        best_y = by
+            if best_y is not None:
+                return best_y, False
         if ty < wy - 0.04:
             return max(ty, wy - 0.34), True
         return ty, False
