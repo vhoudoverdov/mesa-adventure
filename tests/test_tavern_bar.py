@@ -49,7 +49,7 @@ class TestTavernBar(unittest.TestCase):
         )
         self.assertIsNotNone(ix)
         self.assertEqual(ix.kind, "tavern_npc")
-        self.assertIn("[E] Sit at Bar", ix.label)
+        self.assertEqual(ix.label, f"[F] Talk to {inn.name}")
 
     def test_cider_order_multi_sip_and_refill(self) -> None:
         sess = TavernBarSession()

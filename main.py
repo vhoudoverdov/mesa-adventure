@@ -34,6 +34,16 @@ from ui.discard_confirm_modal import DiscardConfirmModal
 from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
 from ui.explorer_menu_ui import ExplorerContextMenuUI, ExplorerTradeUI
+from ui.npc_context_menu_ui import (
+    ROW_COLOR_ACTION,
+    ROW_COLOR_ALT,
+    ROW_COLOR_TALK,
+    TXT_COLOR_GOLD,
+    TXT_COLOR_LIGHT,
+    TXT_COLOR_WARM,
+    NpcContextMenuUI,
+    NpcMenuOption,
+)
 from core.explorer_trade import (
     EXPLORER_INTERACT_RADIUS,
     ExplorerTradeSession,
@@ -455,6 +465,8 @@ class MesaUrsinaApp:
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True)
         self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
         self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
+        self.npc_menu_ui = NpcContextMenuUI()
+        self.modals.register("npc_menu", self.npc_menu_ui, close_on_zone_change=True)
         self.explorer_menu_ui = ExplorerContextMenuUI(
             on_talk=self._on_explorer_talk,
             on_trade=self._on_explorer_trade,
@@ -4035,21 +4047,52 @@ class MesaUrsinaApp:
             self._try_open_room_chest(ix.target)
         elif k == "tavern_npc":
             near_npc = ix.target
-            line = self.tavern_data.talk_to_npc(
-                near_npc,
-                self.player.x,
-                self.player.z,
-                self.elapsed,
-                player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
-            )
-            is_econ = near_npc.role == "visitor" and bool(getattr(near_npc, "last_line_is_economy", False))
-            self.mmo.push_dialogue(
-                near_npc.name,
-                "Tavern",
-                line,
-                rgb=None if is_econ else (255, 228, 152),
-                is_economy=is_econ,
-            )
+            if near_npc.role == "innkeeper":
+                def _talk_innkeeper(npc=near_npc) -> None:
+                    line = self.tavern_data.talk_to_npc(
+                        npc,
+                        self.player.x,
+                        self.player.z,
+                        self.elapsed,
+                        player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
+                    )
+                    self.mmo.push_dialogue(
+                        npc.name,
+                        "Tavern",
+                        line,
+                        rgb=(255, 228, 152),
+                    )
+
+                self.npc_menu_ui.open_menu(
+                    near_npc.name,
+                    [
+                        NpcMenuOption("Talk", _talk_innkeeper, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+                        NpcMenuOption(
+                            "Rooms",
+                            lambda: self.inn_lodging_ui.open(self.tavern_data, self.profile.currency),
+                            ROW_COLOR_ACTION,
+                            TXT_COLOR_GOLD,
+                        ),
+                        NpcMenuOption("Drink", self.start_tavern_bar, ROW_COLOR_ALT, TXT_COLOR_WARM),
+                    ],
+                    target=near_npc,
+                )
+            else:
+                line = self.tavern_data.talk_to_npc(
+                    near_npc,
+                    self.player.x,
+                    self.player.z,
+                    self.elapsed,
+                    player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
+                )
+                is_econ = near_npc.role == "visitor" and bool(getattr(near_npc, "last_line_is_economy", False))
+                self.mmo.push_dialogue(
+                    near_npc.name,
+                    "Tavern",
+                    line,
+                    rgb=None if is_econ else (255, 228, 152),
+                    is_economy=is_econ,
+                )
         elif k == "tavern_notice_board":
             self.notice_board_ui.open(self.profile.emergence, quest_log=self.quest_log)
             self._maybe_mercenary_remark("notice_board", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
@@ -4091,7 +4134,7 @@ class MesaUrsinaApp:
                 self.mmo.push_dialogue(near_cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
                 self.persist()
                 self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
-            self.cleric_dialog_ui.open()
+            self.cleric_dialog_ui.open(title=near_cleric.name, target=near_cleric)
         elif k == "fortress_exit":
             self.exit_fortress()
         elif k == "fortress_chest":
@@ -4107,7 +4150,7 @@ class MesaUrsinaApp:
             npc = ix.target
             if npc.shop_id:
                 self._active_merchant = npc
-                self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id)
+                self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
             else:
                 line = self._npc_talk_line(npc)
                 npc.chat_text = line
@@ -4139,7 +4182,7 @@ class MesaUrsinaApp:
             npc = ix.target
             if getattr(npc, "shop_id", ""):
                 self._active_merchant = npc
-                self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id)
+                self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
             else:
                 if npc.npc_id == "stargazer_astrid":
                     from assets.npcs.townsfolk import pick_astrid_dialogue
@@ -4561,11 +4604,14 @@ class MesaUrsinaApp:
             self.history_book_ui.handle_input(key)
             return
         if self.cleric_dialog_ui.is_open:
-            self.cleric_dialog_ui.handle_input(key)
-            return
+            if self.cleric_dialog_ui.handle_input(key):
+                return
         if self.merchant_dialog_ui.is_open:
-            self.merchant_dialog_ui.handle_input(key)
-            return
+            if self.merchant_dialog_ui.handle_input(key):
+                return
+        if self.npc_menu_ui.is_open:
+            if self.npc_menu_ui.handle_input(key):
+                return
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.confirm_slot is not None:
             self.merchant_shop_ui.handle_input(key)
             return
@@ -5671,6 +5717,13 @@ class MesaUrsinaApp:
                     self.explorer_menu_ui.close()
                 else:
                     self.explorer_menu_ui.update_anchor()
+            for _ctx_menu in (self.merchant_dialog_ui, self.cleric_dialog_ui, self.npc_menu_ui):
+                if _ctx_menu.is_open:
+                    _tgt = _ctx_menu.target
+                    if _tgt is not None and math.hypot(float(_tgt.x) - self.player.x, float(_tgt.z) - self.player.z) > 7.5:
+                        _ctx_menu.close()
+                    else:
+                        _ctx_menu.update_anchor()
             if self.explorer_trade_ui.is_open:
                 self.explorer_trade_ui.update()
                 sess = self.explorer_trade_ui.session

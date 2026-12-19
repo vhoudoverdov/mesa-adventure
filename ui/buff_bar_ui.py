@@ -958,182 +958,30 @@ class PlayerSpellAuraVisual:
             pose_orbit_bar(bar, kind, i, len(self._bars), px, py, pz, time_s)
 
 
-class ClericDialogUI:
-    """Compact sanctuary dialog when speaking with Brother Aldric in Crownwatch Temple."""
+from ui.npc_context_menu_ui import (
+    ROW_COLOR_ACTION,
+    ROW_COLOR_LEAVE,
+    ROW_COLOR_TALK,
+    TXT_COLOR_GOLD,
+    TXT_COLOR_LIGHT,
+    TXT_COLOR_MUTED,
+    NpcContextMenuUI,
+    NpcMenuOption,
+)
+
+
+class ClericDialogUI(NpcContextMenuUI):
+    """Compact floating sanctuary menu when speaking with Brother Aldric (Talk / Bless / Leave)."""
 
     def __init__(self, on_bless, on_talk, on_close=None) -> None:
+        super().__init__(on_close=on_close)
         self._on_bless = on_bless
         self._on_talk = on_talk
-        self._on_close = on_close
-        self.is_open: bool = False
 
-        self.root = Entity(parent=camera.ui, enabled=False)
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, 0.0, -0.18),
-                scale=(2.2, 1.2),
-                color=color.rgba32(8, 10, 16, 148),
-            ),
-            130,
-        )
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                position=(0.0, 0.0, -0.20),
-                scale=(0.68, 0.44),
-                color=color.rgba32(150, 108, 58, 245),
-            ),
-            132,
-        )
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                position=(0.0, 0.0, -0.21),
-                scale=(0.65, 0.41),
-                color=color.rgba32(107, 79, 54, 252),
-            ),
-            134,
-        )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="BROTHER ALDRIC  —  TOWN CLERIC",
-                origin=(0, 0),
-                position=(0.0, 0.145, -0.25),
-                scale=0.80,
-                color=color.rgb32(246, 206, 108),
-                use_tags=False,
-            ),
-            140,
-        )
-        self.sub_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="Peace be with you, traveler. How may the Temple assist you?",
-                origin=(0, 0),
-                position=(0.0, 0.088, -0.25),
-                scale=0.60,
-                color=color.rgb32(241, 228, 196),
-                use_tags=False,
-            ),
-            140,
-        )
-
-        # Button 1: Ask for a Blessing (casts Apprentice's Bless — 10 min!)
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, 0.008, -0.24),
-                scale=(0.52, 0.062),
-                color=color.rgba32(138, 44, 48, 246),
-                on_click=self._handle_bless,
-            ),
-            138,
-        )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="[1]  Ask for a Blessing  (Apprentice's Bless · 10 min)",
-                origin=(0, 0),
-                position=(0.0, 0.008, -0.26),
-                scale=0.66,
-                color=color.rgb32(255, 240, 204),
-                use_tags=False,
-            ),
-            142,
-        )
-
-        # Button 2: Speak with Cleric
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, -0.070, -0.24),
-                scale=(0.52, 0.056),
-                color=color.rgba32(74, 53, 36, 242),
-                on_click=self._handle_talk,
-            ),
-            138,
-        )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="[2]  Speak with Brother Aldric",
-                origin=(0, 0),
-                position=(0.0, -0.070, -0.26),
-                scale=0.62,
-                color=color.rgb32(241, 228, 196),
-                use_tags=False,
-            ),
-            142,
-        )
-
-        # Button 3: Close
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, -0.144, -0.24),
-                scale=(0.30, 0.048),
-                color=color.rgba32(88, 64, 44, 235),
-                on_click=self.close,
-            ),
-            138,
-        )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="[Esc]  Farewell",
-                origin=(0, 0),
-                position=(0.0, -0.144, -0.26),
-                scale=0.58,
-                color=color.rgb32(201, 182, 140),
-                use_tags=False,
-            ),
-            142,
-        )
-
-    def open(self) -> None:
-        self.is_open = True
-        self.root.enabled = True
-
-    def close(self) -> None:
-        if not self.is_open:
-            return
-        self.is_open = False
-        self.root.enabled = False
-        if self._on_close is not None:
-            self._on_close()
-
-    def _handle_bless(self) -> None:
-        self.close()
-        if self._on_bless is not None:
-            self._on_bless()
-
-    def _handle_talk(self) -> None:
-        self.close()
-        if self._on_talk is not None:
-            self._on_talk()
-
-    def handle_input(self, key: str) -> bool:
-        if not self.is_open:
-            return False
-        if key in ("escape", "f"):
-            self.close()
-            return True
-        if key in ("1", "enter", "space"):
-            self._handle_bless()
-            return True
-        if key == "2":
-            self._handle_talk()
-            return True
-        return True
+    def open(self, title: str = "Brother Aldric", target=None) -> None:
+        options = [
+            NpcMenuOption("Talk", self._on_talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+            NpcMenuOption("Bless", self._on_bless, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption("Leave", None, ROW_COLOR_LEAVE, TXT_COLOR_MUTED),
+        ]
+        self.open_menu(title, options, target=target)

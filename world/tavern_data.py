@@ -144,6 +144,8 @@ class TavernNPC:
     chat_until: float = 0.0
     last_line_is_economy: bool = False
     next_chatter_at: float = 4.0
+    interact_held: bool = False
+    interact_hold_until: float = 0.0
     _line_idx: int = 0
     _recent_lines: list[str] = field(default_factory=list)
 
@@ -1380,7 +1382,14 @@ class TavernWorldData:
 
         # Gentle patron movement + ambient tavern chatter
         for npc in self.npcs:
-            if npc.waypoints and len(npc.waypoints) >= 2:
+            if npc.interact_held or sim_time < npc.interact_hold_until:
+                npc.speed_ratio = max(0.0, npc.speed_ratio - dt * 4.0)
+                dx, dz = px - npc.x, pz - npc.z
+                if dx * dx + dz * dz > 1e-4:
+                    target_deg = math.degrees(math.atan2(dx, dz))
+                    diff = _wrap_deg(target_deg - npc.facing_deg)
+                    npc.facing_deg = _wrap_deg(npc.facing_deg + diff * min(1.0, dt * 8.0))
+            elif npc.waypoints and len(npc.waypoints) >= 2:
                 if npc.pause_timer > 0.0:
                     npc.pause_timer -= dt
                     npc.speed_ratio = max(0.0, npc.speed_ratio - dt * 3.0)

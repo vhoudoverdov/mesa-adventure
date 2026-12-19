@@ -949,6 +949,7 @@ class SimulatedPlayer:
     sit_progress: float = 0.0
     coin_purse: Any = None  # Currency purse equivalent to a vendor_purse (seeded lazily by core.explorer_trade)
     resources: dict[str, int] | None = None  # Persistent herb/fish/reagent stash (seeded lazily by core.explorer_trade)
+    interact_held: bool = False  # True while player has this NPC's interaction menu open
     interact_hold_until: float = 0.0  # sim elapsed timestamp while player has this explorer's menu/trade open
     trade_cooldown_until: float = 0.0  # sim elapsed timestamp until which this explorer refuses to open a trade
 
@@ -1792,7 +1793,7 @@ class MMOSimulator:
             sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle)
             if sp.in_tavern:
                 continue
-            if self.elapsed < sp.interact_hold_until:
+            if sp.interact_held or self.elapsed < sp.interact_hold_until:
                 dx, dz = local_px - sp.x, local_pz - sp.z
                 if dx * dx + dz * dz > 1e-4:
                     sp.facing_deg = math.degrees(math.atan2(dx, dz))
