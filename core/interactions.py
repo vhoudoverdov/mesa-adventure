@@ -238,7 +238,7 @@ def resolve_contextual_interaction(
         near_npc = tavern_data.find_nearby_npc(px, py, pz)
         if near_npc is not None:
             if near_npc.role == "innkeeper":
-                lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Rooms & Lodging", (48, 30, 18)
+                lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Rooms  |  [E] Sit at Bar", (48, 30, 18)
             elif near_npc.floor == 1:
                 lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Play Dice", (42, 28, 18)
             else:

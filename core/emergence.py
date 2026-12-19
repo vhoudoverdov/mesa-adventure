@@ -405,6 +405,43 @@ class InnPantry:
             self.daily_special = f"Spiced {specimen_name} Tea & Pie"
         return pay, self.daily_special
 
+    def deliver_from_inventory(self, inventory: Any, currency: Currency) -> tuple[bool, str, str, int, str]:
+        """Consume 1 fresh fish or herb from `inventory.active_bag.slots` and deliver it to the pantry.
+
+        Returns `(ok, kind, specimen_name, pay_copper, daily_special)`.
+        Never pays out unless an actual gathered fish/herb ingredient item is present and consumed.
+        """
+        bag = getattr(inventory, "active_bag", None)
+        slots = getattr(bag, "slots", ()) if bag is not None else ()
+        fish_slots: list[tuple[int, Any]] = []
+        herb_slots: list[tuple[int, Any]] = []
+        for idx, item in enumerate(slots):
+            if item is None or getattr(item, "quantity", 0) <= 0:
+                continue
+            cat = (getattr(item, "category", "") or "").strip().lower()
+            sub = (getattr(item, "subtype", "") or "").strip().lower()
+            if cat != "ingredient":
+                continue
+            if sub == "fish":
+                fish_slots.append((idx, item))
+            elif sub == "herb":
+                herb_slots.append((idx, item))
+        prefer_kind = "fish" if self.fish <= self.herbs else "herbs"
+        if prefer_kind == "fish":
+            chosen_kind, pool = ("fish", fish_slots) if fish_slots else ("herbs", herb_slots)
+        else:
+            chosen_kind, pool = ("herbs", herb_slots) if herb_slots else ("fish", fish_slots)
+        if not pool:
+            return False, "", "", 0, ""
+        slot_idx, chosen_item = pool[-1]
+        specimen = str(getattr(chosen_item, "name", "Fresh Supply"))
+        if chosen_item.quantity > 1:
+            chosen_item.quantity -= 1
+        else:
+            inventory.remove_slot(slot_idx)
+        pay, new_sp = self.deliver_supply(chosen_kind, specimen, currency)
+        return True, chosen_kind, specimen, pay, new_sp
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "fish": round(self.fish, 2),
