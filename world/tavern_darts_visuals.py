@@ -176,9 +176,7 @@ class TavernDartsVisuals:
         box((bx + 0.04, by + 0.04, bz - 1.08), (0.06, 0.92, 0.62), wood_mid)
         box((bx + 0.06, by + 0.04, bz - 1.08), (0.04, 0.78, 0.48), (34, 42, 38))
 
-        # 5. Floor runner & brass oche throw-line marking the Darts Corridor!
-        box((-8.05, 0.025, bz), (7.6, 0.02, 1.48), (82, 34, 34))
-        box((OCHE_CAM_POS.x, 0.045, OCHE_CAM_POS.z), (0.14, 0.04, 1.56), brass)
+        # Floor runner & brass oche throw-line removed to avoid overlapping the tartan carpet / gold stripes
 
     def set_active(self, active: bool) -> None:
         self.ui_root.enabled = active

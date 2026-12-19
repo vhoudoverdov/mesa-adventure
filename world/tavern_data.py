@@ -36,6 +36,10 @@ FLOOR1_Y = 0.0
 FLOOR2_Y = 8.0  # raised from 4.2 for the isometric-only camera
 CEIL_Y = 16.0  # raised from 8.4 (both storeys) for the isometric-only camera
 
+# Barstools in front of the East bar counter (shared by data, scene, and seated bar visuals)
+BAR_STOOL_X = 6.25
+BAR_STOOL_ZS: tuple[float, ...] = (-3.2, -1.6, 0.0, 1.6, 3.2)
+
 # Staircase along West wall connecting Floor 1 (y=0.0) to Floor 2 (y=4.2)
 STAIR_X_MIN = -11.75
 STAIR_X_MAX = -9.15
@@ -669,7 +673,7 @@ class TavernWorldData:
             self._floor2_boxes.append(BoxCollider(nx - 0.38, nx + 0.38, nz - 0.38, nz + 0.38))
 
     def _spawn_npcs(self) -> None:
-        # 1. Innkeeper Bramwell behind the bar counter
+        # 1. Innkeeper Bramwell behind the bar counter (gently paces the bar)
         self.npcs.append(
             TavernNPC(
                 npc_id="tavern_innkeeper",
@@ -687,6 +691,9 @@ class TavernWorldData:
                 skin_rgb=(242, 206, 174),
                 dialogue_lines=INNKEEPER_LINES,
                 grammar_key="tavern_innkeeper",
+                # Full length behind the bar counter so Bramwell naturally paces in and out of the seated bar view
+                waypoints=[(9.1, -3.5), (9.1, -1.5), (9.1, 0.0), (9.1, 1.5), (9.1, 3.5)],
+                pause_timer=4.0,
                 next_chatter_at=9.0,
             )
         )
@@ -1233,6 +1240,32 @@ class TavernWorldData:
                     break
         return door.is_open, reaction
 
+    def closest_bar_seat(self, px: float, pz: float) -> tuple[float, float]:
+        """Return `(BAR_STOOL_X, stool_z)` for the barstool closest to `(px, pz)`."""
+        best_sz = min(BAR_STOOL_ZS, key=lambda sz: (px - BAR_STOOL_X) ** 2 + (pz - sz) ** 2)
+        return (BAR_STOOL_X, best_sz)
+
+    def serve_bar_seat(self, seat_z: float, sim_time: float, line: str | None = None) -> TavernNPC | None:
+        """Direct Bramwell to step toward `seat_z` and face the seated patron."""
+        inn = next((n for n in self.npcs if n.role == "innkeeper"), None)
+        if inn is None:
+            return None
+        if inn.waypoints:
+            best_idx = min(range(len(inn.waypoints)), key=lambda i: abs(inn.waypoints[i][1] - seat_z))
+            inn.wp_idx = best_idx
+        dx = BAR_STOOL_X - inn.x
+        dz = seat_z - inn.z
+        inn.facing_deg = math.degrees(math.atan2(dx, dz))
+        # If far down the bar, walk right over to serve; if already close, pause facing the patron
+        if abs(inn.z - seat_z) > 1.2:
+            inn.pause_timer = 0.0
+        else:
+            inn.pause_timer = max(inn.pause_timer, 3.0)
+        if line:
+            inn.chat_text = line
+            inn.chat_until = sim_time + 4.8
+        return inn
+
     def find_nearby_npc(self, px: float, py: float, pz: float, radius: float = 3.55) -> TavernNPC | None:
         """Return the closest tavern NPC on the same floor within `radius`, or None."""
         player_floor = 2 if py >= 2.2 else 1
@@ -1351,16 +1384,23 @@ class TavernWorldData:
                 if npc.pause_timer > 0.0:
                     npc.pause_timer -= dt
                     npc.speed_ratio = max(0.0, npc.speed_ratio - dt * 3.0)
+                    if npc.role == "innkeeper":
+                        # Face West across the bar counter while paused tending the bar
+                        diff = _wrap_deg(-90.0 - npc.facing_deg)
+                        npc.facing_deg = _wrap_deg(npc.facing_deg + diff * min(1.0, dt * 6.0))
                 else:
                     tx, tz = npc.waypoints[npc.wp_idx]
                     dx, dz = tx - npc.x, tz - npc.z
                     dist = math.hypot(dx, dz)
                     if dist < 0.20:
                         npc.wp_idx = (npc.wp_idx + 1) % len(npc.waypoints)
-                        npc.pause_timer = self.rng.uniform(3.5, 8.0)
+                        if npc.role == "innkeeper":
+                            npc.pause_timer = self.rng.uniform(5.5, 11.0)
+                        else:
+                            npc.pause_timer = self.rng.uniform(3.5, 8.0)
                         npc.speed_ratio = 0.0
                     else:
-                        spd = 1.35
+                        spd = 0.95 if npc.role == "innkeeper" else 1.35
                         step = min(dist, spd * dt)
                         npc.x += (dx / dist) * step
                         npc.z += (dz / dist) * step

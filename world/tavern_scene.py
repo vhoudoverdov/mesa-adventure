@@ -29,6 +29,8 @@ from world.candle_props import (
 from world.painted_art import mount_art_frame
 from world.mesh_utils import release_static_mesh_buffers
 from world.tavern_data import (
+    BAR_STOOL_X,
+    BAR_STOOL_ZS,
     CEIL_Y,
     FLOOR1_Y,
     FLOOR2_Y,
@@ -903,9 +905,9 @@ class TavernScene:
         self._box(lit_b, (9.6, 0.56, 4.55), (4.4, 1.12, 0.85), timber_mid)
         self._box(lit_b, (9.6, 1.15, 4.55), (4.5, 0.12, 1.08), timber_dark)
         # Barstools in front of counter
-        for sz in (-3.2, -1.6, 0.0, 1.6, 3.2):
-            self._box(lit_b, (6.25, 0.36, sz), (0.14, 0.72, 0.14), timber_dark)
-            self._box(lit_b, (6.25, 0.74, sz), (0.48, 0.10, 0.48), timber_warm)
+        for sz in BAR_STOOL_ZS:
+            self._box(lit_b, (BAR_STOOL_X, 0.36, sz), (0.14, 0.72, 0.14), timber_dark)
+            self._box(lit_b, (BAR_STOOL_X, 0.74, sz), (0.48, 0.10, 0.48), timber_warm)
         # Mugs/tankards & poured house bottles on bar top
         for mz in (-2.8, -0.9, 1.2, 2.7):
             self._box(lit_b, (7.18, 1.32, mz), (0.16, 0.22, 0.16), (178, 146, 86))
@@ -978,7 +980,9 @@ class TavernScene:
         self._box(unlit_b, (10.95, 3.05, 2.1), (0.18, 0.22, 0.18), candle_glow, emissive=True)
 
         # Roaring Stone Hearth / Fireplace (North wall center, z = +8.8)
-        self._box(lit_b, (0.0, 2.1, 8.95), (4.8, 4.2, 1.1), stone_mid)
+        stone_mortar = (68, 70, 78)
+        self._box(lit_b, (0.0, 2.1, 8.95), (4.8, 4.2, 1.1), stone_mortar)  # recessed mortar core
+        self._add_hearth_masonry(lit_b, stone_mid)
         self._box(lit_b, (0.0, 0.95, 8.46), (2.5, 1.85, 0.20), (26, 20, 18))  # dark firebox recess
         self._box(lit_b, (0.0, 2.05, 8.22), (5.1, 0.24, 1.55), timber_dark)   # heavy oak mantle
         self._box(lit_b, (0.0, 0.16, 8.05), (5.2, 0.32, 1.65), stone_dark)    # stone hearth apron
@@ -1184,8 +1188,8 @@ class TavernScene:
         # =====================================================================
         # 6. OLD-WORLD PUB WALL CURIOSITIES, TROPHY, SHELVES, SCONCES & PAINTINGS
         # =====================================================================
-        # Mounted Moose / Stag Antler Trophy high above the stone hearth mantle
-        self._add_antler_trophy(lit_b, (0.0, y1 + 3.12, 8.42))
+        # Mounted Moose / Stag Antler Trophy high above the stone hearth mantle (proud of masonry relief)
+        self._add_antler_trophy(lit_b, (0.0, y1 + 3.12, 8.38))
 
         # High wooden curio ledges packed with tankards, jugs, copper pots & plates
         self._add_curio_shelf(lit_b, (-7.8, y1 + 3.18, hz - 0.14), "S", width=4.6, seed=1)
@@ -1323,14 +1327,143 @@ class TavernScene:
             for hy in (-w_h * 0.28, w_h * 0.28):
                 wbox(sh_u - side * 0.012, hy, 0.110, sh_w * 0.70, 0.046, 0.020, iron)
 
+    def _add_hearth_masonry(self, lit_b: Entity, base_rgb: tuple[int, int, int]) -> None:
+        """Dress the hearth chimney breast with staggered running-bond ashlar stonework."""
+        br, bg, bb = base_rgb
+        palette = (
+            (max(0, br - 12), max(0, bg - 12), max(0, bb - 12)),
+            (br, bg, bb),
+            (min(255, br + 14), min(255, bg + 14), min(255, bb + 14)),
+            (min(255, br + 6), min(255, bg + 5), min(255, bb + 4)),
+        )
+        gap = 0.028
+
+        def _tone(seed: int, row: int, col: int, prev: int) -> int:
+            idx = ((seed * 31 + row * 17 + col * 13) ^ (row * 7 + col * 23)) & 3
+            if col > 0 and idx == prev:
+                idx = (idx + 1) & 3
+            return idx
+
+        def _is_bossed(seed: int, row: int, col: int) -> bool:
+            return ((seed * 19 + row * 29 + col * 11) % 4) == 0
+
+        def _panel_front(
+            x0: float, x1: float, y0: float, y1: float, cols: int, rows: int, seed: int, z_wall: float = 8.40
+        ) -> None:
+            rh = (y1 - y0 - gap * (rows - 1)) / rows
+            usable_w = (x1 - x0) - gap * (cols - 1)
+            for r in range(rows):
+                yc = y0 + rh * 0.5 + r * (rh + gap)
+                if r % 2 == 0:
+                    weights = [1.0] * cols
+                    denom = float(cols)
+                    u_span = usable_w
+                else:
+                    weights = [0.5] + [1.0] * (cols - 1) + [0.5]
+                    denom = float(cols)
+                    u_span = (x1 - x0) - gap * cols
+                cur_x = x0
+                prev_sh = -1
+                for c, w in enumerate(weights):
+                    bw = u_span * (w / denom)
+                    sh = _tone(seed, r, c, prev_sh)
+                    prev_sh = sh
+                    bossed = _is_bossed(seed, r, c)
+                    d_out = 0.036 if bossed else 0.024
+                    d_in = 0.020 if bossed else 0.012
+                    depth = d_in + d_out
+                    zc = z_wall + (d_in - d_out) * 0.5
+                    self._box(lit_b, (cur_x + bw * 0.5, yc, zc), (bw, rh, depth), palette[sh])
+                    cur_x += bw + gap
+
+        def _panel_side(
+            side: float, z0: float, z1: float, y0: float, y1: float, cols: int, rows: int, seed: int
+        ) -> None:
+            x_wall = side * 2.40
+            rh = (y1 - y0 - gap * (rows - 1)) / rows
+            usable_d = (z1 - z0) - gap * (cols - 1)
+            for r in range(rows):
+                yc = y0 + rh * 0.5 + r * (rh + gap)
+                if r % 2 == 0:
+                    weights = [1.0] * cols
+                    denom = float(cols)
+                    u_span = usable_d
+                else:
+                    weights = [0.5] + [1.0] * (cols - 1) + [0.5]
+                    denom = float(cols)
+                    u_span = (z1 - z0) - gap * cols
+                cur_z = z0
+                prev_sh = -1
+                for c, w in enumerate(weights):
+                    bd = u_span * (w / denom)
+                    sh = _tone(seed, r, c, prev_sh)
+                    prev_sh = sh
+                    bossed = _is_bossed(seed, r, c)
+                    d_out = 0.036 if bossed else 0.024
+                    d_in = 0.020 if bossed else 0.012
+                    depth = d_in + d_out
+                    xc = x_wall + side * ((d_out - d_in) * 0.5)
+                    self._box(lit_b, (xc, yc, cur_z + bd * 0.5), (depth, rh, bd), palette[sh])
+                    cur_z += bd + gap
+
+        # Upper chimney breast above oak mantle (y in [2.21, 4.16])
+        _panel_front(-2.34, 2.34, 2.21, 4.16, cols=6, rows=4, seed=1)
+        # Lower chimney breast piers flanking firebox opening (x in [-2.34, -1.30] and [1.30, 2.34])
+        _panel_front(-2.34, -1.30, 0.36, 1.89, cols=2, rows=3, seed=2)
+        _panel_front(1.30, 2.34, 0.36, 1.89, cols=2, rows=3, seed=3)
+        # Exposed West (-X) and East (+X) chimney return faces
+        _panel_side(-1.0, 8.46, 9.42, 2.21, 4.16, cols=2, rows=4, seed=4)
+        _panel_side(1.0, 8.46, 9.42, 2.21, 4.16, cols=2, rows=4, seed=5)
+        _panel_side(-1.0, 8.46, 9.42, 0.36, 1.89, cols=2, rows=3, seed=6)
+        _panel_side(1.0, 8.46, 9.42, 0.36, 1.89, cols=2, rows=3, seed=7)
+        # Subtle stone paver blocks along the hearth apron front edge (z = 7.225)
+        apron_pal = (
+            (66, 68, 76),
+            (76, 78, 86),
+            (88, 90, 98),
+            (82, 84, 92),
+        )
+        acols = 7
+        au_span = 5.12 - gap * (acols - 1)
+        abw = au_span / acols
+        prev_sh = -1
+        for c in range(acols):
+            sh = _tone(9, 0, c, prev_sh)
+            prev_sh = sh
+            self._box(
+                lit_b,
+                (-2.56 + abw * 0.5 + c * (abw + gap), 0.16, 7.225 - 0.008),
+                (abw, 0.25, 0.044),
+                apron_pal[sh],
+            )
+
     def _add_antler_trophy(self, lit_b: Entity, pos: tuple[float, float, float]) -> None:
-        """Build a mounted Alpine moose/stag trophy head with wide antlers & hanging cowbell on the North wall."""
+        """Build a mounted Alpine moose trophy head with connected palmated antlers & cowbell."""
         x, y, z = pos
         oak_dark = (58, 36, 22)
         hide = (82, 54, 34)
         hide_dark = (56, 36, 24)
-        antler = (188, 166, 128)
+        antler_base = (168, 146, 110)
+        antler_palm = (188, 166, 128)
+        antler_tip = (206, 186, 150)
         brass = (204, 168, 72)
+
+        def _seg(
+            x0: float,
+            y0: float,
+            x1: float,
+            y1: float,
+            zc: float,
+            thick: float,
+            depth: float,
+            rgb: tuple[int, int, int],
+        ) -> None:
+            dx, dy = x1 - x0, y1 - y0
+            length = math.hypot(dx, dy) + thick * 0.45
+            # Ursina rot_z maps local +X to (cos r, -sin r), so r = -atan2(dy, dx).
+            rz = -math.degrees(math.atan2(dy, dx))
+            self._box(lit_b, ((x0 + x1) * 0.5, (y0 + y1) * 0.5, zc), (length, thick, depth), rgb, rot=(0.0, 0.0, rz))
+
         # Carved wooden shield mount
         self._box(lit_b, (x, y, z), (1.18, 1.12, 0.14), oak_dark)
         self._box(lit_b, (x, y, z - 0.07), (0.94, 0.88, 0.06), (96, 62, 38))
@@ -1338,13 +1471,25 @@ class TavernScene:
         self._box(lit_b, (x, y - 0.04, z - 0.28), (0.44, 0.48, 0.42), hide)
         self._box(lit_b, (x, y - 0.14, z - 0.62), (0.38, 0.34, 0.52), hide_dark)
         self._box(lit_b, (x, y - 0.24, z - 0.86), (0.32, 0.24, 0.22), (44, 28, 20))
+        antler_z = z - 0.34
         for side in (-1.0, 1.0):
-            self._box(lit_b, (x + side * 0.28, y + 0.12, z - 0.36), (0.18, 0.12, 0.12), hide)
-            # Sweeping multi-tine antlers
-            self._box(lit_b, (x + side * 0.46, y + 0.36, z - 0.36), (0.62, 0.12, 0.12), antler, rot=(0, 0, side * 26))
-            self._box(lit_b, (x + side * 0.92, y + 0.62, z - 0.34), (0.56, 0.16, 0.14), antler, rot=(0, 0, side * 42))
-            self._box(lit_b, (x + side * 0.78, y + 0.78, z - 0.32), (0.10, 0.36, 0.10), antler, rot=(0, 0, side * 12))
-            self._box(lit_b, (x + side * 1.12, y + 0.86, z - 0.32), (0.10, 0.38, 0.10), antler, rot=(0, 0, side * -14))
+            # Ear tucked just below the antler pedicle (depth 0.10 -> clears base/head)
+            self._box(lit_b, (x + side * 0.29, y + 0.07, antler_z), (0.20, 0.11, 0.100), hide, rot=(0, 0, side * 14))
+            # Antler pedicle/burr emerging directly from skull crown (symmetric depth 0.128)
+            px, py = x + side * 0.15, y + 0.16
+            self._box(lit_b, (px, py, antler_z), (0.11, 0.11, 0.128), antler_base)
+            # Continuous main beam sweeping outward and upward from the burr
+            _seg(px, py, x + side * 0.46, y + 0.26, antler_z, 0.115, 0.128, antler_base)
+            _seg(x + side * 0.44, y + 0.25, x + side * 0.74, y + 0.42, antler_z, 0.125, 0.128, antler_base)
+            # Broad palmated moose paddle (depth 0.096 -> 0.016u inset per face from base)
+            _seg(x + side * 0.56, y + 0.36, x + side * 0.94, y + 0.58, antler_z, 0.26, 0.096, antler_palm)
+            _seg(x + side * 0.72, y + 0.50, x + side * 1.06, y + 0.72, antler_z, 0.22, 0.096, antler_palm)
+            # Connected curving tines fanning cleanly out of the beam and palm (depth 0.068 -> 0.014u inset from palm)
+            _seg(x + side * 0.36, y + 0.22, x + side * 0.44, y + 0.56, antler_z, 0.082, 0.068, antler_tip)  # brow tine
+            _seg(x + side * 0.62, y + 0.46, x + side * 0.68, y + 0.88, antler_z, 0.086, 0.068, antler_tip)  # inner tine
+            _seg(x + side * 0.84, y + 0.60, x + side * 0.98, y + 0.96, antler_z, 0.088, 0.068, antler_tip)  # mid tine
+            _seg(x + side * 1.00, y + 0.68, x + side * 1.26, y + 0.92, antler_z, 0.082, 0.068, antler_tip)  # outer upper tine
+            _seg(x + side * 1.00, y + 0.56, x + side * 1.28, y + 0.66, antler_z, 0.078, 0.068, antler_tip)  # outer spur
         # Hanging brass Alpine cowbell beneath the shield
         self._box(lit_b, (x, y - 0.66, z - 0.14), (0.20, 0.24, 0.18), brass)
 

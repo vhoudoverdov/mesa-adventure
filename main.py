@@ -94,8 +94,10 @@ from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.fortress_scene import FortressScene
 from world.castle_data import CASTLE_ENTRY_SPAWN, CATACOMBS_RETURN_SPAWN, CastleWorldData
 from world.castle_scene import CastleScene
+from assets.tavern_bar import TavernBarSession
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
+from world.tavern_bar_visuals import TavernBarVisuals
 from world.tavern_dice_visuals import OPPONENT_SEAT_POS, TavernDiceVisuals
 from world.tavern_darts_visuals import TavernDartsVisuals
 from world.overworld_data import (
@@ -208,6 +210,8 @@ class MesaUrsinaApp:
         self.tavern_data.sync_visiting_explorer()
         self.tavern_dice = TavernDiceSession()
         self.tavern_dice_vis: TavernDiceVisuals | None = None
+        self.tavern_bar = TavernBarSession()
+        self.tavern_bar_vis: TavernBarVisuals | None = None
         self.tavern_darts = TavernDartsSession()
         self.tavern_darts_vis: TavernDartsVisuals | None = None
         self.library_data = LibraryWorldData()
@@ -440,6 +444,7 @@ class MesaUrsinaApp:
         self.modals.register("cooking", self.cooking_ui, close_on_zone_change=True)
         self.modals.register("full_map", self.full_map, close_on_zone_change=True)
         self.modals.register("tavern_dice", self.tavern_dice, close_on_zone_change=False)
+        self.modals.register("tavern_bar", self.tavern_bar, close_on_zone_change=False)
         self.modals.register("tavern_darts", self.tavern_darts, close_on_zone_change=False)
         self.modals.register("inn_lodging", self.inn_lodging_ui, close_on_zone_change=True)
         self.modals.register("stash", self.stash_ui, close_on_zone_change=True)
@@ -644,6 +649,7 @@ class MesaUrsinaApp:
         sc = TavernScene(self.tavern_data)
         self.tavern_dice_vis = TavernDiceVisuals(sc.root)
         self.tavern_darts_vis = TavernDartsVisuals(sc.root)
+        self.tavern_bar_vis = TavernBarVisuals(sc.root)
         return sc
 
     def _on_unload_tavern(self) -> None:
@@ -653,6 +659,9 @@ class MesaUrsinaApp:
         if self.tavern_darts_vis is not None:
             self.tavern_darts_vis.destroy()
             self.tavern_darts_vis = None
+        if self.tavern_bar_vis is not None:
+            self.tavern_bar_vis.destroy()
+            self.tavern_bar_vis = None
 
     @property
     def sun_tomb_dungeon(self) -> TombDungeon:
@@ -1814,6 +1823,8 @@ class MesaUrsinaApp:
             self.stop_tavern_dice()
         if self.tavern_darts.is_active:
             self.stop_tavern_darts()
+        if self.tavern_bar.is_active:
+            self.stop_tavern_bar()
         self.modals.close_zone_modals()
         self._cancel_spell_targeting()
 
@@ -2113,6 +2124,7 @@ class MesaUrsinaApp:
             or self.full_map.is_open
             or self.tavern_dice.is_active
             or self.tavern_darts.is_active
+            or self.tavern_bar.is_active
         ):
             return False
         if not self.combat.has_weapon_equipped:
@@ -2818,13 +2830,11 @@ class MesaUrsinaApp:
         if trade_cooldown_remaining(sp, now) > 0.0:
             line = pester_during_cooldown(sp, now)
             self.mmo.explorer_say(sp, line, px=self.player.x, pz=self.player.z, duration=4.0)
-            self.set_toast(f"{sp.profile.handle}: {line}", 3.0)
             return
         accepted, refusal = roll_trade_initiation(sp)
         if not accepted:
             start_trade_cooldown(sp, now)
             self.mmo.explorer_say(sp, refusal, px=self.player.x, pz=self.player.z, duration=4.0)
-            self.set_toast(f"{sp.profile.handle}: {refusal}", 3.0)
             return
         session = ExplorerTradeSession(
             sp,
@@ -3194,6 +3204,41 @@ class MesaUrsinaApp:
         else:
             self.mmo.push_combat("You refused the Toll of the Greenwood — the Forestman draws steel!", rgb=(255, 168, 106))
             self.set_toast("Forestman turns hostile!", 2.8)
+
+    def start_tavern_bar(self) -> None:
+        """Sit down at the closest barstool in first-person view facing Bramwell and the bar."""
+        if (
+            self.current_zone != "tavern"
+            or self.tavern_bar.is_active
+            or self.tavern_dice.is_active
+            or self.tavern_darts.is_active
+        ):
+            return
+        _stool_x, seat_z = self.tavern_data.closest_bar_seat(self.player.x, self.player.z)
+        self.tavern_bar.sit(seat_z)
+        if self.tavern_bar_vis is not None:
+            self.tavern_bar_vis.set_active(True, seat_z=seat_z)
+        self.player.set_visible(False)
+        self.combat_vis.set_sword_visible(False)
+        self.toast_until = 0.0
+        self.banner_bg.enabled = False
+        self.banner_text.enabled = False
+        inn = self.tavern_data.serve_bar_seat(
+            seat_z, self.elapsed, line="Make yourself comfortable! Fancy a glass of pine cider?"
+        )
+        if inn is not None:
+            self.mmo.push_dialogue(inn.name, "Tavern", inn.chat_text, rgb=(255, 228, 152))
+
+    def stop_tavern_bar(self) -> None:
+        """Stand up from the barstool and restore normal tavern exploration."""
+        if not self.tavern_bar.is_active:
+            return
+        self.tavern_bar.stand()
+        if self.tavern_bar_vis is not None:
+            self.tavern_bar_vis.set_active(False)
+        self.player.set_visible(True)
+        self.cam_rig.snap_to(self.player, yaw_deg=self.cam_rig.yaw_deg, frame_room=False)
+        self.set_toast("Stood up from the bar.", 1.8)
 
     def start_tavern_dice(self, opponent=None) -> None:
         """Sit down at the Tavern Dice Table in first-person view for a tabletop match."""
@@ -3971,7 +4016,7 @@ class MesaUrsinaApp:
             was_locked = near_door.is_locked and not near_door.is_open
             now_open, reaction = self.tavern_data.toggle_door(near_door, sim_time=self.elapsed)
             if was_locked and not now_open:
-                self.set_toast(reaction or f"{near_door.label} door is locked.", 3.0)
+                self.set_toast(f"{near_door.label} door is locked.", 3.0)
             else:
                 state_lbl = "Opened" if now_open else "Closed"
                 self.set_toast(f"{state_lbl} {near_door.label} door", 2.0)
@@ -4005,7 +4050,6 @@ class MesaUrsinaApp:
                 rgb=None if is_econ else (255, 228, 152),
                 is_economy=is_econ,
             )
-            self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
         elif k == "tavern_notice_board":
             self.notice_board_ui.open(self.profile.emergence, quest_log=self.quest_log)
             self._maybe_mercenary_remark("notice_board", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
@@ -4371,6 +4415,33 @@ class MesaUrsinaApp:
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return
 
+        if self.tavern_bar.is_active:
+            if key == "escape":
+                self.stop_tavern_bar()
+            elif key in ("e", "1"):
+                ok, msg = self.tavern_bar.order_cider(self.profile.currency)
+                if ok:
+                    self.persist()
+                    self.inventory_ui.refresh_currency()
+                if msg:
+                    inn = self.tavern_data.serve_bar_seat(self.tavern_bar.seat_z, self.elapsed, line=msg)
+                    if inn is not None:
+                        self.mmo.push_dialogue(inn.name, "Tavern", msg, rgb=(255, 228, 152))
+            elif key in ("f", "space", "left mouse down"):
+                if key == "left mouse down" and (
+                    self.inventory_ui.is_pointer_over()
+                    or self.mmo_vis.is_pointer_over_chat()
+                    or self.inn_lodging_ui.is_open
+                ):
+                    return
+                self.tavern_bar.take_sip()
+            elif key == "r":
+                self.inn_lodging_ui.open(self.tavern_data, self.profile.currency)
+            elif key == "p":
+                out_p = self.save_screenshot()
+                self.set_toast(f"Saved screenshot: {out_p.name}")
+            return
+
         if self.tavern_dice.is_active:
             if key == "escape":
                 self.stop_tavern_dice()
@@ -4561,27 +4632,17 @@ class MesaUrsinaApp:
                     self.mmo.push_dialogue(inn.name, "Tavern", msg, rgb=(255, 228, 152))
                 self.set_toast(msg, 4.2)
             elif key == "3":
-                # Supply Bramwell's Inn Pantry using your most recent discovered fish or herb!
+                # Supply Bramwell's Inn Pantry by consuming an actual fresh fish or herb from your inventory!
                 em = self.profile.emergence
-                prefer_kind = "fish" if em.pantry.fish <= em.pantry.herbs else "herbs"
-                fish_ids = {sp.id: sp.name for sp in FISH_CATALOG}
-                from assets.professions.herbalism import HERB_CATALOG
-                herb_ids = {h.id: h.name for h in HERB_CATALOG}
-                owned_fish = [fish_ids[k] for k, rec in self.profile.catalog.items() if rec.discovered and k in fish_ids]
-                owned_herbs = [herb_ids[k] for k, rec in self.profile.catalog.items() if rec.discovered and k in herb_ids]
-                chosen_kind = prefer_kind
-                if chosen_kind == "fish" and not owned_fish and owned_herbs:
-                    chosen_kind = "herbs"
-                elif chosen_kind == "herbs" and not owned_herbs and owned_fish:
-                    chosen_kind = "fish"
-                pool = owned_fish if chosen_kind == "fish" else owned_herbs
-                if not pool:
-                    msg = "Catch a fish or gather a wild herb first to supply Bramwell's pantry!"
+                ok, _kind, specimen, pay, new_sp = em.pantry.deliver_from_inventory(
+                    self.profile.inventory, self.profile.currency
+                )
+                if not ok:
+                    msg = "Bring a fresh fish or wild herb in your pack to supply Bramwell's pantry!"
                 else:
-                    specimen = pool[-1]
-                    pay, new_sp = em.pantry.deliver_supply(chosen_kind, specimen, self.profile.currency)
                     em.record_event(f"You supplied fresh {specimen} to The Pinecrest Inn for {new_sp}")
                     self.persist()
+                    self.inventory_ui.refresh()
                     self.inventory_ui.refresh_currency()
                     self.inn_lodging_ui.refresh(self.tavern_data, self.profile.currency)
                     msg = f"Sold fresh {specimen} for +{pay}c! Tonight's Special: {new_sp}"
@@ -4590,7 +4651,6 @@ class MesaUrsinaApp:
                     inn.chat_text = msg
                     inn.chat_until = self.elapsed + 5.5
                     self.mmo.push_dialogue(inn.name, "Tavern", msg, rgb=(166, 244, 184))
-                self.set_toast(msg, 4.0)
             return
 
         if self.stash_ui.is_open:
@@ -4756,12 +4816,16 @@ class MesaUrsinaApp:
         if self.show_help:
             return
 
-        if key in ("enter", "return") and not self.catch_book.is_open and not self.full_map.is_open and not self.tavern_dice.is_active and not self.tavern_darts.is_active:
+        if key in ("enter", "return") and not self.catch_book.is_open and not self.full_map.is_open and not self.tavern_dice.is_active and not self.tavern_darts.is_active and not self.tavern_bar.is_active:
             self.mmo_vis.open_chat_input()
             return
 
         if key == "f":
             self._handle_contextual_action()
+        elif key == "e" and self.current_zone == "tavern":
+            near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
+            if near_npc is not None and near_npc.role == "innkeeper":
+                self.start_tavern_bar()
         elif key == "r" and self.current_zone == "tavern":
             near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
             if near_npc is not None and near_npc.role == "innkeeper":
@@ -5230,6 +5294,10 @@ class MesaUrsinaApp:
                 show_chat=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open)
             )
         elif self.current_zone == "tavern":
+            if self.tavern_bar.is_active:
+                self.tavern_bar.update(dt)
+                if self.tavern_bar_vis is not None:
+                    self.tavern_bar_vis.update(dt, self.tavern_bar)
             if self.tavern_dice.is_active:
                 finished = self.tavern_dice.update(dt, self.profile.currency)
                 if finished:
