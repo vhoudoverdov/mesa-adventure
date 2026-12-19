@@ -11,6 +11,10 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.explorer_roster import TOWNSFOLK_NAMES, WANDERER_HANDLES
+from core.market import GOOD_BASE_COPPER, PURSE_CAP_MULT, PURSE_RECOVERY
+from core.weather_fronts import active_weather_fronts
+
 SLOTS_PER_HOUR: int = 60
 DEFAULT_POOL_SIZE: int = 300
 DEFAULT_CHAT_ELIGIBLE: int = 100
@@ -23,6 +27,35 @@ TARGET_RAW_SUPPLY_PER_HOUR: float = 15.1
 VIRTUAL_SUPPLY_SHARE: float = 0.80
 
 STALE_NOTICE_HOURS: float = 72.0
+
+# Guild loyalty: explorers lean toward their guild's focus trade (see `core.guilds.GuildSim.bind`).
+GUILD_LOYALTY_BIAS: float = 1.18
+
+
+# Night / dusk-dawn activity levels. Kept gentle: supply is price-sensitive, so a deep night trough would put a
+# predictable (exploitable) daily cycle into vendor prices.
+NIGHT_REST: float = 0.55
+TWILIGHT_REST: float = 0.85
+
+
+def day_rhythm(hour_of_day: float) -> float:
+    """Raw activity level by clock hour: busy by day, slower at dusk/dawn, mostly resting at night."""
+    h = float(hour_of_day) % 24.0
+    if 7.0 <= h < 19.0:
+        return 1.0
+    if 22.0 <= h or h < 5.0:
+        return NIGHT_REST
+    return TWILIGHT_REST
+
+
+# Mean of `day_rhythm` over a day, so `rhythm_factor` averages exactly 1.0 and supply stays calibrated.
+_RHYTHM_MEAN: float = sum(day_rhythm(i + 0.5) for i in range(24)) / 24.0
+
+
+def rhythm_factor(hour_of_day: float, phase_slot: int = 0) -> float:
+    """Normalised (mean 1.0) day/night activity multiplier; `phase_slot` staggers early birds / night owls."""
+    offset = ((int(phase_slot) % 9) - 4) * 0.4
+    return day_rhythm(hour_of_day + offset) / _RHYTHM_MEAN
 
 BIOME_KEYS: tuple[str, ...] = (
     "valley",
@@ -90,16 +123,7 @@ PERSONALITIES: tuple[str, ...] = ("chill", "hype", "zen")
 
 # Reserved handles/names from LOD 1 `_RAW_WANDERER_ROSTER`, `GATHERERS`, and `TownsfolkNPC`
 # so virtual explorer handles never collide with rendered characters.
-RESERVED_HANDLES: frozenset[str] = frozenset({
-    "cactus_jack", "mesa_milo", "sunset_sam", "prairie_wren", "trout_wizard",
-    "shiny_hunter99", "dock_gremlin", "frost_pip", "pine_lofi", "taiga_tor",
-    "iron_bram", "coral_claire", "fen_fiona", "spore_sylvie", "forest_rowan",
-    "briar_wren", "watch_garrick", "baker_marta", "smith_toren", "scribe_elara",
-    "badlands_kade", "caldera_nora", "prairie_finn", "taiga_astrid",
-    "bramwell", "garrick", "mireille", "sybil", "toren", "vespera", "orin",
-    "vane", "halvar", "astrid", "wick", "maren", "aldous", "mirabel",
-    "corvus", "isolde", "aldric", "doran", "sable", "tomas", "sara",
-})
+RESERVED_HANDLES: frozenset[str] = frozenset(WANDERER_HANDLES) | frozenset(TOWNSFOLK_NAMES)
 
 _HANDLE_PREFIXES: tuple[str, ...] = (
     "amber", "ash", "aspen", "birch", "bramble", "brook", "cedar", "cinder",
@@ -147,6 +171,10 @@ class VirtualExplorer:
     skill: float
     purse_copper: int
     chat_cooldown_hours: float = 0.0
+    # Transient (not saved): hours left on an off-screen delve (see `core.living_dungeons`), and deed points
+    # earned by it that `core.guilds` consumes on its next scoring hour.
+    away_hours: float = 0.0
+    bonus_deeds: float = 0.0
 
 
 @dataclass(slots=True)
@@ -261,6 +289,8 @@ class VirtualExplorerSim:
         self.pending_chats: list[VirtualChatCandidate] = []
         self._last_migration_biome: str = ""
         self._migration_history_cd_hours: float = 0.0
+        # Optional `callable(explorer) -> activity key`: the explorer's guild focus (set by `GuildSim.bind`).
+        self.loyalty_focus: Any = None
 
     def _build_buckets(self) -> tuple[list[int], ...]:
         buckets: list[list[int]] = [[] for _ in range(SLOTS_PER_HOUR)]
@@ -306,8 +336,10 @@ class VirtualExplorerSim:
             "herb": "foragers",
             "trade": "traders",
         }.get(dom_act, "explorers")
+        frac = count / max(1, len(self.explorers))
+        share_word = "half" if frac >= 0.45 else ("a third of" if frac >= 0.28 else "a good many of")
         templates = (
-            f"word is half the {role_word} in the valley are out in {pretty} right now",
+            f"word is {share_word} the {role_word} in the realm are out in {pretty} right now",
             f"travelers say {pretty} is packed with {role_word} today",
             f"saw a steady stream of {role_word} heading toward {pretty} since dawn",
         )
@@ -344,6 +376,7 @@ class VirtualExplorerSim:
         market: Any = None,
         ecology: Any = None,
         emergence: Any = None,
+        hour_of_day: float | None = None,
     ) -> VirtualTickResult:
         """Advance the 60-slot phase wheel by `dt_game_hours`, processing only crossed slots."""
         res = VirtualTickResult()
@@ -363,7 +396,9 @@ class VirtualExplorerSim:
         base_per_gatherer = (TARGET_RAW_SUPPLY_PER_HOUR * VIRTUAL_SUPPLY_SHARE) / active_gatherers
         rng = self.rng
 
-        for _ in range(steps):
+        for step_i in range(steps):
+            # Clock hour of this slot: `hour_of_day` is the end of the tick, slots are 1/60 h apart.
+            hod = None if hour_of_day is None else hour_of_day - (steps - 1 - step_i) / SLOTS_PER_HOUR
             slot = self._current_slot
             self._current_slot = (self._current_slot + 1) % SLOTS_PER_HOUR
             bucket = self._buckets[slot]
@@ -375,7 +410,7 @@ class VirtualExplorerSim:
                 if ex.chat_cooldown_hours > 0.0:
                     ex.chat_cooldown_hours = max(0.0, ex.chat_cooldown_hours - 1.0)
 
-                self._step_explorer(ex, base_per_gatherer, market, ecology, emergence, rng, res)
+                self._step_explorer(ex, base_per_gatherer, market, ecology, emergence, rng, res, hod)
 
             # Once per full rotation (slot 59 -> 0), check for a notable migration wave to log
             if self._current_slot == 0 and self._migration_history_cd_hours <= 0.0:
@@ -392,14 +427,18 @@ class VirtualExplorerSim:
         emergence: Any,
         rng: random.Random,
         res: VirtualTickResult,
+        hod: float | None = None,
     ) -> None:
+        if ex.away_hours > 0.0:
+            # Underground on a delve crew: no gathering, migrating or chatting until they return.
+            ex.away_hours = max(0.0, ex.away_hours - 1.0)
+            return
         good = ACTIVITY_TO_GOOD.get(ex.activity)
         # 1. Gather / trade contribution
         if good is not None and market is not None:
-            raw_units = base_per_gatherer * ex.skill * rng.uniform(0.75, 1.25)
+            rhythm = 1.0 if hod is None else rhythm_factor(hod, ex.phase_slot)
+            raw_units = base_per_gatherer * ex.skill * rng.uniform(0.75, 1.25) * rhythm
             out = market.receive_virtual_gather(good, raw_units, biome=ex.current_biome)
-            from core.market import GOOD_BASE_COPPER, PURSE_CAP_MULT, PURSE_RECOVERY
-
             idx = market.index(good)
             earned = out * GOOD_BASE_COPPER.get(good, 32) * idx * 0.35 - 1.5
             cap = int(450 * PURSE_CAP_MULT)
@@ -440,8 +479,6 @@ class VirtualExplorerSim:
                 ex.chat_cooldown_hours = rng.uniform(4.0, 8.0)
 
     def _biome_abundance(self, biome: str, good: str | None, ecology: Any) -> float:
-        from core.weather_fronts import active_weather_fronts
-
         wf = active_weather_fronts()
         comfort = wf.biome_comfort_mult(biome) if wf is not None else 1.0
         if ecology is None or good is None:
@@ -467,13 +504,15 @@ class VirtualExplorerSim:
         ecology: Any,
         rng: random.Random,
     ) -> None:
+        focus = self.loyalty_focus(ex) if self.loyalty_focus is not None else None
+        hauler = focus == "trade"
         # Small chance to take a break trading/idling, or return from idle to gathering
         if ex.activity in ("trade", "idle"):
-            if rng.random() < 0.45:
+            if rng.random() < (0.25 if hauler else 0.45):
                 ex.activity = GOOD_TO_ACTIVITY[ex.affinity_good]
             return
-        if rng.random() < 0.08:
-            ex.activity = "trade" if rng.random() < 0.6 else "idle"
+        if rng.random() < (0.2 if hauler else 0.08):
+            ex.activity = "trade" if rng.random() < (0.9 if hauler else 0.6) else "idle"
             return
 
         # Evaluate 3 candidate (good, biome) options: stay/home, affinity, or market-driven
@@ -488,6 +527,8 @@ class VirtualExplorerSim:
             score = price * eco_mult * (0.6 + 0.4 * biome_ab) * rng.uniform(0.85, 1.15)
             if good == ex.affinity_good:
                 score *= 1.25
+            if focus is not None and GOOD_TO_ACTIVITY[good] == focus:
+                score *= GUILD_LOYALTY_BIAS
             if biome == ex.home_biome:
                 score *= 1.35
             if biome == ex.current_biome and GOOD_TO_ACTIVITY[good] == ex.activity:

@@ -654,7 +654,7 @@ class HistoryBookUI:
             ("", (52, 36, 24)),
         ]
         for rank, (spec, st) in enumerate(g.ranked_guilds(), 1):
-            head = f"{rank}. {spec.name.capitalize()}  {int(st.period_points)} pts"
+            head = f"{rank}. {spec.name.capitalize()}  {g.standing_score(spec.guild_id):.1f} pts per member"
             tail = f"      {g.member_count(spec.guild_id)} members, renown {st.renown}, {st.titles} Moot title{'s' if st.titles != 1 else ''}"
             out.append((head, spec.rgb))
             out.append((tail, (96, 70, 46)))
