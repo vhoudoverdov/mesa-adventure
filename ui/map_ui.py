@@ -67,6 +67,8 @@ def cycle_overworld_map_mode(current_mode: str) -> str:
 
 def _create_arrow_mesh() -> Mesh:
     """Create a crisp 2D compass chevron/arrow mesh pointing UP (+Y = North) at rotation_z=0."""
+    from world.mesh_utils import release_static_mesh_buffers
+
     verts = [
         Vec3(0.0, 0.56, 0.0),     # 0: sharp front tip
         Vec3(0.40, -0.44, 0.0),   # 1: right wing
@@ -74,7 +76,9 @@ def _create_arrow_mesh() -> Mesh:
         Vec3(-0.40, -0.44, 0.0),  # 3: left wing
     ]
     tris = [0, 1, 2, 0, 2, 3]
-    return Mesh(vertices=verts, triangles=tris, mode="triangle")
+    m = Mesh(vertices=verts, triangles=tris, mode="triangle")
+    release_static_mesh_buffers(m)
+    return m
 
 
 def format_overworld_coords(x: float, y: float, z: float, yaw_deg: float) -> str:
@@ -371,6 +375,8 @@ class _DraggableCornerPanel:
 
     def toggle_lock(self) -> bool:
         """Toggle whether this corner minimap is locked in place or unlocked for dragging."""
+        if hasattr(self, "_ensure_built"):
+            self._ensure_built()
         self.locked = not self.locked
         if self.locked:
             self._dragging = False
@@ -1065,11 +1071,25 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self.view_radius: float = view_radius
         self.root = Entity(parent=parent, enabled=False)
         self._map_tex: Texture | None = None
-
+        self._built: bool = False
+        self.on_close = None
         cx, cy = -0.695, 0.295
         self._cx = cx
         self._cy = cy
         self._map_sz = 0.260
+        self._panel_w = 0.358
+        self._panel_h = 0.376
+        self.panel_locked: bool = True
+        self._dragging_panel: bool = False
+        self._last_status: str = ""
+        self._last_header: str = ""
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
+        saved_close = self.on_close
+        cx, cy = self._cx, self._cy
         self._init_drag_controls(
             base_cx=cx,
             base_cy=cy,
@@ -1078,6 +1098,8 @@ class OverworldMiniMap(_DraggableCornerPanel):
             lock_pos=(cx + 0.1595, cy + 0.1695),  # top-right corner (close icon; padlock sits to its left)
             lock_size=(0.028, 0.028),
         )
+        if saved_close is not None:
+            self.on_close = saved_close
 
         # Sleek dark outer frame + warm gold inner border
         _ui_layer(
@@ -1231,9 +1253,11 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self._last_header: str = ""
 
     def set_visible(self, vis: bool) -> None:
-        if vis and self._map_tex is None:
-            self._map_tex = _build_overworld_map_texture(256)
-            self._terrain_quad.texture = self._map_tex
+        if vis:
+            self._ensure_built()
+            if self._map_tex is None:
+                self._map_tex = _build_overworld_map_texture(256)
+                self._terrain_quad.texture = self._map_tex
         if self.root.enabled != vis:
             self.root.enabled = vis
 

@@ -232,13 +232,20 @@ class TownsfolkVisual:
         )
         self._last_bubble: str = ""
         self._phase: float = (hash(npc.npc_id) % 100) * 0.06
+        from world.mesh_utils import batch_rig_static_bones
+
+        batch_rig_static_bones(self)
 
     def set_ui_enabled(self, vis: bool) -> None:
         if not vis:
-            self.name_bg.enabled = False
-            self.name_text.enabled = False
-            self.bubble_bg.enabled = False
-            self.bubble_text.enabled = False
+            if self.name_bg.enabled:
+                self.name_bg.enabled = False
+            if self.name_text.enabled:
+                self.name_text.enabled = False
+            if self.bubble_bg.enabled:
+                self.bubble_bg.enabled = False
+            if self.bubble_text.enabled:
+                self.bubble_text.enabled = False
 
     def _build_swamp_hag(self, npc: TownsfolkNPC, part) -> None:
         """Eccentric swamp hag derived from SeaHagVisual with sea-life dialed back and replaced
@@ -456,8 +463,10 @@ class TownsfolkVisual:
         ux, uy = ui_pos
         self.name_bg.position = (ux, uy, 0.0)
         self.name_text.position = (ux, uy, 0.0)
-        self.name_bg.enabled = True
-        self.name_text.enabled = True
+        if not self.name_bg.enabled:
+            self.name_bg.enabled = True
+        if not self.name_text.enabled:
+            self.name_text.enabled = True
 
         if False and npc.chat_text and time_s < npc.chat_until:  # bubbles removed; chat window only
             if self._last_bubble != npc.chat_text:
@@ -470,8 +479,12 @@ class TownsfolkVisual:
             by = uy + 0.024 + float(self.bubble_bg.scale_y) * 0.5
             self.bubble_bg.position = (ux, by, 0.0)
             self.bubble_text.position = (ux, by, 0.0)
-            self.bubble_bg.enabled = True
-            self.bubble_text.enabled = True
+            if not self.bubble_bg.enabled:
+                self.bubble_bg.enabled = True
+            if not self.bubble_text.enabled:
+                self.bubble_text.enabled = True
         else:
-            self.bubble_bg.enabled = False
-            self.bubble_text.enabled = False
+            if self.bubble_bg.enabled:
+                self.bubble_bg.enabled = False
+            if self.bubble_text.enabled:
+                self.bubble_text.enabled = False

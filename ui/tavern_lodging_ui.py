@@ -168,6 +168,14 @@ class PersonalStashUI:
         self.room_number: int = 101
 
         self.root = Entity(parent=camera.ui, enabled=False)
+        self._built: bool = False
+        self._pack_cells: list[tuple[Entity, Text]] = []
+        self._stash_cells: list[tuple[Entity, Text]] = []
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 10, 14, 155)), 40)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(1.18, 0.72), color=color.rgba32(22, 18, 16, 246)), 42)
         _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.32), scale=(1.18, 0.068), color=color.rgba32(50, 34, 22, 250)), 44)
@@ -189,8 +197,6 @@ class PersonalStashUI:
             46,
         )
 
-        self._pack_cells: list[tuple[Entity, Text]] = []
-        self._stash_cells: list[tuple[Entity, Text]] = []
         self._build_grid(-0.29, is_stash=False, out_cells=self._pack_cells)
         self._build_grid(0.29, is_stash=True, out_cells=self._stash_cells)
 
@@ -253,6 +259,7 @@ class PersonalStashUI:
             self.on_changed()
 
     def open(self, room_number: int) -> None:
+        self._ensure_built()
         self.room_number = room_number
         self.is_open = True
         self.root.enabled = True
@@ -265,6 +272,7 @@ class PersonalStashUI:
         self.root.enabled = False
 
     def refresh(self) -> None:
+        self._ensure_built()
         p_bag = self.pack.active_bag
         s_bag = self.stash.active_bag
         self.pack_hdr.text = f"TRAVEL PACK ({p_bag.used_slots}/{p_bag.capacity})"

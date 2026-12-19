@@ -230,6 +230,11 @@ class CatchBookUI:
         self.is_open = False
         self.stage.enabled = False
         self.ui_root.enabled = False
+        if self._specimen_root is not None:
+            destroy(self._specimen_root)
+            self._specimen_root = None
+            self._fish_tail = None
+            self._shiny_parts = []
 
     def select(self, idx: int) -> None:
         self.selected_idx = idx % len(self._active_catalog)

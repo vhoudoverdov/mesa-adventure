@@ -1591,8 +1591,11 @@ class CombatVisualManager:
             return
 
         created, (slash_z, slash_len, slash_w) = build_held_weapon_parts(self._weapon_model_root, weapon_id)
+        from world.mesh_utils import batch_entity_group_by_parent
+
         self._weapon_parts.extend(ent for ent, _, _ in created)
         self._weapon_tip_fx = getattr(self._weapon_model_root, "_staff_tip_fx", None)
+        self._weapon_parts = batch_entity_group_by_parent(self._weapon_parts)
         self.slash_arc.position = (0.0, 0.0, slash_z)
         self.slash_arc.scale = (slash_w, 0.04, slash_len)
 
@@ -1600,6 +1603,7 @@ class CombatVisualManager:
             self._is_dual_wield_visual = True
             off_created, _ = build_held_weapon_parts(self._offhand_model_root, weapon_id)
             self._offhand_parts.extend(ent for ent, _, _ in off_created)
+            self._offhand_parts = batch_entity_group_by_parent(self._offhand_parts)
             self.offhand_slash_arc.position = (0.0, 0.0, slash_z)
             self.offhand_slash_arc.scale = (slash_w, 0.04, slash_len)
         else:
@@ -2348,6 +2352,15 @@ class CombatVisualManager:
                 mon_plate.enabled = bool(self.ui_root.enabled)
                 new_vis = builder(m, self.world_root, mon_plate)
                 new_vis._name_plate = mon_plate
+                if not getattr(m, "is_mercenary", False) and m.species_id not in (
+                    "ectoplasm",
+                    "loot_chest",
+                    "machine_elf",
+                    "candelabra_wraith",
+                ):
+                    from world.mesh_utils import batch_rig_static_bones
+
+                    batch_rig_static_bones(new_vis)
                 self._monster_visuals[m.id] = new_vis
             if m.alive and getattr(m, "is_stopped", False):
                 vis_time_s = self._frozen_monster_times.setdefault(m.id, time_s)

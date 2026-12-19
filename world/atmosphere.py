@@ -347,7 +347,11 @@ def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
     for i in range(sides):
         nxt = 1 + ((i + 1) % sides)
         tris.extend([0, 1 + i, nxt])
-    return Mesh(vertices=verts, triangles=tris, mode="triangle")
+    from world.mesh_utils import release_static_mesh_buffers
+
+    m = Mesh(vertices=verts, triangles=tris, mode="triangle")
+    release_static_mesh_buffers(m)
+    return m
 
 
 class AtmosphereController:

@@ -230,6 +230,9 @@ class ExplorerController:
         self._respawn_halo_parts: list[Entity] = []
         self._respawn_halo_timer: float = 0.0
         self._respawn_halo_duration: float = 3.0
+        from world.mesh_utils import batch_rig_static_bones
+
+        batch_rig_static_bones(self, exclude_attrs=("_armor_overlay_parts",))
 
         self.teleport(spot.x, spot.z, spot.facing_deg)
 
@@ -364,6 +367,9 @@ class ExplorerController:
         if offhand_item is not None:
             for sh_ent, _, _ in build_held_shield_parts(self.shield_l_piv, getattr(offhand_item, "item_id", None)):
                 self._armor_overlay_parts.append(sh_ent)
+        from world.mesh_utils import batch_entity_group_by_parent
+
+        self._armor_overlay_parts = batch_entity_group_by_parent(self._armor_overlay_parts)
 
     def _finish_wave_unsheath(self, *, restore: bool = True) -> None:
         cb = self._on_wave_unsheath
