@@ -14,7 +14,8 @@ v = +Z measured from the garden axis, which runs through the keep's postern door
     u ~7.0        rose arbour spanning the central gravel walk
     u 11.0        fountain plaza: two-tier fountain, benches & lamp posts; cross walk to two single-tier
                   fountains framed by the side-wall iron grilles
-    u 13.8-15.9   rear parterres, each centred on a pink-blossom ornamental tree
+    u 13.8-15.9   rear parterres, each centred on a green ornamental tree; locked treasure chest on the walk
+                  between the central fountain plaza and the wall fountain
     u 16.2-17.1   tall clipped yew hedges either side of a lion-mask wall fountain
     u 17.1-17.6   rear (east) wall
 
@@ -67,7 +68,9 @@ LANTERN = (255, 214, 120)
 WATER = (68, 168, 224)
 WATER_FALL = (190, 230, 250)
 BARK = (96, 64, 40)
-BLOSSOM = ((236, 150, 186), (248, 196, 214), (222, 120, 164))
+CANOPY = ((52, 134, 58), (74, 156, 70), (38, 108, 48))
+CHEST_WOOD = (124, 72, 38)
+GOLD_DARK = (184, 142, 46)
 FLOWERS = ((214, 44, 60), (246, 206, 72), (150, 110, 214), (246, 240, 232), (236, 120, 160))
 
 
@@ -312,13 +315,13 @@ def emit_castle_garden(box: BoxFn, cx: float, cz: float, height_fn: HeightFn) ->
                 hgt = 0.20 + 0.06 * ((i * 3 + j + seed) % 3)
                 b(fu, gy + 0.05 + 0.5 * hgt, fv, 0.26, hgt, 0.26, col)
         if tree:
-            # Small ornamental blossom tree: slim trunk, stepped canopy of pink blossom pads
+            # Small ornamental tree: slim trunk, stepped canopy of lush green foliage pads
             b(tu, gy + 0.85, tv, 0.22, 1.6, 0.22, BARK)
             b(tu + 0.22, gy + 1.35, tv, 0.40, 0.10, 0.10, BARK, rot_z=-35.0)
             for k, (cy_off, w) in enumerate(((1.75, 1.55), (2.12, 1.25), (2.44, 0.80))):
-                b(tu, gy + cy_off, tv, w, 0.36, w, BLOSSOM[(k + seed) % 3], rot_y=20.0 * k)
+                b(tu, gy + cy_off, tv, w, 0.36, w, CANOPY[(k + seed) % 3], rot_y=20.0 * k)
             for k, (ou, ov) in enumerate(((0.55, 0.45), (-0.6, 0.25), (0.1, -0.62))):
-                b(tu + ou, gy + 1.92 - 0.08 * k, tv + ov, 0.48, 0.30, 0.48, BLOSSOM[(k + seed + 1) % 3])
+                b(tu + ou, gy + 1.92 - 0.08 * k, tv + ov, 0.48, 0.30, 0.48, CANOPY[(k + seed + 1) % 3])
         else:
             # Clipped boxwood sphere at the bed's centre
             b(tu, gy + 0.32, tv, 0.62, 0.54, 0.62, BOX_HEDGE)
@@ -380,6 +383,53 @@ def emit_castle_garden(box: BoxFn, cx: float, cz: float, height_fn: HeightFn) ->
     b_span(in1 - 1.16, in1 - 0.18, gy + 0.55, gy + 0.62, -1.06, -0.92, STONE_LIGHT)
     b_span(in1 - 1.16, in1 - 0.18, gy + 0.55, gy + 0.62, 0.92, 1.06, STONE_LIGHT)
     b_span(in1 - 1.16, in1 - 1.02, gy + 0.55, gy + 0.62, -0.92, 0.92, STONE_LIGHT)
+
+    # Prominent locked royal treasure chest centred between the central fountain plaza and the wall fountain
+    cu, cv = 14.80, 0.0
+    cy0 = gt  # rests directly on the gravel walk
+    cw_u, cw_v = 0.78, 1.14  # depth (along u) x width (along v)
+    hu_c, hv_c = 0.5 * cw_u, 0.5 * cw_v
+    # Low iron plinth feet (four non-overlapping corner feet lifting the body slightly)
+    for su in (-1.0, 1.0):
+        for sv in (-1.0, 1.0):
+            b(cu + su * (hu_c - 0.08), cy0 + 0.035, cv + sv * (hv_c - 0.08), 0.18, 0.07, 0.18, IRON)
+    # Main oak chest body
+    body_y0, body_y1 = cy0 + 0.07, cy0 + 0.55
+    b_span(cu - hu_c, cu + hu_c, body_y0, body_y1, cv - hv_c, cv + hv_c, OAK)
+    # Lower and upper iron perimeter bands proud of all four body faces (distinct Y from body_y0/body_y1)
+    b_span(cu - hu_c - 0.025, cu + hu_c + 0.025, body_y0 + 0.02, body_y0 + 0.09, cv - hv_c - 0.025, cv + hv_c + 0.025, IRON)
+    b_span(cu - hu_c - 0.025, cu + hu_c + 0.025, body_y1 - 0.085, body_y1 - 0.015, cv - hv_c - 0.025, cv + hv_c + 0.025, IRON)
+    # Vertical iron reinforcing straps wrapping the front, back, and sides of the body
+    for sv_s in (-0.42, 0.42):
+        b_span(cu - hu_c - 0.04, cu + hu_c + 0.04, body_y0 + 0.105, body_y1 - 0.10, cv + sv_s - 0.05, cv + sv_s + 0.05, IRON)
+    # Side iron carry handles on ±v faces
+    for sv in (-1.0, 1.0):
+        b(cu, body_y0 + 0.25, cv + sv * (hv_c + 0.035), 0.24, 0.06, 0.04, GOLD_DARK)
+        b(cu, body_y0 + 0.18, cv + sv * (hv_c + 0.045), 0.18, 0.06, 0.03, GOLD)
+    # Stepped vaulted hardwood lid with proud gold-trimmed arch straps (distinct Y at every tier seam)
+    lid_tiers = (
+        (body_y1, body_y1 + 0.12, hu_c + 0.02, hv_c + 0.02, CHEST_WOOD),
+        (body_y1 + 0.12, body_y1 + 0.22, hu_c - 0.07, hv_c, CHEST_WOOD),
+        (body_y1 + 0.22, body_y1 + 0.30, hu_c - 0.18, hv_c - 0.02, OAK),
+    )
+    for ly0, ly1, lhu, lhv, lcol in lid_tiers:
+        b_span(cu - lhu, cu + lhu, ly0, ly1, cv - lhv, cv + lhv, lcol)
+        for sv_s in (-0.42, 0.42):
+            b_span(cu - lhu - 0.03, cu + lhu + 0.03, ly0 + 0.015, ly1 + 0.018, cv + sv_s - 0.05, cv + sv_s + 0.05, GOLD_DARK)
+    # Central gold ridge clasp along the crown of the lid
+    b_span(cu - 0.08, cu + 0.08, body_y1 + 0.30, body_y1 + 0.35, cv - 0.12, cv + 0.12, GOLD)
+    # Prominent front (-u face) gold lockplate, hasp, shackle & oversized brass padlock facing the fountain
+    front_u = cu - hu_c
+    b(front_u - 0.055, body_y1 - 0.03, cv, 0.05, 0.20, 0.26, GOLD)  # escutcheon plate
+    b(front_u - 0.085, body_y1 + 0.03, cv, 0.04, 0.14, 0.08, GOLD_DARK)  # hinged hasp bar
+    # Padlock U-shackle
+    for sv in (-0.065, 0.065):
+        b(front_u - 0.105, body_y0 + 0.35, cv + sv, 0.04, 0.12, 0.04, IRON)
+    b(front_u - 0.105, body_y0 + 0.415, cv, 0.04, 0.04, 0.17, IRON)
+    # Padlock body & dark keyhole recess
+    b(front_u - 0.105, body_y0 + 0.22, cv, 0.075, 0.20, 0.22, GOLD)
+    b(front_u - 0.150, body_y0 + 0.215, cv, 0.02, 0.065, 0.045, IRON)  # keyhole slot
+    b(front_u - 0.150, body_y0 + 0.275, cv, 0.02, 0.045, 0.07, IRON)  # keyhole circle
 
     # ---- 9. Animated fountains (masonry is emitted by the scene via fountain_props) -------------------
     return [
