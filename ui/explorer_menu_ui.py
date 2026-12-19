@@ -113,6 +113,15 @@ class ExplorerTradeUI:
         self._drag_offer_icon: Any | None = None
 
         self.root = Entity(parent=camera.ui, position=(-0.34, 0.02, 0.0), enabled=False)
+        self._built: bool = False
+        self._tip_root: Any = None
+        self._cmp_root: Any = None
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
+        from ursina import Entity, Text, camera, color
 
         # Warm bronze outer border + leather panel backing (matches MerchantShopUI / InventoryUI)
         self._border = _ui_layer(
@@ -418,8 +427,10 @@ class ExplorerTradeUI:
         self._tip_layers_raised: bool = False
 
     def _hide_tooltips(self) -> None:
-        self._tip_root.enabled = False
-        self._cmp_root.enabled = False
+        if self._tip_root is not None:
+            self._tip_root.enabled = False
+        if self._cmp_root is not None:
+            self._cmp_root.enabled = False
 
     def _show_item_tooltip(self, show_item: Any) -> None:
         """Render the same item card used by the shop/inventory (stats, affixes, requirements, price, Ctrl-compare)."""
@@ -563,11 +574,13 @@ class ExplorerTradeUI:
                 qty_out.append(qty)
 
     def _toggle_panel_lock(self) -> None:
+        self._ensure_built()
         self.panel_locked = not self.panel_locked
         self._dragging_panel = False
         self._padlock_btn.set_locked(self.panel_locked)
 
     def open(self, session: ExplorerTradeSession) -> None:
+        self._ensure_built()
         self.session = session
         self.is_open = True
         self._dragging_panel = False

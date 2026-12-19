@@ -399,6 +399,424 @@ def batch_static_bucket(
     return gn
 
 
+def extract_entities_packed_buffer(
+    pivot: Any,
+    entities: list[Any],
+    *,
+    compute_flat_normals: bool = True,
+    auto_destroy: bool = True,
+    deferred_dead_ids: set[int] | None = None,
+) -> np.ndarray | None:
+    """Combine an explicit list of leaf Entities relative to `pivot` into a (N, 10) float32 buffer."""
+    if not entities:
+        return None
+
+    vert_parts: list[np.ndarray] = []
+    col_specs: list[tuple[int, np.ndarray | None, tuple[float, float, float, float]]] = []
+    to_destroy: list[Any] = []
+    total_verts = 0
+
+    for e in entities:
+        if not getattr(e, "enabled", True):
+            continue
+        model = getattr(e, "model", None)
+        if model is None or not hasattr(model, "getTransform"):
+            continue
+        local_verts, local_cols = _get_model_triangles(model)
+        n_v = int(len(local_verts))
+        if n_v < 3:
+            if auto_destroy:
+                to_destroy.append(e)
+            continue
+
+        mat = model.getTransform(pivot).getMat()
+        m4 = np.array(mat, dtype=np.float32).reshape(4, 4)
+        world_verts = local_verts @ m4[:3, :3] + m4[3, :3]
+        vert_parts.append(world_verts)
+
+        ec = getattr(e, "_color", None)
+        if ec is None:
+            ec = getattr(e, "color", (1.0, 1.0, 1.0, 1.0))
+        rgba = (float(ec[0]), float(ec[1]), float(ec[2]), float(ec[3]) if len(ec) > 3 else 1.0)
+        col_specs.append((n_v, local_cols, rgba))
+        total_verts += n_v
+        if auto_destroy:
+            to_destroy.append(e)
+
+    if auto_destroy and to_destroy:
+        _bulk_destroy_subtree_entities(to_destroy, deferred_dead_ids=deferred_dead_ids)
+
+    usable = (total_verts // 3) * 3
+    if usable < 3:
+        return None
+
+    buf = np.empty((usable, 10), dtype=np.float32)
+    off = 0
+    for v_part, (n_v, local_cols, rgba) in zip(vert_parts, col_specs):
+        end = min(usable, off + n_v)
+        span = end - off
+        if span <= 0:
+            break
+        buf[off:end, 0:3] = v_part[:span]
+        if local_cols is not None:
+            buf[off:end, 6:10] = local_cols[:span] * np.asarray(rgba, dtype=np.float32)
+        else:
+            buf[off:end, 6] = rgba[0]
+            buf[off:end, 7] = rgba[1]
+            buf[off:end, 8] = rgba[2]
+            buf[off:end, 9] = rgba[3]
+        off = end
+
+    if compute_flat_normals:
+        n_tris = usable // 3
+        tris = buf[:, 0:3].reshape(n_tris, 3, 3)
+        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
+        lens = np.linalg.norm(n, axis=1, keepdims=True)
+        safe = lens > 1e-6
+        n = np.where(safe, n / np.where(safe, lens, 1.0), np.array([0.0, 1.0, 0.0], dtype=np.float32))
+        buf[:, 3:6] = np.repeat(n, 3, axis=0)
+    else:
+        buf[:, 3:5] = 0.0
+        buf[:, 4] = 1.0
+        buf[:, 5] = 0.0
+    return buf
+
+
+class _BoneBatchTintProxy:
+    """Adapter exposing `.color = ...` for a per-bone vertex-colored monster GeomNode batch."""
+
+    __slots__ = ("_ent", "_last_color", "_rgba_key")
+    _NEUTRAL = 200.0 / 255.0
+
+    def __init__(self, ent: Any) -> None:
+        self._ent = ent
+        self._last_color = getattr(ent, "color", None)
+        self._rgba_key: tuple[float, float, float, float] = (self._NEUTRAL, self._NEUTRAL, self._NEUTRAL, 1.0)
+
+    @property
+    def color(self) -> Any:
+        return self._last_color
+
+    @color.setter
+    def color(self, val: Any) -> None:
+        self._last_color = val
+        r = float(val[0])
+        g = float(val[1])
+        b = float(val[2])
+        a = float(val[3]) if len(val) > 3 else 1.0
+        key = (round(r, 4), round(g, 4), round(b, 4), round(a, 4))
+        if key == self._rgba_key:
+            return
+        self._rgba_key = key
+        ent = self._ent
+        if hasattr(ent, "isEmpty") and ent.isEmpty():
+            return
+        if r >= 0.99 and g >= 0.99 and b >= 0.99 and a >= 0.99:
+            # White hit-flash overrides per-vertex colors to solid white
+            ent.setTransparency(0)
+            ent.setColorScale(1.0, 1.0, 1.0, 1.0)
+            ent.setColor(1.0, 1.0, 1.0, 1.0, 1)
+            return
+        base = self._NEUTRAL
+        ent.setColorOff()
+        if abs(r - base) < 0.012 and abs(g - base) < 0.012 and abs(b - base) < 0.012 and a >= 0.999:
+            ent.setTransparency(0)
+            ent.setColorScale(1.0, 1.0, 1.0, 1.0)
+        else:
+            ent.setTransparency(1 if a < 0.999 else 0)
+            ent.setColorScale(min(2.0, r / base), min(2.0, g / base), min(2.0, b / base), a)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self._ent.enabled)
+
+    @enabled.setter
+    def enabled(self, val: bool) -> None:
+        if bool(self._ent.enabled) != bool(val):
+            self._ent.enabled = bool(val)
+
+
+def _collect_referenced_node_ids(
+    obj: Any,
+    out: set[int],
+    *,
+    NodePathCls: Any,
+    exclude_attrs: tuple[str, ...] = (),
+    depth: int = 0,
+    max_depth: int = 3,
+    seen_containers: set[int] | None = None,
+) -> None:
+    """Record `id(node)` for every Panda3D NodePath reachable from `obj`'s attributes/containers."""
+    if obj is None or isinstance(obj, (int, float, str, bytes, bool)):
+        return
+    if isinstance(obj, NodePathCls):
+        out.add(id(obj))
+        return
+    if depth > max_depth:
+        return
+    if seen_containers is None:
+        seen_containers = set()
+    oid = id(obj)
+    if oid in seen_containers:
+        return
+    seen_containers.add(oid)
+
+    if isinstance(obj, (list, tuple, set)):
+        for item in obj:
+            _collect_referenced_node_ids(
+                item,
+                out,
+                NodePathCls=NodePathCls,
+                depth=depth + 1,
+                max_depth=max_depth,
+                seen_containers=seen_containers,
+            )
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, NodePathCls):
+                out.add(id(k))
+            _collect_referenced_node_ids(
+                v,
+                out,
+                NodePathCls=NodePathCls,
+                depth=depth + 1,
+                max_depth=max_depth,
+                seen_containers=seen_containers,
+            )
+    elif hasattr(obj, "__dict__"):
+        excl = set(exclude_attrs) if depth == 0 else ()
+        for attr, val in vars(obj).items():
+            if attr in excl:
+                continue
+            _collect_referenced_node_ids(
+                val,
+                out,
+                NodePathCls=NodePathCls,
+                depth=depth + 1,
+                max_depth=max_depth,
+                seen_containers=seen_containers,
+            )
+
+
+def _is_batchable_static_leaf(e: Any, referenced_ids: set[int]) -> tuple[bool, bool]:
+    """Return `(eligible, is_unlit)` for an immediate child leaf Entity of a bone pivot."""
+    if id(e) in referenced_ids:
+        return False, False
+    if getattr(e, "children", None):
+        return False, False
+    if not getattr(e, "enabled", True):
+        return False, False
+    if getattr(e, "model", None) is None or getattr(e, "texture", None) is not None:
+        return False, False
+    if getattr(e, "scripts", None) or getattr(e, "eternal", False) or getattr(e, "_collider", None) is not None:
+        return False, False
+    ec = getattr(e, "_color", None)
+    if ec is None:
+        ec = getattr(e, "color", None)
+    if ec is not None and len(ec) > 3 and float(ec[3]) < 0.999:
+        return False, False
+    return True, bool(getattr(e, "unlit", False))
+
+
+def batch_rig_static_bones(
+    rig: Any,
+    *,
+    root_attr: str = "root",
+    exclude_attrs: tuple[str, ...] = ("_parts",),
+) -> int:
+    """Batch unreferenced static leaf cubes under each bone pivot of an articulated character rig.
+
+    No-ops automatically in headless `_ShimEntity` mode (`application.base is None`) so Wiki 3D SVG
+    exports and Z-fighting geometry audits inspect original unbatched primitives.
+    """
+    from panda3d.core import NodePath
+    from ursina import Entity, application
+
+    if getattr(application, "base", None) is None:
+        return 0
+    root = getattr(rig, root_attr, None)
+    if not isinstance(root, NodePath) or root.isEmpty():
+        return 0
+
+    raw_parts = getattr(rig, "_parts", None)
+    has_parts = isinstance(raw_parts, list)
+    parts_id_set: set[int] = set()
+    if has_parts:
+        for item in raw_parts:
+            if not isinstance(item, tuple) or len(item) != 2:
+                return 0
+            rgb = item[1]
+            if not isinstance(rgb, tuple) or len(rgb) != 3:
+                return 0
+            parts_id_set.add(id(item[0]))
+
+    referenced_ids: set[int] = {id(root)}
+    _collect_referenced_node_ids(
+        rig,
+        referenced_ids,
+        NodePathCls=NodePath,
+        exclude_attrs=exclude_attrs,
+        max_depth=3,
+    )
+
+    from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+    pivots: list[Any] = []
+    stack: list[Any] = [root]
+    while stack:
+        node = stack.pop()
+        sub = getattr(node, "children", None)
+        if sub:
+            pivots.append(node)
+            stack.extend(reversed(sub))
+
+    dead_ids: set[int] = set()
+    combined_part_ids: set[int] = set()
+    new_part_proxies: list[tuple[Any, tuple[int, int, int]]] = []
+    batches_created = 0
+
+    for piv in pivots:
+        tip_fx = getattr(piv, "_staff_tip_fx", None)
+        if tip_fx is not None:
+            _collect_referenced_node_ids(tip_fx, referenced_ids, NodePathCls=NodePath, max_depth=3)
+
+        lit_leaves: list[Any] = []
+        unlit_leaves: list[Any] = []
+        for ch in list(getattr(piv, "children", ())):
+            ok, is_unlit = _is_batchable_static_leaf(ch, referenced_ids)
+            if not ok:
+                continue
+            cid = id(ch)
+            if has_parts:
+                if not is_unlit and cid in parts_id_set:
+                    lit_leaves.append(ch)
+                elif is_unlit and cid not in parts_id_set:
+                    unlit_leaves.append(ch)
+            else:
+                if is_unlit:
+                    unlit_leaves.append(ch)
+                else:
+                    lit_leaves.append(ch)
+
+        if len(lit_leaves) >= 2:
+            leaf_ids = [id(e) for e in lit_leaves]
+            buf = extract_entities_packed_buffer(
+                piv, lit_leaves, compute_flat_normals=True, auto_destroy=True, deferred_dead_ids=dead_ids
+            )
+            if buf is not None:
+                lit_ent = Entity(
+                    parent=piv,
+                    model=make_packed_geom_node(buf, name="bone_lit_batch"),
+                    shader=lit_with_shadows_shader,
+                    double_sided=True,
+                )
+                batches_created += 1
+                if has_parts:
+                    combined_part_ids.update(leaf_ids)
+                    new_part_proxies.append((_BoneBatchTintProxy(lit_ent), (200, 200, 200)))
+
+        if len(unlit_leaves) >= 2:
+            buf_u = extract_entities_packed_buffer(
+                piv, unlit_leaves, compute_flat_normals=False, auto_destroy=True, deferred_dead_ids=dead_ids
+            )
+            if buf_u is not None:
+                Entity(
+                    parent=piv,
+                    model=make_packed_geom_node(buf_u, name="bone_unlit_batch"),
+                    shader=unlit_shader,
+                    unlit=True,
+                    double_sided=True,
+                )
+                batches_created += 1
+
+    if dead_ids:
+        prune_scene_entities(dead_ids)
+    if has_parts and combined_part_ids:
+        rig._parts = [pair for pair in raw_parts if id(pair[0]) not in combined_part_ids] + new_part_proxies
+    return batches_created
+
+
+def batch_entity_group_by_parent(entities: list[Any]) -> list[Any]:
+    """Batch dynamic equipment/armor overlay leaf Entities per parent bone pivot into 1 GeomNode each."""
+    from panda3d.core import NodePath
+    from ursina import Entity, application
+
+    if getattr(application, "base", None) is None or len(entities) < 2:
+        return entities
+    if not isinstance(entities[0], NodePath):
+        return entities
+
+    referenced_ids: set[int] = set()
+    by_parent: dict[int, tuple[Any, list[Any]]] = {}
+    for e in entities:
+        par = getattr(e, "parent", None)
+        if par is None or not isinstance(par, NodePath) or par.isEmpty():
+            continue
+        tip_fx = getattr(par, "_staff_tip_fx", None)
+        if tip_fx is not None:
+            _collect_referenced_node_ids(tip_fx, referenced_ids, NodePathCls=NodePath, max_depth=3)
+
+    for e in entities:
+        par = getattr(e, "parent", None)
+        if par is None or not isinstance(par, NodePath) or par.isEmpty():
+            continue
+        ok, is_unlit = _is_batchable_static_leaf(e, referenced_ids)
+        if ok and not is_unlit:
+            pid = id(par)
+            slot = by_parent.get(pid)
+            if slot is None:
+                by_parent[pid] = (par, [e])
+            else:
+                slot[1].append(e)
+
+    if not any(len(grp) >= 2 for _, grp in by_parent.values()):
+        return entities
+
+    from ursina.shaders import lit_with_shadows_shader
+
+    dead_ids: set[int] = set()
+    consumed_ids: set[int] = set()
+    new_batches: list[Any] = []
+    for par, grp in by_parent.values():
+        if len(grp) < 2:
+            continue
+        grp_ids = [id(e) for e in grp]
+        buf = extract_entities_packed_buffer(
+            par, grp, compute_flat_normals=True, auto_destroy=True, deferred_dead_ids=dead_ids
+        )
+        if buf is not None:
+            consumed_ids.update(grp_ids)
+            new_batches.append(
+                Entity(
+                    parent=par,
+                    model=make_packed_geom_node(buf, name="equip_bone_batch"),
+                    shader=lit_with_shadows_shader,
+                    double_sided=True,
+                )
+            )
+
+    if dead_ids:
+        prune_scene_entities(dead_ids)
+    if not consumed_ids:
+        return entities
+    return [e for e in entities if id(e) not in consumed_ids] + new_batches
+
+
+def batch_part_tuples_by_parent(part_tuples: list[tuple[Any, Any, bool]]) -> list[tuple[Any, Any, bool]]:
+    """Batch `(ent, rgb, unlit)` equipment part tuples per parent bone pivot when only lifecycle destroy is needed."""
+    if len(part_tuples) < 2:
+        return part_tuples
+    ents = [t[0] for t in part_tuples]
+    orig_ids = {id(e) for e in ents}
+    compacted = batch_entity_group_by_parent(ents)
+    if compacted is ents:
+        return part_tuples
+    surviving_ids = {id(e) for e in compacted}
+    kept = [t for t in part_tuples if id(t[0]) in surviving_ids]
+    added = [(e, (200, 200, 200), False) for e in compacted if id(e) not in orig_ids]
+    return kept + added
+
+
 def release_static_mesh_buffers(mesh: Any) -> None:
     """Release Python-side vertex/normal/color/uv/triangle lists on an already-generated static Mesh.
 

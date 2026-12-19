@@ -535,6 +535,9 @@ class MercenaryInventoryUI:
 
         px, py = self._PANEL_POS
         self._root = Entity(parent=camera.ui, position=(px, py), enabled=False)
+        self.on_close = None
+        self.tab: str = "inventory"
+        self._built: bool = False
         self._slot_centers: list[tuple[float, float]] = []
         self._slot_borders: list[Entity] = []
         self._slot_equip_frames: list[Entity] = []
@@ -542,6 +545,17 @@ class MercenaryInventoryUI:
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
         self._slot_qty_texts: list[Text] = []
         self._slot_equip_badges: list[Text] = []
+        self._tab_btns: dict[str, dict] = {}
+        self._tab_y: float = -self._PANEL_H * 0.5 - 0.050
+        self._tab_hover: str | None = None
+        self._tip_root: Entity | None = None
+        self._cmp_root: Entity | None = None
+        self._tab_tip_root: Entity | None = None
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
 
         # Glowing gold unlock border (visible only when unlocked) + bronze frame + dark RPG slate backing
         self._unlock_frame = _ui_layer(
@@ -588,7 +602,6 @@ class MercenaryInventoryUI:
             ),
             55,
         )
-        self.on_close = None
         self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.068, self._PANEL_H * 0.5 - 0.044)
         self._close_btn = CloseToggleButton(
             parent=self._root,
@@ -837,6 +850,7 @@ class MercenaryInventoryUI:
 
     def set_tab(self, key: str) -> bool:
         """Show the Equipment, Character (stats) or Inventory page of the mercenary panel."""
+        self._ensure_built()
         if key not in self._tab_btns:
             return False
         self.tab = key
@@ -887,6 +901,7 @@ class MercenaryInventoryUI:
 
     def toggle_lock(self) -> bool:
         """Toggle whether the Mercenary Inventory panel is locked or draggable."""
+        self._ensure_built()
         self.panel_locked = not self.panel_locked
         self._unlock_frame.enabled = not self.panel_locked
         if self.panel_locked:
@@ -1053,9 +1068,12 @@ class MercenaryInventoryUI:
         """Handle smooth drag-to-move when unlocked and hover tooltips (mirrors `InventoryUI`)."""
         if not self.visible:
             self._dragging_panel = False
-            self._tip_root.enabled = False
-            self._cmp_root.enabled = False
+            if self._tip_root is not None and self._tip_root.enabled:
+                self._tip_root.enabled = False
+            if self._cmp_root is not None and self._cmp_root.enabled:
+                self._cmp_root.enabled = False
             return
+        self._ensure_built()
         if not self.panel_locked:
             if mouse.left:
                 mx, my = float(mouse.position.x), float(mouse.position.y)
@@ -1112,6 +1130,7 @@ class MercenaryInventoryUI:
     def show(self, merc: Mercenary | None) -> None:
         if merc is None or not merc.alive:
             return
+        self._ensure_built()
         self.merc = merc
         self.visible = True
         self._root.enabled = True
@@ -1172,7 +1191,10 @@ class MercenaryInventoryUI:
         self._clear_pickup()
         self.visible = False
         self._dragging_panel = False
-        self._root.enabled = False
+        if self._root.enabled:
+            self._root.enabled = False
+        if not self._built:
+            return
         self._tab_tip_root.enabled = False
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
@@ -1287,6 +1309,7 @@ class MercenaryInventoryUI:
         if self.merc is None or not self.merc.alive:
             self.hide()
             return
+        self._ensure_built()
         self.merc.sync_gear_stats()
         if not self.merc.inventory.active_bag.paper_doll:
             self.merc.inventory.set_paper_doll(True)

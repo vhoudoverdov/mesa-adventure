@@ -7,8 +7,12 @@
 from __future__ import annotations
 
 import gc
+import hashlib
+import json
 import math
 import os
+from pathlib import Path
+import shutil
 import tempfile
 import zlib
 
@@ -279,13 +283,60 @@ def _get_astral_fog_texture(size: int = 64) -> Texture:
     )
 
 
+class _SkipStaticSentinel:
+    """Zero-cost stand-in parent returned by `_static_parent` when persistent prop chunks hit on disk."""
+
+    __slots__ = ("position", "rotation", "scale", "color", "enabled", "shader", "unlit", "double_sided")
+    _is_skip_static = True
+    children: tuple = ()
+
+    def __init__(self) -> None:
+        self.position = (0.0, 0.0, 0.0)
+        self.rotation = (0.0, 0.0, 0.0)
+        self.scale = (1.0, 1.0, 1.0)
+        self.color = None
+        self.enabled = True
+        self.shader = None
+        self.unlit = False
+        self.double_sided = False
+
+
+_SKIP_STATIC = _SkipStaticSentinel()
+
+_PROP_CACHE_SOURCES: tuple[str, ...] = (
+    "overworld_scene.py",
+    "overworld_data.py",
+    "tomb_exteriors.py",
+    "castle_garden.py",
+    "fountain_props.py",
+    "door_props.py",
+    "bottle_props.py",
+    "mesh_utils.py",
+    "shop_sites.py",
+)
+
+
+def _prop_chunk_cache_digest(seed: int | None) -> str:
+    """Compute a content-addressed SHA-256 digest over all overworld static-prop builder modules + seed."""
+    world_dir = Path(__file__).resolve().parent
+    h = hashlib.sha256(f"prop_chunks_v1|seed={seed!r}\n".encode("utf-8"))
+    for rel in _PROP_CACHE_SOURCES:
+        p = world_dir / rel
+        if p.is_file():
+            h.update(rel.encode("utf-8"))
+            h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
 class WorldScene:
     """Constructs and animates the expansive Ursina 3D world backed by WorldData."""
 
     def __init__(self, world_data: WorldData, initial_pos: tuple[float, float] = (0.0, 0.0)) -> None:
         self.data = world_data
         self.root = Entity()
-        self._chunk_cache_dir = tempfile.TemporaryDirectory(prefix="mesa_prop_chunks_")
+        self._skip_static_props: bool = False
+        self._temp_cache_dir: tempfile.TemporaryDirectory[str] | None = None
+        self._cache_dir_path, cache_hit_manifest = self._resolve_prop_cache_dir()
 
         # True spatial chunk streaming for terrain, water, and static props (build nearby, destroy when distant!)
         self._terrain_grid_meta: list[tuple[int, int, float, float]] = [
@@ -343,12 +394,85 @@ class WorldScene:
         self._in_snow_cached: bool = False
         self._visible_ores: list[OreDepositNodeVisual] = []
 
-        self._populate_props()
-        self._bake_static_chunks(initial_pos)
+        if cache_hit_manifest is not None:
+            self._populate_props_from_persistent_cache(initial_pos, cache_hit_manifest)
+        else:
+            self._populate_props()
+            self._bake_static_chunks(initial_pos)
         self._build_ambient_effects()
+
+    def _resolve_prop_cache_dir(self) -> tuple[str, list | None]:
+        """Locate or create a content-addressed `~/.mesa-adventure/cache/prop_chunks_<hash>` directory."""
+        digest = _prop_chunk_cache_digest(getattr(self.data, "seed", None))
+        try:
+            base_cache = Path.home() / ".mesa-adventure" / "cache"
+            target = base_cache / f"prop_chunks_{digest}"
+            manifest_path = target / "manifest.json"
+            if manifest_path.is_file():
+                entries = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if isinstance(entries, list) and entries and all(
+                    (target / f"c_{int(e[0])}_{int(e[1])}.z").is_file() for e in entries
+                ):
+                    return str(target), entries
+            base_cache.mkdir(parents=True, exist_ok=True)
+            # Prune superseded prop_chunks_* directories so disk usage stays bounded (~8 MB)
+            for sib in base_cache.glob("prop_chunks_*"):
+                if sib.name != target.name and sib.is_dir():
+                    shutil.rmtree(sib, ignore_errors=True)
+            target.mkdir(parents=True, exist_ok=True)
+            return str(target), None
+        except Exception:
+            self._temp_cache_dir = tempfile.TemporaryDirectory(prefix="mesa_prop_chunks_")
+            return self._temp_cache_dir.name, None
+
+    def _populate_props_from_persistent_cache(
+        self,
+        initial_pos: tuple[float, float],
+        manifest_entries: list,
+    ) -> None:
+        """Skip static Entity/NodePath creation on a warm cache hit while preserving colliders and live FX."""
+        import world.bottle_props as _bp
+        import world.castle_garden as _cg
+        import world.door_props as _dp
+        import world.fountain_props as _fp
+        import world.overworld_scene as _ows
+        import world.tomb_exteriors as _te
+
+        real_ent = Entity
+
+        def _skip_aware_entity(*args, **kwargs):
+            if getattr(kwargs.get("parent"), "_is_skip_static", False):
+                return _SKIP_STATIC
+            return real_ent(*args, **kwargs)
+
+        mods = (_ows, _te, _cg, _fp, _dp, _bp)
+        saved = [(m, getattr(m, "Entity", None)) for m in mods]
+        self._skip_static_props = True
+        try:
+            for m, orig in saved:
+                if orig is not None:
+                    setattr(m, "Entity", _skip_aware_entity)
+            self._populate_props()
+        finally:
+            self._skip_static_props = False
+            for m, orig in saved:
+                if orig is not None:
+                    setattr(m, "Entity", orig)
+
+        ix, iz = initial_pos
+        load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
+        cache_dir = self._cache_dir_path
+        for gx, gz, cx, cz, n_lit, n_unlit, n_ground in manifest_entries:
+            key = (int(gx), int(gz))
+            path = os.path.join(cache_dir, f"c_{key[0]}_{key[1]}.z")
+            self._prop_chunk_meta[key] = (float(cx), float(cz), path, int(n_lit), int(n_unlit), int(n_ground))
+            if ((float(cx) - ix) ** 2 + (float(cz) - iz) ** 2) <= load_r2:
+                self._load_prop_chunk(key)
 
     def _static_parent(self, x: float, z: float, emissive: bool = False, ground: bool = False) -> Entity:
         """Return the spatial chunk bucket for static geometry at world (x, z)."""
+        if self._skip_static_props:
+            return _SKIP_STATIC  # type: ignore[return-value]
         gx = int(math.floor(x / CHUNK_SIZE))
         gz = int(math.floor(z / CHUNK_SIZE))
         key = (gx, gz)
@@ -367,10 +491,11 @@ class WorldScene:
         return unlit_b if emissive else lit_b
 
     def _bake_static_chunks(self, initial_pos: tuple[float, float] = (0.0, 0.0)) -> None:
-        """Bake every spatial chunk into packed float32 buffers, offload to session disk cache, and load nearby chunks."""
+        """Bake every spatial chunk into packed float32 buffers, offload to disk cache, and load nearby chunks."""
         ix, iz = initial_pos
         load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
-        cache_dir = self._chunk_cache_dir.name
+        cache_dir = self._cache_dir_path
+        manifest: list[list] = []
 
         dead_ids: set[int] = set()
         chunk_roots: list[Entity] = []
@@ -404,9 +529,20 @@ class WorldScene:
             with open(path, "wb") as fh:
                 fh.write(zlib.compress(raw, level=1))
             self._prop_chunk_meta[key] = (cx, cz, path, n_lit, n_unlit, n_ground)
+            manifest.append([key[0], key[1], cx, cz, n_lit, n_unlit, n_ground])
 
             if ((cx - ix) ** 2 + (cz - iz) ** 2) <= load_r2:
                 self._load_prop_chunk(key)
+
+        if self._temp_cache_dir is None and manifest:
+            try:
+                tmp_m = os.path.join(cache_dir, "manifest.json.tmp")
+                fin_m = os.path.join(cache_dir, "manifest.json")
+                with open(tmp_m, "w", encoding="utf-8") as mfh:
+                    json.dump(manifest, mfh)
+                os.replace(tmp_m, fin_m)
+            except Exception:
+                pass
 
         if chunk_roots:
             _bulk_destroy_subtree_entities(chunk_roots, recursive=True, deferred_dead_ids=dead_ids)
@@ -760,6 +896,8 @@ class WorldScene:
         target_parent = (
             parent if parent is not None else self._static_parent(pos[0], pos[2], emissive=emissive, ground=ground)
         )
+        if getattr(target_parent, "_is_skip_static", False):
+            return _SKIP_STATIC  # type: ignore[return-value]
         return Entity(
             parent=target_parent,
             model="cube",

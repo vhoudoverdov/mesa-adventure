@@ -98,6 +98,12 @@ class AuctionHouseUI:
 
         self.root = Entity(parent=camera.ui, enabled=False)
         self._backdrop_root = Entity(parent=camera.ui, enabled=False)
+        self._built = False
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(Entity(parent=self._backdrop_root, model="quad", collider="box", position=(0, 0, -0.18),
                          scale=(2.2, 1.2), color=color.rgba32(8, 8, 12, 165)), 130)
         self._unlock_frame = _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0, -0.19),
@@ -182,6 +188,7 @@ class AuctionHouseUI:
     # --- lifecycle ------------------------------------------------------------------------------------------
     def open(self, auction: Any, market: Any, inventory: Any, currency: Any,
              toast: Callable[[str], None], persist: Callable[[], None]) -> None:
+        self._ensure_built()
         self._ah, self._market, self._inv, self._cur = auction, market, inventory, currency
         self._toast, self._persist = toast, persist
         self.is_open = True
@@ -202,6 +209,7 @@ class AuctionHouseUI:
             self._on_close()
 
     def toggle_lock(self) -> bool:
+        self._ensure_built()
         self.panel_locked = not self.panel_locked
         self._unlock_frame.enabled = not self.panel_locked
         if self.panel_locked:

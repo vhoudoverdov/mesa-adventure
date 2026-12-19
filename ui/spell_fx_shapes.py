@@ -177,7 +177,11 @@ def make_rising_ring_mesh(
         ot1 = Vec3(c1 * outer_r, half_h, s1 * outer_r)
         verts.extend([ob0, ot0, ot1, ob0, ot1, ob1])
 
-    return Mesh(vertices=verts, mode="triangle", static=True)
+    from world.mesh_utils import release_static_mesh_buffers
+
+    m = Mesh(vertices=verts, mode="triangle", static=True)
+    release_static_mesh_buffers(m)
+    return m
 
 
 # Arrow glyph (Haste = pointing up, Slow-style falling arrows = pointing down)

@@ -13,7 +13,9 @@ plus a style-matched Z-fighting-free frame:
 """
 from __future__ import annotations
 
+import hashlib
 import math
+from pathlib import Path
 import zlib
 
 import numpy as np
@@ -87,49 +89,62 @@ def render_oil_rgb(theme: str) -> np.ndarray:
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
 
     # 2. Impasto dabs, back-to-front: big loose strokes first, smaller detail strokes on top.
+    xs_1d = np.arange(w, dtype=np.float32)
+    ys_1d = np.arange(h, dtype=np.float32)
     for n_dabs, length, width in ((900, 22.0, 9.0), (2600, 13.0, 5.5)):
-        for _ in range(n_dabs):
-            cx = rng.uniform(0, w)
-            cy = rng.uniform(0, h)
+        cxs = rng.uniform(0.0, float(w), n_dabs)
+        cys = rng.uniform(0.0, float(h), n_dabs)
+        Ls = length * rng.uniform(0.7, 1.25, n_dabs)
+        Ws = width * rng.uniform(0.75, 1.2, n_dabs)
+        ang_norms = rng.normal(0.0, 1.0, n_dabs)
+        ang_unifs = rng.uniform(0.0, math.pi, n_dabs)
+        ang_flips = rng.random(n_dabs)
+        wobbles = (1.0 + rng.normal(0.0, 0.055, (n_dabs, 3))).astype(np.float32)
+        phases = rng.uniform(0.0, 6.28, n_dabs).astype(np.float32)
+
+        for di in range(n_dabs):
+            cx = float(cxs[di])
+            cy = float(cys[di])
             gx = min(gw - 1, int(cx // cp))
             gy = min(gh - 1, int(cy // cp))
             ch = grid[gy][gx]
             base = cells[gy, gx]
             if ch in _SKYISH:
-                ang = rng.normal(0.0, 0.12)
+                ang = float(ang_norms[di]) * 0.12
             elif ch in _GRASSY:
-                ang = math.pi / 2 + rng.normal(0.0, 0.35)
+                ang = math.pi * 0.5 + float(ang_norms[di]) * 0.35
             elif ch in _LEAFY:
-                ang = rng.uniform(0, math.pi)
+                ang = float(ang_unifs[di])
             else:
-                ang = rng.normal(0.0, 0.5) + (math.pi / 2 if rng.random() < 0.35 else 0.0)
-            L = length * rng.uniform(0.7, 1.25)
-            W = width * rng.uniform(0.75, 1.2)
+                ang = float(ang_norms[di]) * 0.5 + (math.pi * 0.5 if float(ang_flips[di]) < 0.35 else 0.0)
+            L = float(Ls[di])
+            W = float(Ws[di])
             r = int(L * 0.5 + W) + 2
             x0, x1 = max(0, int(cx) - r), min(w, int(cx) + r)
             y0, y1 = max(0, int(cy) - r), min(h, int(cy) + r)
             if x0 >= x1 or y0 >= y1:
                 continue
-            dx = xx[y0:y1, x0:x1] - cx
-            dy = yy[y0:y1, x0:x1] - cy
+            dx = (xs_1d[x0:x1] - cx)[None, :]
+            dy = (ys_1d[y0:y1] - cy)[:, None]
             ca, sa = math.cos(ang), math.sin(ang)
-            u = dx * ca + dy * sa      # along stroke
-            v = -dx * sa + dy * ca     # across stroke
-            # Rounded-end brush footprint with slightly ragged bristle edge
-            mask = (np.abs(u) / (L * 0.5)) ** 2 + (np.abs(v) / (W * 0.5)) ** 4 <= 1.0
+            u = dx * ca + dy * sa
+            v = -dx * sa + dy * ca
+            inv_hL = 2.0 / L
+            inv_hW = 2.0 / W
+            un = u * inv_hL
+            vn = v * inv_hW
+            vn2 = vn * vn
+            mask = (un * un + vn2 * vn2) <= 1.0
             if not mask.any():
                 continue
-            wobble = 1.0 + rng.normal(0.0, 0.055, 3)
-            col = np.clip(base * wobble, 0, 255)
-            # Bristle streaks along the stroke + raised ridge lit from the upper-left
-            streak = 1.0 + 0.06 * np.sin(v * 2.3 + rng.uniform(0, 6.28))
-            # Paint ridge: the flank facing the upper-left light catches light, the other falls into shade.
-            # Across-stroke unit normal is (-sin, cos); light comes from (-0.6, -0.8) in image space.
-            flank = np.clip(v / (W * 0.5), -1.0, 1.0)
+            col = np.clip(base * wobbles[di], 0.0, 255.0)
+            vm = v[mask]
+            streak = 1.0 + 0.06 * np.sin(vm * 2.3 + float(phases[di]))
+            flank = np.clip(vm * inv_hW, -1.0, 1.0)
             facing_light = 0.6 * sa - 0.8 * ca
-            shade = (streak + 0.13 * flank * facing_light)[..., None]
+            shade = (streak + 0.13 * flank * facing_light)[:, None]
             region = img[y0:y1, x0:x1]
-            region[mask] = (col[None, None, :] * shade)[mask]
+            region[mask] = col[None, :] * shade
 
     # 3. Aged warm varnish, gentle vignette and faint canvas weave.
     img *= np.array([1.02, 0.97, 0.84], dtype=np.float32)
@@ -156,24 +171,61 @@ def render_mosaic_rgb(theme: str) -> np.ndarray:
     # Grout gets a slight mottled cement texture
     img *= (1.0 + rng.normal(0.0, 0.04, (h, w)))[..., None]
 
-    for ty in range(_GRID_H * sub):
-        for tx in range(_GRID_W * sub):
-            base = cells[ty // sub, tx // sub]
-            # Hand-cut stone/glass: per-tile tint & brightness jitter
-            tile = np.clip(base * (1.0 + rng.normal(0.0, 0.07)) * (1.0 + rng.normal(0.0, 0.035, 3)), 0, 255)
-            # Irregular inset so tiles never line up perfectly
-            l = int(rng.integers(0, 2))
-            t = int(rng.integers(0, 2))
-            r = tp - 1 - int(rng.integers(0, 2))
-            b = tp - 1 - int(rng.integers(0, 2))
-            y0, x0 = ty * tp, tx * tp
-            img[y0 + t:y0 + b, x0 + l:x0 + r] = tile
-            # Glazed bevel: lighter top-left edge, darker bottom-right edge
-            img[y0 + t, x0 + l:x0 + r] = np.clip(tile * 1.14 + 8, 0, 255)
-            img[y0 + t:y0 + b, x0 + l] = np.clip(tile * 1.08 + 4, 0, 255)
-            img[y0 + b - 1, x0 + l:x0 + r] = tile * 0.82
-            img[y0 + t:y0 + b, x0 + r - 1] = tile * 0.86
+    nh, nw = _GRID_H * sub, _GRID_W * sub
+    base_tiles = np.repeat(np.repeat(cells, sub, axis=0), sub, axis=1)
+    tiles = np.clip(
+        base_tiles
+        * (1.0 + rng.normal(0.0, 0.07, (nh, nw, 1)).astype(np.float32))
+        * (1.0 + rng.normal(0.0, 0.035, (nh, nw, 3)).astype(np.float32)),
+        0.0,
+        255.0,
+    )
+    hi_top = np.clip(tiles * 1.14 + 8.0, 0.0, 255.0)
+    hi_left = np.clip(tiles * 1.08 + 4.0, 0.0, 255.0)
+    sh_bot = tiles * 0.82
+    sh_right = tiles * 0.86
+    insets = rng.integers(0, 2, (nh, nw, 4), dtype=np.int32)
+
+    for ty in range(nh):
+        y0 = ty * tp
+        row_t = tiles[ty]
+        row_ht = hi_top[ty]
+        row_hl = hi_left[ty]
+        row_sb = sh_bot[ty]
+        row_sr = sh_right[ty]
+        row_in = insets[ty]
+        for tx in range(nw):
+            l, t, ri, bi = int(row_in[tx, 0]), int(row_in[tx, 1]), int(row_in[tx, 2]), int(row_in[tx, 3])
+            r = tp - 1 - ri
+            b = tp - 1 - bi
+            x0 = tx * tp
+            img[y0 + t : y0 + b, x0 + l : x0 + r] = row_t[tx]
+            img[y0 + t, x0 + l : x0 + r] = row_ht[tx]
+            img[y0 + t : y0 + b, x0 + l] = row_hl[tx]
+            img[y0 + b - 1, x0 + l : x0 + r] = row_sb[tx]
+            img[y0 + t : y0 + b, x0 + r - 1] = row_sr[tx]
     return img
+
+
+_ART_DISK_TAG: str | None = None
+
+
+def _art_cache_dir() -> Path | None:
+    global _ART_DISK_TAG
+    try:
+        if _ART_DISK_TAG is None:
+            wdir = Path(__file__).resolve().parent
+            h = hashlib.sha256(b"art_v1")
+            for fn in ("painted_art.py", "cross_stitch_art.py"):
+                p = wdir / fn
+                if p.is_file():
+                    h.update(p.read_bytes())
+            _ART_DISK_TAG = h.hexdigest()[:14]
+        d = Path.home() / ".mesa-adventure" / "cache" / f"art_{_ART_DISK_TAG}"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+    except Exception:
+        return None
 
 
 def get_art_texture(style: str, theme: str) -> Texture:
@@ -183,7 +235,26 @@ def get_art_texture(style: str, theme: str) -> Texture:
     cached = _ART_CACHE.get(key)
     if cached is not None:
         return cached
-    rgb = render_oil_rgb(key_theme) if style == "oil" else render_mosaic_rgb(key_theme)
+    cdir = _art_cache_dir()
+    cfile = (cdir / f"{style}_{key_theme}.bin.z") if cdir is not None else None
+    rgb: np.ndarray | None = None
+    if cfile is not None and cfile.is_file():
+        try:
+            raw = zlib.decompress(cfile.read_bytes())
+            h_sz = int.from_bytes(raw[:4], "little")
+            w_sz = int.from_bytes(raw[4:8], "little")
+            rgb = np.frombuffer(raw, dtype=np.uint8, offset=8).reshape(h_sz, w_sz, 3).astype(np.float32)
+        except Exception:
+            rgb = None
+    if rgb is None:
+        rgb = render_oil_rgb(key_theme) if style == "oil" else render_mosaic_rgb(key_theme)
+        if cfile is not None:
+            try:
+                u8 = np.clip(rgb, 0, 255).astype(np.uint8)
+                hdr = int(u8.shape[0]).to_bytes(4, "little") + int(u8.shape[1]).to_bytes(4, "little")
+                cfile.write_bytes(zlib.compress(hdr + u8.tobytes(), level=1))
+            except Exception:
+                pass
     tex = _to_texture(rgb, f"art_{style}_{key_theme}")
     _ART_CACHE[key] = tex
     return tex

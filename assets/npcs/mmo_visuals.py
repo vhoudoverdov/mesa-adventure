@@ -48,11 +48,22 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
+def _set_enabled(ent: Entity, vis: bool) -> None:
+    if ent.enabled != vis:
+        ent.enabled = vis
+
+
+WANDERER_SPAWN_RANGE: float = 66.0
+WANDERER_DESPAWN_RANGE: float = 92.0
+WANDERER_STREAM_PERIOD: float = 0.5
+
+
 class WandererVisual:
     """3D articulated explorer rig + fishing rod/bobber + crisp screen-space nameplate & speech bubble."""
 
     def __init__(self, sim_player: SimulatedPlayer, world_root: Entity, ui_root: Entity) -> None:
         self.sp = sim_player
+        self._ui_root = ui_root
         prof = sim_player.profile
         # Real catalog gear (head/chest/legs/weapon/shield) replaces the legacy hat + outfit silhouettes.
         self.gear = getattr(sim_player, "gear", None) or gear_for_handle(prof.handle)
@@ -263,6 +274,9 @@ class WandererVisual:
             part((0.0, 1.49, -0.005), (0.465, 0.08, 0.50), prof.scarf_rgb)
 
         self._skin_rgb = skin_rgb
+        from world.mesh_utils import batch_rig_static_bones
+
+        batch_rig_static_bones(self)
         if geared:
             self._refresh_gear()
 
@@ -517,6 +531,10 @@ class WandererVisual:
         self._tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
         if eq_off is not None and mode in ("one_handed", "unarmed"):
             self._weapon_parts.extend(build_held_shield_parts(self.weapon_l_piv, getattr(eq_off, "item_id", None)))
+        from world.mesh_utils import batch_entity_group_by_parent, batch_part_tuples_by_parent
+
+        self._gear_parts = batch_entity_group_by_parent(self._gear_parts)
+        self._weapon_parts = batch_part_tuples_by_parent(self._weapon_parts)
 
     def _clear_fish(self) -> None:
         if self._caught_fish is not None:
@@ -524,20 +542,32 @@ class WandererVisual:
             self._caught_fish = None
         self._caught_fish_id = -1
 
+    def destroy(self) -> None:
+        """Tear down all 3D rig, shadow, fishing gear, and world-space plate entities cleanly."""
+        self._clear_fish()
+        if hasattr(self._ui_root, "remove_plate"):
+            self._ui_root.remove_plate(self.plate)
+        destroy(self.plate)
+        destroy(self.fish_root)
+        destroy(self.shadow)
+        destroy(self.root)
+
+    def _hide_ui_plates(self) -> None:
+        _set_enabled(self.name_bg, False)
+        _set_enabled(self.name_text, False)
+        _set_enabled(self.bubble_bg, False)
+        _set_enabled(self.bubble_text, False)
+
     def update(self, time_s: float, sim_elapsed: float, show_ui: bool) -> None:
         sp = self.sp
         if getattr(sp, "in_tavern", False):
-            self.root.enabled = False
-            self.shadow.enabled = False
-            self.fish_root.enabled = False
-            self.name_bg.enabled = False
-            self.name_text.enabled = False
-            self.bubble_bg.enabled = False
-            self.bubble_text.enabled = False
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.fish_root, False)
+            self._hide_ui_plates()
             return
-        if not self.root.enabled:
-            self.root.enabled = True
-            self.shadow.enabled = True
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, True)
         if self.gear is not None and self.gear.revision != self._gear_rev:
             self._refresh_gear()
         self.root.position = (sp.x, sp.y, sp.z)
@@ -553,28 +583,28 @@ class WandererVisual:
         em_dur = float(getattr(sp, "emote_duration", 0.0))
 
         if sit_prog > 1e-3 and sp.grounded:
-            self.pickaxe_root.enabled = False
+            _set_enabled(self.pickaxe_root, False)
             p = _smoothstep(sit_prog)
             self.body_pivot.position = (0.0, -0.34 * p, 0.0)
             self.body_pivot.rotation_x = 12.0 * math.sin(p * math.pi) + 5.0 * p
             if p >= 0.72:
-                self.leg_l.enabled = False
-                self.leg_r.enabled = False
-                self._sit_legs_root.enabled = True
+                _set_enabled(self.leg_l, False)
+                _set_enabled(self.leg_r, False)
+                _set_enabled(self._sit_legs_root, True)
             else:
                 k = p / 0.72
-                self.leg_l.enabled = True
-                self.leg_r.enabled = True
-                self._sit_legs_root.enabled = False
+                _set_enabled(self.leg_l, True)
+                _set_enabled(self.leg_r, True)
+                _set_enabled(self._sit_legs_root, False)
                 self.leg_l.rotation = (-68.0 * k, -16.0 * k, 0.0)
                 self.leg_r.rotation = (-68.0 * k, 16.0 * k, 0.0)
             self.arm_l.rotation = (-34.0 * p, 20.0 * p, -10.0 * p)
             self.arm_r.rotation = (-34.0 * p, -20.0 * p, 10.0 * p)
         elif act_emote == "bow" and sp.grounded:
-            self.pickaxe_root.enabled = False
-            self.leg_l.enabled = True
-            self.leg_r.enabled = True
-            self._sit_legs_root.enabled = False
+            _set_enabled(self.pickaxe_root, False)
+            _set_enabled(self.leg_l, True)
+            _set_enabled(self.leg_r, True)
+            _set_enabled(self._sit_legs_root, False)
             bow_amt = compute_bow_amount(em_timer, em_dur if em_dur > 0.0 else BOW_DURATION)
             bow_deg = 42.0 * bow_amt
             bow_rad = math.radians(bow_deg)
@@ -586,10 +616,10 @@ class WandererVisual:
             self.arm_r.rotation = (-38.0 * bow_amt, -32.0 * bow_amt, 26.0 * bow_amt)
             self.arm_l.rotation = (14.0 * bow_amt, 0.0, -10.0 * bow_amt)
         elif act_emote == "wave" and sp.grounded:
-            self.pickaxe_root.enabled = False
-            self.leg_l.enabled = True
-            self.leg_r.enabled = True
-            self._sit_legs_root.enabled = False
+            _set_enabled(self.pickaxe_root, False)
+            _set_enabled(self.leg_l, True)
+            _set_enabled(self.leg_r, True)
+            _set_enabled(self._sit_legs_root, False)
             env, osc = compute_wave_pose(em_timer, em_dur if em_dur > 0.0 else WAVE_DURATION)
             self.body_pivot.position = (0.0, 0.0, 0.0)
             self.body_pivot.rotation_x = 0.0
@@ -598,23 +628,23 @@ class WandererVisual:
             self.arm_r.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
             self.arm_l.rotation = (0.0, 0.0, -6.0 * env)
         else:
-            self.leg_l.enabled = True
-            self.leg_r.enabled = True
-            self._sit_legs_root.enabled = False
+            _set_enabled(self.leg_l, True)
+            _set_enabled(self.leg_r, True)
+            _set_enabled(self._sit_legs_root, False)
             self.body_pivot.position = (0.0, bob, 0.0)
             self.leg_l.rotation = (0.0, 0.0, 0.0)
             self.leg_r.rotation = (0.0, 0.0, 0.0)
             self.arm_l.rotation = (0.0, 0.0, 0.0)
             self.arm_r.rotation = (0.0, 0.0, 0.0)
             if sp.state == "mine_swing":
-                self.pickaxe_root.enabled = True
+                _set_enabled(self.pickaxe_root, True)
                 self.body_pivot.rotation_x = 8.0
                 self.leg_l.rotation_x = 0.0
                 self.leg_r.rotation_x = 0.0
                 self.arm_l.rotation_x = -14.0
                 self.arm_r.rotation_x = -62.0 + math.sin(sp.walk_phase) * 52.0
             elif sp.state == "herb_gather":
-                self.pickaxe_root.enabled = False
+                _set_enabled(self.pickaxe_root, False)
                 self.body_pivot.rotation_x = 20.0
                 self.leg_l.rotation_x = 0.0
                 self.leg_r.rotation_x = 0.0
@@ -622,7 +652,7 @@ class WandererVisual:
                 self.arm_l.rotation_x = -46.0 + pluck
                 self.arm_r.rotation_x = -46.0 - pluck
             else:
-                self.pickaxe_root.enabled = False
+                _set_enabled(self.pickaxe_root, False)
                 self.body_pivot.rotation_x = 0.0
                 self.leg_l.rotation_x = swing
                 self.leg_r.rotation_x = -swing
@@ -642,7 +672,7 @@ class WandererVisual:
             from assets.monsters.visuals.equipment import animate_staff_tip_fx
 
             animate_staff_tip_fx(self._tip_fx, time_s, phase=float(hash(sp.profile.handle) % 628) / 100.0)
-        self.fish_root.enabled = is_fishing
+        _set_enabled(self.fish_root, is_fishing)
         if is_fishing:
             rad = math.radians(sp.cast_deg)
             s, c = math.sin(rad), math.cos(rad)
@@ -657,10 +687,10 @@ class WandererVisual:
             tip = Vec3(self.rod_eyelet.world_position)
 
             show_bob = sp.state in ("fish_wait", "fish_bite")
-            self.bobber.enabled = show_bob
-            self.bite_bang.enabled = sp.state == "fish_bite"
+            _set_enabled(self.bobber, show_bob)
+            _set_enabled(self.bite_bang, sp.state == "fish_bite")
             for d in self.line_dots:
-                d.enabled = show_bob
+                _set_enabled(d, show_bob)
 
             if show_bob:
                 self._clear_fish()
@@ -690,32 +720,26 @@ class WandererVisual:
         # Screen-space crisp nameplate + overhead speech bubble!
         dist_cam = (camera.world_position - Vec3(sp.x, sp.y, sp.z)).length()
         if not show_ui or dist_cam > 28.0:
-            self.name_bg.enabled = False
-            self.name_text.enabled = False
-            self.bubble_bg.enabled = False
-            self.bubble_text.enabled = False
+            self._hide_ui_plates()
             return
 
         proj = anchor_plate(self.plate, Vec3(sp.x, sp.y + 2.08, sp.z))
         if proj is None:
-            self.name_bg.enabled = False
-            self.name_text.enabled = False
-            self.bubble_bg.enabled = False
-            self.bubble_text.enabled = False
+            self._hide_ui_plates()
             return
 
         ux, uy = proj
         # Nameplate (strictly bg.z > text.z -> zero Z-fighting; generous width so text never overruns!)
-        self.name_bg.enabled = True
-        self.name_text.enabled = True
+        _set_enabled(self.name_bg, True)
+        _set_enabled(self.name_text, True)
         self.name_bg.position = (ux, uy, 0.0)
         self.name_text.position = (ux, uy, 0.0)
         self.name_bg.scale_x = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
 
         # Speech bubble floating cleanly right above nameplate (snug word-wrapped RPG bubble!)
         has_speech = False  # spoken dialog now lives in the chat window only
-        self.bubble_bg.enabled = has_speech
-        self.bubble_text.enabled = has_speech
+        _set_enabled(self.bubble_bg, has_speech)
+        _set_enabled(self.bubble_text, has_speech)
         if has_speech:
             if self._last_bubble_str != sp.speech_text:
                 self._last_bubble_str = sp.speech_text
@@ -785,7 +809,10 @@ class MMOVisuals:
         self._pre_input_chat_mode: str | None = None
         self._chat_max_len: int = 120
 
-        self.wanderers = [WandererVisual(sp, self.world_root, self.ui_root) for sp in sim.players]
+        # Wanderer rigs stream by proximity (`_stream_wanderer_visuals`: spawn <=66u, despawn >92u, evicted indoors)
+        self.wanderers: list[WandererVisual] = []
+        self._wanderer_by_id: dict[int, WandererVisual] = {}
+        self._last_stream_time: float = -999.0
 
         # Movable translucent MMO chat box centered locally around (0, 0) inside `self.chat_root`
         self.chat_root = Entity(parent=camera.ui, position=self._DEFAULT_POS)
@@ -1370,11 +1397,49 @@ class MMOVisuals:
         self.ui_root.enabled = visible
         self.chat_root.enabled = visible and self.show_chat_box
 
+    def _clear_streamed_wanderers(self) -> None:
+        if not self._wanderer_by_id:
+            return
+        for vis in list(self._wanderer_by_id.values()):
+            vis.destroy()
+        self._wanderer_by_id.clear()
+        self.wanderers.clear()
+        self._last_stream_time = -999.0
+
+    def _stream_wanderer_visuals(self, px: float, pz: float, *, force: bool = False, now_s: float = 0.0) -> None:
+        if not force and (now_s - self._last_stream_time) < WANDERER_STREAM_PERIOD:
+            return
+        self._last_stream_time = now_s
+        spawn_r2 = WANDERER_SPAWN_RANGE * WANDERER_SPAWN_RANGE
+        despawn_r2 = WANDERER_DESPAWN_RANGE * WANDERER_DESPAWN_RANGE
+        changed = False
+        for sp in self.sim.players:
+            key = id(sp)
+            vis = self._wanderer_by_id.get(key)
+            if getattr(sp, "in_tavern", False):
+                if vis is not None:
+                    vis.destroy()
+                    del self._wanderer_by_id[key]
+                    changed = True
+                continue
+            d2 = (sp.x - px) ** 2 + (sp.z - pz) ** 2
+            if vis is None:
+                if d2 <= spawn_r2:
+                    self._wanderer_by_id[key] = WandererVisual(sp, self.world_root, self.ui_root)
+                    changed = True
+            elif d2 > despawn_r2:
+                vis.destroy()
+                del self._wanderer_by_id[key]
+                changed = True
+        if changed:
+            self.wanderers = list(self._wanderer_by_id.values())
+
     def set_world_visible(self, visible: bool) -> None:
-        """Toggle 3D overworld wanderer bodies (hidden when local player enters an interior zone)."""
-        self.world_root.enabled = visible
+        """Toggle 3D overworld wanderer bodies (evicted when local player enters an interior zone)."""
+        _set_enabled(self.world_root, visible)
         if not visible:
-            self.ui_root.enabled = False
+            self._clear_streamed_wanderers()
+            _set_enabled(self.ui_root, False)
 
     def toggle_chat_box(self) -> bool:
         """Backward-compatible toggle between compact and off."""
@@ -1543,6 +1608,11 @@ class MMOVisuals:
             self.chat_root.enabled = show_chat
 
         px, pz = player_pos if player_pos is not None else (0.0, 0.0)
+        if player_pos is not None:
+            self._stream_wanderer_visuals(px, pz, now_s=time_s)
+        elif not self._wanderer_by_id and self.sim.players:
+            self._stream_wanderer_visuals(0.0, 0.0, force=True, now_s=time_s)
+
         for w in self.wanderers:
             if player_pos is not None:
                 dx = w.sp.x - px
@@ -1550,17 +1620,11 @@ class MMOVisuals:
                 in_range = (dx * dx + dz * dz) <= (62.0 * 62.0)
                 if not in_range:
                     if w.root.enabled:
-                        w.root.enabled = False
-                        w.shadow.enabled = False
-                        w.fish_root.enabled = False
-                        w.name_bg.enabled = False
-                        w.name_text.enabled = False
-                        w.bubble_bg.enabled = False
-                        w.bubble_text.enabled = False
+                        _set_enabled(w.root, False)
+                        _set_enabled(w.shadow, False)
+                        _set_enabled(w.fish_root, False)
+                        w._hide_ui_plates()
                     continue
-                if not w.root.enabled:
-                    w.root.enabled = True
-                    w.shadow.enabled = True
             w.update(time_s, self.sim.elapsed, show_ui=ui_visible)
 
         if self.chat_root.enabled:

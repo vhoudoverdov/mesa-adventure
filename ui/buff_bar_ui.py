@@ -50,8 +50,34 @@ class ActiveBuffBarUI:
         self._last_anchor_x: float = 0.0
         self._last_anchor_y: float = -0.376
         self._last_tip_text: str = ""
+        self._tip_root: Entity | None = None
+        self._tip_bg: Entity | None = None
+        self._tip_txt: Text | None = None
 
-        for _ in range(self._MAX_SLOTS):
+    def _ensure_tip(self) -> None:
+        if self._tip_root is not None:
+            return
+        self._tip_root = Entity(parent=self.root, enabled=False)
+        self._tip_bg = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0, -0.04), scale=(0.30, 0.026), color=color.rgba32(12, 16, 28, 232)),
+            48,
+        )
+        self._tip_txt = _ui_layer(
+            Text(
+                parent=self._tip_root,
+                text="",
+                origin=(0, 0),
+                position=(0.0, 0.0, -0.06),
+                scale=0.52,
+                color=color.rgb32(236, 244, 255),
+                use_tags=False,
+            ),
+            49,
+        )
+
+    def _ensure_slots(self, count: int) -> None:
+        target = min(self._MAX_SLOTS, max(0, count))
+        while len(self._slots) < target:
             slot_root = Entity(parent=self.root, enabled=False)
             border = _ui_layer(
                 Entity(parent=slot_root, model="quad", position=(0.0, 0.0, -0.02), scale=(0.056, 0.056), color=color.rgb32(46, 66, 118)),
@@ -147,25 +173,6 @@ class ActiveBuffBarUI:
                 "_last_pos": None,
             })
 
-        # Compact hover tooltip above the hovered buff/debuff icon
-        self._tip_root = Entity(parent=self.root, enabled=False)
-        self._tip_bg = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0, -0.04), scale=(0.30, 0.026), color=color.rgba32(12, 16, 28, 232)),
-            48,
-        )
-        self._tip_txt = _ui_layer(
-            Text(
-                parent=self._tip_root,
-                text="",
-                origin=(0, 0),
-                position=(0.0, 0.0, -0.06),
-                scale=0.52,
-                color=color.rgb32(236, 244, 255),
-                use_tags=False,
-            ),
-            49,
-        )
-
     def _slot_index_at_pointer(self) -> int:
         if not self.root.enabled:
             return -1
@@ -213,9 +220,10 @@ class ActiveBuffBarUI:
         self._last_anchor_y = anchor_y
         if not show_hud:
             _set_enabled(self.root, False)
-            _set_enabled(self._tip_root, False)
+            if self._tip_root is not None:
+                _set_enabled(self._tip_root, False)
             if self._has_any_slot:
-                for i in range(self._MAX_SLOTS):
+                for i in range(len(self._slots)):
                     self._slot_effects[i] = None
                     _set_enabled(self._slots[i]["root"], False)
                 self._has_any_slot = False
@@ -223,13 +231,17 @@ class ActiveBuffBarUI:
         active = [e for e in effects.active_list() if not getattr(e, "is_cast_fx", False)][: self._MAX_SLOTS]
         if not active:
             _set_enabled(self.root, False)
-            _set_enabled(self._tip_root, False)
+            if self._tip_root is not None:
+                _set_enabled(self._tip_root, False)
             if self._has_any_slot:
-                for i in range(self._MAX_SLOTS):
+                for i in range(len(self._slots)):
                     self._slot_effects[i] = None
                     _set_enabled(self._slots[i]["root"], False)
                 self._has_any_slot = False
             return
+        n = len(active)
+        self._ensure_slots(n)
+        self._ensure_tip()
         _set_enabled(self.root, True)
         self._has_any_slot = True
         n = len(active)
@@ -637,7 +649,7 @@ class SummonBuffBarsUI:
     _MAX_SUMMONS: int = 3
 
     def __init__(self) -> None:
-        self._bars: list[ActiveBuffBarUI] = [ActiveBuffBarUI() for _ in range(self._MAX_SUMMONS)]
+        self._bars: list[ActiveBuffBarUI] = []
         self._live_summons: list = []
 
     def is_pointer_over(self) -> bool:
@@ -657,6 +669,9 @@ class SummonBuffBarsUI:
             if s is not None and getattr(s, "alive", False) and not getattr(s, "removed", False)
         ][: self._MAX_SUMMONS]
         self._live_summons = list(live) if show_hud else []
+        if show_hud:
+            while len(self._bars) < len(live):
+                self._bars.append(ActiveBuffBarUI())
         for i, bar in enumerate(self._bars):
             if show_hud and i < len(live):
                 eff = build_mercenary_effect_manager(live[i])
@@ -802,7 +817,22 @@ class PlayerSpellAuraVisual:
 
     def __init__(self) -> None:
         self.root = Entity(enabled=False)
-        self._bars: list[Entity] = [
+        self._built: bool = False
+        self._bars: list[Entity] = []
+        self._rings: list[Entity] = []
+        self._arrows: list[tuple[Entity, list[Entity]]] = []
+        self._rising_arrows_root: Entity | None = None
+        self._clock_root: Entity | None = None
+        self._cross_root: Entity | None = None
+        self._active_ring_count: int = 1
+        self._last_spell_id: str = ""
+        self._aura_kind: str = "bless"
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
+        self._bars = [
             Entity(
                 parent=self.root,
                 model="cube",
@@ -813,8 +843,7 @@ class PlayerSpellAuraVisual:
             )
             for _ in range(6)
         ]
-        # Reusable rising-circle aura pool (1 ring for Apprentice/Greenwood, 2 for Adept, up to 4 for higher tiers)
-        self._rings: list[Entity] = [
+        self._rings = [
             Entity(
                 parent=self.root,
                 model=make_rising_ring_mesh(),
@@ -826,13 +855,10 @@ class PlayerSpellAuraVisual:
             )
             for _ in range(4)
         ]
-        # Reusable 4-arrow downward falling pool (crisp geometric ↓ shape matching Fervor's cross polish)
-        self._arrows: list[tuple[Entity, list[Entity]]] = []
         for _ in range(4):
             a_root = Entity(parent=self.root, enabled=False)
             self._arrows.append((a_root, build_arrow_glyph(a_root, pointing_up=False)))
-        # Reusable 4-arrow upward rising pool for Haste (matching monster _sync_haste_aura)
-        self._rising_arrows_root: Entity = Entity(parent=self.root, enabled=False)
+        self._rising_arrows_root = Entity(parent=self.root, enabled=False)
         for ax, az, rot_y in ((0.80, 0.0, 90), (-0.80, 0.0, -90), (0.0, 0.80, 0), (0.0, -0.80, 180)):
             ar = Entity(parent=self._rising_arrows_root, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
             build_arrow_glyph(
@@ -840,13 +866,9 @@ class PlayerSpellAuraVisual:
                 pointing_up=True,
                 colors=((64, 232, 255, 240), (64, 232, 255, 240), (142, 244, 255, 244), (214, 252, 255, 248)),
             )
-        self._clock_root: Entity = build_frozen_analog_clock(self.root)
+        self._clock_root = build_frozen_analog_clock(self.root)
         self._clock_root.enabled = False
-        # Shared Adept's Fervor cross (same builder/pose as monsters in assets/combat/visuals.py)
-        self._cross_root: Entity = build_fervor_cross(self.root)
-        self._active_ring_count: int = 1
-        self._last_spell_id: str = ""
-        self._aura_kind: str = "bless"
+        self._cross_root = build_fervor_cross(self.root)
 
     @staticmethod
     def _classify_aura(eff: ActiveSpellEffect) -> str:
@@ -892,6 +914,7 @@ class PlayerSpellAuraVisual:
             return
         cycling = len(active) > 1
         eff, slot_p = self.select_active_buff(active, time_s, self._CYCLE_INTERVAL_S)
+        self._ensure_built()
         _set_enabled(self.root, True)
         if self._last_spell_id != eff.spell_id:
             self._last_spell_id = eff.spell_id
