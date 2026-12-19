@@ -5048,7 +5048,25 @@ class MesaUrsinaApp:
 
         return None
 
+    @staticmethod
+    def _window_has_focus() -> bool:
+        """True when the game window is foreground (defaults True if unknown)."""
+        try:
+            return bool(application.base.win.getProperties().getForeground())
+        except Exception:
+            return True
+
+    def _release_held_keys_on_focus_loss(self) -> None:
+        """Alt-tabbing away swallows key-up events, leaving keys 'held' forever
+        (the character keeps running). Zero every held key while unfocused."""
+        if self._window_has_focus():
+            return
+        for k in list(held_keys.keys()):
+            if held_keys[k]:
+                held_keys[k] = 0
+
     def update(self) -> None:
+        self._release_held_keys_on_focus_loss()
         dt = max(1e-4, min(0.05, utime.dt))
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
