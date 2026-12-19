@@ -30,7 +30,7 @@ from world.castle_data import (
 )
 from world.castle_royals import build_throne_room
 from world.door_props import emit_planked_door
-from world.mesh_utils import destroy_scene_light, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, destroy_scene_light, release_static_mesh_buffers
 
 RGB = tuple[int, int, int]
 
@@ -59,12 +59,7 @@ BARRACKS_FLOOR: RGB = (96, 98, 102)
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
-    bucket.unlit = emissive
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, name="castle_batch")
 
 
 def _jitter(rgb: RGB, rng: random.Random, amt: int = 8) -> RGB:

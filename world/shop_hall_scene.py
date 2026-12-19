@@ -11,7 +11,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.door_props import emit_planked_door
-from world.mesh_utils import release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 from world.shop_hall_data import COUNTER_HALF, COUNTER_Z, HALL_CEIL_Y, HALL_HALF_X, HALL_HALF_Z, ShopHallWorldData
 from world.window_props import emit_pinecrest_window
 
@@ -29,12 +29,7 @@ _THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
-    bucket.unlit = emissive
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, name="shop_hall_batch")
 
 
 class ShopHallScene:

@@ -50,10 +50,10 @@ class TestItemMarket(unittest.TestCase):
             for _ in range(24 * 90):
                 em.item_market.tick_hours(1.0, season="winter")
                 for lot in im.lots:
-                    self.assertGreaterEqual(lot.value, lot.fair * LOT_MIN_MULT - 1e-6)
-                    self.assertLessEqual(lot.value, lot.fair * LOT_MAX_MULT + 1e-6)
-                self.assertGreaterEqual(im.mod_appetite, -0.12)
-                self.assertLessEqual(im.mod_appetite, 0.42)
+                    if lot.value < lot.fair * LOT_MIN_MULT - 1e-6 or lot.value > lot.fair * LOT_MAX_MULT + 1e-6:
+                        self.fail(f"lot {lot.uid} value {lot.value} outside [{lot.fair * LOT_MIN_MULT}, {lot.fair * LOT_MAX_MULT}]")
+                if not (-0.12 <= im.mod_appetite <= 0.42):
+                    self.fail(f"mod_appetite out of bounds: {im.mod_appetite}")
             moved = any(abs(l.value / start[l.uid] - 1.0) > 0.10 for l in im.lots if l.uid in start)
             self.assertTrue(moved, "lot values should actually move")
             self.assertGreater(im.total_trades, 24 * 60)

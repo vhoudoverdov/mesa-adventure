@@ -703,6 +703,59 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertIn("variant=h_idx", src)
         self.assertIn("tele_piv", src)
 
+    def _assert_zero_coplanar_boxes(
+        self,
+        recorded: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]],
+    ) -> None:
+        import math
+
+        by_rot: dict[tuple[float, float, float], list[tuple[tuple[int, int, int], float, float, float, float, float, float]]] = {}
+        trig_cache: dict[float, tuple[float, float]] = {}
+        for p1, s1, c1, r1 in recorded:
+            rx, ry, rz = r1
+            if ry != 0.0 or (rx != 0.0 and rz != 0.0):
+                continue
+            if rx != 0.0:
+                cs = trig_cache.get(rx)
+                if cs is None:
+                    rad = math.radians(rx)
+                    cs = (math.cos(rad), math.sin(rad))
+                    trig_cache[rx] = cs
+                c_a, s_a = cs
+                qx, qy, qz = p1[0], p1[1] * c_a + p1[2] * s_a, -p1[1] * s_a + p1[2] * c_a
+            elif rz != 0.0:
+                cs = trig_cache.get(rz)
+                if cs is None:
+                    rad = math.radians(rz)
+                    cs = (math.cos(rad), math.sin(rad))
+                    trig_cache[rz] = cs
+                c_a, s_a = cs
+                qx, qy, qz = p1[0] * c_a - p1[1] * s_a, p1[0] * s_a + p1[1] * c_a, p1[2]
+            else:
+                qx, qy, qz = p1
+            hx, hy, hz = s1[0] * 0.5, s1[1] * 0.5, s1[2] * 0.5
+            by_rot.setdefault(r1, []).append((c1, qx - hx, qy - hy, qz - hz, qx + hx, qy + hy, qz + hz))
+
+        for bucket in by_rot.values():
+            nb = len(bucket)
+            for i in range(nb):
+                c1, a0x, a0y, a0z, a1x, a1y, a1z = bucket[i]
+                for j in range(i + 1, nb):
+                    c2, b0x, b0y, b0z, b1x, b1y, b1z = bucket[j]
+                    if c1 == c2:
+                        continue
+                    ov_x = min(a1x, b1x) - max(a0x, b0x) > 0.004
+                    ov_y = min(a1y, b1y) - max(a0y, b0y) > 0.004
+                    if ov_y and (min(a1z, b1z) - max(a0z, b0z) > 0.004):
+                        self.assertGreaterEqual(abs(a0x - b0x), 0.006)
+                        self.assertGreaterEqual(abs(a1x - b1x), 0.006)
+                    if ov_x and (min(a1z, b1z) - max(a0z, b0z) > 0.004):
+                        self.assertGreaterEqual(abs(a0y - b0y), 0.006)
+                        self.assertGreaterEqual(abs(a1y - b1y), 0.006)
+                    if ov_x and ov_y:
+                        self.assertGreaterEqual(abs(a0z - b0z), 0.006)
+                        self.assertGreaterEqual(abs(a1z - b1z), 0.006)
+
     def test_crownwatch_and_faire_pitched_roof_orientations(self) -> None:
         import ast
         import json
@@ -731,42 +784,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         import unittest.mock as mock
         import world.overworld_scene as ows
 
-        def _assert_zero_coplanar_boxes(
-            recorded: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]],
-        ) -> None:
-            for i in range(len(recorded)):
-                p1, s1, c1, r1 = recorded[i]
-                for j in range(i + 1, len(recorded)):
-                    p2, s2, c2, r2 = recorded[j]
-                    if c1 == c2 or r1 != r2:
-                        continue
-                    rx, ry, rz = r1
-                    if ry != 0.0 or (rx != 0.0 and rz != 0.0):
-                        continue
-                    if rx != 0.0:
-                        rad = math.radians(rx)
-                        c_a, s_a = math.cos(rad), math.sin(rad)
-                        q1 = (p1[0], p1[1] * c_a + p1[2] * s_a, -p1[1] * s_a + p1[2] * c_a)
-                        q2 = (p2[0], p2[1] * c_a + p2[2] * s_a, -p2[1] * s_a + p2[2] * c_a)
-                    elif rz != 0.0:
-                        rad = math.radians(rz)
-                        c_a, s_a = math.cos(rad), math.sin(rad)
-                        q1 = (p1[0] * c_a - p1[1] * s_a, p1[0] * s_a + p1[1] * c_a, p1[2])
-                        q2 = (p2[0] * c_a - p2[1] * s_a, p2[0] * s_a + p2[1] * c_a, p2[2])
-                    else:
-                        q1, q2 = p1, p2
-                    a0 = [q1[k] - s1[k] * 0.5 for k in range(3)]
-                    a1 = [q1[k] + s1[k] * 0.5 for k in range(3)]
-                    b0 = [q2[k] - s2[k] * 0.5 for k in range(3)]
-                    b1 = [q2[k] + s2[k] * 0.5 for k in range(3)]
-                    for ax in range(3):
-                        o1, o2 = (ax + 1) % 3, (ax + 2) % 3
-                        if (
-                            min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
-                            and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
-                        ):
-                            self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
-                            self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
+        _assert_zero_coplanar_boxes = self._assert_zero_coplanar_boxes
 
         base_roof = (132, 98, 76)
         for v_idx, (width, depth, pen) in enumerate(
@@ -1366,34 +1384,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         for pos, scale, _rgb, (_rx, _ry, rz_val) in tudor_pitched:
             self.assertEqual(rz_val, -35.0 if pos[0] < -3.92 else 35.0)
 
-        for i in range(len(boxes)):
-            p1, s1, c1, r1 = boxes[i]
-            for j in range(i + 1, len(boxes)):
-                p2, s2, c2, r2 = boxes[j]
-                if c1 == c2 or r1 != r2:
-                    continue
-                rx, ry, rz = r1
-                if ry != 0.0 or (rx != 0.0 and rz != 0.0) or rx != 0.0:
-                    continue
-                if rz != 0.0:
-                    rad = math.radians(rz)
-                    c_a, s_a = math.cos(rad), math.sin(rad)
-                    q1 = (p1[0] * c_a - p1[1] * s_a, p1[0] * s_a + p1[1] * c_a, p1[2])
-                    q2 = (p2[0] * c_a - p2[1] * s_a, p2[0] * s_a + p2[1] * c_a, p2[2])
-                else:
-                    q1, q2 = p1, p2
-                a0 = [q1[k] - s1[k] * 0.5 for k in range(3)]
-                a1 = [q1[k] + s1[k] * 0.5 for k in range(3)]
-                b0 = [q2[k] - s2[k] * 0.5 for k in range(3)]
-                b1 = [q2[k] + s2[k] * 0.5 for k in range(3)]
-                for ax in range(3):
-                    o1, o2 = (ax + 1) % 3, (ax + 2) % 3
-                    if (
-                        min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
-                        and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
-                    ):
-                        self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
-                        self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
+        self._assert_zero_coplanar_boxes([b for b in boxes if b[3][0] == 0.0])
 
         # 4. Zero coplanar Z-fighting & staggered limestone/slate surfaces on Crownwatch Temple exterior & interior
         import world.temple_scene as ts
@@ -1431,6 +1422,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
                 temple_int_boxes.append((pos, scale, rgb, (float(rot[0]), float(rot[1]), float(rot[2]))))
 
         with (
+            mock.patch.object(ts, "Entity", side_effect=lambda **k: object()),
             mock.patch.object(ts, "add_votive_candle_cluster", lambda *a, **k: None),
             mock.patch.object(ts, "add_orthodox_statue", lambda *a, **k: None),
         ):
@@ -1439,34 +1431,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertGreater(len(temple_int_boxes), 900)
 
         for grp in (temple_ext_boxes, temple_int_boxes):
-            for i in range(len(grp)):
-                p1, s1, c1, r1 = grp[i]
-                for j in range(i + 1, len(grp)):
-                    p2, s2, c2, r2 = grp[j]
-                    if c1 == c2 or r1 != r2:
-                        continue
-                    rx, ry, rz = r1
-                    if ry != 0.0 or (rx != 0.0 and rz != 0.0) or rz != 0.0:
-                        continue
-                    if rx != 0.0:
-                        rad = math.radians(rx)
-                        c_a, s_a = math.cos(rad), math.sin(rad)
-                        q1 = (p1[0], p1[1] * c_a + p1[2] * s_a, -p1[1] * s_a + p1[2] * c_a)
-                        q2 = (p2[0], p2[1] * c_a + p2[2] * s_a, -p2[1] * s_a + p2[2] * c_a)
-                    else:
-                        q1, q2 = p1, p2
-                    a0 = [q1[k] - s1[k] * 0.5 for k in range(3)]
-                    a1 = [q1[k] + s1[k] * 0.5 for k in range(3)]
-                    b0 = [q2[k] - s2[k] * 0.5 for k in range(3)]
-                    b1 = [q2[k] + s2[k] * 0.5 for k in range(3)]
-                    for ax in range(3):
-                        o1, o2 = (ax + 1) % 3, (ax + 2) % 3
-                        if (
-                            min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
-                            and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
-                        ):
-                            self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
-                            self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
+            self._assert_zero_coplanar_boxes([b for b in grp if b[3][2] == 0.0])
 
 
 if __name__ == "__main__":

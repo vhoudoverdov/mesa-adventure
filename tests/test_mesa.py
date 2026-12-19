@@ -1,6 +1,8 @@
 r"""Aggregated headless unit test runner for mesa-adventure.
 
-Run all headless suites (~4.5s):
+Auto-discovers every headless `tests/test_*.py` module (excluding `*smoke.py` offscreen
+OpenGL suites and `test_mesa.py` itself) so newly added test files and `TestCase` classes
+are never orphaned during pre-PR verification:
     .venv\Scripts\python.exe -m unittest -q -b tests/test_mesa.py
 
 Or run an individual subsystem module directly (~0.2-0.8s):
@@ -8,6 +10,8 @@ Or run an individual subsystem module directly (~0.2-0.8s):
 """
 from __future__ import annotations
 
+import importlib
+from pathlib import Path
 import unittest
 
 from tests.test_world_biomes import TestWorldAndBiomes
@@ -41,6 +45,23 @@ __all__ = [
     "TestPotionItemsAndEffects",
     "TestEconomyHooks",
 ]
+
+
+def load_tests(
+    loader: unittest.TestLoader,
+    standard_tests: unittest.TestSuite,
+    pattern: str | None,
+) -> unittest.TestSuite:
+    """Auto-discover every headless `tests/test_*.py` suite (skipping `*smoke.py` and self)."""
+    tests_dir = Path(__file__).resolve().parent
+    suite = unittest.TestSuite()
+    for py_path in sorted(tests_dir.glob("test_*.py")):
+        stem = py_path.stem
+        if stem == "test_mesa" or stem.endswith("smoke"):
+            continue
+        mod = importlib.import_module(f"tests.{stem}")
+        suite.addTests(loader.loadTestsFromModule(mod))
+    return suite
 
 
 if __name__ == "__main__":

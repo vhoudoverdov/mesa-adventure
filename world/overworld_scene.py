@@ -27,9 +27,12 @@ from world.door_props import emit_planked_door
 from world.fountain_props import FountainWater, animate_fountain_water, emit_fountain_stone, spawn_fountain_water
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.mesh_utils import (
+    _bulk_destroy_subtree_entities,
+    batch_static_bucket,
     extract_bucket_packed_buffer,
     make_packed_geom_node,
     pack_vertex_arrays,
+    prune_scene_entities,
     release_static_mesh_buffers,
 )
 from world.tomb_exteriors import (
@@ -174,29 +177,54 @@ def _faceted_ellipsoid_mesh(rx: float = 1.0, ry: float = 0.85, rz: float = 1.0, 
     return Mesh(vertices=verts, normals=normals, mode="triangle")
 
 
+_UNIT_CONE_CACHE: dict[int, str] = {}
+_UNIT_ELLIPSOID_CACHE: dict[tuple[int, int], str] = {}
+
+
+def _unit_cone_model(sides: int = 7) -> str | Mesh:
+    """Return a cached unit-scale (radius=1, height=1) registered model name for low-poly cones."""
+    cached = _UNIT_CONE_CACHE.get(sides)
+    if cached is not None:
+        return cached
+    try:
+        from ursina import application, mesh_importer
+
+        if getattr(application, "base", None) is not None:
+            name = f"_mesa_unit_cone_{sides}"
+            m = _flat_cone_mesh(sides=sides, radius=1.0, height=1.0)
+            m.name = name
+            mesh_importer.imported_meshes[name] = m
+            _UNIT_CONE_CACHE[sides] = name
+            return name
+    except Exception:
+        pass
+    return _flat_cone_mesh(sides=sides, radius=1.0, height=1.0)
+
+
+def _unit_ellipsoid_model(segs: int = 8, rings: int = 4) -> str | Mesh:
+    """Return a cached unit-scale (rx=1, ry=1, rz=1) registered model name for low-poly ellipsoids."""
+    key = (segs, rings)
+    cached = _UNIT_ELLIPSOID_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        from ursina import application, mesh_importer
+
+        if getattr(application, "base", None) is not None:
+            name = f"_mesa_unit_ellipsoid_{segs}_{rings}"
+            m = _faceted_ellipsoid_mesh(1.0, 1.0, 1.0, segs=segs, rings=rings)
+            m.name = name
+            mesh_importer.imported_meshes[name] = m
+            _UNIT_ELLIPSOID_CACHE[key] = name
+            return name
+    except Exception:
+        pass
+    return _faceted_ellipsoid_mesh(1.0, 1.0, 1.0, segs=segs, rings=rings)
+
+
 def _batch_static_bucket(bucket: Entity, emissive: bool = False, lit_shader=None) -> None:
     """Combine all static child props in a spatial chunk into 1 single GPU draw call with flat normals."""
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    if mesh is None or not mesh.vertices:
-        return
-    if not emissive:
-        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
-        n_tris = len(verts) // 3
-        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
-        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
-        lens = np.linalg.norm(n, axis=1, keepdims=True)
-        n = n / np.maximum(lens, 1e-6)
-        norms = np.repeat(n, 3, axis=0)
-        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
-        mesh.generate()
-        bucket.shader = lit_shader if lit_shader is not None else lit_with_shadows_shader
-    else:
-        bucket.shader = unlit_shader
-        bucket.unlit = True
-    bucket.double_sided = True
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, lit_shader=lit_shader)
 
 
 # Rich pine & spruce color palettes (lower tier, upper tier)
@@ -344,16 +372,25 @@ class WorldScene:
         load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
         cache_dir = self._chunk_cache_dir.name
 
+        dead_ids: set[int] = set()
+        chunk_roots: list[Entity] = []
+
         for key, (chunk_root, lit_b, unlit_b, cx, cz) in list(self._prop_chunks.items()):
-            lit_buf = extract_bucket_packed_buffer(lit_b, compute_flat_normals=True)
-            unlit_buf = extract_bucket_packed_buffer(unlit_b, compute_flat_normals=False)
+            lit_buf = extract_bucket_packed_buffer(
+                lit_b, compute_flat_normals=True, deferred_dead_ids=dead_ids
+            )
+            unlit_buf = extract_bucket_packed_buffer(
+                unlit_b, compute_flat_normals=False, deferred_dead_ids=dead_ids
+            )
             ground_b = self._ground_buckets.pop(key, None)
             ground_buf = (
-                extract_bucket_packed_buffer(ground_b, compute_flat_normals=True)
+                extract_bucket_packed_buffer(
+                    ground_b, compute_flat_normals=True, deferred_dead_ids=dead_ids
+                )
                 if ground_b is not None
                 else None
             )
-            destroy(chunk_root)
+            chunk_roots.append(chunk_root)
 
             n_lit = int(lit_buf.shape[0]) if lit_buf is not None else 0
             n_unlit = int(unlit_buf.shape[0]) if unlit_buf is not None else 0
@@ -371,6 +408,9 @@ class WorldScene:
             if ((cx - ix) ** 2 + (cz - iz) ** 2) <= load_r2:
                 self._load_prop_chunk(key)
 
+        if chunk_roots:
+            _bulk_destroy_subtree_entities(chunk_roots, recursive=True, deferred_dead_ids=dead_ids)
+        prune_scene_entities(dead_ids)
         self._prop_chunks.clear()
         self._ground_buckets.clear()
         gc.collect()
@@ -818,18 +858,21 @@ class WorldScene:
         self._box((0, 0.42 * sc, 0), (0.24 * sc, 0.82 * sc, 0.24 * sc), trunk_c, parent=piv)
         self._box((0, 0.40 * sc, 0), (0.27 * sc, 0.70 * sc, 0.10 * sc), bark_dk, parent=piv)
 
+        cone7 = _unit_cone_model(sides=7)
         Entity(
             parent=piv,
-            model=_flat_cone_mesh(sides=7, radius=0.94 * sc, height=1.22 * sc),
+            model=cone7,
             position=(0, 0.54 * sc, 0),
+            scale=(0.94 * sc, 1.22 * sc, 0.94 * sc),
             color=color.rgb32(*c1),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_flat_cone_mesh(sides=7, radius=0.76 * sc, height=1.08 * sc),
+            model=cone7,
             position=(0, 1.06 * sc, 0),
+            scale=(0.76 * sc, 1.08 * sc, 0.76 * sc),
             rotation_y=25.0,
             color=color.rgb32(*c2),
             shader=lit_with_shadows_shader,
@@ -837,8 +880,9 @@ class WorldScene:
         )
         Entity(
             parent=piv,
-            model=_flat_cone_mesh(sides=7, radius=0.56 * sc, height=0.96 * sc),
+            model=cone7,
             position=(0, 1.56 * sc, 0),
+            scale=(0.56 * sc, 0.96 * sc, 0.56 * sc),
             rotation_y=50.0,
             color=color.rgb32(*c1 if tall_tiers else c2),
             shader=lit_with_shadows_shader,
@@ -847,8 +891,9 @@ class WorldScene:
         if tall_tiers:
             Entity(
                 parent=piv,
-                model=_flat_cone_mesh(sides=7, radius=0.38 * sc, height=0.84 * sc),
+                model=cone7,
                 position=(0, 2.06 * sc, 0),
+                scale=(0.38 * sc, 0.84 * sc, 0.38 * sc),
                 rotation_y=15.0,
                 color=color.rgb32(*(238, 246, 252) if snow else c2),
                 shader=lit_with_shadows_shader,
@@ -857,8 +902,9 @@ class WorldScene:
         elif snow:
             Entity(
                 parent=piv,
-                model=_flat_cone_mesh(sides=7, radius=0.36 * sc, height=0.56 * sc),
+                model=cone7,
                 position=(0, 1.98 * sc, 0),
+                scale=(0.36 * sc, 0.56 * sc, 0.36 * sc),
                 rotation_y=18.0,
                 color=color.rgb32(236, 244, 252),
                 shader=lit_with_shadows_shader,
@@ -884,34 +930,40 @@ class WorldScene:
         self._box((-0.22 * sc, 1.28 * sc, -0.10 * sc), (0.48 * sc, 0.14 * sc, 0.15 * sc), bark_main, rot_z=-32.0, rot_y=22.0, parent=piv)
 
         # Four overlapping multi-tone faceted foliage puffs for a lush organic crown
+        ell_8_4 = _unit_ellipsoid_model(segs=8, rings=4)
+        ell_7_4 = _unit_ellipsoid_model(segs=7, rings=4)
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.98 * sc, 0.70 * sc, 0.92 * sc, segs=8, rings=4),
+            model=ell_8_4,
             position=(0.0, 1.66 * sc, 0.0),
+            scale=(0.98 * sc, 0.70 * sc, 0.92 * sc),
             color=color.rgb32(*c_main),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.74 * sc, 0.58 * sc, 0.70 * sc, segs=7, rings=4),
+            model=ell_7_4,
             position=(0.46 * sc, 1.94 * sc, 0.24 * sc),
+            scale=(0.74 * sc, 0.58 * sc, 0.70 * sc),
             color=color.rgb32(*c_hi),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.68 * sc, 0.52 * sc, 0.66 * sc, segs=7, rings=4),
+            model=ell_7_4,
             position=(-0.44 * sc, 1.78 * sc, -0.22 * sc),
+            scale=(0.68 * sc, 0.52 * sc, 0.66 * sc),
             color=color.rgb32(*c_shade),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.60 * sc, 0.48 * sc, 0.58 * sc, segs=7, rings=4),
+            model=ell_7_4,
             position=(-0.08 * sc, 2.22 * sc, 0.12 * sc),
+            scale=(0.60 * sc, 0.48 * sc, 0.58 * sc),
             color=color.rgb32(*c_hi),
             shader=lit_with_shadows_shader,
             double_sided=True,
@@ -1566,11 +1618,13 @@ class WorldScene:
             (0.0, -0.40, -0.1, 2.7, 0.72, 1.75),
             (2.0, -0.32, 0.2, 2.1, 0.65, 1.45),
         ]
+        ell_7_3 = _unit_ellipsoid_model(segs=7, rings=3)
         for px, py, pz, rx, ry, rz in base_specs:
             Entity(
                 parent=under_batch,
-                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=7, rings=3),
+                model=ell_7_3,
                 position=(px * sc, py * sc, pz * sc),
+                scale=(rx * sc, ry * sc, rz * sc),
                 color=color.white,
             )
 
@@ -1583,8 +1637,9 @@ class WorldScene:
         for px, py, pz, rx, ry, rz in top_specs:
             Entity(
                 parent=up_batch,
-                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=7, rings=3),
+                model=ell_7_3,
                 position=(px * sc, py * sc, pz * sc),
+                scale=(rx * sc, ry * sc, rz * sc),
                 color=color.white,
             )
 

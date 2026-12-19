@@ -5,25 +5,47 @@ Run on demand or before merging PRs (zero impact on game runtime performance):
 """
 from __future__ import annotations
 
+from typing import Any
 import unittest
+
+_SHARED_URSINA_APP: Any = None
+_SHARED_OFFSCREEN: tuple[Any, Any] | None = None
+
+
+def get_shared_offscreen_game():
+    """Return a process-wide `(Ursina, MesaUrsinaApp)` offscreen pair (`--no-save --biome crownwatch`).
+
+    Panda3D allows only one `ShowBase`/`Ursina` instance per Python process; sharing it across
+    all offscreen `*_smoke.py` `TestCase`s avoids paying multiple cold startups and ensures
+    `--no-save` never mutates `~/.mesa-adventure/save.json`.
+    """
+    global _SHARED_URSINA_APP, _SHARED_OFFSCREEN
+    if _SHARED_OFFSCREEN is not None:
+        return _SHARED_OFFSCREEN
+    from panda3d.core import loadPrcFileData
+
+    loadPrcFileData("", "window-type offscreen")
+    loadPrcFileData("", "audio-library-name null")
+
+    from ursina import Ursina
+    import main
+
+    if _SHARED_URSINA_APP is None:
+        _SHARED_URSINA_APP = Ursina(window_type="offscreen")
+    args = main.build_parser().parse_args(["--no-save", "--biome", "crownwatch"])
+    game = main.MesaUrsinaApp(args)
+    _SHARED_OFFSCREEN = (_SHARED_URSINA_APP, game)
+    return _SHARED_OFFSCREEN
 
 
 class TestOffscreenStartupSmoke(unittest.TestCase):
     """Boot real Ursina in offscreen mode and verify core scenes & UIs initialize and tick cleanly."""
 
-    def test_app_startup_overworld_tomb_and_merchant_shop(self) -> None:
-        from panda3d.core import loadPrcFileData
-
-        loadPrcFileData("", "window-type offscreen")
-        loadPrcFileData("", "audio-library-name null")
-
+    def test_01_app_startup_overworld_tomb_and_merchant_shop(self) -> None:
         from unittest.mock import PropertyMock, patch
-        from ursina import Ursina, mouse
-        import main
+        from ursina import application, mouse
 
-        _app = Ursina(window_type="offscreen")
-        args = main.build_parser().parse_args(["--biome", "crownwatch"])
-        game = main.MesaUrsinaApp(args)
+        _app, game = get_shared_offscreen_game()
 
         # Offscreen GraphicsBuffer has no OS mouse pointer; stub mouse x/y for UI hover/click ticks
         with (
@@ -40,6 +62,9 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertGreater(len(game.world_scene._loaded_prop_chunks), 0)
             self.assertLess(len(game.world_scene._loaded_prop_chunks), len(game.world_scene._prop_chunk_meta))
             game.update()
+            # Exercise real OpenGL offscreen frame cull + GLSL shader compilation once on the overworld
+            if getattr(application, "base", None) is not None and getattr(application.base, "graphicsEngine", None) is not None:
+                application.base.graphicsEngine.renderFrame()
             self.assertEqual(game.current_zone, "overworld")
 
             # 1b. Summoned companion buff strip shows a hover tooltip naming the active effect
@@ -148,17 +173,22 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             #    (verifies Barnacled Hulk/Sea Hag, Banner Shaman/Keep Sapper, Petrified Golem/Dread Skull,
             #     and Candelabra Wraith/Sconce-Crawler/Waxen Monolith visuals)
             for theme_id in ("smugglers_grotto", "shattered_keep", "the_ossuary", "forsaken_chapel"):
-                game.enter_tomb(theme=theme_id)
-                self.assertEqual(game.current_zone, "tomb")
+                dng = game._get_dungeon(theme_id)
+                sanctum_id = next((rm.room_id for rm in dng.rooms if rm.archetype == "sun_sanctum"), 0)
                 if theme_id == "forsaken_chapel":
                     # Also visit an obelisk room to verify The Waxen Monolith 3D monument & flames
-                    ob_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.center_feature == "obelisk"), None)
+                    ob_id = next((rm.room_id for rm in dng.rooms if rm.center_feature == "obelisk"), None)
                     if ob_id is not None:
-                        game._transition_tomb_room(ob_id, entry_dir="S")
+                        game.enter_tomb(room_id=ob_id, theme=theme_id)
+                        self.assertEqual(game.current_zone, "tomb")
                         game.update()
-                # Jump to sanctum room and clear entry grace so all signature monsters & spell casts execute in Ursina
-                sanctum_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.archetype == "sun_sanctum"), 0)
-                game._transition_tomb_room(sanctum_id, entry_dir="S")
+                        game._transition_tomb_room(sanctum_id, entry_dir="S")
+                    else:
+                        game.enter_tomb(room_id=sanctum_id, theme=theme_id)
+                else:
+                    # Enter directly into sanctum_id so Room 0 is not built and immediately discarded
+                    game.enter_tomb(room_id=sanctum_id, theme=theme_id)
+                self.assertEqual(game.current_zone, "tomb")
                 game.combat.room_entry_grace_timer = 0.0
                 for m in game.tomb_scene.active_spec.monsters:
                     m.engaged = True
@@ -182,34 +212,16 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertIsNotNone(game.fast_travel_blocked_reason())
             game.toggle_fast_travel()
             self.assertFalse(game.show_fast_travel)
-            # Enter Desecrated Fane from the Sunken Undercroft, verify fast travel still blocked, inspect Sanctum & return
-            game.enter_tomb(theme="desecrated_fane")
+            # Enter Desecrated Fane directly at its Sanctum from Sunken Undercroft, verify fast travel blocked & return
+            fane_dng = game._get_dungeon("desecrated_fane")
+            fane_sanctum = next((rm.room_id for rm in fane_dng.rooms if rm.archetype == "sun_sanctum"), 0)
+            game.enter_tomb(room_id=fane_sanctum, theme="desecrated_fane")
             self.assertEqual(game.current_zone, "tomb")
             self.assertIsNotNone(game.fast_travel_blocked_reason())
-            sanctum_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.archetype == "sun_sanctum"), 0)
-            game._transition_tomb_room(sanctum_id, entry_dir="S")
             game.update()
             game.exit_tomb()
             self.assertEqual(game.current_zone, "bell_shrine")
             self.assertEqual(game.bell_shrine_data.level, "lower")
-            # Crownwatch Catacombs: enter from the castle Undercroft gate, render a Dweller room, climb back out
-            game.exit_interior("bell_shrine")
-            game.enter_castle()
-            game.enter_tomb(theme="crownwatch_catacombs")
-            self.assertEqual(game.current_zone, "tomb")
-            self.assertIsNotNone(game.fast_travel_blocked_reason())
-            dweller_room = next(
-                (rm.room_id for rm in game.tomb_dungeon.rooms if any(m.species_id == "dweller" for m in rm.monsters)), 1
-            )
-            game._transition_tomb_room(dweller_room, entry_dir="S")
-            game.update()
-            game.exit_tomb()
-            self.assertEqual(game.current_zone, "castle")
-            game.update()
-            game.exit_interior("castle")
-            game.enter_interior("bell_shrine")
-            game.bell_shrine_data.level = "lower"
-            game.current_zone = "bell_shrine"
             # Back in Upper Belfry, fast travel cleanly unwinds to the chosen overworld biome!
             from world.overworld_data import FAST_TRAVEL_SPOTS
 
@@ -217,10 +229,31 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertIsNone(game.fast_travel_blocked_reason())
             game.fast_travel("mesa")
             self.assertEqual(game.current_zone, "overworld")
+            self.assertFalse(game.zones.is_scene_loaded("bell_shrine"))
             mesa_spot = FAST_TRAVEL_SPOTS["mesa"]
             self.assertAlmostEqual(game.player.x, mesa_spot.x, delta=1.5)
             self.assertAlmostEqual(game.player.z, mesa_spot.z, delta=1.5)
             game.update()
+
+            # Crownwatch Catacombs: enter Castle (verifying lazy load + unload), enter Undercroft gate, render Dweller room & return
+            self.assertFalse(game.zones.is_scene_loaded("castle"))
+            game.enter_castle()
+            self.assertEqual(game.current_zone, "castle")
+            self.assertTrue(game.zones.is_scene_loaded("castle"))
+            cat_dng = game._get_dungeon("crownwatch_catacombs")
+            dweller_room = next(
+                (rm.room_id for rm in cat_dng.rooms if any(m.species_id == "dweller" for m in rm.monsters)), 1
+            )
+            game.enter_tomb(room_id=dweller_room, theme="crownwatch_catacombs")
+            self.assertEqual(game.current_zone, "tomb")
+            self.assertIsNotNone(game.fast_travel_blocked_reason())
+            game.update()
+            game.exit_tomb()
+            self.assertEqual(game.current_zone, "castle")
+            self.assertTrue(game.zones.is_scene_loaded("castle"))
+            game.update()
+            game.exit_interior("castle")
+            self.assertFalse(game.zones.is_scene_loaded("castle"))
 
             # 5b. Enter Astral Realm, render MachineElfVisual, exercise Archmage's Stop (HUD + 3D frozen clocks) & Wizard's Unwind
             from assets.magic import SPELL_CATALOG
@@ -231,13 +264,13 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             _build_item_icon(icon_probe, "analog_clock")
             destroy(icon_probe)
 
-            game.enter_tomb(theme="astral_realm")
-            self.assertEqual(game.current_zone, "tomb")
+            astral_dng = game._get_dungeon("astral_realm")
             elf_room_id = next(
-                rm.room_id for rm in game.tomb_dungeon.rooms if any(m.species_id == "machine_elf" for m in rm.monsters)
+                rm.room_id for rm in astral_dng.rooms if any(m.species_id == "machine_elf" for m in rm.monsters)
             )
+            game.enter_tomb(room_id=elf_room_id, theme="astral_realm")
+            self.assertEqual(game.current_zone, "tomb")
             game.tomb_dungeon.record_room_transition(0, "N", elf_room_id)
-            game._transition_tomb_room(elf_room_id, entry_dir="S")
             game.combat.room_entry_grace_timer = 0.0
             elf_mob = next(m for m in game.tomb_scene.active_spec.monsters if m.species_id == "machine_elf")
             elf_mob.apply_stop(5.0)
@@ -551,10 +584,10 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.combat.unsheath_weapon()
             game.update()
 
-            # Pinecrest Inn, Crownwatch Temple & Crownwatch Castle interiors build & tick cleanly
+            # Pinecrest Inn & Crownwatch Temple interiors build & tick cleanly (Crownwatch Castle verified in step 5)
             from core.player import front_facing_cam_yaw
 
-            for int_zone in ("tavern", "temple", "castle"):
+            for int_zone in ("tavern", "temple"):
                 self.assertFalse(game.zones.is_scene_loaded(int_zone))
                 game.enter_interior(int_zone)
                 self.assertEqual(game.current_zone, int_zone)
@@ -589,6 +622,29 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                     self.assertTrue(any("bleedcheck economy" in x for x in shown))
                 self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
                 game.update()
+
+
+# Run companion offscreen smoke suites in the same single-boot session during pre-PR verification
+from tests.test_auction_house_smoke import TestAuctionHouseSmoke  # noqa: E402
+from tests.test_merc_errand_smoke import TestMercErrandSmoke  # noqa: E402
+from tests.test_vendors_smoke import TestVendorsSmoke  # noqa: E402
+
+
+def load_tests(
+    loader: unittest.TestLoader,
+    standard_tests: unittest.TestSuite,
+    pattern: str | None,
+) -> unittest.TestSuite:
+    """Run `TestOffscreenStartupSmoke` first on the fresh boot before companion smoke suites."""
+    suite = unittest.TestSuite()
+    for cls in (
+        TestOffscreenStartupSmoke,
+        TestAuctionHouseSmoke,
+        TestMercErrandSmoke,
+        TestVendorsSmoke,
+    ):
+        suite.addTests(loader.loadTestsFromTestCase(cls))
+    return suite
 
 
 if __name__ == "__main__":

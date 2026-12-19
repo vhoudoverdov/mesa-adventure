@@ -1383,6 +1383,21 @@ class MMOVisuals:
 
     def _refresh_chat_lines(self) -> None:
         _, _, n_lines, max_chars = self._current_chat_dims()
+        log = self.sim.chat_log
+        last_id = id(log[-1]) if log else 0
+        pre_key = (
+            getattr(self.sim, "chat_revision", 0),
+            len(log),
+            last_id,
+            self.active_tab,
+            self.chat_mode,
+            n_lines,
+            max_chars,
+            self._scroll_from_bottom,
+            self._dragging_scroll,
+        )
+        if getattr(self, "_last_chat_refresh_key", None) == pre_key:
+            return
         msgs = self.sim.all_messages(tab=self.active_tab)
         all_wrapped = wrap_all_chat_messages(msgs, max_chars=max_chars)
         self._total_wrapped_lines = len(all_wrapped)
@@ -1390,6 +1405,17 @@ class MMOVisuals:
             all_wrapped,
             visible_lines=n_lines,
             scroll_from_bottom=self._scroll_from_bottom,
+        )
+        self._last_chat_refresh_key = (
+            getattr(self.sim, "chat_revision", 0),
+            len(log),
+            last_id,
+            self.active_tab,
+            self.chat_mode,
+            n_lines,
+            max_chars,
+            self._scroll_from_bottom,
+            self._dragging_scroll,
         )
         for idx in range(n_lines):
             txt = self.chat_lines[idx]

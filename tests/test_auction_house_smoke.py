@@ -10,21 +10,14 @@ import unittest
 
 class TestAuctionHouseSmoke(unittest.TestCase):
     def test_auctioneer_window_and_toasts_in_the_real_game(self) -> None:
-        from panda3d.core import loadPrcFileData
-
-        loadPrcFileData("", "window-type offscreen")
-        loadPrcFileData("", "audio-library-name null")
-
         from unittest.mock import PropertyMock, patch
-        from ursina import Ursina, mouse
-        import main
+        from ursina import mouse
         from assets.items import make_inventory_item
         from assets.npcs.townsfolk import AUCTIONEER_ID
         from core.auction_house import PLAYER
+        from tests.test_smoke import get_shared_offscreen_game
 
-        _app = Ursina(window_type="offscreen")
-        args = main.build_parser().parse_args(["--biome", "crownwatch", "--no-save"])
-        game = main.MesaUrsinaApp(args)
+        _app, game = get_shared_offscreen_game()
 
         with (
             patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),

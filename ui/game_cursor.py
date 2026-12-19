@@ -219,8 +219,12 @@ class GameCursorController:
         self._applied_mode: str | None = None
         self._gauntlet_path: Path | None = None
         self._target_path: Path | None = None
+        self._gauntlet_ok: bool = False
+        self._target_ok: bool = False
         try:
             self._gauntlet_path, self._target_path = ensure_cursor_files(cache_dir)
+            self._gauntlet_ok = self._gauntlet_path is not None and self._gauntlet_path.exists()
+            self._target_ok = self._target_path is not None and self._target_path.exists()
         except Exception:
             self._gauntlet_path = None
             self._target_path = None
@@ -244,12 +248,13 @@ class GameCursorController:
         if not force and self._applied_mode == norm:
             return False
         path = self._target_path if norm == "target" else self._gauntlet_path
-        if path is None or not path.exists():
-            return False
-        if self._apply_window_cursor(path):
+        path_ok = self._target_ok if norm == "target" else self._gauntlet_ok
+        if path is None or not path_ok:
             self._applied_mode = norm
-            return True
-        return False
+            return False
+        applied = self._apply_window_cursor(path)
+        self._applied_mode = norm
+        return applied
 
     @staticmethod
     def _apply_window_cursor(path: Path) -> bool:

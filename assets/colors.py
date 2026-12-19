@@ -109,6 +109,21 @@ def _redmean_dist_sq(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> floa
     return (2.0 + rmean / 256.0) * dr * dr + 4.0 * dg * dg + (2.0 + (255.0 - rmean) / 256.0) * db * db
 
 
+import functools
+
+
+@functools.lru_cache(maxsize=4096)
+def _nearest_paint_rgb255(target: tuple[int, int, int]) -> PaintColor:
+    best = PaintColor.BONE_IVORY
+    best_dist = float("inf")
+    for paint in PaintColor:
+        d = _redmean_dist_sq(target, paint.rgb)
+        if d < best_dist:
+            best_dist = d
+            best = paint
+    return best
+
+
 def nearest_paint(rgb: Iterable[float]) -> PaintColor:
     """Return the closest ``PaintColor`` for an RGB triple (0..255 or 0..1)."""
     vals = list(rgb)[:3]
@@ -118,15 +133,7 @@ def nearest_paint(rgb: Iterable[float]) -> PaintColor:
         target = (round(vals[0] * 255), round(vals[1] * 255), round(vals[2] * 255))
     else:
         target = (round(vals[0]), round(vals[1]), round(vals[2]))
-
-    best = PaintColor.BONE_IVORY
-    best_dist = float("inf")
-    for paint in PaintColor:
-        d = _redmean_dist_sq(target, paint.rgb)
-        if d < best_dist:
-            best_dist = d
-            best = paint
-    return best
+    return _nearest_paint_rgb255(target)
 
 
 def paint_swatch_dict(rgb: Iterable[float]) -> dict[str, object]:

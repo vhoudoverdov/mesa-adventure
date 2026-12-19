@@ -10,21 +10,15 @@ import unittest
 
 class TestVendorsSmoke(unittest.TestCase):
     def test_shops_jester_and_lazy_npcs_in_the_real_game(self) -> None:
-        from panda3d.core import loadPrcFileData
-
-        loadPrcFileData("", "window-type offscreen")
-        loadPrcFileData("", "audio-library-name null")
-
         from unittest.mock import PropertyMock, patch
-        from ursina import Ursina, mouse
-        import main
+        from ursina import mouse
         from core.interactions import resolve_contextual_interaction
+        from tests.test_smoke import get_shared_offscreen_game
         from world.shop_sites import SHOP_SITES
 
-        _app = Ursina(window_type="offscreen")
-        args = main.build_parser().parse_args(["--biome", "crownwatch", "--no-save"])
-        game = main.MesaUrsinaApp(args)
+        _app, game = get_shared_offscreen_game()
         wd = game.world_data
+        orig_pos = (game.player.x, game.player.z, game.player.facing_deg)
 
         with (
             patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),
@@ -82,6 +76,9 @@ class TestVendorsSmoke(unittest.TestCase):
                 if (j.x, j.z) != old:
                     break
             self.assertNotEqual((j.x, j.z), old)
+            wd.set_jester_week(0)
+            game.player.teleport(*orig_pos)
+            scene._update_overworld_npc_visuals(game.player.x, game.player.z, force=True)
 
 
 if __name__ == "__main__":

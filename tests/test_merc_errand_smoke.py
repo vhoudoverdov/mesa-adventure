@@ -10,21 +10,14 @@ import unittest
 
 class TestMercErrandSmoke(unittest.TestCase):
     def test_errand_cycle_in_the_real_game(self) -> None:
-        from panda3d.core import loadPrcFileData
-
-        loadPrcFileData("", "window-type offscreen")
-        loadPrcFileData("", "audio-library-name null")
-
         from unittest.mock import PropertyMock, patch
-        from ursina import Ursina, mouse
-        import main
+        from ursina import mouse
         from assets.monsters.mercenary import create_mercenary
         from core import merc_errand as me
         from core.quests import Quest, QuestObjective
+        from tests.test_smoke import get_shared_offscreen_game
 
-        _app = Ursina(window_type="offscreen")
-        args = main.build_parser().parse_args(["--biome", "crownwatch", "--no-save"])
-        game = main.MesaUrsinaApp(args)
+        _app, game = get_shared_offscreen_game()
 
         with (
             patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),
@@ -122,6 +115,15 @@ class TestMercErrandSmoke(unittest.TestCase):
             game.merc_health_bar_ui.update_mercenary(merc, show_hud=True)
             self.assertFalse(game.merc_health_bar_ui._hg_root.enabled)
             game.update()
+            # Clean up test mercenary so shared smoke runner starts subsequent tests cleanly
+            if merc in game.world_data.monsters:
+                game.world_data.monsters.remove(merc)
+            game.combat_vis._evict_monster_visual(merc.id)
+            game.active_mercenary = None
+            game._errand = None
+            game.profile.mercenary_data = None
+            game.profile.merc_errand = None
+            game.merc_health_bar_ui.update_mercenary(None, show_hud=True)
 
 
 if __name__ == "__main__":

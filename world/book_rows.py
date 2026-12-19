@@ -180,4 +180,12 @@ class BookRowMeshBuilder:
     def build(self) -> Mesh | None:
         if not self._verts:
             return None
-        return Mesh(vertices=self._verts, triangles=self._tris, uvs=self._uvs, normals=self._norms, static=True)
+        from world.mesh_utils import release_static_mesh_buffers
+
+        m = Mesh(vertices=self._verts, triangles=self._tris, uvs=self._uvs, normals=self._norms, static=True)
+        release_static_mesh_buffers(m)
+        self._verts.clear()
+        self._tris.clear()
+        self._uvs.clear()
+        self._norms.clear()
+        return m

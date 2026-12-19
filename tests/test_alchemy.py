@@ -38,18 +38,52 @@ class TestAlchemyCatalog(unittest.TestCase):
         self.assertFalse(set(ids) & others)
 
     def test_every_potion_is_brewable_from_real_ingredients(self) -> None:
-        keys = list(alch.HERB_ASPECTS) + [r.id for r in alch.REAGENT_CATALOG if r.kind in ("catalyst", "drop")]
-        found: set[str] = set()
-        for n in (1, 2, 3):
-            counts = range(1, 5) if n < 3 else range(1, 3)
-            for combo in itertools.combinations(keys, n):
-                for cnt in itertools.product(counts, repeat=n):
-                    hit = _pool_names(dict(zip(combo, cnt)))
-                    if hit:
-                        found.add(hit)
-        # Four-Winds Ward needs five distinct inputs (one per element + calm).
-        found.add(_pool_names({"rg_cinnabar_dust": 1, "rg_brine_salt": 1, "rg_copper_filings": 1, "rg_verdigris_powder": 1, "common_lavender": 1}) or "")
-        missing = {p.id for p in alch.POTION_CATALOG} - found
+        all_keys = list(alch.HERB_ASPECTS) + [r.id for r in alch.REAGENT_CATALOG if r.kind in ("catalyst", "drop")]
+        # `match_potion` depends solely on `ingredient_aspects(k)` vectors; keep one representative per distinct vector
+        rep_by_sig: dict[tuple[tuple[str, int], ...], str] = {}
+        ing_aspects: dict[str, dict[str, int]] = {}
+        for k in all_keys:
+            vec = dict(alch.ingredient_aspects(k))
+            sig = tuple(sorted(vec.items()))
+            if sig not in rep_by_sig:
+                rep_by_sig[sig] = k
+                ing_aspects[k] = vec
+        rep_keys = list(ing_aspects)
+
+        def _can_brew_spec(spec: alch.PotionSpec) -> bool:
+            req_set = {a for a, _ in spec.reqs}
+            cands = [k for k in rep_keys if req_set.intersection(ing_aspects[k])]
+            cands.sort(
+                key=lambda k: (
+                    sum(pts for a, pts in ing_aspects[k].items() if a not in req_set),
+                    -sum(pts for a, pts in ing_aspects[k].items() if a in req_set),
+                )
+            )
+            greedy: dict[str, int] = {}
+            pool: dict[str, int] = {}
+            for aspect, needed in spec.reqs:
+                providers = [k for k in cands if aspect in ing_aspects[k]]
+                if providers and pool.get(aspect, 0) < needed:
+                    best_k = providers[0]
+                    while pool.get(aspect, 0) < needed:
+                        greedy[best_k] = greedy.get(best_k, 0) + 1
+                        for a, pts in ing_aspects[best_k].items():
+                            pool[a] = pool.get(a, 0) + pts
+            if greedy and _pool_names(greedy) == spec.id:
+                return True
+            for n in (1, 2, 3):
+                counts = range(1, 7) if n < 3 else range(1, 5)
+                for combo in itertools.combinations(cands, n):
+                    if not req_set.issubset({a for k in combo for a in ing_aspects[k]}):
+                        continue
+                    for cnt in itertools.product(counts, repeat=n):
+                        if sum(cnt) > 6:
+                            continue
+                        if _pool_names(dict(zip(combo, cnt))) == spec.id:
+                            return True
+            return False
+
+        missing = [p.id for p in alch.POTION_CATALOG if not _can_brew_spec(p)]
         self.assertFalse(missing, f"unreachable potions: {sorted(missing)}")
 
     def test_matching_prefers_the_more_specific_recipe(self) -> None:

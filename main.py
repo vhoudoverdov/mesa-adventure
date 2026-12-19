@@ -824,7 +824,11 @@ class MesaUrsinaApp:
             from ursina import application
 
             base = getattr(application, "base", None)
-            if base is not None and getattr(base, "graphicsEngine", None) is not None:
+            if (
+                base is not None
+                and getattr(base, "graphicsEngine", None) is not None
+                and getattr(application, "window_type", "onscreen") != "offscreen"
+            ):
                 base.graphicsEngine.renderFrame()
         except Exception:
             pass

@@ -13,26 +13,9 @@ from assets.professions.mining import DEPOSIT_TYPES, MineralSpec, MiningSession,
 
 def _batch_node_parts(holder: Entity, emissive: bool = False) -> None:
     """Combine child primitives of an ore node into 1 batched GeomNode with NaN-safe flat normals."""
-    if not holder.children:
-        return
-    mesh = holder.combine(auto_destroy=True)
-    if mesh is None or not mesh.vertices:
-        return
-    if not emissive:
-        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
-        n_tris = len(verts) // 3
-        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
-        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
-        lens = np.linalg.norm(n, axis=1, keepdims=True)
-        n = n / np.maximum(lens, 1e-6)
-        norms = np.repeat(n, 3, axis=0)
-        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
-        mesh.generate()
-        holder.shader = lit_with_shadows_shader
-    else:
-        holder.shader = unlit_shader
-        holder.unlit = True
-    holder.double_sided = True
+    from world.mesh_utils import batch_static_bucket
+
+    batch_static_bucket(holder, emissive=emissive, name="ore_node_batch")
 
 
 def _crystal_spire_mesh(sides: int = 6, radius: float = 0.28, body_h: float = 0.72, tip_h: float = 0.34) -> Mesh:

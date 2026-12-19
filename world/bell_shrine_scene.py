@@ -17,7 +17,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
-from world.mesh_utils import destroy_scene_light, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, destroy_scene_light, release_static_mesh_buffers
 
 
 class BellShrineScene:
@@ -55,8 +55,8 @@ class BellShrineScene:
         self._candle_flames: list[tuple[Entity, float, float]] = []
         self._candle_halo: Entity | None = None
         self._build_upper_belfry()
-        release_static_mesh_buffers(self._upper_lit.combine(auto_destroy=True))
-        release_static_mesh_buffers(self._upper_unlit.combine(auto_destroy=True))
+        batch_static_bucket(self._upper_lit, emissive=False, apply_shader=False, double_sided=False, name="belfry_lit")
+        batch_static_bucket(self._upper_unlit, emissive=True, apply_shader=False, double_sided=False, name="belfry_unlit")
         self._build_dynamic_bell_and_motes()
 
         # 3. Lower Sunken Undercroft container (static batched + dynamic lichen/chain motes)
@@ -65,8 +65,8 @@ class BellShrineScene:
         self._lower_unlit = Entity(parent=self._lower_root)
         self._lower_motes: list[tuple[Entity, float, float, float, float]] = []
         self._build_lower_undercroft()
-        release_static_mesh_buffers(self._lower_lit.combine(auto_destroy=True))
-        release_static_mesh_buffers(self._lower_unlit.combine(auto_destroy=True))
+        batch_static_bucket(self._lower_lit, emissive=False, apply_shader=False, double_sided=False, name="undercroft_lit")
+        batch_static_bucket(self._lower_unlit, emissive=True, apply_shader=False, double_sided=False, name="undercroft_unlit")
         self._build_lower_motes()
 
         # 4. Animated Vertical Shaft Sleeve (lightweight scrolling rings + streaking mist)

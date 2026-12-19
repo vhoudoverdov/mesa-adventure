@@ -20,7 +20,7 @@ from world.auction_hall_data import (
     AuctionHallWorldData,
 )
 from world.door_props import emit_planked_door
-from world.mesh_utils import release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 from world.window_props import emit_pinecrest_window
 
 _RARITY_RGB = {
@@ -34,12 +34,7 @@ _REFRESH_S = 2.0
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
-    if not bucket.children:
-        return
-    mesh = bucket.combine(auto_destroy=True)
-    bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
-    bucket.unlit = emissive
-    release_static_mesh_buffers(mesh)
+    batch_static_bucket(bucket, emissive=emissive, name="auction_hall_batch")
 
 
 class AuctionHallScene:
