@@ -13,6 +13,7 @@ from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.door_props import emit_planked_door
 from world.mesh_utils import release_static_mesh_buffers
 from world.shop_hall_data import COUNTER_HALF, COUNTER_Z, HALL_CEIL_Y, HALL_HALF_X, HALL_HALF_Z, ShopHallWorldData
+from world.window_props import emit_pinecrest_window
 
 # theme -> (wall, wainscot, beam, floor_a, floor_b, rug, trim, glow)
 _THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
@@ -96,11 +97,14 @@ class ShopHallScene:
         )
         glow((0.0, 3.10, -hz + 0.30), (0.46, 0.26, 0.20))
 
-        # East windows
+        # East windows (Pinecrest-Inn style square leaded casements)
         for wz in (-2.6, 2.6):
-            box((hx - 0.08, 3.0, wz), (0.14, 2.4, 1.8), th["beam"])
-            glow((hx - 0.17, 3.0, wz), (0.04, 2.1, 1.5), (178, 214, 244))
-            box((hx - 0.20, 3.0, wz), (0.05, 2.1, 0.08), th["beam"])
+            emit_pinecrest_window(
+                lambda pos, sc, rgb, emissive=False: self._box(
+                    unlit_b if emissive else lit_b, pos, sc, rgb, emissive=emissive
+                ),
+                wall_x=hx, wz=wz, wy=3.0, size=1.7, out_x=-1.0,
+            )
 
         # Counter across the middle, with a till and a ledger
         cz = COUNTER_Z
@@ -144,8 +148,11 @@ class ShopHallScene:
     def _dress_tudor_leather(self, box, glow, th) -> None:
         hx = HALL_HALF_X
         for side in (-1, 1):
-            for i in range(4):                                         # hung hides
-                box((side * (hx - 0.12), 3.4, -3.2 + i * 1.2), (0.05, 2.0, 0.85), (112 + i * 14, 72 + i * 8, 44))
+            for i in range(4):                                         # hung hides (skip those over East windows)
+                hz_p = -3.2 + i * 1.2
+                if side > 0 and any(abs(hz_p - wz) < 1.7 for wz in (-2.6, 2.6)):
+                    continue
+                box((side * (hx - 0.12), 3.4, hz_p), (0.05, 2.0, 0.85), (112 + i * 14, 72 + i * 8, 44))
             for i in range(3):                                         # boots on the rack + a crossbow
                 box((side * (hx - 0.55), 1.30, -2.0 + i * 0.95), (0.50, 0.30, 0.74), (84, 54, 34))
             box((side * (hx - 0.55), 2.25, 3.6), (0.12, 0.12, 1.4), (92, 60, 38))
@@ -197,6 +204,8 @@ class ShopHallScene:
                 nv.set_ui_enabled(False)
 
     def destroy(self) -> None:
+        for nv in self._npc_visuals:  # plates are world-space entities, not children of ui_root: free them explicitly
+            nv.destroy_all()
         self._npc_visuals.clear()
         if self.ui_root is not None:
             destroy(self.ui_root)

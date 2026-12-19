@@ -21,6 +21,7 @@ from world.auction_hall_data import (
 )
 from world.door_props import emit_planked_door
 from world.mesh_utils import release_static_mesh_buffers
+from world.window_props import emit_pinecrest_window
 
 _RARITY_RGB = {
     "common": (214, 208, 190),
@@ -107,12 +108,14 @@ class AuctionHallScene:
         )
         self._box(unlit_b, (0.0, 3.30, -hz + 0.30), (0.52, 0.28, 0.20), glow, emissive=True)
 
-        # East windows (frame, mullions, pale glass)
+        # East windows (Pinecrest-Inn style square leaded casements)
         for wz in (-5.2, 0.0, 5.2):
-            box((hx - 0.08, 3.1, wz), (0.14, 2.6, 2.0), oak_dark)
-            self._box(unlit_b, (hx - 0.17, 3.1, wz), (0.04, 2.3, 1.7), (178, 214, 244), emissive=True)
-            box((hx - 0.20, 3.1, wz), (0.05, 2.3, 0.08), oak_dark)
-            box((hx - 0.20, 3.1, wz), (0.05, 0.08, 1.7), oak_dark)
+            emit_pinecrest_window(
+                lambda pos, sc, rgb, emissive=False: self._box(
+                    unlit_b if emissive else lit_b, pos, sc, rgb, emissive=emissive
+                ),
+                wall_x=hx, wz=wz, wy=3.1, size=1.7, out_x=-1.0,
+            )
 
         # North wall: royal-blue banner with a gilt gavel emblem behind the rostrum
         box((0.0, 4.6, hz - 0.08), (5.6, 5.2, 0.08), blue)
@@ -217,6 +220,8 @@ class AuctionHallScene:
                 nv.set_ui_enabled(False)
 
     def destroy(self) -> None:
+        for nv in self._npc_visuals:  # plates are world-space entities, not children of ui_root: free them explicitly
+            nv.destroy_all()
         self._npc_visuals.clear()
         self._cards.clear()
         self._gems.clear()

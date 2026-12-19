@@ -57,6 +57,14 @@ class TestVendorsSmoke(unittest.TestCase):
                 game.exit_interior(site.zone_id)
                 game.update()
                 self.assertEqual(game.current_zone, "overworld")
+                # Interior nameplates live in `scene` (not under the interior's ui_root): none may outlive the scene.
+                from ursina import scene
+
+                leaked = [
+                    c.text for e in scene.children if e.enabled for c in e.children
+                    if isinstance(getattr(c, "text", None), str) and c.text == k.name
+                ]
+                self.assertEqual(leaked, [], f"{site.key}: keeper nameplate leaked after exit")
 
             # Travelling jester: weekly stop, lazily spawned rig near the player, destroyed when far away.
             j = wd.jester
