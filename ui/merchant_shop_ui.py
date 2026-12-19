@@ -129,7 +129,20 @@ def get_magic_weapon_merchant_stock() -> list[InventoryItem]:
 
 
 def get_merchant_stock(shop_id: str, rng: random.Random | None = None) -> list[InventoryItem]:
-    """Resolve a merchant's full stock list by `shop_id`."""
+    """Resolve a merchant's shelf by `shop_id`: a vendor profile's weekly-rotating subset when one exists.
+
+    `get_merchant_pool` is the *full category pool* the old shops used to sell in its entirety.
+    """
+    from assets.npcs.vendors import build_vendor_stock, profile_for_shop
+
+    prof = profile_for_shop(shop_id)
+    if prof is not None:
+        return build_vendor_stock(prof, rng)
+    return get_merchant_pool(shop_id, rng)
+
+
+def get_merchant_pool(shop_id: str, rng: random.Random | None = None) -> list[InventoryItem]:
+    """Every item of the shop's category (what a vendor *could* stock before profile subsets; wiki/tests)."""
     if shop_id == "faire_armor":
         return get_armor_merchant_stock()
     if shop_id == "faire_trinkets":
@@ -884,13 +897,12 @@ class MerchantShopUI:
         self.stock = list(stock) if stock is not None else get_merchant_stock(shop_id)
         self.page = 0
         _, self.page, self.total_pages = paginate_merchant_stock(self.stock, 0, self._COLS * self._ROWS)
-        noun = {
-            "faire_armor": "Armors",
-            "faire_trinkets": "Trinkets",
-            "faire_apothecary": "Potions",
-            "faire_magic_weapons": "Staves",
-            "alpine_hermit": "Supplies",
-        }.get(shop_id, "Swords")
+        from assets.npcs.vendors import SHOP_NOUNS, profile_for_shop
+        from core.economy import set_active_vendor
+
+        _prof = profile_for_shop(shop_id)
+        set_active_vendor(_prof.vendor_id if _prof is not None else None)
+        noun = SHOP_NOUNS.get(shop_id, "Swords")
         self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} {noun})"
         self.is_open = True
         self.root.enabled = True

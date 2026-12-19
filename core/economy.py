@@ -126,6 +126,34 @@ def market_price_multiplier(item: Any) -> float:
         return 1.0
 
 
+# --- Per-vendor price habits (see `assets/npcs/vendors.py`) ------------------------------------------------------
+_ACTIVE_VENDOR: str | None = None
+_VENDOR_FACTOR_PROVIDER: Any = None
+
+
+def set_vendor_factor_provider(provider: Any) -> None:
+    """Install (or clear with None) `provider(vendor_id, item) -> (buy_factor, sell_factor)`."""
+    global _VENDOR_FACTOR_PROVIDER
+    _VENDOR_FACTOR_PROVIDER = provider
+
+
+def set_active_vendor(vendor_id: str | None) -> None:
+    """Mark whose shop window is open so buy/sell prices pick up that vendor's markup and taste (None = neutral)."""
+    global _ACTIVE_VENDOR
+    _ACTIVE_VENDOR = vendor_id
+
+
+def vendor_price_factors(item: Any) -> tuple[float, float]:
+    """(buy, sell) multipliers of the open shop's vendor for `item`; (1, 1) with no vendor/provider installed."""
+    if _ACTIVE_VENDOR is None or _VENDOR_FACTOR_PROVIDER is None:
+        return 1.0, 1.0
+    try:
+        b, s = _VENDOR_FACTOR_PROVIDER(_ACTIVE_VENDOR, item)
+        return max(0.3, float(b)), max(0.3, float(s))
+    except Exception:
+        return 1.0, 1.0
+
+
 def _is_commodity(item: Any) -> bool:
     return bool(getattr(item, "stackable", False))
 
@@ -136,7 +164,7 @@ def vendor_buy_unit_price(item: Any) -> int:
     if value <= 0:
         return 0
     markup = COMMODITY_BUY_MARKUP if _is_commodity(item) else GEAR_BUY_MARKUP
-    return max(1, int(math.ceil(value * markup * market_price_multiplier(item))))
+    return max(1, int(math.ceil(value * markup * market_price_multiplier(item) * vendor_price_factors(item)[0])))
 
 
 def vendor_sell_unit_price(item: Any) -> int:
@@ -145,7 +173,11 @@ def vendor_sell_unit_price(item: Any) -> int:
     if value <= 0:
         return 0
     ratio = COMMODITY_SELL_RATIO if _is_commodity(item) else GEAR_SELL_RATIO
-    return max(1, int(value * ratio * market_price_multiplier(item)))
+    buy_f, sell_f = vendor_price_factors(item)
+    sell = max(1, int(value * ratio * market_price_multiplier(item) * sell_f))
+    # Never more than the vendor charges (flip guard): the buy side is recomputed with the same factors.
+    return min(sell, max(1, int(math.ceil(value * (COMMODITY_BUY_MARKUP if _is_commodity(item) else GEAR_BUY_MARKUP)
+                                          * market_price_multiplier(item) * buy_f)) - 1))
 
 
 def staff_recharge_cost_per_charge(staff_value_copper: int, max_charges: int) -> int:

@@ -431,10 +431,10 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
         self.assertEqual(
             {lm.id for lm in cw_lms},
-            {"crownwatch_library", "crownwatch_temple", "crownwatch_faire", "crownwatch_castle"},
+            {"crownwatch_library", "crownwatch_temple", "crownwatch_faire", "crownwatch_castle", "crownwatch_tailor", "crownwatch_tanner"},
         )
-        # All landmarks must strictly be enterable tombs/dungeons or buildings (18 total)
-        self.assertEqual(len(self.world.landmarks), 18)
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (22 total: +tailor, tanner, trapper lodge, Deepforge)
+        self.assertEqual(len(self.world.landmarks), 22)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_campfire_accelerated_health_regeneration(self):

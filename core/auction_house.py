@@ -72,6 +72,12 @@ PLAYER = "player"
 TOASTED_EVENTS = frozenset({"won", "lost", "sold"})
 
 
+def _vendor_ids() -> frozenset[str]:
+    from assets.npcs.vendors import VENDOR_PROFILES
+
+    return frozenset(VENDOR_PROFILES)
+
+
 def _crc(text: str) -> int:
     return zlib.crc32(text.encode("utf-8")) & 0xFFFFFFFF
 
@@ -174,6 +180,7 @@ class AuctionHouse:
         self.record_price: int = 0                             # dearest piece the House has sold
         self.chronicle: list[str] = []                         # lines for the realm's Chronicle (drained by emergence)
         self.hours: int = 0                                    # whole in-game hours the house has run
+        self.vendor_finds: dict[str, list[str]] = {}           # vendor_id -> catalog ids won for their shelf (max 3)
 
     # --- queries --------------------------------------------------------------------------------------------
     def lot_uids(self) -> set[int]:
@@ -527,12 +534,35 @@ class AuctionHouse:
                 lot.buzz = max(-0.3, lot.buzz - 0.03)     # nobody wanted it at the asking price
         if sold:
             self._chronicle_sale(L, price)
+            self._vendor_consign(L)
         self.history.append({
             "name": L.name, "rarity": L.rarity, "price": price if sold else 0, "to": L.bidder if sold else "",
             "mine": L.is_player_listing,
         })
         del self.history[:-HISTORY_KEEP]
         del self.events[:-EVENT_KEEP]
+
+    def _vendor_consign(self, L: Listing) -> None:
+        """A specialty vendor who wins a lot puts the piece on their shelf as a one-off (see `assets/npcs/vendors.py`)."""
+        try:
+            from assets.npcs.vendors import VENDOR_PROFILES, vendor_item_ids
+        except ImportError:  # pragma: no cover
+            return
+        vid = str(L.bidder_id or "")
+        prof = VENDOR_PROFILES.get(vid)
+        iid = str((L.item or {}).get("item_id", "")) if isinstance(L.item, dict) else ""
+        if prof is None or not iid or iid in vendor_item_ids(prof):
+            return
+        finds = self.vendor_finds.setdefault(vid, [])
+        if iid not in finds:
+            finds.append(iid)
+        del finds[:-3]
+
+    def vendor_sold(self, vendor_id: str, item_id: str) -> None:
+        """The player bought a consigned piece off a vendor's shelf: it is no longer there."""
+        finds = self.vendor_finds.get(vendor_id)
+        if finds and item_id in finds:
+            finds.remove(item_id)
 
     def _chronicle_sale(self, L: Listing, price: int) -> None:
         """Renowned+ sales, and any new House record, earn a line in the realm's Chronicle."""
@@ -547,6 +577,8 @@ class AuctionHouse:
         verb = "claimed"
         who_txt = "the player" if who == "You" else who
         seller = " from the player" if L.is_player_listing else ""
+        if str(L.bidder_id or "") in _vendor_ids():
+            seller += " for their shelves"
         line = (f"A new House record at the Crownwatch auction: {who_txt} {verb} the {L.name}{seller} for {format_copper(price)}."
                 if record else f"At the Crownwatch auction, {who_txt} {verb} the {L.name}{seller} for {format_copper(price)}.")
         self.chronicle.append(line)
@@ -575,6 +607,7 @@ class AuctionHouse:
             "watched": sorted(self.watched),
             "chronicle": self.chronicle[-CHRONICLE_KEEP:],
             "hours": self.hours,
+            "vendor_finds": {k: list(v)[-3:] for k, v in self.vendor_finds.items() if v},
         }
 
     def load_dict(self, data: Any) -> None:
@@ -594,5 +627,7 @@ class AuctionHouse:
             self.watched = {int(u) for u in (data.get("watched") or []) if int(u) in live}
             self.chronicle = [str(c)[:200] for c in (data.get("chronicle") or [])][-CHRONICLE_KEEP:]
             self._next_uid = max([int(data.get("next_uid", 1))] + [l.uid + 1 for l in self.listings])
+            vf = data.get("vendor_finds") or {}
+            self.vendor_finds = {str(k): [str(i) for i in v][-3:] for k, v in vf.items() if isinstance(v, list)} if isinstance(vf, dict) else {}
         except (TypeError, ValueError, AttributeError):
             self.listings, self.claims, self.events, self.history = [], [], [], []

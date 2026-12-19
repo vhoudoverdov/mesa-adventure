@@ -58,8 +58,12 @@ class TownsfolkVisual:
                 shader=lit_with_shadows_shader,
             )
 
+        self._juggle: list[tuple[Entity, float, float]] = []
+        self._bells: list[Entity] = []
         if npc.role == "swamp_hag":
             self._build_swamp_hag(npc, part)
+        elif npc.role == "jester":
+            self._build_jester(npc, part)
         else:
             # Boots peeking out under long floor-length robe hem
             part((-0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
@@ -338,6 +342,82 @@ class TownsfolkVisual:
         part((-0.18, 0.46, 0.20), (0.05, 0.08, 0.05), toad_spot, par=self.head_pivot)
         part((-0.18, 0.51, 0.20), (0.12, 0.06, 0.12), (228, 146, 52), par=self.head_pivot)
 
+    def _build_jester(self, npc: TownsfolkNPC, part) -> None:
+        """Wandering jester-minstrel: harlequin motley tunic, striped hose, curled shoes, belled two-horn cap, a ruff,
+        face paint, a satchel of far-off curios and three juggled balls that orbit his raised hand."""
+        skin = npc.skin_rgb
+        red = npc.robe_primary_rgb          # motley left half
+        gold = npc.robe_accent_rgb          # motley right half and bells
+        teal = npc.hair_rgb                 # cap + diamond paint + hose
+        cream = (246, 238, 214)
+        plum = (86, 40, 96)
+        shoe = (60, 34, 76)
+
+        # Striped hose (left teal, right cream) + curled-toe shoes
+        part((-0.13, 0.30, 0.0), (0.17, 0.52, 0.19), teal)
+        part((0.13, 0.30, 0.0), (0.17, 0.52, 0.19), cream)
+        part((-0.13, 0.07, 0.06), (0.17, 0.14, 0.30), shoe)
+        part((0.13, 0.07, 0.06), (0.17, 0.14, 0.30), shoe)
+        part((-0.13, 0.14, 0.24), (0.09, 0.07, 0.10), gold, rot=(-30.0, 0.0, 0.0))
+        part((0.13, 0.14, 0.24), (0.09, 0.07, 0.10), gold, rot=(-30.0, 0.0, 0.0))
+        # Motley tunic: left half red, right half gold, plum belt, scalloped hem points
+        part((-0.12, 0.84, 0.0), (0.25, 0.60, 0.32), red)
+        part((0.12, 0.84, 0.0), (0.25, 0.60, 0.32), gold)
+        part((0.0, 0.58, 0.0), (0.54, 0.09, 0.36), plum)
+        part((0.0, 0.58, 0.19), (0.12, 0.07, 0.03), gold)
+        for i, tx in enumerate((-0.20, -0.07, 0.07, 0.20)):
+            part((tx, 0.50, 0.0), (0.12, 0.14, 0.34), red if i < 2 else gold, rot=(0.0, 0.0, 45.0))
+        # Ruff collar of cream and teal points
+        part((0.0, 1.17, 0.0), (0.52, 0.09, 0.40), cream)
+        for sx in (-0.2, -0.07, 0.07, 0.2):
+            part((sx, 1.15, 0.20), (0.07, 0.10, 0.03), teal)
+        # Satchel of curios: feather, a rolled map and a glint
+        part((0.30, 0.62, -0.10), (0.18, 0.22, 0.26), (120, 74, 52))
+        part((0.30, 0.79, -0.10), (0.04, 0.22, 0.03), (96, 220, 168), rot=(0.0, 0.0, -14.0))
+        part((0.30, 0.55, -0.10), (0.20, 0.06, 0.28), gold)
+        part((0.30, 0.72, -0.24), (0.14, 0.05, 0.05), (220, 220, 232), rot=(0.0, 0.0, 20.0))
+
+        # Arms: left waves low, right raised, juggling
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.34, 1.08, 0.0))
+        part((0.0, -0.20, 0.0), (0.15, 0.42, 0.17), red, par=self.arm_l)
+        part((0.0, -0.40, 0.0), (0.17, 0.07, 0.19), gold, par=self.arm_l)
+        part((0.0, -0.48, 0.02), (0.11, 0.11, 0.11), cream, par=self.arm_l)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.34, 1.08, 0.0), rotation=(-128.0, 0.0, -8.0))
+        part((0.0, -0.20, 0.0), (0.15, 0.42, 0.17), gold, par=self.arm_r)
+        part((0.0, -0.40, 0.0), (0.17, 0.07, 0.19), red, par=self.arm_r)
+        part((0.0, -0.48, 0.02), (0.11, 0.11, 0.11), cream, par=self.arm_r)
+        for k, (rgb, ph) in enumerate(((red, 0.0), (teal, 2.09), (gold, 4.19))):
+            ball = Entity(
+                parent=self.body_pivot, model="cube", scale=(0.12, 0.12, 0.12),
+                position=(0.34, 1.7, 0.1), color=color.rgb32(*rgb), shader=unlit_shader, unlit=True,
+            )
+            self._juggle.append((ball, ph, 0.20 + 0.04 * k))
+
+        # Head: painted face, teal diamond, grin, belled two-horned cap
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
+        part((0.0, 0.19, 0.0), (0.38, 0.38, 0.38), skin, par=self.head_pivot)
+        part((-0.09, 0.22, 0.195), (0.06, 0.06, 0.02), (24, 22, 28), par=self.head_pivot)
+        part((0.09, 0.22, 0.195), (0.06, 0.06, 0.02), (24, 22, 28), par=self.head_pivot)
+        part((-0.09, 0.22, 0.205), (0.12, 0.12, 0.012), teal, par=self.head_pivot, rot=(0.0, 0.0, 45.0))
+        part((0.0, 0.08, 0.196), (0.16, 0.04, 0.02), (176, 40, 64), par=self.head_pivot)
+        part((0.0, 0.14, 0.2), (0.05, 0.05, 0.03), (236, 120, 110), par=self.head_pivot)
+        part((0.0, 0.34, 0.0), (0.42, 0.10, 0.42), plum, par=self.head_pivot)
+        part((-0.20, 0.44, 0.0), (0.12, 0.20, 0.20), red, par=self.head_pivot, rot=(0.0, 0.0, 22.0))
+        part((-0.30, 0.58, 0.0), (0.10, 0.18, 0.16), red, par=self.head_pivot, rot=(0.0, 0.0, 42.0))
+        part((0.20, 0.44, 0.0), (0.12, 0.20, 0.20), gold, par=self.head_pivot, rot=(0.0, 0.0, -22.0))
+        part((0.30, 0.58, 0.0), (0.10, 0.18, 0.16), gold, par=self.head_pivot, rot=(0.0, 0.0, -42.0))
+        part((0.0, 0.50, -0.02), (0.14, 0.24, 0.22), teal, par=self.head_pivot)
+        part((0.0, 0.66, -0.02), (0.10, 0.16, 0.16), teal, par=self.head_pivot, rot=(14.0, 0.0, 0.0))
+        for bx, by, bgc in ((-0.36, 0.69, gold), (0.36, 0.69, red), (0.0, 0.78, gold)):
+            bell = Entity(
+                parent=self.head_pivot, model="cube", position=(bx, by, 0.0), scale=(0.08, 0.08, 0.08),
+                color=color.rgb32(*bgc), shader=unlit_shader, unlit=True,
+            )
+            self._bells.append(bell)
+        # Shaggy teal side-locks
+        part((-0.205, 0.14, -0.02), (0.06, 0.24, 0.26), teal, par=self.head_pivot)
+        part((0.205, 0.14, -0.02), (0.06, 0.24, 0.26), teal, par=self.head_pivot)
+
     def destroy_all(self) -> None:
         destroy(self.root)
         destroy(self.shadow)
@@ -352,6 +432,15 @@ class TownsfolkVisual:
         # Subtle stationary breathing & gentle scholarly head glance
         self.body_pivot.y = math.sin(time_s * 1.6 + self._phase) * 0.016
         self.head_pivot.rotation_y = math.sin(time_s * 0.75 + self._phase) * 10.0
+        if self._juggle:
+            # Jester: three balls arc between the raised hand and the air; belled cap jingles; a jaunty sway.
+            self.body_pivot.rotation_z = math.sin(time_s * 2.2 + self._phase) * 2.5
+            self.head_pivot.rotation_z = math.sin(time_s * 3.1 + self._phase) * 5.0
+            for ball, ph, rad in self._juggle:
+                a = time_s * 3.4 + ph
+                ball.position = (0.34 + math.cos(a) * (0.16 + rad), 1.72 + abs(math.sin(a)) * 0.34, 0.12 + math.sin(a) * 0.10)
+            for i, bell in enumerate(self._bells):
+                bell.rotation_z = math.sin(time_s * 7.0 + i) * 25.0
 
         if not show_ui:
             self.set_ui_enabled(False)

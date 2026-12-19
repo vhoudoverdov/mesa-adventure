@@ -96,6 +96,11 @@ from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
 from world.auction_hall_data import HALL_ENTRY_SPAWN, AuctionHallWorldData
 from world.auction_hall_scene import AuctionHallScene
+from world.shop_hall_data import HALL_ENTRY_SPAWN as SHOP_ENTRY_SPAWN, ShopHallWorldData
+from world.shop_hall_scene import ShopHallScene
+from world.shop_sites import SHOP_SITES, SITE_BY_ZONE
+
+from assets.npcs.vendors import week_of as _week_of
 from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
 from world.bell_shrine_data import (
@@ -231,6 +236,12 @@ class MesaUrsinaApp:
         self.library_data = LibraryWorldData()
         self.temple_data = TempleWorldData()
         self.auction_hall_data = AuctionHallWorldData()
+        from assets.npcs.townsfolk import make_shop_keepers
+
+        self.shop_keepers = make_shop_keepers()
+        self.shop_hall_data: dict[str, ShopHallWorldData] = {
+            site.zone_id: ShopHallWorldData(site, self.shop_keepers[site.key]) for site in SHOP_SITES
+        }
         self.fortress_data = FortressWorldData()
         self.bell_shrine_data = BellShrineWorldData()
         self.castle_data = CastleWorldData()
@@ -258,11 +269,21 @@ class MesaUrsinaApp:
         from core.economy import set_price_index_provider
 
         market = self.profile.emergence.market
-        trading_npcs = [*getattr(self.world_data, "overworld_npcs", ()), *self.castle_data.merchants]
+        trading_npcs = [*getattr(self.world_data, "overworld_npcs", ()), *self.castle_data.merchants, *self.shop_keepers.values()]
         for npc in trading_npcs:
             if npc.purse.total_copper > 0:
                 market.bind_purse(npc.npc_id, npc.purse)
         set_price_index_provider(self.profile.emergence.item_market.price_multiplier_for_item)
+        from assets.npcs import vendors as _vendors
+        from core.economy import set_vendor_factor_provider
+
+        set_vendor_factor_provider(_vendors.price_factors)
+        _vendors.set_consignment_hooks(
+            lambda vid: self.profile.emergence.item_market.auction.vendor_finds.get(vid, []),
+            lambda vid, iid: self.profile.emergence.item_market.auction.vendor_sold(vid, iid),
+        )
+        self._guild_rank_cache: tuple[int, dict[str, int]] = (-1, {})
+        _vendors.set_guild_rank_provider(self._guild_ranks)
         from core.ecology import set_active_ecology
         from core.astral import set_active_astral
         from core.living_dungeons import set_active_living_dungeons
@@ -409,6 +430,21 @@ class MesaUrsinaApp:
                 history_entry="You entered the Crownwatch Auction House.",
             )
         )
+        for _site in SHOP_SITES:
+            self.zones.register(
+                ZoneSpec(
+                    _site.zone_id,
+                    self.shop_hall_data[_site.zone_id],
+                    scene_factory=(lambda zid=_site.zone_id: ShopHallScene(self.shop_hall_data[zid])),
+                    unload_on_exit=True,
+                    is_safe_zone=True,
+                    entry_spawn=SHOP_ENTRY_SPAWN,
+                    exit_pos_fn=(lambda key=_site.key: self.world_data.shop_exit_pos(key)),
+                    landmark_id=_site.landmark_id,
+                    exit_toast="Stepped back outside",
+                    history_entry=f"You visited {_site.name}.",
+                )
+            )
         self.zones.register(
             ZoneSpec(
                 "temple",
@@ -595,6 +631,12 @@ class MesaUrsinaApp:
         self.time_of_day: float = float(args.time) % 24.0
         self.world_history = WorldHistory(start_hour=self.time_of_day)
         self.profile.emergence.history = self.world_history
+        from assets.npcs import vendors as _vendors_mod
+
+        _vendors_mod.set_stock_epoch_provider(
+            lambda: _vendors_mod.week_of(self.world_history.calendar.year, self.world_history.calendar.day)
+        )
+        self._jester_week: int = -1
         self.time_speed_idx: int = 0
         self.elapsed: float = 0.0
         self.fps_ema: float = 60.0
@@ -856,6 +898,8 @@ class MesaUrsinaApp:
             return "Crownwatch Library"
         if self.current_zone == "auction_hall":
             return "Crownwatch Auction House"
+        if self.current_zone in SITE_BY_ZONE:
+            return SITE_BY_ZONE[self.current_zone].name
         if self.current_zone == "temple":
             return "Crownwatch Temple"
         if self.current_zone == "fortress":
@@ -1586,6 +1630,14 @@ class MesaUrsinaApp:
             else:
                 self.set_toast(f"Auction sold: {ev['name']} for {_fc(int(ev['price']))} (you receive {_fc(int(ev['net']))}). Collect at the auction house.", 4.6)
 
+    def _guild_ranks(self) -> dict[str, int]:
+        """guild_id -> Moot rank (0 = leading), recomputed at most every 20 s (vendor price factors ask often)."""
+        key = int(self.elapsed // 20.0)
+        if key != self._guild_rank_cache[0]:
+            ranks = {spec.guild_id: i for i, (spec, _st) in enumerate(self.profile.emergence.guilds.ranked_guilds())}
+            self._guild_rank_cache = (key, ranks)
+        return self._guild_rank_cache[1]
+
     def _npc_talk_line(self, npc) -> str:
         """Townsfolk dialogue: Sybil forecasts, Orin astral remarks, market/ledger asides, or round-robin lines."""
         em = self.profile.emergence
@@ -1606,6 +1658,21 @@ class MesaUrsinaApp:
             remark = em.item_market.remark(npc.npc_id)
             if remark:
                 return remark
+        from assets.npcs import vendors as _vendors
+
+        prof = _vendors.vendor_for_npc(npc.npc_id)
+        if prof is not None and random.random() < 0.30:
+            gname = ""
+            if prof.guild:
+                for spec, _st in em.guilds.ranked_guilds():
+                    if spec.guild_id == prof.guild:
+                        gname = spec.name
+                        break
+            line = _vendors.vendor_remark(
+                npc.npc_id, random, guild_name=gname, stop_label=getattr(self.world_data, "jester_stop_label", ""),
+            )
+            if line:
+                return line
         return npc.next_dialogue_line()
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
@@ -1900,7 +1967,7 @@ class MesaUrsinaApp:
         if (
             merc is not None
             and merc.species_id == "merc_rogue"
-            and zone_id in ("tavern", "temple", "library", "castle", "auction_hall")
+            and (zone_id in ("tavern", "temple", "library", "castle", "auction_hall") or zone_id in SITE_BY_ZONE)
             and random.random() < 0.25
         ):
             self._schedule_zone_remark("town_lay_low", chance=0.60)
@@ -3040,6 +3107,11 @@ class MesaUrsinaApp:
         """Chat/history location tag for the merchant currently being traded with."""
         if self.current_zone == "castle":
             return "Crownwatch Castle"
+        site = SITE_BY_ZONE.get(self.current_zone)
+        if site is not None:
+            return site.name
+        if getattr(self._active_merchant, "role", "") == "jester":
+            return f"the Jester's pitch ({getattr(self.world_data, 'jester_stop_label', 'on the road')})"
         return "Grand Merchant Faire"
 
     def _talk_to_active_merchant(self) -> None:
@@ -3085,6 +3157,9 @@ class MesaUrsinaApp:
         self.profile.emergence.item_market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=False)
         if self._active_merchant is not None:
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
+            from assets.npcs.vendors import note_consignment_sold
+
+            note_consignment_sold(self._active_merchant.npc_id, str(getattr(item, "item_id", "")))
         self.inventory_ui.refresh()
         self.inventory_ui.refresh_currency()
         self.persist()
@@ -3494,6 +3569,9 @@ class MesaUrsinaApp:
             return
         if self.current_zone == "auction_hall":
             self.set_toast("No map needed inside the Auction House!", 2.2)
+            return
+        if self.current_zone in SITE_BY_ZONE:
+            self.set_toast("No map needed inside the shop!", 2.2)
             return
         if self.current_zone == "temple":
             self.set_toast("No map needed inside Crownwatch Temple!", 2.2)
@@ -3977,6 +4055,7 @@ class MesaUrsinaApp:
             library_data=self.library_data,
             temple_data=self.temple_data,
             auction_hall_data=self.auction_hall_data,
+            shop_hall_data=self.shop_hall_data.get(self.current_zone),
             fortress_data=self.fortress_data,
             bell_shrine_data=self.bell_shrine_data,
             castle_data=self.castle_data,
@@ -4216,6 +4295,12 @@ class MesaUrsinaApp:
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(npc.name, "Crownwatch Auction House", line, rgb=(214, 226, 255))
+        elif k == "shop_hall_exit":
+            self.exit_interior(self.current_zone)
+        elif k == "shop_hall_npc":
+            npc = ix.target
+            self._active_merchant = npc
+            self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
         elif k == "temple_exit":
             self.exit_temple()
         elif k == "temple_cleric":
@@ -4329,6 +4414,9 @@ class MesaUrsinaApp:
             return False
         if self.current_zone == "auction_hall":
             self.set_toast("No need to pitch a tent inside the Auction House!", 2.4)
+            return False
+        if self.current_zone in SITE_BY_ZONE:
+            self.set_toast("No need to pitch a tent inside the shop!", 2.4)
             return False
         if self.current_zone == "castle":
             self.set_toast("Can't pitch a camp inside Crownwatch Castle!", 2.4)
@@ -5211,6 +5299,16 @@ class MesaUrsinaApp:
             return
 
         # Advance day/night clock and decay unattended player-pitched camps (expire after 6 in-game hours away)
+        # The travelling jester moves on at each realm-week boundary (one int compare per frame).
+        _wk = _week_of(self.world_history.calendar.year, self.world_history.calendar.day)
+        if _wk != self._jester_week:
+            first = self._jester_week < 0
+            self._jester_week = _wk
+            if self.world_data.set_jester_week(_wk) and not first:
+                self.world_history.record(
+                    f"Quill Marrowmere, the wandering jester, has set up his pitch in {self.world_data.jester_stop_label}.",
+                    category="world",
+                )
         rate = TIME_SPEEDS[self.time_speed_idx][0]
         if rate > 0.0:
             dt_game_hours = dt * rate
@@ -5563,6 +5661,23 @@ class MesaUrsinaApp:
             )
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.auction_ui.is_open))
+        elif self.current_zone in SITE_BY_ZONE:
+            from ursina import scene as u_scene
+
+            u_scene.fog_density = 0.0
+            self.atmo.sun_light.color = color.rgb32(240, 214, 170)
+            self.atmo.ambient_light.color = color.rgb32(160, 138, 112)
+            _shop_scene = self.zones.get_scene(self.current_zone, create=False)
+            if _shop_scene is not None:
+                _shop_scene.update(
+                    self.elapsed,
+                    time_of_day=self.time_of_day,
+                    show_ui=(not self.merchant_shop_ui.is_open and not self.merchant_dialog_ui.is_open
+                             and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
+                    dt=dt,
+                )
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=ui_ok)
         elif self.current_zone == "temple":
             from ursina import scene as u_scene
 

@@ -578,3 +578,74 @@ def pick_astrid_dialogue(
             "Did you see the reflections moving on their own in the starlight?"
         )
     return npc.next_dialogue_line()
+
+
+# --- Specialty shopkeepers (see `assets/npcs/vendors.py` for their shelves and `world/shop_sites.py` for places) --
+JESTER_NPC_ID: str = "wandering_jester_quill"
+
+
+def make_shop_keepers() -> dict[str, TownsfolkNPC]:
+    """The four interior shopkeepers keyed by `ShopSite.key`: they stand behind the counter of their shop hall."""
+    purse = lambda silver: Currency(total_copper=silver * COPPER_PER_SILVER * NPC_PURSE_SCALE)  # noqa: E731
+    return {
+        "tailor": TownsfolkNPC(
+            npc_id="crown_tailor_odalys", name="Odalys Thimblewick", title="Crownwatch Tailor", role="merchant",
+            zone="shop_tailor", x=0.0, y=0.0, z=3.7, facing_deg=180.0,
+            robe_primary_rgb=(122, 52, 112), robe_accent_rgb=(236, 206, 120), hair_rgb=(150, 150, 164), hair_style="bun",
+            skin_rgb=(232, 198, 170), shop_id="crown_tailor", purse=purse(110),
+            dialogue_lines=(
+                "Cloth is kind to a caster: light on the shoulders, loud with enchantment. Mind the pins!",
+                "Toren sells whatever the road throws at him. I sell what I stitched myself, and no two bolts of cloth match.",
+                "Slippers and mitts wear out first, dear. Come see me when the new week's thread arrives.",
+            ),
+        ),
+        "tanner": TownsfolkNPC(
+            npc_id="crown_tanner_hobb", name="Hobb Tallowhide", title="Crownwatch Tanner", role="merchant",
+            zone="shop_tanner", x=0.0, y=0.0, z=3.7, facing_deg=180.0,
+            robe_primary_rgb=(118, 78, 46), robe_accent_rgb=(196, 150, 78), hair_rgb=(96, 62, 38), hair_style="shoulder",
+            skin_rgb=(214, 172, 140), shop_id="crown_tanner", purse=purse(110),
+            dialogue_lines=(
+                "Good leather has a smell, friend. That smell is honest work.",
+                "Slings and crossbows hang on the rack; a hunter without kit is just a person in the woods.",
+                "The Greenhand folk send me hides by the cartload. What I do not cure, I cut.",
+            ),
+        ),
+        "lodge": TownsfolkNPC(
+            npc_id="taiga_trapper_ysolde", name="Ysolde Kask", title="Boreal Trapper", role="merchant",
+            zone="shop_lodge", x=0.0, y=0.0, z=3.4, facing_deg=180.0,
+            robe_primary_rgb=(70, 92, 78), robe_accent_rgb=(226, 232, 238), hair_rgb=(214, 186, 134), hair_style="braid",
+            skin_rgb=(226, 190, 160), shop_id="taiga_lodge", purse=purse(90),
+            dialogue_lines=(
+                "Pelts, rods and picks. Everything a long winter asks of you.",
+                "The deep pines are quiet until they are not. Carry a blade and a spare pair of boots.",
+                "I trade with the Lanternreed anglers. Their rods, my furs. Fair as thaw-water.",
+            ),
+        ),
+        "forge": TownsfolkNPC(
+            npc_id="dwarven_forgemaster_brokk", name="Brokk Ironvein", title="Deepforge Master", role="merchant",
+            zone="shop_forge", x=0.0, y=0.0, z=3.4, facing_deg=180.0,
+            robe_primary_rgb=(86, 60, 44), robe_accent_rgb=(214, 138, 54), hair_rgb=(170, 84, 40), hair_style="braid",
+            skin_rgb=(220, 176, 146), shop_id="dwarven_forge", purse=purse(140),
+            dialogue_lines=(
+                "Plate, bucklers and maces. If it cannot take a hammer, I will not hang it on my wall.",
+                "The Ironvein Compact buys my surplus by the ton. What they leave, you may have.",
+                "Every piece here cooled in mountain water. You can tell by the ring.",
+            ),
+        ),
+    }
+
+
+def make_wandering_jester(x: float, y: float, z: float, stop_label: str = "") -> TownsfolkNPC:
+    """Quill Marrowmere, the travelling jester-peddler (a different biome each realm week)."""
+    return TownsfolkNPC(
+        npc_id=JESTER_NPC_ID, name="Quill Marrowmere", title="Wandering Jester", role="jester", zone="overworld",
+        x=x, y=y, z=z, facing_deg=200.0,
+        robe_primary_rgb=(196, 44, 84), robe_accent_rgb=(244, 196, 60), hair_rgb=(44, 150, 170), hair_style="shoulder",
+        skin_rgb=(238, 204, 176), held_item="none", shop_id="wandering_jester",
+        purse=Currency(total_copper=150 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
+        dialogue_lines=(
+            "Ha! A customer! Curios from the Glass Souks, charms from the Drowned Gardens, all of it genuine or very nearly!",
+            "I never stay put: this week the road brought me here, next week who knows. Buy while the bells still ring!",
+            "A jester sees every court and every ditch. Trinkets, tonics, a staff or two. What is your fancy?",
+        ),
+    )
