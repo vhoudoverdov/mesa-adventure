@@ -84,9 +84,9 @@ class ShopHallScene:
             box((0.0, cy - 0.22, bz), (hx * 2, 0.34, 0.30), th["beam"])
         for sgn in (-1, 1):
             box((0.0, 0.62, sgn * (hz - 0.03)), (hx * 2, 1.24, 0.06), th["wain"])
-            box((0.0, 1.27, sgn * (hz - 0.05)), (hx * 2, 0.10, 0.10), th["beam"])
+            box((0.0, 1.29, sgn * (hz - 0.05)), (hx * 2, 0.10, 0.10), th["beam"])
             box((sgn * (hx - 0.03), 0.62, 0.0), (0.06, 1.24, hz * 2 - 0.12), th["wain"])
-            box((sgn * (hx - 0.05), 1.27, 0.0), (0.10, 0.10, hz * 2 - 0.20), th["beam"])
+            box((sgn * (hx - 0.05), 1.29, 0.0), (0.10, 0.10, hz * 2 - 0.20), th["beam"])
 
         # South door
         box((0.0, 1.45, -hz + 0.09), (2.2, 2.9, 0.18), th["beam"])
@@ -128,7 +128,7 @@ class ShopHallScene:
 
         # Hanging lamps
         for lx, lz in ((-2.2, -1.0), (2.2, -1.0), (0.0, 3.8)):
-            box((lx, cy - 1.7, lz), (0.06, 3.0, 0.06), iron)
+            box((lx, cy - 1.60, lz), (0.06, 2.80, 0.06), iron)
             box((lx, cy - 3.3, lz), (0.30, 0.20, 0.30), iron)
             glow((lx, cy - 3.12, lz), (0.20, 0.16, 0.20))
 
@@ -141,7 +141,7 @@ class ShopHallScene:
                 box((side * (hx - 0.55), 1.30 + (i // 3) * 0.34, -2.0 + (i % 3) * 0.95), (0.62, 0.30, 0.82), rgb)
             for k in range(2):                                         # mannequin: stand, torso, head
                 mz = 3.2 + k * 0.7
-                box((side * (hx - 0.55), 1.55, mz), (0.10, 0.9, 0.10), th["beam"])
+                box((side * (hx - 0.55), 1.60, mz), (0.10, 0.85, 0.10), th["beam"])
                 box((side * (hx - 0.55), 2.30, mz), (0.46, 0.62, 0.30), cols[(k + (side > 0) * 2) % 6])
                 box((side * (hx - 0.55), 2.78, mz), (0.22, 0.24, 0.22), (226, 200, 172))
 
@@ -172,15 +172,15 @@ class ShopHallScene:
         box((hx - 0.55, 1.30, -2.0), (0.7, 0.3, 0.8), (186, 130, 74))     # bundled pelts
         box((hx - 0.55, 1.30, -0.4), (0.7, 0.3, 0.8), (150, 108, 64))
         box((hx - 0.55, 1.30, 3.6), (0.7, 0.3, 0.8), (196, 196, 204))
-        # stone hearth with a fire on the east wall
-        box((hx - 0.5, 1.0, 5.0), (0.8, 2.0, 1.8), (96, 100, 110))
-        glow((hx - 0.88, 0.8, 5.0), (0.05, 0.9, 1.0), th["glow"])
+        # stone hearth with a fire on the east wall (clear of East rack at z<=4.9)
+        box((hx - 0.5, 1.0, 5.5), (0.8, 2.0, 1.2), (96, 100, 110))
+        glow((hx - 0.915, 0.8, 5.5), (0.05, 0.9, 0.8), th["glow"])
 
     def _dress_forge(self, box, glow, th) -> None:
         hx, hz = HALL_HALF_X, HALL_HALF_Z
-        box((-hx + 1.6, 0.46, -3.6), (0.9, 0.9, 1.4), (58, 60, 70))       # anvil block + horn
-        box((-hx + 1.6, 1.0, -3.6), (0.7, 0.16, 1.6), (36, 38, 44))
-        box((-hx + 1.6, 1.0, -4.5), (0.4, 0.14, 0.4), (36, 38, 44))
+        box((-hx + 1.55, 0.46, -3.6), (0.9, 0.9, 1.4), (58, 60, 70))       # anvil block + horn
+        box((-hx + 1.55, 1.0, -3.6), (0.7, 0.16, 1.6), (36, 38, 44))
+        box((-hx + 1.55, 1.0, -4.5), (0.4, 0.14, 0.4), (36, 38, 44))
         box((hx - 1.2, 1.2, -4.6), (1.5, 2.4, 1.5), (84, 56, 48))          # forge hearth
         glow((hx - 1.2, 1.2, -3.84), (1.0, 0.8, 0.04), (255, 130, 40))
         for i, rgb in enumerate(((176, 60, 52), (60, 96, 176), (214, 176, 70), (96, 150, 96))):   # shields on the wall

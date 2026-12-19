@@ -20,6 +20,7 @@ from assets.monsters.visuals import SaraVisual
 from world.atmosphere import sample_sky_state
 from world.bottle_props import add_bottle
 from world.door_props import emit_planked_door
+from world.window_props import emit_pinecrest_window
 from world.candle_props import (
     FlameSpec,
     add_votive_candle_cluster,
@@ -1297,35 +1298,13 @@ class TavernScene:
         wy: float,
         size: float,
     ) -> None:
-        """Square multi-pane leaded casement (as on the Pinecrest Inn exterior) on the East wall, facing -X.
-
-        Mirrors `OverworldScene._add_leaded_window`: oak casing, header hood, deep sill, amber backdrop,
-        four candlelit panes, lead cross-mullions and side shutters, all on stepped planes (no Z-fighting).
-        """
-        casing, trim, shutter = (76, 48, 30), (118, 76, 46), (96, 60, 36)
-        amber, bright, lead, iron = (232, 150, 56), (255, 226, 132), (44, 34, 28), (46, 48, 54)
-        w_w = w_h = size
-
-        def wbox(du: float, dy: float, dn: float, su: float, sy: float, sn: float, rgb, emissive: bool = False) -> None:
-            self._box(unlit_b if emissive else lit_b, (wall_x - dn, wy + dy, wz + du), (sn, sy, su), rgb, emissive=emissive)
-
-        wbox(0.0, 0.0, 0.045, w_w + 0.20, w_h + 0.14, 0.090, casing)
-        wbox(0.0, w_h * 0.5 + 0.125, 0.095, w_w + 0.32, 0.10, 0.190, trim)
-        wbox(0.0, -w_h * 0.5 - 0.125, 0.110, w_w + 0.34, 0.10, 0.220, trim)
-        wbox(0.0, 0.0, 0.098, w_w, w_h, 0.024, amber, emissive=True)
-        pw, ph = w_w * 0.36, w_h * 0.34
-        for pu in (-w_w * 0.24, w_w * 0.24):
-            for py_c in (-w_h * 0.23, w_h * 0.23):
-                wbox(pu, py_c, 0.116, pw, ph, 0.020, bright, emissive=True)
-        mul_t = max(0.045, min(0.065, min(w_w, w_h) * 0.078))
-        wbox(0.0, 0.0, 0.130, mul_t, w_h + 0.02, 0.022, lead)
-        wbox(0.0, 0.0, 0.142, w_w + 0.02, mul_t, 0.022, lead)
-        sh_w = max(0.20, min(0.28, w_w * 0.28))
-        for side in (-1.0, 1.0):
-            sh_u = side * (w_w * 0.5 + 0.115 + sh_w * 0.5)
-            wbox(sh_u, 0.0, 0.070, sh_w, w_h + 0.06, 0.056, shutter)
-            for hy in (-w_h * 0.28, w_h * 0.28):
-                wbox(sh_u - side * 0.012, hy, 0.110, sh_w * 0.70, 0.046, 0.020, iron)
+        """Square multi-pane leaded casement (as on the Pinecrest Inn exterior) on the East wall, facing -X."""
+        emit_pinecrest_window(
+            lambda pos, sc, rgb, emissive=False: self._box(
+                unlit_b if emissive else lit_b, pos, sc, rgb, emissive=emissive
+            ),
+            wall_x=wall_x, wz=wz, wy=wy, size=size, out_x=-1.0,
+        )
 
     def _add_hearth_masonry(self, lit_b: Entity, base_rgb: tuple[int, int, int]) -> None:
         """Dress the hearth chimney breast with staggered running-bond ashlar stonework."""

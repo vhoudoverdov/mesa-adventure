@@ -6927,16 +6927,16 @@ class WorldScene:
             self._npc_ui_root.remove_plate(vis.plate)
         vis.destroy_all()
 
-    def _shop_sign_glyph(self, piv: Entity, kind: str, sx: float, sy: float, sz: float) -> None:
+    def _shop_sign_glyph(self, piv: Entity, kind: str, sx: float, sy: float, sz: float, offset_x: float = 0.085) -> None:
         """Small boxy emblem (both faces) on a shop sign board centred at local (sx, sy, sz); every layer >= 0.01 proud."""
         cream, gold, brown, dark = (238, 228, 200), (222, 182, 78), (150, 100, 62), (52, 40, 34)
         for side in (-1.0, 1.0):
-            fx = sx + side * 0.055
-            if kind == "tailor":      # spool of thread + needle
-                self._box((fx, sy, sz), (0.02, 0.30, 0.10), cream, parent=piv)
+            fx = sx + side * offset_x
+            if kind == "tailor":      # spool of thread + needle (spool Y clear of caps; needle stepped proud in X)
+                self._box((fx, sy, sz), (0.02, 0.29, 0.10), cream, parent=piv)
                 self._box((fx, sy + 0.17, sz), (0.02, 0.05, 0.26), gold, parent=piv)
                 self._box((fx, sy - 0.17, sz), (0.02, 0.05, 0.26), gold, parent=piv)
-                self._box((fx + side * 0.02, sy, sz + 0.20), (0.02, 0.40, 0.025), (196, 200, 212), parent=piv, rot_x=24.0)
+                self._box((fx + side * 0.03, sy, sz + 0.20), (0.02, 0.40, 0.025), (196, 200, 212), parent=piv, rot_x=24.0)
             elif kind == "tanner":    # stretched hide
                 self._box((fx, sy, sz), (0.02, 0.28, 0.40), brown, parent=piv)
                 for dz_, dy_ in ((-0.22, 0.17), (0.22, 0.17), (-0.22, -0.17), (0.22, -0.17)):
@@ -6973,7 +6973,7 @@ class WorldScene:
                 self._box((sx, 1.84, hz1 + 0.52), (0.07, 0.46, 0.74), timber_mid, parent=piv)
                 for side in (-1.0, 1.0):
                     self._box((sx + side * 0.055, 1.84, hz1 + 0.52), (0.02, 0.38, 0.62), board_rgb[site.key], parent=piv)
-                self._shop_sign_glyph(piv, site.key, sx, 1.84, hz1 + 0.52)
+                self._shop_sign_glyph(piv, site.key, sx, 1.84, hz1 + 0.52, offset_x=0.085)
                 continue
             # Stand-alone cabin (door on local +Z) with a standing signboard to the left of the stoop.
             if not site.existing:
@@ -6985,7 +6985,7 @@ class WorldScene:
                 self._box((0.0, 0.62, oz), (0.09, 1.24, 0.09), timber, parent=sp)
             self._box((0.0, 1.10, 0.0), (0.07, 0.50, 0.84), board_rgb[site.key], parent=sp)
             self._box((0.0, 1.38, 0.0), (0.12, 0.06, 0.96), timber, parent=sp)
-            self._shop_sign_glyph(sp, site.key, 0.0, 1.10, 0.0)
+            self._shop_sign_glyph(sp, site.key, 0.0, 1.10, 0.0, offset_x=0.055)
             if site.kind == "forge":
                 piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y, z), rotation_y=site.rot_deg)
                 ax, az = 1.9, 1.7                                        # outdoor anvil and a glowing coal basket
