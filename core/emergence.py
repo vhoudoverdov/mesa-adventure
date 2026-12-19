@@ -828,6 +828,8 @@ class EmergenceManager:
         # Guilds, Moots and Realm Leaders: score the virtual explorers' real activity (Chronicle + rumors only).
         self.guilds: GuildSim = GuildSim(rng=random.Random(None if seed is None else seed + 577215))
         self.guilds.bind(self.virtual_explorers)
+        # The auction house's explorer bidders are the live virtual pool (a callable: load/replace-safe).
+        self.item_market.auction.explorer_source = lambda: self.virtual_explorers
         self.living_dungeons: LivingDungeonsSim = LivingDungeonsSim(
             rng=random.Random(None if seed is None else seed + 271828)
         )
@@ -1734,6 +1736,9 @@ class EmergenceManager:
 
         # 8d. Item tastes + virtual collector trades (silent; read via the Library's Treasure Ledger).
         self.item_market.tick_hours(dt_game_hours, season=getattr(cal, "season", None))
+        for line in self.item_market.auction.pop_chronicle():
+            if self.history is not None:
+                self.history.record(line, category="economy")
 
         return new_events
 

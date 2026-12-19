@@ -1155,6 +1155,13 @@ class WorldData:
                     rot_deg=rot,
                 )
             )
+        # Auction House (townhouse 0) lot notice board standing in front of it (see `_add_auction_house_dressing`)
+        ah_bw, ah_bd = 5.2, 4.4
+        ah_r = math.radians(90.0)
+        ah_lx, ah_lz = ah_bw * 0.5 - 0.70, ah_bd * 0.5 + 1.40
+        ah_wx = cw_x - 8.5 + ah_lz * math.sin(ah_r) + ah_lx * math.cos(ah_r)
+        ah_wz = cw_z - 10.0 + ah_lz * math.cos(ah_r) - ah_lx * math.sin(ah_r)
+        self.add_box_collider(ah_wx, ah_wz, 0.70, 0.16, 90.0)
         # Library's proud planked door (front face at z - 2.805) gets a standoff so the player stops short of it
         lib_x, lib_z = LIBRARY_EXTERIOR_CENTER
         lib_door_front = lib_z - 2.805
@@ -1218,7 +1225,11 @@ class WorldData:
         self.colliders.append(CircleCollider(fx - 1.5, fz - 14.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_faire", "Grand Merchant Faire", "crownwatch", fx, fz, 12.0, kind="building"))
 
-        from assets.npcs.townsfolk import make_alpine_residents, make_faire_merchants, make_fen_residents
+        from assets.npcs.townsfolk import (
+            make_alpine_residents,
+            make_faire_merchants,
+            make_fen_residents,
+        )
         self.overworld_npcs = (
             make_faire_merchants(fx, fz, sample_terrain_height)
             + make_alpine_residents(ax, az, sample_terrain_height)
@@ -1570,6 +1581,24 @@ class WorldData:
     def library_exit_pos(self) -> tuple[float, float, float]:
         lx, lz = LIBRARY_EXTERIOR_CENTER
         return lx, lz - 4.0, 180.0
+
+    def _auction_house_door(self, out: float) -> tuple[float, float]:
+        """A point `out` units in front of the Auction House door (Crownwatch townhouse 0)."""
+        from assets.npcs.townsfolk import AUCTION_HOUSE_OFFSET, AUCTION_HOUSE_ROT_DEG
+
+        r = math.radians(AUCTION_HOUSE_ROT_DEG)
+        hx, hz = CROWNWATCH_CENTER[0] + AUCTION_HOUSE_OFFSET[0], CROWNWATCH_CENTER[1] + AUCTION_HOUSE_OFFSET[1]
+        return hx + out * math.sin(r), hz + out * math.cos(r)
+
+    def is_near_auction_house_entrance(self, px: float, pz: float, radius: float = 1.9) -> bool:
+        dx, dz = self._auction_house_door(3.0)
+        return (px - dx) ** 2 + (pz - dz) ** 2 <= radius * radius
+
+    def auction_house_exit_pos(self) -> tuple[float, float, float]:
+        from assets.npcs.townsfolk import AUCTION_HOUSE_ROT_DEG
+
+        x, z = self._auction_house_door(4.5)
+        return x, z, float(AUCTION_HOUSE_ROT_DEG)
 
     def is_near_temple_entrance(self, px: float, pz: float, radius: float = 3.8) -> bool:
         tx, tz = TEMPLE_EXTERIOR_CENTER

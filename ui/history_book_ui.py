@@ -683,9 +683,15 @@ class HistoryBookUI:
         fashion = im.current_fashion()
         out.append((f"Collectors are chasing {fashion}." if fashion else "Collectors' tastes are ordinary just now.", (114, 78, 46)))
         out.append(("", (52, 36, 24)))
+        try:
+            on_block = im.auction.lot_uids()
+        except AttributeError:
+            on_block = set()
         for rank, lot in enumerate(im.top_lots(20), 1):
             rgb = _RARITY_RGB.get(lot.rarity, _RARITY_RGB["common"])
             head = f"{rank:>2}. {lot.name} ({lot.rarity.title()})  {format_copper(int(lot.value))} {_TREND_MARK[lot.trend]}"
+            if lot.uid in on_block:
+                head += "  [on the block]"
             for i, ln in enumerate(textwrap.wrap(head, width=self._WRAP_CHARS, subsequent_indent="      ") or [head]):
                 out.append((ln, rgb))
             mods = ", ".join(lot.tags) if lot.tags else "no enchantments"
