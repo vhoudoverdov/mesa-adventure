@@ -522,6 +522,7 @@ body {
 .dot-mining { background: #f0c264; box-shadow: 0 0 0 2px rgba(240, 194, 100, 0.28); }
 .dot-cooking { background: #f0a24e; box-shadow: 0 0 0 2px rgba(240, 162, 78, 0.28); }
 .dot-herbalism { background: #62c985; box-shadow: 0 0 0 2px rgba(98, 201, 133, 0.28); }
+.dot-alchemy { background: #b584f7; box-shadow: 0 0 0 2px rgba(170, 110, 240, 0.28); }
 
 .rarity-common { color: #f3eadc; }
 .rarity-uncommon { color: #7ee2a0; }

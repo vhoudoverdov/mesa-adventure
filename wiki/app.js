@@ -10,7 +10,7 @@ let allProfessions = [];
 let allSpells = [];
 let allItems = [];
 let statMaxes = {};
-let activeTab = "monsters"; // "monsters" | "biomes" | "professions" | "spells" | "items" | "map"
+let activeTab = "monsters"; // "monsters" | "biomes" | "spells" | "items" | "map"
 
 // Exact percentage coordinates & region hotspot sizes for all 13 biomes on wiki/world-map.jpg
 const WORLD_MAP_PINS = [
@@ -29,7 +29,6 @@ const WORLD_MAP_PINS = [
   { id: "hollow", x: 87, y: 71, w: 19, h: 22 },
 ];
 let activeFamily = "all";
-let activeProfFilter = "all"; // "all" | "fishing" | "mining" | "herbalism" | "cooking" | "alchemy"
 let activeSpellRank = "all";
 let activeItemCat = "all";
 let selectedItemId = null; // "all" | "apprentice" | "adept" | "archmage" | "wizard"
@@ -662,9 +661,11 @@ const btnResetCam = document.getElementById("btn-reset-cam");
 const btnShiny = document.getElementById("btn-shiny");
 
 btnShiny.addEventListener("click", () => {
-  if (activeTab !== "professions" || !selectedProfId) return;
+  if (activeTab !== "items" || !selectedItemId) return;
+  const it = allItems.find((x) => x.id === selectedItemId);
+  if (!it || !it._prof) return;
   showShinyVariant = !showShinyVariant;
-  selectProfession(selectedProfId, { keepShiny: true });
+  selectItem(selectedItemId, { keepShiny: true });
 });
 
 btnAutoRotate.addEventListener("click", () => {
@@ -810,9 +811,63 @@ const ITEM_FACETS = {
     { key: "rarity", label: "Rarity" },
   ],
   profession: [
-    { key: "profession", label: "Profession", options: [["fishing", "Fishing"], ["herbalism", "Herbalism"], ["mining", "Mining"]] },
+    {
+      key: "profession",
+      label: "Profession",
+      options: [
+        ["fishing", "Fishing"],
+        ["mining", "Mining"],
+        ["herbalism", "Herbalism"],
+        ["cooking", "Cooking"],
+        ["alchemy", "Alchemy"],
+      ],
+    },
   ],
 };
+
+const PROF_LABELS = {
+  fishing: "Fishing",
+  mining: "Mining",
+  herbalism: "Herbalism",
+  cooking: "Cooking",
+  alchemy: "Alchemy",
+};
+
+const PROF_RARITY_META = {
+  common: { tier: 1, label: "Common", rgb: [243, 234, 220] },
+  uncommon: { tier: 2, label: "Uncommon", rgb: [126, 226, 160] },
+  rare: { tier: 3, label: "Rare", rgb: [124, 196, 255] },
+  mythic: { tier: 4, label: "Mythic", rgb: [245, 196, 94] },
+};
+
+function professionToItem(p) {
+  const profLabel = PROF_LABELS[p.profession] || formatBiome(p.profession || "profession");
+  const rMeta = PROF_RARITY_META[p.rarity] || {
+    tier: 1,
+    label: (p.rarity || "common").charAt(0).toUpperCase() + (p.rarity || "common").slice(1),
+    rgb: [226, 232, 240],
+  };
+  return {
+    id: p.id,
+    name: p.name,
+    category: "profession",
+    category_label: "Profession",
+    subtype: p.profession,
+    subtype_label: profLabel,
+    taxonomy_path: `Item > Profession > ${profLabel}`,
+    rarity: p.rarity,
+    rarity_label: rMeta.label,
+    rarity_tier: rMeta.tier,
+    rarity_rgb: rMeta.rgb,
+    description: p.description || "No field notes recorded yet.",
+    model: p.model,
+    palette: p.palette,
+    part_count: p.part_count,
+    filters: { profession: p.profession },
+    stats: {},
+    _prof: p,
+  };
+}
 let activeItemFacets = {};
 
 function itemFacetValue(it, key) {
@@ -884,44 +939,6 @@ function renderFamilyFilters() {
   const container = document.getElementById("family-filters");
   container.innerHTML = "";
   renderItemSubFilters(container);
-
-  if (activeTab === "professions") {
-    const counts = new Map();
-    for (const p of allProfessions) {
-      counts.set(p.profession, (counts.get(p.profession) || 0) + 1);
-    }
-    const profMeta = {
-      fishing: "🎣 Fishing",
-      mining: "⛏️ Mining",
-      herbalism: "🌿 Herbalism",
-      cooking: "🍲 Cooking",
-      alchemy: "⚗️ Alchemy",
-    };
-    const orderedProfs = [...new Set(["fishing", "mining", "herbalism", "cooking", "alchemy", ...counts.keys()])].filter(
-      (k) => (counts.get(k) || 0) > 0
-    );
-    const buttons = [
-      { id: "all", label: `All (${allProfessions.length})` },
-      ...orderedProfs.map((k) => ({
-        id: k,
-        label: `${profMeta[k] || formatBiome(k)} (${counts.get(k) || 0})`,
-      })),
-    ];
-    for (const b of buttons) {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = `filter-pill${activeProfFilter === b.id ? " active" : ""}`;
-      el.textContent = b.label;
-      el.addEventListener("click", () => {
-        activeProfFilter = b.id;
-        rosterPage = 0;
-        renderFamilyFilters();
-        renderRoster();
-      });
-      container.appendChild(el);
-    }
-    return;
-  }
 
   if (activeTab === "items") {
     const catOrder = [
@@ -1081,6 +1098,7 @@ function getFilteredItems() {
       }
     }
     if (!q) return true;
+    const p = it._prof;
     const haystack = [
       it.name,
       it.id,
@@ -1090,29 +1108,15 @@ function getFilteredItems() {
       it.rarity,
       it.description,
       ...Object.entries(it.stats || {}).flat(),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
-  });
-}
-
-function getFilteredProfessions() {
-  const q = searchQuery.trim().toLowerCase();
-  return allProfessions.filter((p) => {
-    if (activeProfFilter !== "all" && p.profession !== activeProfFilter) return false;
-    if (!q) return true;
-    const haystack = [
-      p.name,
-      p.id,
-      p.profession,
-      p.rarity,
-      p.biome,
-      p.species || "",
-      p.deposit_label || "",
-      p.shape || "",
-      p.description || "",
-      ...(p.palette || []).map((x) => x.name || ""),
+      ...(p
+        ? [
+            p.biome,
+            p.species || "",
+            p.deposit_label || "",
+            p.shape || "",
+            ...(p.palette || []).map((x) => x.name || ""),
+          ]
+        : []),
     ]
       .join(" ")
       .toLowerCase();
@@ -1183,11 +1187,19 @@ function renderRoster() {
       card.className = `monster-card${it.id === selectedItemId ? " selected" : ""}`;
       card.setAttribute("role", "listitem");
 
+      const p = it._prof;
+      const dotHtml = p
+        ? `<span class="status-dot dot-${p.profession}" data-tooltip="${it.subtype_label} · ${it.rarity_label}" aria-label="${it.subtype_label} · ${it.rarity_label}"></span>`
+        : "";
+      const titleHtml = p
+        ? `<div class="card-title rarity-${p.rarity}" title="${it.rarity_label} ${it.subtype_label}">${it.name}</div>`
+        : `<div class="card-title" style="color:rgb(${(it.rarity_rgb || [226, 232, 240]).join(",")})">${it.name}</div>`;
       card.innerHTML = `
         <div class="card-top">
           <div>
-            <div class="card-title" style="color:rgb(${(it.rarity_rgb || [226, 232, 240]).join(",")})">${it.name}</div>
+            ${titleHtml}
           </div>
+          ${dotHtml}
         </div>
         <p class="card-desc">${it.description}</p>
       `;
@@ -1220,79 +1232,6 @@ function renderRoster() {
 
       card.addEventListener("click", () => selectBiome(b.id));
       grid.appendChild(card);
-    }
-    return;
-  }
-
-  if (activeTab === "professions") {
-    const filtered = getFilteredProfessions();
-    empty.classList.toggle("hidden", filtered.length > 0);
-    empty.textContent = "No specimens match your search. Try clearing the search box.";
-
-    for (const p of paginateItems(filtered)) {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = `monster-card${p.id === selectedProfId ? " selected" : ""}`;
-      card.setAttribute("role", "listitem");
-
-      const profLabel =
-        p.profession === "mining"
-          ? "Mining"
-          : p.profession === "herbalism"
-            ? "Herbalism"
-            : p.profession === "cooking"
-              ? "Cooking"
-              : p.profession === "alchemy"
-                ? "Alchemy"
-                : "Fishing";
-      const rarityLabel = p.rarity.charAt(0).toUpperCase() + p.rarity.slice(1);
-      card.innerHTML = `
-        <div class="card-top">
-          <div>
-            <div class="card-title rarity-${p.rarity}" title="${rarityLabel} ${profLabel}">${p.name}</div>
-          </div>
-          <span class="status-dot dot-${p.profession}" data-tooltip="${profLabel} · ${rarityLabel}" aria-label="${profLabel} · ${rarityLabel}"></span>
-        </div>
-        <p class="card-desc">${p.description || "No field notes recorded yet."}</p>
-      `;
-
-      card.addEventListener("click", () => selectProfession(p.id));
-      grid.appendChild(card);
-    }
-    return;
-  }
-
-  if (activeTab === "items") {
-    const catOrder = [
-      ["armor", "Armor"],
-      ["weapon", "Weapons"],
-      ["trinket", "Trinkets"],
-      ["consumable", "Consumables"],
-      ["profession", "Professions"],
-    ];
-    const counts = new Map();
-    for (const it of allItems) {
-      counts.set(it.category, (counts.get(it.category) || 0) + 1);
-    }
-    const buttons = [
-      { id: "all", label: `All (${allItems.length})` },
-      ...catOrder.map(([cid, clbl]) => ({
-        id: cid,
-        label: `${clbl} (${counts.get(cid) || 0})`,
-      })),
-    ];
-    for (const b of buttons) {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = `filter-pill${activeItemCat === b.id ? " active" : ""}`;
-      el.textContent = b.label;
-      el.addEventListener("click", () => {
-        activeItemCat = b.id;
-        rosterPage = 0;
-        renderFamilyFilters();
-        renderRoster();
-      });
-      container.appendChild(el);
     }
     return;
   }
@@ -1426,7 +1365,6 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   rosterPage = 0;
   document.getElementById("tab-monsters").classList.toggle("active", tab === "monsters");
   document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
-  document.getElementById("tab-professions").classList.toggle("active", tab === "professions");
   document.getElementById("tab-spells").classList.toggle("active", tab === "spells");
   document.getElementById("tab-items").classList.toggle("active", tab === "items");
   document.getElementById("tab-map").classList.toggle("active", tab === "map");
@@ -1448,23 +1386,21 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   document.getElementById("sort-select").classList.toggle("hidden", tab !== "monsters");
   document.getElementById("monster-details-wrap").classList.toggle("hidden", tab !== "monsters");
   document.getElementById("biome-details-wrap").classList.toggle("hidden", tab !== "biomes");
-  document.getElementById("profession-details-wrap").classList.toggle("hidden", tab !== "professions");
+  document.getElementById("profession-details-wrap").classList.add("hidden");
   document.getElementById("spell-details-wrap").classList.toggle("hidden", tab !== "spells");
   document.getElementById("item-details-wrap").classList.toggle("hidden", tab !== "items");
   document.getElementById("detail-name").style.color = "";
-  btnShiny.classList.toggle("hidden", tab !== "professions");
+  btnShiny.classList.add("hidden");
 
   const searchInput = document.getElementById("search-input");
   searchInput.placeholder =
     tab === "biomes"
       ? "Search biomes, landmarks, ores, monsters..."
-      : tab === "professions"
-        ? "Search fish, ores, herbs, biomes, rarity..."
-        : tab === "spells"
-          ? "Search spells, ranks, casters..."
-          : tab === "items"
-            ? "Search items, weapons, armor, trinkets, rarity..."
-            : "Search monsters, biomes, weapons...";
+      : tab === "spells"
+        ? "Search spells, ranks, casters..."
+        : tab === "items"
+          ? "Search items, weapons, armor, fish, ores, herbs, potions..."
+          : "Search monsters, biomes, weapons...";
 
   renderFamilyFilters();
   renderRoster();
@@ -1472,9 +1408,6 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
     if (tab === "biomes") {
       const target = selectedBiomeId || allBiomes[0]?.id;
       if (target) selectBiome(target);
-    } else if (tab === "professions") {
-      const target = selectedProfId || allProfessions[0]?.id;
-      if (target) selectProfession(target);
     } else if (tab === "spells") {
       const target = selectedSpellId || allSpells[0]?.id;
       if (target) selectSpell(target);
@@ -1804,21 +1737,21 @@ function selectBiome(id) {
 }
 
 function selectProfession(id, { keepShiny = false } = {}) {
-  const p = allProfessions.find((x) => x.id === id);
-  if (!p) return;
-  if (activeTab !== "professions") {
-    setActiveTab("professions", { selectDefault: false });
+  const it = allItems.find((x) => x.id === id && x._prof);
+  if (!it) return;
+  if (activeItemCat !== "profession") {
+    activeItemCat = "profession";
+    activeItemFacets = {};
+    if (activeTab === "items") renderFamilyFilters();
   }
-  if (!keepShiny && selectedProfId !== id) {
+  selectItem(id, { keepShiny });
+}
+
+function renderProfessionDetails(p, { keepShiny = false } = {}) {
+  if (!keepShiny && selectedProfId !== p.id) {
     showShinyVariant = false;
   }
-  selectedProfId = id;
-
-  if (window.location.hash !== `#prof:${id}`) {
-    history.replaceState(null, "", `#prof:${id}`);
-  }
-
-  renderRoster();
+  selectedProfId = p.id;
 
   const activeModel = showShinyVariant && p.shiny_model ? p.shiny_model : p.model;
   const activePalette = showShinyVariant && p.shiny_palette ? p.shiny_palette : p.palette;
@@ -1858,6 +1791,7 @@ function selectProfession(id, { keepShiny = false } = {}) {
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = showShinyVariant ? `✨ ${variantWord} ${p.name}` : p.name;
   detailNameEl.className = `rarity-${p.rarity}`;
+  detailNameEl.style.color = "";
   document.getElementById("detail-id").textContent = p.id;
   document.querySelector(".hp-callout")?.classList.add("hidden");
   document.getElementById("detail-region-badge")?.classList.add("hidden");
@@ -2100,7 +2034,7 @@ function selectSpell(id) {
   }
 }
 
-function selectItem(id) {
+function selectItem(id, { keepShiny = false } = {}) {
   const it = allItems.find((x) => x.id === id);
   if (!it) return;
   if (activeTab !== "items") {
@@ -2113,6 +2047,18 @@ function selectItem(id) {
   }
 
   renderRoster();
+
+  if (it._prof) {
+    document.getElementById("item-details-wrap").classList.add("hidden");
+    document.getElementById("profession-details-wrap").classList.remove("hidden");
+    renderProfessionDetails(it._prof, { keepShiny });
+    return;
+  }
+
+  selectedProfId = null;
+  showShinyVariant = false;
+  document.getElementById("profession-details-wrap").classList.add("hidden");
+  document.getElementById("item-details-wrap").classList.remove("hidden");
   load3DModel(it.model, { isDiorama: false });
 
   btnShiny.classList.add("hidden");
@@ -2181,7 +2127,6 @@ function selectItem(id) {
 // ---------------------------------------------------------------------------
 document.getElementById("tab-monsters").addEventListener("click", () => setActiveTab("monsters"));
 document.getElementById("tab-biomes").addEventListener("click", () => setActiveTab("biomes"));
-document.getElementById("tab-professions").addEventListener("click", () => setActiveTab("professions"));
 document.getElementById("tab-spells").addEventListener("click", () => setActiveTab("spells"));
 document.getElementById("tab-items").addEventListener("click", () => setActiveTab("items"));
 document.getElementById("tab-map").addEventListener("click", () => setActiveTab("map"));
@@ -2220,12 +2165,11 @@ async function init() {
     allBiomes = data.biomes || [];
     allProfessions = data.professions || [];
     allSpells = data.spells || [];
-    allItems = data.items || [];
+    allItems = [...(data.items || []), ...allProfessions.map(professionToItem)];
     statMaxes = computeStatMaxes(allMonsters);
 
     document.getElementById("monster-count-pill").textContent = allMonsters.length;
     document.getElementById("biome-count-pill").textContent = allBiomes.length;
-    document.getElementById("prof-count-pill").textContent = allProfessions.length;
     document.getElementById("spell-count-pill").textContent = allSpells.length;
     document.getElementById("item-count-pill").textContent = allItems.length;
     document.getElementById("generated-at").textContent = data.generated_at
