@@ -426,6 +426,8 @@ class TempleScene:
 
     def destroy(self) -> None:
         """Destroy the temple 3D root and NPC plates on camera.ui."""
+        for nv in self._npc_visuals:  # plates are world-space entities, not children of ui_root: free them explicitly
+            nv.destroy_all()
         self._npc_visuals.clear()
         self._candle_flames.clear()
         if self.ui_root is not None:
