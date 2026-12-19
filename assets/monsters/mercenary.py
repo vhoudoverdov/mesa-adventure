@@ -1289,22 +1289,17 @@ _HM_DAMAGE: tuple[str, ...] = (
     "adept_magic_bolt",
     "adept_bolt",
     "adept_void",
-    "archmage_chain_lightning",
-    "archmage_nova",
-    "archmage_entropic_decay",
 )
-_HM_CONTROL: tuple[str, ...] = ("adept_slow", "archmage_stop")
+_HM_CONTROL: tuple[str, ...] = ("adept_slow",)
 _HM_HEALS: tuple[str, ...] = ("apprentice_heal", "apprentice_regen", "apprentice_bless")
 _HM_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow")
-_HM_WARDS: tuple[str, ...] = tuple(f"{rk}_ward_{el}" for rk in ("apprentice", "adept", "archmage") for el in _HM_ELEMENTS)
-_HM_BUFFS: tuple[str, ...] = ("apprentice_haste", "archmage_haste", "adept_enrage", "archmage_enrage", "adept_fervor")
+_HM_WARDS: tuple[str, ...] = tuple(f"{rk}_ward_{el}" for rk in ("apprentice", "adept") for el in _HM_ELEMENTS)
+_HM_BUFFS: tuple[str, ...] = ("apprentice_haste", "adept_enrage", "adept_fervor")
 _HM_SUMMONS: tuple[str, ...] = (
     "apprentice_summon_skeleton",
     "apprentice_summon_zombie",
     "adept_summon_werebear",
     "adept_summon_gargoyle",
-    "archmage_summon_fiend",
-    "archmage_summon_stone_golem",
 )
 _HM_UTILITY: tuple[str, ...] = ("adept_fiddle",)
 
@@ -1314,18 +1309,12 @@ _HM_KIND_BY_ID: dict[str, str] = {
     "adept_magic_bolt": "bolt",
     "adept_bolt": "sky",
     "adept_void": "void",
-    "archmage_chain_lightning": "chain",
-    "archmage_nova": "nova",
-    "archmage_entropic_decay": "entropic",
     "adept_slow": "slow",
-    "archmage_stop": "stop",
     "apprentice_heal": "heal",
     "apprentice_regen": "regen",
     "apprentice_bless": "bless",
     "apprentice_haste": "haste",
-    "archmage_haste": "haste",
     "adept_enrage": "enrage",
-    "archmage_enrage": "enrage",
     "adept_fervor": "fervor",
     "adept_fiddle": "utility",
     **{sid: "ward" for sid in _HM_WARDS},
@@ -1333,7 +1322,7 @@ _HM_KIND_BY_ID: dict[str, str] = {
 }
 
 
-# Every spell Fennick knows: all ranked spells except Wizard rank and the mace-only holy spells (Fiddle included for locked chests).
+# Every spell Fennick knows: Apprentice and Adept spells only (no Archmage, Wizard or mace-only holy spells; Fiddle included for locked chests).
 HEDGE_MAGE_SPELL_IDS: frozenset[str] = frozenset(_HM_KIND_BY_ID)
 
 
@@ -1375,6 +1364,9 @@ class HedgeMageMercenary(Mercenary):
     EXTRA_BURN_CHANCE: float = 0.30
     NOTE_PAUSE_S: float = 1.6
     MAX_SUMMONS: int = 2
+    # Wards are sporadic: only a small share of support rolls even consider one, and a cast ward shuts the door for a while.
+    WARD_CONSIDER_CHANCE: float = 0.12
+    WARD_COOLDOWN_S: tuple[float, float] = (35.0, 60.0)
     # Cumulative probability bands of the miscast table (31% of un-inspired casts go wrong).
     MISCAST_BANDS: tuple[tuple[str, float], ...] = (
         ("fizzle", 0.09),
@@ -1386,6 +1378,7 @@ class HedgeMageMercenary(Mercenary):
     _arcane_spent: bool = False
     _support_cd: float = 0.0
     _summon_cd: float = 0.0
+    _ward_cd: float = 0.0
     cast_count: int = 0
 
     def __init__(
@@ -1422,8 +1415,8 @@ class HedgeMageMercenary(Mercenary):
 
         self.spell_slots: dict[str, SpellSlot] = {}
         for sid, atk in SPELL_CATALOG.items():
-            if atk.rank == SpellRank.WIZARD or sid in MACE_ONLY_SPELL_IDS:
-                continue  # Wizard-rank spells and the mace-only holy spells are not in his grimoire
+            if atk.rank in (SpellRank.WIZARD, SpellRank.ARCHMAGE) or sid in MACE_ONLY_SPELL_IDS:
+                continue  # Archmage/Wizard-rank spells and the mace-only holy spells are not in his grimoire
             base_recharge = atk.recharge_seconds
             # He is slow to refill his pools: 60% longer than a regular caster.
             recharge = float(base_recharge) * 1.6 if base_recharge else 16.0
@@ -1443,6 +1436,7 @@ class HedgeMageMercenary(Mercenary):
         self._arcane_spent = False
         self._support_cd = 0.0
         self._summon_cd = 0.0
+        self._ward_cd = 0.0
 
     # --- identity & stats -------------------------------------------------
     @property
@@ -1548,6 +1542,7 @@ class HedgeMageMercenary(Mercenary):
         self.misfire_flash_timer = max(0.0, self.misfire_flash_timer - dt)
         self._support_cd = max(0.0, self._support_cd - dt)
         self._summon_cd = max(0.0, self._summon_cd - dt)
+        self._ward_cd = max(0.0, self._ward_cd - dt)
         if self.summoned_minions:
             self.summoned_minions = [m for m in self.summoned_minions if m.alive and not m.removed]
         charges = self.damage_charges()
@@ -1588,15 +1583,6 @@ class HedgeMageMercenary(Mercenary):
         ]
         if not cands:
             return None
-        nearby = sum(1 for h in hostiles if h.alive and math.hypot(h.x - self.x, h.z - self.z) <= 7.0)
-        if "archmage_nova" in cands:
-            if nearby >= 3:
-                return "archmage_nova"
-            # A nova only makes sense with something inside its blast.
-            if nearby < 1 or dist > 7.0:
-                cands.remove("archmage_nova")
-        if not cands:
-            return None
         if enemy.hp <= 4:
             weak = [sid for sid in cands if self._tier(sid) == 1] or cands
             return self._rng.choice(weak)
@@ -1604,11 +1590,9 @@ class HedgeMageMercenary(Mercenary):
             return self._pick_weighted(
                 cands,
                 {
-                    "archmage_entropic_decay": 3.0,
-                    "archmage_chain_lightning": 3.0,
-                    "adept_bolt": 2.0,
-                    "adept_void": 2.0,
-                    "adept_magic_bolt": 2.0,
+                    "adept_bolt": 3.0,
+                    "adept_void": 3.0,
+                    "adept_magic_bolt": 3.0,
                     "apprentice_magic_bolt": 0.4,
                     "apprentice_tidal_bolt": 0.4,
                 },
@@ -1621,25 +1605,16 @@ class HedgeMageMercenary(Mercenary):
                 "adept_void": 1.0,
                 "apprentice_magic_bolt": 2.0,
                 "apprentice_tidal_bolt": 1.0,
-                "archmage_chain_lightning": 1.0 if nearby >= 2 else 0.25,
-                "archmage_entropic_decay": 0.6,
             },
         )
 
     def _pick_brilliant_spell(self, enemy: Monster, hostiles: list[Monster], dist: float) -> str | None:
-        """The clean, overpowered pick of a streak of brilliance: Archmage/Adept damage that fits the fight."""
-        nearby = sum(1 for h in hostiles if h.alive and math.hypot(h.x - self.x, h.z - self.z) <= 7.0)
+        """The clean, overpowered pick of a streak of brilliance: Adept damage that fits the fight."""
 
         def ok(sid: str) -> bool:
             return self._ready(sid) and (hedge_mage_spell_kind(sid) == "nova" or dist <= self._cast_reach(sid))
 
-        order: list[str] = []
-        if nearby >= 2:
-            order.append("archmage_nova")
-        order.append("archmage_chain_lightning")
-        if enemy.hp >= 10:
-            order.append("archmage_entropic_decay")
-        order.extend(("adept_bolt", "adept_void", "adept_magic_bolt"))
+        order: list[str] = ["adept_bolt", "adept_void", "adept_magic_bolt"]
         for sid in order:
             if ok(sid):
                 return sid
@@ -1681,11 +1656,14 @@ class HedgeMageMercenary(Mercenary):
 
         # 2. Opening wards/buffs, then summons for crowds & heavies, then control for tough foes.
         if intended is None and self._support_cd <= 0.0 and r.random() < 0.45:
-            ward_ids = [s for s in _HM_WARDS if self._ready(s) and s not in player_effect_ids]
+            # Wards are sporadic: rarely considered at all, on their own long cooldown, and light-weighted when they are.
+            ward_ids: list[str] = []
+            if self._ward_cd <= 0.0 and r.random() < self.WARD_CONSIDER_CHANCE:
+                ward_ids = [s for s in _HM_WARDS if self._ready(s) and s not in player_effect_ids]
             buff_ids = [s for s in _HM_BUFFS + ("apprentice_bless",) if self._ready(s) and s not in player_effect_ids]
             pool = ward_ids + buff_ids
             if pool:
-                intended = self._pick_weighted(pool, {s: float(self._tier(s)) for s in pool})
+                intended = self._pick_weighted(pool, {s: float(self._tier(s)) * (0.5 if s in ward_ids else 1.0) for s in pool})
                 target = "player" if (hedge_mage_spell_kind(intended) in ("ward", "haste", "bless") and r.random() < 0.65) else "self"
         if intended is None and self._summon_cd <= 0.0 and len(self.summoned_minions) < self.MAX_SUMMONS:
             if (len(hostiles) >= 2 or enemy.hp >= 18) and r.random() < 0.35:
@@ -1754,8 +1732,8 @@ class HedgeMageMercenary(Mercenary):
             else:
                 big = [
                     s
-                    for s in ("archmage_nova", "archmage_chain_lightning", "archmage_entropic_decay")
-                    if self._ready(s) and (hedge_mage_spell_kind(s) == "nova" or dist <= self._cast_reach(s))
+                    for s in ("adept_bolt", "adept_void", "adept_magic_bolt")
+                    if self._ready(s) and dist <= self._cast_reach(s)
                 ]
                 if big:
                     spell_id = r.choice(big)
@@ -1819,6 +1797,8 @@ class HedgeMageMercenary(Mercenary):
             kind = hedge_mage_spell_kind(sid)
             if kind in ("ward", "haste", "bless", "enrage", "fervor", "regen"):
                 self._support_cd = self._rng.uniform(7.0, 12.0)
+                if kind == "ward":
+                    self._ward_cd = self._rng.uniform(*self.WARD_COOLDOWN_S)
             elif kind == "summon":
                 self._summon_cd = self._rng.uniform(14.0, 24.0)
             self.cast_count += 1
