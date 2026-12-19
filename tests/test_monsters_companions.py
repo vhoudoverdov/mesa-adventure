@@ -2609,12 +2609,13 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
 
         non_wizard = {
-            sid for sid, sp in SPELL_CATALOG.items() if sp.rank != SpellRank.WIZARD and sid not in MACE_ONLY_SPELL_IDS
+            sid for sid, sp in SPELL_CATALOG.items() if sp.rank not in (SpellRank.WIZARD, SpellRank.ARCHMAGE) and sid not in MACE_ONLY_SPELL_IDS
         }
         self.assertEqual(set(mage.spell_slots), non_wizard)
         self.assertEqual(HEDGE_MAGE_SPELL_IDS, frozenset(non_wizard))
         self.assertFalse(any(sid.startswith("wizard_") for sid in mage.spell_slots))
-        self.assertEqual({sp.rank for sp in (s.attack for s in mage.spell_slots.values())}, {SpellRank.APPRENTICE, SpellRank.ADEPT, SpellRank.ARCHMAGE})
+        self.assertEqual({sp.rank for sp in (s.attack for s in mage.spell_slots.values())}, {SpellRank.APPRENTICE, SpellRank.ADEPT})
+        self.assertFalse(any(sid.startswith("archmage_") for sid in mage.spell_slots))
         for sid, slot in mage.spell_slots.items():
             base = SPELL_CATALOG[sid].recharge_seconds
             self.assertGreaterEqual(slot.recharge_seconds, (base or 10.0) * 1.59, sid)  # slow to refill his pools
@@ -2710,7 +2711,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self._refill(mage3)
         p3 = mage3.choose_cast(enemy=tough, hostiles=[tough], dist=6.0)
         self.assertEqual(p3.outcome, "brilliant")
-        self.assertGreaterEqual(SPELL_CATALOG[p3.spell_id].rank.tier, 2)  # clean Adept/Archmage-grade spell
+        self.assertGreaterEqual(SPELL_CATALOG[p3.spell_id].rank.tier, 2)  # clean Adept-grade spell
 
         # In trouble (party at low HP) he locks in much more often
         mage4 = HedgeMageMercenary("trouble_mage", 0.0, 0.0, seed=14)
@@ -2725,7 +2726,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
             mage4.pop_speech()
         self.assertGreater(hits, 80)
 
-        # Overkill instinct: a 1-HP mouse draws a massive Archmage blast surprisingly often
+        # Overkill instinct: a 1-HP mouse draws a massive Adept blast surprisingly often
         mage5 = HedgeMageMercenary("overkill_mage", 0.0, 0.0, seed=15)
         mage5._rng = random.Random(5)
         mouse = Skeleton("one_hp", 0.0, 4.0, temperament="aggressive", seed=3)
@@ -2735,12 +2736,39 @@ class TestHedgeMageFennick(MesaWorldTestCase):
             self._refill(mage5)
             mage5.cast_count = 0
             plan = mage5.choose_cast(enemy=mouse, hostiles=[mouse], dist=4.0)
-            if plan.spell_id and SPELL_CATALOG[plan.spell_id].rank.tier == 3 and plan.outcome == "wrong_rank":
+            if plan.spell_id and SPELL_CATALOG[plan.spell_id].rank.tier == 2 and plan.outcome == "wrong_rank":
                 big += 1
                 self.assertIn("cast_wrong_rank_over", plan.speech)
             mage5.commit_cast(plan)
             mage5.pop_speech()
         self.assertGreater(big, 30)
+
+    def test_fennick_wards_are_sporadic_and_offense_dominates(self) -> None:
+        import random
+        from assets.monsters import HedgeMageMercenary, Orc
+        from assets.monsters.mercenary import hedge_mage_spell_kind
+
+        mage = HedgeMageMercenary("ward_rate", 0.0, 0.0, seed=51)
+        mage._rng = random.Random(77)
+        foe = Orc("ward_orc", 0.0, 6.0, temperament="aggressive", seed=2)
+        foe.hp = 20
+        kinds: dict[str, int] = {}
+        for _ in range(1500):
+            self._refill(mage)
+            mage.hp = mage.max_hp  # singes must not tip him into healing mode
+            mage._support_cd = 0.0
+            plan = mage.choose_cast(enemy=foe, hostiles=[foe], dist=6.0)
+            if plan is not None and plan.spell_id:
+                k = hedge_mage_spell_kind(plan.spell_id)
+                kinds[k] = kinds.get(k, 0) + 1
+            if plan is not None:
+                mage.commit_cast(plan)
+                mage.pop_speech()
+            mage._ward_cd = max(0.0, mage._ward_cd - 4.0)
+        total = sum(kinds.values())
+        offense = sum(kinds.get(k, 0) for k in ("bolt", "sky", "void"))
+        self.assertLess(kinds.get("ward", 0) / total, 0.04, kinds)
+        self.assertGreater(offense / total, 0.5, kinds)
 
     def test_forgotten_incantation_pause_charge_accounting_and_empty_staff_quirk(self) -> None:
         from assets.magic import SPELL_CATALOG
@@ -2765,8 +2793,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before - 3)
 
         # Out of offensive charges: shakes the staff, mutters, switches to melee; resumes after a couple recharge
-        for sid in ("apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void",
-                    "archmage_chain_lightning", "archmage_nova", "archmage_entropic_decay"):
+        for sid in ("apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void"):
             mage.spell_slots[sid].uses_remaining = 0
         mage.tick_arcane(0.05)
         self.assertFalse(mage.arcane_standoff_active)
@@ -2862,8 +2889,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
                 cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=effects)
             if kind == "summon":
                 self.assertTrue(any(getattr(m, "is_summoned", False) for m in monsters), sid)
-        for expected in ("bolt", "sky", "entropic", "void", "nova", "chain", "slow", "stop", "heal", "regen", "bless",
-                         "ward", "haste", "enrage", "fervor", "summon"):
+        for expected in ("bolt", "sky", "void", "slow", "heal", "regen", "bless", "ward", "haste", "enrage", "fervor", "summon"):
             self.assertIn(expected, kinds_seen)
 
     def test_fennick_3d_rig_robes_staff_quirk_poses_and_equipment_swaps(self) -> None:
