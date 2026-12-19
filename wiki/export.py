@@ -716,7 +716,7 @@ _BIOME_META: dict[str, dict[str, Any]] = {
     "badlands": {
         "climate": "Arid Steppes",
         "region": "Western Badlands",
-        "tagline": "Pale fossilized tree stumps, jagged limestone spires, steaming turquoise geysers, and basking desert lizards.",
+        "tagline": "Pale fossilized tree stumps, bleached bones and ribcages, steaming turquoise geysers, and basking desert lizards.",
         "palette": [(196, 174, 140), (142, 114, 92), (72, 216, 224), (226, 236, 242)],
     },
     "coast": {
@@ -950,9 +950,11 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (-0.72, 0.82, -0.58), (0.28, 0.48, 0.28), (196, 186, 166)))
         parts.append(_diorama_part("cube", (-0.72, 1.08, -0.58), (0.22, 0.06, 0.22), (162, 134, 114)))
         parts.append(_diorama_part("cube", (-0.76, 0.50, 0.62), (0.24, 0.22, 0.86), (186, 174, 154), rot=(0, 32, 0)))
-        # Jagged badlands spire & quartz crystal
-        parts.append(_diorama_part("cube", (0.86, 0.92, -0.74), (0.48, 1.08, 0.48), (168, 138, 108), rot=(0, 16, 0)))
-        parts.append(_diorama_part("cube", (0.86, 1.54, -0.74), (0.28, 0.36, 0.28), (198, 174, 140), rot=(0, 30, 0)))
+        # Bleached horned skull, rib fragment & quartz crystal
+        parts.append(_diorama_part("cube", (0.82, 0.50, -0.70), (0.48, 0.30, 0.44), (224, 214, 190), rot=(0, -24, 0)))
+        parts.append(_diorama_part("cube", (0.74, 0.46, -0.44), (0.28, 0.18, 0.28), (242, 234, 214), rot=(0, -24, 0)))
+        parts.append(_diorama_part("cube", (0.58, 0.62, -0.78), (0.24, 0.10, 0.10), (188, 176, 152), rot=(0, -24, 28)))
+        parts.append(_diorama_part("cube", (1.06, 0.62, -0.62), (0.24, 0.10, 0.10), (188, 176, 152), rot=(0, -24, -28)))
         parts.append(_diorama_part("cone", (0.86, 0.58, 0.76), (0.18, 0.34, 0.18), (236, 244, 255), unlit=True))
 
     elif biome_id == "coast":

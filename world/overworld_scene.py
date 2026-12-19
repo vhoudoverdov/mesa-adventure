@@ -308,7 +308,7 @@ class WorldScene:
         self._cull_accum: float = 1.0
         self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
         self._in_snow_cached: bool = False
-        self._visible_ores: list[OreNodeVisual] = []
+        self._visible_ores: list[OreDepositNodeVisual] = []
 
         self._populate_props()
         self._bake_static_chunks(initial_pos)
@@ -2614,16 +2614,8 @@ class WorldScene:
                 # Fallen petrified log
                 self._box((px_b, py_b + 0.28 * sc, pz_b), (0.58 * sc, 0.56 * sc, 2.4 * sc), (186, 174, 154), rot_y=float(rng.uniform(0, 180)))
 
-        # Jagged badlands spires
-        for k in range(16):
-            sx_b = bad_x + float(rng.uniform(-38.0, 38.0))
-            sz_b = bad_z + float(rng.uniform(-38.0, 38.0))
-            if math.hypot(sx_b - bad_x, sz_b - bad_z) < 9.0 or math.hypot(sx_b - os_x, sz_b - os_z) < 12.0:
-                continue
-            sy_b = float(sample_terrain_height(sx_b, sz_b))
-            h_s = float(rng.uniform(2.8, 5.8))
-            self._box((sx_b, sy_b + h_s * 0.5, sz_b), (1.8, h_s, 1.8), (168, 138, 108), rot_y=float(rng.uniform(0, 90)))
-            self._box((sx_b, sy_b + h_s + 0.6, sz_b), (1.0, 1.4, 1.0), (198, 174, 140), rot_y=float(rng.uniform(0, 90)))
+        # Scattered bleached bone & skeleton props (replaces legacy badlands spires)
+        self._scatter_badlands_bone_props(bad_x, bad_z, gx_b, gz_b, os_x, os_z)
 
         # THE OSSUARY: Colossal fossilized rib-arch bone sanctum entrance (shared exterior builder)
         os_y = float(sample_terrain_height(os_x, os_z + 2.0)) - 0.15
@@ -3783,6 +3775,130 @@ class WorldScene:
         self._box((0.0, 5.68 * sc, 0.0), (2.42 * sc, 0.78 * sc, 2.32 * sc), leaf_bright, parent=piv)
         self._box((-0.18 * sc, 6.22 * sc, 0.12 * sc), (1.46 * sc, 0.54 * sc, 1.42 * sc), leaf_bright, rot_y=45.0, parent=piv)
         self.data.add_collider(x, z, 0.72 * sc)
+
+    def _scatter_badlands_bone_props(
+        self,
+        bad_x: float,
+        bad_z: float,
+        gx_b: float,
+        gz_b: float,
+        os_x: float,
+        os_z: float,
+    ) -> None:
+        """Scatter ~28 weathered bone & skeleton props across the Petrified Badlands and its outskirts.
+
+        Uses its own seeded RNG so adding/removing badlands props does not shift
+        procedural placement in neighboring biomes.
+        """
+        bone_rng = np.random.default_rng(94127)
+        bone_bright = (242, 234, 214)
+        bone_ivory = (224, 214, 190)
+        bone_shade = (188, 176, 152)
+        socket_dark = (68, 56, 44)
+        dust_mound = (172, 150, 120)
+
+        keep_clear = (
+            (gx_b, gz_b, 6.5),
+            (os_x, os_z, 12.5),
+            (bad_x + 11.0, bad_z - 7.0, 4.5),
+            (bad_x - 14.0, bad_z - 12.0, 4.5),
+            (bad_x + 7.5, bad_z + 13.5, 4.5),
+            (bad_x - 35.0, bad_z + 23.0, 8.0),  # fast-travel arrival & test chests
+        )
+
+        target_count = 28
+        placed: list[tuple[float, float]] = []
+        for _ in range(450):
+            if len(placed) >= target_count:
+                break
+            bx = bad_x + float(bone_rng.uniform(-46.0, 46.0))
+            bz = bad_z + float(bone_rng.uniform(-46.0, 46.0))
+            if any(math.hypot(bx - cx, bz - cz) < rad for cx, cz, rad in keep_clear):
+                continue
+            if any(math.hypot(bx - px, bz - pz) < 5.8 for px, pz in placed):
+                continue
+            idx = len(placed)
+            placed.append((bx, bz))
+            by = float(sample_terrain_height(bx, bz))
+            sc = float(bone_rng.uniform(0.72, 1.40))
+            if math.hypot(bx - bad_x, bz - bad_z) > 28.0:
+                sc *= 0.85
+            rot_y = float(bone_rng.uniform(0.0, 360.0))
+            piv = Entity(
+                parent=self._static_parent(bx, bz, emissive=False),
+                position=(bx, by, bz),
+                rotation_y=rot_y,
+                scale=sc,
+            )
+            kind = idx % 4
+
+            if kind == 0:
+                # Half-buried horned beast skull
+                self._box((0.0, 0.08, 0.08), (1.58, 0.16, 1.78), dust_mound, parent=piv)
+                self._box((0.0, 0.42, -0.05), (0.88, 0.54, 0.84), bone_ivory, rot_x=6, parent=piv)
+                self._box((0.0, 0.60, 0.34), (0.96, 0.14, 0.24), bone_bright, rot_x=6, parent=piv)
+                self._box((0.0, 0.34, 0.58), (0.54, 0.32, 0.58), bone_ivory, rot_x=8, parent=piv)
+                self._box((0.0, 0.36, 0.86), (0.18, 0.14, 0.08), socket_dark, rot_x=8, parent=piv)
+                for tx in (-0.16, 0.0, 0.16):
+                    self._box((tx, 0.17, 0.78), (0.09, 0.10, 0.09), bone_bright, parent=piv)
+                for sx in (-1.0, 1.0):
+                    self._box((sx * 0.42, 0.44, 0.24), (0.12, 0.18, 0.18), socket_dark, parent=piv)
+                    # Segmented outward-curving horn
+                    self._box((sx * 0.52, 0.58, -0.18), (0.28, 0.20, 0.20), bone_shade, rot_z=sx * 18, parent=piv)
+                    self._box((sx * 0.78, 0.68, -0.12), (0.36, 0.15, 0.15), bone_ivory, rot_z=sx * 30, rot_y=sx * -20, parent=piv)
+                    self._box((sx * 1.02, 0.84, 0.04), (0.28, 0.11, 0.11), bone_bright, rot_z=sx * 48, rot_y=sx * -34, parent=piv)
+
+            elif kind == 1:
+                # Half-buried curving spine / vertebra chain emerging from the dust
+                for vi in range(6):
+                    vz = (vi - 2.5) * 0.48
+                    vx = math.sin(vi * 0.65) * 0.24
+                    arch = math.sin((vi + 0.5) / 6.0 * math.pi)
+                    vy = 0.06 + arch * 0.34
+                    vs = 0.82 + arch * 0.36
+                    self._box((vx, vy, vz), (0.48 * vs, 0.34 * vs, 0.30 * vs), bone_ivory, rot_y=math.cos(vi * 0.65) * 14, parent=piv)
+                    self._box((vx, vy + 0.26 * vs, vz), (0.14 * vs, 0.36 * vs, 0.18 * vs), bone_shade, rot_x=-14, parent=piv)
+                    self._box((vx, vy + 0.04 * vs, vz), (0.82 * vs, 0.12 * vs, 0.16 * vs), bone_bright, rot_y=math.cos(vi * 0.65) * 14, parent=piv)
+                self._box((0.0, 0.07, -1.25), (0.92, 0.14, 0.82), dust_mound, parent=piv)
+                self._box((0.05, 0.07, 1.25), (0.88, 0.14, 0.78), dust_mound, parent=piv)
+
+            elif kind == 2:
+                # Scattered long-bone / femur & skull pile
+                self._box((0.0, 0.07, 0.0), (1.88, 0.14, 1.78), dust_mound, parent=piv)
+                for fx, fy, fz, frot_y, frot_z, flen in (
+                    (-0.18, 0.18, 0.04, 24.0, 6.0, 1.44),
+                    (0.22, 0.24, -0.06, -46.0, -8.0, 1.32),
+                    (0.02, 0.16, 0.42, 78.0, 4.0, 1.18),
+                ):
+                    bp = Entity(parent=piv, position=(fx, fy, fz), rotation_y=frot_y, rotation_z=frot_z)
+                    self._box((0.0, 0.0, 0.0), (0.16, 0.14, flen), bone_ivory, parent=bp)
+                    for end in (-1.0, 1.0):
+                        self._box((0.0, 0.0, end * (flen * 0.5)), (0.34, 0.20, 0.22), bone_bright, parent=bp)
+                sk = Entity(parent=piv, position=(-0.44, 0.30, -0.44), rotation_y=36.0, rotation_z=14.0)
+                self._box((0.0, 0.0, 0.0), (0.48, 0.42, 0.50), bone_ivory, parent=sk)
+                self._box((0.0, -0.14, 0.14), (0.32, 0.16, 0.24), bone_shade, parent=sk)
+                for sx in (-0.12, 0.12):
+                    self._box((sx, 0.04, 0.24), (0.11, 0.11, 0.08), socket_dark, parent=sk)
+
+            else:
+                # Shattered ribcage fragment partially buried in badlands sand
+                self._box((0.0, 0.07, 0.0), (1.92, 0.14, 2.46), dust_mound, parent=piv)
+                for si in range(4):
+                    sz = (si - 1.5) * 0.58
+                    self._box((0.0, 0.18, sz), (0.36, 0.26, 0.34), bone_shade if si % 2 else bone_ivory, parent=piv)
+                for ri, (rz, lh, rh) in enumerate((
+                    (-0.82, 1.38, 1.24),
+                    (-0.24, 1.56, 0.78),  # snapped shorter right rib
+                    (0.34, 1.32, 1.44),
+                )):
+                    self._box((-0.62, 0.16 + lh * 0.38, rz), (0.20, lh, 0.20), bone_ivory, rot_z=-26 + ri * 4, parent=piv)
+                    self._box((-0.26, 0.18 + lh * 0.74, rz), (0.52, 0.18, 0.18), bone_bright, rot_z=18, parent=piv)
+                    self._box((0.60, 0.16 + rh * 0.38, rz), (0.20, rh, 0.20), bone_ivory, rot_z=24 - ri * 3, parent=piv)
+                    if rh > 1.0:
+                        self._box((0.26, 0.18 + rh * 0.74, rz), (0.48, 0.18, 0.18), bone_bright, rot_z=-18, parent=piv)
+                # Loose bone shards resting in the dust
+                self._box((0.88, 0.13, 0.88), (0.54, 0.12, 0.14), bone_shade, rot_y=32, parent=piv)
+                self._box((-0.82, 0.13, 0.94), (0.42, 0.12, 0.14), bone_bright, rot_y=-48, parent=piv)
 
     def _build_dark_forest_structures(self, rng: np.random.Generator) -> None:
         """Build the cozy medieval Dark Forest landmarks & thick brown ancient woodland."""
