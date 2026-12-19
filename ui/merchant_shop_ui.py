@@ -356,8 +356,22 @@ def _ui_layer(ent, order: int):
     return ent
 
 
-class MerchantDialogUI:
-    """Compact dialog when speaking with a Faire Merchant (Browse Wares / Speak / Farewell)."""
+from ui.npc_context_menu_ui import (
+    ROW_COLOR_ACTION,
+    ROW_COLOR_ALT,
+    ROW_COLOR_LEAVE,
+    ROW_COLOR_TALK,
+    TXT_COLOR_GOLD,
+    TXT_COLOR_LIGHT,
+    TXT_COLOR_MUTED,
+    TXT_COLOR_WARM,
+    NpcContextMenuUI,
+    NpcMenuOption,
+)
+
+
+class MerchantDialogUI(NpcContextMenuUI):
+    """Compact floating merchant menu (Talk / Trade / Leave, plus Recharge for staves)."""
 
     def __init__(
         self,
@@ -366,257 +380,32 @@ class MerchantDialogUI:
         on_close: Callable[[], None] | None = None,
         on_recharge: Callable[[], None] | None = None,
     ) -> None:
-        from ursina import Entity, camera, color
-        from ui.theme import ThemedText as Text
-
+        super().__init__(on_close=on_close)
         self._on_browse = on_browse
         self._on_talk = on_talk
-        self._on_close = on_close
         self._on_recharge = on_recharge
-        self.is_open: bool = False
         self._show_recharge: bool = False
         self.merchant_name: str = "Master Garrick"
         self.merchant_title: str = "Weapons Merchant"
-
-        self.root = Entity(parent=camera.ui, enabled=False)
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, 0.0, -0.18),
-                scale=(2.2, 1.2),
-                color=color.rgba32(8, 10, 16, 148),
-            ),
-            120,
-        )
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                position=(0.0, 0.0, -0.20),
-                scale=(0.68, 0.44),
-                color=color.rgba32(150, 108, 58, 245),
-            ),
-            122,
-        )
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                position=(0.0, 0.0, -0.21),
-                scale=(0.65, 0.41),
-                color=color.rgba32(107, 79, 54, 252),
-            ),
-            124,
-        )
-        self.title_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="MASTER GARRICK  —  WEAPONS MERCHANT",
-                origin=(0, 0),
-                position=(0.0, 0.145, -0.25),
-                scale=0.80,
-                color=color.rgb32(246, 206, 108),
-                use_tags=False,
-            ),
-            130,
-        )
-        self.sub_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="Finest blades from across the realm! Care to see my wares?",
-                origin=(0, 0),
-                position=(0.0, 0.088, -0.25),
-                scale=0.60,
-                color=color.rgb32(241, 228, 196),
-                use_tags=False,
-            ),
-            130,
-        )
-
-        # Button 1: Browse Wares
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, 0.008, -0.24),
-                scale=(0.52, 0.062),
-                color=color.rgba32(138, 44, 48, 246),
-                on_click=self._handle_browse,
-            ),
-            128,
-        )
-        self.browse_btn_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="[1]  Show me your wares  (Browse Swords)",
-                origin=(0, 0),
-                position=(0.0, 0.008, -0.26),
-                scale=0.66,
-                color=color.rgb32(255, 240, 204),
-                use_tags=False,
-            ),
-            132,
-        )
-
-        # Button 2: Speak with Merchant
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, -0.070, -0.24),
-                scale=(0.52, 0.056),
-                color=color.rgba32(74, 53, 36, 242),
-                on_click=self._handle_talk,
-            ),
-            128,
-        )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="[2]  Chat about the Faire",
-                origin=(0, 0),
-                position=(0.0, -0.070, -0.26),
-                scale=0.62,
-                color=color.rgb32(241, 228, 196),
-                use_tags=False,
-            ),
-            132,
-        )
-
-        # Optional Button 3: Recharge Magic Staves (shown for Magic Weapons Merchant)
-        self.recharge_btn = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, -0.132, -0.24),
-                scale=(0.52, 0.052),
-                color=color.rgba32(130, 92, 50, 244),
-                on_click=self._handle_recharge,
-                enabled=False,
-            ),
-            128,
-        )
-        self.recharge_btn_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="[3]  Recharge magic staves  (~5% of value)",
-                origin=(0, 0),
-                position=(0.0, -0.132, -0.26),
-                scale=0.60,
-                color=color.rgb32(241, 228, 196),
-                use_tags=False,
-                enabled=False,
-            ),
-            132,
-        )
-
-        # Button 4: Leave
-        self.leave_btn = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.0, -0.144, -0.24),
-                scale=(0.30, 0.048),
-                color=color.rgba32(88, 64, 44, 235),
-                on_click=self.close,
-            ),
-            128,
-        )
-        self.leave_btn_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="[Esc]  Farewell",
-                origin=(0, 0),
-                position=(0.0, -0.144, -0.26),
-                scale=0.58,
-                color=color.rgb32(201, 182, 140),
-                use_tags=False,
-            ),
-            132,
-        )
 
     def open(
         self,
         merchant_name: str = "Master Garrick",
         merchant_title: str = "Weapons Merchant",
         shop_id: str = "faire_weapons",
+        target: Any = None,
     ) -> None:
         self.merchant_name = merchant_name
         self.merchant_title = merchant_title
-        self.title_text.text = f"{merchant_name.upper()}  —  {merchant_title.upper()}"
-        if shop_id == "faire_armor":
-            self.sub_text.text = "Cloth, leather, and forged steel plate! Care to inspect my armor?"
-            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Armor)"
-        elif shop_id == "faire_trinkets":
-            self.sub_text.text = "Amulets, scarabs, and lucky pocket charms! Care to see my trinkets?"
-            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Trinkets)"
-        elif shop_id == "faire_apothecary":
-            self.sub_text.text = "Freshly brewed potions and healing draughts! Care to see my wares?"
-            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Potions)"
-        elif shop_id == "alpine_hermit":
-            self.sub_text.text = "Warm your hands by the fire! I keep a few Healing Potions for mountain travelers."
-            self.browse_btn_text.text = "[1]  Show me your supplies  (Browse Potions)"
-        elif shop_id == "faire_magic_weapons":
-            self.sub_text.text = "Wooden and enchanted staves, plus arcane recharging for spent foci!"
-            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Staves)"
-        elif shop_id == "faire_mercenaries":
-            self.sub_text.text = "Sworn sellswords ready to march into the tombs at your side!"
-            self.browse_btn_text.text = "[1]  Browse mercenaries for hire"
-        else:
-            self.sub_text.text = "Finest blades from across the realm! Care to see my wares?"
-            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Swords)"
         self._show_recharge = shop_id == "faire_magic_weapons" and self._on_recharge is not None
-        self.recharge_btn.enabled = self._show_recharge
-        self.recharge_btn_text.enabled = self._show_recharge
-        leave_y = -0.188 if self._show_recharge else -0.144
-        self.leave_btn.y = leave_y
-        self.leave_btn_text.y = leave_y
-        self.is_open = True
-        self.root.enabled = True
-
-    def close(self) -> None:
-        if not self.is_open:
-            return
-        self.is_open = False
-        self.root.enabled = False
-        if self._on_close is not None:
-            self._on_close()
-
-    def _handle_browse(self) -> None:
-        self.close()
-        self._on_browse()
-
-    def _handle_talk(self) -> None:
-        self.close()
-        self._on_talk()
-
-    def _handle_recharge(self) -> None:
-        self.close()
-        if self._on_recharge is not None:
-            self._on_recharge()
-
-    def handle_input(self, key: str) -> bool:
-        if not self.is_open:
-            return False
-        if key in ("escape", "f"):
-            self.close()
-            return True
-        if key in ("1", "enter", "space"):
-            self._handle_browse()
-            return True
-        if key == "2":
-            self._handle_talk()
-            return True
-        if key == "3" and self._show_recharge:
-            self._handle_recharge()
-            return True
-        return True
+        options = [
+            NpcMenuOption("Talk", self._on_talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+            NpcMenuOption("Trade", self._on_browse, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+        ]
+        if self._show_recharge:
+            options.append(NpcMenuOption("Recharge", self._on_recharge, ROW_COLOR_ALT, TXT_COLOR_WARM))
+        options.append(NpcMenuOption("Leave", None, ROW_COLOR_LEAVE, TXT_COLOR_MUTED))
+        self.open_menu(merchant_name, options, target=target)
 
 
 class MerchantShopUI:

@@ -11,6 +11,16 @@ from core.explorer_trade import (
     TRADE_GRID_SLOTS,
     ExplorerTradeSession,
 )
+from ui.npc_context_menu_ui import (
+    ROW_COLOR_ACTION,
+    ROW_COLOR_ALT,
+    ROW_COLOR_TALK,
+    TXT_COLOR_GOLD,
+    TXT_COLOR_LIGHT,
+    TXT_COLOR_WARM,
+    NpcContextMenuUI,
+    NpcMenuOption,
+)
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
@@ -21,8 +31,8 @@ def _ui_layer(ent: Any, order: int) -> Any:
     return ent
 
 
-class ExplorerContextMenuUI:
-    """Small floating action menu anchored beside/above a target explorer (not a full-screen dialog)."""
+class ExplorerContextMenuUI(NpcContextMenuUI):
+    """Small floating action menu anchored beside/above a target explorer (Talk / Trade / Wave)."""
 
     def __init__(
         self,
@@ -32,208 +42,34 @@ class ExplorerContextMenuUI:
         on_wave: Callable[[Any], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ) -> None:
-        from ursina import Entity, Text, Vec3, camera, color
-
+        super().__init__(on_close=on_close)
         self.on_talk = on_talk
         self.on_trade = on_trade
         self.on_wave = on_wave
-        self.on_close = on_close
-
-        self.is_open: bool = False
-        self.target: Any = None
-        self._panel_w = 0.22
-        self._panel_h = 0.184
-        self._row_bounds: list[tuple[str, float, float, float, float]] = []  # (action, x0, x1, y0, y1)
-
-        self.root = Entity(parent=camera.ui, position=(0.0, 0.0, 0.0), enabled=False)
-
-        # Bronze outer border + warm leather backing (matches MerchantShopUI / InventoryUI)
-        self._border = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                color=color.rgba32(150, 108, 58, 245),
-                scale=(self._panel_w + 0.012, self._panel_h + 0.012),
-            ),
-            70,
-        )
-        self._bg = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                color=color.rgba32(107, 79, 54, 252),
-                scale=(self._panel_w, self._panel_h),
-            ),
-            71,
-        )
-        self._title_bar = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                color=color.rgba32(76, 52, 34, 250),
-                scale=(self._panel_w, 0.036),
-                position=(0.0, self._panel_h * 0.5 - 0.018),
-            ),
-            72,
-        )
-        self._title = _ui_layer(
-            Text(
-                parent=self.root,
-                text="",
-                position=(-self._panel_w * 0.5 + 0.014, self._panel_h * 0.5 - 0.018),
-                origin=(-0.5, 0),
-                scale=0.66,
-                color=color.rgb32(252, 224, 134),
-            ),
-            74,
-        )
-        self._close_btn = CloseToggleButton(
-            parent=self.root,
-            position=(self._panel_w * 0.5 - 0.020, self._panel_h * 0.5 - 0.018),
-            size=0.024,
-            on_click=self.close,
-            base_order=75,
-        )
-
-        # Compact leather option rows: Talk, Trade, Wave
-        options = [
-            ("talk", "Talk", (82, 58, 38), (241, 228, 196)),
-            ("trade", "Trade", (74, 62, 38), (252, 228, 156)),
-            ("wave", "Wave", (88, 56, 38), (246, 222, 186)),
-        ]
-        self._row_bgs: dict[str, tuple[Any, tuple[int, int, int]]] = {}
-        row_h = 0.040
-        gap = 0.007
-        y_top = self._panel_h * 0.5 - 0.045 - row_h * 0.5
-        for i, (action, label, bg_rgb, txt_rgb) in enumerate(options):
-            ry = y_top - i * (row_h + gap)
-            rw = self._panel_w - 0.022
-            _ui_layer(
-                Entity(
-                    parent=self.root,
-                    model="quad",
-                    color=color.rgba32(42, 26, 16, 235),
-                    scale=(rw + 0.006, row_h + 0.006),
-                    position=(0.0, ry),
-                ),
-                72,
-            )
-            rb = _ui_layer(
-                Entity(
-                    parent=self.root,
-                    model="quad",
-                    color=color.rgba32(bg_rgb[0], bg_rgb[1], bg_rgb[2], 246),
-                    scale=(rw, row_h),
-                    position=(0.0, ry),
-                ),
-                73,
-            )
-            _ui_layer(
-                Text(
-                    parent=self.root,
-                    text=label,
-                    position=(0.0, ry),
-                    origin=(0, 0),
-                    scale=0.70,
-                    color=color.rgb32(*txt_rgb),
-                ),
-                75,
-            )
-            self._row_bgs[action] = (rb, bg_rgb)
-            self._row_bounds.append((action, -rw * 0.5, rw * 0.5, ry - row_h * 0.5, ry + row_h * 0.5))
-
-        self._Vec3 = Vec3
 
     def open(self, explorer: Any) -> None:
-        self.target = explorer
         handle = str(getattr(getattr(explorer, "profile", None), "handle", "Explorer"))
-        self._title.text = handle
-        self.is_open = True
-        self.root.enabled = True
-        self.update_anchor()
-
-    def close(self) -> None:
-        if not self.is_open:
-            return
-        self.is_open = False
-        self.target = None
-        self.root.enabled = False
-        if self.on_close is not None:
-            self.on_close()
-
-    def update_anchor(self) -> None:
-        """Position the compact floating menu beside/above the target explorer."""
-        if not self.is_open or self.target is None:
-            return
-        from ursina import mouse, window
-        from assets.npcs.mmo_visuals import _world_to_ui
-
-        sp = self.target
-        ui_pt = _world_to_ui(self._Vec3(float(sp.x), float(sp.y) + 2.45, float(sp.z)))
-        if ui_pt is None:
-            # Fallback near upper-center if momentarily behind/off edge
-            cx, cy = 0.0, 0.14
-        else:
-            sx, sy = ui_pt
-            # Place slightly to the right and above the explorer's head so it doesn't cover them.
-            cx = sx + self._panel_w * 0.5 + 0.035
-            cy = sy + 0.04
-            half_screen_x = float(window.aspect_ratio) * 0.5
-            if cx + self._panel_w * 0.5 > half_screen_x - 0.02:
-                cx = sx - self._panel_w * 0.5 - 0.035
-            cx = max(-half_screen_x + self._panel_w * 0.5 + 0.02, min(half_screen_x - self._panel_w * 0.5 - 0.02, cx))
-            cy = max(-0.48 + self._panel_h * 0.5 + 0.02, min(0.48 - self._panel_h * 0.5 - 0.02, cy))
-        self.root.position = (cx, cy, 0.0)
-
-        # Hover highlight
-        from ursina import color
-        mx, my = float(mouse.x), float(mouse.y)
-        lx, ly = mx - cx, my - cy
-        for action, x0, x1, y0, y1 in self._row_bounds:
-            rb, base = self._row_bgs[action]
-            hovered = x0 <= lx <= x1 and y0 <= ly <= y1
-            if hovered:
-                rb.color = color.rgba32(min(255, base[0] + 34), min(255, base[1] + 34), min(255, base[2] + 34), 252)
-            else:
-                rb.color = color.rgba32(base[0], base[1], base[2], 238)
-
-    def is_pointer_over(self, pos: tuple[float, float] | None = None) -> bool:
-        if not self.is_open:
-            return False
-        from ursina import mouse
-        mx, my = (float(mouse.x), float(mouse.y)) if pos is None else (float(pos[0]), float(pos[1]))
-        cx, cy = float(self.root.x), float(self.root.y)
-        return (
-            abs(mx - cx) <= (self._panel_w * 0.5 + 0.008)
-            and abs(my - cy) <= (self._panel_h * 0.5 + 0.008)
-        )
-
-    def handle_click(self) -> bool:
-        """Handle a left-click while open. Returns True if consumed."""
-        if not self.is_open:
-            return False
-        if self._close_btn.is_pointer_over():
-            self.close()
-            return True
-        from ursina import mouse
-        mx, my = float(mouse.x), float(mouse.y)
-        cx, cy = float(self.root.x), float(self.root.y)
-        lx, ly = mx - cx, my - cy
-        for action, x0, x1, y0, y1 in self._row_bounds:
-            if x0 <= lx <= x1 and y0 <= ly <= y1:
-                target = self.target
-                self.close()
-                if action == "talk" and self.on_talk is not None:
-                    self.on_talk(target)
-                elif action == "trade" and self.on_trade is not None:
-                    self.on_trade(target)
-                elif action == "wave" and self.on_wave is not None:
-                    self.on_wave(target)
-                return True
-        if not self.is_pointer_over((mx, my)):
-            self.close()
-            return False
-        return True
+        options = [
+            NpcMenuOption(
+                "Talk",
+                (lambda t=explorer: self.on_talk(t)) if self.on_talk is not None else None,
+                ROW_COLOR_TALK,
+                TXT_COLOR_LIGHT,
+            ),
+            NpcMenuOption(
+                "Trade",
+                (lambda t=explorer: self.on_trade(t)) if self.on_trade is not None else None,
+                ROW_COLOR_ACTION,
+                TXT_COLOR_GOLD,
+            ),
+            NpcMenuOption(
+                "Wave",
+                (lambda t=explorer: self.on_wave(t)) if self.on_wave is not None else None,
+                ROW_COLOR_ALT,
+                TXT_COLOR_WARM,
+            ),
+        ]
+        self.open_menu(handle, options, target=explorer)
 
 
 class ExplorerTradeUI:

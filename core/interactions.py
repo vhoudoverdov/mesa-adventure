@@ -237,13 +237,8 @@ def resolve_contextual_interaction(
             return ContextualInteraction("tavern_chest", lbl, tc, bc, target=near_chest)
         near_npc = tavern_data.find_nearby_npc(px, py, pz)
         if near_npc is not None:
-            if near_npc.role == "innkeeper":
-                lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Rooms  |  [E] Sit at Bar", (48, 30, 18)
-            elif near_npc.floor == 1:
-                lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Play Dice", (42, 28, 18)
-            else:
-                lbl, bc = f"[F] Talk to {near_npc.name} ({near_npc.title})", (42, 28, 18)
-            return ContextualInteraction("tavern_npc", lbl, (255, 234, 166), bc, target=near_npc)
+            bc = (48, 30, 18) if near_npc.role == "innkeeper" else (42, 28, 18)
+            return ContextualInteraction("tavern_npc", f"[F] Talk to {near_npc.name}", (255, 234, 166), bc, target=near_npc)
         if tavern_data.is_near_notice_board(px, py, pz):
             return ContextualInteraction("tavern_notice_board", "[F] Read Tavern Notice Board", (255, 224, 134), (48, 32, 18))
         if tavern_data.is_near_dice_table(px, py, pz):
@@ -281,7 +276,7 @@ def resolve_contextual_interaction(
         if near_cleric is not None:
             return ContextualInteraction(
                 "temple_cleric",
-                f"[F] Ask {near_cleric.name} for a Blessing",
+                f"[F] Talk to {near_cleric.name}",
                 (186, 226, 255),
                 (28, 42, 74),
                 target=near_cleric,
@@ -331,13 +326,13 @@ def resolve_contextual_interaction(
         if near_castle_npc is not None:
             if near_castle_npc.shop_id:
                 lbl, tc, bc = (
-                    f"[F] Speak with {near_castle_npc.name} ({near_castle_npc.title})",
+                    f"[F] Talk to {near_castle_npc.name}",
                     (255, 224, 134),
                     (56, 32, 24),
                 )
             else:
                 lbl, tc, bc = (
-                    f"[F] Talk to {near_castle_npc.name} ({near_castle_npc.title})",
+                    f"[F] Talk to {near_castle_npc.name}",
                     (214, 228, 255),
                     (34, 40, 62),
                 )
@@ -360,10 +355,10 @@ def resolve_contextual_interaction(
         near_ow_npc = find_ow_npc(px, pz)
         if near_ow_npc is not None:
             if getattr(near_ow_npc, "shop_id", ""):
-                lbl = f"[F] Speak with {near_ow_npc.name} ({near_ow_npc.title})"
+                lbl = f"[F] Talk to {near_ow_npc.name}"
                 tc, bc = (255, 224, 134), (56, 32, 24)
             else:
-                lbl = f"[F] Talk to {near_ow_npc.name} ({near_ow_npc.title})"
+                lbl = f"[F] Talk to {near_ow_npc.name}"
                 tc, bc = (232, 240, 255), (34, 42, 58)
             return ContextualInteraction("overworld_npc", lbl, tc, bc, target=near_ow_npc)
 
