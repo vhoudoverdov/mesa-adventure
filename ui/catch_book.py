@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 
 from ursina import Button, Entity, Text, Vec3, camera, color, destroy, held_keys, mouse
-from ursina.shaders import lit_with_shadows_shader, unlit_shader
+from ursina.shaders import unlit_shader
 
 from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name, masterwork_chance
 from assets.professions.cooking_visuals import create_dish_entity
@@ -68,116 +68,8 @@ class CatchBookUI:
         # Studio lighting is driven cleanly by AtmosphereController.apply_studio_lighting()
         # so no stray PointLight competes for lit_with_shadows_shader's p3d_LightSource[0].
 
-        # Rotating collector's display board pivot (beveled molded border, staggered plank relief & brass cradles)
+        # Rotating specimen pivot
         self.board_pivot = Entity(parent=self.stage, position=(0.80, 0.52, 0.0), scale=0.86)
-        # Plaque geometry sits under _plaque_root so Cooking can lay it flat as a hearth trivet under the pot.
-        self._plaque_root = Entity(parent=self.board_pivot)
-        self.board_trim = Entity(
-            parent=self._plaque_root,
-            model="cube",
-            position=(0.0, 0.0, 0.30),
-            scale=(2.82, 1.60, 0.10),
-            color=color.rgb32(62, 38, 24),
-            shader=lit_with_shadows_shader,
-        )
-        self._board_border_rails: list[Entity] = [
-            Entity(
-                parent=self._plaque_root,
-                model="cube",
-                position=(0.0, sy_r * 0.72, 0.21),
-                scale=(2.78, 0.14, 0.12),
-                color=color.rgb32(96, 58, 36),
-                shader=lit_with_shadows_shader,
-            )
-            for sy_r in (-1.0, 1.0)
-        ] + [
-            Entity(
-                parent=self._plaque_root,
-                model="cube",
-                position=(sx_r * 1.32, 0.0, 0.21),
-                scale=(0.14, 1.28, 0.12),
-                color=color.rgb32(96, 58, 36),
-                shader=lit_with_shadows_shader,
-            )
-            for sx_r in (-1.0, 1.0)
-        ]
-        for sx_c in (-1.31, 1.31):
-            for sy_c in (-0.71, 0.71):
-                Entity(
-                    parent=self._plaque_root,
-                    model="cube",
-                    position=(sx_c, sy_c, 0.135),
-                    scale=(0.075, 0.075, 0.04),
-                    color=color.rgb32(222, 182, 76),
-                    shader=lit_with_shadows_shader,
-                )
-        # Recessed shadow backing (`self.board_face`) + 4 running-bond staggered plank/tile courses
-        self.board_face = Entity(
-            parent=self._plaque_root,
-            model="cube",
-            position=(0.0, 0.0, 0.235),
-            scale=(2.48, 1.28, 0.06),
-            color=color.rgb32(84, 52, 30),
-            shader=lit_with_shadows_shader,
-        )
-        self._board_planks: list[tuple[Entity, int]] = []
-        p_ys = (-0.45, -0.15, 0.15, 0.45)
-        for r_i, py_b in enumerate(p_ys):
-            is_odd_b = (r_i % 2 == 1)
-            wts_b = (0.5, 1.0, 1.0, 0.5) if is_odd_b else (1.0, 1.0, 1.0)
-            x_cur_b = -1.22
-            pitch_b = 2.44 / 3.0
-            for c_i, wb in enumerate(wts_b):
-                sw_b = wb * pitch_b
-                xc_b = x_cur_b + 0.5 * sw_b
-                x_cur_b += sw_b
-                sh_off = (-10, 10, -4, 6)[(r_i * 3 + c_i * 5) % 4]
-                dz_b = 0.185 if ((r_i + c_i) % 3 == 1) else 0.193
-                pl = Entity(
-                    parent=self._plaque_root,
-                    model="cube",
-                    position=(xc_b, py_b, dz_b),
-                    scale=(sw_b - 0.024, 0.276, 0.036),
-                    color=color.rgb32(146, 94, 54),
-                    shader=lit_with_shadows_shader,
-                )
-                self._board_planks.append((pl, sh_off))
-        # Twin sculpted brass trophy-mounting pegs projecting cleanly forward to cradle the specimen
-        self._fish_brackets: list[Entity] = []
-        for bx_m in (-0.42, 0.42):
-            br_base = Entity(
-                parent=self._plaque_root,
-                model="cube",
-                position=(bx_m, 0.04, 0.145),
-                scale=(0.14, 0.18, 0.05),
-                color=color.rgb32(154, 122, 54),
-                shader=lit_with_shadows_shader,
-            )
-            br_arm = Entity(
-                parent=self._plaque_root,
-                model="cube",
-                position=(bx_m, 0.04, 0.01),
-                scale=(0.08, 0.10, 0.24),
-                color=color.rgb32(204, 166, 74),
-                shader=lit_with_shadows_shader,
-            )
-            self._fish_brackets.extend([br_base, br_arm])
-        self._nameplate_frame = Entity(
-            parent=self._plaque_root,
-            model="cube",
-            position=(0.0, -0.49, 0.145),
-            scale=(1.26, 0.22, 0.04),
-            color=color.rgb32(96, 74, 34),
-            shader=lit_with_shadows_shader,
-        )
-        self.nameplate = Entity(
-            parent=self._plaque_root,
-            model="cube",
-            position=(0.0, -0.49, 0.115),
-            scale=(1.16, 0.16, 0.03),
-            color=color.rgb32(242, 206, 92),
-            shader=lit_with_shadows_shader,
-        )
 
         self._specimen_root: Entity | None = None
         self._fish_tail: Entity | None = None
@@ -363,42 +255,8 @@ class CatchBookUI:
         discovered = rec.discovered
         display_shiny = discovered and rec.has_shiny and self.show_shiny_variant
 
-        def _paint_plaque(
-            trim_rgb: tuple[int, int, int],
-            face_rgb: tuple[int, int, int],
-            seam_rgb: tuple[int, int, int],
-        ) -> None:
-            t_col = color.rgb32(*trim_rgb)
-            t_sh = unlit_shader if display_shiny else lit_with_shadows_shader
-            self.board_trim.color = color.rgb32(max(12, trim_rgb[0] - 28), max(12, trim_rgb[1] - 22), max(12, trim_rgb[2] - 16))
-            self.board_trim.shader = t_sh
-            for rl in self._board_border_rails:
-                rl.color = t_col
-                rl.shader = t_sh
-            self.board_face.color = color.rgb32(*seam_rgb)
-            for pl, sh_off in self._board_planks:
-                pl.color = color.rgb32(
-                    max(14, min(248, face_rgb[0] + sh_off)),
-                    max(14, min(248, face_rgb[1] + int(round(sh_off * 0.85)))),
-                    max(14, min(248, face_rgb[2] + int(round(sh_off * 0.75)))),
-                )
-            self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
-            self._nameplate_frame.color = color.rgb32(118, 92, 40) if discovered else color.rgb32(48, 54, 68)
-
-        # Reset plaque orientation (upright wall board for Fish/Mine/Herb; flat hearth trivet for Cooking)
-        self._plaque_root.position = Vec3(0.0, 0.0, 0.0)
-        self._plaque_root.rotation = Vec3(0.0, 0.0, 0.0)
-
         if self.active_tab == "fishing":
             assert isinstance(entry, FishSpecies)
-            _paint_plaque(
-                (224, 178, 66) if display_shiny else (96, 58, 36),
-                (146, 94, 54) if discovered else (54, 58, 72),
-                (68, 42, 24) if discovered else (30, 34, 46),
-            )
-            for br in self._fish_brackets:
-                br.enabled = True
-
             sc = 1.05 if entry.body_shape != "titan" else 0.90
             self._specimen_root, self._fish_tail, self._shiny_parts = create_fish_entity(
                 entry,
@@ -410,15 +268,6 @@ class CatchBookUI:
             self._specimen_root.position = Vec3(0.0, 0.08, -0.24)
         elif self.active_tab == "mining":
             assert isinstance(entry, MineralSpec)
-            # Obsidian-slate velvet display frame for Mining specimens!
-            _paint_plaque(
-                (246, 198, 72) if display_shiny else (118, 92, 64),
-                (44, 48, 68) if discovered else (34, 38, 52),
-                (22, 26, 38),
-            )
-            for br in self._fish_brackets:
-                br.enabled = False
-
             self._specimen_root, self._shiny_parts = create_mineral_entity(
                 entry,
                 parent=self.board_pivot,
@@ -429,21 +278,6 @@ class CatchBookUI:
             self._specimen_root.position = Vec3(0.0, -0.08, -0.44)
         elif self.active_tab == "cooking":
             assert isinstance(entry, DishSpec)
-            # Smoky hearth-brick serving trivet laid flat under the pot (golden trim for Masterwork)
-            _paint_plaque(
-                (246, 198, 78) if display_shiny else (130, 70, 44),
-                (84, 52, 40) if discovered else (46, 40, 42),
-                (36, 24, 20),
-            )
-            for br in self._fish_brackets:
-                br.enabled = False
-
-            # Lay the plaque horizontally with its front face (-Z) pointing straight up (+Y)
-            # and its bottom nameplate (-Y) toward the camera (-Z): rotation_x = +90 deg maps
-            # (0, -1, 0) -> (0, 0, -1) and (0, 0, -1) -> (0, +1, 0) in Ursina's left-handed frame.
-            self._plaque_root.rotation = Vec3(90.0, 0.0, 0.0)
-            self._plaque_root.position = Vec3(0.0, -0.05, 0.0)
-
             self._specimen_root, self._shiny_parts = create_dish_entity(
                 entry,
                 parent=self.board_pivot,
@@ -451,19 +285,9 @@ class CatchBookUI:
                 is_shiny=display_shiny,
                 silhouette=not discovered,
             )
-            # Rest the pot cleanly on top of the flat hearth bricks, behind the brass nameplate.
             self._specimen_root.position = Vec3(0.0, -0.215, 0.14)
         elif self.active_tab == "alchemy":
             assert isinstance(entry, PotionSpec)
-            # Violet-oak apothecary shelf with brass trim; Quintessence gilds the frame
-            _paint_plaque(
-                (246, 206, 92) if display_shiny else (132, 96, 58),
-                (62, 44, 76) if discovered else (40, 36, 52),
-                (28, 20, 38),
-            )
-            for br in self._fish_brackets:
-                br.enabled = False
-
             self._specimen_root, self._shiny_parts = create_potion_entity(
                 entry,
                 parent=self.board_pivot,
@@ -474,15 +298,6 @@ class CatchBookUI:
             self._specimen_root.position = Vec3(0.0, -0.47, -0.44)
         else:
             assert isinstance(entry, HerbSpec)
-            # Botanical sage-green pressed-specimen frame for Herbalism!
-            _paint_plaque(
-                (246, 206, 78) if display_shiny else (86, 118, 76),
-                (46, 68, 50) if discovered else (36, 46, 42),
-                (24, 36, 28),
-            )
-            for br in self._fish_brackets:
-                br.enabled = False
-
             self._specimen_root, self._shiny_parts = create_herb_entity(
                 entry,
                 parent=self.board_pivot,
@@ -700,8 +515,7 @@ class CatchBookUI:
 
         camera.fov = 52
         if self.active_tab == "cooking":
-            # High downward culinary angle (46 deg) looking into the dish contents
-            # while framing the entire flat hearth trivet cleanly in the showcase pane.
+            # High downward culinary angle (46 deg) looking into the dish contents.
             camera.position = STUDIO_ORIGIN + Vec3(0.08, 4.08, -3.72)
             camera.rotation = (46.0, 0.0, 0.0)
         else:

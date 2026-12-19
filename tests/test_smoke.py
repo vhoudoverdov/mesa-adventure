@@ -313,11 +313,9 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.catch_book.update(0.016, 1.0)
             from ursina import camera as _u_cam
             self.assertGreater(_u_cam.rotation_x, 30.0)
-            self.assertAlmostEqual(game.catch_book._plaque_root.rotation_x, 90.0, places=2)
             game.catch_book.set_tab("fishing")
             game.catch_book.update(0.016, 1.0)
             self.assertAlmostEqual(_u_cam.rotation_x, 0.0, places=2)
-            self.assertAlmostEqual(game.catch_book._plaque_root.rotation_x, 0.0, places=2)
             game.catch_book.close_book()
             game.cooking_ui.close()
 
