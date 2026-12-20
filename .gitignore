@@ -8,6 +8,7 @@ dist/
 build/
 .pytest_cache/
 *.png
+!docs/sim/*.png
 tools/economy_output/
 tools/emergent_output/
 .DS_Store
