@@ -356,6 +356,10 @@ class MesaUrsinaApp:
             on_browse=self._open_active_merchant_shop,
             on_talk=self._talk_to_active_merchant,
             on_recharge=self._recharge_active_merchant_staves,
+            on_order=self._handle_active_merchant_order,
+            on_bounty=self._handle_active_merchant_bounty,
+            order_label_fn=self._merchant_order_label,
+            bounty_label_fn=self._merchant_bounty_label,
         )
         self.merchant_shop_ui = MerchantShopUI(
             self.profile.inventory,
@@ -3122,6 +3126,67 @@ class MesaUrsinaApp:
         npc.chat_text = line
         npc.chat_until = self.elapsed + 5.5
         self.mmo.push_dialogue(npc.name, self._merchant_venue(), line, rgb=(252, 230, 178))
+
+    def _merchant_order_label(self, shop_id: str) -> str | None:
+        wo = self.profile.emergence.work_orders
+        if wo.spec_for(shop_id) is None:
+            return None
+        existing = wo.order_for_shop(shop_id)
+        if existing is None:
+            return "Commission"
+        if existing.status == "ready":
+            return "Collect Order"
+        return f"Order ({max(1, int(round(existing.hours_left)))}h)"
+
+    def _merchant_bounty_label(self, shop_id: str) -> str | None:
+        em = self.profile.emergence
+        bounty = em.work_orders.active_bounty(shop_id, em.market)
+        if bounty is None:
+            return None
+        good, _idx = bounty
+        return f"Bounty: {good.title()}"
+
+    def _handle_active_merchant_order(self) -> None:
+        npc = self._active_merchant
+        if npc is None:
+            return
+        em = self.profile.emergence
+        wo = em.work_orders
+        existing = wo.order_for_shop(npc.shop_id)
+        if existing is not None:
+            ok, msg, _item = wo.collect_order(npc.shop_id, self.profile.inventory)
+            if ok:
+                self.inventory_ui.refresh()
+                self.persist()
+            self.set_toast(msg, 3.0)
+            return
+        order, msg = wo.place_order(
+            npc.shop_id,
+            self.profile.inventory,
+            self.profile.currency,
+            market=em.market,
+        )
+        if order is not None:
+            self.inventory_ui.refresh()
+            self.persist()
+        self.set_toast(msg, 3.0)
+
+    def _handle_active_merchant_bounty(self) -> None:
+        npc = self._active_merchant
+        if npc is None:
+            return
+        em = self.profile.emergence
+        ok, msg, _reward = em.work_orders.fulfill_bounty(
+            npc.shop_id,
+            self.profile.inventory,
+            self.profile.currency,
+            em.market,
+            guilds=em.guilds,
+        )
+        if ok:
+            self.inventory_ui.refresh()
+            self.persist()
+        self.set_toast(msg, 3.0)
 
     def _recharge_active_merchant_staves(self) -> None:
         from ui.merchant_shop_ui import recharge_player_staves
