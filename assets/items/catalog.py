@@ -965,15 +965,17 @@ _ALL_ITEMS_CACHE: dict[str, Item] | None = None
 
 
 def all_items_catalog() -> dict[str, Item]:
-    """Unified lazy-built lookup across `ITEM_CATALOG`, `cooking_item_catalog()`, and `alchemy_item_catalog()`."""
+    """Unified lazy-built lookup across `ITEM_CATALOG`, cooking, alchemy, and forgecraft items."""
     global _ALL_ITEMS_CACHE
     if _ALL_ITEMS_CACHE is None:
         from assets.items.alchemy_items import alchemy_item_catalog
         from assets.items.cooking_items import cooking_item_catalog
+        from assets.items.forgecraft_items import forgecraft_item_catalog
 
         _ALL_ITEMS_CACHE = {
             **cooking_item_catalog(),
             **alchemy_item_catalog(),
+            **forgecraft_item_catalog(),
             **ITEM_CATALOG,
         }
     return _ALL_ITEMS_CACHE

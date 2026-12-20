@@ -1,0 +1,423 @@
+"""Engine-agnostic Consumable Forgecraft logic for mesa-adventure.
+
+Closes the Mining resource loop: mined minerals (copper, silver, gold, quartz,
+amethyst, sunstone) are stashed as stackable items (`min_*`) and forged at any
+campfire's Forge tab into consumable Whetstones, Armor Plating kits, Focusing
+Crystals (instant staff charge restoration + arcane buffs), and ammunition.
+
+Uses the player's Mining level for success and Masterwork odds and awards Mining XP.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+
+from assets.professions.core import RARITY_XP, PlayerProfile
+from assets.professions.mining import DEPOSIT_TYPES, MINERAL_BY_ID
+
+MAX_FORGE_BATCH: int = 5
+SHINY_MASTERWORK_BONUS: float = 0.35
+
+
+@dataclass(frozen=True)
+class ForgeRecipe:
+    """Declarative recipe mapping deposit-type counts to a forged consumable or ammo batch."""
+
+    id: str
+    name: str
+    kind: str                                  # "whetstone" | "plating" | "crystal" | "ammo"
+    rarity: str                                # "common" | "uncommon" | "rare" | "mythic"
+    min_level: int
+    deposits: tuple[tuple[str, int], ...]      # ((deposit_type, count), ...)
+    value_copper: int
+    description: str
+    # --- Consumable buff parameters (used when kind != "ammo") ---
+    duration_s: float = 0.0
+    damage_bonus: int = 0
+    mw_damage_bonus: int = 0
+    stat_deltas: tuple[tuple[str, int], ...] = ()
+    mw_stat_deltas: tuple[tuple[str, int], ...] = ()
+    resist_mods: tuple[tuple[str, float], ...] = ()
+    mw_resist_mods: tuple[tuple[str, float], ...] = ()
+    staff_recharge: int = 0
+    mw_staff_recharge: int = 0
+    charge_refresh_pct: float = 0.0
+    mw_charge_refresh_pct: float = 0.0
+    spell_focus_pct: float = 0.0
+    mw_spell_focus_pct: float = 0.0
+    spell_cd_mult: float = 1.0
+    mw_spell_cd_mult: float = 1.0
+    # --- Ammunition batch parameters (used when kind == "ammo") ---
+    ammo_item_id: str = ""
+    ammo_qty: int = 0
+    mw_ammo_qty: int = 0
+    color_rgb: tuple[int, int, int] = (218, 152, 92)
+
+    @property
+    def total_inputs(self) -> int:
+        return sum(qty for _, qty in self.deposits)
+
+    @property
+    def req_dict(self) -> dict[str, int]:
+        return dict(self.deposits)
+
+
+FORGE_RECIPES: tuple[ForgeRecipe, ...] = (
+    # --- Whetstones (weapon damage buffs, stack_group="whetstone") ---
+    ForgeRecipe(
+        id="forge_copper_whetstone",
+        name="Copper Whetstone",
+        kind="whetstone",
+        rarity="common",
+        min_level=1,
+        deposits=(("copper", 2),),
+        value_copper=22,
+        description="A coarse bronze-grit honing block that puts a keen bite on any blade.",
+        duration_s=180.0,
+        damage_bonus=4,
+        mw_damage_bonus=6,
+        color_rgb=(218, 128, 72),
+    ),
+    ForgeRecipe(
+        id="forge_silver_whetstone",
+        name="Silvered Whetstone",
+        kind="whetstone",
+        rarity="uncommon",
+        min_level=3,
+        deposits=(("silver", 2),),
+        value_copper=52,
+        description="Fine silver-dusted stone that leaves a gleaming, razor-true edge.",
+        duration_s=210.0,
+        damage_bonus=7,
+        mw_damage_bonus=10,
+        color_rgb=(214, 228, 244),
+    ),
+    ForgeRecipe(
+        id="forge_gold_whetstone",
+        name="Gilded Honing Stone",
+        kind="whetstone",
+        rarity="rare",
+        min_level=5,
+        deposits=(("gold", 1), ("silver", 1)),
+        value_copper=120,
+        description="Weighted gold-inlaid whetstone balanced for crisp, heavy strikes.",
+        duration_s=240.0,
+        damage_bonus=10,
+        mw_damage_bonus=14,
+        stat_deltas=(("strength", 1), ("dexterity", 1)),
+        mw_stat_deltas=(("strength", 2), ("dexterity", 2)),
+        color_rgb=(248, 204, 72),
+    ),
+    ForgeRecipe(
+        id="forge_sunstone_edge",
+        name="Sunstone Edge Oil",
+        kind="whetstone",
+        rarity="mythic",
+        min_level=7,
+        deposits=(("sunstone", 1), ("copper", 1)),
+        value_copper=210,
+        description="Powdered sunstone suspended in tempered copper filings; burns bright along steel.",
+        duration_s=270.0,
+        damage_bonus=12,
+        mw_damage_bonus=16,
+        resist_mods=(("fire", 0.25),),
+        mw_resist_mods=(("fire", 0.35),),
+        color_rgb=(255, 168, 56),
+    ),
+    # --- Armor Plating / Temper Kits (defensive buffs, stack_group="plating") ---
+    ForgeRecipe(
+        id="forge_copper_rivets",
+        name="Copper Rivet Kit",
+        kind="plating",
+        rarity="common",
+        min_level=1,
+        deposits=(("copper", 2), ("quartz", 1)),
+        value_copper=38,
+        description="Quick-set bronze studs and quartz grit to reinforce armor seams in the field.",
+        duration_s=240.0,
+        stat_deltas=(("vitality", 2),),
+        mw_stat_deltas=(("vitality", 3),),
+        resist_mods=(("nature", 0.15), ("water", 0.15)),
+        mw_resist_mods=(("nature", 0.22), ("water", 0.22)),
+        color_rgb=(188, 134, 96),
+    ),
+    ForgeRecipe(
+        id="forge_silver_plates",
+        name="Silvered Ward Plates",
+        kind="plating",
+        rarity="rare",
+        min_level=4,
+        deposits=(("silver", 2), ("amethyst", 1)),
+        value_copper=135,
+        description="Thin silver shims etched with amethyst dust to turn aside dark and arcane blows.",
+        duration_s=270.0,
+        stat_deltas=(("vitality", 3),),
+        mw_stat_deltas=(("vitality", 4),),
+        resist_mods=(("shadow", 0.25), ("arcane", 0.25)),
+        mw_resist_mods=(("shadow", 0.35), ("arcane", 0.35)),
+        color_rgb=(196, 174, 236),
+    ),
+    ForgeRecipe(
+        id="forge_sunstone_gilding",
+        name="Sunstone Aegis Polish",
+        kind="plating",
+        rarity="mythic",
+        min_level=7,
+        deposits=(("sunstone", 1), ("gold", 1)),
+        value_copper=260,
+        description="Radiant mineral paste baked over armor plates to deflect elemental fury.",
+        duration_s=300.0,
+        stat_deltas=(("vitality", 4),),
+        mw_stat_deltas=(("vitality", 6),),
+        resist_mods=(("fire", 0.25), ("lightning", 0.25), ("shadow", 0.25)),
+        mw_resist_mods=(("fire", 0.35), ("lightning", 0.35), ("shadow", 0.35)),
+        color_rgb=(255, 206, 92),
+    ),
+    # --- Focusing Crystals (instant staff recharge + arcane buffs, stack_group="crystal") ---
+    ForgeRecipe(
+        id="forge_quartz_prism",
+        name="Quartz Focusing Prism",
+        kind="crystal",
+        rarity="uncommon",
+        min_level=2,
+        deposits=(("quartz", 2),),
+        value_copper=48,
+        description="A hand-faceted quartz prism that channels ambient mana back into spent staves.",
+        duration_s=120.0,
+        staff_recharge=4,
+        mw_staff_recharge=6,
+        charge_refresh_pct=10.0,
+        mw_charge_refresh_pct=16.0,
+        color_rgb=(196, 228, 255),
+    ),
+    ForgeRecipe(
+        id="forge_amethyst_core",
+        name="Amethyst Resonance Core",
+        kind="crystal",
+        rarity="rare",
+        min_level=5,
+        deposits=(("amethyst", 2),),
+        value_copper=128,
+        description="Humming violet crystal core that recharges staves and sharpens spellcraft.",
+        duration_s=180.0,
+        staff_recharge=8,
+        mw_staff_recharge=12,
+        spell_focus_pct=15.0,
+        mw_spell_focus_pct=22.0,
+        spell_cd_mult=0.92,
+        mw_spell_cd_mult=0.88,
+        color_rgb=(198, 114, 250),
+    ),
+    ForgeRecipe(
+        id="forge_astral_lens",
+        name="Sun-Cut Astral Lens",
+        kind="crystal",
+        rarity="mythic",
+        min_level=8,
+        deposits=(("sunstone", 1), ("amethyst", 1)),
+        value_copper=245,
+        description="An ancient-style dual crystal lens that floods staves with power and hastens incantations.",
+        duration_s=240.0,
+        staff_recharge=14,
+        mw_staff_recharge=20,
+        stat_deltas=(("magic", 2),),
+        mw_stat_deltas=(("magic", 3),),
+        spell_focus_pct=25.0,
+        mw_spell_focus_pct=35.0,
+        spell_cd_mult=0.88,
+        mw_spell_cd_mult=0.82,
+        color_rgb=(248, 168, 255),
+    ),
+    # --- Forged Ammunition (yields real catalog bolts / pellets) ---
+    ForgeRecipe(
+        id="forge_copper_bolts",
+        name="Copper-Tipped Bolts",
+        kind="ammo",
+        rarity="common",
+        min_level=1,
+        deposits=(("copper", 1),),
+        value_copper=14,
+        description="Hand-hammered copper quarrel tips fletched over the campfire.",
+        ammo_item_id="bolts",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(212, 126, 70),
+    ),
+    ForgeRecipe(
+        id="forge_silver_pellets",
+        name="Silvered Sling Pellets",
+        kind="ammo",
+        rarity="uncommon",
+        min_level=2,
+        deposits=(("silver", 1),),
+        value_copper=24,
+        description="Dense cast silver shot molded for crisp sling arcs.",
+        ammo_item_id="pellets",
+        ammo_qty=30,
+        mw_ammo_qty=45,
+        color_rgb=(214, 226, 240),
+    ),
+)
+
+FORGE_RECIPE_BY_ID: dict[str, ForgeRecipe] = {r.id: r for r in FORGE_RECIPES}
+
+
+def mineral_id_from_item_id(item_id: str) -> tuple[str, bool] | None:
+    """Decode `min_<mineral_id>[_shiny]` -> `(mineral_id, is_shiny)`, or None if not a mineral item."""
+    if not isinstance(item_id, str) or not item_id.startswith("min_"):
+        return None
+    rest = item_id[4:]
+    shiny = rest.endswith("_shiny")
+    if shiny:
+        rest = rest[:-6]
+    if rest not in MINERAL_BY_ID:
+        return None
+    return rest, shiny
+
+
+def deposit_counts_from_items(item_counts: dict[str, int]) -> tuple[dict[str, int], bool]:
+    """Sum placed `min_*` items into `{deposit_type: count}` and return whether any shiny mineral was present."""
+    pool: dict[str, int] = {}
+    has_shiny = False
+    for item_id, qty in item_counts.items():
+        if qty <= 0:
+            continue
+        decoded = mineral_id_from_item_id(item_id)
+        if decoded is None:
+            continue
+        mid, is_shiny = decoded
+        if is_shiny:
+            has_shiny = True
+        dep = MINERAL_BY_ID[mid].deposit_type
+        pool[dep] = pool.get(dep, 0) + int(qty)
+    return pool, has_shiny
+
+
+def match_forge_recipe(item_counts: dict[str, int]) -> tuple[ForgeRecipe, int, bool] | None:
+    """Match an exact multiple (`1..MAX_FORGE_BATCH`) of a `ForgeRecipe`'s deposit requirements.
+
+    Returns `(recipe, batch_count, has_shiny)` or `None` if no recipe matches cleanly.
+    """
+    pool, has_shiny = deposit_counts_from_items(item_counts)
+    if not pool:
+        return None
+    best: tuple[ForgeRecipe, int] | None = None
+    for recipe in FORGE_RECIPES:
+        req = recipe.req_dict
+        if set(pool.keys()) != set(req.keys()):
+            continue
+        k: int | None = None
+        ok = True
+        for dep, need in req.items():
+            have = pool.get(dep, 0)
+            if have < need or have % need != 0:
+                ok = False
+                break
+            mult = have // need
+            if k is None:
+                k = mult
+            elif k != mult:
+                ok = False
+                break
+        if ok and k is not None and 1 <= k <= MAX_FORGE_BATCH:
+            if best is None or recipe.total_inputs > best[0].total_inputs:
+                best = (recipe, k)
+    if best is None:
+        return None
+    return best[0], best[1], has_shiny
+
+
+def forge_success_chance(mining_level: int, recipe: ForgeRecipe) -> float:
+    return max(0.50, min(0.98, 0.76 + 0.04 * (int(mining_level) - int(recipe.min_level))))
+
+
+def forge_masterwork_chance(mining_level: int, recipe: ForgeRecipe, has_shiny: bool = False) -> float:
+    if int(mining_level) < int(recipe.min_level):
+        base = 0.0
+    else:
+        base = min(0.80, 0.08 * (int(mining_level) - int(recipe.min_level) + 1))
+    if has_shiny:
+        base = min(0.95, base + SHINY_MASTERWORK_BONUS)
+    return base
+
+
+@dataclass(frozen=True)
+class ForgeResult:
+    recipe: ForgeRecipe | None
+    batches: int
+    normal: int
+    masterwork: int
+    failed: int
+    outputs: tuple[tuple[str, int], ...]       # ((item_id, quantity), ...)
+    xp_gained: int
+    leveled_up: bool
+    new_level: int
+
+
+def forge(
+    profile: PlayerProfile,
+    item_counts: dict[str, int],
+    rng: random.Random | None = None,
+) -> ForgeResult:
+    """Forge placed minerals using the player's Mining skill and award Mining XP."""
+    rng = rng or random.Random()
+    prof = profile.get_profession("mining")
+    lv = prof.level
+    matched = match_forge_recipe(item_counts)
+    if matched is None:
+        return ForgeResult(None, 0, 0, 0, 0, (), 0, False, lv)
+
+    recipe, batches, has_shiny = matched
+    succ_p = forge_success_chance(lv, recipe)
+    mw_p = forge_masterwork_chance(lv, recipe, has_shiny=has_shiny)
+    normal = 0
+    masterwork = 0
+    failed = 0
+    out_counts: dict[str, int] = {}
+
+    for _ in range(batches):
+        if rng.random() > succ_p:
+            failed += 1
+            continue
+        is_mw = rng.random() < mw_p
+        if is_mw:
+            masterwork += 1
+        else:
+            normal += 1
+        if recipe.kind == "ammo":
+            qty = recipe.mw_ammo_qty if is_mw else recipe.ammo_qty
+            out_counts[recipe.ammo_item_id] = out_counts.get(recipe.ammo_item_id, 0) + qty
+        else:
+            out_id = f"{recipe.id}_mw" if is_mw else recipe.id
+            out_counts[out_id] = out_counts.get(out_id, 0) + 1
+
+    base_xp = RARITY_XP.get(recipe.rarity, 10)
+    xp = normal * base_xp + masterwork * int(round(base_xp * 1.5)) + failed * max(2, base_xp // 4)
+    leveled_up = False
+    if xp > 0:
+        before_lv = prof.level
+        prof.add_xp(xp)
+        leveled_up = prof.level > before_lv
+
+    return ForgeResult(
+        recipe=recipe,
+        batches=batches,
+        normal=normal,
+        masterwork=masterwork,
+        failed=failed,
+        outputs=tuple(out_counts.items()),
+        xp_gained=xp,
+        leveled_up=leveled_up,
+        new_level=prof.level,
+    )
+
+
+def format_deposit_pool(pool: dict[str, int]) -> str:
+    """Short human-readable summary of placed deposit types for the Forge UI."""
+    if not pool:
+        return ""
+    parts = []
+    for dep in sorted(pool.keys()):
+        label = DEPOSIT_TYPES[dep].label.split()[0] if dep in DEPOSIT_TYPES else dep.title()
+        parts.append(f"{label} x{pool[dep]}")
+    return ", ".join(parts)

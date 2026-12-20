@@ -229,6 +229,11 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
 
         if build_alchemy_icon(root, icon_key, bin_base):
             return root
+    if icon_key.startswith("forge_"):
+        from ui.ingredient_icons import build_ingredient_icon
+
+        if build_ingredient_icon(root, icon_key, bin_base):
+            return root
     if ":" in icon_key:
         from ui.ingredient_icons import build_ingredient_icon
 
