@@ -40,8 +40,8 @@ CATS: tuple[tuple[str, str], ...] = (
 )
 _ROWS = 10
 _ROW_H = 0.0385
-_LIST_X0 = -0.575
-_LIST_W = 0.60
+_LIST_X0 = -0.555
+_LIST_W = 0.58
 
 
 from ui.theme import ui_layer as _ui_layer
@@ -131,10 +131,10 @@ class AuctionHouseUI:
         self._collect_btn = _Button(self.root, 0.50, 0.352, 0.20, 0.036, "Collect", self._collect, (46, 120, 70))
 
         # List column
-        _ui_layer(Entity(parent=self.root, model="quad", position=(-0.275, -0.020, -0.22), scale=(0.62, 0.45 + 0.04),
+        _ui_layer(Entity(parent=self.root, model="quad", position=(-0.265, -0.025, -0.22), scale=(0.60, 0.55),
                          color=color.rgba32(226, 210, 174, 240)), 136)
-        self._hdr_l = _text(_LIST_X0 + 0.006, 0.222, 0.60, (96, 70, 44), (-0.5, 0), "")
-        self._hdr_r = _text(_LIST_X0 + _LIST_W - 0.006, 0.222, 0.60, (96, 70, 44), (0.5, 0), "")
+        self._hdr_l = _text(_LIST_X0 + 0.006, 0.226, 0.60, (96, 70, 44), (-0.5, 0), "")
+        self._hdr_r = _text(_LIST_X0 + _LIST_W - 0.006, 0.226, 0.60, (96, 70, 44), (0.5, 0), "")
         self._row_bg: list[Entity] = []
         self._row_l: list[Text] = []
         self._row_r: list[Text] = []
@@ -148,39 +148,39 @@ class AuctionHouseUI:
             self._row_r.append(_text(_LIST_X0 + _LIST_W - 0.008, y, 0.60, (70, 52, 36), (0.5, 0)))
         self._up = _Button(self.root, 0.055, 0.205, 0.030, 0.034, "^", lambda: self._scroll_by(-3))
         self._dn = _Button(self.root, 0.055, -0.205, 0.030, 0.034, "v", lambda: self._scroll_by(3))
-        self._sort_btn = _Button(self.root, -0.47, -0.262, 0.17, 0.036, "Sort: Ending soon", self._cycle_sort, (86, 98, 150))
-        self._cat_btn = _Button(self.root, -0.290, -0.262, 0.170, 0.036, "All gear", self._cycle_cat, (86, 98, 150))
-        self._count = _text(-0.105, -0.262, 0.60, (96, 70, 44), (0, 0))
+        self._sort_btn = _Button(self.root, -0.47, -0.265, 0.17, 0.036, "Sort: Ending soon", self._cycle_sort, (86, 98, 150))
+        self._cat_btn = _Button(self.root, -0.290, -0.265, 0.170, 0.036, "All gear", self._cycle_cat, (86, 98, 150))
+        self._count = _text(-0.105, -0.265, 0.60, (96, 70, 44), (0, 0))
 
         # Detail column
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.335, -0.020, -0.22), scale=(0.50, 0.49),
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.325, -0.025, -0.22), scale=(0.48, 0.55),
                          color=color.rgba32(226, 210, 174, 240)), 136)
-        self._d_name = _text(0.335, 0.215, 0.80, (44, 30, 20))
+        self._d_name = _text(0.325, 0.226, 0.80, (44, 30, 20))
         self._d_lines = [_text(0.10, 0.170 - i * 0.0285, 0.58, (52, 36, 24), (-0.5, 0)) for i in range(11)]
-        self._bid_lbl = _text(0.335, -0.150, 0.70, (40, 48, 96))
+        self._bid_lbl = _text(0.325, -0.150, 0.70, (40, 48, 96))
         by = -0.190
-        self._b_min = _Button(self.root, 0.150, by, 0.075, 0.034, "Min", lambda: self._set_bid("min"))
-        self._b_dec = _Button(self.root, 0.235, by, 0.075, 0.034, "-", lambda: self._set_bid("dec"))
-        self._b_inc = _Button(self.root, 0.320, by, 0.075, 0.034, "+5%", lambda: self._set_bid("inc"))
-        self._b_inc2 = _Button(self.root, 0.405, by, 0.075, 0.034, "+25%", lambda: self._set_bid("inc2"))
-        self._b_watch = _Button(self.root, 0.525, by, 0.090, 0.034, "Watch", self._do_watch, (120, 96, 52))
-        self._b_bid = _Button(self.root, 0.225, -0.245, 0.170, 0.040, "Place Bid", self._do_bid, (46, 98, 150))
-        self._b_buy = _Button(self.root, 0.425, -0.245, 0.170, 0.040, "Buyout", self._do_buyout, (150, 98, 40))
-        self._b_cancel = _Button(self.root, 0.335, -0.245, 0.24, 0.040, "Withdraw Auction", self._do_cancel, (140, 60, 50))
+        self._b_min = _Button(self.root, 0.135, by, 0.070, 0.034, "Min", lambda: self._set_bid("min"))
+        self._b_dec = _Button(self.root, 0.213, by, 0.070, 0.034, "-", lambda: self._set_bid("dec"))
+        self._b_inc = _Button(self.root, 0.291, by, 0.070, 0.034, "+5%", lambda: self._set_bid("inc"))
+        self._b_inc2 = _Button(self.root, 0.369, by, 0.070, 0.034, "+25%", lambda: self._set_bid("inc2"))
+        self._b_watch = _Button(self.root, 0.490, by, 0.080, 0.034, "Watch", self._do_watch, (120, 96, 52))
+        self._b_bid = _Button(self.root, 0.240, -0.265, 0.170, 0.040, "Place Bid", self._do_bid, (46, 98, 150))
+        self._b_buy = _Button(self.root, 0.410, -0.265, 0.170, 0.040, "Buyout", self._do_buyout, (150, 98, 40))
+        self._b_cancel = _Button(self.root, 0.325, -0.265, 0.24, 0.040, "Withdraw Auction", self._do_cancel, (140, 60, 50))
         # Sell controls
-        self._s_start = _text(0.215, -0.120, 0.64, (40, 48, 96), (-0.5, 0))
-        self._s_buy = _text(0.215, -0.162, 0.64, (40, 48, 96), (-0.5, 0))
-        self._s_dur = _text(0.215, -0.204, 0.64, (40, 48, 96), (-0.5, 0))
+        self._s_start = _text(0.100, -0.120, 0.64, (40, 48, 96), (-0.5, 0))
+        self._s_buy = _text(0.100, -0.162, 0.64, (40, 48, 96), (-0.5, 0))
+        self._s_dur = _text(0.100, -0.204, 0.64, (40, 48, 96), (-0.5, 0))
         self._sb = [
-            _Button(self.root, 0.395, -0.120, 0.060, 0.030, "-10%", lambda: self._adj("start", 0.9)),
-            _Button(self.root, 0.460, -0.120, 0.060, 0.030, "+10%", lambda: self._adj("start", 1.1)),
-            _Button(self.root, 0.395, -0.162, 0.060, 0.030, "-10%", lambda: self._adj("buy", 0.9)),
-            _Button(self.root, 0.460, -0.162, 0.060, 0.030, "+10%", lambda: self._adj("buy", 1.1)),
-            _Button(self.root, 0.395, -0.204, 0.125, 0.030, "Duration", self._cycle_dur),
+            _Button(self.root, 0.462, -0.120, 0.062, 0.030, "-10%", lambda: self._adj("start", 0.9)),
+            _Button(self.root, 0.528, -0.120, 0.062, 0.030, "+10%", lambda: self._adj("start", 1.1)),
+            _Button(self.root, 0.462, -0.162, 0.062, 0.030, "-10%", lambda: self._adj("buy", 0.9)),
+            _Button(self.root, 0.528, -0.162, 0.062, 0.030, "+10%", lambda: self._adj("buy", 1.1)),
+            _Button(self.root, 0.507, -0.204, 0.100, 0.030, "Duration", self._cycle_dur),
         ]
-        self._b_list = _Button(self.root, 0.335, -0.255, 0.24, 0.040, "List for Auction", self._do_list, (46, 120, 70))
+        self._b_list = _Button(self.root, 0.325, -0.265, 0.24, 0.040, "List for Auction", self._do_list, (46, 120, 70))
         self._msg = _text(0.0, -0.325, 0.62, (120, 50, 40), (0, 0))
-        self._foot = _text(0.0, -0.360, 0.54, (110, 90, 60), (0, 0),
+        self._foot = _text(0.0, -0.360, 0.66, (110, 90, 60), (0, 0),
                            f"Deposit 4% non-refundable; the House keeps {int(SALE_CUT * 100)}% of a sale; "
                            f"up to {MAX_PLAYER_LISTINGS} auctions.")
 
@@ -537,9 +537,9 @@ class AuctionHouseUI:
         lines += self._item_lines(item)
         for t, s in zip(self._d_lines, lines):
             t.text = s
-        self._s_start.text = f"Unit price: {format_copper(self._start)}/ea"
+        self._s_start.text = f"Unit: {format_copper(self._start)}/ea"
         self._s_buy.text = f"Stack total: {format_copper(self._start * int(item.quantity))} (5% cut)"
-        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h   Deposit: none"
+        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h  Fee: none"
         for i, b in enumerate(self._sb):
             b.show(i in (0, 1, 4))
         self._b_list.label("Consign Stack")
@@ -556,7 +556,7 @@ class AuctionHouseUI:
             t.text = s
         self._s_start.text = f"Start bid: {format_copper(self._start)}"
         self._s_buy.text = f"Buyout: {format_copper(self._buyout) if self._buyout else 'none'}"
-        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h   Deposit: {format_copper(deposit_for(int(item.value_copper)))}"
+        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h  Deposit: {format_copper(deposit_for(int(item.value_copper)))}"
         for b in self._sb:
             b.show(True)
         self._b_list.show(True)
