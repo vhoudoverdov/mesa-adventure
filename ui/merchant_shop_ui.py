@@ -78,24 +78,27 @@ def get_weapon_merchant_stock(rng: random.Random | None = None) -> list[Inventor
 
 
 def get_armor_merchant_stock() -> list[InventoryItem]:
-    """Return the Armor Merchant's stock: all defined Armor pieces plus the 5 vendor-stocked Shields."""
+    """Return the Armor Merchant's stock: all vendor-sold Armor pieces plus the 5 vendor-stocked Shields."""
     from assets.items import ITEM_CATALOG
 
     return [
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
-        if item.category == "armor" or (item.category == "shield" and bool(getattr(item, "vendor_sold", False)))
+        if (item.category == "armor" and bool(getattr(item, "vendor_sold", True)))
+        or (item.category == "shield" and bool(getattr(item, "vendor_sold", False)))
     ]
 
 
 def get_trinket_merchant_stock() -> list[InventoryItem]:
-    """Return the Trinket Merchant's stock: all Faire Trinkets (Common, Magic & Renowned; excluding boss-only relics)."""
+    """Return the Trinket Merchant's stock: all vendor-sold Faire Trinkets (excluding drop/boss-only relics)."""
     from assets.items import ITEM_CATALOG
 
     return [
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
-        if item.category == "trinket" and item.id != "fragment_of_a_dead_star"
+        if item.category == "trinket"
+        and item.id != "fragment_of_a_dead_star"
+        and bool(getattr(item, "vendor_sold", True))
     ]
 
 
@@ -119,13 +122,13 @@ def get_apothecary_merchant_stock() -> list[InventoryItem]:
 
 
 def get_magic_weapon_merchant_stock() -> list[InventoryItem]:
-    """Return the Magic Weapons Merchant's stock: all defined Staves in `ITEM_CATALOG`."""
+    """Return the Magic Weapons Merchant's stock: all vendor-sold Staves in `ITEM_CATALOG`."""
     from assets.items import ITEM_CATALOG
 
     return [
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
-        if item.category == "weapon" and item.subtype == "staff"
+        if item.category == "weapon" and item.subtype == "staff" and bool(getattr(item, "vendor_sold", True))
     ]
 
 

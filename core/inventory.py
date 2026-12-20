@@ -455,18 +455,22 @@ class InventoryBag:
         return None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "name": self.name,
             "capacity": self.capacity,
             "base_capacity": self.base_capacity,
             "slots": {str(i): item.to_dict() for i, item in enumerate(self.slots) if item is not None},
         }
+        if self.paper_doll:
+            d["paper_doll"] = True
+        return d
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InventoryBag:
         cap = max(1, int(data.get("capacity", DEFAULT_BAG_SLOTS)))
         bag = cls(name=str(data.get("name", "Backpack")), capacity=cap)
         bag.base_capacity = max(1, min(cap, int(data.get("base_capacity", cap))))
+        bag.paper_doll = bool(data.get("paper_doll", cap > bag.base_capacity))
         raw_slots = data.get("slots", {})
         if isinstance(raw_slots, dict):
             for k, v in raw_slots.items():

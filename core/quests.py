@@ -538,6 +538,8 @@ class QuestLog:
         self.quests = [item for item in self.quests if item.quest_id != quest_id]
         if quest_id not in self.completed_ids:
             self.completed_ids.append(quest_id)
+            if len(self.completed_ids) > 200:
+                del self.completed_ids[:-200]
         self.completed_counts[q.template_id] = self.completed_counts.get(q.template_id, 0) + 1
         if currency is not None and q.reward_copper > 0:
             currency.add(q.reward_copper)
@@ -559,6 +561,8 @@ class QuestLog:
         self.quests = [item for item in self.quests if item.quest_id != quest_id]
         if quest_id not in self.completed_ids:
             self.completed_ids.append(quest_id)
+            if len(self.completed_ids) > 200:
+                del self.completed_ids[:-200]
         self.completed_counts[q.template_id] = self.completed_counts.get(q.template_id, 0) + 1
         return True
 

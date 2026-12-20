@@ -132,6 +132,8 @@ class PotionBrewItem(ConsumableItem):
         lines: list[str] = []
         if s.heal_hp:
             lines.append(f"Restores {potion_heal(s, t, q)} HP")
+            if t >= 3 or q:
+                lines.append("Excess heal grants 10s Vitality Ward (up to 50% Max HP)")
         if s.regen_hp:
             lines.append(f"Regenerates {int(round(s.regen_hp * (1.0 if t == 1 else 1.15 if t == 2 else 1.3) * (1.5 if q else 1.0)))} HP / 2s")
         if s.cleanse:

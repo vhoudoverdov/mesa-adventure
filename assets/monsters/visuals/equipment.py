@@ -322,27 +322,37 @@ def build_held_weapon_parts(
 
     slash_z, slash_len, slash_w = 0.86, 0.92, 0.55
 
-    if weapon_id == "twin_daggers":
-        # Sleek shadow-steel rogue dagger (built per hand when dual-wielding!)
+    if is_dual_wield_weapon_id(weapon_id):
+        # Sleek paired rogue daggers (built per hand when dual-wielding; tinted per catalog item if custom)
+        from assets.items import get_item
+
+        cat_dg = get_item(weapon_id)
+        d_blade = tuple(getattr(cat_dg, "primary_rgb", steel)) if cat_dg is not None else steel
+        d_trim = tuple(getattr(cat_dg, "accent_rgb", (108, 116, 132))) if cat_dg is not None else (108, 116, 132)
+        d_hi = tuple(min(255, int(c * 1.14 + 12)) for c in d_blade)
         part((0.0, 0.0, 0.05), (0.056, 0.056, 0.22), (54, 42, 36))
-        part((0.0, 0.0, -0.08), (0.082, 0.082, 0.065), (96, 104, 118))
-        part((0.0, 0.0, 0.18), (0.24, 0.064, 0.055), (108, 116, 132))
-        part((-0.11, 0.0, 0.21), (0.075, 0.052, 0.050), steel_dark, rot=(0.0, -24.0, 0.0))
-        part((0.11, 0.0, 0.21), (0.075, 0.052, 0.050), steel_dark, rot=(0.0, 24.0, 0.0))
-        part((0.0, 0.0, 0.44), (0.088, 0.036, 0.48), steel)
+        part((0.0, 0.0, -0.08), (0.082, 0.082, 0.065), d_trim)
+        part((0.0, 0.0, 0.18), (0.24, 0.064, 0.055), d_trim)
+        part((-0.11, 0.0, 0.21), (0.075, 0.052, 0.050), d_trim, rot=(0.0, -24.0, 0.0))
+        part((0.11, 0.0, 0.21), (0.075, 0.052, 0.050), d_trim, rot=(0.0, 24.0, 0.0))
+        part((0.0, 0.0, 0.44), (0.088, 0.036, 0.48), d_blade)
         part((0.0, 0.0, 0.41), (0.032, 0.050, 0.36), (72, 78, 92))
-        part((0.0, 0.0, 0.73), (0.052, 0.028, 0.14), steel_hi)
+        part((0.0, 0.0, 0.73), (0.052, 0.028, 0.14), d_hi)
         slash_z, slash_len, slash_w = 0.56, 0.68, 0.42
-    elif weapon_id == "crossbow":
-        # Compact one-handed walnut-stock crossbow with bowed steel prod limbs, taut string & nocked bolt
-        tiller_wood = (116, 74, 42)
+    elif weapon_id in ("crossbow", "gilded_windlass_crossbow", "catacomb_siege_arbalest"):
+        # Compact one-handed crossbow / siege arbalest with bowed steel prod limbs, taut string & nocked bolt
+        from assets.items import get_item
+
+        cat_xb = get_item(weapon_id)
+        tiller_wood = tuple(getattr(cat_xb, "primary_rgb", (116, 74, 42))) if cat_xb is not None else (116, 74, 42)
+        xb_trim = tuple(getattr(cat_xb, "accent_rgb", brass)) if cat_xb is not None else brass
         bolt_wood = (166, 124, 74)
         bowstring_c = (226, 216, 186)
         part((0.0, 0.0, 0.34), (0.088, 0.096, 0.72), tiller_wood)
         part((0.0, -0.10, 0.05), (0.070, 0.16, 0.084), leather_dark, rot=(18.0, 0.0, 0.0))
-        part((0.0, -0.08, 0.18), (0.032, 0.09, 0.042), brass)
+        part((0.0, -0.08, 0.18), (0.032, 0.09, 0.042), xb_trim)
         part((0.0, 0.058, 0.40), (0.046, 0.024, 0.54), steel_dark)
-        part((0.0, 0.0, 0.63), (0.118, 0.126, 0.090), brass)
+        part((0.0, 0.0, 0.63), (0.118, 0.126, 0.090), xb_trim)
         part((0.0, 0.012, 0.63), (0.30, 0.054, 0.060), steel)
         for side in (-1, 1):
             part((side * 0.25, 0.012, 0.55), (0.28, 0.042, 0.048), steel_hi, rot=(0.0, side * 26.0, 0.0))

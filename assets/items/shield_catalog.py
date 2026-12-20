@@ -41,6 +41,8 @@ class ShieldSpec:
     emblem_rgb: tuple[int, int, int]
     vendor_sold: bool = False
     bonus_rolls: tuple[StatRollSpec, ...] = ()
+    req_level: int = 0
+    req_stats: tuple[tuple[str, int], ...] = ()
 
 
 class CatalogShieldItem(ShieldItem):
@@ -82,6 +84,12 @@ class CatalogShieldItem(ShieldItem):
     @property
     def vendor_sold(self) -> bool:
         return self._spec.vendor_sold
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]] | None:
+        if self._spec.req_level > 0:
+            return self._spec.req_level, dict(self._spec.req_stats)
+        return None
 
     @property
     def icon_key(self) -> str:
@@ -576,10 +584,64 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
             StatRollSpec("All Wards", 1, 3, "+{v}", 16),
         ),
     ),
+    ShieldSpec(
+        id="sanctuary_aegis_kite",
+        name="Sanctuary Aegis Kite Shield",
+        rarity=ItemRarity.SACRED,
+        visual_shape="kite",
+        emblem="sun",
+        base_copper=1050,
+        defense_range=(18, 24),
+        block_reduction=6,
+        weight_label="Heavy",
+        trait="Dawnwall Bulwark",
+        description=(
+            "Sanctified kite shield hammered from sun-gilded mithril plate, turning aside crushing "
+            "crypt blows and radiating steady sanctuary warmth."
+        ),
+        primary_rgb=(244, 214, 118),
+        accent_rgb=(252, 246, 224),
+        emblem_rgb=(255, 152, 48),
+        vendor_sold=False,
+        bonus_rolls=(
+            StatRollSpec("Max HP", 10, 18, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 4, "+{v}", 18),
+            StatRollSpec("Restorative Grace", 10, 20, "+{v}%", 8),
+        ),
+        req_level=58,
+        req_stats=(("strength", 50),),
+    ),
+    ShieldSpec(
+        id="bulwark_of_the_abyssal_gate",
+        name="Bulwark of the Abyssal Gate",
+        rarity=ItemRarity.SACRED,
+        visual_shape="pavise",
+        emblem="star",
+        base_copper=1320,
+        defense_range=(22, 30),
+        block_reduction=8,
+        weight_label="Massive",
+        trait="Unbreakable Seal",
+        description=(
+            "Monolithic catacomb siege pavise forged from starless adamant and banded with pale rune-silver, "
+            "anchored to withstand the heaviest horrors beneath Crownwatch."
+        ),
+        primary_rgb=(46, 48, 68),
+        accent_rgb=(188, 204, 236),
+        emblem_rgb=(162, 110, 255),
+        vendor_sold=False,
+        bonus_rolls=(
+            StatRollSpec("Max HP", 14, 24, "+{v}", 14),
+            StatRollSpec("Shadow Ward", 3, 6, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 5, "+{v}", 18),
+        ),
+        req_level=74,
+        req_stats=(("strength", 60),),
+    ),
 )
 
 # Clean up any computed IDs to be literal, readable snake_case constants:
-assert len(SHIELD_SPECS) == 20, f"Expected 20 shields, found {len(SHIELD_SPECS)}"
+assert len(SHIELD_SPECS) == 22, f"Expected 22 shields, found {len(SHIELD_SPECS)}"
 
 SHIELD_CATALOG: dict[str, CatalogShieldItem] = {spec.id: CatalogShieldItem(spec) for spec in SHIELD_SPECS}
 MAGIC_SHIELD_CATALOG: dict[str, CatalogShieldItem] = {

@@ -2020,12 +2020,12 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 3.68, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
         ])
     elif icon == "twin_daggers":
-        # Matched pair of shadow-steel rogue daggers crossed through a stitched leather twin-frog clasp
+        # Matched pair of rogue daggers crossed through a stitched leather twin-frog clasp (tinted per item)
         leather_d = (58, 44, 36)
-        gunmetal = (104, 112, 128)
+        gunmetal = tuple(getattr(item_obj, "accent_rgb", (104, 112, 128)))
         fuller = (72, 78, 92)
-        steel = (214, 226, 240)
-        steel_tip = (242, 248, 255)
+        steel = tuple(getattr(item_obj, "primary_rgb", (214, 226, 240)))
+        steel_tip = tuple(min(255, int(c * 1.12 + 12)) for c in steel)
         parts.extend([
             _diorama_part("cube", (0.0, 0.95, 0.0), (0.28, 0.16, 0.24), leather_d),
             _diorama_part("cube", (0.0, 0.95, 0.132), (0.11, 0.11, 0.032), gunmetal),
@@ -2048,10 +2048,10 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 _diorama_part("cube", _dpt(1.74), (0.095, 0.24, 0.044), steel_tip, rot=(0, 0, rz)),
             ])
     elif icon == "crossbow":
-        # Solidly connected one-handed walnut-stock crossbow with bowed steel prod limbs, taut string & nocked bolt
-        tiller_w = (116, 74, 42)
+        # Solidly connected one-handed crossbow / arbalest with bowed steel prod limbs, taut string & nocked bolt
+        tiller_w = tuple(getattr(item_obj, "primary_rgb", (116, 74, 42)))
         leather_d = (76, 48, 32)
-        brass = (214, 170, 64)
+        brass = tuple(getattr(item_obj, "accent_rgb", (214, 170, 64)))
         steel_d = (146, 158, 178)
         steel = (206, 218, 236)
         steel_hi = (234, 242, 252)

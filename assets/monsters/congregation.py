@@ -23,6 +23,7 @@ class Congregation(Humanoid):
     ACOLYTE_COUNT: int = 5
     CHANT_RANGE: float = 16.0
     CHANT_ANIM_SECONDS: float = 0.9
+    CHANT_RECHARGE_SECONDS: float = 14.0
 
     def __init__(
         self,
@@ -46,6 +47,7 @@ class Congregation(Humanoid):
         self.haste_slot: SpellSlot = SpellSlot(ArchmageHaste(), max_uses=10**6)
         self.enrage_slot: SpellSlot = SpellSlot(ArchmageEnrage(), max_uses=10**6)
         self.buff_cast_anim_timer: float = 0.0
+        self.chant_recharge_timer: float = 0.0
         self._next_chant_enrage: bool = bool(seed % 2 == 0)
         self._player_near: bool = False
         self.kneel_progress: float = 1.0  # always kneeling & pleading (the visual never stands)
@@ -99,7 +101,14 @@ class Congregation(Humanoid):
         dt = min(dt, 0.05)
         self.haste_slot.tick(dt)
         self.enrage_slot.tick(dt)
-        for name in ("hit_flash_timer", "attack_swing_timer", "attack_cooldown_timer", "flee_timer", "buff_cast_anim_timer"):
+        for name in (
+            "hit_flash_timer",
+            "attack_swing_timer",
+            "attack_cooldown_timer",
+            "flee_timer",
+            "buff_cast_anim_timer",
+            "chant_recharge_timer",
+        ):
             v = getattr(self, name)
             if v > 0.0:
                 setattr(self, name, max(0.0, v - dt))
@@ -127,8 +136,10 @@ class Congregation(Humanoid):
         dt: float,
         monsters: list[Monster],
     ) -> list[tuple[MagicAttack, list[Monster]]]:
-        """Archmage's Enrage / Archmage's Haste on every nearby allied monster (never itself), alternating."""
-        return self._cast_allied_war_chant(
+        """Archmage's Enrage / Archmage's Haste on every nearby allied monster (never itself), alternating with a 14s recharge window."""
+        if self.chant_recharge_timer > 0.0:
+            return []
+        casts = self._cast_allied_war_chant(
             monsters,
             chant_range=self.CHANT_RANGE,
             anim_seconds=self.CHANT_ANIM_SECONDS,
@@ -136,3 +147,6 @@ class Congregation(Humanoid):
             exclude_never_engages=True,
             extra_ready=bool(self._player_near),
         )
+        if casts:
+            self.chant_recharge_timer = self.CHANT_RECHARGE_SECONDS
+        return casts

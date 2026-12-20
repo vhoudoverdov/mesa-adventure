@@ -388,8 +388,8 @@ class PlayerProfile:
         raw_stash = data.get("inn_stash")
         prof.inn_stash = Inventory.from_dict(raw_stash, ensure_starters=False) if isinstance(raw_stash, dict) else Inventory()
         prof.no_vacancy_hours_remaining = max(0.0, float(data.get("no_vacancy_hours_remaining", 0.0)))
-        prof.emergence.load_dict(data.get("emergence"))
         prof.quest_log.load_dict(data.get("quest_log"))
+        prof.emergence.load_dict(data.get("emergence"))
         prof.emergence.ensure_notices(prof.quest_log)
         raw_purses = data.get("npc_purses", {})
         if isinstance(raw_purses, dict):

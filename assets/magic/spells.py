@@ -515,11 +515,11 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def min_damage(self) -> int:
-        return 2
+        return 4
 
     @property
     def max_damage(self) -> int:
-        return 3
+        return 6
 
     @property
     def cast_range(self) -> float:
@@ -677,11 +677,11 @@ class AdeptHolyBolt(HolyBolt):
 
     @property
     def min_damage(self) -> int:
-        return 3
+        return 5
 
     @property
     def max_damage(self) -> int:
-        return 5
+        return 7
 
     @property
     def cast_range(self) -> float:
@@ -1715,11 +1715,11 @@ class AdeptBolt(MagicAttack):
 
     @property
     def min_damage(self) -> int:
-        return 2
+        return 4
 
     @property
     def max_damage(self) -> int:
-        return 3
+        return 6
 
     @property
     def cast_range(self) -> float:

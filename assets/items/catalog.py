@@ -12,7 +12,13 @@ from assets.items.magic_catalog import (
     MAGIC_SWORD_CATALOG,
     MAGIC_TRINKET_CATALOG,
 )
-from assets.items.rolls import SpellPoolEntry, compute_rolled_value_copper, pick_weighted_spell
+from assets.items.rolls import (
+    SpellPoolEntry,
+    StatRollSpec,
+    compute_rolled_value_copper,
+    pick_weighted_spell,
+    roll_stat_specs,
+)
 from assets.items.mace_catalog import (
     MACE_CATALOG,
     MAGIC_MACE_CATALOG,
@@ -442,6 +448,130 @@ class TwinDaggersItem(DaggerItem):
         }
 
 
+class RolledDaggerPairItem(DaggerItem):
+    """High-tier Renowned or Sacred paired dual-wield rogue daggers with rolled damage, bonus stats, and DEX requirements."""
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        rarity: ItemRarity,
+        base_copper: int,
+        min_range: tuple[int, int],
+        max_range: tuple[int, int],
+        cooldown: float,
+        req_level: int,
+        req_dex: int,
+        description: str,
+        primary_rgb: tuple[int, int, int],
+        accent_rgb: tuple[int, int, int],
+        bonus_rolls: tuple[StatRollSpec, ...],
+        *,
+        vendor_sold: bool = True,
+    ) -> None:
+        self._id = item_id
+        self._name = name
+        self._rarity = rarity
+        self._base_copper = base_copper
+        self._min_range = min_range
+        self._max_range = max_range
+        self.reach = 2.35
+        self.cooldown = cooldown
+        self.knockback = 2.8
+        self._req_level = req_level
+        self._req_dex = req_dex
+        self._description = description
+        self.primary_rgb = primary_rgb
+        self.accent_rgb = accent_rgb
+        self._bonus_rolls = bonus_rolls
+        self.vendor_sold = vendor_sold
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return self._rarity
+
+    @property
+    def value_copper(self) -> int:
+        return self._base_copper
+
+    @property
+    def icon_key(self) -> str:
+        return "twin_daggers"
+
+    @property
+    def description(self) -> str:
+        return self._description
+
+    @property
+    def handedness(self) -> str:
+        return "dual_wield"
+
+    @property
+    def min_damage(self) -> int:
+        return self._min_range[0]
+
+    @property
+    def max_damage(self) -> int:
+        return self._max_range[1]
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]]:
+        return self._req_level, {"dexterity": self._req_dex}
+
+    @property
+    def stats(self) -> dict[str, str]:
+        mn_lo, mn_hi = self._min_range
+        mx_lo, mx_hi = self._max_range
+        out: dict[str, str] = {
+            "Hands": "Two-Handed (Dual-Wield)",
+            "Damage": f"{mn_lo}..{mn_hi} - {mx_lo}..{mx_hi} Piercing",
+            "Reach": f"{self.reach:.2f}u Melee",
+            "Attack Speed": f"Very Fast ({self.cooldown:.2f}s)",
+            "Style": "Paired Finesse Daggers",
+        }
+        for sp in self._bonus_rolls:
+            out[sp.label] = f"{sp.fmt.format(v=sp.min_val)} to {sp.fmt.format(v=sp.max_val)}"
+        return out
+
+    def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
+        import random as _rnd
+
+        r = rng or _rnd
+        inv_item = super().to_inventory_item(quantity=quantity, rng=r)
+        mn_lo, mn_hi = self._min_range
+        mx_lo, mx_hi = self._max_range
+        r_min = r.randint(mn_lo, max(mn_lo, mn_hi))
+        r_max = max(r_min + 1, r.randint(mx_lo, max(mx_lo, mx_hi)))
+        q_min = 1.0 if mn_hi <= mn_lo else (r_min - mn_lo) / float(mn_hi - mn_lo)
+        q_max = 1.0 if mx_hi <= mx_lo else (r_max - mx_lo) / float(mx_hi - mx_lo)
+        dmg_q = 0.5 * (q_min + q_max)
+        inv_item.rolled_min_damage = r_min
+        inv_item.rolled_max_damage = r_max
+        inv_item.stats["Damage"] = f"{r_min}-{r_max} Piercing"
+        for sp in self._bonus_rolls:
+            inv_item.stats.pop(sp.label, None)
+        rolled_b, bonus_q, extra_c = roll_stat_specs(self._bonus_rolls, rng=r)
+        inv_item.stats.update(rolled_b)
+        avg_q = 0.5 * (dmg_q + bonus_q) if self._bonus_rolls else dmg_q
+        dmg_extra = ((r_min - mn_lo) + (r_max - mx_lo)) * 12
+        inv_item.roll_quality = avg_q
+        inv_item.value_copper = compute_rolled_value_copper(
+            self._base_copper,
+            self._rarity,
+            avg_q,
+            extra_copper=extra_c + dmg_extra,
+        )
+        return inv_item
+
+
 class ExplorerCrossbowItem(CrossbowItem):
     """Item > Weapon > Crossbow (Common): compact one-handed steel-prodded crossbow firing Bolts."""
 
@@ -513,6 +643,148 @@ class ExplorerCrossbowItem(CrossbowItem):
             "Ammo": "Bolts (1 / shot)",
             "Attack Speed": "Medium (0.58s)",
         }
+
+
+class RolledCrossbowItem(CrossbowItem):
+    """High-tier Renowned or Sacred one-handed arbalest/crossbow with rolled damage, bonus stats, and DEX requirements."""
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        rarity: ItemRarity,
+        base_copper: int,
+        min_range: tuple[int, int],
+        max_range: tuple[int, int],
+        cooldown: float,
+        req_level: int,
+        req_dex: int,
+        description: str,
+        primary_rgb: tuple[int, int, int],
+        accent_rgb: tuple[int, int, int],
+        bonus_rolls: tuple[StatRollSpec, ...],
+        *,
+        vendor_sold: bool = True,
+    ) -> None:
+        self._id = item_id
+        self._name = name
+        self._rarity = rarity
+        self._base_copper = base_copper
+        self._min_range = min_range
+        self._max_range = max_range
+        self._cooldown = cooldown
+        self._req_level = req_level
+        self._req_dex = req_dex
+        self._description = description
+        self.primary_rgb = primary_rgb
+        self.accent_rgb = accent_rgb
+        self._bonus_rolls = bonus_rolls
+        self.vendor_sold = vendor_sold
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def weapon_id(self) -> str:
+        return self._id
+
+    @property
+    def handedness(self) -> str:
+        return "one_handed"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return self._rarity
+
+    @property
+    def value_copper(self) -> int:
+        return self._base_copper
+
+    @property
+    def icon_key(self) -> str:
+        return "crossbow"
+
+    @property
+    def min_damage(self) -> int:
+        return self._min_range[0]
+
+    @property
+    def max_damage(self) -> int:
+        return self._max_range[1]
+
+    @property
+    def reach(self) -> float:
+        return 14.5
+
+    @property
+    def cooldown(self) -> float:
+        return self._cooldown
+
+    @property
+    def knockback(self) -> float:
+        return 2.8
+
+    @property
+    def projectile_speed(self) -> float:
+        return 19.0
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]]:
+        return self._req_level, {"dexterity": self._req_dex}
+
+    @property
+    def description(self) -> str:
+        return self._description
+
+    @property
+    def stats(self) -> dict[str, str]:
+        mn_lo, mn_hi = self._min_range
+        mx_lo, mx_hi = self._max_range
+        out: dict[str, str] = {
+            "Hands": "One-Handed",
+            "Damage": f"{mn_lo}..{mn_hi} - {mx_lo}..{mx_hi} Physical",
+            "Range": f"{self.reach:.1f}u Ranged",
+            "Ammo": "Bolts (1 / shot)",
+            "Attack Speed": f"Fast ({self._cooldown:.2f}s)",
+        }
+        for sp in self._bonus_rolls:
+            out[sp.label] = f"{sp.fmt.format(v=sp.min_val)} to {sp.fmt.format(v=sp.max_val)}"
+        return out
+
+    def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
+        import random as _rnd
+
+        r = rng or _rnd
+        inv_item = super().to_inventory_item(quantity=quantity, rng=r)
+        mn_lo, mn_hi = self._min_range
+        mx_lo, mx_hi = self._max_range
+        r_min = r.randint(mn_lo, max(mn_lo, mn_hi))
+        r_max = max(r_min + 1, r.randint(mx_lo, max(mx_lo, mx_hi)))
+        q_min = 1.0 if mn_hi <= mn_lo else (r_min - mn_lo) / float(mn_hi - mn_lo)
+        q_max = 1.0 if mx_hi <= mx_lo else (r_max - mx_lo) / float(mx_hi - mx_lo)
+        dmg_q = 0.5 * (q_min + q_max)
+        inv_item.rolled_min_damage = r_min
+        inv_item.rolled_max_damage = r_max
+        inv_item.stats["Damage"] = f"{r_min}-{r_max} Physical"
+        for sp in self._bonus_rolls:
+            inv_item.stats.pop(sp.label, None)
+        rolled_b, bonus_q, extra_c = roll_stat_specs(self._bonus_rolls, rng=r)
+        inv_item.stats.update(rolled_b)
+        avg_q = 0.5 * (dmg_q + bonus_q) if self._bonus_rolls else dmg_q
+        dmg_extra = ((r_min - mn_lo) + (r_max - mx_lo)) * 12
+        inv_item.roll_quality = avg_q
+        inv_item.value_copper = compute_rolled_value_copper(
+            self._base_copper,
+            self._rarity,
+            avg_q,
+            extra_copper=extra_c + dmg_extra,
+        )
+        return inv_item
 
 
 class CrossbowBoltsItem(AmmoItem):
@@ -944,7 +1216,79 @@ ITEM_CATALOG: dict[str, Item] = {
     "zweihander": ZweihanderItem(),
     "tundra_gothic_axe": TundraGothicAxeItem(),
     "twin_daggers": TwinDaggersItem(),
+    "whispersteel_twin_dirks": RolledDaggerPairItem(
+        "whispersteel_twin_dirks",
+        "Whispersteel Twin Dirks",
+        ItemRarity.RENOWNED,
+        640,
+        (8, 10),
+        (15, 19),
+        0.33,
+        38,
+        38,
+        "Matched pair of pale whisper-steel rogue dirks balanced for rapid twin lunges in tight crypt corridors.",
+        (196, 214, 238),
+        (228, 188, 84),
+        (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 5, 10, "+{v}%", 8)),
+        vendor_sold=True,
+    ),
+    "eclipse_fang_daggers": RolledDaggerPairItem(
+        "eclipse_fang_daggers",
+        "Eclipse-Fang Twin Daggers",
+        ItemRarity.SACRED,
+        1180,
+        (14, 17),
+        (24, 30),
+        0.31,
+        70,
+        58,
+        "Paired starless-iron daggers edged in crimson sun-gold that strike faster than the eye can follow.",
+        (56, 48, 76),
+        (244, 184, 72),
+        (
+            StatRollSpec("Dexterity", 4, 8, "+{v} Dexterity", 14),
+            StatRollSpec("Swiftness", 8, 16, "+{v}%", 8),
+            StatRollSpec("Max HP", 10, 18, "+{v}", 12),
+        ),
+        vendor_sold=False,
+    ),
     "crossbow": ExplorerCrossbowItem(),
+    "gilded_windlass_crossbow": RolledCrossbowItem(
+        "gilded_windlass_crossbow",
+        "Gilded Windlass Crossbow",
+        ItemRarity.RENOWNED,
+        620,
+        (9, 12),
+        (17, 22),
+        0.55,
+        36,
+        36,
+        "Masterwork ironwood hand-arbalest with gilded steel prod limbs and a crisp windlass catch. Expends 1 Bolt per shot.",
+        (92, 58, 38),
+        (242, 198, 78),
+        (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 5, 10, "+{v}%", 8)),
+        vendor_sold=True,
+    ),
+    "catacomb_siege_arbalest": RolledCrossbowItem(
+        "catacomb_siege_arbalest",
+        "Catacomb Siege Arbalest",
+        ItemRarity.SACRED,
+        1160,
+        (16, 20),
+        (28, 35),
+        0.52,
+        68,
+        56,
+        "Sacred darksteel hand-arbalest strung with braided silver sinew, driving quarrels clean through undead plate. Expends 1 Bolt per shot.",
+        (48, 46, 66),
+        (248, 202, 82),
+        (
+            StatRollSpec("Dexterity", 5, 8, "+{v} Dexterity", 14),
+            StatRollSpec("Swiftness", 8, 15, "+{v}%", 8),
+            StatRollSpec("Max HP", 10, 18, "+{v}", 12),
+        ),
+        vendor_sold=False,
+    ),
     "bolts": CrossbowBoltsItem(),
     "slingshot": HedgerowSlingshotItem(),
     "pellets": SlingshotPelletsItem(),
