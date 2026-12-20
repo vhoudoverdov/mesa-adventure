@@ -337,7 +337,7 @@ class EquipmentPage:
             if blocked:
                 show_item = main
             if show_item is not None:
-                icon = _build_item_icon(self.root, show_item.icon_key, bin_base=58)
+                icon = _build_item_icon(self.root, show_item.icon_key, bin_base=58, item=show_item)
                 icon.position = slot["center"]
                 slot["icon"] = icon
             slot["label"].enabled = show_item is None

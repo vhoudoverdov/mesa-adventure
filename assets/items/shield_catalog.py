@@ -43,6 +43,7 @@ class ShieldSpec:
     bonus_rolls: tuple[StatRollSpec, ...] = ()
     req_level: int = 0
     req_stats: tuple[tuple[str, int], ...] = ()
+    set_id: str = ""
 
 
 class CatalogShieldItem(ShieldItem):
@@ -63,6 +64,10 @@ class CatalogShieldItem(ShieldItem):
     @property
     def name(self) -> str:
         return self._spec.name
+
+    @property
+    def set_id(self) -> str:
+        return self._spec.set_id
 
     @property
     def rarity(self) -> ItemRarity:
@@ -174,6 +179,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         accent_rgb=(74, 46, 26),
         emblem_rgb=(132, 78, 38),
         vendor_sold=False,
+        set_id="forestman",
     ),
     ShieldSpec(
         id="iron_boss_buckler",

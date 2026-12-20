@@ -216,7 +216,7 @@ class CookingUI:
         for it in self.slots:
             if it is None:
                 continue
-            if fc.mineral_id_from_item_id(it.item_id) is not None:
+            if fc.is_forge_input(it.item_id):
                 out[it.item_id] = out.get(it.item_id, 0) + int(it.quantity)
         return out
 
@@ -309,10 +309,10 @@ class CookingUI:
                 self._say(why)
                 return False
         elif self.mode == "forge":
-            is_min = fc.mineral_id_from_item_id(item.item_id) is not None
+            is_min = fc.is_forge_input(item.item_id)
             is_gear = fc.is_salvageable(item)
             if not is_min and not is_gear:
-                self._say("Forge takes mined ores/gems or unequipped gear to salvage.")
+                self._say("Forge takes mined ores/gems, Lapidary Flux, or unequipped gear to salvage.")
                 return False
             if is_gear and self.forge_contents():
                 self._say("Clear minerals first before salvaging gear.")

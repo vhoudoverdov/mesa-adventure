@@ -42,6 +42,7 @@ class ArmorSpec:
     description: str
     primary_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
+    set_id: str = ""
 
 
 class CatalogArmorItem(ArmorItem):
@@ -83,6 +84,10 @@ class CatalogArmorItem(ArmorItem):
     @property
     def description(self) -> str:
         return self._spec.description
+
+    @property
+    def set_id(self) -> str:
+        return self._spec.set_id
 
     @property
     def stats(self) -> dict[str, str]:
@@ -614,6 +619,88 @@ ARMOR_SPECS: tuple[ArmorSpec, ...] = (
         230, 14, "Very Heavy", "Complete Articulated Plate",
         "Masterfully fluted full steel leg harness with articulated lames, roped knee borders, and gilded rivets.",
         (202, 212, 228), (232, 192, 76),
+    ),
+    # =========================================================================
+    # 9. CASTER PANTS / LEGS (8) — Hose, trousers, pleated skirts, silk leggings, brocade chausses
+    # =========================================================================
+    ArmorSpec(
+        "linen_under_hose", "Linen Under-Hose", "caster", "legs", "caster_legs", "hose",
+        10, 1, "Featherlight", "Unencumbered Stride",
+        "Plain unbleached linen hose tied at the waist with hemp cord, worn beneath novice robes on dusty trails.",
+        (212, 204, 186), (154, 138, 114),
+    ),
+    ArmorSpec(
+        "novice_wool_trousers", "Novice's Wool Trousers", "caster", "legs", "caster_legs", "trousers",
+        18, 1, "Featherlight", "Warm Weave",
+        "Dyed indigo wool trousers hemmed double at the cuff to keep out damp cellar drafts.",
+        (72, 92, 142), (176, 162, 132),
+    ),
+    ArmorSpec(
+        "scribe_pleated_skirt", "Scribe's Pleated Skirt", "caster", "legs", "caster_legs", "pleated_legs",
+        28, 2, "Featherlight", "Ink-Stained Hem",
+        "Layered cloth lower vestments pleated for easy kneeling at lecterns and campfires alike.",
+        (88, 72, 126), (202, 174, 96),
+    ),
+    ArmorSpec(
+        "cantor_silk_leggings", "Cantor's Silk Leggings", "caster", "legs", "caster_legs", "silk_legs",
+        42, 2, "Featherlight", "Whisper-Quiet Cloth",
+        "Fine twilight-dyed silk leggings stitched with silvered hem thread that never rustles in solemn halls.",
+        (78, 108, 152), (206, 214, 228),
+    ),
+    ArmorSpec(
+        "hermit_homespun_breeches", "Hermit's Homespun Breeches", "caster", "legs", "caster_legs", "breeches",
+        58, 3, "Light", "Briar-Resistant",
+        "Sturdy brushed-wool breeches reinforced at the knees with waxed canvas for ridge-walking.",
+        (114, 96, 74), (168, 142, 96),
+    ),
+    ArmorSpec(
+        "scholar_velvet_chausses", "Scholar's Velvet Chausses", "caster", "legs", "caster_legs", "velvet_legs",
+        76, 3, "Light", "Gilded Piping",
+        "Plush plum velvet chausses piped along the outer seam in gold braid and clasped with brass garters.",
+        (116, 62, 112), (222, 184, 82),
+    ),
+    ArmorSpec(
+        "warden_embroidered_trousers", "Warden's Embroidered Trousers", "caster", "legs", "caster_legs", "embroidered_legs",
+        98, 4, "Light", "Woven Sigils",
+        "Heavy teal broadcloth trousers embroidered down both thighs with protective lantern-weave knots.",
+        (56, 116, 124), (218, 186, 88),
+    ),
+    ArmorSpec(
+        "archivist_brocade_leggings", "Archivist's Brocade Leggings", "caster", "legs", "caster_legs", "brocade_legs",
+        125, 4, "Light", "Archive Silk",
+        "Rich crimson-and-gold brocade leggings tailored for senior keepers of the Crownwatch stacks.",
+        (134, 48, 58), (234, 198, 86),
+    ),
+    # =========================================================================
+    # 10. FORESTMAN'S GREENWOOD ATTIRE SET PIECES (Head, Chest, Legs, Feet)
+    # =========================================================================
+    ArmorSpec(
+        "forestmans_hood", "Forestman's Plumed Hood", "leather", "head", "leather_helm", "cowl",
+        74, 4, "Light", "Greenwood Stag",
+        "Emerald-dyed pointed leather hood pinned with a scarlet feather and brass stag clasp.",
+        (36, 118, 52), (186, 52, 42),
+        set_id="forestman",
+    ),
+    ArmorSpec(
+        "forestmans_jerkin", "Forestman's Leather Jerkin", "leather", "chest", "leather_chest", "tunic",
+        118, 7, "Light", "Greenwood Stag",
+        "Supple greenwood-dyed leather jerkin laced with dark oak leather and stitched with hidden coin pockets.",
+        (36, 118, 52), (132, 78, 38),
+        set_id="forestman",
+    ),
+    ArmorSpec(
+        "forestmans_breeches", "Forestman's Briar Breeches", "leather", "legs", "leather_legs", "breeches",
+        92, 5, "Light", "Greenwood Stag",
+        "Briar-proof forest-green deerskin breeches reinforced at the knee for silent stalking through brush.",
+        (42, 108, 54), (112, 72, 40),
+        set_id="forestman",
+    ),
+    ArmorSpec(
+        "forestmans_boots", "Forestman's Soft-Tread Boots", "leather", "feet", "leather_boots", "boots",
+        84, 4, "Light", "Greenwood Stag",
+        "Turned-cuff emerald suede boots soled in quiet oiled hide for swift woodland travel.",
+        (44, 102, 52), (124, 78, 42),
+        set_id="forestman",
     ),
 )
 

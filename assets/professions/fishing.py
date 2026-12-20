@@ -31,6 +31,10 @@ class FishSpecies:
     preferred_phases: tuple[str, ...]
     lore: str
 
+    @property
+    def required_tool_tier(self) -> int:
+        return {"common": 1, "uncommon": 2, "rare": 3, "mythic": 4}.get(self.rarity, 1)
+
 
 FISH_CATALOG: tuple[FishSpecies, ...] = (
     # --- Red-Rock Mesa Canyon ---
@@ -458,6 +462,7 @@ def roll_fish_catch(
     phase_name: str,
     level: int,
     rng: random.Random | None = None,
+    tool_tier: int | None = None,
 ) -> tuple[FishSpecies, float, bool]:
     """Roll a zone-appropriate fish species, specimen size (cm), and shiny status."""
     r = rng or random
@@ -474,6 +479,11 @@ def roll_fish_catch(
     pool = [f for f in FISH_CATALOG if f.biome == lookup_biome]
     if not pool:
         pool = list(FISH_CATALOG)
+    if tool_tier is not None:
+        tier_cap = max(1, int(tool_tier))
+        eligible = [f for f in pool if f.required_tool_tier <= tier_cap]
+        if eligible:
+            pool = eligible
 
     lv = max(1, level)
     base_weights = {
@@ -560,6 +570,7 @@ class FishingSession:
         phase_name: str,
         profile: PlayerProfile,
         rng: random.Random | None = None,
+        tool_tier: int | None = None,
     ) -> tuple[bool, str]:
         target = find_cast_target(px, pz, facing_deg, world)
         if target is None:
@@ -573,7 +584,7 @@ class FishingSession:
 
         prof = profile.get_profession("fishing")
         stats = fishing_stats_for_level(prof.level)
-        sp, sz, shiny = roll_fish_catch(self.biome, phase_name, prof.level, rng=r)
+        sp, sz, shiny = roll_fish_catch(self.biome, phase_name, prof.level, rng=r, tool_tier=tool_tier)
 
         self.pending_species = sp
         self.pending_size = sz

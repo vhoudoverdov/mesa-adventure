@@ -129,6 +129,10 @@ PAPER_DOLL_SLOT_KEYS: frozenset[str] = frozenset({
     "armor:head", "armor:chest", "armor:legs", "armor:hands", "armor:feet", "weapon", "offhand", "trinket:necklace", "trinket:charm",
 })
 
+SOCKETABLE_SLOT_KEYS: frozenset[str] = frozenset({
+    "armor:head", "armor:chest", "armor:legs", "weapon", "offhand",
+})
+
 
 def is_paper_doll_item(item: InventoryItem | None) -> bool:
     """True if `item` is currently equipped in a slot shown on the Equipment page (so the grid hides it)."""
@@ -171,7 +175,40 @@ class InventoryItem:
     rolled_max_damage: int = 0
     roll_quality: float = -1.0
     affixes: list[dict[str, Any]] = field(default_factory=list)
+    sockets: int = 0
+    socketed_gems: list[str] = field(default_factory=list)
+    set_id: str = ""
     stats: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def open_sockets(self) -> int:
+        """Number of empty gem sockets remaining on this item."""
+        return max(0, int(self.sockets) - len(self.socketed_gems))
+
+    def can_socket_gem(self, gem_item: InventoryItem | None) -> bool:
+        """Return True if `gem_item` is a socketable gem and this item has an open socket."""
+        if gem_item is None or self.open_sockets <= 0:
+            return False
+        if (gem_item.category or "").strip().lower() != "gem":
+            return False
+        slot_k = equip_slot_key(self)
+        return slot_k in SOCKETABLE_SLOT_KEYS
+
+    def socket_gem(self, gem_item: InventoryItem) -> bool:
+        """Socket 1 gem from `gem_item` into this item. Returns True on success."""
+        if not self.can_socket_gem(gem_item):
+            return False
+        self.socketed_gems.append(str(gem_item.item_id))
+        self.sync_socket_stat()
+        return True
+
+    def sync_socket_stat(self) -> None:
+        """Keep the human-readable `Sockets` tooltip stat synchronized with live sockets/gems."""
+        if self.sockets > 0:
+            filled = len(self.socketed_gems)
+            self.stats["Sockets"] = f"{filled} / {self.sockets}"
+        else:
+            self.stats.pop("Sockets", None)
 
     @property
     def has_usable_spell_charges(self) -> bool:
@@ -255,6 +292,12 @@ class InventoryItem:
             d["roll_quality"] = round(float(self.roll_quality), 3)
         if self.affixes:
             d["affixes"] = [dict(a) for a in self.affixes]
+        if self.sockets > 0:
+            d["sockets"] = int(self.sockets)
+        if self.socketed_gems:
+            d["socketed_gems"] = [str(g) for g in self.socketed_gems]
+        if self.set_id:
+            d["set_id"] = str(self.set_id)
         if self.stats:
             d["stats"] = dict(self.stats)
         return d
@@ -270,6 +313,9 @@ class InventoryItem:
         stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
         raw_affixes = data.get("affixes", [])
         affixes = [dict(a) for a in raw_affixes if isinstance(a, dict)] if isinstance(raw_affixes, list) else []
+        raw_gems = data.get("socketed_gems", [])
+        socketed_gems = [str(g) for g in raw_gems if g] if isinstance(raw_gems, list) else []
+        sockets = max(len(socketed_gems), min(3, max(0, int(data.get("sockets", 0) or 0))))
         max_c = max(0, int(data.get("max_charges", 0)))
         cur_c = max(0, min(max_c, int(data.get("charges", max_c)))) if max_c > 0 else 0
         item = cls(
@@ -292,10 +338,15 @@ class InventoryItem:
             rolled_max_damage=max(0, int(data.get("rolled_max_damage", 0))),
             roll_quality=float(data.get("roll_quality", -1.0)),
             affixes=affixes,
+            sockets=sockets,
+            socketed_gems=socketed_gems,
+            set_id=str(data.get("set_id", "") or ""),
             stats=stats,
         )
         if max_c > 0:
             item.sync_charge_stat()
+        if sockets > 0:
+            item.sync_socket_stat()
         return item
 
 

@@ -26,6 +26,7 @@ class DepositTypeInfo:
     glow_rgb: tuple[int, int, int]
     crystal_style: str  # "nugget" | "spire" | "geode" | "relic"
     emissive_vein: bool = False
+    required_tool_tier: int = 1
 
 
 DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
@@ -44,6 +45,7 @@ DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
         vein_rgb=(216, 228, 244),
         glow_rgb=(162, 194, 232),
         crystal_style="nugget",
+        required_tool_tier=2,
     ),
     "gold": DepositTypeInfo(
         key="gold",
@@ -53,6 +55,7 @@ DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
         glow_rgb=(255, 232, 128),
         crystal_style="nugget",
         emissive_vein=True,
+        required_tool_tier=3,
     ),
     "quartz": DepositTypeInfo(
         key="quartz",
@@ -62,6 +65,7 @@ DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
         glow_rgb=(188, 224, 255),
         crystal_style="spire",
         emissive_vein=True,
+        required_tool_tier=2,
     ),
     "amethyst": DepositTypeInfo(
         key="amethyst",
@@ -71,6 +75,7 @@ DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
         glow_rgb=(228, 162, 255),
         crystal_style="geode",
         emissive_vein=True,
+        required_tool_tier=3,
     ),
     "sunstone": DepositTypeInfo(
         key="sunstone",
@@ -80,6 +85,7 @@ DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
         glow_rgb=(255, 228, 118),
         crystal_style="relic",
         emissive_vein=True,
+        required_tool_tier=4,
     ),
 }
 
@@ -99,6 +105,11 @@ class MineralSpec:
     shiny_rgb: tuple[int, int, int]
     shiny_accent_rgb: tuple[int, int, int]
     lore: str
+
+    @property
+    def required_tool_tier(self) -> int:
+        info = DEPOSIT_TYPES.get(self.deposit_type)
+        return info.required_tool_tier if info is not None else 1
 
 
 MINERAL_CATALOG: tuple[MineralSpec, ...] = (
@@ -636,6 +647,7 @@ class MiningSession:
         profile: PlayerProfile,
         rng: random.Random | None = None,
         world_chip_mult: float = 1.0,
+        tool_tier: int | None = None,
     ) -> tuple[bool, str]:
         dep = find_nearby_deposit(px, pz, deposits, max_dist=2.0, include_depleted=False)
         if dep is None:
@@ -644,6 +656,13 @@ class MiningSession:
                 rem = int(math.ceil(depleted_near.depleted_remaining))
                 return False, f"{depleted_near.label} is reforming ({rem}s remaining)..."
             return False, "Walk next to an ore deposit (copper, silver, gold, quartz) to mine [F]"
+
+        req_tier = DEPOSIT_TYPES.get(dep.deposit_type, DEPOSIT_TYPES["copper"]).required_tool_tier
+        if tool_tier is not None and int(tool_tier) < req_tier:
+            from assets.items.tool_catalog import TOOL_TIER_NAMES
+
+            req_name = TOOL_TIER_NAMES["pickaxe"].get(req_tier, f"Tier {req_tier} Pickaxe")
+            return False, f"{dep.label} requires a Tier {req_tier} Pickaxe ({req_name} or better)!"
 
         r = rng or random
         self.target_deposit = dep

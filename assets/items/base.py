@@ -128,6 +128,11 @@ class Item(ABC):
         return {}
 
     @property
+    def set_id(self) -> str:
+        """Optional Item Set identifier (e.g. `'forestman'`)."""
+        return ""
+
+    @property
     def subtype_label(self) -> str:
         return self.subtype.replace("_", " ").title()
 
@@ -170,10 +175,15 @@ class Item(ABC):
             description=self.description,
             quantity=max(1, int(quantity)) if self.stackable else 1,
             stackable=self.stackable,
+            set_id=self.set_id,
             stats=dict(self.stats),
         )
         if self.rarity >= ItemRarity.MAGIC:
             apply_tattooed_affixes(inv_item, self.rarity, rng=rng)
+        else:
+            from assets.items.rolls import maybe_roll_sockets
+
+            maybe_roll_sockets(inv_item, self.rarity, rng=rng)
         return inv_item
 
 
@@ -387,6 +397,36 @@ class AmmoItem(Item, ABC):
         return "physical"
 
     @property
+    def ammo_tier(self) -> int:
+        """Progression tier of this ammunition (1 = basic, 2 = steel/barbed, 3 = silvered/elemental, 4 = masterwork/sunstone)."""
+        return 1
+
+    @property
+    def undead_bonus_damage(self) -> int:
+        """Extra flat damage applied against Undead targets (e.g. Silvered ammo)."""
+        return 0
+
+    @property
+    def armor_pierce(self) -> int:
+        """Flat armor/mitigation penetration or bonus damage against armored foes."""
+        return 0
+
+    @property
+    def status_effect(self) -> str:
+        """Optional status affliction id (`'poison'`, `'slow'`, `'frailty'`, ...) triggered on hit."""
+        return ""
+
+    @property
+    def status_chance(self) -> float:
+        """Probability (0..1) of applying `status_effect` on hit."""
+        return 0.0
+
+    @property
+    def projectile_rgb(self) -> tuple[int, int, int]:
+        """RGB tint for the fired projectile visual."""
+        return (232, 212, 168)
+
+    @property
     def vendor_bundle_size(self) -> int:
         """Number of rounds sold per merchant bundle purchase (50 by default)."""
         return 50
@@ -523,11 +563,16 @@ class CharmItem(TrinketItem, ABC):
 
 
 class ProfessionItem(Item, ABC):
-    """Item > Profession — gathering & crafting tools (Fishing Rods, Pickaxes, etc.)."""
+    """Item > Profession — gathering & crafting tools (Fishing Rods, Pickaxes, Herbalism Sickles)."""
 
     category: str = "profession"
     subtype: str = "tool"
     profession: str = ""
+
+    @property
+    def tool_tier(self) -> int:
+        """Gathering tool tier (1 = Starter/Iron, 2 = Tempered/Bronze, 3 = Silvered/Runed, 4 = Sunstone/Masterwork)."""
+        return 1
 
 
 class FishingRodItem(ProfessionItem, ABC):
@@ -542,6 +587,30 @@ class PickaxeItem(ProfessionItem, ABC):
 
     subtype: str = "pickaxe"
     profession: str = "Mining"
+
+
+class HerbalismSickleItem(ProfessionItem, ABC):
+    """Item > Profession > Herbalism Sickle."""
+
+    subtype: str = "sickle"
+    profession: str = "Herbalism"
+
+
+class GemItem(Item, ABC):
+    """Item > Gem — socketable cut gemstone imparting a modest, latent enhancement to socketed gear."""
+
+    category: str = "gem"
+    subtype: str = "gem"
+    gem_rgb: tuple[int, int, int] = (224, 72, 72)
+
+    @property
+    def stackable(self) -> bool:
+        return True
+
+    @property
+    def gem_bonuses(self) -> dict[str, int | float | str]:
+        """Latent bonuses granted when socketed into eligible gear."""
+        return {}
 
 
 class ConsumableItem(Item, ABC):

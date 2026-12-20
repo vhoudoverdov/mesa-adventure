@@ -1004,6 +1004,15 @@ class CombatController:
             chance = 0.10
             rarity_weights = ((ItemRarity.COMMON, 72.0), (ItemRarity.MAGIC, 25.0), (ItemRarity.RENOWNED, 3.0))
 
+        # Rare socketable gem drop chance (independent of standard gear drop; slightly higher on bosses/elites)
+        gem_chance = 0.08 if sp_id in apex_ids else (0.05 if sp_id in elite_ids else 0.03)
+        if r.random() < gem_chance:
+            from assets.items.gem_catalog import roll_random_gem
+
+            gem_spec = roll_random_gem(rng=r)
+            gem_inv = make_inventory_item(gem_spec.id, quantity=1, rng=r)
+            reagent_drops.append(self.spawn_ground_item(gem_inv, monster.x, monster.y, monster.z, rng=r))
+
         if not force_drop and r.random() >= chance:
             return reagent_drops
 
@@ -1018,19 +1027,22 @@ class CombatController:
                 chosen_rarity = rar
                 break
 
-        excluded_ids = {"fragment_of_a_dead_star", "pickaxe", "fishing_rod"}
+        excluded_ids = {"fragment_of_a_dead_star", "pickaxe", "fishing_rod", "herbalist_sickle"}
         pool = [
             it.id
             for it in ITEM_CATALOG.values()
-            if it.rarity == chosen_rarity and it.id not in excluded_ids
+            if it.rarity == chosen_rarity and it.id not in excluded_ids and it.category != "gem"
         ]
         if not pool:
-            pool = [it.id for it in ITEM_CATALOG.values() if it.id not in excluded_ids]
+            pool = [it.id for it in ITEM_CATALOG.values() if it.id not in excluded_ids and it.category != "gem"]
         if not pool:
             return reagent_drops
 
-        if sp_id == "forestman" and r.random() < 0.35:
-            item_id = "forestmans_shield"
+        if sp_id == "forestman" and r.random() < 0.45:
+            from core.item_sets import ITEM_SET_CATALOG
+
+            fset = ITEM_SET_CATALOG.get("forestman")
+            item_id = r.choice(fset.item_ids) if fset is not None else "forestmans_shield"
         else:
             item_id = r.choice(pool)
         cat_drop = ITEM_CATALOG.get(item_id)
@@ -1181,7 +1193,8 @@ class CombatController:
 
     def _spawn_coin_burst(self, x: float, y: float, z: float, total_copper: int, rng: random.Random | None = None) -> None:
         """Spawn a single shiny coin drop representing the total currency looted from a monster or chest."""
-        amt = int(total_copper)
+        coin_mult = 1.0 + max(0.0, float(getattr(self.player_stats, "coin_find_pct", 0.0) or 0.0))
+        amt = int(round(int(total_copper) * coin_mult))
         if amt <= 0:
             return
         r = rng or random
@@ -2253,6 +2266,10 @@ class CombatController:
 
             r = rng or random
             ammo_bonus = 0
+            ammo_undead_bonus = 0
+            ammo_armor_pierce = 0
+            ammo_status = ""
+            ammo_status_chance = 0.0
             dmg_type = self.weapon.damage_type
             try:
                 from assets.items import get_item
@@ -2260,12 +2277,16 @@ class CombatController:
                 cat_ammo = get_item(consumed_ammo.item_id)
                 if cat_ammo is not None:
                     ammo_bonus = int(getattr(cat_ammo, "bonus_damage", 0) or 0)
+                    ammo_undead_bonus = int(getattr(cat_ammo, "undead_bonus_damage", 0) or 0)
+                    ammo_armor_pierce = int(getattr(cat_ammo, "armor_pierce", 0) or 0)
+                    ammo_status = str(getattr(cat_ammo, "status_effect", "") or "").strip().lower()
+                    ammo_status_chance = float(getattr(cat_ammo, "status_chance", 0.0) or 0.0)
                     a_dt = str(getattr(cat_ammo, "damage_type", "") or "").strip().lower()
                     if a_dt:
                         dmg_type = a_dt
             except Exception:
                 pass
-            dmg = max(1, self.weapon.roll_damage(r) + ammo_bonus + self.player_stats.ranged_damage_bonus)
+            dmg = max(1, self.weapon.roll_damage(r) + ammo_bonus + ammo_armor_pierce + self.player_stats.ranged_damage_bonus)
 
             yaw_rad = math.radians(facing_deg)
             dir_x = math.sin(yaw_rad)
@@ -2303,26 +2324,28 @@ class CombatController:
 
             spd = max(10.0, float(getattr(self.weapon, "projectile_speed", 17.0) or 17.0))
             self._proj_seq += 1
-            self.projectiles.append(
-                MagicProjectile(
-                    projectile_id=f"prng_{self._proj_seq}",
-                    spell_id=f"ranged_{ammo_t}",
-                    owner_id="player",
-                    owner_name=self.weapon.name,
-                    x=ox,
-                    y=oy,
-                    z=oz,
-                    vx=dir_x * spd,
-                    vy=dir_y * spd,
-                    vz=dir_z * spd,
-                    damage=dmg,
-                    damage_type=dmg_type,
-                    radius=0.30,
-                    max_age=max(1.0, min(3.0, max_rng / max(1.0, spd) + 0.25)),
-                    from_player=True,
-                    is_magical=False,
-                )
+            proj = MagicProjectile(
+                projectile_id=f"prng_{self._proj_seq}",
+                spell_id=f"ranged_{ammo_t}",
+                owner_id="player",
+                owner_name=self.weapon.name,
+                x=ox,
+                y=oy,
+                z=oz,
+                vx=dir_x * spd,
+                vy=dir_y * spd,
+                vz=dir_z * spd,
+                damage=dmg,
+                damage_type=dmg_type,
+                radius=0.30,
+                max_age=max(1.0, min(3.0, max_rng / max(1.0, spd) + 0.25)),
+                from_player=True,
+                is_magical=False,
             )
+            proj.ammo_undead_bonus = ammo_undead_bonus
+            proj.ammo_status = ammo_status
+            proj.ammo_status_chance = ammo_status_chance
+            self.projectiles.append(proj)
             rem_ammo = inv.count_ammo(ammo_t) if inv is not None else 0
             events.append(
                 CombatEvent(
@@ -4922,8 +4945,20 @@ class CombatController:
                         player_effects=player_effects,
                     ):
                         continue
-                    bolt_hit_dmg = self._elemental_scale(hit_monster, bolt.damage, bolt.damage_type, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, events)
+                    bolt_raw_dmg = int(bolt.damage)
+                    undead_bonus = int(getattr(bolt, "ammo_undead_bonus", 0) or 0)
+                    if undead_bonus > 0 and str(getattr(hit_monster, "category", "") or "").lower() == "undead":
+                        bolt_raw_dmg += undead_bonus
+                    bolt_hit_dmg = self._elemental_scale(hit_monster, bolt_raw_dmg, bolt.damage_type, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, events)
                     actual, killed = hit_monster.take_damage(bolt_hit_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
+                    if not killed:
+                        a_stat = str(getattr(bolt, "ammo_status", "") or "").strip().lower()
+                        a_ch = float(getattr(bolt, "ammo_status_chance", 0.0) or 0.0)
+                        if a_stat and a_ch > 0.0 and random.random() < a_ch:
+                            if a_stat == "slow" and hasattr(hit_monster, "apply_slow"):
+                                hit_monster.apply_slow(4.0, factor=0.58)
+                            elif a_stat == "poison" and hasattr(hit_monster, "apply_status"):
+                                hit_monster.apply_status("poison", duration=5.0)
                     from_ally = bolt.owner_id != "player"
                     if not getattr(hit_monster, "is_player_ally", False):
                         _src = next((a for a in living_allies if a.id == bolt.owner_id), None) if from_ally else None

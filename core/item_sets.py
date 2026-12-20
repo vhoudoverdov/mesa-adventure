@@ -1,0 +1,133 @@
+"""Engine-agnostic Item Set system & Set Bonus definitions.
+
+Items declaring a `set_id` (e.g. `'forestman'`) count toward their set whenever
+equipped. Reaching threshold piece counts (2, 3, 4, 5+) unlocks cumulative bonuses
+folded directly into `CharacterStats` and displayed in item tooltips.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SetBonusTier:
+    """Single threshold bonus unlocked when `pieces` or more items of a set are equipped."""
+
+    pieces: int
+    label: str
+    strength: int = 0
+    dexterity: int = 0
+    magic: int = 0
+    vitality: int = 0
+    max_hp: int = 0
+    armor: int = 0
+    ward_flat: int = 0
+    move_speed_pct: float = 0.0
+    attack_speed_pct: float = 0.0
+    regen_pct: float = 0.0
+    coin_find_pct: float = 0.0
+
+
+@dataclass(frozen=True)
+class ItemSetSpec:
+    """Named equipment set with member item IDs and progressive piece bonuses."""
+
+    id: str
+    name: str
+    item_ids: tuple[str, ...]
+    bonuses: tuple[SetBonusTier, ...]
+    lore: str = ""
+
+
+ITEM_SET_CATALOG: dict[str, ItemSetSpec] = {
+    "forestman": ItemSetSpec(
+        id="forestman",
+        name="Forestman's Greenwood Attire",
+        item_ids=(
+            "forestmans_shield",
+            "forestmans_longbow",
+            "forestmans_hood",
+            "forestmans_jerkin",
+            "forestmans_breeches",
+            "forestmans_boots",
+        ),
+        bonuses=(
+            SetBonusTier(
+                pieces=2,
+                label="+15% Coin Find, +2 Dexterity",
+                dexterity=2,
+                coin_find_pct=0.15,
+            ),
+            SetBonusTier(
+                pieces=3,
+                label="+25% Coin Find, +4% Stride, +8% Swiftness",
+                move_speed_pct=0.04,
+                attack_speed_pct=0.08,
+                coin_find_pct=0.25,
+            ),
+            SetBonusTier(
+                pieces=4,
+                label="+35% Coin Find, +3 Dexterity, +3 Vitality, +6 Max HP",
+                dexterity=3,
+                vitality=3,
+                max_hp=6,
+                coin_find_pct=0.35,
+            ),
+            SetBonusTier(
+                pieces=5,
+                label="+50% Coin Find, +2 All Wards, +10% Regen",
+                ward_flat=2,
+                regen_pct=0.10,
+                coin_find_pct=0.50,
+            ),
+        ),
+        lore="Worn by the nimble Greenwood Forestmen, known equally for keen arrows and uncanny luck finding lost coin.",
+    ),
+}
+
+ITEM_ID_TO_SET_ID: dict[str, str] = {
+    item_id: spec.id
+    for spec in ITEM_SET_CATALOG.values()
+    for item_id in spec.item_ids
+}
+
+
+def set_id_for_item(item) -> str:
+    """Resolve the canonical `set_id` for an `InventoryItem` or catalog `Item`."""
+    if item is None:
+        return ""
+    explicit = str(getattr(item, "set_id", "") or "").strip().lower()
+    if explicit in ITEM_SET_CATALOG:
+        return explicit
+    iid = str(getattr(item, "item_id", "") or getattr(item, "id", "") or "").strip().lower()
+    return ITEM_ID_TO_SET_ID.get(iid, "")
+
+
+def equipped_set_counts(inventory) -> dict[str, int]:
+    """Count distinct equipped item IDs belonging to each Item Set."""
+    if inventory is None:
+        return {}
+    seen_per_set: dict[str, set[str]] = {}
+    for bag in getattr(inventory, "bags", ()):
+        for item in getattr(bag, "slots", ()):
+            if item is None or not getattr(item, "equipped", False):
+                continue
+            sid = set_id_for_item(item)
+            if not sid:
+                continue
+            iid = str(getattr(item, "item_id", "") or "")
+            seen_per_set.setdefault(sid, set()).add(iid)
+    return {sid: len(ids) for sid, ids in seen_per_set.items() if ids}
+
+
+def active_set_bonuses(inventory) -> list[tuple[ItemSetSpec, int, list[SetBonusTier]]]:
+    """Return `[(set_spec, equipped_count, unlocked_tiers), ...]` for every set with 1+ equipped pieces."""
+    counts = equipped_set_counts(inventory)
+    out: list[tuple[ItemSetSpec, int, list[SetBonusTier]]] = []
+    for sid, count in sorted(counts.items()):
+        spec = ITEM_SET_CATALOG.get(sid)
+        if spec is None:
+            continue
+        unlocked = [b for b in spec.bonuses if count >= b.pieces]
+        out.append((spec, count, unlocked))
+    return out

@@ -4,6 +4,20 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, CatalogArmorItem
+from assets.items.gem_catalog import GEM_CATALOG, GEM_SPECS, CatalogGemItem
+from assets.items.ranged_dagger_catalog import (
+    AMMO_CATALOG,
+    AMMO_SPECS,
+    BOW_CATALOG,
+    BOW_SPECS,
+    DAGGER_CATALOG,
+    DAGGER_SPECS,
+    RANGED_DAGGER_CATALOG,
+    CatalogAmmoItem,
+    CatalogBowItem,
+    CatalogDaggerItem,
+)
+from assets.items.tool_catalog import TOOL_CATALOG, TOOL_SPECS
 from assets.items.handfoot_catalog import HANDFOOT_CATALOG
 from assets.items.magic_catalog import (
     MAGIC_ARMOR_CATALOG,
@@ -1304,6 +1318,9 @@ ITEM_CATALOG: dict[str, Item] = {
     **TRINKET_CATALOG,
     **MAGIC_ITEM_CATALOG,
     **HANDFOOT_CATALOG,
+    **RANGED_DAGGER_CATALOG,
+    **TOOL_CATALOG,
+    **GEM_CATALOG,
 }
 
 

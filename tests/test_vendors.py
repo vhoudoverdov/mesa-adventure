@@ -37,12 +37,12 @@ class TestVendorShelves(unittest.TestCase):
     def test_specialists_stay_in_their_lane_and_differ_from_generalists(self) -> None:
         tailor = V.vendor_stock_items(V.VENDOR_PROFILES["crown_tailor_odalys"], 0)
         self.assertTrue(all(i.category == "armor" and i.armor_class == "caster" for i in tailor))
-        self.assertEqual({i.armor_slot for i in tailor}, {"head", "chest", "hands", "feet"})  # no caster legs exist
+        self.assertEqual({i.armor_slot for i in tailor}, {"head", "chest", "legs", "hands", "feet"})
         tanner = V.vendor_stock_items(V.VENDOR_PROFILES["crown_tanner_hobb"], 0)
         self.assertTrue(all(i.category != "armor" or i.armor_class == "leather" for i in tanner))
         self.assertTrue(any(i.category == "weapon" for i in tanner))
         forge = V.vendor_stock_items(V.VENDOR_PROFILES["dwarven_forgemaster_brokk"], 0)
-        self.assertTrue(all(i.category in ("armor", "shield", "weapon") for i in forge))
+        self.assertTrue(all(i.category in ("armor", "shield", "weapon", "profession") for i in forge))
         self.assertTrue(all(i.category != "armor" or i.armor_class == "fighter" for i in forge))
         self.assertTrue(all(i.category != "weapon" or i.subtype == "mace" for i in forge))
         self.assertTrue(any(i.category == "shield" for i in forge))

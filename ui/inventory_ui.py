@@ -54,6 +54,28 @@ def format_item_tooltip_lines(
         lbl = format_affix_label(afx)
         if lbl:
             lines.append(lbl)
+    sock_n = int(getattr(item, "sockets", 0) or 0)
+    if sock_n > 0:
+        from assets.items.gem_catalog import GEM_CATALOG
+
+        gems = list(getattr(item, "socketed_gems", ()) or ())
+        for idx in range(sock_n):
+            if idx < len(gems):
+                g_cat = GEM_CATALOG.get(str(gems[idx]))
+                g_lbl = f"{g_cat.name} ({g_cat.summary_text})" if g_cat is not None else str(gems[idx])
+                lines.append(f"  [Gem] {g_lbl}")
+            else:
+                lines.append("  [Empty Socket] (Drag Gem here)")
+    from core.item_sets import ITEM_SET_CATALOG, equipped_set_counts, set_id_for_item
+
+    sid = set_id_for_item(item)
+    if sid and sid in ITEM_SET_CATALOG:
+        sspec = ITEM_SET_CATALOG[sid]
+        eq_n = equipped_set_counts(owner_inventory).get(sid, 0) if owner_inventory is not None else 0
+        lines.append(f"Set: {sspec.name} ({eq_n}/{len(sspec.item_ids)})")
+        for tier in sspec.bonuses:
+            mark = "*" if eq_n >= tier.pieces else "-"
+            lines.append(f"  {mark} ({tier.pieces}pc) {tier.label}")
     owner = None
     if owner_inventory is not None and not getattr(item, "equipped", False):
         owner = owner_inventory.owner_level_and_stats()
@@ -185,9 +207,53 @@ TOOLTIP_LAYER_DELTA = 120  # tooltips (~194-196) sit above shop confirm (132) an
 MODAL_LAYER_DELTA = 100  # split-stack modal (~180-186) sits above all windows
 
 
-def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58, *, unmet: bool = False) -> Entity:
+def _attach_socket_pips(root: Entity, item, bin_base: int) -> None:
+    """Draw 1–3 vertical socket diamonds along the left edge of a slot icon (empty = dark hollow, filled = gem color)."""
+    sock_n = max(0, min(3, int(getattr(item, "sockets", 0) or 0)))
+    if sock_n <= 0:
+        return
+    from assets.items.gem_catalog import GEM_CATALOG
+
+    gems = list(getattr(item, "socketed_gems", ()) or ())
+    y_offsets = (
+        (-0.004,)
+        if sock_n == 1
+        else ((0.005, -0.013) if sock_n == 2 else (0.011, -0.004, -0.019))
+    )
+    x_pos = -0.032
+    for idx, y_off in enumerate(y_offsets):
+        # Outer shadow bezel + metallic rim
+        _ui_layer(
+            Entity(parent=root, model="quad", position=(x_pos, y_off), scale=(0.0118, 0.0118), rotation_z=45, color=color.rgb32(22, 24, 32)),
+            bin_base + 7,
+        )
+        _ui_layer(
+            Entity(parent=root, model="quad", position=(x_pos, y_off), scale=(0.0094, 0.0094), rotation_z=45, color=color.rgb32(168, 178, 196)),
+            bin_base + 8,
+        )
+        if idx < len(gems):
+            g_cat = GEM_CATALOG.get(str(gems[idx]))
+            g_rgb = tuple(getattr(g_cat, "gem_rgb", (134, 198, 255))) if g_cat is not None else (134, 198, 255)
+            _ui_layer(
+                Entity(parent=root, model="quad", position=(x_pos, y_off), scale=(0.0068, 0.0068), rotation_z=45, color=color.rgb32(*g_rgb)),
+                bin_base + 9,
+            )
+            _ui_layer(
+                Entity(parent=root, model="quad", position=(x_pos - 0.0012, y_off + 0.0012), scale=(0.0028, 0.0028), rotation_z=45, color=color.rgb32(248, 252, 255)),
+                bin_base + 10,
+            )
+        else:
+            _ui_layer(
+                Entity(parent=root, model="quad", position=(x_pos, y_off), scale=(0.0062, 0.0062), rotation_z=45, color=color.rgb32(18, 20, 28)),
+                bin_base + 9,
+            )
+
+
+def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58, *, unmet: bool = False, item=None) -> Entity:
     """Build a crisp blocky 2D icon inside an inventory slot (scaled for ~0.088 slot square)."""
     root = _build_item_icon_art(parent, icon_key, bin_base=bin_base)
+    if item is not None:
+        _attach_socket_pips(root, item, bin_base)
     if unmet:
         _attach_unmet_badge(root, bin_base)
     return root
@@ -320,6 +386,36 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         for px_, py_ in ((-0.011, 0.0), (0.011, 0.0), (0.0, 0.013)):
             _ui_layer(Entity(parent=root, model="quad", position=(px_, py_), scale=(0.019, 0.019), rotation_z=-45, color=color.rgb32(196, 120, 84)), bin_base + 1)
             _ui_layer(Entity(parent=root, model="quad", position=(px_ - 0.003, py_ + 0.003), scale=(0.007, 0.007), rotation_z=-45, color=color.rgb32(236, 176, 138)), bin_base + 2)
+    elif icon_key == "bow":
+        # Curved wooden bow stave + taut string + grip
+        wood_c = color.rgb32(146, 94, 52)
+        str_c = color.rgb32(236, 232, 218)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.014), scale=(0.036, 0.007), rotation_z=52, color=wood_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, -0.014), scale=(0.036, 0.007), rotation_z=-52, color=wood_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.018, 0.0), scale=(0.010, 0.016), color=color.rgb32(92, 58, 34)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.006, 0.0), scale=(0.0035, 0.056), color=str_c), bin_base)
+    elif icon_key == "arrows":
+        # Bundle of 3 fletched arrows bound with a leather wrap
+        for off_x, off_y, b_off in ((-0.011, 0.007, 0), (0.0, 0.0, 1), (0.011, -0.007, 0)):
+            _ui_layer(Entity(parent=root, model="quad", position=(off_x, off_y), scale=(0.058, 0.0044), rotation_z=-45, color=color.rgb32(174, 132, 78)), bin_base + b_off)
+            _ui_layer(Entity(parent=root, model="quad", position=(off_x + 0.021, off_y + 0.021), scale=(0.012, 0.009), rotation_z=-45, color=color.rgb32(224, 236, 250)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(off_x - 0.019, off_y - 0.019), scale=(0.012, 0.009), rotation_z=-45, color=color.rgb32(236, 232, 220)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.002), scale=(0.011, 0.034), rotation_z=-45, color=color.rgb32(96, 58, 36)), bin_base + 3)
+    elif icon_key == "dagger":
+        # Compact single finesse dagger
+        _ui_layer(Entity(parent=root, model="quad", position=(0.008, 0.008), scale=(0.044, 0.009), rotation_z=-45, color=color.rgb32(204, 216, 234)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.010, -0.010), scale=(0.007, 0.024), rotation_z=-45, color=color.rgb32(196, 162, 74)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.018, -0.018), scale=(0.018, 0.007), rotation_z=-45, color=color.rgb32(104, 68, 42)), bin_base)
+    elif icon_key == "sickle":
+        # Curved crescent botanical sickle blade + timber handle
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.014, -0.016), scale=(0.024, 0.009), rotation_z=-48, color=color.rgb32(132, 88, 52)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.002, 0.006), scale=(0.024, 0.008), rotation_z=-75, color=color.rgb32(206, 218, 234)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.018), scale=(0.026, 0.008), rotation_z=-18, color=color.rgb32(220, 232, 246)), bin_base + 2)
+    elif icon_key == "gem":
+        # Brilliant-cut octagonal gemstone with bright facet highlight
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.036), rotation_z=45, color=color.rgb32(126, 184, 246)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.022, 0.022), rotation_z=45, color=color.rgb32(198, 232, 255)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.006, 0.007), scale=(0.009, 0.009), rotation_z=45, color=color.rgb32(246, 252, 255)), bin_base + 2)
     elif icon_key == "estoc":
         # Long, needle-narrow thrusting blade + compact iron crossguard
         _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.064, 0.0065), rotation_z=-45, color=color.rgb32(204, 218, 236)), bin_base)
@@ -1095,7 +1191,7 @@ class InventoryUI:
                 sx, sy = self._slot_centers[idx]
                 unmet = item_has_unmet_requirements(item, self.inventory, owner_state=owner_state)
                 self._slot_unmet[idx] = unmet
-                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58, unmet=unmet)
+                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58, unmet=unmet, item=item)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
@@ -1360,6 +1456,20 @@ class InventoryUI:
             self._refresh_highlights()
 
     def _perform_move(self, src: int, dst: int) -> None:
+        bag = self.inventory.active_bag
+        src_item = bag.get(src)
+        dst_item = bag.get(dst)
+        if src != dst and src_item is not None and dst_item is not None and dst_item.can_socket_gem(src_item):
+            if dst_item.socket_gem(src_item):
+                if src_item.quantity > 1:
+                    src_item.quantity -= 1
+                else:
+                    bag.remove(src)
+                if self._on_changed is not None:
+                    self._on_changed()
+                self.selected_slot = None
+                self.refresh()
+                return
         if self.inventory.move_or_swap(src, dst):
             if self._on_changed is not None:
                 self._on_changed()

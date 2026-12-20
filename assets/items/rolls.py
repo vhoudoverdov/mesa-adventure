@@ -311,3 +311,70 @@ def apply_tattooed_affixes(
         combined_q,
         extra_copper=afx_extra,
     )
+    maybe_roll_sockets(inv_item, rarity, rng=rng)
+
+
+# ---------------------------------------------------------------------------
+# Rare Random Socket Modifier (chests, helmets, pants, weapons, shields ONLY)
+# ---------------------------------------------------------------------------
+
+SOCKET_ROLL_CHANCE: dict[ItemRarity, float] = {
+    ItemRarity.COMMON: 0.06,
+    ItemRarity.MAGIC: 0.12,
+    ItemRarity.RENOWNED: 0.18,
+    ItemRarity.SACRED: 0.24,
+}
+
+# Weights for 1, 2, or 3 sockets once an item rolls sockets
+_SOCKET_COUNT_WEIGHTS: tuple[tuple[int, float], ...] = (
+    (1, 0.55),
+    (2, 0.32),
+    (3, 0.13),
+)
+
+_STARTER_NO_SOCKET_IDS: frozenset[str] = frozenset({"short_sword", "pickaxe", "fishing_rod", "herbalist_sickle"})
+
+
+def is_socket_eligible(inv_item) -> bool:
+    """True only for chests, helmets, pants, weapons, and shields (never charms/trinkets or hands/feet)."""
+    if inv_item is None or getattr(inv_item, "stackable", False):
+        return False
+    if str(getattr(inv_item, "item_id", "") or "") in _STARTER_NO_SOCKET_IDS:
+        return False
+    from core.inventory import SOCKETABLE_SLOT_KEYS, equip_slot_key
+
+    return equip_slot_key(inv_item) in SOCKETABLE_SLOT_KEYS
+
+
+def roll_socket_count(rng: random.Random | None = None) -> int:
+    """Roll 1, 2, or 3 sockets once the socket modifier procs."""
+    r = rng or random
+    pick = r.random()
+    acc = 0.0
+    for count, weight in _SOCKET_COUNT_WEIGHTS:
+        acc += weight
+        if pick <= acc:
+            return count
+    return 1
+
+
+def maybe_roll_sockets(
+    inv_item,
+    rarity: ItemRarity,
+    rng: random.Random | None = None,
+) -> int:
+    """Rarely roll 1–3 gem sockets onto an eligible `InventoryItem` (no-op if already socketed or ineligible)."""
+    if not is_socket_eligible(inv_item) or int(getattr(inv_item, "sockets", 0) or 0) > 0:
+        return int(getattr(inv_item, "sockets", 0) or 0)
+    r = rng or random
+    prob = SOCKET_ROLL_CHANCE.get(rarity, 0.06)
+    if r.random() >= prob:
+        return 0
+    count = roll_socket_count(r)
+    inv_item.sockets = count
+    if hasattr(inv_item, "sync_socket_stat"):
+        inv_item.sync_socket_stat()
+    # Slight value bump for Magic+ socketed gear (Common gear keeps deterministic base value)
+    if rarity >= ItemRarity.MAGIC:
+        inv_item.value_copper = int(inv_item.value_copper) + count * 18 * max(1, rarity.tier)
+    return count

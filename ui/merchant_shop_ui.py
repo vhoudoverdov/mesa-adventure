@@ -1046,7 +1046,7 @@ class MerchantShopUI:
                 sx, sy = self._slot_centers[idx]
                 unmet = item_has_unmet_requirements(item, self.player_inventory, owner_state=owner_state)
                 self._slot_unmet[idx] = unmet
-                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=90, unmet=unmet)
+                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=90, unmet=unmet, item=item)
                 icon_ent.position = (sx, sy + 0.006)
                 self._slot_icons[idx] = icon_ent
                 bundle_sz = vendor_bundle_size(item)
