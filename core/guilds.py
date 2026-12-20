@@ -36,7 +36,7 @@ LEAD_CHANGE_MIN_HOURS: float = 24.0
 LEAD_CHANGE_MARGIN: float = 0.04
 MAX_STEPS_PER_TICK: int = 240
 LEADERS_SHOWN: int = 10
-ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.02, "herb": 0.98, "trade": 0.975, "idle": 0.15}
+ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.005, "herb": 1.01, "trade": 0.975, "idle": 0.15}
 # An explorer on an off-screen delve crew (`VirtualExplorer.away_hours`) scores as this, with no focus bonus.
 DELVE_WEIGHT: float = 1.1
 PODIUM_RENOWN: tuple[int, ...] = (3, 2, 1)
