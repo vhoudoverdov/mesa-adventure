@@ -337,6 +337,39 @@ def sample_sky_state(
     )
 
 
+# Blood Moon palette (zenith, mid sky, horizon, fog in 0..255; moonlight and ambient in 0..1).
+_BLOOD_ZENITH = (58.0, 8.0, 16.0)
+_BLOOD_MID = (112.0, 16.0, 26.0)
+_BLOOD_HORIZON = (182.0, 38.0, 32.0)
+_BLOOD_FOG = (104.0, 22.0, 26.0)
+_BLOOD_MOONLIGHT = (0.92, 0.30, 0.26)
+_BLOOD_AMBIENT = (0.46, 0.20, 0.22)
+
+
+def apply_blood_moon(st: SkyState, amount: float) -> SkyState:
+    """Blend a sky state toward the red Blood Moon night by `amount` (0 = untouched, 1 = fully red). Pure."""
+    a = max(0.0, min(1.0, float(amount)))
+    if a <= 1e-4:
+        return st
+
+    def mix(base, target):
+        return tuple(base[i] * (1.0 - a) + target[i] * a for i in range(3))
+
+    return SkyState(
+        zenith=mix(st.zenith, _BLOOD_ZENITH),
+        mid_sky=mix(st.mid_sky, _BLOOD_MID),
+        horizon=mix(st.horizon, _BLOOD_HORIZON),
+        sun_dir=st.sun_dir,
+        sun_rgb=mix(st.sun_rgb, _BLOOD_MOONLIGHT),
+        ambient_rgb=mix(st.ambient_rgb, _BLOOD_AMBIENT),
+        fog_rgb=mix(st.fog_rgb, _BLOOD_FOG),
+        fog_range=(st.fog_range[0] * (1.0 - 0.18 * a), st.fog_range[1] * (1.0 - 0.18 * a)),
+        star_alpha=st.star_alpha,
+        night_amount=max(st.night_amount, 0.80 * a),
+        phase_name=st.phase_name,
+    )
+
+
 def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
     """Create a smooth radial polygon disc in the XY plane facing -Z/+Z (for sun, moon, craters, coronas)."""
     verts: list[Vec3] = [Vec3(0.0, 0.0, 0.0)]
@@ -363,6 +396,7 @@ class AtmosphereController:
         shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]],
     ) -> None:
         self._outdoor_enabled: bool = True
+        self.blood_moon: float = 0.0  # 0..1 Blood Moon redness, set each frame by `main.py` (core/blood_moon.py)
 
         # Smoothly damped live biome weights so lighting glides organically across all 11 biomes
         self._bweights: dict[str, float] = {bid: (1.0 if bid == "mesa" else 0.0) for bid in BIOME_IDS}
@@ -611,6 +645,10 @@ class AtmosphereController:
                     phase_name=st.phase_name,
                 )
 
+        blood = self.blood_moon
+        if blood > 1e-3:
+            st = apply_blood_moon(st, blood)
+
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos
         # Snap shadow frustum anchor to 0.5u grid to eliminate sub-texel shadow shimmer while moving
@@ -621,7 +659,7 @@ class AtmosphereController:
         )
 
         # Update sky dome vertex colors ONLY when time/biome visibly changes (avoids 60Hz Mesh.generate() stall!)
-        sky_key = (int(round(time_of_day * 40.0)),) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in BIOME_IDS)
+        sky_key = (int(round(time_of_day * 40.0)), int(round(blood * 24.0))) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in BIOME_IDS)
         if sky_key != self._last_sky_key:
             self._last_sky_key = sky_key
             z0, m0, h0 = st.zenith, st.mid_sky, st.horizon
@@ -669,8 +707,14 @@ class AtmosphereController:
             self.moon_group.position = anchor_pos + mdir * 182.0
             self.moon_group.look_at(anchor_pos)
             m_alpha = int(255 * min(1.0, (st.night_amount - 0.35) / 0.45))
-            self.moon_disc.color = color.rgba32(232, 240, 255, m_alpha)
-            self.moon_halo.color = color.rgba32(138, 174, 244, int(72 * (m_alpha / 255.0)))
+            mr = int(232 + (236 - 232) * blood)
+            mg = int(240 + (62 - 240) * blood)
+            mb = int(255 + (52 - 255) * blood)
+            self.moon_disc.color = color.rgba32(mr, mg, mb, m_alpha)
+            hr = int(138 + (224 - 138) * blood)
+            hg = int(174 + (40 - 174) * blood)
+            hb = int(244 + (36 - 244) * blood)
+            self.moon_halo.color = color.rgba32(hr, hg, hb, int(72 * (1.0 + 0.8 * blood) * (m_alpha / 255.0)))
 
         # Smooth, position-based campfire warmth when standing close to a fire at twilight/night
         # (independent of camera angle, and never swaps p3d_LightSource[0]).

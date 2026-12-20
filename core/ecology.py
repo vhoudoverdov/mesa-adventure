@@ -361,6 +361,8 @@ class EcologySim:
             mid = m.id
             if mid in self._seen_dead or m.species_id not in MONSTER_POOL:
                 continue
+            if mid.startswith("bloodmoon~"):  # ephemeral Blood Moon undead never earn a respawn ticket
+                continue
             self._seen_dead.add(mid)
             if self.note_monster_kill(
                 m.species_id, mid, getattr(m, "home_x", m.x), getattr(m, "home_z", m.z),

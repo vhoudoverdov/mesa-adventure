@@ -57,6 +57,15 @@ class ChatMessage:
 CHAT_MODES: tuple[str, ...] = ("compact", "expanded", "off")
 EVENT_LINGER_SECONDS: float = 6.0  # world-event party lingers at the meet after the fight, then returns home
 
+# Blood Moon skirmishes (`MMOSimulator.update_skirmishes`): explorers fight undead that rise near them.
+SKIRMISH_SIGHT: float = 11.0          # an explorer notices a foe this close
+SKIRMISH_RANGE: float = 2.4           # ...walks up to this range and swings
+SKIRMISH_SPEED: float = 3.4
+SKIRMISH_STRIKE_EVERY: float = 1.1
+SKIRMISH_HIT_FRACTION: float = 0.13   # of the foe's max HP per strike, x explorer skill (0.70..1.40)
+SKIRMISH_PLAYER_RADIUS: float = 52.0  # only explorers near the player are simulated (the rest stay abstract)
+SKIRMISH_WIN_LINES: tuple[str, ...] = ("Back to the grave.", "Stay down!", "One less bonewalker.", "Ha - nothing to it.")
+
 
 def cycle_chat_mode(current_mode: str) -> str:
     """Cycle chat display mode on [G]: compact -> expanded -> off -> compact."""
@@ -948,6 +957,9 @@ class SimulatedPlayer:
     event_hold: bool = False  # standing at the world-event meet point, frozen and facing the boss
     event_home: tuple[float, float] | None = None  # where they stood before being summoned to the meet
     event_linger: float = -1.0  # >= 0: dismissed; seconds left before they vanish and reappear back home
+    skirmish_timer: float = 0.0  # > 0: fighting a Blood Moon undead (frozen for normal roaming; see `update_skirmishes`)
+    fight_swing: bool = False    # in striking range: the rig plays its weapon-swing pose
+    fight_cooldown: float = 0.0  # seconds until this explorer's next scripted strike
     active_emote: str | None = None
     emote_timer: float = 0.0
     emote_duration: float = 0.0
@@ -1411,6 +1423,64 @@ class MMOSimulator:
                 else:
                     sp.event_linger = EVENT_LINGER_SECONDS
 
+    def update_skirmishes(self, monsters: Any, dt: float, px: float, pz: float) -> None:
+        """Named explorers near the player who spot a hostile Blood Moon undead (`bloodmoon~` ids) fight it.
+
+        Explorers have no HP, so this is scripted: the explorer walks up, faces the foe and lands a strike every
+        ~1.1 s for a skill-scaled slice of its max HP (`core.world_events.explorer_skill`), ending in a normal
+        death. No loot or XP goes to the player unless the player's own hits land the kill.
+        """
+        foes = [m for m in monsters if m.alive and not m.removed and str(m.id).startswith("bloodmoon~")]
+        if not foes:
+            return
+        from core.world_events import explorer_skill
+
+        dt = min(dt, 0.05)
+        for sp in self.players:
+            if sp.in_tavern or sp.event_hold or sp.event_away or sp.sit_progress > 1e-3:
+                continue
+            if sp.interact_held or self.elapsed < sp.interact_hold_until:
+                continue
+            if math.hypot(sp.x - px, sp.z - pz) > SKIRMISH_PLAYER_RADIUS:
+                continue
+            foe, foe_d = None, SKIRMISH_SIGHT
+            for m in foes:
+                d = math.hypot(m.x - sp.x, m.z - sp.z)
+                if m.alive and d < foe_d:
+                    foe, foe_d = m, d
+            if foe is None:
+                continue
+            sp.skirmish_timer = 0.5
+            sp.active_emote = None
+            if sp.state in ("fish_walk", "fish_wait", "fish_bite", "fish_caught"):
+                sp.state = "idle"
+                sp.state_timer = sp.state_duration
+            dx, dz = foe.x - sp.x, foe.z - sp.z
+            sp.facing_deg = math.degrees(math.atan2(dx, dz))
+            if foe_d > SKIRMISH_RANGE:
+                step = min(SKIRMISH_SPEED * dt, foe_d - SKIRMISH_RANGE * 0.9)
+                nx, nz = self.world.resolve_collisions(
+                    sp.x + dx / foe_d * step, sp.z + dz / foe_d * step, player_radius=0.35
+                )
+                sp.x, sp.z = nx, nz
+                sp.y = sp.ground_y = self.world.sample_ground(nx, nz)[0]
+                sp.speed_ratio = 1.0
+                sp.walk_phase += dt * 9.0
+                sp.fight_swing = False
+                continue
+            sp.speed_ratio = 0.0
+            sp.fight_swing = True
+            sp.walk_phase += dt * 11.0
+            sp.fight_cooldown -= dt
+            if sp.fight_cooldown <= 0.0:
+                sp.fight_cooldown = SKIRMISH_STRIKE_EVERY * self.rng.uniform(0.85, 1.2)
+                dmg = max(1, int(foe.max_hp * SKIRMISH_HIT_FRACTION * explorer_skill(sp.profile.handle)))
+                foe.hp = max(0, foe.hp - dmg)
+                foe.hit_flash_timer = 0.18
+                if foe.hp <= 0:
+                    sp.speech_text = self.rng.choice(SKIRMISH_WIN_LINES)
+                    sp.speech_until = self.elapsed + 3.2
+
     def _send_event_member_home(self, sp: SimulatedPlayer) -> None:
         """Abstracted return trip: no pathfinding, no walking across biomes. They reappear where they came from."""
         if sp.event_home is not None:
@@ -1849,6 +1919,12 @@ class MMOSimulator:
             if sp.event_hold:
                 sp.speed_ratio = 0.0
                 continue
+            if sp.skirmish_timer > 0.0:  # fighting a Blood Moon undead: `update_skirmishes` drives the body
+                sp.skirmish_timer = max(0.0, sp.skirmish_timer - dt)
+                if sp.skirmish_timer > 0.0:
+                    continue
+                sp.fight_swing = False
+                sp.speed_ratio = 0.0
             if sp.interact_held or self.elapsed < sp.interact_hold_until:
                 dx, dz = local_px - sp.x, local_pz - sp.z
                 if dx * dx + dz * dz > 1e-4:

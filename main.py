@@ -687,6 +687,7 @@ class MesaUrsinaApp:
         self._jester_week: int = -1
         self._world_boss = None  # the live Ogre Warlord Monster (world event), mirrored from `world_event_sim`
         self._world_event_timer: float = 0.0
+        self._blood_requests: list = []  # `core.blood_moon.SpawnRequest`s rolled by the clock, placed in the overworld
         self._world_event_rev: int = -1
         self.time_speed_idx: int = 0
         self.elapsed: float = 0.0
@@ -1681,6 +1682,113 @@ class MesaUrsinaApp:
                 self.set_toast(f"Auction lost: {ev['name']} sold to {ev['to']} for {_fc(int(ev['price']))}. Collect your refund at the auction house.", 4.6)
             else:
                 self.set_toast(f"Auction sold: {ev['name']} for {_fc(int(ev['price']))} (you receive {_fc(int(ev['net']))}). Collect at the auction house.", 4.6)
+
+    def _drain_blood_moon_notices(self) -> None:
+        """Chronicle + chat lines queued by the Blood Moon clock (`core/blood_moon.py`); never a popup beyond dusk/dawn."""
+        sim = self.profile.emergence.blood_moon
+        for cat, line in sim.pop_chronicle():
+            self.world_history.record(line, category=cat)
+        chat = sim.pop_chat()
+        if not chat:
+            return
+        from core.blood_moon import DUSK_RGB
+
+        for kind, handle, text in chat:
+            if kind == "system":
+                self.mmo.push_system(text, rgb=DUSK_RGB)
+                self.set_toast(text, 4.2)
+            else:
+                self.mmo.push_dialogue(handle, "Overworld", text, rgb=(255, 176, 150))
+
+    def _update_blood_moon(self, dt: float) -> None:
+        """Overworld side of the Blood Moon: tidy the ephemeral undead, place newly rolled packs, run explorer fights."""
+        from core import blood_moon as bm
+
+        sim = self.profile.emergence.blood_moon
+        monsters = self.world_data.monsters
+        px, pz = self.player.x, self.player.z
+        live = 0
+        purge = False
+        for m in monsters:
+            if not bm.is_blood_moon_monster(m):
+                continue
+            if m.removed:
+                purge = True
+                continue
+            far = math.hypot(m.x - px, m.z - pz) > bm.DESPAWN_RADIUS
+            if far or (not sim.active and not m.engaged):  # left behind, or dawn broke
+                m.removed = True
+                purge = True
+            elif m.alive:
+                live += 1
+        if purge:  # the visual layer evicts by id, so dropping the husks from the list is safe
+            monsters[:] = [m for m in monsters if not (m.removed and bm.is_blood_moon_monster(m))]
+
+        reqs, self._blood_requests = self._blood_requests, []
+        if sim.active:
+            for req in reqs[:2]:
+                if live + len(req.species) > bm.MAX_LIVE:
+                    continue
+                n = self._spawn_blood_pack(req)
+                if n:
+                    live += n
+                    sim.note_spawned(1)
+        if live:
+            self.mmo.update_skirmishes(monsters, dt, px, pz)
+
+    def _spawn_blood_pack(self, req) -> int:
+        """Place one rolled pack on a ring around the player (or near a visible explorer). Returns monsters spawned."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core import blood_moon as bm
+        from world.overworld_data import CROWNWATCH_CENTER, sample_terrain_height, sample_water_level
+
+        px, pz = self.player.x, self.player.z
+        ax, az, dist = px, pz, req.dist
+        if req.near_explorer:
+            cands = [
+                sp
+                for sp in self.mmo.players
+                if not (sp.in_tavern or sp.event_hold or sp.event_away)
+                and 14.0 < math.hypot(sp.x - px, sp.z - pz) < 44.0
+            ]
+            if cands:
+                sp = cands[min(len(cands) - 1, int(req.level_roll * len(cands)))]
+                ax, az = sp.x, sp.z
+                dist = 7.0 + 4.0 * (req.dist - bm.RING_MIN) / max(1e-6, bm.RING_MAX - bm.RING_MIN)
+        rad = math.radians(req.angle_deg)
+        bx, bz = ax + math.sin(rad) * dist, az + math.cos(rad) * dist
+        if math.hypot(bx - CROWNWATCH_CENTER[0], bz - CROWNWATCH_CENTER[1]) < bm.SAFE_TOWN_RADIUS:
+            return 0
+        monsters = self.world_data.monsters
+        spawned = 0
+        for i, species in enumerate(req.species):
+            x = bx + math.sin(rad + i * 2.1) * 1.9 * (1 if i else 0)
+            z = bz + math.cos(rad + i * 2.1) * 1.9 * (1 if i else 0)
+            x, z = self.world_data.resolve_collisions(x, z, player_radius=0.7)
+            y = float(sample_terrain_height(x, z))
+            if y < float(sample_water_level(x, z)) + 0.15:
+                continue  # never rise out of a lake or the sea
+            band = bm.local_level_band(monsters, x, z)
+            level = bm.pick_level(band, (req.level_roll + 0.37 * i) % 1.0)
+            try:
+                m = spawn_monster(
+                    species,
+                    req.monster_id(i),
+                    x,
+                    z,
+                    y=y,
+                    temperament="aggressive",
+                    facing_deg=math.degrees(math.atan2(px - x, pz - z)),
+                    seed=zlib.crc32(req.monster_id(i).encode()) & 0x7FFFFFFF,
+                    level=level,
+                )
+            except (KeyError, ValueError):
+                continue
+            monsters.append(m)
+            spawned += 1
+        return spawned
 
     def _update_world_event(self, dt: float) -> None:
         """Stage the weekly world event (`core/world_events.py`): stream the Ogre Warlord 3D boss, show/hide the
@@ -5667,6 +5775,7 @@ class MesaUrsinaApp:
         self.auction_ui.tick(dt)
         self._update_auction_events(dt)
         self._update_world_event(dt)
+        self._drain_blood_moon_notices()
 
         # Poll manually-triggered updater (never runs automatically)
         upd_res = self.updater.poll_result()
@@ -5716,6 +5825,9 @@ class MesaUrsinaApp:
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
             self.world_history.advance_hours(dt_game_hours)
             self.profile.emergence.tick_game_hours(dt_game_hours, inn_stash=self.profile.inn_stash)
+            new_packs = self.profile.emergence.blood_moon.update(self.time_of_day, dt_game_hours)
+            if new_packs:
+                self._blood_requests = (self._blood_requests + new_packs)[-3:]
             self.tavern_data.sync_visiting_explorer()
             if self.tavern_data.no_vacancy_hours_remaining > 0.0 or self.tavern_data.rented_room_hours_remaining > 0.0:
                 was_rented = self.tavern_data.rented_room_number
@@ -5952,6 +6064,7 @@ class MesaUrsinaApp:
         if refreshed_staves and self.inventory_ui.is_open:
             self.inventory_ui.refresh()
         self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
+        self.atmo.blood_moon = self.profile.emergence.blood_moon.intensity
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
         if self.current_zone == "tomb":
             self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
@@ -6183,6 +6296,8 @@ class MesaUrsinaApp:
                 local_is_fishing=(self.fishing.state != FishingSession.IDLE),
                 suppress_virtual_chat=suppress_vchat,
             )
+            if self.current_zone == "overworld":
+                self._update_blood_moon(dt)
             self.mmo_vis.update(
                 self.elapsed,
                 ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open),
