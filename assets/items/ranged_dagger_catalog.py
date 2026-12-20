@@ -341,45 +341,45 @@ class CatalogBowItem(BowItem):
 BOW_SPECS: tuple[BowSpec, ...] = (
     BowSpec(
         "ash_shortbow", "Ash Shortbow", ItemRarity.COMMON, 34, (3, 3), (7, 7), 13.5, 0.54, 2.0, 17.5,
-        "Supple self-bow of seasoned ashwood strung with waxed linen. Expends 1 Arrow per shot.",
+        "Supple self-bow of seasoned ashwood strung with waxed linen.",
         (164, 122, 74), (112, 84, 52),
     ),
     BowSpec(
         "yew_hunting_bow", "Yew Hunting Bow", ItemRarity.COMMON, 68, (5, 5), (10, 10), 14.5, 0.52, 2.2, 18.5,
-        "Stout heartwood-and-sapwood yew bow prized by trail hunters for clean flat shots. Expends 1 Arrow per shot.",
+        "Stout heartwood-and-sapwood yew bow prized by trail hunters for clean flat shots.",
         (144, 88, 48), (196, 168, 96),
     ),
     BowSpec(
         "horn_recurve_bow", "Horn-Backed Recurve Bow", ItemRarity.COMMON, 118, (7, 7), (13, 13), 15.0, 0.49, 2.4, 19.5,
-        "Laminated horn-and-sinew recurve bow with reflexed tips that snap arrows downrange. Expends 1 Arrow per shot.",
+        "Laminated horn-and-sinew recurve bow with reflexed tips that snap arrows downrange.",
         (124, 96, 68), (218, 206, 178),
     ),
     BowSpec(
         "heartwood_longbow", "Heartwood War Longbow", ItemRarity.COMMON, 168, (9, 9), (16, 16), 16.0, 0.54, 2.8, 20.5,
-        "Tall six-foot war longbow tipped with horn nocks, drawing heavy enough to punch through hide. Expends 1 Arrow per shot.",
+        "Tall six-foot war longbow tipped with horn nocks, drawing heavy enough to punch through hide.",
         (114, 72, 42), (186, 176, 148),
     ),
     BowSpec(
         "windrunner_recurve", "Windrunner Recurve", ItemRarity.MAGIC, 240, (8, 10), (15, 19), 15.5, 0.47, 2.4, 20.5,
-        "Sleek silver-limbed recurve bow whose string hums softly in a tailwind. Expends 1 Arrow per shot.",
+        "Sleek silver-limbed recurve bow whose string hums softly in a tailwind.",
         (146, 166, 152), (216, 232, 238),
         stat_specs=(StatRollSpec("Dexterity", 1, 4, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 4, 8, "+{v}%", 8)),
     ),
     BowSpec(
         "frostbough_bow", "Frostbough Longbow", ItemRarity.MAGIC, 285, (9, 12), (17, 21), 16.0, 0.50, 2.6, 20.5,
-        "Carved from pale winter-bough timber that chills every nocked arrow along the stave. Expends 1 Arrow per shot.",
+        "Carved from pale winter-bough timber that chills every nocked arrow along the stave.",
         (158, 198, 224), (216, 242, 255),
         stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Water Ward", 1, 3, "+{v}", 10)),
     ),
     BowSpec(
         "emberstring_longbow", "Emberstring Longbow", ItemRarity.MAGIC, 310, (10, 13), (18, 23), 16.0, 0.50, 2.7, 21.0,
-        "Charred ironwood bow bound in bronze wire that sparks brightly at full draw. Expends 1 Arrow per shot.",
+        "Charred ironwood bow bound in bronze wire that sparks brightly at full draw.",
         (118, 56, 42), (242, 166, 68),
         stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Fire Ward", 1, 3, "+{v}", 10)),
     ),
     BowSpec(
         "forestmans_longbow", "Forestman's Longbow", ItemRarity.RENOWNED, 540, (11, 14), (21, 26), 16.5, 0.48, 2.8, 21.5,
-        "Greenwood yew longbow inlaid with a brass stag crest, carried by the legendary Forestmen of the Deepwood. Expends 1 Arrow per shot.",
+        "Greenwood yew longbow inlaid with a brass stag crest, carried by the legendary Forestmen of the Deepwood.",
         (76, 114, 62), (222, 186, 82),
         stat_specs=(
             StatRollSpec("Dexterity", 3, 6, "+{v} Dexterity", 14),
@@ -390,7 +390,7 @@ BOW_SPECS: tuple[BowSpec, ...] = (
     ),
     BowSpec(
         "stormfeather_warbow", "Stormfeather Warbow", ItemRarity.RENOWNED, 660, (13, 16), (24, 30), 17.0, 0.48, 3.0, 22.0,
-        "Laminated ash-and-electrum warbow whose heavy draw sends arrows whistling like gale-force bolts. Expends 1 Arrow per shot.",
+        "Laminated ash-and-electrum warbow whose heavy draw sends arrows whistling like gale-force bolts.",
         (78, 92, 128), (224, 214, 122),
         stat_specs=(
             StatRollSpec("Dexterity", 3, 6, "+{v} Dexterity", 14),
@@ -399,7 +399,7 @@ BOW_SPECS: tuple[BowSpec, ...] = (
     ),
     BowSpec(
         "starbow_of_the_zenith", "Starbow of the Zenith", ItemRarity.SACRED, 960, (18, 22), (32, 40), 17.5, 0.46, 3.2, 23.0,
-        "Sacred ivory-and-sunmetal greatbow strung with luminous starlight sinew. Expends 1 Arrow per shot.",
+        "Sacred ivory-and-sunmetal greatbow strung with luminous starlight sinew.",
         (228, 224, 206), (252, 208, 86),
         stat_specs=(
             StatRollSpec("Dexterity", 5, 9, "+{v} Dexterity", 14),
@@ -540,7 +540,7 @@ AMMO_SPECS: tuple[AmmoSpec, ...] = (
     # --- Arrows (7 tiers: Common T1 -> Renowned T4) ---
     AmmoSpec(
         "arrows", "Arrows", "arrows", ItemRarity.COMMON, 1, 1, 0, "physical",
-        "Goose-fletched ashwood arrows with simple bodkin points. Expended from inventory when firing a Bow.",
+        "Goose-fletched ashwood arrows tipped with simple iron bodkin points.",
         (228, 210, 168),
     ),
     AmmoSpec(

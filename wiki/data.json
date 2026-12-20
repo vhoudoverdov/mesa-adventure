@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-20T23:02:35Z",
+  "generated_at": "2026-12-20T23:47:53Z",
   "summary": {
     "total_monsters": 75,
     "total_biomes": 13,
@@ -61,7 +61,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Always-aggressive rattling bony skeleton prowling ancient ruins and desert sands.",
+      "description": "A rattling assembly of sun-bleached bones animated by stubborn malice, prowling forgotten ruins and canyon crypts.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -916,7 +916,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Shambling, ghoulish undead brute\u2014always aggressive, slower than a skeleton, tougher to bring down.",
+      "description": "A lurching, hollow-eyed corpse that shambles relentlessly toward the living, shrugging off blows that would fell a mortal.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -2055,7 +2055,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "A hulking, red-eyed zombie variant: far slower, meaner and sturdier than a `Zombie`.\n\nBalance intent (level 90+ end-game mob): a single blow one-shots a fresh explorer and badly hurts a\ngeared low-level one. It trades speed for staying power (very slow gait, long wind-up between blows).\nAlways aggressive. Future hook: other mobs may \"enrage\" Dwellers via the base `is_enraged` /\n`enrage_speed_multiplier` mechanics to offset the slow walk (not wired yet).",
+      "description": "A hulking, red-eyed revenant from the deepest vaults of Crownwatch. Slow to lumber forward, yet a single crushing blow can shatter shield and bone alike.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -3322,7 +3322,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "A meaner, messier mummy preserved in caustic reagents instead of dry resin.\n\nBalance intent (level 90+ end-game mob, same tier as the `Dweller`): it is a *thrower*. From about\n``VIAL_MIN_RANGE``..``VIAL_MAX_RANGE`` it stands its ground and hurls a bottle of acid at its target (the\nplayer, a companion or a mercenary - whoever the combat loop picked as its target) every ``VIAL_COOLDOWN``\nseconds. The vials are NOT alchemy potions: the Embalmed has an infinite supply, nothing is dropped or consumed.\nOne vial one-shots a fresh explorer and badly hurts an under-geared one; closer than ``VIAL_MIN_RANGE`` it\nfalls back to weak-ish clawing. Always aggressive.",
+      "description": "A linen-swathed corpse steeped in caustic alchemical brine rather than dry resin, hurling stoppered vials of sizzling acid at intruders who dare its halls.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -4858,7 +4858,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "A decaying blue-green ninja that never fights up close: it hangs back and snipes.\n\nBalance intent (level 90+ end-game mob, same tier as the `Dweller` and `Embalmed`): a *sniper*. Between\n``STAR_MIN_RANGE`` and ``STAR_MAX_RANGE`` it plants itself and flings a poison-tipped throwing star at its\ntarget (the player, a companion or a mercenary - whoever the combat loop picked) every ``STAR_COOLDOWN``\nseconds. The supply is infinite; nothing is dropped or consumed. Stars are too awkward to throw at close\nquarters, so a target that closes inside ``STAR_MIN_RANGE`` makes it back-pedal into the dark at a brisk\npace; only when it is cornered against a wall does it fall back on a weak knife-hand strike.\n\nThere is no poison status effect yet: the poison is modelled as plain ``damage_type=\"nature\"`` damage.\nAlways aggressive.",
+      "description": "A withered, blue-green assassin of the dark vaults that keeps to the shadows and flings venom-tipped stars from beyond blade's reach.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -6072,7 +6072,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "A floating, amorphous, neon-green ghostly substance haunting the Crownwatch Catacombs.\n\nBalance intent (level 90+ end-game mob, same tier as the `Dweller`, `Embalmed` and `Gravestepper`): a\n*form-shifter* that punishes whichever damage school the player leans on. It alternates between two forms\n(never more often than every ``FORM_COOLDOWN`` = 3.0 s; after that it shifts at random, biased by distance):\n\n* **Mist** - its outer neon-green blocks drift apart and pulse. Physical swings *mostly phase through it*\n  (``physical_phase_chance`` = 0.80, honoured by the melee and arrow paths in the combat controller); magic\n  (anything routed through ``core.elements.apply_elemental_hit``) deals full damage. It drifts faster.\n* **Core** - it condenses into a tight, dense, swamp-thing-like humanoid. Physical blows land (0 phase chance)\n  and a heavy hit (knockback >= ``STAGGER_KNOCKBACK``) staggers it; magic is rejected via\n  ``magic_hit_response``: each bolt either bounces off (1 chip damage) or is absorbed and heals it slightly.\n  It is slower but its slam hits far harder.\n\nThe form is the discrete state (``form``); ``form_blend`` (0 = mist, 1 = core) eases toward it so the visual can\nmorph smoothly. Always aggressive; it has no ranged attack.",
+      "description": "A luminescent green apparition haunting the Crownwatch Catacombs, shifting between a drifting mist that blades slip through and a dense core that turns aside sorcery.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -6780,7 +6780,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Slow, shambling linen-wrapped corpse with glowing red eyes haunting the Sunken Tomb.\nCasts no spells, relying on relentless durability and heavy crushing swings.",
+      "description": "An ancient, linen-wrapped guardian of the Sunken Tomb whose ember-red eyes glow beneath centuries of desert dust.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -7593,7 +7593,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Translucent, hunched incorporeal spectre haunting the Sunken Tomb.\nCasts no spells and drifts slowly, but periodically teleports to another clear spot\nin the same room. Non-bludgeoning weapons have an increased chance (50%) of passing\nharmlessly through its spectral form.",
+      "description": "A pale, hunched spectre drifting through the Sunken Tomb. It blinks silently across chambers, and ordinary steel often passes straight through its form.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -8107,7 +8107,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Crowned, purple-caped skeletal spellcaster that keeps its distance and hurls arcane bolts.",
+      "description": "A crowned skeletal arcanist draped in tattered violet silk, keeping its distance while flinging bolts of cold eldritch light.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -9451,7 +9451,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Armored skeletal cleric wearing a weathered cleric helmet and plate mail. Channels Heal, Bless, and Regen onto itself and nearby undead allies.",
+      "description": "An armored skeletal prelate in battered plate and helm, murmuring grim litanies that knit shattered bones and bolster nearby undead.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -10842,7 +10842,7 @@
         }
       ],
       "resistances": [],
-      "description": "Hunched, shadow-faced Humanoid cultist in crimson-red and gold robes haunting the Forsaken Chapel.\nWields no weapon; casts Adept's Magic Bolt (12 charges) and Adept's Ward: Shadow (4 charges).",
+      "description": "A hunched, shadow-faced initiate in crimson-and-gold vestments, murmuring dark wards and hurling bolts of chapel sorcery.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -11823,7 +11823,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Upright, shadow-faced Humanoid cult leader in black and gold robes carrying a yellow book.\nHas no offensive spells or weapons; inspires other nearby monsters (never itself) with\nAdept's Fervor (10 casts, 60s courage boost).",
+      "description": "An upright cult prelate in black-and-gold robes clutching a gilded tome, chanting zealot hymns that drive nearby followers into fearless devotion.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -12803,7 +12803,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "A clergy of five small acolytes (each twice the original 0.44 size) whose faces vanish inside deep crimson-maroon hoods.\n\nBalance intent (level 90+ end-game mob, same tier as the Dweller / Embalmed / Gravestepper / Ectoplasm):\nit is a *support emplacement*. It never moves (``move_speed == 0``; the only motion is the constant pleading\npose of the five kneeling figures), never attacks, and chants Archmage's Enrage and Archmage's Haste over every\nnearby allied monster. It chants as soon as an ally in range is engaged or the player is within sight, so the\nright play is to reach and silence the choir first. Spawns sporadically: at most one per Crownwatch Catacombs\nroom (see ``world/tomb_dungeon.py``). It is still a single monster with one HP pool.",
+      "description": "Five hooded kneeling acolytes bound into a single hushed choir. Rooted in solemn prayer, their chorus whips every nearby foe into blinding speed and fury.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -15752,7 +15752,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Hooded charcoal-and-crimson Humanoid cultist swinging a smoking chained brass censer like a heavy flail.\nSturdy melee guardian of the Forsaken Chapel who pairs with Hierophants and Acolytes.",
+      "description": "A hooded guardian of the Forsaken Chapel who swings a heavy, smoking brass censer on iron chains like a thunderous flail.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -16826,7 +16826,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Tiny scampering crimson-red devil with curled dark horns, bat wings, and a forked tail.\nAlways aggressive, solitary with respect to other imps, and hurls up to 10 Apprentice's Magic Bolts.",
+      "description": "A darting crimson devil with curled horns, leathery bat wings, and a forked tail, cackling as it pelts travelers with bolts of brimstone.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -17829,7 +17829,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Squat, round-bellied cobalt devil with stubby black wings, a wide fanged maw, ram-like black horns and slit yellow eyes.\n\nSlower and sturdier than a Brimstone Imp, it labours along just above the ground on straining wing beats\nand bludgeons with its fists. Its mirror-hard hide\nreflects any *magic* damage (bolts, novas, hazards, mace spells...) back onto whoever cast it \u2014 the player,\na companion, or another monster, depending on which side the demon fights for. Physical damage\n(melee swings, arrows, whirlwinds) is taken normally.",
+      "description": "A squat, fanged cobalt fiend beating heavy wings just above the stones. Its mirror-hard hide turns hostile sorcery straight back upon the caster.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -19010,7 +19010,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Tiny jet-black devil with glowing cyan eyes, bat wings, and a twitching forked tail.\nCasts no spells; plays mischievous hit-and-run tag by darting in for a quick melee nip\nand immediately bolting away in a playful zig-zag loop.",
+      "description": "A jet-black little devil with glowing cyan eyes that delights in darting in for a quick nip before zig-zagging out of reach.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -19944,7 +19944,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Uncommon floating, bulbous, veiny eldritch eyeball that haunts the Forsaken Chapel.\nCalls down up to 15 casts of Adept's Bolt\u2014single yellow strikes from above that briefly illuminate targets.",
+      "description": "A floating, veiny eldritch eyeball drifting through the Forsaken Chapel, calling down searing bolts of golden light from above.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -20677,7 +20677,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Floating triad of three smaller eldritch eyeballs haunting the Astral Realm.\nAll three eyes share a single health pool and hover tightly together: when the Overseer\nloses 1/3 of its HP one eye dies and the remaining two grow larger, and at 2/3 HP lost\na second eye dies while the final eye swells larger still. Channels Archmage's Chain Lightning\n(5 casts, 5s channel) while rooted in place.",
+      "description": "A hovering triad of eldritch eyes bound to one will in the Astral Realm. As each eye falls, the survivors swell larger and channel crackling chains of lightning.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -21688,7 +21688,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Floating 4D hypercube anomaly haunting the Astral Realm with nested counter-rotating\ngeometric frames and blinking vintage LED nodes. Phase-blinks around rooms every few seconds,\nprojects Archmage's Ward: Shadow onto allies (or itself), and fires Adept's Magic Bolts.",
+      "description": "A four-dimensional hypercube anomaly of nested, counter-rotating frames that blinks across astral chambers, shielding allies in shadow while firing arcane bolts.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -23110,7 +23110,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Rare apex hypercube anomaly ('The Arch-Tesseract / Shattered Comet') guarding the deepest\nsanctum of the Astral Realm. Surrounded by orbiting obsidian-and-gold comet shards; defeating it\nis recorded in the Crownwatch Chronicle and yields a Fragment of a Dead Star.",
+      "description": "The apex anomaly of the Astral Realm's deepest sanctum, ringed by orbiting obsidian-and-gold comet shards and spoken of in the Crownwatch Chronicle.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -24526,7 +24526,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Diminutive (~half Goblin size) self-transforming geometric Fiend composed of multiple\nindependently spinning polyhedral parts. Fragile and averse to direct combat: hangs back,\nevades melee pursuit, and casts Archmage's Stop up to 5 times to freeze explorers or companions.",
+      "description": "A diminutive, ever-shifting geometric fiend of spinning polyhedra that shies from steel, freezing pursuers in time before slipping away.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -25551,7 +25551,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Double-bodied semi-translucent void doppelganger haunting the Astral Realm.\nStalks explorers in eerie silence with an out-of-phase afterimage and has a very high\nchance (70%) to phase right through physical weapon strikes.",
+      "description": "A silent, double-bodied void doppelganger haunting the Astral Realm; its out-of-phase afterimage lets most physical blows pass harmlessly through it.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -26112,7 +26112,7 @@
       "xp_reward": 16,
       "weaknesses": [],
       "resistances": [],
-      "description": "Squat, sturdy woodland badger roaming grassy meadows, armed with a sharp Trident and an Iron-Rimmed Shield.",
+      "description": "A squat, fearless woodland badger patrolling grassy meadows with a sharp trident and an iron-rimmed shield.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -27343,7 +27343,7 @@
       "xp_reward": 39,
       "weaknesses": [],
       "resistances": [],
-      "description": "Large, sturdy Boreal Taiga bear\u2014peaceful as it roams the pines, but fierce with heavy paw swipes if provoked.",
+      "description": "A broad-shouldered Boreal Taiga bear that roams the snowy pines in peace, yet answers any threat with thunderous paw swipes.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -28042,7 +28042,7 @@
       "xp_reward": 49,
       "weaknesses": [],
       "resistances": [],
-      "description": "Deep-coated Dark Forest brown bear\u2014darker and slightly sturdier than its Taiga cousin, roaming mossy trails beneath the ancient canopy.",
+      "description": "A dark-coated giant of the Dark Forest, heftier than its northern kin, lumbering along mossy trails beneath the ancient canopy.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -28746,7 +28746,7 @@
         }
       ],
       "resistances": [],
-      "description": "Rare, towering woolly white-and-slate Alpine brute roughly the size of a Chapel Guardian.\nAlways aggressive, wields no weapons and casts no spells, attacking purely with crushing melee strikes.",
+      "description": "A towering woolly white-and-slate brute of the Alpine Peaks that needs neither blade nor spell, relying on bone-rattling strength alone.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -29589,7 +29589,7 @@
       "xp_reward": 257,
       "weaknesses": [],
       "resistances": [],
-      "description": "Level ~38 boss-rank Yeti. Enrages below 35% HP, shrugs off knockback, and regenerates out of combat.",
+      "description": "An ancient, scar-knotted alpha of the frozen summits whose fury erupts when wounded, shrugging off blows that would stagger lesser beasts.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -31259,7 +31259,7 @@
         }
       ],
       "resistances": [],
-      "description": "Swift white-and-silver Alpine wolf that hunts in a tight-knit pack along outer snow ridges.",
+      "description": "A swift silver-and-white Alpine wolf that courses along windswept snow ridges in tightly coordinated packs.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -31977,7 +31977,7 @@
       "xp_reward": 21,
       "weaknesses": [],
       "resistances": [],
-      "description": "Warm bay-brown mare with dark black mane, tail, lower stockings, and black eyes patrolling near the Royal Forest Road wagon in Dark Forest.",
+      "description": "A warm bay mare with dark mane and stockings, keeping steady watch beside the Royal Forest Road wagon.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -32991,7 +32991,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Towering gray-stone winged gargoyle guarding the Forsaken Chapel with a massive battle axe.\nAlways aggressive, casts no spells, and can fight alongside other Chapel denizens but never\nspawns with another gargoyle in the same room.",
+      "description": "A towering winged gargoyle carved from weathered grey stone, watching silently over the Forsaken Chapel before descending with a massive battle axe.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -34117,7 +34117,7 @@
       "xp_reward": 26,
       "weaknesses": [],
       "resistances": [],
-      "description": "Stout, bearded dwarven miner working the southwest mountain ridges with a trusty Pickaxe. Peaceful unless provoked.",
+      "description": "A stout, bearded prospector working the southwest granite ridges with a trusty pickaxe\u2014content to mine in peace unless crossed.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -35052,7 +35052,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Decayed, blue-skinned undead dwarven miner haunting the depths of the Echoing Caverns, relentlessly swinging a rusted Pickaxe.",
+      "description": "A frost-pale, decayed dwarven delver still clutching its rusted pickaxe in the echoing dark beneath the mountains.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -36055,7 +36055,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Short, slowly roaming Mushroom Hollow toadstool surrounded by drifting golden sparkles. Peaceful until provoked, when it fires glowing yellow spore bolts.",
+      "description": "A plump wandering toadstool of Mushroom Hollow ringed by drifting golden motes, placid until disturbed, when it looses glowing spore bolts.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -36628,7 +36628,7 @@
           "multiplier": 0.25
         }
       ],
-      "description": "Solitary, aggressive red-and-black Lantern Fen salamander that slithers near cypress trees and marsh water.",
+      "description": "A fierce crimson-and-black marsh salamander that slithers near cypress roots and murky waters in Lantern Fen.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -37389,7 +37389,7 @@
       "xp_reward": 11,
       "weaknesses": [],
       "resistances": [],
-      "description": "Scrappy, green-skinned Caldera raider with long pointed ears, red eyes, shabby cloth rags, and a small club.\n\nAlways aggressive and typically hunts in packs of three across the Obsidian Caldera.",
+      "description": "A scrappy green-skinned Caldera raider clad in soot-stained rags, prowling the volcanic slopes in chattering packs with a crude club.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -38381,7 +38381,7 @@
       "xp_reward": 47,
       "weaknesses": [],
       "resistances": [],
-      "description": "Tall, broad-shouldered dark-green Caldera warrior clad in forged iron armor with glowing red eyes and a large sword.\n\nAlways aggressive and patrols the Obsidian Caldera alone.",
+      "description": "A broad-shouldered dark-green warrior in forged iron plate, patrolling the Obsidian Caldera alone with a heavy greatsword.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -39565,7 +39565,7 @@
       "xp_reward": 67,
       "weaknesses": [],
       "resistances": [],
-      "description": "Towering, beige-skinned Petrified Badlands brute (~2x Orc height) with half-closed white eyes,\nforged armor, a crimson mohawk, and a Huge Club. Can be enraged by an Ogre Mage's Strength Buff.",
+      "description": "A towering, crimson-mohawked brute of the Petrified Badlands armed with a massive club, grown deadlier still under a shaman's war-chant.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -40987,7 +40987,7 @@
       "xp_reward": 106,
       "weaknesses": [],
       "resistances": [],
-      "description": "Towering, bald beige-skinned Ogre shaman draped in a crimson cape. Casts a Strength Buff\nthat enrages nearby Ogres (boosting their damage and speed) and hurls arcane bolts at intruders.",
+      "description": "A bald, crimson-caped ogre shaman that whips nearby kin into a frenzy while hurling arcane bolts at intruders.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -42490,7 +42490,7 @@
       "xp_reward": 247,
       "weaknesses": [],
       "resistances": [],
-      "description": "Level ~37 boss-rank Ogre. Inherits Ogre's enrage hooks; hits far harder and has a much deeper HP pool.",
+      "description": "A colossal, battle-scarred chieftain of the badlands whose towering frame and ironclad resilience dwarf even its fellow ogres.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -44728,7 +44728,7 @@
       "xp_reward": 24,
       "weaknesses": [],
       "resistances": [],
-      "description": "Always-aggressive buccaneer haunting Smuggler's Grotto with a wooden peg leg,\na colorful shoulder parrot, a tricorn hat, and a curved Cutlass.",
+      "description": "A swaggering buccaneer of Smuggler's Grotto complete with tricorn hat, wooden peg leg, bright shoulder parrot, and curved cutlass.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -45919,7 +45919,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Giant, hulking barnacle-and-coral-encrusted crab prowling Smuggler's Grotto and attacking with massive melee claw swings.",
+      "description": "A monstrous crab crusted in coral and salt-worn barnacles, scuttling through Smuggler's Grotto with crushing pincers.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -47261,7 +47261,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Hunched, kelp-cloaked brine witch bearing a glowing tide-lantern stave.\nHurls Apprentice's Tidal Bolts and curses intruders with Adept's Slow.",
+      "description": "A hunched, kelp-draped brine witch bearing a glowing tide-lantern stave to hurl surging seawater and weigh intruders down with sluggish hexes.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -49530,7 +49530,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Waterlogged undead buccaneer in salt-bleached rags swinging a rusted boarding cutlass in Smuggler's Grotto.",
+      "description": "A waterlogged buccaneer in salt-bleached rags, dragging barnacles and a rusted cutlass through the flooded coves of Smuggler's Grotto.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -50665,7 +50665,7 @@
       "xp_reward": 39,
       "weaknesses": [],
       "resistances": [],
-      "description": "Pint-sized Goblin Sapper in brass blast-goggles with a strapped black-powder keg.\nFollows a skirmishing hit-and-run cycle: approaches into throwing range, lobs an explosive\npowder bomb (non-spell ranged physical attack), sprints away briefly, then turns to throw again.",
+      "description": "A pint-sized goblin grenadier in brass blast-goggles with a strapped powder keg, darting in to lob explosive bombs before scampering back to safety.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -51946,7 +51946,7 @@
       "xp_reward": 52,
       "weaknesses": [],
       "resistances": [],
-      "description": "Scarred siege-shaman bearing a towering crimson-and-bone war-banner totem staff in Shattered Keep.\nCasts single-instance multi-target `Archmage's Haste` and `Archmage's Enrage` to empower all nearby\nallied monsters at once, and fires `Adept's Magic Bolt` at intruders between chants.",
+      "description": "A scarred siege-shaman of Shattered Keep hoisting a crimson-and-bone war banner whose chants surge every nearby ally with speed and battle fury.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -53789,7 +53789,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Towering, slow, heavily armored colossus fused from petrified badlands sandstone,\nancient fossilized wood, and glowing golden-amber resin veins inside The Ossuary.",
+      "description": "A towering colossus fused from badlands sandstone, fossilized timber, and glowing amber resin, standing vigil within the Ossuary.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -54802,7 +54802,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Ancient Dwarven bronze-and-basalt automaton awakened in the Sunken Runeforge Hold\nbeneath Ironpeak. Wields an integral Runic War-Hammer and ignites a surging Runic\nFurnace Overdrive (self-enrage) when battered to half health.",
+      "description": "An ancient dwarven bronze-and-basalt automaton awakened in the Sunken Runeforge Hold, its furnace core flaring into searing overdrive when battered.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -55755,7 +55755,7 @@
           "multiplier": 0.25
         }
       ],
-      "description": "Massive disembodied floating skull (skeleton-sized) haunting The Ossuary.\nCasts Archmage's Entropic Decay up to 2 times \u2014 a slow, pulsing nebulous orb of\nshadow magic that relentlessly pursues the player for 20s and halves current HP on hit.",
+      "description": "A colossal disembodied skull drifting through the Ossuary, conjuring slow, pulsing orbs of entropic shadow that sap the vitality of all they touch.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -56777,7 +56777,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Disembodied, hovering tarnished-brass candelabra topped with 5 crooked melted tapers\nburning with spectral pale-teal/violet flames. Each Adept's Magic Bolt cast visibly\nsnuffs one of its 5 candles; once all 5 are extinguished it drifts in for melee strikes.",
+      "description": "A hovering tarnished-brass candelabra crowned with five crooked tapers burning in spectral flame; as each candle snuffs out in arcane fire, the wraith closes in.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -58495,7 +58495,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Ambush fiend masquerading as an ordinary 3-candle tarnished-brass votive saucer on\nchapel flagstones. Remains completely motionless until the player approaches within\nambush range or strikes it \u2014 then unfolds 6 spindly blackened-iron spider legs and\nscuttles rapidly into melee.",
+      "description": "A cunning fiend disguised as an ordinary brass candle saucer on the chapel floor, unfolding spindly iron legs to scuttle at anyone who draws too near.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -59790,7 +59790,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Fur-clad northern warrior wielding a huge battle-axe with a 360-degree Whirlwind attack.",
+      "description": "A fur-clad northern sellsword who wades into the thick of battle, sweeping a massive battle axe in wide, punishing whirlwinds.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -61514,7 +61514,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Agile hooded shadow-rogue in stealth mode \u2014 phases through 25% (1/4) of incoming attacks.",
+      "description": "A hooded shadow-blade for hire whose nimble footwork and cloak-craft leave incoming strikes cutting through empty air.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -62921,7 +62921,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Self-taught caster: Archmage-tier instincts, Apprentice-tier discipline.\n\nCarries an individual `SpellSlot` charge pool for every non-Wizard spell. He casts from a standoff range,\nsometimes fizzles / forgets his notes / grabs the wrong-rank spell / over-channels charges, and every\n`BRILLIANCE_EVERY`th cast (or when the party is in trouble) he locks in and lands a clean spell.\nOut of damage charges he whacks foes with his staff until a couple of charges have trickled back.",
+      "description": "A self-taught wanderer with grand arcane instincts and ragged discipline\u2014prone to botched incantations, yet capable of flashes of uncanny brilliance when the party needs it most.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -65368,7 +65368,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Nimble green-tunicked Dark Forest outlaw wearing a feathered woodland cap and quiver.\nNeutral by default unless provoked or a dusk Toll of the Greenwood is refused.",
+      "description": "A nimble green-tunicked outlaw of the Dark Forest wearing a feathered cap and quiver, courteous enough to travelers who pay the dusk Toll of the Greenwood.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -66559,7 +66559,7 @@
       "xp_reward": 47,
       "weaknesses": [],
       "resistances": [],
-      "description": "Armored royal-blue Crownwatch Escort stationed by the Royal Forest Road wagon.\nPeaceful toward travelers unless provoked or the Royal Wagon's Brown Horses are attacked.",
+      "description": "An armored royal-blue escort sworn to the Royal Forest Road wagon, peaceful toward wayfarers unless provoked or the royal horses are harmed.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -67449,7 +67449,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Small, squat yellow-and-brown flan-like Ooze with melted eyes that slowly slides along the floor\non a dark caramel base. Attacks by scooping upward with a makeshift mouth and casts Adept's Slow\n(50% speed reduction for 5s, 5 casts) on any target other than itself.",
+      "description": "A squat, amber-gold ooze sliding across dungeon stone on a caramel base, weighing down intruders with syrupy slowness.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -68055,7 +68055,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Jet-black gelatinous Ooze with stark white melted eyes that slides slowly across metallic decks.\nAttacks by scooping upward with a dark inky maw and tears open nebulous black-hole void zones\n(`Adept's Void`, 5 casts) beneath slowed or stationary explorers.",
+      "description": "A pitch-black gelatinous ooze with stark white eyes that glides over metallic decks and tears open gaping patches of void beneath unwary feet.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -68612,7 +68612,7 @@
         }
       ],
       "resistances": [],
-      "description": "Gleaming liquid-chrome Ooze haunting the Astral Realm.\nWhen reduced to 50% HP or below, it undergoes mitosis\u2014splitting into two smaller, faster\nQuicksilver oozes\u2014and unlocks 3 charges of Apprentice's Haste, which it casts on itself\nor allied monsters.",
+      "description": "A gleaming liquid-chrome ooze of the Astral Realm that splits into twin faster droplets when battered, hastening itself and nearby allies.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -69052,7 +69052,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Larger, translucent midnight-indigo Ooze that looks like a living tear in the fabric of space,\nfilled with drifting stars, nebula wisps, and a miniature ringed planet. Periodically erupts\nwith Archmage's Nova (radial shockwave around itself, 4 casts).",
+      "description": "A translucent indigo ooze swirling with starlight, nebula wisps, and a tiny ringed planet, erupting in radial bursts of astral force.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -70311,7 +70311,7 @@
           "multiplier": 0.5
         }
       ],
-      "description": "Semi-translucent sea-green jelly Ooze with a bright starfish and colorful shells suspended inside.\nPeaceful and passive along Coral Cove's beach and inside Smuggler's Grotto; if provoked, it fires\nApprentice's Tidal Bolt at the player (never at other monsters), casts Apprentice's Ward: Water\non itself or allied monsters, and mends wounds with Apprentice's Regen.",
+      "description": "A clear sea-green jelly drifting along Coral Cove with bright shells and a starfish suspended inside\u2014placid unless provoked, when it answers with tide and healing waters.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -71205,7 +71205,7 @@
         }
       ],
       "resistances": [],
-      "description": "Small, waddling Alpine Peaks penguin that toddles peacefully along icy lakeshores.",
+      "description": "A plump little Alpine penguin waddling cheerfully along frozen lakeshores.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -71679,7 +71679,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Colorful fluttering Golden Prairie butterfly drifting lazily over sunlit wildflowers.",
+      "description": "A bright-winged Golden Prairie butterfly drifting lazily over sunlit wildflowers.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -72005,7 +72005,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Nimble, bushy-tailed Emerald Valley squirrel darting between towering pine trunks.",
+      "description": "A nimble, bushy-tailed Emerald Valley squirrel darting between towering pine trunks.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -72508,7 +72508,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Sleek winter-white Boreal Taiga stoat with a black-tipped tail, weaving through snowy pines.",
+      "description": "A sleek winter-white Boreal Taiga stoat with a black-tipped tail, weaving through snowy pines.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -72992,7 +72992,7 @@
         }
       ],
       "resistances": [],
-      "description": "Emerald-green Lantern Fen marsh frog hopping among mossy hummocks and lily pads.",
+      "description": "An emerald-green Lantern Fen frog hopping among mossy hummocks and lily pads.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -73265,7 +73265,7 @@
         }
       ],
       "resistances": [],
-      "description": "Rare, passive marsh turtle inhabiting Lantern Fen's lily-pad hummocks.\nIts mossy domed shell bears a warm bioluminescent lantern-fungus crest.",
+      "description": "A rare, gentle marsh turtle of Lantern Fen whose mossy shell bears a warm, bioluminescent fungus crest.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -73846,7 +73846,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Zippy Petrified Badlands lizard basking on sun-baked sandstone and fossilized logs.",
+      "description": "A zippy Petrified Badlands lizard basking on sun-baked sandstone and fossilized logs.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -74142,7 +74142,7 @@
         }
       ],
       "resistances": [],
-      "description": "Coral-red beach crab scuttling sideways across the warm sands of Coral Cove.",
+      "description": "A coral-red beach crab scuttling sideways across the warm sands of Coral Cove.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -74526,7 +74526,7 @@
         }
       ],
       "resistances": [],
-      "description": "Luminous floating orb drifting softly between the giant bioluminescent toadstools of Mushroom Hollow.",
+      "description": "A luminous floating moth drifting softly between the giant glowing toadstools of Mushroom Hollow.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -74716,7 +74716,7 @@
         }
       ],
       "resistances": [],
-      "description": "Tiny glowing yellow Lantern Fen firefly that drifts above the marsh and blinks its light on and off.",
+      "description": "A tiny golden Lantern Fen firefly bobbing above the reeds, winking its lantern on and off.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -74842,7 +74842,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Slender crimson-red marsh snake slithering quietly along the mossy banks of Lantern Fen.",
+      "description": "A slender crimson marsh snake gliding quietly along the mossy banks of Lantern Fen.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -75183,7 +75183,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Unique small black-and-brown mottled tortoiseshell cat residing inside The Pinecrest Inn\nin Emerald Valley. Often found perched along the guarded second-floor gallery overlooking the\nstairs or curled up downstairs. Cannot be knocked out.",
+      "description": "A small black-and-brown tortoiseshell cat who calls the Pinecrest Inn home, lounging on the upper gallery or curling up downstairs by the hearth.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -76093,7 +76093,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Tiny, skittish 1 HP mouse inhabiting the Forsaken Chapel in groups of 1\u20133.\nAppears in brown, black, white, or tan/beige coats and uses an ultra-low-tick (~2 Hz)\nactivity sensor to skitter away from nearby players, other monsters, or active combat.",
+      "description": "A tiny, skittish mouse darting in small groups across the flagstones of the Forsaken Chapel, bolting at the slightest footstep or clash of steel.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -76407,7 +76407,7 @@
       "xp_reward": 0,
       "weaknesses": [],
       "resistances": [],
-      "description": "Heavy iron-bound treasure chest tucked away in forgotten chambers\u2014shatter it to spill out glittering loot.",
+      "description": "A heavy iron-bound treasure chest tucked away in forgotten chambers, waiting to be cracked open for the spoils within.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -170894,7 +170894,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "valley",
-      "description": "A hearty campfire pot of Moonlight Carp, simmered slowly with Rosemary. Masterwork version restores 80 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Moonlight Carp, simmered slowly with Rosemary.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 50,
@@ -172291,7 +172291,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Canyon Sunfish, simmered slowly with Clover. Masterwork version restores 30 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Canyon Sunfish, simmered slowly with Clover.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 20,
@@ -173640,7 +173640,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Copperhead Catfish, simmered slowly with Rosemary and Scurvy Cress. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Copperhead Catfish, simmered slowly with Rosemary and Scurvy Cress.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -175043,7 +175043,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Sunburst Gar, simmered slowly with Orange Milkweed. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Sunburst Gar, simmered slowly with Orange Milkweed.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -176392,7 +176392,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Mirage Koi, simmered slowly with Poppy and Lavender. Masterwork version restores 90 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Mirage Koi, simmered slowly with Poppy and Lavender.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -177891,7 +177891,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "valley",
-      "description": "A hearty campfire pot of Brook Trout, simmered slowly with Clover. Masterwork version restores 40 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Brook Trout, simmered slowly with Clover.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 25,
@@ -179288,7 +179288,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "valley",
-      "description": "A hearty campfire pot of Emerald Bass, simmered slowly with Blackberry and Western Sword Fern. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Emerald Bass, simmered slowly with Blackberry and Western Sword Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -180787,7 +180787,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "valley",
-      "description": "A hearty campfire pot of Silver Salmon, simmered slowly with Crownwatch Sage. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Silver Salmon, simmered slowly with Crownwatch Sage.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -182232,7 +182232,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Glacial Char, simmered slowly with Bearberry. Masterwork version restores 30 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Glacial Char, simmered slowly with Bearberry.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 20,
@@ -183677,7 +183677,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Frost Pike, simmered slowly with Juniper and Rock Fern. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Frost Pike, simmered slowly with Juniper and Rock Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -185176,7 +185176,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Crystal Loach, simmered slowly with Extinguisher Moss. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Crystal Loach, simmered slowly with Extinguisher Moss.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -186573,7 +186573,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Aurora Sturgeon, simmered slowly with Blue-of-the-Heavens and Lavender and Blueberry. Masterwork version restores 105 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Aurora Sturgeon, simmered slowly with Blue-of-the-Heavens and Lavender and Blueberry.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 65,
@@ -188030,7 +188030,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "prairie",
-      "description": "A hearty campfire pot of Peacock Bass, simmered slowly with Black-eyed Susan and Sunflower. Masterwork version restores 65 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Peacock Bass, simmered slowly with Black-eyed Susan and Sunflower.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -189481,7 +189481,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "prairie",
-      "description": "A hearty campfire pot of Prairie Paddlefish, simmered slowly with Western Thistle. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Prairie Paddlefish, simmered slowly with Western Thistle.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -190830,7 +190830,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "fen",
-      "description": "A hearty campfire pot of Marsh Bowfin, simmered slowly with Swamp Milkweed and Water Fern. Masterwork version restores 65 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Marsh Bowfin, simmered slowly with Swamp Milkweed and Water Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -192233,7 +192233,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "fen",
-      "description": "A hearty campfire pot of Red-Bellied Piranha, simmered slowly with Orange Milkweed and Scurvy Cress. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Red-Bellied Piranha, simmered slowly with Orange Milkweed and Scurvy Cress.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -193732,7 +193732,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "fen",
-      "description": "A hearty campfire pot of Lantern Electric Eel, simmered slowly with Water Fern. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Lantern Electric Eel, simmered slowly with Water Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -195129,7 +195129,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "fen",
-      "description": "A hearty campfire pot of Emerald Arapaima, simmered slowly with Swamp Milkweed and Water Fern. Masterwork version restores 95 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Emerald Arapaima, simmered slowly with Swamp Milkweed and Water Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 60,
@@ -196628,7 +196628,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "coast",
-      "description": "A hearty campfire pot of Reef Clownfish, simmered slowly with Scurvy Cress. Masterwork version restores 30 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Reef Clownfish, simmered slowly with Scurvy Cress.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 20,
@@ -197977,7 +197977,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "coast",
-      "description": "A hearty campfire pot of Crimson Lionfish, simmered slowly with Poppy and Rosemary. Masterwork version restores 70 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Crimson Lionfish, simmered slowly with Poppy and Rosemary.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 45,
@@ -199476,7 +199476,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "coast",
-      "description": "A hearty campfire pot of Cobalt Marlin, simmered slowly with Scurvy Cress and Clover. Masterwork version restores 80 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Cobalt Marlin, simmered slowly with Scurvy Cress and Clover.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 50,
@@ -200975,7 +200975,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "coast",
-      "description": "A hearty campfire pot of Ancient Coelacanth, simmered slowly with Fern-leaf Corydalis and Scurvy Cress. Masterwork version restores 90 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Ancient Coelacanth, simmered slowly with Fern-leaf Corydalis and Scurvy Cress.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -202426,7 +202426,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "taiga",
-      "description": "A hearty campfire pot of Boreal Grayling, simmered slowly with Juniper. Masterwork version restores 50 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Boreal Grayling, simmered slowly with Juniper.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 30,
@@ -203823,7 +203823,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "hollow",
-      "description": "A hearty campfire pot of Sporefin Axolotl, simmered slowly with Fern-leaf Corydalis and Rock Fern. Masterwork version restores 90 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Sporefin Axolotl, simmered slowly with Fern-leaf Corydalis and Rock Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -205226,7 +205226,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Canyon Sunfish, simmered slowly with Sunflower. Masterwork version restores 50 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Canyon Sunfish, simmered slowly with Sunflower.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 30,
@@ -206575,7 +206575,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Copperhead Catfish, simmered slowly with Black-eyed Susan and Clover. Masterwork version restores 65 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Copperhead Catfish, simmered slowly with Black-eyed Susan and Clover.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -208074,7 +208074,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Sunburst Gar, simmered slowly with Poppy. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Sunburst Gar, simmered slowly with Poppy.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -209471,7 +209471,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "mesa",
-      "description": "A hearty campfire pot of Mirage Koi, simmered slowly with Orange Milkweed and Sunflower. Masterwork version restores 90 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Mirage Koi, simmered slowly with Orange Milkweed and Sunflower.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -210922,7 +210922,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "valley",
-      "description": "A hearty campfire pot of Brook Trout and Emerald Bass, simmered slowly with Crownwatch Sage. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Brook Trout and Emerald Bass, simmered slowly with Crownwatch Sage.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -212421,7 +212421,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "valley",
-      "description": "A hearty campfire pot of Emerald Bass, simmered slowly with Blackberry. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Emerald Bass, simmered slowly with Blackberry.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -213818,7 +213818,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "valley",
-      "description": "A hearty campfire pot of Silver Salmon, simmered slowly with Lavender. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Silver Salmon, simmered slowly with Lavender.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -215167,7 +215167,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "valley",
-      "description": "A hearty campfire pot of Moonlight Carp, simmered slowly with Feverfew and Clover. Masterwork version restores 90 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Moonlight Carp, simmered slowly with Feverfew and Clover.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -216570,7 +216570,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Glacial Char, simmered slowly with Bearberry and Rock Fern. Masterwork version restores 50 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Glacial Char, simmered slowly with Bearberry and Rock Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 30,
@@ -217973,7 +217973,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Frost Pike, simmered slowly with Blue-of-the-Heavens. Masterwork version restores 50 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Frost Pike, simmered slowly with Blue-of-the-Heavens.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 30,
@@ -219322,7 +219322,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Crystal Loach, simmered slowly with Extinguisher Moss and Blueberry. Masterwork version restores 70 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Crystal Loach, simmered slowly with Extinguisher Moss and Blueberry.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 45,
@@ -220725,7 +220725,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "alpine",
-      "description": "A hearty campfire pot of Aurora Sturgeon, simmered slowly with Blueberry and Juniper. Masterwork version restores 95 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Aurora Sturgeon, simmered slowly with Blueberry and Juniper.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 60,
@@ -222128,7 +222128,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "prairie",
-      "description": "A hearty campfire pot of Peacock Bass, simmered slowly with Western Sword Fern. Masterwork version restores 30 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Peacock Bass, simmered slowly with Western Sword Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 20,
@@ -223573,7 +223573,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "prairie",
-      "description": "A hearty campfire pot of Prairie Paddlefish, simmered slowly with Clover and Sunflower. Masterwork version restores 80 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Prairie Paddlefish, simmered slowly with Clover and Sunflower.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 50,
@@ -224976,7 +224976,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "fen",
-      "description": "A hearty campfire pot of Marsh Bowfin, simmered slowly with Western Thistle and Swamp Milkweed. Masterwork version restores 40 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Marsh Bowfin, simmered slowly with Western Thistle and Swamp Milkweed.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 25,
@@ -226475,7 +226475,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "fen",
-      "description": "A hearty campfire pot of Red-Bellied Piranha, simmered slowly with Scurvy Cress. Masterwork version restores 55 HP (needs Cooking Lv.3).",
+      "description": "A hearty campfire pot of Red-Bellied Piranha, simmered slowly with Scurvy Cress.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -227824,7 +227824,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "fen",
-      "description": "A hearty campfire pot of Lantern Electric Eel, simmered slowly with Western Sword Fern and Water Fern. Masterwork version restores 70 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Lantern Electric Eel, simmered slowly with Western Sword Fern and Water Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 45,
@@ -229323,7 +229323,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "fen",
-      "description": "A hearty campfire pot of Emerald Arapaima, simmered slowly with Rosemary and Crownwatch Sage and Water Fern. Masterwork version restores 105 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Emerald Arapaima, simmered slowly with Rosemary and Crownwatch Sage and Water Fern.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 65,
@@ -230828,7 +230828,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "coast",
-      "description": "A hearty campfire pot of Reef Clownfish, simmered slowly with Scurvy Cress and Bearberry. Masterwork version restores 40 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Reef Clownfish, simmered slowly with Scurvy Cress and Bearberry.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 25,
@@ -232279,7 +232279,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "coast",
-      "description": "A hearty campfire pot of Crimson Lionfish and Cobalt Marlin, simmered slowly with Scurvy Cress and Rosemary. Masterwork version restores 90 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Crimson Lionfish and Cobalt Marlin, simmered slowly with Scurvy Cress and Rosemary.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -233832,7 +233832,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "coast",
-      "description": "A hearty campfire pot of Ancient Coelacanth, simmered slowly with Crownwatch Sage and Extinguisher Moss. Masterwork version restores 90 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Ancient Coelacanth, simmered slowly with Crownwatch Sage and Extinguisher Moss.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 55,
@@ -235283,7 +235283,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "taiga",
-      "description": "A hearty campfire pot of Boreal Grayling, simmered slowly with Blueberry and Bearberry. Masterwork version restores 40 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Boreal Grayling, simmered slowly with Blueberry and Bearberry.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 25,
@@ -236782,7 +236782,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "hollow",
-      "description": "A hearty campfire pot of Sporefin Axolotl, simmered slowly with Extinguisher Moss. Masterwork version restores 65 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Sporefin Axolotl, simmered slowly with Extinguisher Moss.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 40,
@@ -238131,7 +238131,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "valley",
-      "description": "A hearty campfire pot of Brook Trout and Canyon Sunfish and Marsh Bowfin, simmered slowly with Crownwatch Sage and Clover. Masterwork version restores 70 HP (needs Cooking Lv.1).",
+      "description": "A hearty campfire pot of Brook Trout and Canyon Sunfish and Marsh Bowfin, simmered slowly with Crownwatch Sage and Clover.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 45,
@@ -239690,7 +239690,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "valley",
-      "description": "A hearty campfire pot of Silver Salmon and Cobalt Marlin and Frost Pike, simmered slowly with Scurvy Cress and Crownwatch Sage. Masterwork version restores 105 HP (needs Cooking Lv.5).",
+      "description": "A hearty campfire pot of Silver Salmon and Cobalt Marlin and Frost Pike, simmered slowly with Scurvy Cress and Crownwatch Sage.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 65,
@@ -241297,7 +241297,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "valley",
-      "description": "A hearty campfire pot of Moonlight Carp and Aurora Sturgeon and Mirage Koi, simmered slowly with Lavender and Rosemary. Masterwork version restores 120 HP (needs Cooking Lv.8).",
+      "description": "A hearty campfire pot of Moonlight Carp and Aurora Sturgeon and Mirage Koi, simmered slowly with Lavender and Rosemary.",
       "measure_label": "Heals (Normal / Masterwork)",
       "measure_unit": "HP",
       "min_measure": 75,
@@ -242808,7 +242808,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "restorative",
-      "description": "A thin, sweet red tonic that closes shallow cuts. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.1).",
+      "description": "A thin, sweet red tonic that closes shallow cuts.",
       "measure_label": "Restores (Draught / Elixir)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -243770,9 +243770,9 @@
           },
           {
             "p": [
-              0.7305,
-              0.828,
-              0.5348
+              0.9275,
+              0.8494,
+              -0.4104
             ],
             "r": [
               45.0,
@@ -243795,9 +243795,9 @@
           },
           {
             "p": [
-              -0.5938,
-              0.274,
-              0.5558
+              0.8947,
+              0.1518,
+              0.3842
             ],
             "r": [
               45.0,
@@ -243820,9 +243820,9 @@
           },
           {
             "p": [
-              -0.7778,
-              0.3216,
-              -0.1221
+              -0.243,
+              0.4736,
+              0.4598
             ],
             "r": [
               45.0,
@@ -243845,9 +243845,9 @@
           },
           {
             "p": [
-              -0.0403,
-              0.8081,
-              -0.415
+              -0.6929,
+              0.7147,
+              0.003
             ],
             "r": [
               45.0,
@@ -243870,9 +243870,9 @@
           },
           {
             "p": [
-              0.7883,
-              0.0704,
-              -0.1848
+              -0.2672,
+              0.0509,
+              -0.4818
             ],
             "r": [
               45.0,
@@ -243903,7 +243903,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "restorative",
-      "description": "A sturdy ruby draught every adventurer keeps in a belt loop. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "A sturdy ruby draught every adventurer keeps in a belt loop.",
       "measure_label": "Restores (Draught / Elixir)",
       "measure_unit": "HP",
       "min_measure": 52,
@@ -244816,9 +244816,9 @@
           },
           {
             "p": [
-              0.508,
-              0.8282,
-              0.3727
+              0.6458,
+              0.8494,
+              -0.2858
             ],
             "r": [
               45.0,
@@ -244841,9 +244841,9 @@
           },
           {
             "p": [
-              -0.4867,
-              0.2734,
-              0.4544
+              0.7321,
+              0.1518,
+              0.3144
             ],
             "r": [
               45.0,
@@ -244866,9 +244866,9 @@
           },
           {
             "p": [
-              -1.0079,
-              0.3222,
-              -0.1589
+              -0.315,
+              0.4736,
+              0.596
             ],
             "r": [
               45.0,
@@ -244891,9 +244891,9 @@
           },
           {
             "p": [
-              -0.0313,
-              0.8078,
-              -0.3283
+              -0.5481,
+              0.7147,
+              0.0023
             ],
             "r": [
               45.0,
@@ -244916,9 +244916,9 @@
           },
           {
             "p": [
-              0.9879,
-              0.0702,
-              -0.2308
+              -0.3348,
+              0.0509,
+              -0.6036
             ],
             "r": [
               45.0,
@@ -244949,7 +244949,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "restorative",
-      "description": "Green and loamy; wounds knit slowly but steadily. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Green and loamy; wounds knit slowly but steadily.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 30,
@@ -245916,9 +245916,9 @@
           },
           {
             "p": [
-              0.6341,
-              0.8284,
-              0.4663
+              0.8082,
+              0.8494,
+              -0.3564
             ],
             "r": [
               45.0,
@@ -245941,9 +245941,9 @@
           },
           {
             "p": [
-              -0.2716,
-              0.2729,
-              0.2529
+              0.4073,
+              0.1512,
+              0.1755
             ],
             "r": [
               45.0,
@@ -245966,9 +245966,9 @@
           },
           {
             "p": [
-              -0.6498,
-              0.3228,
-              -0.1029
+              -0.2042,
+              0.4745,
+              0.3842
             ],
             "r": [
               45.0,
@@ -245991,9 +245991,9 @@
           },
           {
             "p": [
-              -0.0594,
-              0.8076,
-              -0.6351
+              -1.0601,
+              0.714,
+              0.0035
             ],
             "r": [
               45.0,
@@ -246016,9 +246016,9 @@
           },
           {
             "p": [
-              0.546,
-              0.07,
-              -0.1272
+              -0.184,
+              0.0509,
+              -0.3336
             ],
             "r": [
               45.0,
@@ -246049,7 +246049,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "restorative",
-      "description": "Sunflower-gold and warm as a hearth. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Sunflower-gold and warm as a hearth.",
       "measure_label": "Restores (Draught / Elixir)",
       "measure_unit": "HP",
       "min_measure": 76,
@@ -246967,9 +246967,9 @@
           },
           {
             "p": [
-              0.5017,
-              0.8286,
-              0.3698
+              0.6409,
+              0.8494,
+              -0.282
             ],
             "r": [
               45.0,
@@ -246992,9 +246992,9 @@
           },
           {
             "p": [
-              -0.5235,
-              0.2723,
-              0.4864
+              0.7832,
+              0.1508,
+              0.3383
             ],
             "r": [
               45.0,
@@ -247017,9 +247017,9 @@
           },
           {
             "p": [
-              -0.4745,
-              0.3234,
-              -0.0755
+              -0.1497,
+              0.4752,
+              0.2805
             ],
             "r": [
               45.0,
@@ -247042,9 +247042,9 @@
           },
           {
             "p": [
-              -0.0403,
-              0.8073,
-              -0.4393
+              -0.7333,
+              0.7136,
+              0.0019
             ],
             "r": [
               45.0,
@@ -247067,9 +247067,9 @@
           },
           {
             "p": [
-              0.546,
-              0.0698,
-              -0.1267
+              -0.1833,
+              0.051,
+              -0.3336
             ],
             "r": [
               45.0,
@@ -247100,7 +247100,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "restorative",
-      "description": "Clears the blood of curses, poisons and dizzying hexes. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.4).",
+      "description": "Clears the blood of curses, poisons and dizzying hexes.",
       "measure_label": "Restores (Draught / Elixir)",
       "measure_unit": "HP",
       "min_measure": 35,
@@ -248072,9 +248072,9 @@
           },
           {
             "p": [
-              0.3876,
-              0.8286,
-              0.2856
+              0.4958,
+              0.8493,
+              -0.2171
             ],
             "r": [
               45.0,
@@ -248097,9 +248097,9 @@
           },
           {
             "p": [
-              -0.5529,
-              0.2723,
-              0.5137
+              0.8259,
+              0.1499,
+              0.3584
             ],
             "r": [
               45.0,
@@ -248122,9 +248122,9 @@
           },
           {
             "p": [
-              -0.867,
-              0.3234,
-              -0.1379
+              -0.2753,
+              0.4764,
+              0.5122
             ],
             "r": [
               45.0,
@@ -248147,9 +248147,9 @@
           },
           {
             "p": [
-              -0.0456,
-              0.8073,
-              -0.4972
+              -0.8299,
+              0.7126,
+              0.0011
             ],
             "r": [
               45.0,
@@ -248172,9 +248172,9 @@
           },
           {
             "p": [
-              1.0206,
-              0.0698,
-              -0.2369
+              -0.3404,
+              0.051,
+              -0.624
             ],
             "r": [
               45.0,
@@ -248205,7 +248205,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "restorative",
-      "description": "A deep crimson draught that mends even grievous wounds. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "A deep crimson draught that mends even grievous wounds.",
       "measure_label": "Restores (Draught / Elixir)",
       "measure_unit": "HP",
       "min_measure": 100,
@@ -249123,9 +249123,9 @@
           },
           {
             "p": [
-              0.6036,
-              0.8288,
-              0.4459
+              0.7733,
+              0.8493,
+              -0.3386
             ],
             "r": [
               45.0,
@@ -249148,9 +249148,9 @@
           },
           {
             "p": [
-              -0.5645,
-              0.2718,
-              0.5233
+              0.8418,
+              0.1499,
+              0.3653
             ],
             "r": [
               45.0,
@@ -249173,9 +249173,9 @@
           },
           {
             "p": [
-              -1.1608,
-              0.324,
-              -0.1855
+              -0.3687,
+              0.4764,
+              0.686
             ],
             "r": [
               45.0,
@@ -249198,9 +249198,9 @@
           },
           {
             "p": [
-              -0.0442,
-              0.807,
-              -0.4916
+              -0.8205,
+              0.7126,
+              0.0011
             ],
             "r": [
               45.0,
@@ -249223,9 +249223,9 @@
           },
           {
             "p": [
-              0.7165,
-              0.0696,
-              -0.1658
+              -0.2389,
+              0.051,
+              -0.4379
             ],
             "r": [
               45.0,
@@ -249256,7 +249256,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "restorative",
-      "description": "Blossoms of green light unfurl in the vial. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.6).",
+      "description": "Blossoms of green light unfurl in the vial.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 45,
@@ -250174,9 +250174,9 @@
           },
           {
             "p": [
-              0.3767,
-              0.8292,
-              0.2794
+              0.4842,
+              0.8492,
+              -0.2115
             ],
             "r": [
               45.0,
@@ -250199,9 +250199,9 @@
           },
           {
             "p": [
-              -0.6305,
-              0.2708,
-              0.5819
+              0.9365,
+              0.1495,
+              0.4073
             ],
             "r": [
               45.0,
@@ -250224,9 +250224,9 @@
           },
           {
             "p": [
-              -0.8644,
-              0.325,
-              -0.1392
+              -0.2757,
+              0.477,
+              0.5109
             ],
             "r": [
               45.0,
@@ -250249,9 +250249,9 @@
           },
           {
             "p": [
-              -0.0627,
-              0.8065,
-              -0.7243
+              -1.2087,
+              0.7122,
+              0.0008
             ],
             "r": [
               45.0,
@@ -250274,9 +250274,9 @@
           },
           {
             "p": [
-              0.5637,
-              0.0693,
-              -0.1296
+              -0.1872,
+              0.0511,
+              -0.3444
             ],
             "r": [
               45.0,
@@ -250307,7 +250307,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "resist",
-      "description": "Cool as river stone; flames bend around the drinker. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Cool as river stone; flames bend around the drinker.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -251225,9 +251225,9 @@
           },
           {
             "p": [
-              0.507,
-              0.8294,
-              0.3769
+              0.6532,
+              0.8492,
+              -0.2845
             ],
             "r": [
               45.0,
@@ -251250,9 +251250,9 @@
           },
           {
             "p": [
-              -0.3314,
-              0.2702,
-              0.3051
+              0.4909,
+              0.149,
+              0.2142
             ],
             "r": [
               45.0,
@@ -251275,9 +251275,9 @@
           },
           {
             "p": [
-              -1.2017,
-              0.3256,
-              -0.1944
+              -0.3851,
+              0.4778,
+              0.7101
             ],
             "r": [
               45.0,
@@ -251300,9 +251300,9 @@
           },
           {
             "p": [
-              -0.0255,
-              0.8062,
-              -0.3016
+              -0.5034,
+              0.7115,
+              -0.0001
             ],
             "r": [
               45.0,
@@ -251325,9 +251325,9 @@
           },
           {
             "p": [
-              0.5567,
-              0.0691,
-              -0.1276
+              -0.1839,
+              0.0511,
+              -0.3401
             ],
             "r": [
               45.0,
@@ -251358,7 +251358,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "resist",
-      "description": "Drinkers shrug off the crash of cold water. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Drinkers shrug off the crash of cold water.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -252276,9 +252276,9 @@
           },
           {
             "p": [
-              0.601,
-              0.8296,
-              0.4478
+              0.7761,
+              0.8492,
+              -0.3372
             ],
             "r": [
               45.0,
@@ -252301,9 +252301,9 @@
           },
           {
             "p": [
-              -0.5555,
-              0.2697,
-              0.5102
+              0.8208,
+              0.1486,
+              0.359
             ],
             "r": [
               45.0,
@@ -252326,9 +252326,9 @@
           },
           {
             "p": [
-              -0.9132,
-              0.3262,
-              -0.1484
+              -0.2937,
+              0.4785,
+              0.5396
             ],
             "r": [
               45.0,
@@ -252351,9 +252351,9 @@
           },
           {
             "p": [
-              -0.0347,
-              0.8059,
-              -0.4185
+              -0.6983,
+              0.7111,
+              -0.0006
             ],
             "r": [
               45.0,
@@ -252376,9 +252376,9 @@
           },
           {
             "p": [
-              0.4477,
-              0.0689,
-              -0.1023
+              -0.1473,
+              0.0512,
+              -0.2735
             ],
             "r": [
               45.0,
@@ -252409,7 +252409,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "resist",
-      "description": "Inky and bitter; shadows slide off. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Inky and bitter; shadows slide off.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -253327,9 +253327,9 @@
           },
           {
             "p": [
-              0.3601,
-              0.8296,
-              0.2683
+              0.4654,
+              0.8491,
+              -0.2017
             ],
             "r": [
               45.0,
@@ -253352,9 +253352,9 @@
           },
           {
             "p": [
-              -0.601,
-              0.2697,
-              0.552
+              0.8874,
+              0.1482,
+              0.389
             ],
             "r": [
               45.0,
@@ -253377,9 +253377,9 @@
           },
           {
             "p": [
-              -1.0302,
-              0.3262,
-              -0.1674
+              -0.3325,
+              0.4791,
+              0.6085
             ],
             "r": [
               45.0,
@@ -253402,9 +253402,9 @@
           },
           {
             "p": [
-              -0.0451,
-              0.8059,
-              -0.5448
+              -0.9091,
+              0.7106,
+              -0.0014
             ],
             "r": [
               45.0,
@@ -253427,9 +253427,9 @@
           },
           {
             "p": [
-              0.433,
-              0.0689,
-              -0.0989
+              -0.142,
+              0.0512,
+              -0.2646
             ],
             "r": [
               45.0,
@@ -253460,7 +253460,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "resist",
-      "description": "Prickles the tongue; lightning finds no purchase. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Prickles the tongue; lightning finds no purchase.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -254378,9 +254378,9 @@
           },
           {
             "p": [
-              0.6609,
-              0.8298,
-              0.4935
+              0.8553,
+              0.8491,
+              -0.3708
             ],
             "r": [
               45.0,
@@ -254403,9 +254403,9 @@
           },
           {
             "p": [
-              -0.5844,
-              0.2691,
-              0.5354
+              0.8613,
+              0.1482,
+              0.3776
             ],
             "r": [
               45.0,
@@ -254428,9 +254428,9 @@
           },
           {
             "p": [
-              -0.6659,
-              0.3268,
-              -0.1087
+              -0.215,
+              0.4791,
+              0.3934
             ],
             "r": [
               45.0,
@@ -254453,9 +254453,9 @@
           },
           {
             "p": [
-              -0.0275,
-              0.8056,
-              -0.3394
+              -0.5663,
+              0.7106,
+              -0.0009
             ],
             "r": [
               45.0,
@@ -254478,9 +254478,9 @@
           },
           {
             "p": [
-              0.7436,
-              0.0687,
-              -0.1693
+              -0.2438,
+              0.0512,
+              -0.4543
             ],
             "r": [
               45.0,
@@ -254511,7 +254511,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "resist",
-      "description": "A sip of dawn that dulls holy fire. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "A sip of dawn that dulls holy fire.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -255429,9 +255429,9 @@
           },
           {
             "p": [
-              0.504,
-              0.83,
-              0.3774
+              0.6541,
+              0.8491,
+              -0.2826
             ],
             "r": [
               45.0,
@@ -255454,9 +255454,9 @@
           },
           {
             "p": [
-              -0.6813,
-              0.2685,
-              0.6224
+              1.0009,
+              0.1476,
+              0.4402
             ],
             "r": [
               45.0,
@@ -255479,9 +255479,9 @@
           },
           {
             "p": [
-              -0.6373,
-              0.3275,
-              -0.1046
+              -0.2068,
+              0.4799,
+              0.3765
             ],
             "r": [
               45.0,
@@ -255504,9 +255504,9 @@
           },
           {
             "p": [
-              -0.0373,
-              0.8053,
-              -0.4744
+              -0.7915,
+              0.7099,
+              -0.002
             ],
             "r": [
               45.0,
@@ -255529,9 +255529,9 @@
           },
           {
             "p": [
-              0.6036,
-              0.0685,
-              -0.1369
+              -0.1968,
+              0.0513,
+              -0.3687
             ],
             "r": [
               45.0,
@@ -255562,7 +255562,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "resist",
-      "description": "Earthy and mild; thorns and spores turn aside. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Earthy and mild; thorns and spores turn aside.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -256529,9 +256529,9 @@
           },
           {
             "p": [
-              0.7531,
-              0.8302,
-              0.5652
+              0.9787,
+              0.8491,
+              -0.4228
             ],
             "r": [
               45.0,
@@ -256554,9 +256554,9 @@
           },
           {
             "p": [
-              -0.4316,
-              0.2679,
-              0.3933
+              0.633,
+              0.1476,
+              0.2784
             ],
             "r": [
               45.0,
@@ -256579,9 +256579,9 @@
           },
           {
             "p": [
-              -1.1891,
-              0.3281,
-              -0.196
+              -0.386,
+              0.4799,
+              0.7027
             ],
             "r": [
               45.0,
@@ -256604,9 +256604,9 @@
           },
           {
             "p": [
-              -0.0515,
-              0.805,
-              -0.6695
+              -1.117,
+              0.7099,
+              -0.0028
             ],
             "r": [
               45.0,
@@ -256629,9 +256629,9 @@
           },
           {
             "p": [
-              0.4586,
-              0.0683,
-              -0.1036
+              -0.1495,
+              0.0513,
+              -0.28
             ],
             "r": [
               45.0,
@@ -256662,7 +256662,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "Faintly violet; raw magic washes past. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.4).",
+      "description": "Faintly violet; raw magic washes past.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -257629,9 +257629,9 @@
           },
           {
             "p": [
-              0.7697,
-              0.8302,
-              0.5777
+              1.0015,
+              0.849,
+              -0.4312
             ],
             "r": [
               45.0,
@@ -257654,9 +257654,9 @@
           },
           {
             "p": [
-              -0.5578,
-              0.2679,
-              0.5083
+              0.8171,
+              0.147,
+              0.3606
             ],
             "r": [
               45.0,
@@ -257679,9 +257679,9 @@
           },
           {
             "p": [
-              -0.4678,
-              0.3281,
-              -0.0771
+              -0.1526,
+              0.4809,
+              0.2763
             ],
             "r": [
               45.0,
@@ -257704,9 +257704,9 @@
           },
           {
             "p": [
-              -0.0306,
-              0.805,
-              -0.3987
+              -0.6653,
+              0.7092,
+              -0.0023
             ],
             "r": [
               45.0,
@@ -257729,9 +257729,9 @@
           },
           {
             "p": [
-              0.691,
-              0.0683,
-              -0.1562
+              -0.224,
+              0.0514,
+              -0.4222
             ],
             "r": [
               45.0,
@@ -257762,7 +257762,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "resist",
-      "description": "Tastes of nothing at all, which is the point. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "Tastes of nothing at all, which is the point.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -258680,9 +258680,9 @@
           },
           {
             "p": [
-              0.3317,
-              0.8304,
-              0.2495
+              0.4325,
+              0.8489,
+              -0.1858
             ],
             "r": [
               45.0,
@@ -258705,9 +258705,9 @@
           },
           {
             "p": [
-              -0.4853,
-              0.2674,
-              0.4412
+              0.7092,
+              0.1466,
+              0.3137
             ],
             "r": [
               45.0,
@@ -258730,9 +258730,9 @@
           },
           {
             "p": [
-              -0.7911,
-              0.3287,
-              -0.131
+              -0.2591,
+              0.4815,
+              0.4672
             ],
             "r": [
               45.0,
@@ -258755,9 +258755,9 @@
           },
           {
             "p": [
-              -0.0518,
-              0.8047,
-              -0.69
+              -1.1512,
+              0.7088,
+              -0.0048
             ],
             "r": [
               45.0,
@@ -258780,9 +258780,9 @@
           },
           {
             "p": [
-              0.6905,
-              0.0681,
-              -0.1555
+              -0.223,
+              0.0514,
+              -0.4218
             ],
             "r": [
               45.0,
@@ -258813,7 +258813,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "resist",
-      "description": "A swirling potion that mutes fire, water, lightning and nature alike. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "A swirling potion that mutes fire, water, lightning and nature alike.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -259737,9 +259737,9 @@
           },
           {
             "p": [
-              0.6696,
-              0.8306,
-              0.5049
+              0.8751,
+              0.8489,
+              -0.375
             ],
             "r": [
               45.0,
@@ -259762,9 +259762,9 @@
           },
           {
             "p": [
-              -0.2547,
-              0.2668,
-              0.231
+              0.3712,
+              0.1462,
+              0.1646
             ],
             "r": [
               45.0,
@@ -259787,9 +259787,9 @@
           },
           {
             "p": [
-              -0.5893,
-              0.3293,
-              -0.098
+              -0.1936,
+              0.4821,
+              0.348
             ],
             "r": [
               45.0,
@@ -259812,9 +259812,9 @@
           },
           {
             "p": [
-              -0.0466,
-              0.8044,
-              -0.6367
+              -1.0622,
+              0.7083,
+              -0.0052
             ],
             "r": [
               45.0,
@@ -259837,9 +259837,9 @@
           },
           {
             "p": [
-              1.1344,
-              0.0679,
-              -0.2547
+              -0.365,
+              0.0515,
+              -0.693
             ],
             "r": [
               45.0,
@@ -259870,7 +259870,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "Fireproof skin, but water bites twice as hard. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Fireproof skin, but water bites twice as hard.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -260788,9 +260788,9 @@
           },
           {
             "p": [
-              0.6526,
-              0.8306,
-              0.492
+              0.8528,
+              0.8489,
+              -0.3655
             ],
             "r": [
               45.0,
@@ -260813,9 +260813,9 @@
           },
           {
             "p": [
-              -0.319,
-              0.2668,
-              0.2893
+              0.4649,
+              0.1462,
+              0.2061
             ],
             "r": [
               45.0,
@@ -260838,9 +260838,9 @@
           },
           {
             "p": [
-              -1.187,
-              0.3293,
-              -0.1973
+              -0.3901,
+              0.4821,
+              0.701
             ],
             "r": [
               45.0,
@@ -260863,9 +260863,9 @@
           },
           {
             "p": [
-              -0.0518,
-              0.8044,
-              -0.7078
+              -1.1807,
+              0.7083,
+              -0.0057
             ],
             "r": [
               45.0,
@@ -260888,9 +260888,9 @@
           },
           {
             "p": [
-              1.1512,
-              0.0679,
-              -0.2584
+              -0.3704,
+              0.0515,
+              -0.7032
             ],
             "r": [
               45.0,
@@ -260921,7 +260921,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "Slip through water; lightning loves a wet drinker. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Slip through water; lightning loves a wet drinker.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -261839,9 +261839,9 @@
           },
           {
             "p": [
-              0.3282,
-              0.8309,
-              0.2483
+              0.4302,
+              0.8488,
+              -0.1838
             ],
             "r": [
               45.0,
@@ -261864,9 +261864,9 @@
           },
           {
             "p": [
-              -0.3924,
-              0.266,
-              0.3546
+              0.5698,
+              0.1456,
+              0.2535
             ],
             "r": [
               45.0,
@@ -261889,9 +261889,9 @@
           },
           {
             "p": [
-              -0.9322,
-              0.3302,
-              -0.156
+              -0.3079,
+              0.483,
+              0.5505
             ],
             "r": [
               45.0,
@@ -261914,9 +261914,9 @@
           },
           {
             "p": [
-              -0.0445,
-              0.804,
-              -0.6322
+              -1.0545,
+              0.7076,
+              -0.0061
             ],
             "r": [
               45.0,
@@ -261939,9 +261939,9 @@
           },
           {
             "p": [
-              0.7498,
-              0.0676,
-              -0.1675
+              -0.2399,
+              0.0516,
+              -0.458
             ],
             "r": [
               45.0,
@@ -261972,7 +261972,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "Lightning-proof, brittle against the green. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Lightning-proof, brittle against the green.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -262939,9 +262939,9 @@
           },
           {
             "p": [
-              0.3622,
-              0.831,
-              0.2743
+              0.4751,
+              0.8488,
+              -0.2029
             ],
             "r": [
               45.0,
@@ -262964,9 +262964,9 @@
           },
           {
             "p": [
-              -0.6209,
-              0.2657,
-              0.5604
+              0.901,
+              0.1456,
+              0.4008
             ],
             "r": [
               45.0,
@@ -262989,9 +262989,9 @@
           },
           {
             "p": [
-              -0.7634,
-              0.3305,
-              -0.128
+              -0.2522,
+              0.483,
+              0.4509
             ],
             "r": [
               45.0,
@@ -263014,9 +263014,9 @@
           },
           {
             "p": [
-              -0.0372,
-              0.8039,
-              -0.5351
+              -0.8926,
+              0.7076,
+              -0.0052
             ],
             "r": [
               45.0,
@@ -263039,9 +263039,9 @@
           },
           {
             "p": [
-              0.6026,
-              0.0675,
-              -0.1344
+              -0.1928,
+              0.0516,
+              -0.368
             ],
             "r": [
               45.0,
@@ -263072,7 +263072,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "Bark-tough against nature, kindling to flame. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Bark-tough against nature, kindling to flame.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -264039,9 +264039,9 @@
           },
           {
             "p": [
-              0.379,
-              0.8312,
-              0.2877
+              0.4984,
+              0.8488,
+              -0.2122
             ],
             "r": [
               45.0,
@@ -264064,9 +264064,9 @@
           },
           {
             "p": [
-              -0.3053,
-              0.2652,
-              0.2749
+              0.4418,
+              0.1451,
+              0.1971
             ],
             "r": [
               45.0,
@@ -264089,9 +264089,9 @@
           },
           {
             "p": [
-              -0.8888,
-              0.3311,
-              -0.1497
+              -0.295,
+              0.4838,
+              0.5248
             ],
             "r": [
               45.0,
@@ -264114,9 +264114,9 @@
           },
           {
             "p": [
-              -0.0349,
-              0.8036,
-              -0.5155
+              -0.8599,
+              0.707,
+              -0.0057
             ],
             "r": [
               45.0,
@@ -264139,9 +264139,9 @@
           },
           {
             "p": [
-              0.4887,
-              0.0674,
-              -0.1086
+              -0.1555,
+              0.0516,
+              -0.2984
             ],
             "r": [
               45.0,
@@ -264172,7 +264172,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "At home in the dark, scorched by the light. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "At home in the dark, scorched by the light.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -265139,9 +265139,9 @@
           },
           {
             "p": [
-              0.768,
-              0.8312,
-              0.583
+              1.0108,
+              0.8487,
+              -0.4294
             ],
             "r": [
               45.0,
@@ -265164,9 +265164,9 @@
           },
           {
             "p": [
-              -0.361,
-              0.2652,
-              0.325
+              0.5219,
+              0.1447,
+              0.2334
             ],
             "r": [
               45.0,
@@ -265189,9 +265189,9 @@
           },
           {
             "p": [
-              -1.0893,
-              0.3311,
-              -0.1834
+              -0.3627,
+              0.4844,
+              0.643
             ],
             "r": [
               45.0,
@@ -265214,9 +265214,9 @@
           },
           {
             "p": [
-              -0.0315,
-              0.8036,
-              -0.466
+              -0.7773,
+              0.7065,
+              -0.0057
             ],
             "r": [
               45.0,
@@ -265239,9 +265239,9 @@
           },
           {
             "p": [
-              1.091,
-              0.0674,
-              -0.2425
+              -0.346,
+              0.0517,
+              -0.6665
             ],
             "r": [
               45.0,
@@ -265272,7 +265272,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "resist",
-      "description": "Blessed against the light, bare to the dark. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Blessed against the light, bare to the dark.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -266190,9 +266190,9 @@
           },
           {
             "p": [
-              0.3316,
-              0.8314,
-              0.2523
+              0.4374,
+              0.8487,
+              -0.1854
             ],
             "r": [
               45.0,
@@ -266215,9 +266215,9 @@
           },
           {
             "p": [
-              -0.6388,
-              0.2646,
-              0.5738
+              0.9214,
+              0.1443,
+              0.413
             ],
             "r": [
               45.0,
@@ -266240,9 +266240,9 @@
           },
           {
             "p": [
-              -0.6918,
-              0.3316,
-              -0.117
+              -0.2312,
+              0.485,
+              0.4083
             ],
             "r": [
               45.0,
@@ -266265,9 +266265,9 @@
           },
           {
             "p": [
-              -0.033,
-              0.8033,
-              -0.5015
+              -0.8365,
+              0.706,
+              -0.0067
             ],
             "r": [
               45.0,
@@ -266290,9 +266290,9 @@
           },
           {
             "p": [
-              0.6787,
-              0.0672,
-              -0.1503
+              -0.2144,
+              0.0518,
+              -0.4146
             ],
             "r": [
               45.0,
@@ -266323,7 +266323,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "arcane",
-      "description": "Thoughts line up like beads on a string. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.1).",
+      "description": "Thoughts line up like beads on a string.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 90,
@@ -267236,9 +267236,9 @@
           },
           {
             "p": [
-              0.3675,
-              0.8315,
-              0.2802
+              0.4857,
+              0.8486,
+              -0.2054
             ],
             "r": [
               45.0,
@@ -267261,9 +267261,9 @@
           },
           {
             "p": [
-              -0.5282,
-              0.2641,
-              0.4734
+              0.76,
+              0.1439,
+              0.3414
             ],
             "r": [
               45.0,
@@ -267286,9 +267286,9 @@
           },
           {
             "p": [
-              -0.8051,
-              0.3322,
-              -0.1367
+              -0.27,
+              0.4856,
+              0.4752
             ],
             "r": [
               45.0,
@@ -267311,9 +267311,9 @@
           },
           {
             "p": [
-              -0.042,
-              0.803,
-              -0.656
+              -1.094,
+              0.7056,
+              -0.0095
             ],
             "r": [
               45.0,
@@ -267336,9 +267336,9 @@
           },
           {
             "p": [
-              1.039,
-              0.067,
-              -0.2293
+              -0.3269,
+              0.0518,
+              -0.6347
             ],
             "r": [
               45.0,
@@ -267369,7 +267369,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "arcane",
-      "description": "Spells snap back to the fingertips faster. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Spells snap back to the fingertips faster.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -268287,9 +268287,9 @@
           },
           {
             "p": [
-              0.3876,
-              0.8317,
-              0.2962
+              0.5135,
+              0.8486,
+              -0.2166
             ],
             "r": [
               45.0,
@@ -268312,9 +268312,9 @@
           },
           {
             "p": [
-              -0.5724,
-              0.2635,
-              0.5117
+              0.8215,
+              0.1435,
+              0.3699
             ],
             "r": [
               45.0,
@@ -268337,9 +268337,9 @@
           },
           {
             "p": [
-              -0.5461,
-              0.3328,
-              -0.0931
+              -0.1838,
+              0.4862,
+              0.3223
             ],
             "r": [
               45.0,
@@ -268362,9 +268362,9 @@
           },
           {
             "p": [
-              -0.0356,
-              0.8027,
-              -0.5736
+              -0.9565,
+              0.7051,
+              -0.0089
             ],
             "r": [
               45.0,
@@ -268387,9 +268387,9 @@
           },
           {
             "p": [
-              0.4974,
-              0.0668,
-              -0.1094
+              -0.1559,
+              0.0519,
+              -0.3038
             ],
             "r": [
               45.0,
@@ -268420,7 +268420,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "arcane",
-      "description": "Staff charges refill in a cool rush. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Staff charges refill in a cool rush.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 90,
@@ -269343,9 +269343,9 @@
           },
           {
             "p": [
-              0.3256,
-              0.8317,
-              0.2488
+              0.4316,
+              0.8485,
+              -0.1817
             ],
             "r": [
               45.0,
@@ -269368,9 +269368,9 @@
           },
           {
             "p": [
-              -0.3525,
-              0.2635,
-              0.3151
+              0.5055,
+              0.1431,
+              0.2281
             ],
             "r": [
               45.0,
@@ -269393,9 +269393,9 @@
           },
           {
             "p": [
-              -0.701,
-              0.3328,
-              -0.1195
+              -0.2367,
+              0.4869,
+              0.4136
             ],
             "r": [
               45.0,
@@ -269418,9 +269418,9 @@
           },
           {
             "p": [
-              -0.037,
-              0.8027,
-              -0.5949
+              -0.992,
+              0.7046,
+              -0.0099
             ],
             "r": [
               45.0,
@@ -269443,9 +269443,9 @@
           },
           {
             "p": [
-              1.1494,
-              0.0668,
-              -0.2528
+              -0.3589,
+              0.0519,
+              -0.7023
             ],
             "r": [
               45.0,
@@ -269476,7 +269476,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "arcane",
-      "description": "Visions sharpen the mind but leave the feet clumsy. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Visions sharpen the mind but leave the feet clumsy.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 90,
@@ -270394,9 +270394,9 @@
           },
           {
             "p": [
-              0.541,
-              0.832,
-              0.4151
+              0.719,
+              0.8485,
+              -0.3026
             ],
             "r": [
               45.0,
@@ -270419,9 +270419,9 @@
           },
           {
             "p": [
-              -0.4543,
-              0.2625,
-              0.4044
+              0.6496,
+              0.1431,
+              0.2932
             ],
             "r": [
               45.0,
@@ -270444,9 +270444,9 @@
           },
           {
             "p": [
-              -0.9237,
-              0.3339,
-              -0.1587
+              -0.312,
+              0.4869,
+              0.5452
             ],
             "r": [
               45.0,
@@ -270469,9 +270469,9 @@
           },
           {
             "p": [
-              -0.04,
-              0.8022,
-              -0.6798
+              -1.1335,
+              0.7046,
+              -0.0113
             ],
             "r": [
               45.0,
@@ -270494,9 +270494,9 @@
           },
           {
             "p": [
-              0.7573,
-              0.0665,
-              -0.1656
+              -0.2363,
+              0.0519,
+              -0.4624
             ],
             "r": [
               45.0,
@@ -270527,7 +270527,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "arcane",
-      "description": "Violet and sharp; spells hit harder and return sooner. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.4).",
+      "description": "Violet and sharp; spells hit harder and return sooner.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 75,
@@ -271445,9 +271445,9 @@
           },
           {
             "p": [
-              0.6267,
-              0.832,
-              0.4809
+              0.8339,
+              0.8484,
+              -0.3497
             ],
             "r": [
               45.0,
@@ -271470,9 +271470,9 @@
           },
           {
             "p": [
-              -0.5545,
-              0.2625,
-              0.4936
+              0.7919,
+              0.1425,
+              0.3586
             ],
             "r": [
               45.0,
@@ -271495,9 +271495,9 @@
           },
           {
             "p": [
-              -1.0207,
-              0.3339,
-              -0.1754
+              -0.3465,
+              0.4878,
+              0.6022
             ],
             "r": [
               45.0,
@@ -271520,9 +271520,9 @@
           },
           {
             "p": [
-              -0.0435,
-              0.8022,
-              -0.7396
+              -1.2332,
+              0.7039,
+              -0.0135
             ],
             "r": [
               45.0,
@@ -271545,9 +271545,9 @@
           },
           {
             "p": [
-              0.8114,
-              0.0665,
-              -0.1774
+              -0.2518,
+              0.052,
+              -0.4956
             ],
             "r": [
               45.0,
@@ -271578,7 +271578,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "arcane",
-      "description": "Hoard the power, fire it slowly, hit like a falling tower. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.4).",
+      "description": "Hoard the power, fire it slowly, hit like a falling tower.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -272501,9 +272501,9 @@
           },
           {
             "p": [
-              0.7463,
-              0.8322,
-              0.574
+              0.9944,
+              0.8484,
+              -0.4171
             ],
             "r": [
               45.0,
@@ -272526,9 +272526,9 @@
           },
           {
             "p": [
-              -0.4779,
-              0.262,
-              0.4245
+              0.6814,
+              0.1425,
+              0.3086
             ],
             "r": [
               45.0,
@@ -272551,9 +272551,9 @@
           },
           {
             "p": [
-              -0.9889,
-              0.3345,
-              -0.1706
+              -0.3358,
+              0.4878,
+              0.5836
             ],
             "r": [
               45.0,
@@ -272576,9 +272576,9 @@
           },
           {
             "p": [
-              -0.0252,
-              0.8019,
-              -0.4416
+              -0.7363,
+              0.7039,
+              -0.0081
             ],
             "r": [
               45.0,
@@ -272601,9 +272601,9 @@
           },
           {
             "p": [
-              0.504,
-              0.0663,
-              -0.1098
+              -0.1563,
+              0.052,
+              -0.3077
             ],
             "r": [
               45.0,
@@ -272634,7 +272634,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "arcane",
-      "description": "Devastating spells at the price of a thinner body. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "Devastating spells at the price of a thinner body.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 45,
@@ -273548,9 +273548,9 @@
           },
           {
             "p": [
-              0.4645,
-              0.8324,
-              0.3581
+              0.6203,
+              0.8484,
+              -0.2595
             ],
             "r": [
               45.0,
@@ -273573,9 +273573,9 @@
           },
           {
             "p": [
-              -0.3424,
-              0.2614,
-              0.3034
+              0.487,
+              0.1421,
+              0.2211
             ],
             "r": [
               45.0,
@@ -273598,9 +273598,9 @@
           },
           {
             "p": [
-              -1.051,
-              0.3351,
-              -0.1821
+              -0.3581,
+              0.4884,
+              0.6202
             ],
             "r": [
               45.0,
@@ -273623,9 +273623,9 @@
           },
           {
             "p": [
-              -0.026,
-              0.8016,
-              -0.4717
+              -0.7864,
+              0.7034,
+              -0.0091
             ],
             "r": [
               45.0,
@@ -273648,9 +273648,9 @@
           },
           {
             "p": [
-              1.0304,
-              0.0662,
-              -0.2238
+              -0.3184,
+              0.0521,
+              -0.6291
             ],
             "r": [
               45.0,
@@ -273681,7 +273681,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "arcane",
-      "description": "The staff's recharge speeds up while the world seems to slow. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "The staff's recharge speeds up while the world seems to slow.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 45,
@@ -274599,9 +274599,9 @@
           },
           {
             "p": [
-              0.4998,
-              0.8326,
-              0.3861
+              0.6689,
+              0.8483,
+              -0.2792
             ],
             "r": [
               45.0,
@@ -274624,9 +274624,9 @@
           },
           {
             "p": [
-              -0.5508,
-              0.2609,
-              0.4869
+              0.7815,
+              0.1417,
+              0.3556
             ],
             "r": [
               45.0,
@@ -274649,9 +274649,9 @@
           },
           {
             "p": [
-              -0.9903,
-              0.3357,
-              -0.1723
+              -0.3387,
+              0.4891,
+              0.5843
             ],
             "r": [
               45.0,
@@ -274674,9 +274674,9 @@
           },
           {
             "p": [
-              -0.0191,
-              0.8013,
-              -0.3587
+              -0.598,
+              0.7029,
+              -0.0074
             ],
             "r": [
               45.0,
@@ -274699,9 +274699,9 @@
           },
           {
             "p": [
-              0.8984,
-              0.066,
-              -0.1944
+              -0.2764,
+              0.0522,
+              -0.5485
             ],
             "r": [
               45.0,
@@ -274732,7 +274732,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "arcane",
-      "description": "A brewer's masterpiece: power, haste and focus in one vial. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.8).",
+      "description": "A brewer's masterpiece: power, haste and focus in one vial.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -275704,9 +275704,9 @@
           },
           {
             "p": [
-              0.7281,
-              0.8326,
-              0.5625
+              0.9752,
+              0.8483,
+              -0.406
             ],
             "r": [
               45.0,
@@ -275729,9 +275729,9 @@
           },
           {
             "p": [
-              -0.5887,
-              0.2609,
-              0.5203
+              0.8344,
+              0.1413,
+              0.3806
             ],
             "r": [
               45.0,
@@ -275754,9 +275754,9 @@
           },
           {
             "p": [
-              -1.1468,
-              0.3357,
-              -0.1995
+              -0.3935,
+              0.4897,
+              0.6764
             ],
             "r": [
               45.0,
@@ -275779,9 +275779,9 @@
           },
           {
             "p": [
-              -0.0345,
-              0.8013,
-              -0.648
+              -1.0803,
+              0.7024,
+              -0.0141
             ],
             "r": [
               45.0,
@@ -275804,9 +275804,9 @@
           },
           {
             "p": [
-              0.7252,
-              0.066,
-              -0.1569
+              -0.2223,
+              0.0522,
+              -0.4429
             ],
             "r": [
               45.0,
@@ -275837,7 +275837,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "stealth",
-      "description": "Quiet as a held breath. Attacking or casting breaks the veil. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Quiet as a held breath. Attacking or casting breaks the veil.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 30,
@@ -276760,9 +276760,9 @@
           },
           {
             "p": [
-              0.7554,
-              0.8329,
-              0.5857
+              1.0148,
+              0.8482,
+              -0.4215
             ],
             "r": [
               45.0,
@@ -276785,9 +276785,9 @@
           },
           {
             "p": [
-              -0.3283,
-              0.2601,
-              0.2891
+              0.4638,
+              0.1409,
+              0.212
             ],
             "r": [
               45.0,
@@ -276810,9 +276810,9 @@
           },
           {
             "p": [
-              -0.7041,
-              0.3365,
-              -0.1232
+              -0.2425,
+              0.4903,
+              0.4153
             ],
             "r": [
               45.0,
@@ -276835,9 +276835,9 @@
           },
           {
             "p": [
-              -0.0199,
-              0.8009,
-              -0.3939
+              -0.6566,
+              0.7019,
+              -0.009
             ],
             "r": [
               45.0,
@@ -276860,9 +276860,9 @@
           },
           {
             "p": [
-              1.0123,
-              0.0657,
-              -0.2179
+              -0.309,
+              0.0523,
+              -0.6181
             ],
             "r": [
               45.0,
@@ -276893,7 +276893,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "stealth",
-      "description": "Deep invisibility, but the poison gnaws at you while it lasts. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "Deep invisibility, but the poison gnaws at you while it lasts.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 20,
@@ -277860,9 +277860,9 @@
           },
           {
             "p": [
-              0.3638,
-              0.833,
-              0.2827
+              0.4898,
+              0.8481,
+              -0.203
             ],
             "r": [
               45.0,
@@ -277885,9 +277885,9 @@
           },
           {
             "p": [
-              -0.4329,
-              0.2595,
-              0.3804
+              0.6101,
+              0.1405,
+              0.2796
             ],
             "r": [
               45.0,
@@ -277910,9 +277910,9 @@
           },
           {
             "p": [
-              -0.9758,
-              0.3371,
-              -0.1715
+              -0.3372,
+              0.4909,
+              0.5755
             ],
             "r": [
               45.0,
@@ -277935,9 +277935,9 @@
           },
           {
             "p": [
-              -0.0232,
-              0.8006,
-              -0.4764
+              -0.7941,
+              0.7015,
+              -0.0114
             ],
             "r": [
               45.0,
@@ -277960,9 +277960,9 @@
           },
           {
             "p": [
-              0.858,
-              0.0656,
-              -0.1841
+              -0.2608,
+              0.0524,
+              -0.5238
             ],
             "r": [
               45.0,
@@ -277993,7 +277993,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "stealth",
-      "description": "The drinker slips between moments. Few notice. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.8).",
+      "description": "The drinker slips between moments. Few notice.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -278956,9 +278956,9 @@
           },
           {
             "p": [
-              0.3786,
-              0.833,
-              0.2942
+              0.5097,
+              0.8481,
+              -0.2112
             ],
             "r": [
               45.0,
@@ -278981,9 +278981,9 @@
           },
           {
             "p": [
-              -0.322,
-              0.2595,
-              0.2829
+              0.4538,
+              0.1405,
+              0.2079
             ],
             "r": [
               45.0,
@@ -279006,9 +279006,9 @@
           },
           {
             "p": [
-              -0.6483,
-              0.3371,
-              -0.1139
+              -0.224,
+              0.4909,
+              0.3824
             ],
             "r": [
               45.0,
@@ -279031,9 +279031,9 @@
           },
           {
             "p": [
-              -0.0182,
-              0.8006,
-              -0.3735
+              -0.6225,
+              0.7015,
+              -0.0089
             ],
             "r": [
               45.0,
@@ -279056,9 +279056,9 @@
           },
           {
             "p": [
-              0.9289,
-              0.0656,
-              -0.1993
+              -0.2823,
+              0.0524,
+              -0.5671
             ],
             "r": [
               45.0,
@@ -279089,7 +279089,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "vigor",
-      "description": "Light feet and a quick step. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.1).",
+      "description": "Light feet and a quick step.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -280007,9 +280007,9 @@
           },
           {
             "p": [
-              0.4686,
-              0.8332,
-              0.365
+              0.6323,
+              0.8481,
+              -0.2614
             ],
             "r": [
               45.0,
@@ -280032,9 +280032,9 @@
           },
           {
             "p": [
-              -0.4175,
-              0.259,
-              0.366
+              0.587,
+              0.1401,
+              0.2696
             ],
             "r": [
               45.0,
@@ -280057,9 +280057,9 @@
           },
           {
             "p": [
-              -0.9877,
-              0.3377,
-              -0.1743
+              -0.3425,
+              0.4915,
+              0.5825
             ],
             "r": [
               45.0,
@@ -280082,9 +280082,9 @@
           },
           {
             "p": [
-              -0.0258,
-              0.8003,
-              -0.5512
+              -0.9187,
+              0.701,
+              -0.0138
             ],
             "r": [
               45.0,
@@ -280107,9 +280107,9 @@
           },
           {
             "p": [
-              1.0478,
-              0.0654,
-              -0.224
+              -0.3172,
+              0.0524,
+              -0.6397
             ],
             "r": [
               45.0,
@@ -280140,7 +280140,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "vigor",
-      "description": "Thick, brown and filling. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Thick, brown and filling.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 90,
@@ -281107,9 +281107,9 @@
           },
           {
             "p": [
-              0.736,
-              0.8334,
-              0.5745
+              0.9952,
+              0.848,
+              -0.4105
             ],
             "r": [
               45.0,
@@ -281132,9 +281132,9 @@
           },
           {
             "p": [
-              -0.2799,
-              0.2585,
-              0.2448
+              0.3926,
+              0.1397,
+              0.1807
             ],
             "r": [
               45.0,
@@ -281157,9 +281157,9 @@
           },
           {
             "p": [
-              -0.6413,
-              0.3383,
-              -0.1136
+              -0.2232,
+              0.4921,
+              0.3782
             ],
             "r": [
               45.0,
@@ -281182,9 +281182,9 @@
           },
           {
             "p": [
-              -0.0234,
-              0.8,
-              -0.5186
+              -0.8643,
+              0.7005,
+              -0.0135
             ],
             "r": [
               45.0,
@@ -281207,9 +281207,9 @@
           },
           {
             "p": [
-              0.8884,
-              0.0652,
-              -0.1893
+              -0.2678,
+              0.0525,
+              -0.5424
             ],
             "r": [
               45.0,
@@ -281240,7 +281240,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "vigor",
-      "description": "Hits land harder and fall heavier. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.3).",
+      "description": "Hits land harder and fall heavier.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 75,
@@ -282163,9 +282163,9 @@
           },
           {
             "p": [
-              0.3249,
-              0.8336,
-              0.2542
+              0.4403,
+              0.848,
+              -0.1812
             ],
             "r": [
               45.0,
@@ -282188,9 +282188,9 @@
           },
           {
             "p": [
-              -0.4068,
-              0.2579,
-              0.355
+              0.5692,
+              0.1393,
+              0.2626
             ],
             "r": [
               45.0,
@@ -282213,9 +282213,9 @@
           },
           {
             "p": [
-              -0.7081,
-              0.3389,
-              -0.126
+              -0.2472,
+              0.4928,
+              0.4176
             ],
             "r": [
               45.0,
@@ -282238,9 +282238,9 @@
           },
           {
             "p": [
-              -0.0127,
-              0.7997,
-              -0.2938
+              -0.4896,
+              0.7,
+              -0.008
             ],
             "r": [
               45.0,
@@ -282263,9 +282263,9 @@
           },
           {
             "p": [
-              0.4509,
-              0.0651,
-              -0.0957
+              -0.1354,
+              0.0526,
+              -0.2752
             ],
             "r": [
               45.0,
@@ -282296,7 +282296,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "vigor",
-      "description": "Tough as bark, stiff as bark. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.4).",
+      "description": "Tough as bark, stiff as bark.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 90,
@@ -283214,9 +283214,9 @@
           },
           {
             "p": [
-              0.5346,
-              0.8337,
-              0.4192
+              0.7261,
+              0.8479,
+              -0.2981
             ],
             "r": [
               45.0,
@@ -283239,9 +283239,9 @@
           },
           {
             "p": [
-              -0.4345,
-              0.2574,
-              0.3782
+              0.6063,
+              0.1389,
+              0.2804
             ],
             "r": [
               45.0,
@@ -283264,9 +283264,9 @@
           },
           {
             "p": [
-              -1.09,
-              0.3395,
-              -0.1947
+              -0.3819,
+              0.4934,
+              0.6428
             ],
             "r": [
               45.0,
@@ -283289,9 +283289,9 @@
           },
           {
             "p": [
-              -0.0216,
-              0.7994,
-              -0.521
+              -0.8683,
+              0.6995,
+              -0.0147
             ],
             "r": [
               45.0,
@@ -283314,9 +283314,9 @@
           },
           {
             "p": [
-              0.4378,
-              0.0649,
-              -0.0926
+              -0.1309,
+              0.0526,
+              -0.2672
             ],
             "r": [
               45.0,
@@ -283347,7 +283347,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "vigor",
-      "description": "Rage in a bottle: more damage, less sense, less hide. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "Rage in a bottle: more damage, less sense, less hide.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 45,
@@ -284270,9 +284270,9 @@
           },
           {
             "p": [
-              0.495,
-              0.8337,
-              0.3882
+              0.6728,
+              0.8478,
+              -0.2756
             ],
             "r": [
               45.0,
@@ -284295,9 +284295,9 @@
           },
           {
             "p": [
-              -0.3471,
-              0.2574,
-              0.3021
+              0.484,
+              0.1386,
+              0.2243
             ],
             "r": [
               45.0,
@@ -284320,9 +284320,9 @@
           },
           {
             "p": [
-              -0.4807,
-              0.3395,
-              -0.0859
+              -0.1689,
+              0.494,
+              0.2833
             ],
             "r": [
               45.0,
@@ -284345,9 +284345,9 @@
           },
           {
             "p": [
-              -0.0171,
-              0.7994,
-              -0.4146
+              -0.6908,
+              0.6991,
+              -0.0122
             ],
             "r": [
               45.0,
@@ -284370,9 +284370,9 @@
           },
           {
             "p": [
-              0.9324,
-              0.0649,
-              -0.1973
+              -0.2778,
+              0.0527,
+              -0.5693
             ],
             "r": [
               45.0,
@@ -284403,7 +284403,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "vigor",
-      "description": "The ground streaks past. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.6).",
+      "description": "The ground streaks past.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 30,
@@ -285326,9 +285326,9 @@
           },
           {
             "p": [
-              0.6169,
-              0.8339,
-              0.4849
+              0.8407,
+              0.8477,
+              -0.3431
             ],
             "r": [
               45.0,
@@ -285351,9 +285351,9 @@
           },
           {
             "p": [
-              -0.5692,
-              0.2568,
-              0.4943
+              0.7915,
+              0.138,
+              0.3681
             ],
             "r": [
               45.0,
@@ -285376,9 +285376,9 @@
           },
           {
             "p": [
-              -1.0655,
-              0.3401,
-              -0.1911
+              -0.3763,
+              0.4949,
+              0.6279
             ],
             "r": [
               45.0,
@@ -285401,9 +285401,9 @@
           },
           {
             "p": [
-              -0.0134,
-              0.7991,
-              -0.3387
+              -0.5644,
+              0.6983,
+              -0.0105
             ],
             "r": [
               45.0,
@@ -285426,9 +285426,9 @@
           },
           {
             "p": [
-              1.0603,
-              0.0647,
-              -0.2235
+              -0.314,
+              0.0528,
+              -0.6475
             ],
             "r": [
               45.0,
@@ -285459,7 +285459,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "luck",
-      "description": "Your eye catches the glint of rare things. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.1).",
+      "description": "Your eye catches the glint of rare things.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 120,
@@ -286382,9 +286382,9 @@
           },
           {
             "p": [
-              0.3698,
-              0.8343,
-              0.2919
+              0.5057,
+              0.8477,
+              -0.2059
             ],
             "r": [
               45.0,
@@ -286407,9 +286407,9 @@
           },
           {
             "p": [
-              -0.314,
-              0.2558,
-              0.2714
+              0.4348,
+              0.1376,
+              0.2027
             ],
             "r": [
               45.0,
@@ -286432,9 +286432,9 @@
           },
           {
             "p": [
-              -0.8838,
-              0.3413,
-              -0.1598
+              -0.3133,
+              0.4955,
+              0.521
             ],
             "r": [
               45.0,
@@ -286457,9 +286457,9 @@
           },
           {
             "p": [
-              -0.0185,
-              0.7985,
-              -0.5158
+              -0.8595,
+              0.6979,
+              -0.0166
             ],
             "r": [
               45.0,
@@ -286482,9 +286482,9 @@
           },
           {
             "p": [
-              0.4921,
-              0.0644,
-              -0.103
+              -0.145,
+              0.0529,
+              -0.3003
             ],
             "r": [
               45.0,
@@ -286515,7 +286515,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "luck",
-      "description": "Four-leaf green. Rare finds come easier. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Four-leaf green. Rare finds come easier.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 120,
@@ -287428,9 +287428,9 @@
           },
           {
             "p": [
-              0.3865,
-              0.8343,
-              0.3052
+              0.5287,
+              0.8477,
+              -0.2152
             ],
             "r": [
               45.0,
@@ -287453,9 +287453,9 @@
           },
           {
             "p": [
-              -0.4592,
-              0.2558,
-              0.3969
+              0.6359,
+              0.1376,
+              0.2964
             ],
             "r": [
               45.0,
@@ -287478,9 +287478,9 @@
           },
           {
             "p": [
-              -0.7946,
-              0.3413,
-              -0.1436
+              -0.2817,
+              0.4955,
+              0.4684
             ],
             "r": [
               45.0,
@@ -287503,9 +287503,9 @@
           },
           {
             "p": [
-              -0.0268,
-              0.7985,
-              -0.7461
+              -1.2432,
+              0.6979,
+              -0.024
             ],
             "r": [
               45.0,
@@ -287528,9 +287528,9 @@
           },
           {
             "p": [
-              0.859,
-              0.0644,
-              -0.1798
+              -0.2532,
+              0.0529,
+              -0.5243
             ],
             "r": [
               45.0,
@@ -287561,7 +287561,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "luck",
-      "description": "The world conspires, gently, in your favor. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.5).",
+      "description": "The world conspires, gently, in your favor.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 90,
@@ -288533,9 +288533,9 @@
           },
           {
             "p": [
-              0.6756,
-              0.8344,
-              0.5346
+              0.926,
+              0.8476,
+              -0.3761
             ],
             "r": [
               45.0,
@@ -288558,9 +288558,9 @@
           },
           {
             "p": [
-              -0.4581,
-              0.2552,
-              0.3951
+              0.6329,
+              0.1372,
+              0.2957
             ],
             "r": [
               45.0,
@@ -288583,9 +288583,9 @@
           },
           {
             "p": [
-              -1.1445,
-              0.3419,
-              -0.2077
+              -0.4071,
+              0.4961,
+              0.6746
             ],
             "r": [
               45.0,
@@ -288608,9 +288608,9 @@
           },
           {
             "p": [
-              -0.0144,
-              0.7982,
-              -0.4246
+              -0.7073,
+              0.6974,
+              -0.0141
             ],
             "r": [
               45.0,
@@ -288633,9 +288633,9 @@
           },
           {
             "p": [
-              1.0679,
-              0.0642,
-              -0.2228
+              -0.3134,
+              0.053,
+              -0.6518
             ],
             "r": [
               45.0,
@@ -288666,7 +288666,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "arcane",
-      "description": "Clear alchemical binding solvent used at the Forge to facet socketable gemstones. Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.2).",
+      "description": "Clear alchemical binding solvent used at the Forge to facet socketable gemstones.",
       "measure_label": "Lasts (Draught / Elixir)",
       "measure_unit": "sec",
       "min_measure": 60,
@@ -289638,9 +289638,9 @@
           },
           {
             "p": [
-              0.4621,
-              0.8344,
-              0.3657
+              0.6338,
+              0.8475,
+              -0.2568
             ],
             "r": [
               45.0,
@@ -289663,9 +289663,9 @@
           },
           {
             "p": [
-              -0.6475,
-              0.2552,
-              0.5583
+              0.8937,
+              0.1368,
+              0.4185
             ],
             "r": [
               45.0,
@@ -289688,9 +289688,9 @@
           },
           {
             "p": [
-              -0.9554,
-              0.3419,
-              -0.1734
+              -0.3408,
+              0.4967,
+              0.5629
             ],
             "r": [
               45.0,
@@ -289713,9 +289713,9 @@
           },
           {
             "p": [
-              -0.018,
-              0.7982,
-              -0.5288
+              -0.881,
+              0.6969,
+              -0.0182
             ],
             "r": [
               45.0,
@@ -289738,9 +289738,9 @@
           },
           {
             "p": [
-              1.1657,
-              0.0642,
-              -0.2431
+              -0.3408,
+              0.053,
+              -0.7117
             ],
             "r": [
               45.0,
@@ -289771,7 +289771,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "whetstone",
-      "description": "A coarse bronze-grit honing block that puts a keen bite on any blade. Masterwork version grants enhanced potency (needs Mining Lv.1).",
+      "description": "A coarse bronze-grit honing block that puts a keen bite on any blade.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 180,
@@ -290037,7 +290037,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "whetstone",
-      "description": "Fine silver-dusted stone that leaves a gleaming, razor-true edge. Masterwork version grants enhanced potency (needs Mining Lv.3).",
+      "description": "Fine silver-dusted stone that leaves a gleaming, razor-true edge.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 210,
@@ -290303,7 +290303,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "whetstone",
-      "description": "Weighted gold-inlaid whetstone balanced for crisp, heavy strikes. Masterwork version grants enhanced potency (needs Mining Lv.5).",
+      "description": "Weighted gold-inlaid whetstone balanced for crisp, heavy strikes.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 240,
@@ -290574,7 +290574,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "whetstone",
-      "description": "Powdered sunstone suspended in tempered copper filings; burns bright along steel. Masterwork version grants enhanced potency (needs Mining Lv.7).",
+      "description": "Powdered sunstone suspended in tempered copper filings; burns bright along steel.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 270,
@@ -290845,7 +290845,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "plating",
-      "description": "Quick-set bronze studs and quartz grit to reinforce armor seams in the field. Masterwork version grants enhanced potency (needs Mining Lv.1).",
+      "description": "Quick-set bronze studs and quartz grit to reinforce armor seams in the field.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 240,
@@ -291263,7 +291263,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "plating",
-      "description": "Thin silver shims etched with amethyst dust to turn aside dark and arcane blows. Masterwork version grants enhanced potency (needs Mining Lv.4).",
+      "description": "Thin silver shims etched with amethyst dust to turn aside dark and arcane blows.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 270,
@@ -291681,7 +291681,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "plating",
-      "description": "Radiant mineral paste baked over armor plates to deflect elemental fury. Masterwork version grants enhanced potency (needs Mining Lv.7).",
+      "description": "Radiant mineral paste baked over armor plates to deflect elemental fury.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 300,
@@ -292090,7 +292090,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "crystal",
-      "description": "A hand-faceted quartz prism that channels ambient mana back into spent staves. Masterwork version grants enhanced potency (needs Mining Lv.2).",
+      "description": "A hand-faceted quartz prism that channels ambient mana back into spent staves.",
       "measure_label": "Staff Recharge (Normal / MW)",
       "measure_unit": "charges",
       "min_measure": 4,
@@ -292409,7 +292409,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "crystal",
-      "description": "Humming violet crystal core that recharges staves and sharpens spellcraft. Masterwork version grants enhanced potency (needs Mining Lv.5).",
+      "description": "Humming violet crystal core that recharges staves and sharpens spellcraft.",
       "measure_label": "Staff Recharge (Normal / MW)",
       "measure_unit": "charges",
       "min_measure": 8,
@@ -292728,7 +292728,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "crystal",
-      "description": "An ancient-style dual crystal lens that floods staves with power and hastens incantations. Masterwork version grants enhanced potency (needs Mining Lv.8).",
+      "description": "An ancient-style dual crystal lens that floods staves with power and hastens incantations.",
       "measure_label": "Staff Recharge (Normal / MW)",
       "measure_unit": "charges",
       "min_measure": 14,
@@ -293043,7 +293043,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "ammo",
-      "description": "Hand-hammered copper quarrel tips fletched over the campfire. Masterwork version grants enhanced potency (needs Mining Lv.1).",
+      "description": "Hand-hammered copper quarrel tips fletched over the campfire.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -293503,7 +293503,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "ammo",
-      "description": "Dense cast silver shot molded for crisp sling arcs. Masterwork version grants enhanced potency (needs Mining Lv.2).",
+      "description": "Dense cast silver shot molded for crisp sling arcs.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 30,
@@ -293963,7 +293963,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "ammo",
-      "description": "Straight ashwood arrows tipped with knapped stone-and-iron bodkin points. Masterwork version grants enhanced potency (needs Mining Lv.1).",
+      "description": "Straight ashwood arrows tipped with knapped stone-and-iron bodkin points.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 30,
@@ -294423,7 +294423,7 @@
       "rarity": "common",
       "xp": 25,
       "biome": "ammo",
-      "description": "Heavy cast iron pellets ground round against quartz grit for truer arcs. Masterwork version grants enhanced potency (needs Mining Lv.1).",
+      "description": "Heavy cast iron pellets ground round against quartz grit for truer arcs.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 30,
@@ -294888,7 +294888,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "ammo",
-      "description": "Tempered armor-piercing broadheads forged for hunting and delve skirmishes. Masterwork version grants enhanced potency (needs Mining Lv.2).",
+      "description": "Tempered armor-piercing broadheads forged for hunting and delve skirmishes.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -295353,7 +295353,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "ammo",
-      "description": "Heavy barbed steel quarrels hammered to punch cleanly through hide and mail. Masterwork version grants enhanced potency (needs Mining Lv.2).",
+      "description": "Heavy barbed steel quarrels hammered to punch cleanly through hide and mail.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -295809,7 +295809,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Silver-jacketed arrowheads that bite deep into restless undead. Masterwork version grants enhanced potency (needs Mining Lv.3).",
+      "description": "Silver-jacketed arrowheads that bite deep into restless undead.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -296274,7 +296274,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Catacomb-ready silvered quarrels blessed against the grave. Masterwork version grants enhanced potency (needs Mining Lv.3).",
+      "description": "Catacomb-ready silvered quarrels blessed against the grave.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -296739,7 +296739,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Gilded incendiary arrowheads that ignite into fiery streaks upon release. Masterwork version grants enhanced potency (needs Mining Lv.4).",
+      "description": "Gilded incendiary arrowheads that ignite into fiery streaks upon release.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -297204,7 +297204,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Quartz-chilled arrowheads that trail rime and slow struck targets. Masterwork version grants enhanced potency (needs Mining Lv.4).",
+      "description": "Quartz-chilled arrowheads that trail rime and slow struck targets.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -297669,7 +297669,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Grooved hunting arrows steeped in acrid mineral-and-bog venom. Masterwork version grants enhanced potency (needs Mining Lv.4).",
+      "description": "Grooved hunting arrows steeped in acrid mineral-and-bog venom.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -298134,7 +298134,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Incendiary crossbow quarrels packed with hearth-resin and hot shavings. Masterwork version grants enhanced potency (needs Mining Lv.4).",
+      "description": "Incendiary crossbow quarrels packed with hearth-resin and hot shavings.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -298599,7 +298599,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "ammo",
-      "description": "Copper-and-amethyst coiled quarrels that discharge crackling lightning on hit. Masterwork version grants enhanced potency (needs Mining Lv.5).",
+      "description": "Copper-and-amethyst coiled quarrels that discharge crackling lightning on hit.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 25,
@@ -299064,7 +299064,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "ammo",
-      "description": "Masterwork sunstone-tipped war arrows that cleave heavy armor in solar fire. Masterwork version grants enhanced potency (needs Mining Lv.7).",
+      "description": "Masterwork sunstone-tipped war arrows that cleave heavy armor in solar fire.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 20,
@@ -299529,7 +299529,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "ammo",
-      "description": "Dense sunstone-cored siege quarrels built to pierce warlord plate. Masterwork version grants enhanced potency (needs Mining Lv.7).",
+      "description": "Dense sunstone-cored siege quarrels built to pierce warlord plate.",
       "measure_label": "Yield (Normal / Masterwork)",
       "measure_unit": "pcs",
       "min_measure": 20,
@@ -299994,7 +299994,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "gem",
-      "description": "Facet copper-rich ore with Alchemy's Lapidary Flux to bind a socketable Ember Ruby. Masterwork version grants enhanced potency (needs Mining Lv.3).",
+      "description": "Facet copper-rich ore with Alchemy's Lapidary Flux to bind a socketable Ember Ruby.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -300454,7 +300454,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "gem",
-      "description": "Steep quartz clusters in Lapidary Flux and facet a socketable Frost Sapphire. Masterwork version grants enhanced potency (needs Mining Lv.3).",
+      "description": "Steep quartz clusters in Lapidary Flux and facet a socketable Frost Sapphire.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -300914,7 +300914,7 @@
       "rarity": "uncommon",
       "xp": 55,
       "biome": "gem",
-      "description": "Fuse verdigris copper and clear quartz in Lapidary Flux into a socketable Moss Emerald. Masterwork version grants enhanced potency (needs Mining Lv.3).",
+      "description": "Fuse verdigris copper and clear quartz in Lapidary Flux into a socketable Moss Emerald.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -301379,7 +301379,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "gem",
-      "description": "Clarify raw gold lode with Lapidary Flux into a lucky socketable Gilded Topaz. Masterwork version grants enhanced potency (needs Mining Lv.4).",
+      "description": "Clarify raw gold lode with Lapidary Flux into a lucky socketable Gilded Topaz.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -301839,7 +301839,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "gem",
-      "description": "Compress silver-bound crystal with Lapidary Flux into a resilient Ward Diamond. Masterwork version grants enhanced potency (needs Mining Lv.5).",
+      "description": "Compress silver-bound crystal with Lapidary Flux into a resilient Ward Diamond.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -302299,7 +302299,7 @@
       "rarity": "rare",
       "xp": 120,
       "biome": "gem",
-      "description": "Star-cut amethyst geodes bathed in Lapidary Flux into a socketable Astral Amethyst. Masterwork version grants enhanced potency (needs Mining Lv.5).",
+      "description": "Star-cut amethyst geodes bathed in Lapidary Flux into a socketable Astral Amethyst.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -302759,7 +302759,7 @@
       "rarity": "mythic",
       "xp": 260,
       "biome": "gem",
-      "description": "Quench sunstone in Alchemy's Lapidary Flux to facet a socketable Hearth Garnet. Masterwork version grants enhanced potency (needs Mining Lv.7).",
+      "description": "Quench sunstone in Alchemy's Lapidary Flux to facet a socketable Hearth Garnet.",
       "measure_label": "Duration (Normal / MW)",
       "measure_unit": "sec",
       "min_measure": 0,
@@ -303225,7 +303225,7 @@
       "effect_type": "unlock",
       "target_type": "lock",
       "target_label": "Locked Chest or Door",
-      "description": "Tinkers with the tumblers of a locked chest or door in front of you for a 10% chance to open it. Targets only locked chests and doors. The chest's trap is sprung whether or not the lock gives way.",
+      "description": "Prods stubborn tumblers inside a locked chest or door with fickle arcane fingers\u2014rarely successful, and never gentle enough to spare a hidden trap.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -303781,7 +303781,7 @@
       "effect_type": "unlock",
       "target_type": "lock",
       "target_label": "Locked Chest or Door",
-      "description": "Disengages every lock on a chest or door in front of you with 100% success. Targets only locked chests and doors. The chest can be looted as normal, but its trap is sprung.",
+      "description": "Throws every bolt and tumbler of a locked chest or door wide open in one deft gesture, though any warded trap inside still snaps awake.",
       "casters": [],
       "targets": [],
       "showcase_caster": null,
@@ -304332,7 +304332,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "An entry-rank bolt of condensed arcane violet energy hurled from a caster's staff.",
+      "description": "Hurls a crisp bolt of condensed violet starlight from a caster's staff.",
       "casters": [
         {
           "id": "mage",
@@ -305716,7 +305716,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Launches a pressurized orb of foaming turquoise sea-water at an attacker, dealing 2\u20133 Water damage (6 casts).",
+      "description": "Launches a pressurized orb of foaming turquoise seawater that crashes against its target like a breaking wave.",
       "casters": [
         {
           "id": "seaweed",
@@ -306651,7 +306651,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "A stronger Adept-tier arcane bolt infused with searing amber force, flying faster and hitting harder than the Apprentice variant.",
+      "description": "Fires a swift bolt of searing amber force, blazing brighter and striking truer than an apprentice's spark.",
       "casters": [
         {
           "id": "ogre_mage",
@@ -308345,7 +308345,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "A slender lance of pale golden light that darts straight at its target, dealing a small amount of Holy damage. Invoked from a Magic or better mace with a right-click; can strike undead such as Zombies and Skeletons.",
+      "description": "Sends a slender lance of pale golden light darting straight at its mark, searing the restless dead with sanctified brilliance.",
       "casters": [
         {
           "id": "mage",
@@ -309376,7 +309376,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "A longer, brighter spear of radiant light that flies swift and true, dealing a moderate amount of Holy damage. Invoked from a Magic or better mace with a right-click; can strike undead such as Zombies and Skeletons.",
+      "description": "Looses a long, luminous spear of radiant dawnlight that flies swift and true against creatures of the grave.",
       "casters": [
         {
           "id": "mage",
@@ -310407,7 +310407,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Single Small Undead (Zombie, Skeleton, Mummy, ...)",
-      "description": "A great white cross blazes above a single small undead creature (Zombie, Skeleton, Mummy and the like), then its whole body is enveloped in searing white light. 50% chance to instantly KO the target; large undead such as the Dread Skull are immune. Invoked from a Magic or better mace with a right-click.",
+      "description": "Calls down a blazing white cross above a lesser undead before wrapping its form in blinding radiance capable of turning bone to ash in an instant.",
       "casters": [],
       "targets": [
         {
@@ -311658,7 +311658,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Calls down a single brilliant yellow strike from above onto another target (never the caster), briefly illuminating the victim in golden light upon impact.",
+      "description": "Calls down a brilliant vertical strike of golden light from above, briefly illuminating its victim in a searing flash.",
       "casters": [
         {
           "id": "seer",
@@ -312681,7 +312681,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Tears open a nebulous expanse of pitch-black void on the ground for 10 seconds. Explorers standing in or stepping into the gaping maw suffer 2 Shadow damage every second; enemies are unaffected.",
+      "description": "Tears open a swirling pool of pitch-black void across the stone, gnawing at any traveler caught within its hungry shadow.",
       "casters": [
         {
           "id": "ink_blot",
@@ -313671,7 +313671,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Channels a persistent, violently vibrating yellow chain of lightning directly into an explorer for 5 seconds, dealing heavy Lightning damage every second (never hitting other monsters). The caster is rooted in place while channeling (5 casts).",
+      "description": "Roots the caster in place to channel a violently crackling tether of golden lightning straight into a hapless target.",
       "casters": [
         {
           "id": "overseer",
@@ -315202,7 +315202,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Detonates a violent radial pulse of starlight and nebula plasma around the caster, blasting nearby explorers within 3.8u for heavy Magic damage (4 casts).",
+      "description": "Detonates a violent radial pulse of starlight and nebula fire around the caster, scouring everything within arm's reach.",
       "casters": [
         {
           "id": "cosmic_tear",
@@ -317827,7 +317827,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Conjures a slow, pulsing nebulous orb of shadow magic that relentlessly pursues the target for 20s, dissipating on impact to sever 50% of current HP or dissolving upon hitting an obstacle.",
+      "description": "Conjures a slow, pulsing orb of entropic shadow that drifts relentlessly after its prey, draining away half their remaining vitality on impact.",
       "casters": [
         {
           "id": "dread_skull",
@@ -319043,7 +319043,7 @@
       "effect_type": "buff",
       "target_type": "allies",
       "target_label": "Allied Targets (Others)",
-      "description": "A crimson shamanic battle-chant that surges through nearby allies, boosting their strike power and movement speed for 9 seconds.",
+      "description": "A crimson shamanic battle-chant that surges through nearby allies, kindling fierce strength and swiftness.",
       "casters": [
         {
           "id": "ogre_mage",
@@ -320665,7 +320665,7 @@
       "effect_type": "buff",
       "target_type": "all_allies",
       "target_label": "All Nearby Allies",
-      "description": "Archmage-rank multi-target war-chant: in a single cast, ignites every nearby allied monster with blazing battle fury (+4 damage and +50% speed for 12s).",
+      "description": "Ignites every nearby ally at once with a roaring war-chant of untamed fury and blistering speed.",
       "casters": [
         {
           "id": "banner_shaman",
@@ -321735,7 +321735,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Weighs down another target (never the caster) with syrupy astral viscosity, slowing their movement speed by 50% for 5 seconds (5 casts).",
+      "description": "Drags down a foe with syrupy astral mire, turning brisk strides into a heavy, laboured trudge.",
       "casters": [
         {
           "id": "ozone",
@@ -323086,7 +323086,7 @@
       "effect_type": "buff",
       "target_type": "self_or_allies",
       "target_label": "Caster or Allied Target",
-      "description": "Surrounds the caster or an allied monster with briskly rising upward cyan arrows, boosting movement speed by 45% for 8 seconds (3 casts).",
+      "description": "Surrounds an ally in briskly rising cyan wind-ribbons that lend sudden, darting speed.",
       "casters": [
         {
           "id": "quicksilver",
@@ -324432,7 +324432,7 @@
       "effect_type": "buff",
       "target_type": "all_allies",
       "target_label": "All Nearby Allies",
-      "description": "Archmage-rank multi-target war-wind incantation: in a single cast, surges all nearby allied monsters with heightened velocity (+68% move speed for 12s).",
+      "description": "Unleashes a sweeping war-wind incantation that carries an entire band of allies forward in a sudden blur of motion.",
       "casters": [
         {
           "id": "banner_shaman",
@@ -325778,7 +325778,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Completely stops one hostile target in place in whatever state they were in for 5 seconds, suspending a frozen black-and-white analog clock over their head while they remain vulnerable to damage (5 casts).",
+      "description": "Freezes a single foe mid-stride beneath a hovering, silent clockface, leaving them stranded in suspended time.",
       "casters": [
         {
           "id": "machine_elf",
@@ -328424,7 +328424,7 @@
       "effect_type": "unwind",
       "target_type": "self",
       "target_label": "Self",
-      "description": "Rewinds time across the threshold, returning you and all active mercenaries and summons to the previous dungeon chamber while resetting the unwound room's monsters, health, and door seals.",
+      "description": "Rewinds the hours across a dungeon threshold, pulling your party back into the previous chamber as the room behind snaps back to how you found it.",
       "casters": [],
       "targets": [],
       "showcase_caster": "Crownwatch Escort",
@@ -330685,7 +330685,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "A glob of curdled spore-venom. It stings for 1 Nature damage, then the poison keeps eating 1 HP every second for 8 seconds (recasting refreshes it, never stacks). Mindless undead are immune; a poisoned explorer is never poisoned to death (potion rules: the venom stops at 1 HP).",
+      "description": "Lobs a glob of curdled spore-venom that stings on contact and lingers in living blood, though mindless undead feel nothing of its bite.",
       "casters": [
         {
           "id": "mushroom",
@@ -331526,7 +331526,7 @@
       "effect_type": "damage",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Exhales a slow rolling bank of emerald miasma that lingers for 9 seconds. Anyone standing in it takes 1-2 Nature damage a second and is Poisoned (2 HP/s) for as long as they breathe it and a few seconds after. Mindless undead are immune; the cloud also poisons whoever cast it into the room's other side, so mind your allies.",
+      "description": "Exhales a slow, rolling bank of emerald miasma that chokes every living lung caught in its haze\u2014friend and foe alike.",
       "casters": [
         {
           "id": "ectoplasm",
@@ -332824,7 +332824,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "A cracking curse that splinters a target's defences for 12 seconds: 75% of its elemental resistances are peeled away and every hit it takes (even physical ones) lands 20% harder. Never stacks.",
+      "description": "A splintering hex that fractures a target's wards and armor alike, leaving them markedly vulnerable to blade and sorcery.",
       "casters": [
         {
           "id": "sea_hag",
@@ -333899,7 +333899,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Brands a sealed rune over the target's head. For 8 seconds it cannot cast a single spell: monsters' spell slots stay shut, and an explorer cannot fire staves, wands or charged trinkets (weapons still swing).",
+      "description": "Brands a sealed rune above a foe's brow, muting every incantation and snuffing the spark of wands and staves until the mark fades.",
       "casters": [
         {
           "id": "arch_tesseract",
@@ -335505,7 +335505,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "A soft, drowsy refrain. The target freezes in place asleep for up to 7 seconds without ever being provoked. The first blow wakes it - and lands 50% harder (a rude awakening). Mindless undead cannot be lulled.",
+      "description": "Weaves a soft, drowsy refrain that lulls a living creature into a sudden stupor, leaving it wide open to a rude awakening.",
       "casters": [
         {
           "id": "seer",
@@ -337209,7 +337209,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Whispers the one thing the target fears most. For 5 seconds a monster bolts away from the caster in blind panic; an explorer is rattled instead: -2 damage and spells recover 50% slower. Mindless undead feel no dread.",
+      "description": "Whispers a target's deepest fear, sending lesser beasts fleeing in blind panic and shaking even seasoned travelers' nerve.",
       "casters": [
         {
           "id": "acolyte",
@@ -338825,7 +338825,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Wreathes a monster in drifting hearts: for 20 seconds it fights for you, then comes to its senses and remembers who charmed it. Bosses, mercenaries and critters cannot be charmed, and a charmed foe yields no loot or XP. Cast against your own summons by an enemy shaman, it turns them on you instead.",
+      "description": "Wreathes a foe in drifting crimson hearts, bending its loyalty to the caster until the enchantment breaks and old grudges return.",
       "casters": [
         {
           "id": "banner_shaman",
@@ -340750,7 +340750,7 @@
       "effect_type": "dispel",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "A ring of pale gold light. On an enemy it strips every enchantment (Bless, Regen, Wards, Fervor, Enrage, Haste) and breaks Charm; on yourself or an ally it washes away Poison, Frailty, Silence, Sleep, Dread, Slow and Stop. Cast by a Hierophant it unpicks the buffs you are wearing.",
+      "description": "Sends a ring of pale gold light rippling outward, stripping away hostile enchantments from foes or washing curses and hexes from allies.",
       "casters": [
         {
           "id": "hierophant",
@@ -342497,7 +342497,7 @@
       "effect_type": "buff",
       "target_type": "allies",
       "target_label": "Allied Targets (Others)",
-      "description": "Inspires another nearby monster (never the caster) with unwavering courage for 60 seconds, manifesting as a glowing crimson cross above the target's head.",
+      "description": "Kindles unwavering zeal in a nearby ally, crowning them with a glowing crimson cross that steels their resolve.",
       "casters": [
         {
           "id": "hierophant",
@@ -343467,7 +343467,7 @@
       "effect_type": "healing",
       "target_type": "self_or_allies",
       "target_label": "Caster or Allied Target",
-      "description": "Channels restorative blue energy bars around both caster and target for the duration of the cast, mending 4-6 HP.",
+      "description": "Weaves rising ribbons of restorative blue light around caster and ally to knit fresh wounds.",
       "casters": [
         {
           "id": "undead_cleric",
@@ -344537,7 +344537,7 @@
       "effect_type": "buff",
       "target_type": "self_or_allies",
       "target_label": "Caster or Allied Target",
-      "description": "Envelops the caster or an ally in pale sky-blue light bars that persistently animate for 10 minutes, boosting attack power and movement speed.",
+      "description": "Envelops an ally in shimmering pale-blue benediction, lending steady strength and lighter footing.",
       "casters": [
         {
           "id": "undead_cleric",
@@ -345607,7 +345607,7 @@
       "effect_type": "regen",
       "target_type": "self_or_allies",
       "target_label": "Caster or Allied Target",
-      "description": "Surrounds the caster or an ally with persistent emerald restoration bars for 2 minutes, steadily mending 1 HP every 4 seconds.",
+      "description": "Surrounds an ally in gentle emerald light that steadily mends bruised flesh and weary bones.",
       "casters": [
         {
           "id": "undead_cleric",
@@ -346681,7 +346681,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with a rising crimson ring of warding energy that shields against Fire for 5 minutes.",
+      "description": "Raises a shimmering crimson ring of warding flame to turn aside searing heat and fire.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -347578,7 +347578,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with two rising deep-crimson rings of warding energy that shield against Fire for 10 minutes.",
+      "description": "Weaves twin deep-crimson rings of warding power that steadily quench incoming flame.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -348521,7 +348521,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with three rising dark-crimson rings of warding energy that shield against Fire for 15 minutes.",
+      "description": "Encircles the warded soul in three blazing dark-crimson rings that defy even furnace-hot fire.",
       "casters": [],
       "targets": [
         {
@@ -349505,7 +349505,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with a rising azure ring of warding energy that shields against Water for 5 minutes.",
+      "description": "Raises a cool azure ring of warding light to blunt freezing tides and watery blasts.",
       "casters": [
         {
           "id": "seaweed",
@@ -350406,7 +350406,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with two rising deep-cobalt rings of warding energy that shield against Water for 10 minutes.",
+      "description": "Weaves twin cobalt rings of warding power that part raging surges and biting frost.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -351349,7 +351349,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with three rising abyssal-navy rings of warding energy that shield against Water for 15 minutes.",
+      "description": "Encircles the warded soul in three abyssal-navy rings that turn aside crushing tides and chill.",
       "casters": [],
       "targets": [
         {
@@ -352333,7 +352333,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with a rising violet ring of warding energy that shields against Shadow for 5 minutes.",
+      "description": "Raises a pale violet ring of warding light to keep encroaching shadow and dread at bay.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -353230,7 +353230,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with two rising deep-violet rings of warding energy that shield against Shadow for 10 minutes.",
+      "description": "Weaves twin deep-violet rings of warding power that steady the soul against shadow sorcery.",
       "casters": [
         {
           "id": "acolyte",
@@ -354177,7 +354177,7 @@
       "effect_type": "buff",
       "target_type": "any",
       "target_label": "Player or Monster",
-      "description": "Surrounds a player or monster with three rising midnight-violet rings of warding energy that shield against Shadow for 15 minutes.",
+      "description": "Encircles the warded soul in three midnight-violet rings impervious to all but the deepest gloom.",
       "casters": [
         {
           "id": "tesseract",
@@ -355166,7 +355166,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Conjures a loyal animated Skeleton to fight alongside you for 75 seconds.",
+      "description": "Conjures a rattling, loyal Skeleton from scattered bones to fight at your side.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -356013,7 +356013,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Raises a sturdy, player-friendly Zombie companion to soak blows and brawl enemies for 75 seconds.",
+      "description": "Raises a sturdy shambling Zombie to soak heavy blows and wade into the fray beside you.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -357148,7 +357148,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Calls forth a ferocious allied Werebear bruiser to maul nearby foes for 90 seconds.",
+      "description": "Calls forth a ferocious Werebear bruiser to tear into nearby foes with heavy claws.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -357851,7 +357851,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Animates a winged stone Gargoyle guardian to defend you with heavy strikes and arcane blasts for 90 seconds.",
+      "description": "Animates a winged stone Gargoyle guardian to defend you with crushing blows and arcane blasts.",
       "casters": [
         {
           "id": "merc_hedge_mage",
@@ -358971,7 +358971,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Tears open a fiery rift to summon a Fiend \u2014 a spellcasting Brimstone Imp, or (35%) a hulking Cobalt Demon that reflects magic back at its caster. Dangerous magic: 50% chance the fiend breaks free and attacks YOU instead!",
+      "description": "Tears open a fiery rift to bind a Brimstone Imp or a spell-reflecting Cobalt Demon. Fickle magic\u2014the summoned fiend may just as easily slip its leash and turn on its master.",
       "casters": [],
       "targets": [
         {
@@ -359894,7 +359894,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Binds a towering Petrified Stone Golem to crush your enemies for 105 seconds.",
+      "description": "Binds a towering Petrified Stone Golem of sandstone and amber to crush your enemies.",
       "casters": [],
       "targets": [
         {
@@ -360888,7 +360888,7 @@
       "effect_type": "summon",
       "target_type": "self",
       "target_label": "Summoned Companion",
-      "description": "Summons an allied Undead Cleric for 120 seconds that heals, blesses, and regenerates YOU instead of monsters while battling nearby foes.",
+      "description": "Calls an allied Undead Cleric into your service, lending grim litanies of mending and blessing while wading into battle.",
       "casters": [],
       "targets": [
         {
@@ -366832,7 +366832,7 @@
       "value_copper": 390,
       "value_label": "3s 90c",
       "icon_key": "crossbow",
-      "description": "Compact one-handed walnut-stock crossbow fitted with tempered steel prod limbs and a brass trigger lever. Expends 1 Bolt from the wielder's inventory per shot and cannot fire when out of Bolts.",
+      "description": "Compact one-handed walnut-stock crossbow fitted with tempered steel prod limbs and a brass trigger lever.",
       "stats": {
         "Hands": "One-Handed",
         "Damage": "4-8 Physical",
@@ -367428,7 +367428,7 @@
       "value_copper": 20795,
       "value_label": "2g 7s 95c",
       "icon_key": "crossbow",
-      "description": "Masterwork ironwood hand-arbalest with gilded steel prod limbs and a crisp windlass catch. Expends 1 Bolt per shot.",
+      "description": "Masterwork ironwood hand-arbalest with gilded steel prod limbs and a crisp windlass catch.",
       "stats": {
         "Hands": "One-Handed",
         "Damage": "9..12 - 17..22 Physical",
@@ -368026,7 +368026,7 @@
       "value_copper": 83711,
       "value_label": "8g 37s 11c",
       "icon_key": "crossbow",
-      "description": "Sacred darksteel hand-arbalest strung with braided silver sinew, driving quarrels clean through undead plate. Expends 1 Bolt per shot.",
+      "description": "Sacred darksteel hand-arbalest strung with braided silver sinew, driving quarrels clean through undead plate.",
       "stats": {
         "Hands": "One-Handed",
         "Damage": "16..20 - 28..35 Physical",
@@ -368621,7 +368621,7 @@
       "value_copper": 2,
       "value_label": "2c",
       "icon_key": "bolts",
-      "description": "Iron-tipped ashwood quarrels fletched with stiff leather vanes. Sold in bundles of 50 and expended from the wielder's inventory when firing a Crossbow.",
+      "description": "Iron-tipped ashwood quarrels fletched with stiff leather vanes, balanced for a hand crossbow.",
       "stats": {
         "Ammo Type": "Bolts (Crossbow)",
         "Damage": "Physical",
@@ -369359,7 +369359,7 @@
       "value_copper": 168,
       "value_label": "1s 68c",
       "icon_key": "slingshot",
-      "description": "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. Light, easy to draw and forgiving of weak hands, it is the fallback of mages who have run dry. Expends 1 Pellet per shot.",
+      "description": "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. Light, nimble, and forgiving of weary hands, it is the trusted fallback of wandering mages.",
       "stats": {
         "Hands": "One-Handed",
         "Damage": "2-4 Physical",
@@ -369710,7 +369710,7 @@
       "value_copper": 2,
       "value_label": "2c",
       "icon_key": "pellets",
-      "description": "Smooth round pellets of kiln-fired clay, sized for a slingshot pouch. Sold in bundles of 50 and expended from the wielder's inventory when firing a Slingshot.",
+      "description": "Smooth round pellets of kiln-fired clay, sized snugly for a stitched slingshot pouch.",
       "stats": {
         "Ammo Type": "Pellets (Slingshot)",
         "Damage": "Physical",
@@ -370290,7 +370290,7 @@
       "value_copper": 1354,
       "value_label": "13s 54c",
       "icon_key": "cantors_apprentice_stave",
-      "description": "A carved walnut stave crowned with a sapphire focus crystal. Swinging it unleashes its bound spell (typically Apprentice's Magic Bolt, 12-18 charges); when spent, it swings as a physical staff while slowly recharging or until restored by Cantor Orin at the Faire.",
+      "description": "A carved walnut stave crowned with a sapphire focus crystal, humming with bound apprentice sorcery and sturdy enough to swing as a walking staff once its spark fades.",
       "stats": {
         "Hands": "One-Handed",
         "Spell": "Apprentice's Magic Bolt (+Rare)",
@@ -443850,7 +443850,7 @@
       "value_copper": 2310,
       "value_label": "23s 10c",
       "icon_key": "rowan_ward_staff",
-      "description": "Rowan-wood warding staff bound in pale silver wire. Casts a rolled elemental Ward from its charges before swinging physically.",
+      "description": "Rowan-wood warding staff bound in pale silver wire, steeped in protective elemental runes.",
       "stats": {
         "Hands": "One-Handed",
         "Base Weapon": "Staff",
@@ -444112,7 +444112,7 @@
       "value_copper": 2469,
       "value_label": "24s 69c",
       "icon_key": "litany_ash_stave",
-      "description": "Pale ashwood sanctuary stave engraved with choir verses, imbued with restorative or blessing charges.",
+      "description": "Pale ashwood sanctuary stave engraved with choir verses, brimming with restorative benedictions.",
       "stats": {
         "Hands": "One-Handed",
         "Base Weapon": "Staff",
@@ -444636,7 +444636,7 @@
       "value_copper": 3107,
       "value_label": "31s 7c",
       "icon_key": "hex_carved_yew_stave",
-      "description": "Gnarled dark yew stave scored with spiral hexes. Usually carries Adept offensive spells, with an exceedingly rare chance of Archmage's Nova.",
+      "description": "Gnarled dark yew stave scored with spiral hexes, humming with volatile curses and the rare spark of a nova.",
       "stats": {
         "Hands": "One-Handed",
         "Base Weapon": "Staff",
@@ -452715,7 +452715,7 @@
       "value_copper": 21465,
       "value_label": "2g 14s 65c",
       "icon_key": "archcantors_sunspire_staff",
-      "description": "Gilded sunspire stave carried by senior sanctuary lectors, storing a deep reservoir of Adept and Archmage charges.",
+      "description": "Gilded sunspire stave carried by senior sanctuary lectors, holding a deep well of high arcane power.",
       "stats": {
         "Hands": "One-Handed",
         "Base Weapon": "Staff",
@@ -453241,7 +453241,7 @@
       "value_copper": 85154,
       "value_label": "8g 51s 54c",
       "icon_key": "sceptre_of_the_unending_choir_stave",
-      "description": "Sacred sanctuary great-stave crowned with a singing solar prism that replenishes its charges with uncanny haste.",
+      "description": "Sacred sanctuary great-stave crowned with a singing solar prism that drinks ambient light to renew its power.",
       "stats": {
         "Hands": "One-Handed",
         "Base Weapon": "Staff",
@@ -477329,7 +477329,7 @@
       "value_copper": 204,
       "value_label": "2s 4c",
       "icon_key": "bow",
-      "description": "Supple self-bow of seasoned ashwood strung with waxed linen. Expends 1 Arrow per shot.",
+      "description": "Supple self-bow of seasoned ashwood strung with waxed linen.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "3-7 Physical",
@@ -477614,7 +477614,7 @@
       "value_copper": 408,
       "value_label": "4s 8c",
       "icon_key": "bow",
-      "description": "Stout heartwood-and-sapwood yew bow prized by trail hunters for clean flat shots. Expends 1 Arrow per shot.",
+      "description": "Stout heartwood-and-sapwood yew bow prized by trail hunters for clean flat shots.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "5-10 Physical",
@@ -477899,7 +477899,7 @@
       "value_copper": 708,
       "value_label": "7s 8c",
       "icon_key": "bow",
-      "description": "Laminated horn-and-sinew recurve bow with reflexed tips that snap arrows downrange. Expends 1 Arrow per shot.",
+      "description": "Laminated horn-and-sinew recurve bow with reflexed tips that snap arrows downrange.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "7-13 Physical",
@@ -478184,7 +478184,7 @@
       "value_copper": 1008,
       "value_label": "10s 8c",
       "icon_key": "bow",
-      "description": "Tall six-foot war longbow tipped with horn nocks, drawing heavy enough to punch through hide. Expends 1 Arrow per shot.",
+      "description": "Tall six-foot war longbow tipped with horn nocks, drawing heavy enough to punch through hide.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "9-16 Physical",
@@ -478469,7 +478469,7 @@
       "value_copper": 3824,
       "value_label": "38s 24c",
       "icon_key": "bow",
-      "description": "Sleek silver-limbed recurve bow whose string hums softly in a tailwind. Expends 1 Arrow per shot.",
+      "description": "Sleek silver-limbed recurve bow whose string hums softly in a tailwind.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "8-19 Physical",
@@ -478754,7 +478754,7 @@
       "value_copper": 4541,
       "value_label": "45s 41c",
       "icon_key": "bow",
-      "description": "Carved from pale winter-bough timber that chills every nocked arrow along the stave. Expends 1 Arrow per shot.",
+      "description": "Carved from pale winter-bough timber that chills every nocked arrow along the stave.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "9-21 Physical",
@@ -479039,7 +479039,7 @@
       "value_copper": 4939,
       "value_label": "49s 39c",
       "icon_key": "bow",
-      "description": "Charred ironwood bow bound in bronze wire that sparks brightly at full draw. Expends 1 Arrow per shot.",
+      "description": "Charred ironwood bow bound in bronze wire that sparks brightly at full draw.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "10-23 Physical",
@@ -479324,7 +479324,7 @@
       "value_copper": 18111,
       "value_label": "1g 81s 11c",
       "icon_key": "bow",
-      "description": "Greenwood yew longbow inlaid with a brass stag crest, carried by the legendary Forestmen of the Deepwood. Expends 1 Arrow per shot.",
+      "description": "Greenwood yew longbow inlaid with a brass stag crest, carried by the legendary Forestmen of the Deepwood.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "11-26 Physical",
@@ -479609,7 +479609,7 @@
       "value_copper": 22136,
       "value_label": "2g 21s 36c",
       "icon_key": "bow",
-      "description": "Laminated ash-and-electrum warbow whose heavy draw sends arrows whistling like gale-force bolts. Expends 1 Arrow per shot.",
+      "description": "Laminated ash-and-electrum warbow whose heavy draw sends arrows whistling like gale-force bolts.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "13-30 Physical",
@@ -479894,7 +479894,7 @@
       "value_copper": 69278,
       "value_label": "6g 92s 78c",
       "icon_key": "bow",
-      "description": "Sacred ivory-and-sunmetal greatbow strung with luminous starlight sinew. Expends 1 Arrow per shot.",
+      "description": "Sacred ivory-and-sunmetal greatbow strung with luminous starlight sinew.",
       "stats": {
         "Hands": "Two-Handed",
         "Damage": "18-40 Physical",
@@ -480166,7 +480166,7 @@
       "value_copper": 2,
       "value_label": "2c",
       "icon_key": "arrows",
-      "description": "Goose-fletched ashwood arrows with simple bodkin points. Expended from inventory when firing a Bow.",
+      "description": "Goose-fletched ashwood arrows tipped with simple iron bodkin points.",
       "stats": {
         "Ammo Type": "Arrows (Bow)",
         "Tier": "Tier 1",

@@ -644,8 +644,7 @@ class ExplorerCrossbowItem(CrossbowItem):
     @property
     def description(self) -> str:
         return (
-            "Compact one-handed walnut-stock crossbow fitted with tempered steel prod limbs and a brass trigger lever. "
-            "Expends 1 Bolt from the wielder's inventory per shot and cannot fire when out of Bolts."
+            "Compact one-handed walnut-stock crossbow fitted with tempered steel prod limbs and a brass trigger lever."
         )
 
     @property
@@ -837,8 +836,7 @@ class CrossbowBoltsItem(AmmoItem):
     @property
     def description(self) -> str:
         return (
-            "Iron-tipped ashwood quarrels fletched with stiff leather vanes. "
-            "Sold in bundles of 50 and expended from the wielder's inventory when firing a Crossbow."
+            "Iron-tipped ashwood quarrels fletched with stiff leather vanes, balanced for a hand crossbow."
         )
 
     @property
@@ -909,8 +907,8 @@ class HedgerowSlingshotItem(SlingshotItem):
     @property
     def description(self) -> str:
         return (
-            "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. Light, easy to draw and "
-            "forgiving of weak hands, it is the fallback of mages who have run dry. Expends 1 Pellet per shot."
+            "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. "
+            "Light, nimble, and forgiving of weary hands, it is the trusted fallback of wandering mages."
         )
 
     @property
@@ -960,8 +958,7 @@ class SlingshotPelletsItem(AmmoItem):
     @property
     def description(self) -> str:
         return (
-            "Smooth round pellets of kiln-fired clay, sized for a slingshot pouch. "
-            "Sold in bundles of 50 and expended from the wielder's inventory when firing a Slingshot."
+            "Smooth round pellets of kiln-fired clay, sized snugly for a stitched slingshot pouch."
         )
 
     @property
@@ -1177,9 +1174,8 @@ class CantorsApprenticeStaveItem(StaffItem):
     @property
     def description(self) -> str:
         return (
-            "A carved walnut stave crowned with a sapphire focus crystal. Swinging it unleashes "
-            "its bound spell (typically Apprentice's Magic Bolt, 12-18 charges); when spent, it swings "
-            "as a physical staff while slowly recharging or until restored by Cantor Orin at the Faire."
+            "A carved walnut stave crowned with a sapphire focus crystal, humming with bound apprentice sorcery "
+            "and sturdy enough to swing as a walking staff once its spark fades."
         )
 
     @property
@@ -1277,7 +1273,7 @@ ITEM_CATALOG: dict[str, Item] = {
         0.55,
         36,
         36,
-        "Masterwork ironwood hand-arbalest with gilded steel prod limbs and a crisp windlass catch. Expends 1 Bolt per shot.",
+        "Masterwork ironwood hand-arbalest with gilded steel prod limbs and a crisp windlass catch.",
         (92, 58, 38),
         (242, 198, 78),
         (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 5, 10, "+{v}%", 8)),
@@ -1293,7 +1289,7 @@ ITEM_CATALOG: dict[str, Item] = {
         0.52,
         68,
         56,
-        "Sacred darksteel hand-arbalest strung with braided silver sinew, driving quarrels clean through undead plate. Expends 1 Bolt per shot.",
+        "Sacred darksteel hand-arbalest strung with braided silver sinew, driving quarrels clean through undead plate.",
         (48, 46, 66),
         (248, 202, 82),
         (

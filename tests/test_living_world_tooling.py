@@ -80,6 +80,43 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
                 self.assertTrue(entry["name"])
                 self.assertEqual(len(entry["rgb"]), 3)
 
+    def test_wiki_descriptions_are_concise_flavor_text(self) -> None:
+        """Every wiki entry must use concise in-world flavor text, not docstrings or implementation notes."""
+        import json
+        import re
+        from pathlib import Path
+        from assets.monsters.lore import MONSTER_LORE
+
+        wiki_data = json.loads(
+            (Path(__file__).resolve().parent.parent / "wiki" / "data.json").read_text(encoding="utf-8")
+        )
+        forbidden = re.compile(
+            r"`|Balance intent|Future hook|HP/s|Lv\.\d|Expends \d|Sold in bundles|"
+            r"right-click|spell slots|potion rules|move_speed|\bHz\b|\b[A-Z]{2,}_[A-Z]{2,}\b|"
+            r"core\.[a-z_]+|world/[a-z_]+|\(\d+ casts?\)|\(\d+%\)"
+        )
+
+        for section in ("monsters", "biomes", "professions", "spells", "items"):
+            for entry in wiki_data[section]:
+                desc = str(entry.get("description", "") or "").strip()
+                self.assertTrue(desc, f"{section}/{entry['id']} has empty wiki description")
+                self.assertNotIn("\n", desc, f"{section}/{entry['id']} has multiline docstring-style description")
+                self.assertLessEqual(
+                    len(desc), 280, f"{section}/{entry['id']} description is overly verbose ({len(desc)} chars)"
+                )
+                hit = forbidden.search(desc)
+                if hit is not None:
+                    self.fail(
+                        f"{section}/{entry['id']} description leaks implementation detail {hit.group(0)!r}: {desc}"
+                    )
+
+        # Every exported monster species should have an explicit flavor lore entry
+        monster_ids = {m["id"] for m in wiki_data["monsters"]}
+        self.assertTrue(
+            monster_ids.issubset(set(MONSTER_LORE)),
+            f"Missing MONSTER_LORE entries: {sorted(monster_ids - set(MONSTER_LORE))}",
+        )
+
     def test_chat_dialogue_filter_excludes_combat_and_system_status(self) -> None:
         mmo = MMOSimulator(self.world, seed=19)
         # Initial welcome system message should not mention [Y] wave
