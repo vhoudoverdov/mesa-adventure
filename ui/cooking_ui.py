@@ -220,6 +220,9 @@ class CookingUI:
                 out[it.item_id] = out.get(it.item_id, 0) + int(it.quantity)
         return out
 
+    def salvage_items(self) -> list[InventoryItem]:
+        return [it for it in self.slots if it is not None and fc.is_salvageable(it)]
+
     def _count_in_pack(self, item_id: str) -> int:
         return sum(int(it.quantity) for it in self.inventory.active_bag.slots if it is not None and it.item_id == item_id)
 
@@ -306,8 +309,16 @@ class CookingUI:
                 self._say(why)
                 return False
         elif self.mode == "forge":
-            if fc.mineral_id_from_item_id(item.item_id) is None:
-                self._say("Only mined ores and gems can be forged.")
+            is_min = fc.mineral_id_from_item_id(item.item_id) is not None
+            is_gear = fc.is_salvageable(item)
+            if not is_min and not is_gear:
+                self._say("Forge takes mined ores/gems or unequipped gear to salvage.")
+                return False
+            if is_gear and self.forge_contents():
+                self._say("Clear minerals first before salvaging gear.")
+                return False
+            if is_min and self.salvage_items():
+                self._say("Clear gear first before forging minerals.")
                 return False
         elif species_id_from_item_id(item.item_id) is None:
             self._say("Only fish and herbs can be cooked.")
@@ -451,6 +462,33 @@ class CookingUI:
         self.refresh()
 
     def do_forge(self) -> None:
+        gear = self.salvage_items()
+        if gear:
+            res = fc.salvage_gear(self.profile, gear)
+            self.slots = [None] * MAX_COOK_SLOTS
+            from assets.items import make_inventory_item
+
+            lost = 0
+            made_names: list[str] = []
+            for item_id, n in res.outputs:
+                if n > 0:
+                    inv_it = make_inventory_item(item_id, quantity=n)
+                    made_names.append(f"{n}x {inv_it.name}")
+                    if self.inventory.add_item(inv_it) is None:
+                        lost += n
+            self.last_result_text = (
+                "Salvaged: " + ", ".join(made_names) + f"  (+{res.xp_gained} Mining XP)"
+                if made_names
+                else "Nothing recovered from salvage."
+            )
+            if lost:
+                self.last_result_text += f"  [{lost} lost - pack full]"
+            if res.leveled_up:
+                self.last_result_text += f"  LEVEL UP! Mining Lv.{res.new_level}"
+            self._say(self.last_result_text)
+            self._changed()
+            self.refresh()
+            return
         items = self.forge_contents()
         if not items:
             self.last_result_text = "Place mined ores or gemstones first."
@@ -591,6 +629,15 @@ class CookingUI:
 
     def _refresh_forge(self) -> None:
         prof = self.profile.get_profession("mining")
+        gear = self.salvage_items()
+        if gear:
+            self._cook_btn_text.text = "SALVAGE"
+            self._level_line.text = f"Mining Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
+            self._recipe_line.text = fc.salvage_preview(gear)
+            self._chance_line.text = "Breaks down gear into ore, crystals, herbs & reagents"
+            self._result_line.text = self.last_result_text
+            self._name_line.text = ""
+            return
         items = self.forge_contents()
         pool, has_shiny = fc.deposit_counts_from_items(items)
         self._level_line.text = f"Mining Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
