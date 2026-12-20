@@ -421,3 +421,142 @@ def format_deposit_pool(pool: dict[str, int]) -> str:
         label = DEPOSIT_TYPES[dep].label.split()[0] if dep in DEPOSIT_TYPES else dep.title()
         parts.append(f"{label} x{pool[dep]}")
     return ", ".join(parts)
+
+
+# --- Gear Salvage & Smelting --------------------------------------------------------------------------------
+SALVAGEABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "shield", "trinket"})
+_SALVAGE_XP: dict[str, int] = {"common": 6, "magic": 14, "renowned": 30, "sacred": 60}
+
+
+def is_salvageable(item: object) -> bool:
+    """True when an `InventoryItem` is unequipped non-stackable gear that can be smelted/salvaged."""
+    if item is None or bool(getattr(item, "equipped", False)) or bool(getattr(item, "stackable", False)):
+        return False
+    return str(getattr(item, "category", "") or "").lower() in SALVAGEABLE_CATEGORIES
+
+
+def _first_mineral_of(deposit_type: str) -> str:
+    for m in MINERAL_BY_ID.values():
+        if m.deposit_type == deposit_type:
+            return m.id
+    return next(iter(MINERAL_BY_ID.keys()))
+
+
+@dataclass(frozen=True)
+class SalvageResult:
+    items_salvaged: int
+    outputs: tuple[tuple[str, int], ...]       # ((item_id, qty), ...)
+    xp_gained: int
+    leveled_up: bool
+    new_level: int
+
+
+def _gear_class_of(it: object) -> str:
+    ac = str(getattr(it, "armor_class", "") or "").lower()
+    if ac in ("caster", "leather", "fighter"):
+        return ac
+    sub = str(getattr(it, "subtype", "") or "").lower()
+    for prefix in ("caster", "leather", "fighter"):
+        if sub.startswith(prefix):
+            return prefix
+    return ""
+
+
+def salvage_preview(items: list[object]) -> str:
+    """Short preview string for the Forge UI when salvageable gear is placed."""
+    n = len(items)
+    if n == 0:
+        return ""
+    kinds: set[str] = set()
+    for it in items:
+        cat = str(getattr(it, "category", "") or "").lower()
+        sub = str(getattr(it, "subtype", "") or "").lower()
+        ac = _gear_class_of(it)
+        if cat == "trinket" or ac == "caster" or sub == "staff":
+            kinds.add("crystals & dust")
+        elif ac == "leather" or sub in ("bow", "crossbow", "slingshot"):
+            kinds.add("ore & herbs")
+        else:
+            kinds.add("smelted ore")
+    return f"Salvage {n} gear -> " + ", ".join(sorted(kinds))
+
+
+def salvage_gear(
+    profile: PlayerProfile,
+    items: list[object],
+    rng: random.Random | None = None,
+) -> SalvageResult:
+    """Break down unequipped gear into mined minerals, herbs, and arcane catalysts; awards Mining XP.
+
+    Yields are tuned strictly below vendor gear buy prices so buying gear to salvage is never profitable.
+    """
+    from assets.professions.herbalism import HERB_CATALOG
+
+    rng = rng or random.Random()
+    prof = profile.get_profession("mining")
+    out_counts: dict[str, int] = {}
+    xp = 0
+    salvaged = 0
+
+    copper_id = _first_mineral_of("copper")
+    silver_id = _first_mineral_of("silver")
+    gold_id = _first_mineral_of("gold")
+    quartz_id = _first_mineral_of("quartz")
+    amethyst_id = _first_mineral_of("amethyst")
+    sunstone_id = _first_mineral_of("sunstone")
+    common_herb_id = f"ing_{HERB_CATALOG[0].id}" if HERB_CATALOG else ""
+
+    for it in items:
+        if not is_salvageable(it):
+            continue
+        salvaged += 1
+        rarity = str(getattr(it, "rarity", "common") or "common").lower()
+        cat = str(getattr(it, "category", "") or "").lower()
+        sub = str(getattr(it, "subtype", "") or "").lower()
+        ac = _gear_class_of(it)
+        xp += _SALVAGE_XP.get(rarity, 6)
+
+        shiny_p = min(0.30, 0.04 + 0.02 * prof.level) if rarity in ("magic", "renowned", "sacred") else 0.0
+        shiny_suffix = "_shiny" if (shiny_p > 0.0 and rng.random() < shiny_p) else ""
+
+        if cat == "trinket" or ac == "caster" or sub == "staff":
+            base_min = amethyst_id if rarity in ("renowned", "sacred") else quartz_id
+            qty = 2 if rarity in ("renowned", "sacred") else 1
+            iid = f"min_{base_min}{shiny_suffix}"
+            out_counts[iid] = out_counts.get(iid, 0) + qty
+            if rarity in ("magic", "renowned", "sacred"):
+                reag = "rg_moonstone_dust" if rarity != "sacred" else "rg_amber_resin"
+                out_counts[reag] = out_counts.get(reag, 0) + 1
+        elif ac == "leather" or sub in ("bow", "crossbow", "slingshot"):
+            base_min = silver_id if rarity in ("magic", "renowned", "sacred") else copper_id
+            iid = f"min_{base_min}{shiny_suffix}"
+            out_counts[iid] = out_counts.get(iid, 0) + 1
+            if common_herb_id:
+                out_counts[common_herb_id] = out_counts.get(common_herb_id, 0) + (2 if rarity != "common" else 1)
+        else:
+            if rarity == "sacred":
+                base_min, qty = sunstone_id, 2
+            elif rarity == "renowned":
+                base_min, qty = gold_id, 2
+            elif rarity == "magic":
+                base_min, qty = silver_id, 2
+            else:
+                base_min, qty = copper_id, 2
+            iid = f"min_{base_min}{shiny_suffix}"
+            out_counts[iid] = out_counts.get(iid, 0) + qty
+            if rarity in ("renowned", "sacred"):
+                out_counts["rg_silver_filings"] = out_counts.get("rg_silver_filings", 0) + 1
+
+    leveled_up = False
+    if xp > 0:
+        before_lv = prof.level
+        prof.add_xp(xp)
+        leveled_up = prof.level > before_lv
+
+    return SalvageResult(
+        items_salvaged=salvaged,
+        outputs=tuple(out_counts.items()),
+        xp_gained=xp,
+        leveled_up=leveled_up,
+        new_level=prof.level,
+    )
