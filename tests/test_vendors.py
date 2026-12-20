@@ -73,15 +73,16 @@ class TestVendorShelves(unittest.TestCase):
         try:
             for vid, shop in (("wandering_jester_quill", "wandering_jester"), ("dwarven_forgemaster_brokk", "dwarven_forge"),
                               ("taiga_trapper_ysolde", "taiga_lodge")):
+                stock = get_merchant_stock(shop)
                 economy.set_active_vendor(None)
-                neutral = {i.item_id: economy.vendor_buy_unit_price(i) for i in get_merchant_stock(shop)}
+                neutral = {i.item_id: economy.vendor_buy_unit_price(i) for i in stock}
                 economy.set_active_vendor(vid)
-                for it in get_merchant_stock(shop):
+                for it in stock:
                     buy, sell = economy.vendor_buy_unit_price(it), economy.vendor_sell_unit_price(it)
                     self.assertLessEqual(sell, buy, (vid, it.item_id))
                     self.assertGreaterEqual(buy, 1)
                 if V.VENDOR_PROFILES[vid].markup > 1.05:
-                    self.assertGreater(sum(economy.vendor_buy_unit_price(i) for i in get_merchant_stock(shop)),
+                    self.assertGreater(sum(economy.vendor_buy_unit_price(i) for i in stock),
                                        sum(neutral.values()) * 0.99)
         finally:
             economy.set_active_vendor(None)

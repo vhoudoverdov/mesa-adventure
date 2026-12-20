@@ -1821,10 +1821,14 @@ class ChapelGuardianVisual:
 class YetiVisual:
     """Towering woolly snow-white & frost-slate Alpine brute (~gargoyle size, unarmed pure melee)."""
 
+    PLATE_Y: float = 2.55
+    BODY_SCALE: float = 1.0
+    SHADOW_SCALE: float = 1.38
+
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root)
+        self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.1) % 6.28
         self._was_flashing: bool = False
@@ -1898,7 +1902,7 @@ class YetiVisual:
             parent=world_root,
             model="cube",
             position=(monster.x, monster.y + 0.03, monster.z),
-            scale=(1.38, 0.03, 1.38),
+            scale=(self.SHADOW_SCALE, 0.03, self.SHADOW_SCALE),
             color=color.rgba32(12, 16, 26, 118),
             shader=unlit_shader,
             unlit=True,
@@ -1957,7 +1961,7 @@ class YetiVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 <= 28.0 * 28.0:
-            proj = _world_to_plate(Vec3(m.x, m.y + 2.55, m.z))
+            proj = _world_to_plate(Vec3(m.x, m.y + self.PLATE_Y, m.z))
             if proj is not None:
                 ux, uy = proj
                 frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -1980,6 +1984,93 @@ class YetiVisual:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
             _set_enabled(self.label_text, False)
+
+
+class YetiPatriarchVisual(YetiVisual):
+    """World-boss Yeti Patriarch: a ~1.32x glacier-crowned elder Yeti with permafrost-blue hide, curved ram horns,
+    jagged glacial ice spires along its shoulders and spine, a glowing frost-heart chest crest, frost-iron belt and
+    shackled gauntlets. Reuses YetiVisual's animation/tint loop; only palette, scale and glacial extras differ.
+    """
+
+    PLATE_Y: float = 3.35
+    BODY_SCALE: float = 1.32
+    SHADOW_SCALE: float = 1.82
+
+    _RECOLOR: dict[tuple[int, int, int], tuple[int, int, int]] = {
+        (238, 244, 250): (214, 234, 248),  # bright fur -> glacial white-blue
+        (206, 218, 232): (156, 188, 218),  # mid fur -> frosted sapphire
+        (164, 180, 198): (102, 134, 172),  # shadow fur -> deep glacier blue
+        (82, 98, 118): (48, 66, 94),       # slate hide -> permafrost navy
+        (52, 62, 78): (28, 38, 56),        # claws -> obsidian ice
+    }
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root)
+        recolored: list[tuple[Entity, tuple[int, int, int]]] = []
+        for ent, rgb in self._parts:
+            new_rgb = self._RECOLOR.get(rgb, rgb)
+            ent.color = color.rgb32(*new_rgb)
+            recolored.append((ent, new_rgb))
+        self._parts = recolored
+
+        ice_core = (76, 166, 224)
+        ice_bright = (182, 232, 255)
+        ice_glow = (108, 238, 255)
+        horn_ice = (224, 232, 240)
+        horn_tip = (138, 172, 206)
+        frost_iron = (56, 68, 86)
+
+        def part(pos, sc, rgb, par, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+            e = Entity(
+                parent=par,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        bp = self.body_pivot
+        hp = self.head_pivot
+
+        # Head: sweeping curved glacial ram horns, crown frost crest & extra outer tusks
+        for sx in (-1, 1):
+            part((sx * 0.31, 0.34, 0.02), (0.11, 0.28, 0.11), horn_ice, hp, rot=(0, 0, -sx * 28))
+            part((sx * 0.46, 0.48, 0.08), (0.09, 0.24, 0.09), horn_tip, hp, rot=(14, 0, -sx * 56))
+            part((sx * 0.15, -0.01, 0.35), (0.055, 0.16, 0.055), horn_ice, hp, rot=(8, 0, -sx * 10))
+        part((0.0, 0.52, -0.02), (0.18, 0.16, 0.22), ice_bright, hp)
+
+        # Jagged glacial ice spires crowning both shoulders and running down the spine
+        for sx in (-1, 1):
+            part((sx * 0.48, 2.02, -0.04), (0.14, 0.46, 0.14), ice_core, bp, rot=(0, 0, -sx * 24))
+            part((sx * 0.38, 1.96, 0.12), (0.11, 0.32, 0.11), ice_glow, bp, rot=(16, 0, -sx * 12), emissive=True)
+            part((sx * 0.40, 1.94, -0.20), (0.10, 0.30, 0.10), ice_bright, bp, rot=(-18, 0, -sx * 16))
+        part((0.0, 1.76, -0.39), (0.14, 0.38, 0.14), ice_glow, bp, rot=(-28, 0, 0), emissive=True)
+        part((0.0, 1.46, -0.36), (0.12, 0.30, 0.12), ice_core, bp, rot=(-36, 0, 0))
+        part((0.0, 1.18, -0.32), (0.10, 0.24, 0.10), ice_bright, bp, rot=(-42, 0, 0))
+
+        # Glacial chest crest & frost-iron waist belt (all cleanly proud of torso faces)
+        part((0.0, 1.50, 0.42), (0.36, 0.24, 0.08), frost_iron, bp)
+        part((0.0, 1.50, 0.48), (0.16, 0.16, 0.08), ice_glow, bp, emissive=True)
+        for sx in (-1, 1):
+            part((sx * 0.28, 1.48, 0.44), (0.08, 0.22, 0.07), horn_ice, bp, rot=(0, 0, sx * 22))
+        part((0.0, 1.00, 0.0), (0.86, 0.16, 0.58), frost_iron, bp)
+        part((0.0, 1.00, 0.31), (0.22, 0.20, 0.08), ice_bright, bp)
+        for sx in (-1, 1):
+            part((sx * 0.45, 1.00, 0.0), (0.06, 0.20, 0.22), ice_core, bp)
+
+        # Ice-bound forearm shackles, protruding ice blades & knuckle spikes on both arms
+        for arm, sx in ((self.arm_l, -1), (self.arm_r, 1)):
+            part((0.0, -0.80, 0.04), (0.42, 0.18, 0.44), frost_iron, arm)
+            part((sx * 0.26, -0.78, 0.04), (0.09, 0.28, 0.09), ice_glow, arm, rot=(0, 0, -sx * 42), emissive=True)
+            part((0.0, -0.80, 0.28), (0.12, 0.10, 0.06), ice_bright, arm)
+            for kx in (-1, 1):
+                part((kx * 0.10, -1.04, 0.28), (0.06, 0.08, 0.10), horn_ice, arm)
 
 
 class SnowWolfVisual:

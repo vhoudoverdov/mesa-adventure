@@ -1904,7 +1904,7 @@ class MesaUrsinaApp:
         from world.overworld_data import sample_terrain_height
 
         sim = self.profile.emergence.world_event_sim
-        spec = sim.spec
+        spec = sim.specs.get(claim.spec_id) or sim.spec
         if not claim.live:
             return
         share = contribution_share(spec, claim.player_damage)

@@ -168,7 +168,7 @@ def _simulate_single_journey(args: tuple[int, str]) -> dict[str, Any]:
     combat_species = [
         (sid, spec.base_level)
         for sid, spec in MONSTER_TAXONOMY.items()
-        if not spec.is_ambient and sid != "ogre_warlord"
+        if not spec.is_ambient and sid not in ("ogre_warlord", "yeti_patriarch")
     ]
 
     stat_weights = {

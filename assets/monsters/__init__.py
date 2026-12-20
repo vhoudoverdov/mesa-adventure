@@ -88,6 +88,7 @@ from assets.monsters.petrified_golem import PetrifiedGolem
 from assets.monsters.sconce_crawler import SconceCrawler
 from assets.monsters.sea_hag import SeaHag
 from assets.monsters.yeti import Yeti
+from assets.monsters.yeti_patriarch import YetiPatriarch
 from assets.monsters.dweller import Dweller
 from assets.monsters.embalmed import Embalmed
 from assets.monsters.gravestepper import Gravestepper
@@ -123,6 +124,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "bear": Bear,
     "brown_bear": BrownBear,
     "yeti": Yeti,
+    "yeti_patriarch": YetiPatriarch,
     "snow_wolf": SnowWolf,
     "brown_horse": BrownHorse,
     "chapel_guardian": ChapelGuardian,
@@ -238,6 +240,7 @@ __all__ = [
     "Bear",
     "BrownBear",
     "Yeti",
+    "YetiPatriarch",
     "SnowWolf",
     "Horse",
     "BrownHorse",
