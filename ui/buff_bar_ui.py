@@ -11,7 +11,10 @@ from ui.padlock_widget import PadlockToggleButton
 from ui.spell_fx_shapes import (
     build_arrow_glyph,
     build_fervor_cross,
+    STATUS_GLYPH_STYLES,
     build_frozen_analog_clock,
+    build_status_glyph,
+    pose_status_glyph,
     make_rising_ring_mesh,
     pose_fervor_cross,
     pose_orbit_bar,
@@ -920,10 +923,17 @@ class PlayerSpellAuraVisual:
             use_rising_arrows = self._aura_kind == "rising_arrows"
             use_clock = self._aura_kind == "overhead_clock"
             use_cross = self._aura_kind == "overhead_cross"
+            glyph_kind = STATUS_GLYPH_STYLES.get(self._aura_kind, "")
+            glyphs = self.__dict__.setdefault("_status_glyph_roots", {})
+            for gk, groot in glyphs.items():
+                _set_enabled(groot, gk == glyph_kind)
+            if glyph_kind and glyph_kind not in glyphs:
+                glyphs[glyph_kind] = build_status_glyph(glyph_kind, self.root)
+                _set_enabled(glyphs[glyph_kind], True)
             _set_enabled(self._cross_root, use_cross)
             _set_enabled(self._rising_arrows_root, use_rising_arrows)
             self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
-            show_bars = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross)
+            show_bars = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross or bool(glyph_kind))
             for bar in self._bars:
                 _set_enabled(bar, show_bars)
             for idx_r, ring in enumerate(self._rings):
@@ -939,6 +949,11 @@ class PlayerSpellAuraVisual:
                     style_orbit_bar(bar, self._aura_kind, i)
 
         kind = self._aura_kind
+        if kind in STATUS_GLYPH_STYLES:
+            groot = self.__dict__.get("_status_glyph_roots", {}).get(STATUS_GLYPH_STYLES[kind])
+            if groot is not None:
+                pose_status_glyph(groot, px, py, pz, time_s, head_y=2.3)
+            return
         if kind == "overhead_cross":
             pose_fervor_cross(self._cross_root, px, py, pz, time_s)
             return

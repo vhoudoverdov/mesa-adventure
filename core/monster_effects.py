@@ -15,6 +15,12 @@ _TIMED_EFFECTS: tuple[tuple[str, str, bool, str], ...] = (
     ("haste_timer", "Haste", False, "green_cross"),
     ("slow_timer", "Slow", True, "analog_clock"),
     ("stop_timer", "Stop", True, "analog_clock"),
+    ("poison_timer", "Poison", True, "red_orb"),
+    ("frailty_timer", "Frailty", True, "red_orb"),
+    ("silence_timer", "Silence", True, "red_orb"),
+    ("sleep_timer", "Sleep", True, "red_orb"),
+    ("dread_timer", "Dread", True, "red_orb"),
+    ("charm_timer", "Charm", False, "red_orb"),
 )
 
 

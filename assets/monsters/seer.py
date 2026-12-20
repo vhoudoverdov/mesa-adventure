@@ -37,6 +37,8 @@ class Seer(Fiend):
             seed=seed,
         )
         self.spell_slot: SpellSlot = SpellSlot(spell or AdeptBolt(), max_uses=15, recharge_seconds=None)
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["adept_lullaby"], max_uses=3, recharge_seconds=None)]
 
     @property
     def species_id(self) -> str:

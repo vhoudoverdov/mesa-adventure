@@ -1309,8 +1309,9 @@ _HM_DAMAGE: tuple[str, ...] = (
     "adept_magic_bolt",
     "adept_bolt",
     "adept_void",
+    "apprentice_envenom",
 )
-_HM_CONTROL: tuple[str, ...] = ("adept_slow",)
+_HM_CONTROL: tuple[str, ...] = ("adept_slow", "adept_hex_of_frailty", "adept_lullaby", "adept_dread", "apprentice_dispel")
 _HM_HEALS: tuple[str, ...] = ("apprentice_heal", "apprentice_regen", "apprentice_bless")
 _HM_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow")
 _HM_WARDS: tuple[str, ...] = tuple(f"{rk}_ward_{el}" for rk in ("apprentice", "adept") for el in _HM_ELEMENTS)
@@ -1330,6 +1331,11 @@ _HM_KIND_BY_ID: dict[str, str] = {
     "adept_bolt": "sky",
     "adept_void": "void",
     "adept_slow": "slow",
+    "apprentice_envenom": "bolt",
+    "adept_hex_of_frailty": "status",
+    "adept_lullaby": "status",
+    "adept_dread": "status",
+    "apprentice_dispel": "status",
     "apprentice_heal": "heal",
     "apprentice_regen": "regen",
     "apprentice_bless": "bless",
@@ -1652,7 +1658,7 @@ class HedgeMageMercenary(Mercenary):
         damp_air: bool = False,
     ) -> ArcaneCastPlan | None:
         """Decide what Fennick tries to cast now (and what really comes out). Returns `None` when idle/not ready."""
-        if not self.alive or self.is_stopped or self.notes_timer > 0.0 or self.attack_cooldown_timer > 0.0:
+        if not self.alive or self.is_stopped or self.is_silenced or self.notes_timer > 0.0 or self.attack_cooldown_timer > 0.0:
             return None
         if not self.arcane_standoff_active and not any(self._ready(s) for s in _HM_HEALS):
             return None

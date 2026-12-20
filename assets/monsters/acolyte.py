@@ -41,6 +41,8 @@ class Acolyte(Humanoid):
         # Defensive ward spell slot: 4 fixed casts of Adept's Ward: Shadow
         self.ward_spell: MagicAttack = AdeptWardShadow()
         self.ward_slot: SpellSlot = SpellSlot(self.ward_spell, max_uses=4, recharge_seconds=None)
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["adept_dread"], max_uses=3, recharge_seconds=None)]
         self.cast_anim_timer: float = 0.0
 
     @property

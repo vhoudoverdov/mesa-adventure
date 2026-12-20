@@ -157,6 +157,7 @@ NON_WEAPON_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
     SpellPoolEntry("archmage_ward_fire", 1.2, 88),
     SpellPoolEntry("archmage_ward_water", 1.2, 88),
     SpellPoolEntry("archmage_ward_shadow", 1.2, 95),
+    SpellPoolEntry("apprentice_dispel", 6.0, 30),
     SpellPoolEntry("wizard_unwind", 0.6, 135),
 )
 

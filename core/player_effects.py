@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from assets.magic import MagicAttack
 from core.elements import element_of
+from core.status_effects import SLEEP_WAKE_BONUS
 
 
 @dataclass
@@ -45,6 +46,10 @@ class ActiveSpellEffect:
     drain_hp: int = 0                # HP lost per `regen_tick_interval` while active
     shiny_bonus: float = 0.0         # added to gather shiny chance
     _drain_accum: float = 0.0
+    # --- Affliction-spell extras (see core/status_effects.py) ---
+    vulnerability: float = 0.0       # Frailty: extra fraction of every hit taken
+    silenced: bool = False           # Silence: staves/maces/trinket spells cannot be cast
+    wakes_on_damage: bool = False    # Lullaby: the first hit ends the effect
 
     @property
     def can_cancel_by_click(self) -> bool:
@@ -158,6 +163,21 @@ class PlayerEffectManager:
         """True while the player is frozen in place by Archmage's Stop."""
         return any(e.is_time_stop and e.remaining_s > 0.0 for e in self.active.values())
 
+    @property
+    def is_silenced(self) -> bool:
+        return any(e.silenced and e.remaining_s > 0.0 for e in self.active.values())
+
+    @property
+    def is_asleep(self) -> bool:
+        return any(e.wakes_on_damage and e.remaining_s > 0.0 for e in self.active.values())
+
+    def wake(self) -> bool:
+        """A hit rouses a Lullaby-sleeper; returns True when someone was actually asleep."""
+        ids = [k for k, e in self.active.items() if e.wakes_on_damage]
+        for k in ids:
+            del self.active[k]
+        return bool(ids)
+
     def counter_time_stop(self, caster_id: str) -> list[str]:
         """Remove active time-stop effects ONLY when cast by another entity (never by the stopped player themselves)."""
         cid = (caster_id or "").strip().lower()
@@ -231,10 +251,21 @@ class PlayerEffectManager:
         return boost * slow
 
     def mitigate_damage(self, amount: int, damage_type: str) -> tuple[int, str]:
-        """Apply the strongest active elemental Ward matching `damage_type`.
+        """Apply Wards/resist potions, then Frailty (+20% of every hit) and Lullaby's rude awakening (+50%).
 
         Returns `(mitigated_amount, ward_name)` where `ward_name` is empty if no matching ward is active.
         """
+        out, name = self._mitigate_core(amount, damage_type)
+        if out <= 0:
+            return out, name
+        vuln = sum(e.vulnerability for e in self.active.values() if e.remaining_s > 0.0)
+        if self.wake():
+            vuln += SLEEP_WAKE_BONUS
+        if vuln > 0.0:
+            out = max(out + 1, int(round(out * (1.0 + vuln))))
+        return out, name
+
+    def _mitigate_core(self, amount: int, damage_type: str) -> tuple[int, str]:
         if amount <= 0:
             return 0, ""
         dt = (damage_type or "").lower().strip()

@@ -51,6 +51,8 @@ class BannerShaman(Humanoid):
         self.spell_slot: SpellSlot = SpellSlot(spell or AdeptMagicBolt())
         self.haste_slot: SpellSlot = SpellSlot(ArchmageHaste())
         self.enrage_slot: SpellSlot = SpellSlot(ArchmageEnrage())
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["archmage_charm"], max_uses=2, recharge_seconds=None)]
         self.buff_cast_anim_timer: float = 0.0
         self._next_chant_enrage: bool = bool(seed % 2 == 0)
         self._proj_seq: int = 0

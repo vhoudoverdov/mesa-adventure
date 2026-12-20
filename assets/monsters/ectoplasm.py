@@ -48,6 +48,10 @@ class Ectoplasm(Ooze):
     def __init__(self, *args, **kwargs) -> None:
         kwargs["temperament"] = "aggressive"
         super().__init__(*args, **kwargs)
+        from assets.magic import SPELL_CATALOG as _SC
+        from assets.magic import SpellSlot
+
+        self.status_slots = [SpellSlot(_SC["archmage_venom_mist"], max_uses=2, recharge_seconds=None)]
         self.form: str = FORM_MIST
         self.form_blend: float = 0.0
         # Staggered so a group never shifts in lockstep; the first shift also respects the cooldown.

@@ -142,6 +142,8 @@ SPELL_ELEMENT_OVERRIDES: dict[str, str] = {
     "apprentice_summon_skeleton": "shadow", "apprentice_summon_zombie": "shadow",
     "archmage_summon_fiend": "shadow", "adept_summon_werebear": "nature",
     "wizard_summon_undead_cleric": "holy",
+    "adept_hex_of_frailty": "shadow", "adept_dread": "shadow", "archmage_silence": "arcane",
+    "adept_lullaby": "nature", "archmage_charm": "arcane", "apprentice_dispel": "holy",
 }
 
 
@@ -3250,6 +3252,628 @@ class WizardDisengage(LockSpell):
         )
 
 
+# ---------------------------------------------------------------------------
+# Affliction spells (Poison / Frailty / Silence / Sleep / Dread / Charm / Dispel) - see core/status_effects.py
+# ---------------------------------------------------------------------------
+
+
+class _AfflictionSpell(MagicAttack):
+    """Shared shape of the instant, targeted status spells (no projectile): a timed debuff on one target."""
+
+    STATUS: str = ""
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "debuff"
+
+    @property
+    def is_beneficial(self) -> bool:
+        return False
+
+    @property
+    def is_restorative(self) -> bool:
+        return False
+
+    @property
+    def status_kind(self) -> str:
+        return self.STATUS
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def max_uses(self) -> int:
+        return 4
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def cast_range(self) -> float:
+        return 11.5
+
+    @property
+    def cooldown(self) -> float:
+        return 6.0
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
+        return []
+
+
+class ApprenticeEnvenom(MagicBolt):
+    """Apprentice-rank venom bolt: a sliver of damage, then 1 nature damage per second for 8s (refresh, never stack)."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_envenom"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Envenom"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def damage_type(self) -> str:
+        return "nature"
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 1
+
+    @property
+    def status_kind(self) -> str:
+        return "poison"
+
+    @property
+    def poison_damage(self) -> int:
+        return 1
+
+    @property
+    def poison_interval(self) -> float:
+        return 1.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 8.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 8.6
+
+    @property
+    def aura_style(self) -> str:
+        return "venom_bolt"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (86, 214, 64)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (226, 255, 150)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("mushroom",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A glob of curdled spore-venom. It stings for 1 Nature damage, then the poison keeps eating "
+            "1 HP every second for 8 seconds (recasting refreshes it, never stacks). Mindless undead are immune; "
+            "a poisoned explorer is never poisoned to death (potion rules: the venom stops at 1 HP)."
+        )
+
+
+class ArchmageVenomMist(MagicAttack):
+    """Archmage-rank ground cloud of green miasma: everything standing in it is poisoned for as long as it lingers."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_venom_mist"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Venom Mist"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "hazard"
+
+    @property
+    def effect_type(self) -> str:
+        return "damage"
+
+    @property
+    def damage_type(self) -> str:
+        return "nature"
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 2
+
+    @property
+    def status_kind(self) -> str:
+        return "poison"
+
+    @property
+    def poison_damage(self) -> int:
+        return 2
+
+    @property
+    def poison_interval(self) -> float:
+        return 1.0
+
+    @property
+    def poison_duration(self) -> float:
+        """How long each breath of the cloud keeps the poison running (the cloud itself lasts `buff_duration`)."""
+        return 4.0
+
+    @property
+    def cast_range(self) -> float:
+        return 12.5
+
+    @property
+    def cooldown(self) -> float:
+        return 9.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def zone_radius(self) -> float:
+        return 3.2
+
+    @property
+    def tick_interval(self) -> float:
+        return 1.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 9.0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def aura_style(self) -> str:
+        return "venom_mist"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (74, 176, 52)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (206, 255, 120)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("ectoplasm",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Exhales a slow rolling bank of emerald miasma that lingers for 9 seconds. Anyone standing in it takes "
+            "1-2 Nature damage a second and is Poisoned (2 HP/s) for as long as they breathe it and a few seconds after. "
+            "Mindless undead are immune; the cloud also poisons whoever cast it into the room's other side, so mind your allies."
+        )
+
+    def spawn_hazard(self, owner_id, owner_name, target, seq=1, rng=None) -> GroundHazard:
+        tx, ty, tz = target
+        return GroundHazard(
+            hazard_id=f"{owner_id}_{self.id}_{seq}",
+            spell_id=self.id,
+            owner_id=owner_id,
+            owner_name=owner_name,
+            x=tx,
+            y=ty,
+            z=tz,
+            radius=self.zone_radius,
+            damage=self.roll_damage(rng=rng),
+            damage_type=self.damage_type,
+            tick_interval=self.tick_interval,
+            max_age=self.buff_duration,
+            color_rgb=self.color_rgb,
+            core_rgb=self.core_rgb,
+        )
+
+    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
+        return []
+
+
+class AdeptHexOfFrailty(_AfflictionSpell):
+    """Adept-rank hex: the target's elemental resistances are peeled away and every hit it takes lands 20% harder."""
+
+    STATUS = "frailty"
+
+    @property
+    def id(self) -> str:
+        return "adept_hex_of_frailty"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Hex of Frailty"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def buff_duration(self) -> float:
+        return 12.0
+
+    @property
+    def aura_style(self) -> str:
+        return "frail_shards"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (176, 112, 240)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 226, 140)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("sea_hag",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("crownwatch_guard",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A cracking curse that splinters a target's defences for 12 seconds: 75% of its elemental resistances "
+            "are peeled away and every hit it takes (even physical ones) lands 20% harder. Never stacks."
+        )
+
+
+class ArchmageSilence(_AfflictionSpell):
+    """Archmage-rank seal that locks a caster's spellbook shut."""
+
+    STATUS = "silence"
+
+    @property
+    def id(self) -> str:
+        return "archmage_silence"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Silence"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def buff_duration(self) -> float:
+        return 8.0
+
+    @property
+    def cooldown(self) -> float:
+        return 8.0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def aura_style(self) -> str:
+        return "silence_seal"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (88, 70, 140)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (232, 224, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("arch_tesseract",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("mage",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Brands a sealed rune over the target's head. For 8 seconds it cannot cast a single spell: monsters' "
+            "spell slots stay shut, and an explorer cannot fire staves, wands or charged trinkets (weapons still swing)."
+        )
+
+
+class AdeptLullaby(_AfflictionSpell):
+    """Adept-rank lullaby: the target drops into a deep sleep until struck (and is struck harder for it)."""
+
+    STATUS = "sleep"
+
+    @property
+    def id(self) -> str:
+        return "adept_lullaby"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Lullaby"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def buff_duration(self) -> float:
+        return 7.0
+
+    @property
+    def cooldown(self) -> float:
+        return 7.0
+
+    @property
+    def aura_style(self) -> str:
+        return "sleep_zzz"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (112, 150, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (226, 238, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("seer",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("ogre",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A soft, drowsy refrain. The target freezes in place asleep for up to 7 seconds without ever being provoked. "
+            "The first blow wakes it - and lands 50% harder (a rude awakening). Mindless undead cannot be lulled."
+        )
+
+
+class AdeptDread(_AfflictionSpell):
+    """Adept-rank terror: monsters bolt in panic; explorers are rattled."""
+
+    STATUS = "dread"
+
+    @property
+    def id(self) -> str:
+        return "adept_dread"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Dread"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def buff_duration(self) -> float:
+        return 5.0
+
+    @property
+    def aura_style(self) -> str:
+        return "dread_eyes"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (96, 64, 142)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (244, 244, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("acolyte",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("ogre",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Whispers the one thing the target fears most. For 5 seconds a monster bolts away from the caster in blind panic; "
+            "an explorer is rattled instead: -2 damage and spells recover 50% slower. Mindless undead feel no dread."
+        )
+
+
+class ArchmageCharm(_AfflictionSpell):
+    """Archmage-rank domination: a monster fights for the caster until the spell frays."""
+
+    STATUS = "charm"
+
+    @property
+    def id(self) -> str:
+        return "archmage_charm"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Charm"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def buff_duration(self) -> float:
+        return 20.0
+
+    @property
+    def cooldown(self) -> float:
+        return 9.0
+
+    @property
+    def max_uses(self) -> int:
+        return 2
+
+    @property
+    def aura_style(self) -> str:
+        return "charm_hearts"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 106, 168)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 218, 234)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("banner_shaman",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("ogre",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Wreathes a monster in drifting hearts: for 20 seconds it fights for you, then comes to its senses and "
+            "remembers who charmed it. Bosses, mercenaries and critters cannot be charmed, and a charmed foe yields no loot or XP. "
+            "Cast against your own summons by an enemy shaman, it turns them on you instead."
+        )
+
+
+class ApprenticeDispel(MagicAttack):
+    """Apprentice-rank unravelling: strips an enemy's enchantments, or washes the afflictions off a friend."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_dispel"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Dispel"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "dispel"
+
+    @property
+    def target_type(self) -> str:
+        return "any"
+
+    @property
+    def is_restorative(self) -> bool:
+        return False
+
+    @property
+    def status_kind(self) -> str:
+        return "dispel"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 12.0
+
+    @property
+    def cooldown(self) -> float:
+        return 4.0
+
+    @property
+    def max_uses(self) -> int:
+        return 6
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return 12.0
+
+    @property
+    def aura_style(self) -> str:
+        return "dispel_burst"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 244, 190)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 255, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("hierophant",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("ogre",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A ring of pale gold light. On an enemy it strips every enchantment (Bless, Regen, Wards, Fervor, Enrage, Haste) "
+            "and breaks Charm; on yourself or an ally it washes away Poison, Frailty, Silence, Sleep, Dread, Slow and Stop. "
+            "Cast by a Hierophant it unpicks the buffs you are wearing."
+        )
+
+    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
+        return []
+
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_fiddle": AdeptFiddle(),
     "wizard_disengage": WizardDisengage(),
@@ -3271,6 +3895,14 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "archmage_haste": ArchmageHaste(),
     "archmage_stop": ArchmageStop(),
     "wizard_unwind": WizardUnwind(),
+    "apprentice_envenom": ApprenticeEnvenom(),
+    "archmage_venom_mist": ArchmageVenomMist(),
+    "adept_hex_of_frailty": AdeptHexOfFrailty(),
+    "archmage_silence": ArchmageSilence(),
+    "adept_lullaby": AdeptLullaby(),
+    "adept_dread": AdeptDread(),
+    "archmage_charm": ArchmageCharm(),
+    "apprentice_dispel": ApprenticeDispel(),
     "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),
