@@ -666,7 +666,21 @@ class ItemMarket:
             return
         rng = self.rng
         # Hot pieces trade more; cheaper pieces are more liquid.
-        weights = [max(0.05, 1.0 + lot.buzz * 2.0) / math.sqrt(max(1.0, lot.value / 20_000.0)) for lot in tradable]
+        # Prestige warm-up: early in a world's history, top-tier renowned/sacred lots enter the block more
+        # gradually so Auction House records climb across all four seasons rather than peaking in week 1.
+        renowned_ramp = _clamp(0.22 + 0.78 * (self.total_trades / 260.0), 0.22, 1.0)
+        sacred_ramp = _clamp(0.02 + 0.98 * (self.total_trades / 650.0), 0.02, 1.0)
+        high_val_ramp = _clamp(0.06 + 0.94 * (self.total_trades / 420.0), 0.06, 1.0)
+        weights = []
+        for lot in tradable:
+            w = max(0.05, 1.0 + lot.buzz * 2.0) / math.sqrt(max(1.0, lot.value / 20_000.0))
+            if lot.rarity == "sacred":
+                w *= sacred_ramp
+            elif lot.rarity == "renowned":
+                w *= renowned_ramp
+            if lot.fair > 45_000:
+                w *= high_val_ramp
+            weights.append(max(0.005, w))
         lot = rng.choices(tradable, weights)[0]
         # Most sales now happen in the open: the holder puts the piece on the Crownwatch auction block and the
         # sale settles (through `record_sale`) when the auction closes. Full block or a failed roll sells privately.

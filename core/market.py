@@ -61,7 +61,7 @@ GOOD_TARGET: dict[str, float] = {
     "ore": 60.0, "herbs": 60.0, "fish": 60.0, "steel": 40.0, "tonics": 40.0, "elixirs": 32.0,
     "meals": 50.0, "arms": 30.0, "armor": 30.0, "charms": 24.0,
 }
-GOOD_SPOILAGE: dict[str, float] = {"herbs": 0.025, "fish": 0.03, "meals": 0.02}
+GOOD_SPOILAGE: dict[str, float] = {"herbs": 0.015, "fish": 0.03, "meals": 0.02}
 GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "elixirs": 1.8, "meals": 3.4, "arms": 0.95, "armor": 1.95, "charms": 0.58}  # armor: four more outfitters (`assets/npcs/vendors.py`) share the shoppers
 # Raw gathering verb per good, used in explorer remarks.
 _GATHER_VERB: dict[str, str] = {"ore": "swinging a pick", "herbs": "filling a basket", "fish": "working a line"}
@@ -78,9 +78,9 @@ MAX_STEPS_PER_TICK = 72
 GATHERERS: dict[str, tuple[str, float]] = {
     "iron_bram": ("ore", 1.1), "caldera_nora": ("ore", 0.9), "badlands_kade": ("ore", 0.9),
     "mesa_milo": ("ore", 0.75), "cactus_jack": ("ore", 0.65),
-    "fen_fiona": ("herbs", 0.9), "spore_sylvie": ("herbs", 0.9), "taiga_astrid": ("herbs", 0.8),
-    "prairie_wren": ("herbs", 0.8), "prairie_finn": ("herbs", 0.7), "briar_wren": ("herbs", 0.8),
-    "forest_rowan": ("herbs", 0.7), "sunset_sam": ("herbs", 0.6),
+    "fen_fiona": ("herbs", 1.1), "spore_sylvie": ("herbs", 1.1), "taiga_astrid": ("herbs", 0.95),
+    "prairie_wren": ("herbs", 0.95), "prairie_finn": ("herbs", 0.85), "briar_wren": ("herbs", 0.95),
+    "forest_rowan": ("herbs", 0.85), "sunset_sam": ("herbs", 0.75),
     "trout_wizard": ("fish", 0.8), "shiny_hunter99": ("fish", 0.6), "dock_gremlin": ("fish", 0.7),
     "frost_pip": ("fish", 0.6), "coral_claire": ("fish", 0.9), "pine_lofi": ("fish", 0.5),
     "taiga_tor": ("fish", 0.5),
@@ -102,14 +102,14 @@ CRAFTERS: tuple[Crafter, ...] = (
     Crafter("merchant_garrick", "Master Garrick", (("steel", 1.3),), "arms", 1.1),
     Crafter("merchant_toren", "Toren", (("steel", 1.3),), "armor", 1.0),
     Crafter("merchant_vespera", "Vespera", (("ore", 0.8),), "charms", 0.65),
-    Crafter("merchant_mireille", "Mireille", (("herbs", 1.8),), "tonics", 1.5),
-    Crafter("tavern_patron_sable", "Sable", (("herbs", 0.8),), "tonics", 0.5),
+    Crafter("merchant_mireille", "Mireille", (("herbs", 1.05),), "tonics", 1.5),
+    Crafter("tavern_patron_sable", "Sable", (("herbs", 0.5),), "tonics", 0.5),
     # Alchemists: herbs plus a little ground ore (catalysts) become brewed elixirs.
-    Crafter("merchant_mireille", "Mireille", (("herbs", 1.0), ("ore", 0.3)), "elixirs", 0.8),
-    Crafter("bog_witch_maren", "Maren", (("herbs", 1.2), ("ore", 0.2)), "elixirs", 0.9),
-    Crafter("hermit_halvar", "Halvar", (("herbs", 0.6),), "elixirs", 0.45),
-    Crafter("baker_marta", "baker_marta", (("herbs", 0.9),), "meals", 1.3),
-    Crafter("tavern_innkeeper", "Bramwell", (("fish", 1.5), ("herbs", 0.5)), "meals", 2.2),
+    Crafter("merchant_mireille", "Mireille", (("herbs", 0.65), ("ore", 0.3)), "elixirs", 0.8),
+    Crafter("bog_witch_maren", "Maren", (("herbs", 0.7), ("ore", 0.2)), "elixirs", 0.9),
+    Crafter("hermit_halvar", "Halvar", (("herbs", 0.4),), "elixirs", 0.45),
+    Crafter("baker_marta", "baker_marta", (("herbs", 0.65),), "meals", 1.3),
+    Crafter("tavern_innkeeper", "Bramwell", (("fish", 1.5), ("herbs", 0.35)), "meals", 2.2),
     Crafter("tavern_patron_tomas", "Tomas", (("fish", 0.9),), "meals", 0.8),
 )
 

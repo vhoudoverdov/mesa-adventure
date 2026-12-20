@@ -104,11 +104,11 @@ def _herb_pools() -> list[PoolSpec]:
     out = []
     for b in HERB_BIOMES:
         if b in _COLD:
-            seas = (1.1, 1.0, 0.7, 0.2)
+            seas = (1.1, 1.0, 0.7, 0.35)
         elif b in _HOT:
-            seas = (1.2, 0.8, 0.95, 0.8)
+            seas = (1.2, 0.85, 0.95, 0.9)
         else:
-            seas = (1.2, 1.05, 0.85, 0.4)
+            seas = (1.2, 1.05, 0.85, 0.58)
         out.append(PoolSpec("herb", b, f"{b.replace('_', ' ')} herbs", 16.0, 0.03, seas))
     return out
 
@@ -147,9 +147,9 @@ SPAWN_SEASON: dict[str, tuple[float, float, float, float]] = {
 
 # Seasonal demand multipliers on the market's finished goods (spring, summer, autumn, winter).
 SEASON_DEMAND: dict[str, tuple[float, float, float, float]] = {
-    "meals": (0.95, 0.9, 1.1, 1.3),
-    "tonics": (0.95, 0.9, 1.1, 1.2),
-    "elixirs": (0.95, 0.95, 1.1, 1.25),
+    "meals": (0.95, 0.9, 1.05, 1.22),
+    "tonics": (0.95, 0.9, 1.05, 1.12),
+    "elixirs": (0.95, 0.95, 1.05, 1.14),
     "arms": (1.0, 1.0, 1.15, 0.95),
     "armor": (1.0, 0.95, 1.1, 1.1),
     "charms": (1.15, 1.15, 0.95, 0.85),
@@ -275,7 +275,7 @@ class EcologySim:
         """Ecological multiplier on how much of `good` the realm's gatherers/crafters can produce per hour."""
         kind = _GOOD_KIND.get(good)
         if kind is not None:
-            return _clamp(self.kind_abundance(kind), 0.15, 1.6) ** 0.7
+            return _clamp(self.kind_abundance(kind), 0.15, 1.6) ** 0.52
         if good == "meals":
             game = (self._ab("monster", "frog") + self._ab("monster", "brown_horse")) * 0.5
             return 0.85 + 0.15 * _clamp(game, 0.0, 1.3)
