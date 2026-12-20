@@ -57,6 +57,7 @@ from assets.monsters.penguin import Penguin
 from assets.monsters.pirate import Pirate
 from assets.monsters.quicksilver import Quicksilver
 from assets.monsters.red_salamander import RedSalamander
+from assets.monsters.runeforge_sentinel import RuneforgeSentinel
 from assets.monsters.sara import Sara
 from assets.monsters.seaweed import Seaweed
 from assets.monsters.seer import Seer
@@ -141,6 +142,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "keep_sapper": KeepSapper,
     "banner_shaman": BannerShaman,
     "petrified_golem": PetrifiedGolem,
+    "runeforge_sentinel": RuneforgeSentinel,
     "dread_skull": DreadSkull,
     "candelabra_wraith": CandelabraWraith,
     "sconce_crawler": SconceCrawler,
@@ -256,6 +258,7 @@ __all__ = [
     "KeepSapper",
     "BannerShaman",
     "PetrifiedGolem",
+    "RuneforgeSentinel",
     "DreadSkull",
     "CandelabraWraith",
     "SconceCrawler",

@@ -511,6 +511,32 @@ def emit_echoing_caverns_exterior(add_box: BoxEmitter) -> None:
         add_box((side, 2.28, 1.20), (0.26, 0.36, 0.26), (255, 214, 96), emissive=True)
         add_box((side, 2.06, 1.20), (0.32, 0.07, 0.32), iron)
 
+    # 4. Dwarven Runeforge Hold Crest on Portal Over-Arch, Wing Coal-Braziers & Spur Ore-Cart
+    #    (strictly stepped Z planes >= 0.02u clear of over-arch ashlar at z = 0.75 + 0.034 = 0.784)
+    rune_cyan = (76, 228, 248)
+    ember_orange = (255, 148, 42)
+    add_box((0.0, 3.70, 0.82), (1.42, 0.56, 0.05), iron)
+    add_box((0.0, 3.58, 0.87), (0.64, 0.18, 0.05), brass)  # Dwarven horned anvil relief base
+    add_box((0.0, 3.76, 0.87), (0.86, 0.14, 0.05), brass)  # Anvil horn & face
+    add_box((0.0, 3.92, 0.91), (0.24, 0.10, 0.04), rune_cyan, emissive=True)
+    for rx_w in (-0.52, 0.52):
+        add_box((rx_w, 3.70, 0.87), (0.14, 0.28, 0.04), rune_cyan, emissive=True)
+
+    # Flanking Dwarven stone-and-bronze coal braziers crowning the two granite ashlar wings (y_top = 3.69)
+    for sx_b in (-1.0, 1.0):
+        bx_w = sx_b * 2.75
+        add_box((bx_w, 3.81, 0.10), (0.68, 0.24, 0.68), gran_dark)
+        add_box((bx_w, 4.02, 0.10), (0.88, 0.18, 0.88), brass)
+        add_box((bx_w, 4.18, 0.10), (0.60, 0.14, 0.60), ember_orange, emissive=True)
+
+    # Loaded iron ore-cart parked on a spur beside the right retaining wing (clear of central portal!)
+    cx_cart, cz_cart = 2.85, 1.56
+    add_box((cx_cart, 0.16, cz_cart), (0.86, 0.10, 0.62), iron)
+    add_box((cx_cart, 0.42, cz_cart), (0.94, 0.42, 0.68), gran_dark)
+    add_box((cx_cart, 0.66, cz_cart), (1.02, 0.07, 0.76), brass)
+    add_box((cx_cart - 0.16, 0.76, cz_cart), (0.28, 0.16, 0.28), rune_cyan, rot_y=28.0, emissive=True)
+    add_box((cx_cart + 0.18, 0.75, cz_cart + 0.06), (0.24, 0.14, 0.24), (246, 192, 64), rot_y=-18.0, emissive=True)
+
 
 def emit_ossuary_exterior(add_box: BoxEmitter) -> None:
     """The Ossuary: petrified-ashlar crypt pylons with interlocking quoins, stratified badlands mound,

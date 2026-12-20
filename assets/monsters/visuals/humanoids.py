@@ -2316,6 +2316,71 @@ class PetrifiedGolemVisual(_CompactHumanoidVisual):
         self._amber_core.scale = (0.24 * pulse, 0.24 * pulse, 0.08)
 
 
+class RuneforgeSentinelVisual(_CompactHumanoidVisual):
+    """Dwarven bronze-and-basalt automaton with horned anvil helm, glowing cyan rune visor,
+    pulsing runic chest furnace core, tiered bronze pauldrons, and an integral Runic War-Hammer."""
+
+    _HP_Y = 2.85
+    _SHADOW_SZ = 1.38
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(132, 232, 255))
+        self.body_pivot.scale = 1.18
+        basalt_dk = (48, 52, 62)
+        basalt_mid = (74, 80, 94)
+        bronze_mid = (168, 122, 54)
+        bronze_lt = (214, 166, 78)
+        iron_dark = (36, 40, 48)
+        rune_cyan = (76, 228, 248)
+        ember_hot = (255, 174, 52)
+
+        # 1. Heavy basalt-and-bronze piston legs (strictly stepped cross-sections, zero coplanar faces)
+        self.leg_l.position = (-0.27, 0.70, 0.0)
+        self.leg_r.position = (0.27, 0.70, 0.0)
+        for _side, lp in ((-1, self.leg_l), (1, self.leg_r)):
+            self._part((0.0, -0.15, 0.0), (0.30, 0.30, 0.32), basalt_dk, par=lp)
+            self._part((0.0, -0.35, 0.0), (0.34, 0.10, 0.36), bronze_mid, par=lp)
+            self._part((0.0, -0.54, 0.02), (0.38, 0.28, 0.44), basalt_mid, par=lp)
+
+        # 2. Broad Dwarven chassis torso with bronze breastplate yoke & pulsing Runeforge furnace core
+        self._part((0.0, 0.77, 0.0), (0.74, 0.18, 0.48), iron_dark)
+        self._part((0.0, 1.18, 0.0), (0.92, 0.64, 0.58), basalt_mid)
+        self._part((0.0, 1.39, 0.0), (0.98, 0.20, 0.64), bronze_mid)
+        self._part((0.0, 1.08, 0.31), (0.38, 0.30, 0.06), bronze_lt)
+        self._furnace_core = self._part((0.0, 1.08, 0.355), (0.22, 0.22, 0.05), rune_cyan, rot=(0, 0, 45), emissive=True)
+        self._furnace_ember = self._part((0.0, 1.08, 0.39), (0.11, 0.11, 0.04), ember_hot, rot=(0, 0, 45), emissive=True)
+        # Dorsal boiler exhaust stack on back
+        self._part((0.0, 1.10, -0.33), (0.48, 0.30, 0.10), bronze_mid)
+
+        # 3. Hammered Dwarven helm with horned anvil brow-crown, rune visor & forged bronze beard-plate
+        self.head_pivot.position = (0.0, 1.50, 0.03)
+        self._part((0.0, 0.21, 0.0), (0.48, 0.38, 0.46), basalt_dk, par=self.head_pivot)
+        self._part((0.0, 0.35, 0.0), (0.54, 0.14, 0.52), bronze_lt, par=self.head_pivot)
+        for side in (-1, 1):
+            self._part((side * 0.33, 0.40, 0.0), (0.12, 0.20, 0.14), bronze_mid, par=self.head_pivot)
+        self._part((0.0, 0.195, 0.25), (0.32, 0.065, 0.04), rune_cyan, par=self.head_pivot, emissive=True)
+        self._part((0.0, 0.085, 0.25), (0.36, 0.11, 0.06), bronze_mid, par=self.head_pivot)
+
+        # 4. Piston arms (pivots outside ±0.49 yoke!) + integral Dwarven Runic War-Hammer in right hand
+        self.arm_l.position = (-0.68, 1.42, 0.0)
+        self.arm_r.position = (0.68, 1.42, 0.0)
+        for side, ap in ((-1, self.arm_l), (1, self.arm_r)):
+            self._part((0.0, 0.04, 0.0), (0.34, 0.28, 0.38), bronze_lt, par=ap)
+            self._part((0.0, -0.28, 0.0), (0.26, 0.36, 0.26), basalt_dk, par=ap)
+            self._part((side * 0.15, -0.28, 0.0), (0.04, 0.24, 0.08), rune_cyan, par=ap, emissive=True)
+            self._part((0.0, -0.55, 0.02), (0.32, 0.18, 0.32), bronze_mid, par=ap)
+            if side == 1:
+                # Integral Dwarven Runic War-Hammer extending forward along +Z
+                self._part((0.0, -0.55, 0.42), (0.09, 0.09, 0.92), iron_dark, par=ap)
+                self._part((0.0, -0.55, 0.78), (0.30, 0.48, 0.28), basalt_mid, par=ap)
+                self._part((0.0, -0.55, 0.78), (0.34, 0.16, 0.14), rune_cyan, par=ap, emissive=True)
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        spd = 7.5 if getattr(self.monster, "is_enraged", False) else 3.8
+        pulse = 1.0 + 0.16 * math.sin(time_s * spd + self._phase)
+        self._furnace_core.scale = (0.22 * pulse, 0.22 * pulse, 0.05)
+
+
 class CongregationVisual:
     """Five tiny kneeling acolytes in crimson-maroon robes; hoods fully shroud the faces (no features at all).
 

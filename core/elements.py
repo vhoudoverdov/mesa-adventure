@@ -110,6 +110,7 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "chapel_guardian": {Element.HOLY: RESIST, Element.SHADOW: WEAK},
     # --- Humanoids ---
     "petrified_golem": {Element.LIGHTNING: RESIST, Element.TIME: WEAK},
+    "runeforge_sentinel": {Element.FIRE: RESIST, Element.LIGHTNING: RESIST, Element.WATER: WEAK, Element.TIME: WEAK},
     "sea_hag": {Element.LIGHTNING: WEAK, Element.WATER: RESIST},
     "forestman": {Element.FIRE: WEAK, Element.NATURE: RESIST},
     "hierophant": {Element.HOLY: RESIST, Element.SHADOW: WEAK},

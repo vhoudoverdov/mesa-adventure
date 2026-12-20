@@ -63,12 +63,12 @@ _TOMB_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[in
     ((94, 70, 54),  (124, 92, 66),  (150, 112, 78)),  # deep bronze crypt sandstone
 )
 
-# Cool subterranean slate, damp basalt, and crystal-shale palettes for the Echoing Caverns
+# Cool subterranean slate, forged bronze-basalt, and mithril-shale palettes for Echoing Caverns
 _CAVERN_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
-    ((50, 58, 72),  (74, 84, 102),  (98, 112, 134)),   # deep iron-slate cavern
-    ((44, 60, 68),  (66, 88, 98),   (90, 118, 130)),   # damp glacial shale
-    ((54, 54, 68),  (78, 80, 98),   (104, 108, 128)),  # dark granite mine drift
-    ((46, 62, 62),  (68, 90, 88),   (92, 118, 114)),   # mossy subterranean basalt
+    ((46, 54, 68),  (70, 82, 100),  (98, 112, 134)),   # deep iron-slate runeforge hall
+    ((44, 58, 66),  (66, 88, 98),   (92, 118, 130)),   # mithril-veined glacial shale
+    ((54, 52, 64),  (80, 78, 96),   (110, 106, 126)),  # soot-warmed smelter granite
+    ((48, 58, 58),  (72, 88, 86),   (100, 118, 114)),  # bronze-patina cavern basalt
 )
 
 # The Ossuary palettes (sun-bleached fossil sandstone, petrified wood-slate, warm bone limestone)
@@ -325,44 +325,44 @@ _TITLE_PARTS: dict[str, tuple[str, ...]] = {
 }
 
 _CAVERN_TITLE_PARTS: dict[str, tuple[str, ...]] = {
-    "entry_vestibule": ("Echoing Mine Shaft",),
-    "sun_sanctum": ("Heart of the Echoing Deep",),
+    "entry_vestibule": ("Ironpeak Haulage Gate",),
+    "sun_sanctum": ("Vault of the Eternal Anvil",),
     "pillared_hall": (
-        "Timber-Braced Gallery",
+        "Great Smelter Nave",
         "Hall of Iron Props",
-        "Echoing Mine Drift",
+        "Runeforge Pillar Gallery",
         "Deep Shaft Colonnade",
         "Sunken Haulage Tunnel",
-        "Shored Granite Passage",
+        "Bronze-Braced Passage",
     ),
     "sunken_mosaic": (
         "Runed Forge Floor",
-        "Dwarven Rail Crossing",
-        "Basalt Mosaic Vault",
+        "Mithril Rail Crossing",
+        "Cog-Wheel Medallion Court",
         "Sunken Anvil Court",
         "Deep Seam Intersection",
         "Iron-Flagged Rotunda",
     ),
     "obelisk_chamber": (
-        "Luminous Crystal Spire",
+        "Runic Seam Monolith",
         "Blue-Crystal Cavern",
         "Glowing Geode Chamber",
         "Echoing Quartz Monolith",
-        "Shard Pillar Hollow",
+        "Mithril Spire Hollow",
         "Azure Seam Sanctuary",
     ),
     "catacomb_vault": (
+        "Thane's Tomb Reliquary",
         "Forgotten Miners' Crypt",
-        "Collapsed Tool Vault",
         "Deep Ore-Cart Chamber",
         "Silent Smelter Vault",
-        "Sealed Dwarven Store",
-        "Crumbling Pickaxe Crypt",
+        "Sealed Ingot Treasury",
+        "Runesmith's Bier Vault",
     ),
     "oasis_grotto": (
+        "Mithril-Quench Cistern",
         "Subterranean Crystal Pool",
         "Echoing Underground Spring",
-        "Mossy Cavern Grotto",
         "Cold Sump Cistern",
         "Dripping Basalt Basin",
         "Deep Aquifer Hollow",
@@ -1005,6 +1005,7 @@ class TombDungeon:
             if theme == "echoing_caverns":
                 title_table = _CAVERN_TITLE_PARTS
                 palette_table = _CAVERN_PALETTES
+                cy = max(cy, 8.4 if archetype == "sun_sanctum" else 7.8)
             elif theme == "the_ossuary":
                 title_table = _OSSUARY_TITLE_PARTS
                 palette_table = _OSSUARY_PALETTES
@@ -1482,17 +1483,89 @@ class TombDungeon:
                                         seed=seed + rid * 59 + d_i,
                                     )
                                 )
-                else:
-                    is_sunken = theme != "echoing_caverns"
+                elif theme == "echoing_caverns":
+                    # Echoing Caverns (Sunken Runeforge Hold of Ironpeak):
+                    # Depth-paced Dwarven ecosystem led by Zombie Dwarves (>=14 across the 25 rooms),
+                    # Crazed Dwarven Miners, Sconce Crawlers, Keep Sappers, Cobalt Demons, and
+                    # awakened Runeforge Sentinels guarding the deep smelter vaults & Eternal Anvil!
+                    clear_slots = [
+                        (mx, mz)
+                        for mx, mz in spawn_slots
+                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
+                    ]
                     if archetype == "sun_sanctum":
-                        n_mon = 3 if is_sunken else 2
-                    elif is_sunken:
+                        sanctum_roster = ["runeforge_sentinel", "zombie_dwarf", "zombie_dwarf"]
+                        for m_i, (mx, mz) in enumerate(clear_slots[: len(sanctum_roster)]):
+                            sp_id = sanctum_roster[m_i]
+                            rm_monsters.append(
+                                spawn_monster(
+                                    species_id=sp_id,
+                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                    x=round(mx, 2),
+                                    z=round(mz, 2),
+                                    y=0.0,
+                                    temperament="aggressive",
+                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                    seed=seed + rid * 31 + m_i,
+                                )
+                            )
+                    elif rid > 0 and clear_slots:
                         r_dens = rng.random()
-                        n_mon = 3 if r_dens < 0.38 else (2 if r_dens < 0.86 else (1 if r_dens < 0.96 else 0))
-                    elif rng.random() < 0.78:
-                        n_mon = 2 if depth >= 4 and rng.random() < 0.45 else 1
+                        if depth >= 4:
+                            n_mon = 3 if r_dens < 0.34 else (2 if r_dens < 0.84 else 1)
+                        elif depth >= 2:
+                            n_mon = 2 if r_dens < 0.62 else (1 if r_dens < 0.92 else 0)
+                        else:
+                            n_mon = 2 if r_dens < 0.35 else (1 if r_dens < 0.88 else 0)
+                        has_sentinel_in_room = False
+                        for m_i, (mx, mz) in enumerate(clear_slots[:n_mon]):
+                            if m_i == 0:
+                                # Guarantee strong Zombie Dwarf backbone across the hold
+                                sp_id = (
+                                    "zombie_dwarf"
+                                    if rng.random() < 0.72
+                                    else ("dwarven_miner" if depth <= 3 else "cobalt_demon")
+                                )
+                            else:
+                                if depth >= 4:
+                                    pool = ["zombie_dwarf", "keep_sapper", "cobalt_demon", "dwarven_miner"]
+                                    wts = [0.38, 0.20, 0.22, 0.20]
+                                    if not has_sentinel_in_room:
+                                        pool.append("runeforge_sentinel")
+                                        wts.append(0.24)
+                                    sp_id = rng.choices(pool, weights=wts, k=1)[0]
+                                elif depth >= 2:
+                                    sp_id = rng.choices(
+                                        ["zombie_dwarf", "dwarven_miner", "sconce_crawler", "cobalt_demon"],
+                                        weights=[0.46, 0.24, 0.18, 0.12],
+                                        k=1,
+                                    )[0]
+                                else:
+                                    sp_id = rng.choices(
+                                        ["zombie_dwarf", "sconce_crawler", "dwarven_miner"],
+                                        weights=[0.62, 0.22, 0.16],
+                                        k=1,
+                                    )[0]
+                            if sp_id == "runeforge_sentinel":
+                                has_sentinel_in_room = True
+                            rm_monsters.append(
+                                spawn_monster(
+                                    species_id=sp_id,
+                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                    x=round(mx, 2),
+                                    z=round(mz, 2),
+                                    y=0.0,
+                                    temperament="aggressive",
+                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                    seed=seed + rid * 31 + m_i,
+                                )
+                            )
+                else:
+                    r_dens = rng.random()
+                    if archetype == "sun_sanctum":
+                        n_mon = 3
                     else:
-                        n_mon = 0
+                        n_mon = 3 if r_dens < 0.38 else (2 if r_dens < 0.86 else (1 if r_dens < 0.96 else 0))
 
                     valid_slots = [
                         (mx, mz)
@@ -1501,10 +1574,7 @@ class TombDungeon:
                     ]
                     has_cleric_in_room = False
                     for m_i, (mx, mz) in enumerate(valid_slots):
-                        if theme == "echoing_caverns":
-                            sp_id = "zombie_dwarf"
-                            temp = "aggressive"
-                        else:
+                        if True:
                             # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon;
                             # Undead Clerics can spawn alone occasionally but strongly prefer multi-monster rooms to buff/heal allies.
                             temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.70) else "passive"
