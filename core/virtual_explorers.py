@@ -670,12 +670,23 @@ class VirtualExplorerSim:
             "acc": round(self._slot_accum, 4),
             "last_mig": self._last_migration_biome,
             "st": [
-                [
-                    _BIOME_TO_IDX.get(ex.current_biome, 0),
-                    _ACTIVITY_TO_IDX.get(ex.activity, 0),
-                    int(ex.purse_copper),
-                    round(ex.chat_cooldown_hours, 2),
-                ]
+                (
+                    [
+                        _BIOME_TO_IDX.get(ex.current_biome, 0),
+                        _ACTIVITY_TO_IDX.get(ex.activity, 0),
+                        int(ex.purse_copper),
+                        round(ex.chat_cooldown_hours, 2),
+                        round(ex.away_hours, 2),
+                        round(ex.bonus_deeds, 3),
+                    ]
+                    if (ex.away_hours > 0.0 or ex.bonus_deeds > 0.0)
+                    else [
+                        _BIOME_TO_IDX.get(ex.current_biome, 0),
+                        _ACTIVITY_TO_IDX.get(ex.activity, 0),
+                        int(ex.purse_copper),
+                        round(ex.chat_cooldown_hours, 2),
+                    ]
+                )
                 for ex in self.explorers
             ],
         }
@@ -718,5 +729,8 @@ class VirtualExplorerSim:
                             ex.activity = ACTIVITY_KEYS[a_idx]
                         ex.purse_copper = purse
                         ex.chat_cooldown_hours = cd
+                        if len(row) >= 6:
+                            ex.away_hours = max(0.0, float(row[4]))
+                            ex.bonus_deeds = max(0.0, float(row[5]))
                     except (TypeError, ValueError):
                         pass

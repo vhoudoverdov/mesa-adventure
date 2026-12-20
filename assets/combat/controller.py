@@ -945,7 +945,7 @@ class CombatController:
         """
         sp_id = str(getattr(monster, "species_id", "") or "")
         fam = str(getattr(monster, "family", "") or "")
-        if sp_id == "loot_chest" or fam == "critter":
+        if sp_id == "loot_chest":
             return []
 
         from assets.items import ITEM_CATALOG, ItemRarity, make_inventory_item
@@ -958,6 +958,8 @@ class CombatController:
         if rg is not None and (force_drop or r.random() < rg[1]):
             # Alchemy reagent (spider venom, ectoplasm, Dweller ichor): a separate drop on top of the normal loot roll.
             reagent_drops.append(self.spawn_ground_item(make_inventory_item(rg[0], rng=r), monster.x, monster.y, monster.z, rng=r))
+        if fam == "critter":
+            return reagent_drops
         apex_ids = {"arch_tesseract", "yeti"}
         elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "congregation", "mummy"}
 

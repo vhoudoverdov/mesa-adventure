@@ -839,13 +839,21 @@ def release_static_mesh_buffers(mesh: Any) -> None:
 
 
 def destroy_scene_light(light: Any) -> None:
-    """Detach an Ursina AmbientLight/DirectionalLight from Panda3D `scene` before destroying."""
+    """Detach an Ursina AmbientLight/DirectionalLight from Panda3D `render` & `scene` before destroying."""
     if light is None:
         return
     try:
+        import builtins
         from ursina import scene as _u_scene
 
-        for child in light.getChildren():
+        _p3d_render = getattr(builtins, "render", None)
+        light_nodes = list(light.getChildren())
+        lnp = getattr(light, "_light_np", None)
+        if lnp is not None and lnp not in light_nodes:
+            light_nodes.append(lnp)
+        for child in light_nodes:
             _u_scene.clearLight(child)
+            if _p3d_render is not None:
+                _p3d_render.clearLight(child)
     except Exception:
         pass
