@@ -6,6 +6,7 @@ Supports tabbed browsing across modular professions:
   [3] HERBALISM (wild herbs)
   [4] COOKING (50 campfire seafood-stew dishes, each with a Masterwork version)
   [5] ALCHEMY (43 brewed potions, each with a Quintessence version)
+  [6] FORGING (12 campfire forgecraft recipes, each with a Masterwork version)
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ from assets.professions.alchemy import POTION_CATALOG, PotionSpec, quintessence_
 from assets.professions.alchemy_visuals import create_potion_entity
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
 from assets.professions.fishing_visuals import create_fish_entity
+from assets.professions.forgecraft import FORGE_RECIPES, ForgeRecipe, forge_masterwork_chance
+from assets.professions.forgecraft_visuals import create_forge_entity
 from assets.professions.herbalism import HERB_CATALOG, HerbSpec, herbalism_stats_for_level
 from assets.professions.herbalism_visuals import create_herb_entity
 from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec, mining_stats_for_level
@@ -116,18 +119,23 @@ class CatchBookUI:
         # Left sidebar backdrop
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(-0.57, -0.01), scale=(0.60, 0.84), color=color.rgba32(16, 20, 32, 232)), 10)
 
-        # Profession Tab Buttons driven from `PROFESSION_SPECS`
+        # Two-row grouped tab bar: Gathering (Fish | Mine | Herb) and Crafting (Cook | Brew | Forge)
         self._tab_buttons: dict[str, Button] = {}
-        for pspec in PROFESSION_SPECS:
-            tab_key = pspec.id
-            tab_lbl = f"[{pspec.hotkey_num}] {pspec.short_tab}"
-            tx = pspec.tab_x
+        tab_layout: tuple[tuple[str, int, str, float, float], ...] = (
+            ("fishing", 1, "Fish", -0.76, 0.394),
+            ("mining", 2, "Mine", -0.57, 0.394),
+            ("herbalism", 3, "Herb", -0.38, 0.394),
+            ("cooking", 4, "Cook", -0.76, 0.350),
+            ("alchemy", 5, "Brew", -0.57, 0.350),
+            ("forging", 6, "Forge", -0.38, 0.350),
+        )
+        for tab_key, num, short_lbl, tx, ty in tab_layout:
             tbtn = ui_layer(
                 Button(
                     parent=self.ui_root,
-                    text=tab_lbl,
-                    position=(tx, 0.378),
-                    scale=(0.112, 0.046),
+                    text=f"[{num}] {short_lbl}",
+                    position=(tx, ty),
+                    scale=(0.180, 0.038),
                     color=color.rgba32(36, 48, 72, 240),
                     highlight_color=color.rgba32(58, 74, 110, 250),
                     pressed_color=color.rgba32(72, 92, 132, 255),
@@ -137,20 +145,20 @@ class CatchBookUI:
             )
             if tbtn.text_entity is not None:
                 tbtn.text_entity.use_tags = False
-                tbtn.text_entity.scale *= 0.50
+                tbtn.text_entity.scale *= 0.56
                 ui_layer(tbtn.text_entity, 32)
             self._tab_buttons[tab_key] = tbtn
 
-        # 12 reusable specimen entry rows (sliding window over all 24 species per profession)
+        # 12 reusable specimen entry rows (sliding window over all entries per tab)
         self._row_buttons: list[Button] = []
-        y_cur = 0.318
+        y_cur = 0.298
         for idx in range(12):
             btn = ui_layer(
                 Button(
                     parent=self.ui_root,
                     text=" ",
                     position=(-0.57, y_cur),
-                    scale=(0.56, 0.048),
+                    scale=(0.56, 0.045),
                     color=color.rgba32(26, 32, 48, 224),
                     highlight_color=color.rgba32(48, 60, 88, 245),
                     pressed_color=color.rgba32(62, 78, 112, 255),
@@ -164,7 +172,7 @@ class CatchBookUI:
                 btn.text_entity.scale *= 0.72
                 ui_layer(btn.text_entity, 32)
             self._row_buttons.append(btn)
-            y_cur -= 0.056
+            y_cur -= 0.052
 
         # Bottom-right Specimen Info Card
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(0.29, -0.32), scale=(1.12, 0.21), color=color.rgba32(16, 20, 32, 236)), 10)
@@ -177,7 +185,7 @@ class CatchBookUI:
         ui_layer(
             Text(
                 parent=self.ui_root,
-                text="[1-5] Fish/Mine/Herb/Cook/Brew  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny/Masterwork/Quintessence  |  [C / Esc] Back",
+                text="[1-6] Fish/Mine/Herb/Cook/Brew/Forge  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny/Masterwork/Quintessence  |  [C / Esc] Back",
                 position=(-0.86, -0.455),
                 scale=0.72,
                 color=color.rgb32(176, 188, 206),
@@ -192,19 +200,20 @@ class CatchBookUI:
         "herbalism": HERB_CATALOG,
         "cooking": DISH_CATALOG,
         "alchemy": POTION_CATALOG,
+        "forging": FORGE_RECIPES,
     }
 
     @property
-    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...] | tuple[PotionSpec, ...]:
+    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...] | tuple[PotionSpec, ...] | tuple[ForgeRecipe, ...]:
         return self._CATALOG_BY_PROFESSION.get(self.active_tab, HERB_CATALOG)
 
     @property
-    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec | PotionSpec:
+    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec | PotionSpec | ForgeRecipe:
         cat = self._active_catalog
         return cat[self.selected_idx % len(cat)]
 
     def set_tab(self, tab_key: str) -> None:
-        if tab_key not in PROFESSION_REGISTRY:
+        if tab_key not in self._CATALOG_BY_PROFESSION:
             return
         if self.active_tab != tab_key:
             self.active_tab = tab_key
@@ -214,7 +223,7 @@ class CatchBookUI:
         self.refresh()
 
     def open_book(self, tab: str | None = None) -> None:
-        if tab is not None and tab in PROFESSION_REGISTRY:
+        if tab is not None and tab in self._CATALOG_BY_PROFESSION:
             self.active_tab = tab
             self.selected_idx = 0
             self._scroll_offset = 0
@@ -274,12 +283,14 @@ class CatchBookUI:
                 "mining": create_mineral_entity,
                 "cooking": create_dish_entity,
                 "alchemy": create_potion_entity,
+                "forging": create_forge_entity,
                 "herbalism": create_herb_entity,
             }.get(self.active_tab, create_herb_entity)
+            stage_scale = 2.0 if self.active_tab == "forging" else pspec.stage_scale
             self._specimen_root, self._shiny_parts = builder(
                 entry,
                 parent=self.board_pivot,
-                scale=pspec.stage_scale,
+                scale=stage_scale,
                 is_shiny=display_shiny,
                 silhouette=not discovered,
             )
@@ -294,6 +305,7 @@ class CatchBookUI:
             sp.id: f"[{sp.hotkey_num}] {sp.short_tab} L{self.profile.get_profession(sp.id).level}"
             for sp in PROFESSION_SPECS
         }
+        tab_labels["forging"] = f"[6] Forge L{self.profile.get_profession('mining').level}"
         for k, tbtn in self._tab_buttons.items():
             if k in tab_labels:
                 tbtn.text = tab_labels[k]
@@ -323,6 +335,12 @@ class CatchBookUI:
             prof_lbl = "ALCHEMY"
             var_lbl = "QUINTESSENCES"
             odds_lbl = "QUINTESSENCE ODDS"
+        elif self.active_tab == "forging":
+            prof = self.profile.get_profession("mining")
+            stats = {"shiny_chance": forge_masterwork_chance(prof.level, self.selected_entry)}
+            prof_lbl = "FORGING (MINING)"
+            var_lbl = "MASTERWORKS"
+            odds_lbl = "MASTERWORK ODDS"
         elif self.active_tab == "mining":
             prof = self.profile.get_profession("mining")
             stats = mining_stats_for_level(prof.level)
@@ -457,6 +475,28 @@ class CatchBookUI:
                 self.card_title.text = "???  (Undiscovered Potion)"
                 self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  {entry.family.upper()}  |  NEEDS: {len(entry.reqs)} aspect(s)  |  Lv.{entry.min_level}+"
                 self.card_lore.text = "Combine herbs and reagents at a campfire [F] (Alchemy tab) so their aspects match a recipe to log this potion."
+        elif self.active_tab == "forging":
+            assert isinstance(entry, ForgeRecipe)
+            dep_str = " + ".join(
+                f"{qty}x {DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title()}" for d, qty in entry.deposits
+            )
+            if rec.discovered:
+                mw_tag = (
+                    "  [*MASTERWORK*]"
+                    if (rec.has_shiny and self.show_shiny_variant)
+                    else ("  [MASTERWORK UNLOCKED - Press Tab]" if rec.has_shiny else "")
+                )
+                shown_name = f"Masterwork {entry.name}" if (rec.has_shiny and self.show_shiny_variant) else entry.name
+                self.card_title.text = f"{shown_name}{mw_tag}"
+                self.card_meta.text = (
+                    f"{RARITY_LABELS[entry.rarity]}  |  RECIPE: {dep_str}  |  FORGED: {rec.count} "
+                    f"(MASTERWORK: {rec.shiny_count})  |  Mining Lv.{entry.min_level}+"
+                )
+                self.card_lore.text = f'"{entry.description}"  Shiny minerals boost Masterwork odds by +35%.'
+            else:
+                self.card_title.text = "???  (Undiscovered Forging Recipe)"
+                self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  TYPE: {entry.kind.upper()}  |  NEEDS: {dep_str}  |  Mining Lv.{entry.min_level}+"
+                self.card_lore.text = "Place matching mined ores/gems in the Campfire Forge tab [F] to forge and log this recipe."
         else:
             assert isinstance(entry, HerbSpec)
             if rec.discovered:

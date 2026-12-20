@@ -86,6 +86,7 @@ class TestForgecraft(unittest.TestCase):
         self.assertIsNotNone(res.recipe)
         self.assertEqual(res.batches, 2)
         self.assertGreater(res.xp_gained, 0)
+        self.assertTrue(profile.get_record(res.recipe.id).discovered)
         self.assertTrue(len(res.outputs) >= 1)
         for out_id, qty in res.outputs:
             inv_item = make_inventory_item(out_id, quantity=qty)

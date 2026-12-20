@@ -15,13 +15,19 @@ def create_forge_entity(
     parent: Entity | None = None,
     scale: float = 1.0,
     is_shiny: bool = False,
+    silhouette: bool = False,
 ) -> tuple[Entity, list[Entity]]:
     """Build a connected blocky 3D model for a Forgecraft recipe (`is_shiny=True` = Masterwork gold trim)."""
     root = Entity(parent=parent, scale=scale)
     parts: list[Entity] = []
-    base = recipe.color_rgb
-    dark = tuple(int(v * 0.62) for v in base)
-    trim = (255, 214, 88) if is_shiny else (196, 206, 220)
+    if silhouette:
+        base = (24, 28, 38)
+        dark = (18, 22, 30)
+        trim = (30, 36, 48)
+    else:
+        base = recipe.color_rgb
+        dark = tuple(int(v * 0.62) for v in base)
+        trim = (255, 214, 88) if is_shiny else (196, 206, 220)
 
     def _box(pos, scl, rgb, rot=(0, 0, 0), unlit=False):
         e = Entity(
@@ -31,7 +37,7 @@ def create_forge_entity(
             scale=scl,
             rotation=rot,
             color=_rgb(rgb),
-            unlit=unlit,
+            unlit=(False if silhouette else unlit),
         )
         parts.append(e)
         return e
