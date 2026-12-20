@@ -227,10 +227,10 @@ class SquirrelVisual:
             return e
 
         # Little scampering paws
-        self.paw_fl = part((-0.09, 0.06, 0.14), (0.07, 0.12, 0.09), fur_dark)
-        self.paw_fr = part((0.09, 0.06, 0.14), (0.07, 0.12, 0.09), fur_dark)
-        self.paw_bl = part((-0.10, 0.07, -0.12), (0.08, 0.14, 0.12), fur_dark)
-        self.paw_br = part((0.10, 0.07, -0.12), (0.08, 0.14, 0.12), fur_dark)
+        self.paw_fl = part((-0.10, 0.06, 0.10), (0.07, 0.12, 0.09), fur_dark)
+        self.paw_fr = part((0.10, 0.06, 0.10), (0.07, 0.12, 0.09), fur_dark)
+        self.paw_bl = part((-0.10, 0.07, -0.10), (0.08, 0.14, 0.12), fur_dark)
+        self.paw_br = part((0.10, 0.07, -0.10), (0.08, 0.14, 0.12), fur_dark)
 
         # Compact chestnut body + pale cream belly
         part((0.0, 0.19, 0.0), (0.24, 0.20, 0.36), fur_main)
@@ -239,8 +239,8 @@ class SquirrelVisual:
         # Perky head + pointed ears + dark nose & button eyes
         part((0.0, 0.30, 0.20), (0.20, 0.18, 0.22), fur_main)
         part((0.0, 0.28, 0.32), (0.07, 0.05, 0.05), eye_dark)
-        part((-0.07, 0.42, 0.18), (0.05, 0.09, 0.05), fur_dark)
-        part((0.07, 0.42, 0.18), (0.05, 0.09, 0.05), fur_dark)
+        part((-0.06, 0.42, 0.18), (0.05, 0.09, 0.05), fur_dark)
+        part((0.06, 0.42, 0.18), (0.05, 0.09, 0.05), fur_dark)
         part((-0.10, 0.32, 0.25), (0.03, 0.04, 0.04), eye_dark, emissive=True)
         part((0.10, 0.32, 0.25), (0.03, 0.04, 0.04), eye_dark, emissive=True)
 
@@ -342,10 +342,10 @@ class StoatVisual:
             return e
 
         # Short nimble snow-white legs
-        part((-0.07, 0.06, 0.20), (0.06, 0.12, 0.08), fur_cream)
-        part((0.07, 0.06, 0.20), (0.06, 0.12, 0.08), fur_cream)
-        part((-0.07, 0.06, -0.18), (0.06, 0.12, 0.09), fur_cream)
-        part((0.07, 0.06, -0.18), (0.06, 0.12, 0.09), fur_cream)
+        part((-0.085, 0.06, 0.20), (0.06, 0.12, 0.08), fur_cream)
+        part((0.085, 0.06, 0.20), (0.06, 0.12, 0.08), fur_cream)
+        part((-0.085, 0.06, -0.18), (0.06, 0.12, 0.09), fur_cream)
+        part((0.085, 0.06, -0.18), (0.06, 0.12, 0.09), fur_cream)
 
         # Sleek elongated winter-ermine torso
         part((0.0, 0.16, 0.0), (0.19, 0.16, 0.52), fur_white)
@@ -354,8 +354,8 @@ class StoatVisual:
         # Small alert head + rounded ears + beady black eyes & dark nose
         part((0.0, 0.28, 0.34), (0.16, 0.14, 0.20), fur_white)
         part((0.0, 0.26, 0.45), (0.05, 0.04, 0.04), nose_dark)
-        part((-0.06, 0.37, 0.30), (0.05, 0.06, 0.04), fur_cream)
-        part((0.06, 0.37, 0.30), (0.05, 0.06, 0.04), fur_cream)
+        part((-0.05, 0.37, 0.30), (0.045, 0.06, 0.04), fur_cream)
+        part((0.05, 0.37, 0.30), (0.045, 0.06, 0.04), fur_cream)
         part((-0.08, 0.30, 0.38), (0.03, 0.03, 0.03), tail_black, emissive=True)
         part((0.08, 0.30, 0.38), (0.03, 0.03, 0.03), tail_black, emissive=True)
 
@@ -430,8 +430,8 @@ class FrogVisual:
         Entity(parent=self.body_pivot, model="cube", position=(0.0, 0.06, 0.04), scale=(0.18, 0.07, 0.22), color=color.rgb32(*belly), shader=lit_with_shadows_shader)
         Entity(parent=self.body_pivot, model="cube", position=(-0.14, 0.07, -0.08), scale=(0.08, 0.11, 0.16), color=color.rgb32(*dark_g), shader=lit_with_shadows_shader)
         Entity(parent=self.body_pivot, model="cube", position=(0.14, 0.07, -0.08), scale=(0.08, 0.11, 0.16), color=color.rgb32(*dark_g), shader=lit_with_shadows_shader)
-        Entity(parent=self.body_pivot, model="cube", position=(-0.08, 0.20, 0.10), scale=(0.07, 0.07, 0.07), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
-        Entity(parent=self.body_pivot, model="cube", position=(0.08, 0.20, 0.10), scale=(0.07, 0.07, 0.07), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.body_pivot, model="cube", position=(-0.07, 0.20, 0.08), scale=(0.07, 0.07, 0.07), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.body_pivot, model="cube", position=(0.07, 0.20, 0.08), scale=(0.07, 0.07, 0.07), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
 
     def destroy_all(self) -> None:
         destroy(self.root)
@@ -556,10 +556,11 @@ class GlowMothVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        # Two tiny orbiting wisp sparks
+        # Two tiny orbiting wisp sparks (initialized at t=0 orbit positions to avoid origin overlap)
         self.spark_a = Entity(
             parent=self.root,
             model="cube",
+            position=(0.34, 0.0, 0.0),
             scale=0.075,
             color=color.rgb32(*core_rgb),
             shader=unlit_shader,
@@ -568,6 +569,7 @@ class GlowMothVisual:
         self.spark_b = Entity(
             parent=self.root,
             model="cube",
+            position=(-0.12, -0.08, 0.25),
             scale=0.065,
             color=color.rgb32(*aura_rgb),
             shader=unlit_shader,
@@ -609,26 +611,26 @@ class SnakeVisual:
         eye_gold = (252, 224, 88)
 
         # Slightly wider blocky head + golden eyes + tiny dark tongue
-        self.head = Entity(parent=self.root, position=(0.0, 0.08, 0.34))
+        self.head = Entity(parent=self.root, position=(0.0, 0.085, 0.34))
         Entity(parent=self.head, model="cube", position=(0.0, 0.0, 0.0), scale=(0.18, 0.11, 0.22), color=color.rgb32(*red_main), shader=lit_with_shadows_shader)
-        Entity(parent=self.head, model="cube", position=(-0.07, 0.04, 0.06), scale=(0.04, 0.04, 0.04), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
-        Entity(parent=self.head, model="cube", position=(0.07, 0.04, 0.06), scale=(0.04, 0.04, 0.04), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.head, model="cube", position=(-0.065, 0.055, 0.06), scale=(0.036, 0.036, 0.036), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.head, model="cube", position=(0.065, 0.055, 0.06), scale=(0.036, 0.036, 0.036), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
         Entity(parent=self.head, model="cube", position=(0.0, -0.01, 0.14), scale=(0.04, 0.02, 0.09), color=color.rgb32(64, 18, 22), shader=unlit_shader, unlit=True)
 
         # 5 tapering crimson body segments for smooth sinusoidal S-wave slithering
         self.segments: list[Entity] = []
         seg_specs = (
-            (0.14, 0.14, 0.10, 0.22, red_dark),
-            (-0.04, 0.13, 0.09, 0.22, red_main),
-            (-0.22, 0.11, 0.08, 0.22, red_dark),
-            (-0.38, 0.09, 0.07, 0.20, red_main),
-            (-0.54, 0.06, 0.06, 0.18, red_dark),
+            (0.14, 0.145, 0.100, 0.22, red_dark),
+            (-0.04, 0.125, 0.086, 0.22, red_main),
+            (-0.22, 0.105, 0.072, 0.22, red_dark),
+            (-0.38, 0.085, 0.058, 0.20, red_main),
+            (-0.54, 0.065, 0.044, 0.18, red_dark),
         )
         for sz, sw, sh, sl, srgb in seg_specs:
             seg = Entity(
                 parent=self.root,
                 model="cube",
-                position=(0.0, sh * 0.5 + 0.02, sz),
+                position=(0.0, 0.070, sz),
                 scale=(sw, sh, sl),
                 color=color.rgb32(*srgb),
                 shader=lit_with_shadows_shader,
@@ -960,7 +962,7 @@ class LanternTurtleVisual:
         part((0.0, 0.76, -0.02), (0.10, 0.10, 0.10), lantern_core, emissive=True)
 
         # Curious bobbing head & tiny tail
-        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.24, 0.44))
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.26, 0.44))
         part((0.0, 0.02, 0.12), (0.24, 0.20, 0.28), skin_olive, par=self.head_pivot)
         part((-0.11, 0.06, 0.20), (0.05, 0.05, 0.05), eye_amber, par=self.head_pivot, emissive=True)
         part((0.11, 0.06, 0.20), (0.05, 0.05, 0.05), eye_amber, par=self.head_pivot, emissive=True)
@@ -968,7 +970,7 @@ class LanternTurtleVisual:
 
         # Four stubby clawed marsh legs
         self._legs: list[Entity] = []
-        for lx, lz in ((-0.34, 0.26), (0.34, 0.26), (-0.34, -0.26), (0.34, -0.26)):
+        for lx, lz in ((-0.34, 0.24), (0.34, 0.24), (-0.34, -0.26), (0.34, -0.26)):
             lp = Entity(parent=self.body_pivot, position=(lx, 0.16, lz))
             part((0.0, -0.08, 0.02), (0.16, 0.16, 0.20), skin_olive, par=lp)
             self._legs.append(lp)

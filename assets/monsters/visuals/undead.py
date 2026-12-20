@@ -1788,7 +1788,7 @@ class DrownedDeckhandVisual(_CompactHumanoidVisual):
         self._part((0.0, -0.48, 0.02), (0.125, 0.12, 0.13), skin_bruised, par=self.arm_r)
         self.sword_pivot = Entity(parent=self.arm_r, position=(0.0, -0.48, 0.08), rotation=(60, 0, 0))
         self._part((0.0, 0.04, 0.0), (0.06, 0.22, 0.06), beard, par=self.sword_pivot)
-        self._part((0.0, 0.16, 0.03), (0.20, 0.06, 0.12), coat_trim, par=self.sword_pivot)
+        self._part((0.0, 0.16, 0.02), (0.20, 0.06, 0.14), coat_trim, par=self.sword_pivot)
         self._part((0.0, 0.56, 0.0), (0.06, 0.74, 0.11), blade_rust, par=self.sword_pivot)
         self._part((0.0, 0.96, 0.04), (0.048, 0.22, 0.09), (168, 174, 176), par=self.sword_pivot, rot=(18, 0, 0))
 
@@ -2094,10 +2094,10 @@ class CandelabraWraithVisual:
             cpiv = Entity(parent=self.body_pivot, position=(ax, ay + 0.05, az), rotation=(rx, i * 28.0, rz))
             cw = 0.052
             part((0.0, ch * 0.5, 0.0), (cw, ch, cw), wax_col, par=cpiv)
-            part((0.0, ch * 0.95, 0.0), (cw * 1.22, 0.028, cw * 1.22), wax_drip, par=cpiv)
-            part((cw * 0.50, ch * 0.68, 0.0), (cw * 0.42, ch * 0.42, cw * 0.42), wax_drip, par=cpiv)
+            part((0.0, ch - 0.068, 0.0), (cw * 1.52, 0.026, cw * 1.52), wax_drip, par=cpiv)
+            part((cw * 0.50, ch * 0.60, 0.0), (cw * 0.42, ch * 0.34, cw * 0.42), wax_drip, par=cpiv)
             part((0.0, ch + 0.022, 0.0), (0.011, 0.044, 0.011), wick_col, par=cpiv)
-            tip_glow = part((0.0, ch - 0.045, 0.0), (cw * 1.08, 0.095, cw * 1.08), spectral_outer, par=cpiv, emissive=True)
+            tip_glow = part((0.0, ch - 0.022, 0.0), (cw * 1.26, 0.032, cw * 1.26), spectral_outer, par=cpiv, emissive=True)
             # Spectral flame anchored at top of wick
             fpiv = Entity(parent=cpiv, position=(0.0, ch + 0.045, 0.0))
             f_out = part((0.0, 0.068, 0.0), (0.056, 0.165, 0.056), spectral_outer, par=fpiv, emissive=True, alpha=172)
