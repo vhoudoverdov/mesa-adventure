@@ -27,6 +27,7 @@ from core.guilds import GuildSim
 from core.caravans import CaravanSim
 from core.inn_stations import InnStationsSim
 from core.living_dungeons import LivingDungeonsSim
+from core.blood_moon import BloodMoonSim
 from core.world_events import WorldEventSim
 from core.work_orders import WorkOrderSim
 from core.market import MarketSim
@@ -852,6 +853,10 @@ class EmergenceManager:
             rng=random.Random(None if seed is None else seed + 1618033)
         )
         self.world_event_sim.deed_sink = self.guilds.note_named_deed  # victors earn Realm Leaders deeds
+        # Rare red-sky nights when ephemeral undead drift across the overworld (clock-driven from `main.py`).
+        self.blood_moon: BloodMoonSim = BloodMoonSim(
+            rng=random.Random(None if seed is None else seed + 2718281)
+        )
         self.caravans: CaravanSim = CaravanSim(
             rng=random.Random(None if seed is None else seed + 884213)
         )
@@ -2025,6 +2030,7 @@ class EmergenceManager:
             "inn_stations": self.inn_stations.to_dict(),
             "caravans": self.caravans.to_dict(),
             "world_event_director": self.world_event_sim.to_dict(),
+            "blood_moon": self.blood_moon.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
@@ -2095,6 +2101,7 @@ class EmergenceManager:
         self.inn_stations.load_dict(data.get("inn_stations"))
         self.caravans.load_dict(data.get("caravans"))
         self.world_event_sim.load_dict(data.get("world_event_director"))
+        self.blood_moon.load_dict(data.get("blood_moon"))
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):
             for k in _SAVED_ACCUMS:

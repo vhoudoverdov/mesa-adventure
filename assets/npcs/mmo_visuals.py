@@ -650,7 +650,14 @@ class WandererVisual:
             self.leg_r.rotation = (0.0, 0.0, 0.0)
             self.arm_l.rotation = (0.0, 0.0, 0.0)
             self.arm_r.rotation = (0.0, 0.0, 0.0)
-            if sp.state == "mine_swing":
+            if getattr(sp, "fight_swing", False) and getattr(sp, "skirmish_timer", 0.0) > 0.0:
+                _set_enabled(self.pickaxe_root, False)  # a skirmish: weapon arm chops, off arm braces
+                self.body_pivot.rotation_x = 6.0
+                self.leg_l.rotation_x = 10.0
+                self.leg_r.rotation_x = -10.0
+                self.arm_l.rotation_x = -20.0
+                self.arm_r.rotation_x = -70.0 + math.sin(sp.walk_phase) * 60.0
+            elif sp.state == "mine_swing":
                 _set_enabled(self.pickaxe_root, True)
                 self.body_pivot.rotation_x = 8.0
                 self.leg_l.rotation_x = 0.0
