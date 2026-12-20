@@ -401,6 +401,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "ogre": _spec(28, 26, 30, role="brute"),
     "ogre_mage": _spec(29, 27, 32, role="caster", rank="elite"),
     "ogre_warlord": _spec(37, 36, 40, role="brute", rank="boss"),  # weekly world boss (core/world_events.py)
+    "yeti_patriarch": _spec(38, 37, 41, role="brute", rank="boss"),  # weekly world boss (core/world_events.py)
     "barnacled_hulk": _spec(30, 28, 33, role="brute", rank="elite"),
     "tesseract": _spec(31, 29, 34, role="caster", rank="elite"),
     "yeti": _spec(32, 30, 35, role="brute", rank="elite"),

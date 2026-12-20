@@ -41,8 +41,9 @@ WIPE_BOSS_FLOOR: float = 0.6          # a wiping party still chips the boss down
 JOIN_CHAT_RGB: tuple[int, int, int] = (255, 196, 120)
 ANNOUNCE_RGB: tuple[int, int, int] = (255, 140, 96)
 
-# `world.overworld_data.BADLANDS_CENTER` (not imported: `core` stays free of `world`; a test pins the equality).
+# `world.overworld_data.BADLANDS_CENTER` & `ALPINE_CENTER` (not imported: `core` stays free of `world`; tests pin equality).
 _BX, _BZ = -126.0, 8.0
+_AX, _AZ = 118.0, 108.0
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,33 @@ OGRE_WARLORD_SPEC = WorldEventSpec(
     boss_pos=(_BX - 16.0, _BZ + 22.0),
 )
 
-EVENT_SPECS: dict[str, WorldEventSpec] = {OGRE_WARLORD_SPEC.event_id: OGRE_WARLORD_SPEC}
+YETI_PATRIARCH_SPEC = WorldEventSpec(
+    event_id="yeti_patriarch",
+    title="Yeti Patriarch",
+    boss_species="yeti_patriarch",
+    boss_id="world_boss_yeti_patriarch",
+    zone_label="Alpine Snow Peaks",
+    meet=(_AX - 12.0, _AZ + 14.5),       # snow ridge approach south-east of the Yeti Lair
+    meet_label="on the snow ridge below the Yeti Lair",
+    boss_pos=(_AX - 24.0, _AZ + 28.5),   # high glacial shelf behind the Yeti Lair
+    power_needed=4.5,                    # slightly fiercer than the Warlord
+    boss_hp_ref=5600,
+    party_deed_points=65.0,
+    player_deed_points=165.0,
+    copper_pot=960,
+    announce="A towering {title} has descended upon the {zone}!",
+    leader_lines=(
+        "The {title} is rampaging across the {zone}. Who's braving the cold with me?",
+        "A {title} was spotted in the {zone}. Gathering a party, meet {meet}.",
+    ),
+    win_lines=("The {title} is down! The peaks are quiet again!", "We brought the glacier giant down!"),
+    wipe_lines=("Fall back! The {title} is crushing us!", "Retreat down the ridge! We can't hold it!"),
+)
+
+EVENT_SPECS: dict[str, WorldEventSpec] = {
+    OGRE_WARLORD_SPEC.event_id: OGRE_WARLORD_SPEC,
+    YETI_PATRIARCH_SPEC.event_id: YETI_PATRIARCH_SPEC,
+}
 
 
 def explorer_skill(handle: str) -> float:
@@ -128,6 +155,7 @@ class PlayerClaim:
     player_damage: int
     by_player: bool          # the player's own blows (or a party fight they joined) felled the boss
     live: bool = False       # the fight played out in front of the player; off-screen results pay the player nothing
+    spec_id: str = ""        # `WorldEventSpec.event_id` that produced this claim (survives spec rotation)
 
 
 @dataclass(frozen=True)
@@ -244,6 +272,17 @@ class WorldEventSim:
 
     def _next_countdown(self, spec: WorldEventSpec) -> float:
         return max(24.0, spec.interval_hours + self.rng.uniform(-spec.jitter_hours, spec.jitter_hours))
+
+    def _advance_next_spec(self) -> WorldEventSpec:
+        """Rotate `state.spec_id` to the next registered world event once the current boss is gone."""
+        keys = list(self.specs)
+        if len(keys) > 1:
+            try:
+                idx = keys.index(self.state.spec_id)
+            except ValueError:
+                idx = -1
+            self.state.spec_id = keys[(idx + 1) % len(keys)]
+        return self.spec
 
     def _bump(self) -> None:
         self.revision += 1
@@ -494,7 +533,8 @@ class WorldEventSim:
         st.party = []
         st.leader = ""
         st.outcome = ""
-        st.spawn_countdown = self._next_countdown(spec)
+        next_spec = self._advance_next_spec() if not st.boss_alive else spec
+        st.spawn_countdown = self._next_countdown(next_spec)
         self._bump()
 
     def pop_victors(self) -> list[str]:
@@ -510,7 +550,10 @@ class WorldEventSim:
             self._award_party_deeds(spec, party, leader, win)
         st = self.state
         self._claims.append(
-            PlayerClaim(st.serial, win, self.boss_xy or spec.boss_pos, int(st.player_damage), by_player, live or by_player)
+            PlayerClaim(
+                st.serial, win, self.boss_xy or spec.boss_pos, int(st.player_damage), by_player,
+                live or by_player, spec.event_id,
+            )
         )
         del self._claims[:-4]
 
@@ -540,6 +583,8 @@ class WorldEventSim:
         st.boss_alive = False
         st.boss_hours_left = 0.0
         self._log(f"The {spec.title} withdrew from the {spec.zone_label}, unbeaten.")
+        next_spec = self._advance_next_spec()
+        st.spawn_countdown = self._next_countdown(next_spec)
         self._bump()
 
     def note_boss_slain(self, by_player: bool = True) -> None:
@@ -569,18 +614,24 @@ class WorldEventSim:
         st.party = []
         st.leader = ""
         st.outcome = ""
-        st.spawn_countdown = self._next_countdown(spec)
+        next_spec = self._advance_next_spec()
+        st.spawn_countdown = self._next_countdown(next_spec)
         self.live = False
         self._bump()
 
     # ------------------------------------------------------------------ debug / testing (`/worldevent`)
-    DEBUG_USAGE = "Usage: /worldevent [spawn | party | status | skip | win | wipe | clear]"
+    DEBUG_USAGE = "Usage: /worldevent [spawn [event_id] | list | party | status | skip | win | wipe | clear]"
 
     def debug_command(self, arg: str = "") -> str:
         """Drive the director by hand for testing; returns a one-line report for the chat log."""
         st = self.state
         spec = self.spec
-        cmd = (arg or "spawn").strip().lower()
+        parts = (arg or "spawn").strip().lower().split(None, 1)
+        cmd = parts[0] if parts else "spawn"
+        extra = parts[1].strip() if len(parts) > 1 else ""
+        if cmd == "list":
+            listing = ", ".join(f"{sid} ({sp.title})" for sid, sp in self.specs.items())
+            return f"World events: {listing}."
         if cmd in ("status", "?"):
             return (
                 f"World event '{spec.event_id}': phase={st.phase}, boss={'up' if st.boss_alive else 'down'}, "
@@ -590,6 +641,12 @@ class WorldEventSim:
         if cmd == "spawn":
             if st.phase != "dormant":
                 return f"A {spec.title} event is already under way (phase: {st.phase}). Try /worldevent skip."
+            if extra:
+                if extra not in self.specs:
+                    valid = ", ".join(self.specs)
+                    return f"Unknown world event '{extra}'. Available: {valid}."
+                st.spec_id = extra
+                spec = self.spec
             if st.boss_alive:
                 st.boss_alive = False  # let a lingering boss be replaced by a fresh announcement
             self._start_event(spec)

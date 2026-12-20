@@ -14,6 +14,7 @@ from core.world_events import (
     OGRE_WARLORD_SPEC,
     UNDERPOWERED_GO_CHANCE,
     WIPE_BOSS_FLOOR,
+    YETI_PATRIARCH_SPEC,
     WorldEventSim,
     explorer_skill,
 )
@@ -646,6 +647,127 @@ class TestEventPartyRigs(unittest.TestCase):
             mmo.update(0.05, sp.x, sp.z, "day")
         self.assertEqual((sp.x, sp.z), pos)
         self.assertTrue(sp.in_tavern)  # the shared "hidden" flag the rig renderer already honors
+
+
+class TestYetiPatriarchWorldBoss(unittest.TestCase):
+    """Second world boss (Alpine Snow Peaks Yeti Patriarch): registration, zero Z-fighting, balance, and rotation."""
+
+    def test_registered_with_level_visual_and_no_ecology_respawn(self) -> None:
+        from assets.monsters import MONSTER_TYPES, Yeti, YetiPatriarch, spawn_monster
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from core.ecology import EcologySim
+        from core.leveling import MONSTER_LEVEL_XP
+
+        self.assertIn("yeti_patriarch", EVENT_SPECS)
+        self.assertIs(EVENT_SPECS["yeti_patriarch"], YETI_PATRIARCH_SPEC)
+        self.assertIs(MONSTER_TYPES["yeti_patriarch"], YetiPatriarch)
+        self.assertTrue(issubclass(YetiPatriarch, Yeti))
+        self.assertTrue(YetiPatriarch.WORLD_BOSS)
+        self.assertIn("yeti_patriarch", MONSTER_LEVEL_XP)
+        self.assertIn("yeti_patriarch", MONSTER_VISUAL_BUILDERS)
+        self.assertIsNone(EcologySim.pool_key("monster", "yeti_patriarch"))
+
+        boss = spawn_monster("yeti_patriarch", "w_yeti", 0.0, 0.0, seed=1)
+        yeti = spawn_monster("yeti", "y", 0.0, 0.0, seed=1)
+        self.assertEqual(boss.name, "Yeti Patriarch")
+        self.assertEqual(boss.max_hp, YETI_PATRIARCH_SPEC.boss_hp_ref)
+        self.assertGreater(boss.max_hp, yeti.max_hp * 100)
+        self.assertGreater(boss.attack_damage, yeti.attack_damage * 8)
+        self.assertGreater(boss.level, yeti.level)
+        self.assertGreater(boss.collision_radius, yeti.collision_radius)
+
+    def test_patriarch_visual_has_zero_coplanar_faces(self) -> None:
+        import json
+        from pathlib import Path
+
+        from tests.test_monsters_companions import _coplanar_violations
+
+        root = Path(__file__).resolve().parent.parent
+        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in data["monsters"]}
+        self.assertIn("yeti_patriarch", by_id)
+        self.assertEqual(by_id["yeti_patriarch"]["family"], "beast")
+        self.assertGreater(by_id["yeti_patriarch"]["part_count"], by_id["yeti"]["part_count"] + 30)
+        violations = _coplanar_violations("yeti_patriarch", by_id["yeti_patriarch"]["model"])
+        self.assertEqual(violations, [])
+
+    def test_spec_places_meet_and_boss_on_dry_alpine_ridge(self) -> None:
+        from world.overworld_data import ALPINE_CENTER, WATER_LEVEL_ALPINE, WorldData, sample_terrain_height
+
+        self.assertEqual(ALPINE_CENTER, (118.0, 108.0))  # core.world_events mirrors this constant
+        world = WorldData()
+        mx, mz = YETI_PATRIARCH_SPEC.meet
+        bx, bz = YETI_PATRIARCH_SPEC.boss_pos
+        self.assertGreater(float(sample_terrain_height(mx, mz)), WATER_LEVEL_ALPINE + 1.0)
+        self.assertGreater(float(sample_terrain_height(bx, bz)), WATER_LEVEL_ALPINE + 1.0)
+        self.assertEqual(world.resolve_collisions(mx, mz, player_radius=1.0), (mx, mz))
+        self.assertEqual(world.resolve_collisions(bx, bz, player_radius=1.0), (bx, bz))
+        self.assertGreater(math.hypot(bx - mx, bz - mz), 10.0)
+
+    def test_patriarch_hide_enrage_and_regen(self) -> None:
+        from assets.monsters import spawn_monster
+        from assets.monsters.yeti_patriarch import PATRIARCH_REGEN_DELAY
+
+        boss = spawn_monster("yeti_patriarch", "w_yeti", 0.0, 0.0, seed=5)
+        weak, _ = boss.take_damage(5, 5.0, 0.0, knockback=5.0)
+        self.assertEqual(weak, 1)
+        big, _ = boss.take_damage(30, 5.0, 0.0, knockback=5.0)
+        self.assertEqual(big, 26)
+        self.assertEqual(boss.player_damage, 27)
+        self.assertLess(abs(boss.vx), 1.5)
+
+        calm_speed = boss.move_speed
+        calm_cd = boss.attack_cooldown
+        boss.hp = int(boss.max_hp * 0.30)
+        self.assertTrue(boss.is_enraged)
+        self.assertGreater(boss.move_speed, calm_speed)
+        self.assertLess(boss.attack_cooldown, calm_cd)
+
+        world = _FlatWorld()
+        hurt = boss.hp
+        for _ in range(int((PATRIARCH_REGEN_DELAY + 30) / 0.1)):
+            boss.update_ai(0.1, 400.0, 400.0, world)
+        self.assertGreater(boss.hp, hurt + 200)
+
+    def test_rotation_between_bosses_and_claim_preserves_slain_spec(self) -> None:
+        sim = WorldEventSim(rng=random.Random(9))
+        self.assertEqual(sim.spec.event_id, "ogre_warlord")
+
+        # Spawn Warlord and slay it -> rotates to Yeti Patriarch, while claim keeps ogre_warlord.
+        self.assertIn("Ogre Warlord", sim.debug_command("spawn"))
+        sim.state.player_damage = 1200
+        sim.note_boss_slain(by_player=True)
+        claim = sim.pop_player_claim()
+        self.assertIsNotNone(claim)
+        self.assertEqual(claim.spec_id, "ogre_warlord")
+        self.assertEqual(sim.spec.event_id, "yeti_patriarch")
+
+        # Spawn Yeti Patriarch -> unanswered call -> lingers as yeti_patriarch until withdrawal, then rotates back.
+        sim.specs["yeti_patriarch"] = replace(YETI_PATRIARCH_SPEC, lead_interest=0.0, join_interest=0.0, recruit_hours=2, linger_hours=3)
+        self.assertIn("Yeti Patriarch", sim.debug_command("spawn"))
+        _run(sim, 2)
+        self.assertTrue(sim.boss_alive)
+        self.assertEqual(sim.spec.event_id, "yeti_patriarch")  # still Yeti Patriarch while lingering
+        self.assertIn("Yeti Patriarch", sim.sample_rumor())
+        _run(sim, 4)
+        self.assertFalse(sim.boss_alive)
+        self.assertEqual(sim.spec.event_id, "ogre_warlord")  # rotated back after withdrawal
+
+    def test_debug_command_list_and_targeted_spawn(self) -> None:
+        sim = WorldEventSim(rng=random.Random(4))
+        listing = sim.debug_command("list")
+        self.assertIn("ogre_warlord", listing)
+        self.assertIn("yeti_patriarch", listing)
+
+        err = sim.debug_command("spawn bogus_boss")
+        self.assertIn("Unknown world event", err)
+        self.assertEqual(sim.phase, "dormant")
+
+        out = sim.debug_command("spawn yeti_patriarch")
+        self.assertIn("Yeti Patriarch", out)
+        self.assertEqual(sim.spec.event_id, "yeti_patriarch")
+        self.assertEqual(sim.phase, "recruiting")
+        self.assertTrue(sim.boss_alive)
 
 
 if __name__ == "__main__":

@@ -1007,7 +1007,7 @@ def run_simulation(out_dir: Path, seeds_per_matchup: int = 16, workers: int = 10
     combat_species = [sid for sid, spec in MONSTER_TAXONOMY.items() if not spec.is_ambient]
     for sid in combat_species:
         blv = MONSTER_TAXONOMY[sid].base_level
-        timeout = 120.0 if sid == "ogre_warlord" else 75.0
+        timeout = 120.0 if sid in ("ogre_warlord", "yeti_patriarch") else 75.0
         for arch in archetypes:
             for s in range(seeds_per_matchup):
                 jobs.append(("roster", arch, blv, [(sid, blv)], None, 30000 + hash(sid) % 9973 + s, timeout))

@@ -72,6 +72,7 @@ from assets.monsters.visuals.beasts import (
     BrownHorseVisual,
     ChapelGuardianVisual,
     YetiVisual,
+    YetiPatriarchVisual,
     SnowWolfVisual,
 )
 from assets.monsters.visuals import humanoids as _mod_humanoids
@@ -166,6 +167,7 @@ MONSTER_VISUAL_BUILDERS = {
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,
     "yeti": YetiVisual,
+    "yeti_patriarch": YetiPatriarchVisual,
     "snow_wolf": SnowWolfVisual,
     "brown_horse": BrownHorseVisual,
     "chapel_guardian": ChapelGuardianVisual,
