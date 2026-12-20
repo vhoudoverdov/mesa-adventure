@@ -2049,6 +2049,189 @@ class TestIconVariants(unittest.TestCase):
             self.assertEqual(with_icon_variant(unique, "x"), unique)
         self.assertEqual(len({split_icon_variant(with_icon_variant("trinket_charm", f"c{i}"))[1] for i in range(200)}), ICON_VARIANT_COUNT)
 
+    def test_curved_sword_icons_curve_upward_and_fit_inside_slot(self) -> None:
+        import math
+        from unittest.mock import patch
+        from assets.items.sword_catalog import SWORD_SPECS
+        import ui.inventory_ui as inv_ui
+
+        class _FakeEnt:
+            def __init__(self, parent=None, model=None, position=(0.0, 0.0), scale=(1.0, 1.0), rotation_z=0.0, color=None, **kw):
+                self.parent = parent
+                self.model = model
+                self.x, self.y = float(position[0]), float(position[1])
+                if isinstance(scale, (int, float)):
+                    self.scale_x = self.scale_y = float(scale)
+                else:
+                    self.scale_x, self.scale_y = float(scale[0]), float(scale[1])
+                self.rotation_z = float(rotation_z)
+                self.color = color
+                self.children = []
+                if parent is not None and hasattr(parent, "children"):
+                    parent.children.append(self)
+
+            @property
+            def scale(self):
+                return (self.scale_x, self.scale_y)
+
+            @scale.setter
+            def scale(self, val):
+                self.scale_x, self.scale_y = float(val[0]), float(val[1])
+
+            @property
+            def position(self):
+                return (self.x, self.y)
+
+            @position.setter
+            def position(self, val):
+                self.x, self.y = float(val[0]), float(val[1])
+
+        sword_keys = [
+            "short_sword", "estoc", "falchion", "tulwar", "shamshir",
+            "longsword", "claymore", "zweihander",
+            "singing_steel_blade", "rune_etched_longsword", "starforged_claymore",
+        ] + [sp.id for sp in SWORD_SPECS]
+        curved_keys = {"tulwar", "shamshir", "seax", "duskquench_seax", "hewing_messer", "briar_thorn_messer"}
+
+        with patch.object(inv_ui, "Entity", _FakeEnt), patch.object(inv_ui, "_ui_layer", side_effect=lambda e, b: e):
+            for key in sword_keys:
+                holder = _FakeEnt()
+                outer = inv_ui._build_item_icon_art(holder, key, bin_base=60)
+                art = outer.children[0]
+                self.assertGreater(len(art.children), 0, f"{key} drew no geometry")
+                # Check transformed AABB fits strictly within slot safe box
+                s = art.scale_x
+                dx, dy = art.x, art.y
+                for ch in art.children:
+                    cx = dx + ch.x * s
+                    cy = dy + ch.y * s
+                    w = abs(ch.scale_x) * s
+                    h = abs(ch.scale_y) * s
+                    a = math.radians(ch.rotation_z)
+                    hw = abs(math.cos(a)) * w * 0.5 + abs(math.sin(a)) * h * 0.5
+                    hh = abs(math.sin(a)) * w * 0.5 + abs(math.cos(a)) * h * 0.5
+                    self.assertGreaterEqual(cx - hw, -inv_ui._ICON_BOX_X - 1e-6, f"{key} overflows left")
+                    self.assertLessEqual(cx + hw, inv_ui._ICON_BOX_X + 1e-6, f"{key} overflows right")
+                    self.assertGreaterEqual(cy - hh, inv_ui._ICON_BOX_Y_MIN - 1e-6, f"{key} overflows bottom")
+                    self.assertLessEqual(cy + hh, inv_ui._ICON_BOX_Y_MAX + 1e-6, f"{key} overflows top")
+                # Curved swords must sweep upward (final blade segment sits above the 45-degree diagonal: y > x)
+                if key in curved_keys:
+                    # First 9 quads are the main _chain_blade segments
+                    tip_seg = art.children[8]
+                    self.assertGreater(tip_seg.y, tip_seg.x, f"{key} curved downward instead of upward")
+
+    def test_all_2d_item_icons_fit_inside_slot_safe_box(self) -> None:
+        import math
+        from unittest.mock import patch
+        from assets.items.alchemy_items import alchemy_item_catalog
+        from assets.items.catalog import ITEM_CATALOG
+        from assets.items.forgecraft_items import forgecraft_item_catalog
+        from assets.professions.fishing import FISH_BY_ID
+        from assets.professions.herbalism import HERB_BY_ID
+        from assets.professions.mining import MINERAL_BY_ID
+        import ui.alchemy_icons as alch_icons
+        import ui.ingredient_icons as ing_icons
+        import ui.inventory_ui as inv_ui
+        import ui.item_icon_variants as var_icons
+
+        class _FakeEnt:
+            def __init__(self, parent=None, model=None, position=(0.0, 0.0), scale=(1.0, 1.0), rotation_z=0.0, color=None, x=None, y=None, **kw):
+                self.parent = parent
+                self.model = model
+                self.x = float(x) if x is not None else float(position[0])
+                self.y = float(y) if y is not None else float(position[1])
+                if isinstance(scale, (int, float)):
+                    self.scale_x = self.scale_y = float(scale)
+                else:
+                    self.scale_x, self.scale_y = float(scale[0]), float(scale[1])
+                self.rotation_z = float(rotation_z)
+                self.color = color
+                self.children = []
+                if parent is not None and hasattr(parent, "children"):
+                    parent.children.append(self)
+
+            def setBin(self, *a, **kw): pass
+            def setDepthTest(self, *a, **kw): pass
+            def setDepthWrite(self, *a, **kw): pass
+
+            @property
+            def scale(self):
+                return (self.scale_x, self.scale_y)
+
+            @scale.setter
+            def scale(self, val):
+                self.scale_x, self.scale_y = float(val[0]), float(val[1])
+
+            @property
+            def position(self):
+                return (self.x, self.y)
+
+            @position.setter
+            def position(self, val):
+                self.x, self.y = float(val[0]), float(val[1])
+
+        keys: set[str] = {it.icon_key for it in ITEM_CATALOG.values()}
+        keys.update(it.icon_key for it in alchemy_item_catalog().values())
+        keys.update(it.icon_key for it in forgecraft_item_catalog().values())
+        keys.update(f"ingredient_fish:{sid}" for sid in FISH_BY_ID)
+        keys.update(f"ingredient_herb:{sid}" for sid in HERB_BY_ID)
+        keys.update(f"ingredient_mineral:{sid}" for sid in MINERAL_BY_ID)
+        # All 20 variants of every procedural family (staves, wands, maces, armor, trinkets)
+        for v in range(20):
+            for fam in (
+                "arcane_staff", "arcane_wand_staff", "mace_flanged", "mace_knobbed", "mace_hammer",
+                "mace_ceremonial", "mace_chained", "trinket_necklace", "trinket_charm",
+                "armor_caster_head", "armor_caster_chest", "armor_caster_legs", "armor_caster_hands", "armor_caster_feet",
+                "armor_leather_head", "armor_leather_chest", "armor_leather_legs", "armor_leather_hands", "armor_leather_feet",
+                "armor_fighter_head", "armor_fighter_chest", "armor_fighter_legs", "armor_fighter_hands", "armor_fighter_feet",
+            ):
+                keys.add(f"{fam}@{v}")
+        keys.update((
+            "twin_daggers", "tundra_gothic_axe", "crossbow", "bolts", "slingshot", "pellets",
+            "bow", "arrows", "dagger", "sickle", "gem", "pickaxe", "fishing_rod",
+            "simple_wooden_staff", "cantors_apprentice_stave", "dish", "dish_masterwork",
+            "healing_potion", "archmage_stop", "analog_clock", "generic",
+        ))
+
+        def _check_tree(node, px, py, psx, psy, prot, key):
+            rad = math.radians(-prot)
+            cp, sp = math.cos(rad), math.sin(rad)
+            for ch in node.children:
+                if not isinstance(ch, _FakeEnt):
+                    continue
+                lx, ly = ch.x * psx, ch.y * psy
+                wx = px + lx * cp - ly * sp
+                wy = py + lx * sp + ly * cp
+                wsx = abs(ch.scale_x) * psx
+                wsy = abs(ch.scale_y) * psy
+                wrot = prot + ch.rotation_z
+                if ch.model is not None:
+                    a = math.radians(wrot)
+                    hw = abs(math.cos(a)) * wsx * 0.5 + abs(math.sin(a)) * wsy * 0.5
+                    hh = abs(math.sin(a)) * wsx * 0.5 + abs(math.cos(a)) * wsy * 0.5
+                    self.assertGreaterEqual(wx - hw, -inv_ui._ICON_BOX_X - 1e-6, f"{key} overflows left")
+                    self.assertLessEqual(wx + hw, inv_ui._ICON_BOX_X + 1e-6, f"{key} overflows right")
+                    self.assertGreaterEqual(wy - hh, inv_ui._ICON_BOX_Y_MIN - 1e-6, f"{key} overflows bottom")
+                    self.assertLessEqual(wy + hh, inv_ui._ICON_BOX_Y_MAX + 1e-6, f"{key} overflows top")
+                _check_tree(ch, wx, wy, wsx, wsy, wrot, key)
+
+        class _FakeText(_FakeEnt):
+            pass
+
+        with (
+            patch.object(inv_ui, "Entity", _FakeEnt),
+            patch.object(inv_ui, "Text", _FakeText),
+            patch.object(inv_ui, "_ui_layer", side_effect=lambda e, b: e),
+            patch.object(var_icons, "Entity", _FakeEnt),
+            patch.object(alch_icons, "Entity", _FakeEnt),
+            patch.object(alch_icons, "_ui_layer", side_effect=lambda e, b: e),
+            patch.object(ing_icons, "Entity", _FakeEnt),
+        ):
+            for key in sorted(keys):
+                holder = _FakeEnt()
+                outer = inv_ui._build_item_icon_art(holder, key, bin_base=60)
+                _check_tree(outer, 0.0, 0.0, 1.0, 1.0, 0.0, key)
+
 
 class TestLevelingSystem(unittest.TestCase):
     def test_xp_curve_monotonic_with_high_level_jumps_and_max_99(self) -> None:
