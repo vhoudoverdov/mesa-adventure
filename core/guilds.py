@@ -91,6 +91,9 @@ class GuildSim:
     states: dict[str, GuildState] = field(default_factory=lambda: {g.guild_id: GuildState() for g in GUILD_SPECS})
     deeds: list[float] = field(default_factory=list)
     player_deeds: float = 0.0
+    # Lifetime deeds of the 24 *named wanderers* (they are not in the virtual roster): earned from world events
+    # (`core/world_events.py`), listed on the Realm Leaders board next to the virtual explorers and the player.
+    named_deeds: dict[str, float] = field(default_factory=dict)
     moot_no: int = 0
     hours_in_moot: float = 0.0
     _hour_accum: float = 0.0
@@ -151,6 +154,9 @@ class GuildSim:
         for i, d in enumerate(self.deeds[: len(exs)]):
             if d >= 1.0:
                 rows.append((d, exs[i].handle, self.guild_of(exs[i].handle).guild_id, False))
+        for handle, d in self.named_deeds.items():
+            if d >= 1.0:
+                rows.append((d, handle, self.guild_of(handle).guild_id, False))
         if self.player_deeds >= 1.0:
             rows.append((self.player_deeds, "You", "", True))
         rows.sort(key=lambda r: (-int(r[0]), r[1]))
@@ -161,11 +167,19 @@ class GuildSim:
             return None
         exs = getattr(self.ve, "explorers", None) or []
         ahead = sum(1 for d in self.deeds[: len(exs)] if d > self.player_deeds)
+        ahead += sum(1 for d in self.named_deeds.values() if d > self.player_deeds)
         return ahead + 1
 
     def note_player_deed(self, points: float) -> None:
         if points > 0.0:
             self.player_deeds += float(points)
+
+    def note_named_deed(self, handle: str, points: float) -> None:
+        """Credit a named wanderer (and their guild's Moot score) with deeds, e.g. for a world-event victory."""
+        if points <= 0.0 or not handle:
+            return
+        self.named_deeds[handle] = self.named_deeds.get(handle, 0.0) + float(points)
+        self.states[self.guild_of(handle).guild_id].period_points += float(points)
 
     # --- simulation ------------------------------------------------------------------------------------------
     def tick_hours(self, dt_game_hours: float, calendar: Any = None) -> list[tuple[str, str]]:
@@ -342,6 +356,7 @@ class GuildSim:
             "st": {gid: [s.renown, s.titles, round(s.period_points, 2)] for gid, s in self.states.items()},
             "d": [int(d) for d in self.deeds],
             "pd": round(self.player_deeds, 2),
+            "nd": {h: round(v, 2) for h, v in self.named_deeds.items() if v > 0.0},
             "moot": self.moot_no,
             "h": round(self.hours_in_moot, 2),
             "lead": self.lead_guild,
@@ -373,6 +388,15 @@ class GuildSim:
                 except (TypeError, ValueError):
                     vals.append(0.0)
             self.deeds = vals + [0.0] * max(0, n - len(vals))
+        nd = data.get("nd")
+        self.named_deeds = {}
+        if isinstance(nd, dict):
+            for h, v in nd.items():
+                try:
+                    if float(v) > 0.0:
+                        self.named_deeds[str(h)] = float(v)
+                except (TypeError, ValueError):
+                    pass
         try:
             self.player_deeds = max(0.0, float(data.get("pd", 0.0)))
             self.moot_no = max(0, int(data.get("moot", 0)))

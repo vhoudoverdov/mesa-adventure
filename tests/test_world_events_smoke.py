@@ -57,6 +57,9 @@ class TestWorldEventsSmoke(unittest.TestCase):
                 em.tick_game_hours(float(spec.muster_hours))
                 self.assertEqual(sim.phase, "engaged")
                 sim.state.outcome = "win"
+                boss.player_damage = 900  # ~17% of its HP landed by the player: a qualifying contribution
+                drops_before = len(game.combat.item_drops)
+                deeds_before = game.profile.emergence.guilds.player_deeds
                 game.player.teleport(spec.meet[0] + 6.0, spec.meet[1] - 4.0, 0.0)
                 game._world_event_timer = 9.0
                 game.update()
@@ -77,6 +80,12 @@ class TestWorldEventsSmoke(unittest.TestCase):
                 self.assertFalse(sim.live)
                 self.assertFalse(sim.boss_alive)
                 self.assertEqual(boss.hp, 0)
+                # Rewards: hoard dropped at the boss's feet, player + party deeds banked, chat/Chronicle report it.
+                self.assertGreaterEqual(len(game.combat.item_drops) - drops_before, spec.hoard_renowned)
+                self.assertGreater(game.profile.emergence.guilds.player_deeds, deeds_before)
+                self.assertTrue(all(game.profile.emergence.guilds.named_deeds.get(h, 0.0) > 0.0 for h in party))
+                self.assertTrue(any("hoard" in msg.text for msg in game.mmo.chat_log))
+                self.assertTrue(any("claimed its hoard" in e.text for e in game.world_history.entries[-12:]))
                 self.assertTrue(all(by_handle[h].event_linger > 0.0 for h in party))  # cheering at the meet
                 for _ in range(130):  # ~6.5 s of sim: they vanish from the meet and are back home
                     game.mmo.update(0.05, spec.meet[0] + 6.0, spec.meet[1] - 4.0, "day")

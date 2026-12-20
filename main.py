@@ -1703,6 +1703,8 @@ class MesaUrsinaApp:
             if not near:
                 sim.abort_live_fight()
             else:
+                sim.state.player_damage = max(sim.state.player_damage, boss.player_damage)  # claims read this
+                sim.boss_xy = (boss.x, boss.z)
                 frac = sim.advance_live_fight(dt)
                 if frac is not None:
                     boss.hp = min(boss.hp, max(1, int(math.ceil(frac * boss.max_hp))))
@@ -1721,6 +1723,9 @@ class MesaUrsinaApp:
                 self.mmo.push_dialogue(handle, spec.zone_label, text, rgb=JOIN_CHAT_RGB)
 
         # --- the 3D boss mirrors the sim ---
+        if boss is not None:
+            sim.state.player_damage = max(sim.state.player_damage, boss.player_damage)
+            sim.boss_xy = (boss.x, boss.z)
         if boss is not None and not boss.alive and sim.boss_alive:
             sim.note_boss_slain(by_player=True)  # felled by the player (alone, or beside a live party)
             self._world_boss = boss = None
@@ -1738,6 +1743,7 @@ class MesaUrsinaApp:
             )
             if sim.state.boss_hp_frac < 1.0:
                 boss.hp = max(1, int(math.ceil(sim.state.boss_hp_frac * boss.max_hp)))
+            boss.player_damage = sim.state.player_damage  # contribution survives a reload
             self.world_data.monsters.append(boss)
             self._world_boss = boss
         elif not sim.boss_alive and boss is not None and boss.alive:
@@ -1748,6 +1754,12 @@ class MesaUrsinaApp:
             self._world_boss = None
         if boss is not None and boss.alive and self._world_boss is boss:
             sim.state.boss_hp_frac = max(0.01, boss.hp / max(1, boss.max_hp))
+
+        # --- pay the player for any event that just ended (contribution-gated; see `compute_player_reward`) ---
+        claim = sim.pop_player_claim()
+        while claim is not None:
+            self._pay_world_event_claim(claim)
+            claim = sim.pop_player_claim()
 
         # --- engage live when the player is at the meet and the fight is staged ---
         if (
@@ -1769,6 +1781,64 @@ class MesaUrsinaApp:
             self._world_event_rev = sim.revision
             self.mmo.apply_event_party(sim.away_handles(), present)
             self.persist()
+
+    def _pay_world_event_claim(self, claim) -> None:
+        """Pay the player's contribution-gated world-event reward: guild deeds always; on a win XP, copper and a
+        hoard of Renowned (rarely Sacred) drops at the boss's feet. Off-screen results and token effort pay nothing."""
+        import random as _random
+        import zlib
+
+        from assets.items import make_inventory_item
+        from core.currency import format_copper
+        from core.economy import scale_income
+        from core.leveling import MONSTER_TAXONOMY, scaled_monster_xp
+        from core.world_events import compute_player_reward, contribution_share
+        from world.overworld_data import sample_terrain_height
+
+        sim = self.profile.emergence.world_event_sim
+        spec = sim.spec
+        if not claim.live:
+            return
+        share = contribution_share(spec, claim.player_damage)
+        reward = compute_player_reward(spec, claim.serial, share, claim.win)
+        if reward is None:
+            return
+        pct = int(round(share * 100))
+        self.profile.emergence.guilds.note_player_deed(reward.deed_points)
+        if not reward.win:
+            self.mmo.push_system(
+                f"You stood against the {spec.title} ({pct}% of its strength): +{reward.deed_points:.0f} deeds for your valor.",
+                rgb=(190, 210, 255),
+            )
+            self.world_history.record(f"You stood against the {spec.title} in the {spec.zone_label} and were turned back.", category="world")
+            self.persist()
+            return
+        tax = MONSTER_TAXONOMY[spec.boss_species]
+        xp = scaled_monster_xp(int(tax.base_xp * reward.xp_factor), tax.base_level, self.profile.level)
+        self._award_experience(xp, persist=False)
+        copper = scale_income(reward.copper_legacy)
+        if copper > 0:
+            self.profile.currency.add(copper)
+            self.inventory_ui.refresh_currency()
+        bx, bz = claim.boss_xy
+        by = float(sample_terrain_height(bx, bz))
+        rng = _random.Random(zlib.crc32(f"{spec.event_id}|{claim.serial}|drops".encode()))
+        names: list[str] = []
+        for item_id in reward.items:
+            item = make_inventory_item(item_id, rng=rng)
+            self.combat.spawn_ground_item(item, bx, by, bz, rng=rng)
+            names.append(item.name)
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        self.mmo.push_system(
+            f"{spec.title}'s hoard ({pct}% contribution): +{xp} XP, {format_copper(copper)}, "
+            f"+{reward.deed_points:.0f} deeds. Treasures: {shown}.",
+            rgb=(255, 224, 134),
+        )
+        self.set_toast(f"{spec.title} slain! {len(names)} treasures dropped at its feet.", 4.6)
+        self.world_history.record(
+            f"You helped fell the {spec.title} ({pct}% contribution) and claimed its hoard: {shown}.", category="world"
+        )
+        self.persist()
 
     def _guild_ranks(self) -> dict[str, int]:
         """guild_id -> Moot rank (0 = leading), recomputed at most every 20 s (vendor price factors ask often)."""

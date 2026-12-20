@@ -851,6 +851,7 @@ class EmergenceManager:
         self.world_event_sim: WorldEventSim = WorldEventSim(
             rng=random.Random(None if seed is None else seed + 1618033)
         )
+        self.world_event_sim.deed_sink = self.guilds.note_named_deed  # victors earn Realm Leaders deeds
         self.caravans: CaravanSim = CaravanSim(
             rng=random.Random(None if seed is None else seed + 884213)
         )
