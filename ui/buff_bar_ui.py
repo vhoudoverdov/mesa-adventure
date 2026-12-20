@@ -8,6 +8,7 @@ from ursina.shaders import unlit_shader
 
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from ui.padlock_widget import PadlockToggleButton
+from ui.status_icons import icon_texture, resolve_icon_art, tile_colors
 from ui.spell_fx_shapes import (
     build_arrow_glyph,
     build_fervor_cross,
@@ -141,6 +142,11 @@ class ActiveBuffBarUI:
                     Entity(parent=mask_root, model="quad", position=(mx_, my_, mz_), scale=(msx, msy), color=mcol),
                     mlay,
                 )
+            # Pixel-art icon (see ui/status_icons.py): one nearest-filtered quad, texture swapped per effect
+            art = _ui_layer(
+                Entity(parent=slot_root, model="quad", position=(0.0, 0.0, -0.045), scale=(0.040, 0.040), enabled=False),
+                46,
+            )
             timer_bg = _ui_layer(
                 Entity(parent=slot_root, model="quad", position=(0.0, -0.040, -0.03), scale=(0.058, 0.020), color=color.rgba32(14, 18, 30, 210)),
                 45,
@@ -165,6 +171,7 @@ class ActiveBuffBarUI:
                 "cross_h": cross_h,
                 "clock_root": clock_root,
                 "mask_root": mask_root,
+                "art": art,
                 "timer_bg": timer_bg,
                 "timer_txt": timer_txt,
                 "_last_timer": "",
@@ -262,16 +269,23 @@ class ActiveBuffBarUI:
                 is_hov = abs(mx - sx) <= 0.032 and (base_y - 0.052) <= my <= (base_y + 0.032)
                 if is_hov:
                     hovered_idx = i
-                style_key = (eff.icon_style, bool(eff.is_debuff), is_hov)
+                art_name = resolve_icon_art(eff)
+                style_key = (eff.icon_style, bool(eff.is_debuff), is_hov, art_name)
                 if slot["_last_style"] != style_key:
                     slot["_last_style"] = style_key
                     is_clock = eff.icon_style == "analog_clock"
                     is_mask = eff.icon_style == "bandit_mask"
                     _set_enabled(slot["clock_root"], is_clock)
                     _set_enabled(slot["mask_root"], is_mask)
-                    _set_enabled(slot["cross_v"], not (is_clock or is_mask))
-                    _set_enabled(slot["cross_h"], not (is_clock or is_mask))
-                    if is_mask:
+                    _set_enabled(slot["cross_v"], not (is_clock or is_mask or art_name))
+                    _set_enabled(slot["cross_h"], not (is_clock or is_mask or art_name))
+                    _set_enabled(slot["art"], bool(art_name))
+                    if art_name:
+                        slot["art"].texture = icon_texture(art_name)
+                        bg_rgb, border_rgb = tile_colors(art_name, bool(eff.is_debuff), is_hov)
+                        slot["bg"].color = color.rgb32(*bg_rgb)
+                        slot["border"].color = color.rgb32(*border_rgb)
+                    elif is_mask:
                         slot["bg"].color = color.rgb32(52, 44, 78)
                         slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(112, 56, 176)
                     elif is_clock:
