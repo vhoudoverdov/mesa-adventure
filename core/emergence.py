@@ -2029,6 +2029,7 @@ class EmergenceManager:
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
             "notice_ages": {str(k): round(max(0.0, float(v)), 2) for k, v in self.notice_ages.items()},
+            "notice_seq": int(self._notice_seq),
             "market": self.market.to_dict(),
             "ecology": self.ecology.to_dict(),
             "item_market": self.item_market.to_dict(),
@@ -2130,9 +2131,16 @@ class EmergenceManager:
                 except (TypeError, ValueError):
                     pass
 
+        raw_seq = data.get("notice_seq")
+        if isinstance(raw_seq, (int, float)) and not isinstance(raw_seq, bool):
+            self._notice_seq = max(self._notice_seq, int(raw_seq))
         raw_notices = data.get("notices")
-        if isinstance(raw_notices, list) and raw_notices:
+        if isinstance(raw_notices, list):
             self.notices = [Quest.from_dict(n) for n in raw_notices if isinstance(n, dict)]
+            for nq in self.notices:
+                for tok in str(nq.quest_id).split("_"):
+                    if tok.isdigit():
+                        self._notice_seq = max(self._notice_seq, int(tok))
         raw_ages = data.get("notice_ages")
         self.notice_ages = {}
         if isinstance(raw_ages, dict):

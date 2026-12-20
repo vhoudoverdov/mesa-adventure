@@ -53,6 +53,9 @@ QUINT_DURATION_MULT: float = 1.5
 MAX_RESIST: float = 0.75
 
 COOLDOWNS: dict[str, float] = {"heal": 15.0, "brew": 10.0}
+OVERHEAL_WARD_SECONDS: float = 10.0
+OVERHEAL_WARD_CONVERSION: float = 0.50
+OVERHEAL_WARD_CAP_FRAC: float = 0.50
 
 # ---------------------------------------------------------------------------------------------------
 # Aspects
@@ -141,6 +144,7 @@ VENDOR_REAGENT_IDS: tuple[str, ...] = tuple(r.id for r in REAGENT_CATALOG if r.v
 # species id -> (reagent id, drop chance): fallen venomous and restless monsters sometimes leave alchemy reagents behind.
 MONSTER_REAGENT_DROPS: dict[str, tuple[str, float]] = {
     "spider": ("rg_spider_venom", 0.30), "giant_spider": ("rg_spider_venom", 0.30), "snake": ("rg_spider_venom", 0.18),
+    "mushroom": ("rg_spider_venom", 0.22), "embalmed": ("rg_spider_venom", 0.22), "gravestepper": ("rg_spider_venom", 0.25),
     "ghost": ("rg_ectoplasm", 0.25), "echo_shade": ("rg_ectoplasm", 0.25), "candelabra_wraith": ("rg_ectoplasm", 0.30),
     "zombie": ("rg_ectoplasm", 0.10), "zombie_dwarf": ("rg_ectoplasm", 0.10), "dread_skull": ("rg_ectoplasm", 0.15),
     "dweller": ("rg_dweller_ichor", 0.35),
@@ -271,15 +275,15 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
     _p("minor_healing", "Minor Healing Draught", "restorative", {"vigor": 2}, 1, 0, _FAMILY_RGB["restorative"],
        "A thin, sweet red tonic that closes shallow cuts.", heal_hp=35),
     _p("healing_draught", "Healing Draught", "restorative", {"vigor": 4}, 2, 0, _FAMILY_RGB["restorative"],
-       "A sturdy ruby draught every adventurer keeps in a belt loop.", heal_hp=65),
+       "A sturdy ruby draught every adventurer keeps in a belt loop.", heal_hp=52),
     _p("rejuvenating_brew", "Rejuvenating Brew", "restorative", {"vigor": 2, "verdure": 2}, 2, 30, (96, 214, 120),
        "Green and loamy; wounds knit slowly but steadily.", regen_hp=6),
     _p("sunmend_philter", "Sunmend Philter", "restorative", {"vigor": 3, "radiance": 2}, 3, 0, (255, 220, 120),
-       "Sunflower-gold and warm as a hearth.", heal_hp=100),
+       "Sunflower-gold and warm as a hearth.", heal_hp=76),
     _p("cleansing_panacea", "Cleansing Panacea", "restorative", {"vigor": 2, "clarity": 2, "calm": 1}, 4, 0, (170, 236, 226),
-       "Clears the blood of curses, poisons and dizzying hexes.", heal_hp=40, cleanse=True),
+       "Clears the blood of curses, poisons and dizzying hexes.", heal_hp=35, cleanse=True),
     _p("greater_healing", "Greater Healing Elixir", "restorative", {"vigor": 5, "radiance": 2}, 5, 0, (255, 80, 96),
-       "A deep crimson draught that mends even grievous wounds.", heal_hp=160),
+       "A deep crimson draught that mends even grievous wounds.", heal_hp=100),
     _p("lifebloom_tonic", "Lifebloom Tonic", "restorative", {"vigor": 3, "verdure": 3}, 6, 45, (120, 232, 120),
        "Blossoms of green light unfurl in the vial.", regen_hp=11),
     # --- Wards (element 2 + calm 2: 50% resist) ---
@@ -380,6 +384,55 @@ def potion_duration(spec: PotionSpec, tier: int, quintessence: bool) -> float:
 
 def potion_heal(spec: PotionSpec, tier: int, quintessence: bool) -> int:
     return int(round(spec.heal_hp * potion_power_mult(tier, quintessence)))
+
+
+def apply_restorative_heal(
+    current_hp: int,
+    max_hp: int,
+    heal_amt: int,
+    *,
+    tier: int = 1,
+    quintessence: bool = False,
+    potion_name: str = "Elixir Ward",
+    color_rgb: tuple[int, int, int] = (255, 190, 120),
+    player_effects=None,
+) -> tuple[int, int, int]:
+    """Heal up to `max_hp`, converting excess Tier 3 / Quintessence healing into a 10s temporary ward.
+
+    Returns `(new_hp, gained_hp, ward_hp_granted)`.
+    """
+    from core.player_effects import ActiveSpellEffect
+
+    cap_hp = max(1, int(max_hp))
+    cur = max(0, min(cap_hp, int(current_hp)))
+    raw = max(0, int(heal_amt))
+    new_hp = min(cap_hp, cur + raw)
+    gained = new_hp - cur
+    excess = max(0, (cur + raw) - cap_hp)
+    ward_hp = 0
+    if excess > 0 and (int(tier) >= 3 or bool(quintessence)):
+        ward_cap = max(1, int(round(cap_hp * OVERHEAL_WARD_CAP_FRAC)))
+        ward_hp = min(ward_cap, int(round(excess * OVERHEAL_WARD_CONVERSION)))
+        if ward_hp > 0 and player_effects is not None and hasattr(player_effects, "apply_potion"):
+            player_effects.apply_potion(
+                ActiveSpellEffect(
+                    spell_id="potion_overheal_ward",
+                    name=f"{potion_name} Ward",
+                    effect_type="buff",
+                    remaining_s=OVERHEAL_WARD_SECONDS,
+                    duration_s=OVERHEAL_WARD_SECONDS,
+                    dispellable=True,
+                    is_debuff=False,
+                    color_rgb=color_rgb,
+                    core_rgb=tuple(min(255, c + 70) for c in color_rgb),
+                    icon_style="blue_cross",
+                    is_potion=True,
+                    stack_group="overheal_ward",
+                    ward_shield_hp=ward_hp,
+                    caster_name="Potion",
+                )
+            )
+    return new_hp, gained, ward_hp
 
 
 def potion_value_copper(spec: PotionSpec, tier: int, quintessence: bool) -> int:

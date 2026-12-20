@@ -47,6 +47,8 @@ class MaceSpec:
     gem_rgb: tuple[int, int, int]       # finial / collar / magic accent
     vendor_sold: bool = False
     bonus_rolls: tuple[StatRollSpec, ...] = ()
+    req_level: int = 0
+    req_stats: tuple[tuple[str, int], ...] = ()
 
 
 class CatalogMaceItem(MaceItem):
@@ -102,6 +104,12 @@ class CatalogMaceItem(MaceItem):
     @property
     def vendor_sold(self) -> bool:
         return self._spec.vendor_sold
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]] | None:
+        if self._spec.req_level > 0:
+            return self._spec.req_level, dict(self._spec.req_stats)
+        return None
 
     @property
     def icon_key(self) -> str:
@@ -884,6 +892,66 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
             StatRollSpec("Fire Ward", 2, 4, "+{v}", 14),
             StatRollSpec("Max HP", 5, 10, "+{v}", 12),
         ),
+    ),
+    MaceSpec(
+        id="seraphic_ecclesiastical_mace",
+        name="Seraphic Ecclesiastical Mace",
+        rarity=ItemRarity.SACRED,
+        visual_style="ceremonial",
+        base_copper=1080,
+        min_dmg_range=(15, 19),
+        max_dmg_range=(25, 32),
+        reach=2.75,
+        cooldown=0.48,
+        knockback=4.8,
+        two_handed=False,
+        weight_label="Medium-Heavy",
+        trait="Choir's Benediction",
+        description=(
+            "Crowned sanctuary scepter-mace wrought of electrum and blessed sun-crystal, singing "
+            "with bright liturgical force whenever swung against restless dead."
+        ),
+        primary_rgb=(246, 220, 126),
+        accent_rgb=(112, 68, 44),
+        gem_rgb=(255, 244, 178),
+        vendor_sold=False,
+        bonus_rolls=(
+            StatRollSpec("Magic", 4, 7, "+{v} Magic", 14),
+            StatRollSpec("Vitality", 4, 7, "+{v} Vitality", 14),
+            StatRollSpec("Spell Focus", 10, 18, "+{v}%", 8),
+        ),
+        req_level=60,
+        req_stats=(("strength", 38), ("magic", 34)),
+    ),
+    MaceSpec(
+        id="catacomb_bastion_war_hammer",
+        name="Catacomb Bastion War Hammer",
+        rarity=ItemRarity.SACRED,
+        visual_style="hammer",
+        base_copper=1380,
+        min_dmg_range=(21, 26),
+        max_dmg_range=(35, 44),
+        reach=3.50,
+        cooldown=0.64,
+        knockback=6.6,
+        two_handed=True,
+        weight_label="Massive",
+        trait="Crypt-Pillar Breaker",
+        description=(
+            "Colossal two-handed war hammer forged from deep-vault rune-iron with a blazing amber "
+            "poll that shatters ancient sarcophagi and armored horrors alike."
+        ),
+        primary_rgb=(146, 158, 182),
+        accent_rgb=(64, 44, 34),
+        gem_rgb=(255, 176, 68),
+        vendor_sold=False,
+        bonus_rolls=(
+            StatRollSpec("Strength", 5, 8, "+{v} Strength", 14),
+            StatRollSpec("Magic", 3, 6, "+{v} Magic", 14),
+            StatRollSpec("Max HP", 12, 20, "+{v}", 12),
+        ),
+        req_level=76,
+        req_stats=(("strength", 48), ("magic", 36)),
     ),
 )
 

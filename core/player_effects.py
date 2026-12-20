@@ -45,6 +45,7 @@ class ActiveSpellEffect:
     invisible: bool = False          # unnoticed by monsters that have not already engaged at close range
     drain_hp: int = 0                # HP lost per `regen_tick_interval` while active
     shiny_bonus: float = 0.0         # added to gather shiny chance
+    ward_shield_hp: int = 0          # temporary absorb shield granted by excess Tier 3 / Quintessence elixir healing
     _drain_accum: float = 0.0
     # --- Affliction-spell extras (see core/status_effects.py) ---
     vulnerability: float = 0.0       # Frailty: extra fraction of every hit taken
@@ -263,6 +264,18 @@ class PlayerEffectManager:
             vuln += SLEEP_WAKE_BONUS
         if vuln > 0.0:
             out = max(out + 1, int(round(out * (1.0 + vuln))))
+        if out > 0:
+            for sid in list(self.active.keys()):
+                eff = self.active[sid]
+                if eff.ward_shield_hp > 0 and eff.remaining_s > 0.0:
+                    absorbed = min(out, eff.ward_shield_hp)
+                    eff.ward_shield_hp -= absorbed
+                    out -= absorbed
+                    name = name or eff.name
+                    if eff.ward_shield_hp <= 0:
+                        del self.active[sid]
+                    if out <= 0:
+                        break
         return out, name
 
     def _mitigate_core(self, amount: int, damage_type: str) -> tuple[int, str]:

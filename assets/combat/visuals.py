@@ -1779,6 +1779,14 @@ class CombatVisualManager:
         for cvis in self._coin_visuals.values():
             cvis.destroy_all()
         self._coin_visuals.clear()
+        for w in self._nova_waves:
+            if getattr(w, "root", None) is not None:
+                destroy(w.root)
+        self._nova_waves.clear()
+        for bf in self._bolt_flashes:
+            if getattr(bf, "root", None) is not None:
+                destroy(bf.root)
+        self._bolt_flashes.clear()
 
     def clear_popups(self) -> None:
         for pop in self._popups:

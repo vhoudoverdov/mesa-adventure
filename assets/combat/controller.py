@@ -945,7 +945,7 @@ class CombatController:
         """
         sp_id = str(getattr(monster, "species_id", "") or "")
         fam = str(getattr(monster, "family", "") or "")
-        if sp_id == "loot_chest" or fam == "critter":
+        if sp_id == "loot_chest":
             return []
 
         from assets.items import ITEM_CATALOG, ItemRarity, make_inventory_item
@@ -958,15 +958,37 @@ class CombatController:
         if rg is not None and (force_drop or r.random() < rg[1]):
             # Alchemy reagent (spider venom, ectoplasm, Dweller ichor): a separate drop on top of the normal loot roll.
             reagent_drops.append(self.spawn_ground_item(make_inventory_item(rg[0], rng=r), monster.x, monster.y, monster.z, rng=r))
+        if fam == "critter":
+            return reagent_drops
         apex_ids = {"arch_tesseract", "yeti"}
+        catacomb_ids = {"dweller", "embalmed", "gravestepper", "ectoplasm", "congregation"}
         elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "congregation", "mummy"}
+        m_lvl = int(getattr(monster, "level", 1) or 1)
 
         if sp_id in apex_ids:
             chance = 1.0
-            rarity_weights = ((ItemRarity.COMMON, 10.0), (ItemRarity.MAGIC, 55.0), (ItemRarity.RENOWNED, 35.0))
+            rarity_weights = (
+                (ItemRarity.COMMON, 8.0),
+                (ItemRarity.MAGIC, 48.0),
+                (ItemRarity.RENOWNED, 36.0),
+                (ItemRarity.SACRED, 8.0),
+            )
+        elif sp_id in catacomb_ids or m_lvl >= 75:
+            chance = 0.24
+            rarity_weights = (
+                (ItemRarity.COMMON, 38.0),
+                (ItemRarity.MAGIC, 38.0),
+                (ItemRarity.RENOWNED, 20.0),
+                (ItemRarity.SACRED, 4.0),
+            )
         elif sp_id in elite_ids:
             chance = 0.22
-            rarity_weights = ((ItemRarity.COMMON, 58.0), (ItemRarity.MAGIC, 34.0), (ItemRarity.RENOWNED, 8.0))
+            rarity_weights = (
+                (ItemRarity.COMMON, 56.5),
+                (ItemRarity.MAGIC, 34.0),
+                (ItemRarity.RENOWNED, 8.0),
+                (ItemRarity.SACRED, 1.5),
+            )
         else:
             chance = 0.10
             rarity_weights = ((ItemRarity.COMMON, 72.0), (ItemRarity.MAGIC, 25.0), (ItemRarity.RENOWNED, 3.0))
@@ -1051,8 +1073,23 @@ class CombatController:
         if n_drops <= 0 or not ITEM_CATALOG:
             return spawned
         pool_ids = list(ITEM_CATALOG.keys())
+        high_pool_ids = [
+            iid
+            for iid, it in ITEM_CATALOG.items()
+            if getattr(it, "rarity", None) is not None
+            and getattr(it.rarity, "id", "common") in ("renowned", "sacred")
+            and iid != "fragment_of_a_dead_star"
+        ]
+        endgame_chest_bias = (
+            0.45
+            if theme == "crownwatch_catacombs"
+            else (0.25 if theme in ("astral_realm", "desecrated_fane") else 0.0)
+        )
         for idx in range(n_drops):
-            item_id = r.choice(pool_ids)
+            if idx == 0 and endgame_chest_bias > 0.0 and high_pool_ids and r.random() < endgame_chest_bias:
+                item_id = r.choice(high_pool_ids)
+            else:
+                item_id = r.choice(pool_ids)
             cat_drop = ITEM_CATALOG.get(item_id)
             drop_qty = r.randint(12, 25) if (cat_drop is not None and cat_drop.category == "ammo") else 1
             inv_item = make_inventory_item(item_id, quantity=drop_qty, rng=r)
@@ -2364,7 +2401,12 @@ class CombatController:
                         )
                     )
                     continue
-                dmg = max(1, self.weapon.roll_damage(rng=rng) + self.player_stats.melee_damage_bonus)
+                stat_bonus = (
+                    self.player_stats.finesse_damage_bonus
+                    if getattr(self.weapon, "is_finesse", False)
+                    else self.player_stats.melee_damage_bonus
+                )
+                dmg = max(1, self.weapon.roll_damage(rng=rng) + stat_bonus)
                 # Rare elemental edge on the sword: each edge adds bonus damage scaled by the target's affinity
                 roll_edges = getattr(self.weapon, "roll_elemental_edges", None)
                 if roll_edges is not None and not getattr(m, "is_locked", False):
@@ -2521,6 +2563,9 @@ class CombatController:
             return
         dt_l = (damage_type or "physical").lower().strip()
         if dt_l in ("", "physical", "slashing", "piercing", "bludgeoning"):
+            armor_shave = self.player_stats.physical_armor_mitigation(dmg_in)
+            if armor_shave > 0:
+                dmg_in = max(1, dmg_in - armor_shave)
             if (
                 self.shield_raised
                 and self.player_stats.shield_block_reduction > 0
@@ -2540,7 +2585,7 @@ class CombatController:
                     )
                 )
             if self.player_stats.glancing_dodge_chance > 0.0 and random.random() < self.player_stats.glancing_dodge_chance:
-                dmg_in = max(1, dmg_in - 1)
+                dmg_in = max(1, dmg_in - self.player_stats.glancing_dodge_reduction(dmg_in))
         elif self.player_stats.magic_resist_flat > 0:
             dmg_in = max(1, dmg_in - self.player_stats.magic_resist_flat)
         ward_name = ""

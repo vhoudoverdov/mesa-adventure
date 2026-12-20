@@ -2063,7 +2063,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         zwei_w = weapon_from_inventory_item(make_inventory_item("zweihander"))
         clay_w = weapon_from_inventory_item(make_inventory_item("claymore"))
         self.assertTrue(zwei_w.two_handed)
-        self.assertAlmostEqual(zwei_w.cooldown, 0.90, places=2)
+        self.assertAlmostEqual(zwei_w.cooldown, 0.792, places=2)
         self.assertGreater(zwei_w.cooldown, clay_w.cooldown)
         self.assertGreater(zwei_w.swing_duration, clay_w.swing_duration)
         fast_2h = InventorySwordWeapon("fast_2h", "Fast 2H", 4, 8, cooldown=0.60, two_handed=True, heavy_two_handed_cadence=False)

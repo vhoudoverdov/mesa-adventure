@@ -192,7 +192,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             "zweihander",
             "tundra_gothic_axe",
             "twin_daggers",
+            "whispersteel_twin_dirks",
             "crossbow",
+            "gilded_windlass_crossbow",
             "bolts",
             "slingshot",
             "pellets",
@@ -350,6 +352,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
                 "zweihander",
                 "tundra_gothic_axe",
                 "twin_daggers",
+                "whispersteel_twin_dirks",
+                "eclipse_fang_daggers",
                 "two_handed_mace",
                 "meteor_hammer",
                 "obsidian_quauhololli",
@@ -358,6 +362,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
                 "astral_meteor_hammer",
                 "warden_two_handed_mace",
                 "starforged_war_hammer",
+                "catacomb_bastion_war_hammer",
                 # Catalog greatswords (assets/items/sword_catalog.py)
                 "flamberge",
                 "embertongue_flamberge",
@@ -452,9 +457,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 318)
+        self.assertEqual(len(wiki_data["items"]), 355)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
-        self.assertEqual(len(armor_wiki), 155)
+        self.assertEqual(len(armor_wiki), 176)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
 
@@ -486,11 +491,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_pool("faire_armor")
-        self.assertEqual(len(armor_stock), 160)
+        self.assertEqual(len(armor_stock), 166)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_pool("faire_weapons")), 42)
+        self.assertEqual(len(get_merchant_pool("faire_weapons")), 44)
 
-        # Pagination slices 160 items into 7 pages: 25 x 6, 10 (with clamping)
+        # Pagination slices 166 items into 7 pages: 25 x 6, 16 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
         p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
         p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
@@ -498,7 +503,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
         self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (7, 0, 1, 2, 3, 4, 6))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 10])
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 16])
         # Weapon stock (42 items) spans two pages
         _, _, w_tot = paginate_merchant_stock(get_merchant_pool("faire_weapons"), 0)
         self.assertEqual(w_tot, 2)
@@ -533,10 +538,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.inventory import default_starter_inventory, equip_slot_key
         from core.item_requirements import get_item_requirements
 
-        # 25 pieces per slot across all three classes, every class+slot group mixes rarities and has unique art
-        self.assertEqual(len(HANDFOOT_CATALOG), 50)
+        # 28 pieces per slot across all three classes, every class+slot group mixes rarities (including Sacred) and has unique art
+        self.assertEqual(len(HANDFOOT_CATALOG), 56)
         by_slot = Counter(it.armor_slot for it in HANDFOOT_CATALOG.values())
-        self.assertEqual((by_slot["hands"], by_slot["feet"]), (25, 25))
+        self.assertEqual((by_slot["hands"], by_slot["feet"]), (28, 28))
         groups: dict[tuple[str, str], list] = {}
         for it in HANDFOOT_CATALOG.values():
             self.assertIs(ITEM_CATALOG[it.id], it)
@@ -646,7 +651,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix.target, vespera)
 
         stock = get_merchant_pool("faire_trinkets")
-        self.assertEqual(len(stock), 27)
+        self.assertEqual(len(stock), 29)
         self.assertTrue(set(TRINKET_CATALOG.keys()).issubset({it.item_id for it in stock}))
         _, _, tot_pages = paginate_merchant_stock(stock, 0)
         self.assertEqual(tot_pages, 2)
@@ -660,11 +665,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(ok)
         self.assertEqual(v_purse.total_copper, vespera.purse.total_copper + vendor_buy_unit_price(scarab))
 
-        # 4. Wiki exports all 20 trinkets with valid 3D models
+        # 4. Wiki exports all trinkets with valid 3D models
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinket_wiki), 28)
+        self.assertEqual(len(trinket_wiki), 32)
         for it in trinket_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 
@@ -885,15 +890,17 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from assets.magic import SPELL_CATALOG
         from ui.merchant_shop_ui import get_merchant_pool
 
-        # 1. All 42 Magic/Renowned items exist (32 Magic + 10 Renowned)
-        self.assertEqual(len(MAGIC_ITEM_CATALOG), 69)
+        # 1. All 92 Magic/Renowned/Sacred items exist (50 Magic + 29 Renowned + 13 Sacred)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 92)
         magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
         renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
+        sacred_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.SACRED)
         self.assertEqual(magic_n, 50)
-        self.assertEqual(renowned_n, 19)
-        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 25)
-        self.assertEqual(len(MAGIC_STAFF_CATALOG), 34)
-        self.assertEqual(len(MAGIC_TRINKET_CATALOG), 7)
+        self.assertEqual(renowned_n, 29)
+        self.assertEqual(sacred_n, 13)
+        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 40)
+        self.assertEqual(len(MAGIC_STAFF_CATALOG), 38)
+        self.assertEqual(len(MAGIC_TRINKET_CATALOG), 11)
         self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)
 
         # 2. Every magic staff's spell pool maps strictly to SPELL_CATALOG and rolls within 6..24 charges
@@ -925,10 +932,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertGreater(low_r, low_m)
         self.assertGreater(low_r, 200)
 
-        # 4. Faire vendors stock their corresponding Magic & Renowned items
-        self.assertTrue(set(MAGIC_ARMOR_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_armor")}))
-        self.assertTrue(set(MAGIC_STAFF_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_magic_weapons")}))
-        self.assertTrue(set(MAGIC_TRINKET_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_trinkets")}))
+        # 4. Faire vendors stock their corresponding vendor-sold Magic & Renowned items (Sacred items are drop/auction-only)
+        self.assertTrue({k for k, v in MAGIC_ARMOR_CATALOG.items() if v.vendor_sold}.issubset({x.item_id for x in get_merchant_pool("faire_armor")}))
+        self.assertTrue({k for k, v in MAGIC_STAFF_CATALOG.items() if v.vendor_sold}.issubset({x.item_id for x in get_merchant_pool("faire_magic_weapons")}))
+        self.assertTrue({k for k, v in MAGIC_TRINKET_CATALOG.items() if v.vendor_sold}.issubset({x.item_id for x in get_merchant_pool("faire_trinkets")}))
         self.assertTrue(set(MAGIC_SWORD_CATALOG.keys()).issubset({x.item_id for x in get_merchant_pool("faire_weapons")}))
 
         # 5. No real-world countries or real-world geographic regions in any item name or description
@@ -1638,10 +1645,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.stats import compute_character_stats
         from ui.merchant_shop_ui import get_merchant_pool
 
-        # 1. Exactly 20 shields across Common, Magic, and Renowned rarities, including Forestman's Shield with brown stag
-        self.assertEqual(len(SHIELD_CATALOG), 20)
+        # 1. 22 shields across Common, Magic, Renowned, and Sacred rarities, including Forestman's Shield with brown stag
+        self.assertEqual(len(SHIELD_CATALOG), 22)
         rarities = {sh.rarity for sh in SHIELD_CATALOG.values()}
-        self.assertEqual(rarities, {ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED})
+        self.assertEqual(rarities, {ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED, ItemRarity.SACRED})
         self.assertGreater(len(MAGIC_SHIELD_CATALOG), 0)
         for sh in SHIELD_CATALOG.values():
             self.assertIsInstance(sh, ShieldItem)
@@ -1762,7 +1769,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         shield_wiki = [it for it in wiki_data["items"] if it["subtype"] == "shield"]
-        self.assertEqual(len(shield_wiki), 20)
+        self.assertEqual(len(shield_wiki), 22)
         self.assertTrue(all(it["category"] == "armor" and it["taxonomy_path"] == "Item > Armor > Shield" for it in shield_wiki))
         fm_monster_wiki = next(m for m in wiki_data["monsters"] if m["id"] == "forestman")
         self.assertEqual(fm_monster_wiki["equipment"]["shield"]["name"], "Forestman's Shield")
@@ -2218,8 +2225,8 @@ class TestLevelingSystem(unittest.TestCase):
         from core.inventory import Inventory
         from ui.merchant_shop_ui import get_weapon_merchant_stock
 
-        # 1. Exactly 30 maces in catalog covering all 17 requested base names
-        self.assertEqual(len(MACE_CATALOG), 30)
+        # 1. 32 maces in catalog covering all 17 requested base names + 2 Sacred endgame maces
+        self.assertEqual(len(MACE_CATALOG), 32)
         for mid in MACE_CATALOG:
             self.assertIn(mid, ITEM_CATALOG)
             self.assertEqual(ITEM_CATALOG[mid].category, "weapon")
@@ -2251,9 +2258,9 @@ class TestLevelingSystem(unittest.TestCase):
                 f"Expected mace name {req!r} to appear among the 30 maces",
             )
 
-        # 2. Mix of rarities (Common, Magic, Renowned) and both 1H and 2H maces
+        # 2. Mix of rarities (Common, Magic, Renowned, Sacred) and both 1H and 2H maces
         rarities = {it.rarity for it in MACE_CATALOG.values()}
-        self.assertEqual(rarities, {ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED})
+        self.assertEqual(rarities, {ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED, ItemRarity.SACRED})
         two_h = [it for it in MACE_CATALOG.values() if it.is_two_handed]
         one_h = [it for it in MACE_CATALOG.values() if not it.is_two_handed]
         self.assertGreaterEqual(len(two_h), 6)
@@ -2273,7 +2280,7 @@ class TestLevelingSystem(unittest.TestCase):
         for vid in VENDOR_MACE_IDS:
             self.assertIn(MACE_CATALOG[vid].rarity, (ItemRarity.COMMON, ItemRarity.MAGIC))
         for it in MACE_CATALOG.values():
-            if it.rarity == ItemRarity.RENOWNED:
+            if it.rarity >= ItemRarity.RENOWNED:
                 self.assertFalse(it.vendor_sold)
 
         for seed in range(10):

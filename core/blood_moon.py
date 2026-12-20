@@ -269,19 +269,30 @@ class BloodMoonSim:
             "attempt": self.attempt,
             "total_nights": self.total_nights,
             "total_packs": self.total_packs,
+            "day_seen": bool(self._day_seen),
+            "accum": round(float(self._accum), 4),
         }
 
     def load_dict(self, data: Any) -> None:
         if not isinstance(data, dict):
             return
         try:
-            self.serial = max(0, int(data.get("serial", self.serial)))
-            self.active = bool(data.get("active", False))
-            self.nights_until = max(0, int(data.get("nights_until", self.nights_until)))
-            self.attempt = max(0, int(data.get("attempt", 0)))
-            self.total_nights = max(0, int(data.get("total_nights", 0)))
-            self.total_packs = max(0, int(data.get("total_packs", 0)))
+            serial = max(0, int(data.get("serial", self.serial)))
+            active = bool(data.get("active", False))
+            nights_until = max(0, int(data.get("nights_until", self.nights_until)))
+            attempt = max(0, int(data.get("attempt", 0)))
+            total_nights = max(0, int(data.get("total_nights", 0)))
+            total_packs = max(0, int(data.get("total_packs", 0)))
+            raw_acc = data.get("accum", 0.0)
+            accum = max(0.0, float(raw_acc)) if isinstance(raw_acc, (int, float)) and not isinstance(raw_acc, bool) else 0.0
+            day_seen = bool(data.get("day_seen", False))
         except (TypeError, ValueError):
             return
-        self._accum = 0.0
-        self._day_seen = False
+        self.serial = serial
+        self.active = active
+        self.nights_until = nights_until
+        self.attempt = attempt
+        self.total_nights = total_nights
+        self.total_packs = total_packs
+        self._accum = accum
+        self._day_seen = day_seen

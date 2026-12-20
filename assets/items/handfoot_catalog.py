@@ -17,7 +17,7 @@ from assets.items.magic_catalog import MagicArmorItem, MagicArmorSpec
 from assets.items.rolls import StatRollSpec
 
 R = StatRollSpec
-_M, _R = ItemRarity.MAGIC, ItemRarity.RENOWNED
+_M, _R, _S = ItemRarity.MAGIC, ItemRarity.RENOWNED, ItemRarity.SACRED
 
 
 def _slug(name: str) -> str:
@@ -179,6 +179,11 @@ _MAGIC: dict[tuple[str, str], list[tuple]] = {
          "Ivory silk gloves whose palms are embroidered with a litany that only the wearer's hands can recite.",
          (240, 236, 250), (150, 110, 255),
          (R("Spell Focus", 10, 20, "+{v}%", 8), R("Max HP", 3, 6, "+{v}", 14), R("All Wards", 1, 3, "+{v}", 16))),
+        ("Handwraps of the Astral Choir", _S, "astral_handwraps", 990, (10, 14), "Featherlight", "Starlit Cadence",
+         "Luminous star-silk handwraps threaded with silver constellations that quicken every arcane gesture.",
+         (54, 44, 108), (168, 224, 255),
+         (R("Spell Focus", 16, 26, "+{v}%", 8), R("Charge Refresh", 12, 22, "+{v}%", 8), R("Max HP", 8, 14, "+{v}", 14)),
+         58, (("magic", 50),), False),
     ],
     ("caster", "feet"): [
         ("Hushstep Slippers", _M, "hush_slippers", 145, (2, 4), "Featherlight", "Muffled Tread",
@@ -193,6 +198,11 @@ _MAGIC: dict[tuple[str, str], list[tuple]] = {
          "Cream slippers worn threadbare on a thousand pilgrim roads yet never once soiled.",
          (236, 226, 204), (232, 188, 72),
          (R("Max HP", 3, 6, "+{v}", 14), R("Stride", 2, 4, "+{v}%", 8), R("Restorative Grace", 6, 14, "+{v}%", 6))),
+        ("Treads of the Firmament Vault", _S, "firmament_treads", 1010, (10, 14), "Featherlight", "Horizon Step",
+         "Velvet horizon-treads heeled with pale meteoric silver that glide untouched above cold crypt flagstones.",
+         (42, 62, 124), (246, 212, 108),
+         (R("Stride", 3, 5, "+{v}%", 8), R("All Wards", 2, 4, "+{v}", 16), R("Max HP", 8, 15, "+{v}", 14)),
+         64, (("magic", 54),), False),
     ],
     ("leather", "hands"): [
         ("Whisperfinger Gloves", _M, "rogue_gloves", 170, (4, 6), "Light", "Light Fingers",
@@ -207,6 +217,11 @@ _MAGIC: dict[tuple[str, str], list[tuple]] = {
          "Indigo-black gloves with silver lock-wards stitched into every seam, said to open any door twice.",
          (34, 36, 66), (190, 196, 230),
          (R("Coin Find", 6, 14, "+{v}%", 8), R("Max HP", 3, 6, "+{v}", 14), R("Shadow Ward", 2, 4, "+{v}", 10))),
+        ("Grips of the Dusk Phantom", _S, "phantom_grips", 1020, (13, 18), "Light", "Razor Reflex",
+         "Supple shadow-cured gauntlets reinforced with whisper-thin steel splines along every tendon.",
+         (32, 30, 46), (226, 92, 108),
+         (R("Swiftness", 8, 15, "+{v}%", 8), R("Max HP", 8, 15, "+{v}", 14), R("Shadow Ward", 2, 5, "+{v}", 12)),
+         56, (("dexterity", 48),), False),
     ],
     ("leather", "feet"): [
         ("Footpad's Hush Boots", _M, "hush_boots", 175, (4, 6), "Light", "Soft Landing",
@@ -221,6 +236,11 @@ _MAGIC: dict[tuple[str, str], list[tuple]] = {
          "Burnished tawny boots patched with a hundred different hides, worn by one wanderer across a hundred maps.",
          (150, 104, 56), (240, 214, 130),
          (R("Max HP", 3, 7, "+{v}", 14), R("Stride", 2, 4, "+{v}%", 8), R("All Wards", 1, 3, "+{v}", 16))),
+        ("Striders of the Eclipse Veil", _S, "eclipse_striders", 1040, (13, 18), "Light", "Windless Leap",
+         "Midnight-dyed stalker boots buckled in pale electrum, built to outpace any horror in the deep vaults.",
+         (44, 34, 58), (236, 186, 88),
+         (R("Stride", 3, 5, "+{v}%", 8), R("Max HP", 9, 16, "+{v}", 14), R("All Wards", 2, 4, "+{v}", 16)),
+         62, (("dexterity", 52),), False),
     ],
     ("fighter", "hands"): [
         ("Ward-Etched Gauntlets", _M, "ward_gauntlets", 200, (6, 9), "Medium-Heavy", "Etched Palms",
@@ -235,6 +255,11 @@ _MAGIC: dict[tuple[str, str], list[tuple]] = {
          "Black-steel gauntlets gilded at the knuckles, forged for a watchman who never once lowered his guard.",
          (60, 66, 82), (242, 196, 72),
          (R("Max HP", 4, 8, "+{v}", 14), R("Block Stability", 8, 16, "+{v}%", 8), R("All Wards", 2, 4, "+{v}", 16))),
+        ("Gauntlets of the Sunforged Bastion", _S, "sunforged_gauntlets", 1080, (18, 24), "Very Heavy", "Sovereign Grip",
+         "Articulated sun-steel gauntlets riveted in gold, crushing weapon hafts and shrugging off tomb frost.",
+         (224, 212, 180), (250, 194, 68),
+         (R("Max HP", 10, 18, "+{v}", 14), R("All Wards", 2, 4, "+{v}", 16), R("Poise", 10, 18, "+{v}%", 8)),
+         60, (("strength", 52),), False),
     ],
     ("fighter", "feet"): [
         ("Ironstride Sabatons", _M, "ironstride_sabatons", 200, (6, 9), "Heavy", "Hammering Stride",
@@ -249,6 +274,11 @@ _MAGIC: dict[tuple[str, str], list[tuple]] = {
          "Gilded gothic sabatons, said to carry a whole legion across a frozen pass without a single halt.",
          (206, 214, 232), (244, 200, 74),
          (R("Max HP", 4, 8, "+{v}", 14), R("Stride", 2, 4, "+{v}%", 8), R("Poise", 8, 16, "+{v}%", 8))),
+        ("Sabatons of the Eternal Citadel", _S, "citadel_sabatons", 1100, (18, 24), "Very Heavy", "Earthshaker Step",
+         "Fluted adamant sabatons anchored with rune-gold spurs that hold firm against any shockwave.",
+         (92, 102, 126), (246, 200, 78),
+         (R("Max HP", 10, 18, "+{v}", 14), R("Stride", 2, 4, "+{v}%", 8), R("All Wards", 2, 4, "+{v}", 16)),
+         70, (("strength", 58),), False),
     ],
 }
 
@@ -271,9 +301,14 @@ def _build() -> tuple[tuple[ArmorSpec, ...], tuple[MagicArmorSpec, ...], dict[st
             common_specs.append(spec)
             items[spec.id] = HandFootCommonItem(spec, _variant(idx))
             idx += 1
-        for (name, rarity, shape, copper, drange, weight, trait, desc, pri, acc, rolls) in _MAGIC[key]:
+        for row in _MAGIC[key]:
+            name, rarity, shape, copper, drange, weight, trait, desc, pri, acc, rolls = row[:11]
+            req_lv = row[11] if len(row) > 11 else 0
+            req_st = row[12] if len(row) > 12 else ()
+            v_sold = row[13] if len(row) > 13 else True
             mspec = MagicArmorSpec(
                 _slug(name), name, rarity, cls, slot, sub, shape, copper, drange, weight, trait, desc, pri, acc, rolls,
+                req_level=req_lv, req_stats=req_st, vendor_sold=v_sold,
             )
             magic_specs.append(mspec)
             items[mspec.id] = HandFootMagicItem(mspec, _variant(idx))

@@ -167,12 +167,17 @@ class InnStationsSim:
                 if get_item(out_id) is None:
                     continue
                 out_item = make_inventory_item(out_id, quantity=1)
-                if stash.add_item(out_item) is None:
-                    return None
-                it.quantity -= need
-                if it.quantity <= 0:
+                in_name = it.name
+                if it.quantity == need:
                     bag.remove(idx)
-                return f"{verb} {need}x {it.name} into {out_item.name}."
+                    if stash.add_item(out_item) is None:
+                        bag.set(idx, it)
+                        return None
+                else:
+                    if stash.add_item(out_item) is None:
+                        return None
+                    it.quantity -= need
+                return f"{verb} {need}x {in_name} into {out_item.name}."
         return None
 
     def _age_potion(self, stash: Any) -> str | None:
@@ -195,12 +200,17 @@ class InnStationsSim:
                 if out_id is None or get_item(out_id) is None:
                     continue
                 out_item = make_inventory_item(out_id, quantity=1)
-                if stash.add_item(out_item) is None:
-                    return None
-                it.quantity -= 1
-                if it.quantity <= 0:
+                in_name = it.name
+                if it.quantity == 1:
                     bag.remove(idx)
-                return f"Elixir Aging Cask matured {it.name} into {out_item.name}."
+                    if stash.add_item(out_item) is None:
+                        bag.set(idx, it)
+                        return None
+                else:
+                    if stash.add_item(out_item) is None:
+                        return None
+                    it.quantity -= 1
+                return f"Elixir Aging Cask matured {in_name} into {out_item.name}."
         return None
 
     def to_dict(self) -> dict[str, Any]:

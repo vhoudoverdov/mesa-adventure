@@ -618,12 +618,48 @@ class AuctionHouse:
         return True, "Withdrawn; the deposit is forfeit."
 
     # --- claims ---------------------------------------------------------------------------------------------
+    CLAIM_KEEP: int = 64
+
+    def _compact_claims(self) -> None:
+        """Keep `self.claims` bounded to `CLAIM_KEEP` entries without losing player wealth.
+
+        Only triggers when uncollected claims exceed `CLAIM_KEEP`: folds all pending copper
+        claims into one summary entry and liquidates oldest overflow item claims (at vendor
+        floor 35% of `value_copper`) into that copper entry so `save.json` cannot grow without bound.
+        """
+        if len(self.claims) <= self.CLAIM_KEEP:
+            return
+        total_copper = 0
+        items: list[dict[str, Any]] = []
+        for c in self.claims:
+            if not isinstance(c, dict):
+                continue
+            if c.get("kind") == "copper":
+                total_copper += max(0, int(c.get("amount", 0) or 0))
+            elif c.get("kind") == "item" and isinstance(c.get("item"), dict):
+                items.append(c)
+        max_items = self.CLAIM_KEEP - 1
+        if len(items) > max_items:
+            overflow = items[:-max_items]
+            items = items[-max_items:]
+            for oc in overflow:
+                raw_val = int(oc["item"].get("value_copper", 0) or 0)
+                total_copper += max(1, int(round(raw_val * 0.35)))
+        compacted: list[dict[str, Any]] = list(items)
+        if total_copper > 0:
+            compacted.append({"kind": "copper", "amount": total_copper, "label": "Consolidated desk proceeds & refunds"})
+        self.claims = compacted
+
     def _claim_item(self, item: dict[str, Any], label: str) -> None:
         self.claims.append({"kind": "item", "item": item, "label": label})
+        if len(self.claims) > self.CLAIM_KEEP:
+            self._compact_claims()
 
     def _claim_copper(self, amount: int, label: str) -> None:
         if amount > 0:
             self.claims.append({"kind": "copper", "amount": int(amount), "label": label})
+            if len(self.claims) > self.CLAIM_KEEP:
+                self._compact_claims()
 
     def collect(self, add_item: Callable[[Any], bool]) -> tuple[int, list[str]]:
         """Hand over everything owed. `add_item(InventoryItem) -> bool` places a piece in the pack; claims it
@@ -815,6 +851,8 @@ class AuctionHouse:
 
     # --- persistence ----------------------------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
+        if len(self.claims) > self.CLAIM_KEEP:
+            self._compact_claims()
         return {
             "listings": [l.to_dict() for l in self.listings],
             "claims": self.claims,
@@ -838,6 +876,8 @@ class AuctionHouse:
             rows = [Listing.from_dict(r) for r in (data.get("listings") or [])[: MAX_NPC_LISTINGS + MAX_PLAYER_LISTINGS + 4]]
             self.listings = [l for l in rows if l is not None]
             self.claims = [dict(c) for c in (data.get("claims") or []) if isinstance(c, dict) and c.get("kind") in ("item", "copper")]
+            if len(self.claims) > self.CLAIM_KEEP:
+                self._compact_claims()
             self.events = [dict(e) for e in (data.get("events") or []) if isinstance(e, dict)][-EVENT_KEEP:]
             self.history = [dict(h) for h in (data.get("history") or []) if isinstance(h, dict)][-HISTORY_KEEP:]
             self.hours = max(0, int(data.get("hours", 0)))

@@ -93,6 +93,11 @@ class Weapon(ABC):
         """True for fencing-style weapons (Estoc): `CombatVisualManager` plays a lunging thrust (`core/thrust_pose.py`)."""
         return False
 
+    @property
+    def is_finesse(self) -> bool:
+        """True for light/DEX-gated melee weapons (daggers, rapiers, estoc, seax, shamshir) scaling off max(STR, DEX)."""
+        return False
+
     def roll_damage(self, rng: random.Random | None = None) -> int:
         r = rng or random
         return r.randint(self.min_damage, self.max_damage)
@@ -551,8 +556,8 @@ class InventorySwordWeapon(MeleeWeapon):
     `heavy_two_handed_cadence=False` or a custom `swing_duration`.
     """
 
-    TWO_HANDED_SWORD_COOLDOWN_MULT: float = 1.25
-    TWO_HANDED_SWORD_SWING_MULT: float = 1.40
+    TWO_HANDED_SWORD_COOLDOWN_MULT: float = 1.10
+    TWO_HANDED_SWORD_SWING_MULT: float = 1.25
 
     def __init__(
         self,
@@ -569,6 +574,7 @@ class InventorySwordWeapon(MeleeWeapon):
         swing_duration: float | None = None,
         heavy_two_handed_cadence: bool = True,
         thrusting: bool = False,
+        finesse: bool = False,
     ) -> None:
         self._id = item_id
         self._name = name
@@ -579,6 +585,7 @@ class InventorySwordWeapon(MeleeWeapon):
         if self._thrusting and swing_duration is None:
             swing_duration = THRUST_SWING_DURATION
         self._dual_wield = bool(dual_wield)
+        self._finesse = bool(finesse or dual_wield or thrusting)
         self._two_handed = bool(two_handed or dual_wield)
         apply_heavy = self._two_handed and not self._dual_wield and bool(heavy_two_handed_cadence)
         self._cooldown = round(
@@ -642,6 +649,10 @@ class InventorySwordWeapon(MeleeWeapon):
     @property
     def is_thrusting(self) -> bool:
         return self._thrusting
+
+    @property
+    def is_finesse(self) -> bool:
+        return self._finesse
 
     @property
     def arc_half_deg(self) -> float:
@@ -888,6 +899,8 @@ class InventoryStaffWeapon(MeleeWeapon):
 _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "short_sword": (1, 5, 2.40, 0.42, 3.0, False),
     "twin_daggers": (3, 6, 2.25, 0.34, 2.6, True),
+    "whispersteel_twin_dirks": (8, 19, 2.35, 0.33, 2.8, True),
+    "eclipse_fang_daggers": (14, 30, 2.35, 0.31, 2.8, True),
     "estoc":       (3, 6, 2.90, THRUST_COOLDOWN, 3.0, False),
     "falchion":    (3, 7, 2.50, 0.48, 3.5, False),
     "tulwar":      (4, 7, 2.60, 0.46, 3.3, False),
@@ -898,7 +911,7 @@ _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "tundra_gothic_axe": (8, 13, 3.25, 0.70, 5.2, True),
 }
 
-_DUAL_WIELD_WEAPON_IDS: frozenset[str] = frozenset({"twin_daggers"})
+_DUAL_WIELD_WEAPON_IDS: frozenset[str] = frozenset({"twin_daggers", "whispersteel_twin_dirks", "eclipse_fang_daggers"})
 
 _STAFF_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
     "simple_wooden_staff":      (2, 5, 2.70, 0.48, 3.0),
@@ -924,6 +937,8 @@ def _focus_combat_spec(item_id: str) -> tuple[int, int, float, float, float]:
 # (min_dmg, max_dmg, reach, cooldown, knockback, projectile_speed, two_handed, ammo_type)
 _RANGED_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, float, bool, str]] = {
     "crossbow": (4, 8, 13.5, 0.58, 2.4, 17.0, False, "bolts"),
+    "gilded_windlass_crossbow": (9, 22, 14.5, 0.55, 2.8, 19.0, False, "bolts"),
+    "catacomb_siege_arbalest": (16, 35, 14.5, 0.52, 2.8, 19.0, False, "bolts"),
     # Slingshot: a caster's fallback — weaker and slower-flying than bows/crossbows, fires Pellets.
     "slingshot": (2, 4, 11.0, 0.52, 1.4, 14.5, False, "pellets"),
 }
@@ -1026,6 +1041,7 @@ def weapon_from_inventory_item(item) -> Weapon:
         if r_mn > 0 and r_mx >= r_mn:
             mn, mx = r_mn, r_mx
         is_dw = item_id in _DUAL_WIELD_WEAPON_IDS
+        is_fin = is_dw or any(tok in item_id for tok in ("dagger", "estoc", "rapier", "shamshir", "seax"))
         sw_dur = 0.22 if is_dw else None
         wpn = InventorySwordWeapon(
             item_id,
@@ -1039,6 +1055,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             dual_wield=is_dw,
             swing_duration=sw_dur,
             thrusting=is_thrusting_item(item_id, item),
+            finesse=is_fin,
         )
         wpn.elemental_edges = parse_elemental_edges(getattr(item, "stats", None))
         return wpn
@@ -1066,6 +1083,15 @@ def weapon_from_inventory_item(item) -> Weapon:
             pass
         r_mn = r_mn or 4
         r_mx = max(r_mn, r_mx or 8)
+        is_fin = (sub == "dagger") or is_dw or any(tok in item_id for tok in ("dagger", "estoc", "rapier", "shamshir", "seax"))
+        try:
+            from core.item_requirements import get_item_requirements
+
+            reqs = get_item_requirements(item).stat_requirements()
+            if "dexterity" in reqs and "strength" not in reqs:
+                is_fin = True
+        except Exception:
+            pass
         wpn = InventorySwordWeapon(
             item_id,
             str(getattr(item, "name", item_id)),
@@ -1078,6 +1104,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             dual_wield=is_dw,
             swing_duration=0.22 if is_dw else None,
             thrusting=is_thrusting_item(item_id, item),
+            finesse=is_fin,
         )
         wpn.elemental_edges = parse_elemental_edges(getattr(item, "stats", None))
         return wpn

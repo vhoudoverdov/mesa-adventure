@@ -3134,9 +3134,24 @@ class MesaUrsinaApp:
                 extra_msgs.append("staves already full")
         heal_amt = int(getattr(cat_item, "heal_hp", 0)) if cat_item is not None else 0
         if heal_amt > 0:
-            before = self.combat.hp
-            self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
-            gained = self.combat.hp - before
+            from assets.professions.alchemy import apply_restorative_heal
+
+            p_tier = int(getattr(cat_item, "tier", 1) or 1)
+            p_quint = bool(getattr(cat_item, "quintessence", False))
+            p_rgb = tuple(getattr(cat_item, "liquid_rgb", (255, 180, 120)))
+            new_hp, gained, ward_hp = apply_restorative_heal(
+                self.combat.hp,
+                self.combat.max_hp,
+                heal_amt,
+                tier=p_tier,
+                quintessence=p_quint,
+                potion_name=consumed.name,
+                color_rgb=p_rgb,
+                player_effects=self.player_effects if getattr(cat_item, "subtype", "") == "alchemy_potion" else None,
+            )
+            self.combat.hp = new_hp
+            if ward_hp > 0:
+                extra_msgs.append(f"+{ward_hp} Ward 10s")
             verb = "Ate" if getattr(cat_item, "subtype", "") == "dish" else "Drank"
             toast_msg = (
                 f"{verb} {consumed.name} (+{gained} HP!)"

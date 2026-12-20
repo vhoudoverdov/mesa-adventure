@@ -52,6 +52,9 @@ class MagicArmorSpec:
     primary_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
     bonus_rolls: tuple[StatRollSpec, ...] = ()
+    req_level: int = 0
+    req_stats: tuple[tuple[str, int], ...] = ()
+    vendor_sold: bool = True
 
 
 class MagicArmorItem(ArmorItem):
@@ -65,6 +68,13 @@ class MagicArmorItem(ArmorItem):
         self.visual_shape = spec.visual_shape
         self.primary_rgb = spec.primary_rgb
         self.accent_rgb = spec.accent_rgb
+        self.vendor_sold = spec.vendor_sold
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]] | None:
+        if self._spec.req_level > 0:
+            return self._spec.req_level, dict(self._spec.req_stats)
+        return None
 
     @property
     def id(self) -> str:
@@ -156,6 +166,9 @@ class MagicStaffSpec:
     crystal_rgb: tuple[int, int, int]
     bonus_rolls: tuple[StatRollSpec, ...] = ()
     base_weapon: str = "Staff"
+    req_level: int = 0
+    req_stats: tuple[tuple[str, int], ...] = ()
+    vendor_sold: bool = True
 
 
 class MagicStaffItem(StaffItem):
@@ -166,6 +179,13 @@ class MagicStaffItem(StaffItem):
         self.primary_rgb = spec.primary_rgb
         self.accent_rgb = spec.accent_rgb
         self.crystal_rgb = spec.crystal_rgb
+        self.vendor_sold = spec.vendor_sold
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]] | None:
+        if self._spec.req_level > 0:
+            return self._spec.req_level, dict(self._spec.req_stats)
+        return None
 
     @property
     def id(self) -> str:
@@ -283,6 +303,9 @@ class MagicTrinketSpec:
     primary_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
     bonus_rolls: tuple[StatRollSpec, ...]
+    req_level: int = 0
+    req_stats: tuple[tuple[str, int], ...] = ()
+    vendor_sold: bool = True
 
 
 class MagicTrinketItem(TrinketItem):
@@ -295,6 +318,13 @@ class MagicTrinketItem(TrinketItem):
         self.visual_shape = spec.visual_shape
         self.primary_rgb = spec.primary_rgb
         self.accent_rgb = spec.accent_rgb
+        self.vendor_sold = spec.vendor_sold
+
+    @property
+    def requirements(self) -> tuple[int, dict[str, int]] | None:
+        if self._spec.req_level > 0:
+            return self._spec.req_level, dict(self._spec.req_stats)
+        return None
 
     @property
     def id(self) -> str:
@@ -667,6 +697,183 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
             StatRollSpec("All Wards", 2, 4, "+{v}", 16),
         ),
     ),
+    # --- Tier V-VI High-Level Renowned Masterworks (L32-L48, vendor-sold gold sinks) ---
+    MagicArmorSpec(
+        "cathedral_warden_armet", "Cathedral Warden's Armet", ItemRarity.RENOWNED, "fighter", "head", "fighter_helm", "armet",
+        580, (14, 18), "Heavy", "Sanctuary Visor",
+        "High-crested steel armet etched with spire wards and lined in quilted crimson velvet for veteran bastion captains.",
+        (196, 206, 224), (240, 192, 74),
+        (
+            StatRollSpec("Max HP", 7, 13, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 4, "+{v}", 16),
+        ),
+        req_level=32, req_stats=(("strength", 34),), vendor_sold=True,
+    ),
+    MagicArmorSpec(
+        "catacomb_marshal_cuirass", "Catacomb Marshal's Cuirass", ItemRarity.RENOWNED, "fighter", "chest", "fighter_chest", "gothic_plate",
+        740, (19, 24), "Very Heavy", "Cryptwatch Harness",
+        "Fluted heavy breastplate reinforced with electrum ribs to withstand bone-crushing blows in the lower vaults.",
+        (164, 176, 198), (246, 202, 82),
+        (
+            StatRollSpec("Max HP", 10, 18, "+{v}", 14),
+            StatRollSpec("Shadow Ward", 2, 5, "+{v}", 12),
+        ),
+        req_level=44, req_stats=(("strength", 42),), vendor_sold=True,
+    ),
+    MagicArmorSpec(
+        "duskstalker_brigandine_hood", "Duskstalker's Brigandine Hood", ItemRarity.RENOWNED, "leather", "head", "leather_helm", "brigandine_cap",
+        560, (10, 13), "Light", "Shadow-Riveted Brow",
+        "Supple dusk-leather hood lined internally with overlapping blued-steel lames for silent veteran scouts.",
+        (54, 48, 66), (206, 172, 92),
+        (
+            StatRollSpec("Swiftness", 5, 11, "+{v}%", 8),
+            StatRollSpec("Max HP", 6, 11, "+{v}", 14),
+        ),
+        req_level=34, req_stats=(("dexterity", 35),), vendor_sold=True,
+    ),
+    MagicArmorSpec(
+        "shadowweave_brigandine_coat", "Shadowweave Brigandine Coat", ItemRarity.RENOWNED, "leather", "chest", "leather_chest", "brigandine",
+        710, (14, 19), "Medium", "Silent Lames",
+        "Tailored midnight brigandine studded in muted silver rivets that flex noiselessly during rapid dual-blade lunges.",
+        (44, 42, 58), (196, 204, 226),
+        (
+            StatRollSpec("Max HP", 8, 15, "+{v}", 14),
+            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Shadow Ward", 2, 4, "+{v}", 12),
+        ),
+        req_level=46, req_stats=(("dexterity", 43),), vendor_sold=True,
+    ),
+    MagicArmorSpec(
+        "astral_archivist_mitre", "Astral Archivist's Mitre", ItemRarity.RENOWNED, "caster", "head", "caster_helm", "mitre",
+        570, (7, 10), "Featherlight", "Star-Charted Crown",
+        "Ceremonial indigo mitre embroidered with silver astrolabe arcs that steady complex incantations under fire.",
+        (56, 62, 126), (244, 208, 96),
+        (
+            StatRollSpec("Spell Focus", 10, 18, "+{v}%", 8),
+            StatRollSpec("Charge Refresh", 8, 16, "+{v}%", 7),
+        ),
+        req_level=36, req_stats=(("magic", 36),), vendor_sold=True,
+    ),
+    MagicArmorSpec(
+        "voidspun_cantor_vestment", "Voidspun Cantor's Vestment", ItemRarity.RENOWNED, "caster", "chest", "caster_chest", "mantle",
+        720, (11, 15), "Light", "Resonant Orphrey",
+        "Deep plum sanctuary vestment woven with star-metal thread that drinks stray elemental sparks from the air.",
+        (82, 46, 118), (246, 206, 92),
+        (
+            StatRollSpec("Spell Focus", 12, 22, "+{v}%", 8),
+            StatRollSpec("Max HP", 7, 13, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 4, "+{v}", 16),
+        ),
+        req_level=48, req_stats=(("magic", 44),), vendor_sold=True,
+    ),
+    # --- Tier VII-VIII Sacred Endgame Armor Relics (L58-L78, drop & Auction House exclusive) ---
+    MagicArmorSpec(
+        "crown_of_the_undying_bastion", "Crown of the Undying Bastion", ItemRarity.SACRED, "fighter", "head", "fighter_helm", "close_helm",
+        1040, (20, 26), "Very Heavy", "Immortal Visage",
+        "Crowned close-helm forged from sun-tempered adamant, worn by the last sentinel of the sunken royal vaults.",
+        (228, 220, 196), (252, 198, 68),
+        (
+            StatRollSpec("Max HP", 12, 22, "+{v}", 14),
+            StatRollSpec("All Wards", 3, 5, "+{v}", 18),
+        ),
+        req_level=60, req_stats=(("strength", 52),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "aegis_plate_of_eternal_vigil", "Aegis Plate of the Eternal Vigil", ItemRarity.SACRED, "fighter", "chest", "fighter_chest", "maximilian_plate",
+        1360, (26, 34), "Massive", "Unbroken Citadel",
+        "Masterwork fluted plate harness inscribed inside every lame with ancient bastion oaths that shrug off lethal blows.",
+        (214, 222, 238), (250, 196, 72),
+        (
+            StatRollSpec("Max HP", 16, 28, "+{v}", 14),
+            StatRollSpec("All Wards", 3, 6, "+{v}", 18),
+            StatRollSpec("Restorative Grace", 10, 20, "+{v}%", 8),
+        ),
+        req_level=76, req_stats=(("strength", 62),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "greaves_of_the_sunken_throne", "Greaves of the Sunken Throne", ItemRarity.SACRED, "fighter", "legs", "fighter_legs", "gothic_legs",
+        1120, (21, 28), "Very Heavy", "Sovereign Stance",
+        "Articulated star-iron leg harness with winged gold poleyns that root the bearer against the fiercest crypt charges.",
+        (142, 152, 176), (246, 196, 76),
+        (
+            StatRollSpec("Max HP", 12, 22, "+{v}", 14),
+            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Shadow Ward", 3, 6, "+{v}", 14),
+        ),
+        req_level=66, req_stats=(("strength", 56),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "cowl_of_the_silent_eclipse", "Cowl of the Silent Eclipse", ItemRarity.SACRED, "leather", "head", "leather_helm", "leather_cowl",
+        1010, (14, 19), "Light", "Umbral Sight",
+        "Razor-fitted eclipse-leather cowl trimmed in moon-silver that sharpens aim in pitch-black catacomb halls.",
+        (36, 32, 52), (192, 212, 248),
+        (
+            StatRollSpec("Swiftness", 8, 15, "+{v}%", 8),
+            StatRollSpec("Max HP", 10, 18, "+{v}", 14),
+            StatRollSpec("Shadow Ward", 3, 5, "+{v}", 14),
+        ),
+        req_level=58, req_stats=(("dexterity", 50),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "cuirass_of_the_crimson_eclipse", "Cuirass of the Crimson Eclipse", ItemRarity.SACRED, "leather", "chest", "leather_chest", "cuir_bouilli",
+        1320, (20, 26), "Medium", "Heartseeker Mail",
+        "Molded crimson-black cuir bouilli etched with silver ward-lines, combining plate-like resilience with a duellist's grace.",
+        (96, 28, 42), (236, 192, 88),
+        (
+            StatRollSpec("Max HP", 14, 24, "+{v}", 14),
+            StatRollSpec("Swiftness", 8, 16, "+{v}%", 8),
+            StatRollSpec("All Wards", 2, 5, "+{v}", 18),
+        ),
+        req_level=74, req_stats=(("dexterity", 60),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "leggings_of_the_phantom_stride", "Leggings of the Phantom Stride", ItemRarity.SACRED, "leather", "legs", "leather_legs", "brigandine_legs",
+        1090, (16, 22), "Light", "Ghost-Step Cuisses",
+        "Shadow-tanned cuisses reinforced at the knees with pale star-steel cops that carry a rogue past swinging blades.",
+        (46, 42, 62), (186, 218, 250),
+        (
+            StatRollSpec("Stride", 3, 5, "+{v}%", 8),
+            StatRollSpec("Max HP", 10, 18, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 4, "+{v}", 18),
+        ),
+        req_level=64, req_stats=(("dexterity", 54),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "diadem_of_the_first_constellation", "Diadem of the First Constellation", ItemRarity.SACRED, "caster", "head", "caster_helm", "tiara",
+        1020, (11, 15), "Featherlight", "Celestial Mind",
+        "Three-tiered electrum tiara set with fallen star-sapphires that hum in harmony with high astral tides.",
+        (232, 214, 156), (126, 214, 255),
+        (
+            StatRollSpec("Spell Focus", 16, 26, "+{v}%", 8),
+            StatRollSpec("Charge Refresh", 12, 22, "+{v}%", 8),
+            StatRollSpec("Max HP", 9, 16, "+{v}", 14),
+        ),
+        req_level=62, req_stats=(("magic", 53),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "mantle_of_the_shattered_firmament", "Mantle of the Shattered Firmament", ItemRarity.SACRED, "caster", "chest", "caster_chest", "shroud",
+        1350, (16, 22), "Light", "Astral Sovereign",
+        "Starless twilight mantle woven with living ley-gold threads that amplify destructive bolts and turn aside dark curses.",
+        (38, 32, 78), (248, 206, 86),
+        (
+            StatRollSpec("Spell Focus", 18, 30, "+{v}%", 8),
+            StatRollSpec("Max HP", 12, 22, "+{v}", 14),
+            StatRollSpec("All Wards", 3, 6, "+{v}", 18),
+        ),
+        req_level=78, req_stats=(("magic", 64),), vendor_sold=False,
+    ),
+    MagicArmorSpec(
+        "vestments_of_the_eternal_hourglass", "Vestments of the Eternal Hourglass", ItemRarity.SACRED, "caster", "legs", "caster_legs", "leather_cuisses",
+        1080, (13, 18), "Light", "Chrono-Woven Hem",
+        "Layered silk-and-brocade leg vestments weighted with tiny gold hourglasses that steady footing across warped time.",
+        (68, 52, 114), (244, 202, 88),
+        (
+            StatRollSpec("Charge Refresh", 12, 24, "+{v}%", 8),
+            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Max HP", 10, 18, "+{v}", 14),
+        ),
+        req_level=68, req_stats=(("magic", 57),), vendor_sold=False,
+    ),
 )
 
 
@@ -976,7 +1183,73 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
            (StatRollSpec("Spell Focus", 14, 26, "+{v}%", 8), StatRollSpec("Max HP", 3, 7, "+{v}", 14))),
 )
 
-MAGIC_STAFF_SPECS = MAGIC_STAFF_SPECS + ARCANE_FOCUS_SPECS
+MAGIC_STAFF_SPECS = MAGIC_STAFF_SPECS + ARCANE_FOCUS_SPECS + (
+    MagicStaffSpec(
+        "archcantors_sunspire_staff", "Archcantor's Sunspire Staff", ItemRarity.RENOWNED, 640, (14, 22),
+        (
+            SpellPoolEntry("adept_magic_bolt", 6.0, 28),
+            SpellPoolEntry("adept_bolt", 6.0, 30),
+            SpellPoolEntry("archmage_nova", 3.5, 64),
+            SpellPoolEntry("archmage_ward_fire", 3.0, 56),
+        ),
+        40.0,
+        "Gilded sunspire stave carried by senior sanctuary lectors, storing a deep reservoir of Adept and Archmage charges.",
+        (178, 132, 68), (246, 204, 84), (255, 214, 96),
+        (StatRollSpec("Spell Focus", 14, 24, "+{v}%", 8), StatRollSpec("Charge Refresh", 10, 18, "+{v}%", 7)),
+        req_level=36, req_stats=(("magic", 36),), vendor_sold=True,
+    ),
+    MagicStaffSpec(
+        "catacomb_leyweaver_stave", "Catacomb Leyweaver Stave", ItemRarity.RENOWNED, 780, (14, 24),
+        (
+            SpellPoolEntry("archmage_chain_lightning", 4.0, 68),
+            SpellPoolEntry("archmage_venom_mist", 3.5, 72),
+            SpellPoolEntry("adept_void", 5.0, 38),
+            SpellPoolEntry("archmage_ward_shadow", 3.0, 60),
+        ),
+        38.0,
+        "Obsidian-shod leyline stave bound in pale electrum rings, tuned to the deep currents beneath Crownwatch.",
+        (56, 48, 76), (212, 184, 96), (176, 118, 255),
+        (StatRollSpec("Spell Focus", 16, 26, "+{v}%", 8), StatRollSpec("Max HP", 8, 14, "+{v}", 14)),
+        req_level=48, req_stats=(("magic", 44),), vendor_sold=True,
+    ),
+    MagicStaffSpec(
+        "sceptre_of_the_unending_choir", "Sceptre of the Unending Choir", ItemRarity.SACRED, 1180, (16, 24),
+        (
+            SpellPoolEntry("archmage_nova", 5.0, 82),
+            SpellPoolEntry("archmage_chain_lightning", 5.0, 84),
+            SpellPoolEntry("archmage_haste", 3.0, 74),
+            SpellPoolEntry("wizard_summon_undead_cleric", 2.5, 110),
+        ),
+        34.0,
+        "Sacred sanctuary great-stave crowned with a singing solar prism that replenishes its charges with uncanny haste.",
+        (232, 212, 152), (250, 196, 72), (255, 242, 156),
+        (
+            StatRollSpec("Spell Focus", 20, 32, "+{v}%", 8),
+            StatRollSpec("Charge Refresh", 16, 28, "+{v}%", 8),
+            StatRollSpec("Max HP", 10, 18, "+{v}", 14),
+        ),
+        req_level=64, req_stats=(("magic", 54),), vendor_sold=False,
+    ),
+    MagicStaffSpec(
+        "chronicle_stave_of_the_first_star", "Chronicle Stave of the First Star", ItemRarity.SACRED, 1450, (18, 24),
+        (
+            SpellPoolEntry("archmage_nova", 4.5, 86),
+            SpellPoolEntry("archmage_entropic_decay", 4.0, 96),
+            SpellPoolEntry("archmage_venom_mist", 4.0, 88),
+            SpellPoolEntry("archmage_stop", 2.5, 120),
+            SpellPoolEntry("wizard_unwind", 2.0, 125),
+        ),
+        30.0,
+        "Ancient meteor-ivory stave inscribed with the realm's earliest astral calendar, bending flame, entropy, and time itself.",
+        (44, 38, 86), (248, 208, 88), (144, 232, 255),
+        (
+            StatRollSpec("Spell Focus", 22, 36, "+{v}%", 8),
+            StatRollSpec("Charge Refresh", 18, 30, "+{v}%", 8),
+            StatRollSpec("All Wards", 3, 5, "+{v}", 18),
+        ),
+        req_level=80, req_stats=(("magic", 65),), vendor_sold=False,
+    ),
+)
 
 # ===========================================================================
 # 4: MAGIC & RENOWNED TRINKETS (7 items: 5 Magic + 2 Renowned)
@@ -1039,6 +1312,55 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
             StatRollSpec("Coin Find", 10, 22, "+{v}%", 6),
             StatRollSpec("Spell Focus", 8, 16, "+{v}%", 8),
         ),
+    ),
+    MagicTrinketSpec(
+        "grand_astrolabe_medallion", "Grand Astrolabe Medallion", ItemRarity.RENOWNED, "necklace", "star_seal",
+        580, "Revolving Horizon Rings", "Observatory Reliquary",
+        "Heavy gold-and-lapis astrolabe worn on a double chain, aligning its bearer's strikes and spells with the upper stars.",
+        (242, 202, 78), (74, 142, 232),
+        (
+            StatRollSpec("Max HP", 8, 15, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 4, "+{v}", 16),
+            StatRollSpec("Charge Refresh", 12, 22, "+{v}%", 7),
+        ),
+        req_level=38, vendor_sold=True,
+    ),
+    MagicTrinketSpec(
+        "ironpeak_guildmasters_seal", "Ironpeak Guildmaster's Seal", ItemRarity.RENOWNED, "charm", "relic_pouch",
+        660, "Moot Sovereign Stamp", "Guildhall Charter",
+        "Massive electrum charter-seal carried in a velvet pouch by master delvers, conferring grit and swiftness in deep tombs.",
+        (224, 188, 84), (156, 52, 58),
+        (
+            StatRollSpec("Max HP", 9, 16, "+{v}", 14),
+            StatRollSpec("Swiftness", 6, 12, "+{v}%", 8),
+            StatRollSpec("Coin Find", 12, 24, "+{v}%", 6),
+        ),
+        req_level=46, vendor_sold=True,
+    ),
+    MagicTrinketSpec(
+        "amulet_of_the_undying_eclipse", "Amulet of the Undying Eclipse", ItemRarity.SACRED, "necklace", "phylactery",
+        1080, "Twin-Sun Reliquary", "Catacomb High Vault",
+        "Sacred black-diamond phylactery ringed in blazing sun-gold, shielding the heart against abyssal cold and catacomb choirs.",
+        (42, 36, 64), (252, 204, 76),
+        (
+            StatRollSpec("Max HP", 14, 24, "+{v}", 14),
+            StatRollSpec("All Wards", 3, 6, "+{v}", 18),
+            StatRollSpec("Spell Focus", 12, 22, "+{v}%", 8),
+        ),
+        req_level=66, vendor_sold=False,
+    ),
+    MagicTrinketSpec(
+        "hourglass_of_the_last_vigil", "Hourglass of the Last Vigil", ItemRarity.SACRED, "charm", "bone_charm",
+        1240, "Unfading Star-Sand", "Astral Sanctuary",
+        "Pocket hourglass blown from diamond-clear star-glass whose golden grains fall upward whenever lethal peril draws near.",
+        (244, 226, 168), (138, 224, 255),
+        (
+            StatRollSpec("Max HP", 14, 26, "+{v}", 14),
+            StatRollSpec("Swiftness", 8, 16, "+{v}%", 8),
+            StatRollSpec("Charge Refresh", 16, 28, "+{v}%", 8),
+            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+        ),
+        req_level=78, vendor_sold=False,
     ),
 )
 
