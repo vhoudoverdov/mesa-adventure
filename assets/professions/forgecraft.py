@@ -47,10 +47,11 @@ class ForgeRecipe:
     mw_spell_focus_pct: float = 0.0
     spell_cd_mult: float = 1.0
     mw_spell_cd_mult: float = 1.0
-    # --- Ammunition batch parameters (used when kind == "ammo") ---
+    # --- Ammunition / Gem batch parameters ---
     ammo_item_id: str = ""
     ammo_qty: int = 0
     mw_ammo_qty: int = 0
+    requires_catalyst: str = ""                # e.g. "lapidary_flux" (from Alchemy) for gem cutting
     color_rgb: tuple[int, int, int] = (218, 152, 92)
 
     @property
@@ -256,10 +257,298 @@ FORGE_RECIPES: tuple[ForgeRecipe, ...] = (
         deposits=(("silver", 1),),
         value_copper=24,
         description="Dense cast silver shot molded for crisp sling arcs.",
-        ammo_item_id="pellets",
+        ammo_item_id="silver_shot_pellets",
         ammo_qty=30,
         mw_ammo_qty=45,
         color_rgb=(214, 226, 240),
+    ),
+    ForgeRecipe(
+        id="forge_quartz_arrows",
+        name="Fletched Bodkin Arrows",
+        kind="ammo",
+        rarity="common",
+        min_level=1,
+        deposits=(("quartz", 1),),
+        value_copper=14,
+        description="Straight ashwood arrows tipped with knapped stone-and-iron bodkin points.",
+        ammo_item_id="arrows",
+        ammo_qty=30,
+        mw_ammo_qty=45,
+        color_rgb=(228, 210, 168),
+    ),
+    ForgeRecipe(
+        id="forge_iron_shot_pellets",
+        name="Cast Iron Sling Pellets",
+        kind="ammo",
+        rarity="common",
+        min_level=1,
+        deposits=(("copper", 1), ("quartz", 1)),
+        value_copper=22,
+        description="Heavy cast iron pellets ground round against quartz grit for truer arcs.",
+        ammo_item_id="iron_shot_pellets",
+        ammo_qty=30,
+        mw_ammo_qty=45,
+        color_rgb=(164, 172, 184),
+    ),
+    ForgeRecipe(
+        id="forge_steel_broadhead_arrows",
+        name="Steel Broadhead Arrows",
+        kind="ammo",
+        rarity="uncommon",
+        min_level=2,
+        deposits=(("copper", 1), ("silver", 1)),
+        value_copper=36,
+        description="Tempered armor-piercing broadheads forged for hunting and delve skirmishes.",
+        ammo_item_id="steel_broadhead_arrows",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(206, 214, 224),
+    ),
+    ForgeRecipe(
+        id="forge_barbed_bolts",
+        name="Barbed Steel Bolts",
+        kind="ammo",
+        rarity="uncommon",
+        min_level=2,
+        deposits=(("copper", 2), ("silver", 1)),
+        value_copper=38,
+        description="Heavy barbed steel quarrels hammered to punch cleanly through hide and mail.",
+        ammo_item_id="barbed_bolts",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(198, 206, 218),
+    ),
+    ForgeRecipe(
+        id="forge_silvered_arrows",
+        name="Silvered Arrows",
+        kind="ammo",
+        rarity="rare",
+        min_level=3,
+        deposits=(("silver", 1), ("quartz", 1)),
+        value_copper=64,
+        description="Silver-jacketed arrowheads that bite deep into restless undead.",
+        ammo_item_id="silvered_arrows",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(224, 236, 250),
+    ),
+    ForgeRecipe(
+        id="forge_silvered_bolts",
+        name="Silvered Bolts",
+        kind="ammo",
+        rarity="rare",
+        min_level=3,
+        deposits=(("silver", 2), ("quartz", 1)),
+        value_copper=72,
+        description="Catacomb-ready silvered quarrels blessed against the grave.",
+        ammo_item_id="silvered_bolts",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(222, 234, 248),
+    ),
+    ForgeRecipe(
+        id="forge_ember_arrows",
+        name="Ember-Tipped Arrows",
+        kind="ammo",
+        rarity="rare",
+        min_level=4,
+        deposits=(("copper", 1), ("gold", 1)),
+        value_copper=78,
+        description="Gilded incendiary arrowheads that ignite into fiery streaks upon release.",
+        ammo_item_id="ember_arrows",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(255, 146, 58),
+    ),
+    ForgeRecipe(
+        id="forge_frost_arrows",
+        name="Frost-Tipped Arrows",
+        kind="ammo",
+        rarity="rare",
+        min_level=4,
+        deposits=(("quartz", 2), ("silver", 1)),
+        value_copper=78,
+        description="Quartz-chilled arrowheads that trail rime and slow struck targets.",
+        ammo_item_id="frost_arrows",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(142, 224, 255),
+    ),
+    ForgeRecipe(
+        id="forge_venom_arrows",
+        name="Venom-Barbed Arrows",
+        kind="ammo",
+        rarity="rare",
+        min_level=4,
+        deposits=(("copper", 1), ("amethyst", 1)),
+        value_copper=80,
+        description="Grooved hunting arrows steeped in acrid mineral-and-bog venom.",
+        ammo_item_id="venom_arrows",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(114, 218, 92),
+    ),
+    ForgeRecipe(
+        id="forge_ember_bolts",
+        name="Ember Bolts",
+        kind="ammo",
+        rarity="rare",
+        min_level=4,
+        deposits=(("copper", 2), ("gold", 1)),
+        value_copper=82,
+        description="Incendiary crossbow quarrels packed with hearth-resin and hot shavings.",
+        ammo_item_id="ember_bolts",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(255, 136, 52),
+    ),
+    ForgeRecipe(
+        id="forge_voltaic_bolts",
+        name="Voltaic Bolts",
+        kind="ammo",
+        rarity="rare",
+        min_level=5,
+        deposits=(("silver", 1), ("amethyst", 1)),
+        value_copper=86,
+        description="Copper-and-amethyst coiled quarrels that discharge crackling lightning on hit.",
+        ammo_item_id="voltaic_bolts",
+        ammo_qty=25,
+        mw_ammo_qty=40,
+        color_rgb=(168, 212, 255),
+    ),
+    ForgeRecipe(
+        id="forge_sunstone_piercer_arrows",
+        name="Sunstone Piercer Arrows",
+        kind="ammo",
+        rarity="mythic",
+        min_level=7,
+        deposits=(("sunstone", 1), ("silver", 1)),
+        value_copper=165,
+        description="Masterwork sunstone-tipped war arrows that cleave heavy armor in solar fire.",
+        ammo_item_id="sunstone_piercer_arrows",
+        ammo_qty=20,
+        mw_ammo_qty=35,
+        color_rgb=(255, 206, 84),
+    ),
+    ForgeRecipe(
+        id="forge_sunstone_siege_bolts",
+        name="Sunstone Siege Bolts",
+        kind="ammo",
+        rarity="mythic",
+        min_level=7,
+        deposits=(("sunstone", 1), ("quartz", 1)),
+        value_copper=170,
+        description="Dense sunstone-cored siege quarrels built to pierce warlord plate.",
+        ammo_item_id="sunstone_siege_bolts",
+        ammo_qty=20,
+        mw_ammo_qty=35,
+        color_rgb=(255, 202, 78),
+    ),
+    # --- Faceted Socketable Gems (require mined minerals + Alchemy's Lapidary Flux) ---
+    ForgeRecipe(
+        id="forge_gem_ember_ruby",
+        name="Cut Ember Ruby",
+        kind="gem",
+        rarity="uncommon",
+        min_level=3,
+        deposits=(("copper", 2),),
+        value_copper=74,
+        description="Facet copper-rich ore with Alchemy's Lapidary Flux to bind a socketable Ember Ruby.",
+        ammo_item_id="gem_ember_ruby",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(232, 68, 62),
+    ),
+    ForgeRecipe(
+        id="forge_gem_frost_sapphire",
+        name="Cut Frost Sapphire",
+        kind="gem",
+        rarity="uncommon",
+        min_level=3,
+        deposits=(("quartz", 2),),
+        value_copper=74,
+        description="Steep quartz clusters in Lapidary Flux and facet a socketable Frost Sapphire.",
+        ammo_item_id="gem_frost_sapphire",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(76, 152, 242),
+    ),
+    ForgeRecipe(
+        id="forge_gem_venom_emerald",
+        name="Cut Moss Emerald",
+        kind="gem",
+        rarity="uncommon",
+        min_level=3,
+        deposits=(("copper", 1), ("quartz", 1)),
+        value_copper=76,
+        description="Fuse verdigris copper and clear quartz in Lapidary Flux into a socketable Moss Emerald.",
+        ammo_item_id="gem_venom_emerald",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(66, 198, 108),
+    ),
+    ForgeRecipe(
+        id="forge_gem_gilded_topaz",
+        name="Cut Gilded Topaz",
+        kind="gem",
+        rarity="rare",
+        min_level=4,
+        deposits=(("gold", 1),),
+        value_copper=88,
+        description="Clarify raw gold lode with Lapidary Flux into a lucky socketable Gilded Topaz.",
+        ammo_item_id="gem_gilded_topaz",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(246, 202, 72),
+    ),
+    ForgeRecipe(
+        id="forge_gem_ward_diamond",
+        name="Cut Ward Diamond",
+        kind="gem",
+        rarity="rare",
+        min_level=5,
+        deposits=(("silver", 2),),
+        value_copper=145,
+        description="Compress silver-bound crystal with Lapidary Flux into a resilient Ward Diamond.",
+        ammo_item_id="gem_ward_diamond",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(226, 240, 255),
+    ),
+    ForgeRecipe(
+        id="forge_gem_astral_amethyst",
+        name="Cut Astral Amethyst",
+        kind="gem",
+        rarity="rare",
+        min_level=5,
+        deposits=(("amethyst", 2),),
+        value_copper=148,
+        description="Star-cut amethyst geodes bathed in Lapidary Flux into a socketable Astral Amethyst.",
+        ammo_item_id="gem_astral_amethyst",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(186, 98, 244),
+    ),
+    ForgeRecipe(
+        id="forge_gem_blood_garnet",
+        name="Cut Hearth Garnet",
+        kind="gem",
+        rarity="mythic",
+        min_level=7,
+        deposits=(("sunstone", 1),),
+        value_copper=160,
+        description="Quench sunstone in Alchemy's Lapidary Flux to facet a socketable Hearth Garnet.",
+        ammo_item_id="gem_blood_garnet",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(196, 44, 72),
     ),
 )
 
@@ -279,6 +568,18 @@ def mineral_id_from_item_id(item_id: str) -> tuple[str, bool] | None:
     return rest, shiny
 
 
+def catalyst_slug_from_item_id(item_id: str) -> tuple[str, bool] | None:
+    """Return `(catalyst_slug, is_quintessence)` if `item_id` is an Alchemy forge catalyst (e.g. Lapidary Flux)."""
+    if not isinstance(item_id, str) or not item_id.startswith("pot_lapidary_flux_"):
+        return None
+    return "lapidary_flux", item_id.endswith("_q")
+
+
+def is_forge_input(item_id: str) -> bool:
+    """True when `item_id` is accepted by the Forge tray (mined mineral or Alchemy Lapidary Flux)."""
+    return mineral_id_from_item_id(item_id) is not None or catalyst_slug_from_item_id(item_id) is not None
+
+
 def deposit_counts_from_items(item_counts: dict[str, int]) -> tuple[dict[str, int], bool]:
     """Sum placed `min_*` items into `{deposit_type: count}` and return whether any shiny mineral was present."""
     pool: dict[str, int] = {}
@@ -287,28 +588,49 @@ def deposit_counts_from_items(item_counts: dict[str, int]) -> tuple[dict[str, in
         if qty <= 0:
             continue
         decoded = mineral_id_from_item_id(item_id)
-        if decoded is None:
+        if decoded is not None:
+            mid, is_shiny = decoded
+            if is_shiny:
+                has_shiny = True
+            dep = MINERAL_BY_ID[mid].deposit_type
+            pool[dep] = pool.get(dep, 0) + int(qty)
             continue
-        mid, is_shiny = decoded
-        if is_shiny:
+        cat = catalyst_slug_from_item_id(item_id)
+        if cat is not None and cat[1]:
             has_shiny = True
-        dep = MINERAL_BY_ID[mid].deposit_type
-        pool[dep] = pool.get(dep, 0) + int(qty)
     return pool, has_shiny
 
 
+def catalyst_counts_from_items(item_counts: dict[str, int]) -> dict[str, int]:
+    """Count Alchemy catalyst vials (e.g. `lapidary_flux`) placed in the Forge tray."""
+    cats: dict[str, int] = {}
+    for item_id, qty in item_counts.items():
+        if qty <= 0:
+            continue
+        cat = catalyst_slug_from_item_id(item_id)
+        if cat is not None:
+            cats[cat[0]] = cats.get(cat[0], 0) + int(qty)
+    return cats
+
+
 def match_forge_recipe(item_counts: dict[str, int]) -> tuple[ForgeRecipe, int, bool] | None:
-    """Match an exact multiple (`1..MAX_FORGE_BATCH`) of a `ForgeRecipe`'s deposit requirements.
+    """Match an exact multiple (`1..MAX_FORGE_BATCH`) of a `ForgeRecipe`'s deposit (+ optional catalyst) requirements.
 
     Returns `(recipe, batch_count, has_shiny)` or `None` if no recipe matches cleanly.
     """
     pool, has_shiny = deposit_counts_from_items(item_counts)
+    cats = catalyst_counts_from_items(item_counts)
     if not pool:
         return None
     best: tuple[ForgeRecipe, int] | None = None
     for recipe in FORGE_RECIPES:
         req = recipe.req_dict
         if set(pool.keys()) != set(req.keys()):
+            continue
+        if recipe.requires_catalyst:
+            if set(cats.keys()) != {recipe.requires_catalyst}:
+                continue
+        elif cats:
             continue
         k: int | None = None
         ok = True
@@ -323,6 +645,9 @@ def match_forge_recipe(item_counts: dict[str, int]) -> tuple[ForgeRecipe, int, b
             elif k != mult:
                 ok = False
                 break
+        if ok and k is not None and recipe.requires_catalyst:
+            if cats.get(recipe.requires_catalyst, 0) != k:
+                ok = False
         if ok and k is not None and 1 <= k <= MAX_FORGE_BATCH:
             if best is None or recipe.total_inputs > best[0].total_inputs:
                 best = (recipe, k)
@@ -389,7 +714,7 @@ def forge(
         else:
             normal += 1
         profile.get_record(recipe.id).record_catch(1.0, is_shiny=is_mw, biome=recipe.kind)
-        if recipe.kind == "ammo":
+        if recipe.kind in ("ammo", "gem"):
             qty = recipe.mw_ammo_qty if is_mw else recipe.ammo_qty
             out_counts[recipe.ammo_item_id] = out_counts.get(recipe.ammo_item_id, 0) + qty
         else:

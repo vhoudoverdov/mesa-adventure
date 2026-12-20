@@ -352,6 +352,9 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
        "Four-leaf green. Rare finds come easier.", shiny_bonus=0.08),
     _p("cloverleaf_elixir", "Cloverleaf Elixir", "luck", {"fortune": 2, "radiance": 1, "clarity": 1}, 5, 90, (150, 250, 170),
        "The world conspires, gently, in your favor.", shiny_bonus=0.14),
+    # --- Crafting Catalyst (feeds Forgecraft gem faceting) ---
+    _p("lapidary_flux", "Lapidary Flux", "arcane", {"clarity": 2, "ember": 1, "radiance": 1}, 2, 60, (132, 234, 242),
+       "Clear alchemical binding solvent used at the Forge to facet socketable gemstones.", spell_focus_pct=0.05),
 )
 POTION_BY_ID: dict[str, PotionSpec] = {p.id: p for p in POTION_CATALOG}
 

@@ -31,6 +31,10 @@ class HerbSpec:
     shiny_accent_rgb: tuple[int, int, int]
     lore: str
 
+    @property
+    def required_tool_tier(self) -> int:
+        return {"common": 1, "uncommon": 2, "rare": 3, "mythic": 4}.get(self.rarity, 1)
+
 
 HERB_CATALOG: tuple[HerbSpec, ...] = (
     # --- Red-Rock Mesa ---
@@ -538,6 +542,22 @@ def tick_herbs(nodes: list[HerbNode], dt: float) -> None:
             if node.respawn_timer <= 0.0:
                 node.depleted = False
                 node.respawn_timer = 0.0
+
+
+def can_gather_herb(node: HerbNode, tool_tier: int) -> tuple[bool, str]:
+    """Return `(ok, message)` checking whether `tool_tier` (0 = barehanded, 1..4 = sickle) can harvest `node`.
+
+    Common (Tier 1) herbs can always be gathered barehanded or with any sickle; Uncommon/Rare/Mythic
+    herbs require a Tier 2 / 3 / 4 Herbalism Sickle equipped.
+    """
+    req = int(getattr(node.spec, "required_tool_tier", 1) or 1)
+    effective_tier = max(1, int(tool_tier))
+    if effective_tier < req:
+        from assets.items.tool_catalog import TOOL_TIER_NAMES
+
+        req_name = TOOL_TIER_NAMES["sickle"].get(req, f"Tier {req} Sickle")
+        return False, f"{node.spec.name} requires a Tier {req} Sickle ({req_name} or better)!"
+    return True, ""
 
 
 def gather_herb_node(

@@ -697,6 +697,62 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
             StatRollSpec("All Wards", 2, 4, "+{v}", 16),
         ),
     ),
+    # --- CASTER PANTS / LEGS (3 Magic + 2 Renowned + 1 Sacred) ---
+    MagicArmorSpec(
+        "runethread_hose", "Runethread Hose", ItemRarity.MAGIC, "caster", "legs", "caster_legs", "hose",
+        130, (3, 5), "Featherlight", "Inscribed Hem",
+        "Indigo cloth hose stitched with pale rune-thread that steadies a caster's stance mid-incantation.",
+        (74, 96, 154), (134, 208, 255),
+        (StatRollSpec("Magic", 1, 3, "+{v} Magic", 14), StatRollSpec("Charge Refresh", 6, 12, "+{v}%", 8)),
+    ),
+    MagicArmorSpec(
+        "starlit_silk_leggings", "Starlit Silk Leggings", ItemRarity.MAGIC, "caster", "legs", "caster_legs", "silk_legs",
+        160, (4, 6), "Featherlight", "Astral Weave",
+        "Midnight-blue silk leggings speckled with silvered thread that shimmer softly beneath moonlight.",
+        (56, 72, 134), (218, 228, 252),
+        (StatRollSpec("Spell Focus", 6, 12, "+{v}%", 9), StatRollSpec("Shadow Ward", 1, 3, "+{v}", 10)),
+    ),
+    MagicArmorSpec(
+        "emberweave_trousers", "Emberweave Trousers", ItemRarity.MAGIC, "caster", "legs", "caster_legs", "trousers",
+        185, (4, 7), "Light", "Cinder-Proof",
+        "Crimson-dyed wool trousers spun with salamander-ash thread that turn aside scorching blasts.",
+        (146, 52, 46), (246, 174, 68),
+        (StatRollSpec("Fire Ward", 2, 4, "+{v}", 10), StatRollSpec("Max HP", 2, 5, "+{v}", 12)),
+    ),
+    MagicArmorSpec(
+        "astral_pleated_chausses", "Astral Pleated Chausses", ItemRarity.RENOWNED, "caster", "legs", "caster_legs", "pleated_legs",
+        380, (6, 9), "Featherlight", "Celestial Fold",
+        "Deep violet pleated chausses sewn with star-metal clasps that hum softly as staves draw ambient mana.",
+        (86, 58, 146), (236, 198, 92),
+        (
+            StatRollSpec("Magic", 3, 6, "+{v} Magic", 14),
+            StatRollSpec("Spell Focus", 10, 18, "+{v}%", 9),
+            StatRollSpec("Charge Refresh", 10, 18, "+{v}%", 8),
+        ),
+    ),
+    MagicArmorSpec(
+        "tidebinder_brocade_leggings", "Tidebinder Brocade Leggings", ItemRarity.RENOWNED, "caster", "legs", "caster_legs", "brocade_legs",
+        420, (7, 10), "Light", "Storm-Lined",
+        "Sea-teal brocade leggings lined with pearl-weave silk, granting calm footing in flooded vaults.",
+        (46, 118, 132), (166, 232, 248),
+        (
+            StatRollSpec("Magic", 3, 6, "+{v} Magic", 14),
+            StatRollSpec("Water Ward", 2, 5, "+{v}", 12),
+            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+        ),
+    ),
+    MagicArmorSpec(
+        "constellation_silk_chausses", "Constellation Silk Chausses", ItemRarity.SACRED, "caster", "legs", "caster_legs", "brocade_legs",
+        860, (9, 13), "Featherlight", "Woven Firmament",
+        "Sacred midnight-velvet chausses traced with living star-lines that bend hostile magic aside.",
+        (42, 44, 96), (252, 214, 98),
+        (
+            StatRollSpec("Magic", 5, 9, "+{v} Magic", 14),
+            StatRollSpec("Spell Focus", 15, 25, "+{v}%", 10),
+            StatRollSpec("All Wards", 3, 6, "+{v}", 16),
+        ),
+        vendor_sold=False,
+    ),
     # --- Tier V-VI High-Level Renowned Masterworks (L32-L48, vendor-sold gold sinks) ---
     MagicArmorSpec(
         "cathedral_warden_armet", "Cathedral Warden's Armet", ItemRarity.RENOWNED, "fighter", "head", "fighter_helm", "armet",

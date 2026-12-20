@@ -80,6 +80,8 @@ class CharacterStats:
     shield_armor_bonus: int = 0
     armor_rating: int = 0
     spell_cooldown_mult: float = 1.0   # Alchemy potions: < 1 shortens staff/wand spell cooldowns
+    coin_find_pct: float = 0.0         # Bonus gold/coin find fraction (0.25 = +25% coins dropped)
+    active_sets: tuple[tuple[str, int], ...] = ()  # ((set_id, equipped_piece_count), ...)
 
     def _non_alloc_delta(self, key: str) -> int:
         """Stat offset from baseline caused by gear and buffs only (spent level-up points excluded)."""
@@ -230,6 +232,8 @@ def _apply_innate_item_stats(
             extras["bonus_regen_pct"] += val / 100.0
         elif k == "all wards":
             extras["bonus_ward_flat"] += val
+        elif k == "coin find":
+            extras["coin_find_pct"] += val / 100.0
         elif k in ("fire ward", "water ward", "shadow ward"):
             extras["elemental_ward_sum"] += val
         elif k == "block":
@@ -299,9 +303,14 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         "shield_block_reduction": 0.0,
         "shield_armor_bonus": 0.0,
         "armor_rating": 0.0,
+        "coin_find_pct": 0.0,
     }
 
+    active_sets_list: list[tuple[str, int]] = []
     if inventory is not None:
+        from assets.items.gem_catalog import GEM_CATALOG
+        from core.item_sets import active_set_bonuses
+
         for bag in getattr(inventory, "bags", ()):
             for item in getattr(bag, "slots", ()):
                 if item is None or not getattr(item, "equipped", False):
@@ -317,6 +326,49 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                             extras["bonus_max_hp"] += val
                         elif stat_k in ("fire_ward", "water_ward", "shadow_ward"):
                             extras["elemental_ward_sum"] += val
+                        elif stat_k == "coin_find":
+                            extras["coin_find_pct"] += val / 100.0
+                        elif stat_k == "charge_refresh":
+                            extras["bonus_charge_refresh_pct"] += val / 100.0
+                for gid in getattr(item, "socketed_gems", ()) or ():
+                    gem = GEM_CATALOG.get(str(gid))
+                    if gem is None:
+                        continue
+                    bonuses = gem.gem_bonuses
+                    for sk in STAT_KEYS:
+                        if sk in bonuses:
+                            gear[sk] += int(bonuses[sk])
+                    if "max_hp" in bonuses:
+                        extras["bonus_max_hp"] += int(bonuses["max_hp"])
+                    if "armor" in bonuses:
+                        extras["armor_rating"] += int(bonuses["armor"])
+                    if "ward_flat" in bonuses:
+                        extras["bonus_ward_flat"] += int(bonuses["ward_flat"])
+                    if "attack_speed_pct" in bonuses:
+                        extras["bonus_attack_speed_pct"] += float(bonuses["attack_speed_pct"])
+                    if "spell_focus_pct" in bonuses:
+                        extras["bonus_spell_focus_pct"] += float(bonuses["spell_focus_pct"])
+                    if "charge_refresh_pct" in bonuses:
+                        extras["bonus_charge_refresh_pct"] += float(bonuses["charge_refresh_pct"])
+                    if "regen_pct" in bonuses:
+                        extras["bonus_regen_pct"] += float(bonuses["regen_pct"])
+                    if "coin_find_pct" in bonuses:
+                        extras["coin_find_pct"] += float(bonuses["coin_find_pct"])
+
+        for set_spec, piece_count, unlocked_tiers in active_set_bonuses(inventory):
+            active_sets_list.append((set_spec.id, piece_count))
+            for tier in unlocked_tiers:
+                gear["strength"] += tier.strength
+                gear["dexterity"] += tier.dexterity
+                gear["magic"] += tier.magic
+                gear["vitality"] += tier.vitality
+                extras["bonus_max_hp"] += tier.max_hp
+                extras["armor_rating"] += tier.armor
+                extras["bonus_ward_flat"] += tier.ward_flat
+                extras["bonus_move_speed_pct"] += tier.move_speed_pct
+                extras["bonus_attack_speed_pct"] += tier.attack_speed_pct
+                extras["bonus_regen_pct"] += tier.regen_pct
+                extras["coin_find_pct"] += tier.coin_find_pct
 
     spell_cd_mult = 1.0
     if player_effects is not None:
@@ -351,4 +403,6 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         shield_armor_bonus=int(extras["shield_armor_bonus"]),
         armor_rating=int(extras["armor_rating"]),
         spell_cooldown_mult=max(0.4, min(1.6, spell_cd_mult)),
+        coin_find_pct=max(0.0, float(extras["coin_find_pct"])),
+        active_sets=tuple(active_sets_list),
     )

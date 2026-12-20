@@ -57,11 +57,11 @@ class VendorProfile:
 # Existing Faire vendors are migrated onto the same subset system; the five newcomers follow.
 _PROFILES: tuple[VendorProfile, ...] = (
     VendorProfile(
-        "merchant_garrick", "faire_weapons", ("weapon", "ammo"), stock_size=22, rotating=6,
-        subtypes=("sword", "dagger", "axe", "crossbow", "bow", "slingshot", "mace", "bolts", "pellets"),
-        always=("bolts", "pellets"),
-        taste=(("sword", 1.5), ("common", 1.3), ("mace", 0.7)), good="arms", guild="ironvein",
-        blurb="blades, bows and the odd mace",
+        "merchant_garrick", "faire_weapons", ("weapon", "ammo"), stock_size=26, rotating=8,
+        subtypes=("sword", "dagger", "axe", "crossbow", "bow", "slingshot", "mace", "arrows", "bolts", "pellets"),
+        always=("crossbow", "arrows", "bolts", "pellets"),
+        taste=(("sword", 1.3), ("bow", 1.3), ("dagger", 1.2), ("common", 1.2), ("mace", 0.7)), good="arms", guild="ironvein",
+        blurb="blades, bows, arrows and the odd mace",
     ),
     VendorProfile(
         "merchant_toren", "faire_armor", ("armor", "shield"), stock_size=40, rotating=8,
@@ -100,24 +100,24 @@ _PROFILES: tuple[VendorProfile, ...] = (
         "crown_tanner_hobb", "crown_tanner", ("armor", "weapon", "ammo"), stock_size=26, rotating=6,
         armor_classes=("leather",), subtypes=(
             "leather_helm", "leather_chest", "leather_legs", "leather_gloves", "leather_boots",
-            "crossbow", "slingshot", "bolts", "pellets",
+            "crossbow", "bow", "slingshot", "arrows", "bolts", "pellets",
         ),
         taste=(("common", 1.2), ("magic", 1.1)), buy_bias=1.05, good="armor", guild="greenhand",
         blurb="cured leathers and ranged kit",
         display_name="Hobb", estate=190_000, craft_inputs=(("herbs", 0.3), ("ore", 0.1)), craft_rate=0.35,
     ),
     VendorProfile(
-        "taiga_trapper_ysolde", "taiga_lodge", ("armor", "weapon", "profession", "consumable"), stock_size=18, rotating=5,
+        "taiga_trapper_ysolde", "taiga_lodge", ("armor", "weapon", "ammo", "profession", "consumable"), stock_size=22, rotating=6,
         armor_classes=("leather",), slots=("hands", "feet", "legs"),
-        subtypes=("leather_legs", "leather_gloves", "leather_boots", "dagger", "fishing_rod", "pickaxe"),
-        always=("fishing_rod", "pickaxe", "pot_minor_healing_d"), taste=(("magic", 1.3),), markup=0.97, buy_bias=1.08, good="armor",
-        guild="lanternreed", blurb="trapper's furs, field tools and a few hardy balms",
+        subtypes=("leather_legs", "leather_gloves", "leather_boots", "dagger", "bow", "arrows", "fishing_rod", "pickaxe", "sickle"),
+        always=("fishing_rod", "pickaxe", "herbalist_sickle", "pot_minor_healing_d"), taste=(("magic", 1.3), ("profession", 1.4)), markup=0.97, buy_bias=1.08, good="armor",
+        guild="lanternreed", blurb="trapper's furs, tiered field tools, bows and hardy balms",
         display_name="Ysolde Kask", estate=150_000, craft_inputs=(("fish", 0.4),), craft_rate=0.25,
     ),
     VendorProfile(
-        "dwarven_forgemaster_brokk", "dwarven_forge", ("armor", "shield", "weapon"), stock_size=28, rotating=6,
+        "dwarven_forgemaster_brokk", "dwarven_forge", ("armor", "shield", "weapon", "profession"), stock_size=28, rotating=6,
         armor_classes=("fighter",), subtypes=(
-            "fighter_helm", "fighter_chest", "fighter_legs", "fighter_gauntlets", "fighter_sabatons", "shield", "mace",
+            "fighter_helm", "fighter_chest", "fighter_legs", "fighter_gauntlets", "fighter_sabatons", "shield", "mace", "pickaxe",
         ),
         taste=(("shield", 1.5), ("mace", 1.3), ("renowned", 1.1)), markup=1.05, buy_bias=1.10, good="armor",
         guild="deepdelvers", blurb="dwarf-forged plate, bucklers and maces",

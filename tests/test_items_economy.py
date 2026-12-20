@@ -202,9 +202,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             "rune_etched_longsword",
             "starforged_claymore",
         }
-        from assets.items import VENDOR_SWORD_IDS
+        from assets.items import RANGED_DAGGER_CATALOG, VENDOR_SWORD_IDS
 
         expected_non_mace |= set(VENDOR_SWORD_IDS)  # catalog swords: Common + Magic are vendor-sold, Renowned/Sacred drop-only
+        expected_non_mace |= {iid for iid, it in RANGED_DAGGER_CATALOG.items() if getattr(it, "vendor_sold", True)}
         stocked_maces = [it for it in stock if it.subtype == "mace"]
         self.assertEqual(len(stocked_maces), VENDOR_MACE_STOCK_COUNT)
         self.assertTrue({it.item_id for it in stocked_maces}.issubset(set(VENDOR_MACE_IDS)))
@@ -362,6 +363,19 @@ class TestItemsAndEconomy(MesaWorldTestCase):
                 "astral_meteor_hammer",
                 "warden_two_handed_mace",
                 "starforged_war_hammer",
+                "steel_twin_knives",
+                "gale_twin_dirks",
+                "nightshade_twin_fangs",
+                "ash_shortbow",
+                "yew_hunting_bow",
+                "horn_recurve_bow",
+                "heartwood_longbow",
+                "windrunner_recurve",
+                "frostbough_bow",
+                "emberstring_longbow",
+                "forestmans_longbow",
+                "stormfeather_warbow",
+                "starbow_of_the_zenith",
                 "catacomb_bastion_war_hammer",
                 # Catalog greatswords (assets/items/sword_catalog.py)
                 "flamberge",
@@ -406,8 +420,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.inventory import default_starter_inventory
 
         # 1. Exactly 80 common non-magic armor pieces: 10 each across all 8 categories
-        self.assertEqual(len(ARMOR_CATALOG), 80)
-        by_sub = Counter(it.subtype for it in ARMOR_CATALOG.values())
+        self.assertEqual(len(ARMOR_CATALOG), 92)
+        by_sub = Counter(it.subtype for it in ARMOR_CATALOG.values() if not getattr(it, "set_id", ""))
         expected_subs = (
             "caster_helm",
             "caster_chest",
@@ -420,7 +434,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         )
         for sub in expected_subs:
             self.assertEqual(by_sub[sub], 10, f"Expected 10 items in {sub}, got {by_sub[sub]}")
-            group = [it for it in ARMOR_CATALOG.values() if it.subtype == sub]
+            group = [it for it in ARMOR_CATALOG.values() if it.subtype == sub and not getattr(it, "set_id", "")]
             # Every piece is Common, non-magic, and spans a value & armor spectrum with distinct traits
             for it in group:
                 self.assertEqual(it.rarity, ItemRarity.COMMON)
@@ -457,9 +471,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 355)
+        self.assertEqual(len(wiki_data["items"]), 424)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
-        self.assertEqual(len(armor_wiki), 176)
+        self.assertEqual(len(armor_wiki), 194)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
 
@@ -491,9 +505,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_pool("faire_armor")
-        self.assertEqual(len(armor_stock), 166)
+        self.assertEqual(len(armor_stock), 183)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_pool("faire_weapons")), 44)
+        self.assertEqual(len(get_merchant_pool("faire_weapons")), 76)
 
         # Pagination slices 166 items into 7 pages: 25 x 6, 16 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -502,11 +516,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         p3, c3, _ = paginate_merchant_stock(armor_stock, 3)
         p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
-        self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (7, 0, 1, 2, 3, 4, 6))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 16])
-        # Weapon stock (42 items) spans two pages
+        self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (8, 0, 1, 2, 3, 4, 7))
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 8])
+        # Weapon stock (76 items) spans four pages
         _, _, w_tot = paginate_merchant_stock(get_merchant_pool("faire_weapons"), 0)
-        self.assertEqual(w_tot, 2)
+        self.assertEqual(w_tot, 4)
 
         # Buying an armor piece from Toren credits Toren's purse and adds it to player inventory
         t_purse = Currency(total_copper=toren.purse.total_copper)
@@ -891,14 +905,14 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from ui.merchant_shop_ui import get_merchant_pool
 
         # 1. All 92 Magic/Renowned/Sacred items exist (50 Magic + 29 Renowned + 13 Sacred)
-        self.assertEqual(len(MAGIC_ITEM_CATALOG), 92)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 98)
         magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
         renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
         sacred_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.SACRED)
-        self.assertEqual(magic_n, 50)
-        self.assertEqual(renowned_n, 29)
-        self.assertEqual(sacred_n, 13)
-        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 40)
+        self.assertEqual(magic_n, 53)
+        self.assertEqual(renowned_n, 31)
+        self.assertEqual(sacred_n, 14)
+        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 46)
         self.assertEqual(len(MAGIC_STAFF_CATALOG), 38)
         self.assertEqual(len(MAGIC_TRINKET_CATALOG), 11)
         self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)

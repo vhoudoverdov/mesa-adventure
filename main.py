@@ -4143,6 +4143,9 @@ class MesaUrsinaApp:
                 self.set_toast("Equip a Fishing Rod in your inventory [I] (double-click) to fish!", 2.6)
                 return
             st = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z))
+            from assets.items.tool_catalog import equipped_tool_tier
+
+            rod_tier = equipped_tool_tier(self.profile.inventory, "fishing_rod")
             ok, msg = self.fishing.try_cast(
                 self.player.x,
                 self.player.z,
@@ -4150,6 +4153,7 @@ class MesaUrsinaApp:
                 self.world_data,
                 st.phase_name,
                 self.profile,
+                tool_tier=rod_tier,
             )
             if ok:
                 self.player.clear_emote()
@@ -4200,12 +4204,16 @@ class MesaUrsinaApp:
                 self.set_toast("Equip a Pickaxe in your inventory [I] (double-click) to mine!", 2.6)
                 return
             b_id = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+            from assets.items.tool_catalog import equipped_tool_tier
+
+            pick_tier = equipped_tool_tier(self.profile.inventory, "pickaxe")
             ok, msg = self.mining.try_start(
                 self.player.x,
                 self.player.z,
                 self.active_deposits,
                 self.profile,
                 world_chip_mult=self.profile.emergence.mining_chip_multiplier(b_id),
+                tool_tier=pick_tier,
             )
             if ok:
                 self.player.clear_emote()
@@ -4344,6 +4352,14 @@ class MesaUrsinaApp:
         node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
         if node is None:
             return False
+        from assets.items.tool_catalog import equipped_tool_tier
+        from assets.professions.herbalism import can_gather_herb
+
+        sickle_tier = equipped_tool_tier(self.profile.inventory, "sickle")
+        ok_herb, msg_herb = can_gather_herb(node, sickle_tier)
+        if not ok_herb:
+            self.set_toast(msg_herb, 2.6)
+            return True
         shiny_bonus = self.profile.emergence.herb_shiny_bonus(node.biome)
         res = gather_herb_node(node, self.profile, shiny_bonus=shiny_bonus)
         self._stash_ingredient(res.spec.id, res.is_shiny)

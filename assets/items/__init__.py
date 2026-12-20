@@ -11,7 +11,9 @@ from assets.items.base import (
     CrossbowItem,
     DaggerItem,
     FishingRodItem,
+    GemItem,
     HelmItem,
+    HerbalismSickleItem,
     Item,
     ItemRarity,
     LegArmorItem,
@@ -31,6 +33,31 @@ from assets.items.base import (
     parse_item_rarity,
 )
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, ArmorSpec, CatalogArmorItem
+from assets.items.gem_catalog import GEM_CATALOG, GEM_SPECS, CatalogGemItem, GemSpec, roll_random_gem
+from assets.items.ranged_dagger_catalog import (
+    AMMO_CATALOG,
+    AMMO_SPECS,
+    BOW_CATALOG,
+    BOW_SPECS,
+    DAGGER_CATALOG,
+    DAGGER_SPECS,
+    RANGED_DAGGER_CATALOG,
+    AmmoSpec,
+    BowSpec,
+    CatalogAmmoItem,
+    CatalogBowItem,
+    CatalogDaggerItem,
+    DaggerSpec,
+)
+from assets.items.tool_catalog import (
+    TOOL_CATALOG,
+    TOOL_SPECS,
+    TOOL_TIER_LABELS,
+    TOOL_TIER_NAMES,
+    ToolSpec,
+    equipped_tool_tier,
+    tool_tier_of_item,
+)
 from assets.items.handfoot_catalog import (
     HANDFOOT_CATALOG,
     HANDFOOT_COMMON_SPECS,

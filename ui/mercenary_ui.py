@@ -1413,7 +1413,7 @@ class MercenaryInventoryUI:
                     self._slot_bgs[idx].color = color.rgba32(
                         *(UNMET_SLOT_BG_RGBA if unmet else ((84, 84, 50, 248) if is_eq else (74, 53, 36, 248)))
                     )
-                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58, unmet=unmet)
+                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58, unmet=unmet, item=item)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
