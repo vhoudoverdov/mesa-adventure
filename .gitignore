@@ -9,5 +9,6 @@ build/
 .pytest_cache/
 *.png
 tools/economy_output/
+tools/emergent_output/
 .DS_Store
 Thumbs.db

@@ -80,15 +80,16 @@ class AstralTidesSim:
         tide_idx = int(((d + 3.5) / TIDE_PERIOD_DAYS) % len(TIDE_ELEMENTS))
         dom = TIDE_ELEMENTS[tide_idx]
 
-        # Deterministic rare alignments (~18h windows)
+        # Deterministic rare alignments (~20-26h windows), mutually exclusive by dominant element so a
+        # single Full/New Moon never flip-flops between overlapping conjunctions (anti-clumping).
         conj = ""
         tide_frac = ((d + 3.5) % TIDE_PERIOD_DAYS) / TIDE_PERIOD_DAYS
-        if 0.46 <= lp <= 0.54 and 0.42 <= tide_frac <= 0.58:
-            conj = "Aether Convergence"
-        elif (lp < 0.06 or lp > 0.94) and dom == "shadow":
-            conj = "Lunar Eclipse"
-        elif 0.45 <= lp <= 0.55 and dom == "fire":
+        if dom == "fire" and 0.46 <= lp <= 0.54:
             conj = "Solar Conjunction"
+        elif dom == "shadow" and (lp < 0.05 or lp > 0.95):
+            conj = "Lunar Eclipse"
+        elif dom in ("nature", "water") and 0.46 <= lp <= 0.54 and 0.30 <= tide_frac <= 0.70:
+            conj = "Aether Convergence"
 
         return AstralSnapshot(
             total_days=d,

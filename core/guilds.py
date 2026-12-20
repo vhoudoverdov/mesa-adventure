@@ -36,13 +36,13 @@ LEAD_CHANGE_MIN_HOURS: float = 24.0
 LEAD_CHANGE_MARGIN: float = 0.04
 MAX_STEPS_PER_TICK: int = 240
 LEADERS_SHOWN: int = 10
-ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.0, "herb": 1.0, "trade": 0.95, "idle": 0.15}
+ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.02, "herb": 0.98, "trade": 0.975, "idle": 0.15}
 # An explorer on an off-screen delve crew (`VirtualExplorer.away_hours`) scores as this, with no focus bonus.
 DELVE_WEIGHT: float = 1.1
 PODIUM_RENOWN: tuple[int, ...] = (3, 2, 1)
 MAX_RECENT_RUMORS: int = 6
 # Rivals gang up on a dynasty: each consecutive Moot win trims the champion's next-Moot score by this much (max 3).
-STREAK_HANDICAP: float = 0.05
+STREAK_HANDICAP: float = 0.07
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,11 +212,14 @@ class GuildSim:
         # square root keeps some reward for loyalty (more members on-trade still pays the guild more overall).
         size = [0] * len(GUILD_SPECS)
         on_focus = [0] * len(GUILD_SPECS)
+        skill_sum = [0.0] * len(GUILD_SPECS)
         for i, ex in enumerate(exs):
             gi = members[i]
             size[gi] += 1
+            skill_sum[gi] += float(ex.skill)
             if GUILD_SPECS[gi].focus == ex.activity:
                 on_focus[gi] += 1
+        avg_skill = [max(0.5, skill_sum[g] / max(1, size[g])) for g in range(len(GUILD_SPECS))]
         focus_mult = [
             1.0 + (FOCUS_BONUS - 1.0) * max(0.6, min(1.6, (FOCUS_REF_SHARE / max(0.02, on_focus[g] / max(1, size[g]))) ** 1.0))
             for g in range(len(GUILD_SPECS))
@@ -236,7 +239,9 @@ class GuildSim:
             if not delving and GUILD_SPECS[gi].focus == ex.activity:
                 pts *= focus_mult[gi]
             pts += bonus
-            gain[gi] += pts
+            # Normalize guild Moot points by roster mean skill so random skill draws never create a
+            # permanent guild dynasty, while individual Realm Leaders deeds still reward personal skill.
+            gain[gi] += pts / avg_skill[gi]
             self.deeds[i] += pts
         for gi, g in enumerate(GUILD_SPECS):
             self.states[g.guild_id].period_points += gain[gi]

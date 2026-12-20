@@ -99,7 +99,7 @@ GOOD_TO_ACTIVITY: dict[str, str] = {"ore": "mine", "fish": "fish", "herbs": "her
 # Biomes naturally strong in each raw resource (used for initial affinity & migration targets).
 GOOD_BIOMES: dict[str, tuple[str, ...]] = {
     "ore": ("dwarven", "mesa", "caldera", "badlands", "alpine"),
-    "herbs": ("fen", "hollow", "prairie", "dark_forest", "valley", "taiga"),
+    "herbs": ("fen", "hollow", "prairie", "dark_forest", "valley", "taiga", "mesa", "badlands"),
     "fish": ("coast", "valley", "taiga", "alpine", "fen", "mesa"),
 }
 

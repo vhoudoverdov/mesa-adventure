@@ -1570,8 +1570,11 @@ class EmergenceManager:
             desired = self.rng.choice((20, 40, 60))
             wager = max(10, min(desired, max_stake))
 
-            # Slight mood edge in skill/focus
-            edge_a = 0.5 + max(-0.12, min(0.12, (st_a.mood - st_b.mood) * 0.15))
+            # Slight mood edge in skill/focus (stronger in Darts than in chance-heavy Poker Dice)
+            if game == "Tavern Darts":
+                edge_a = 0.5 + max(-0.12, min(0.12, (st_a.mood - st_b.mood) * 0.15))
+            else:
+                edge_a = 0.5 + max(-0.04, min(0.04, (st_a.mood - st_b.mood) * 0.04))
             if self.rng.random() < edge_a:
                 w_id, w_name, w_st = id_a, name_a, st_a
                 l_id, l_name, l_st = id_b, name_b, st_b
@@ -1589,16 +1592,24 @@ class EmergenceManager:
 
             self.record_pair_tuple(w_name, l_name, f"beat at {game} ({wager}c) with", "The Pinecrest Inn")
 
-            # Check TavernRecords
+            # Check TavernRecords (tail-weighted Darts distribution + per-game Poker Dice streaks
+            # so records climb organically across seasons instead of saturating in week 1)
             if game == "Tavern Darts":
-                score = int(self.rng.randint(68, 114) + max(0, int(w_st.mood * 6)))
+                # Right-skewed score: typical wins land 72-94; 110+ is rare; 118-120 is a true miracle
+                raw_tail = int(round(48.0 * (self.rng.random() ** 2.6)))
+                score = min(120, 68 + raw_tail + max(0, int(w_st.mood * 4)))
                 if score > self.records.darts_best_score:
-                    self.records.darts_best_score = min(120, score)
+                    self.records.darts_best_score = score
                     self.records.darts_holder = w_name
                     events.append(f"{w_name} beat {l_name} and set a new Pinecrest Darts record of {self.records.darts_best_score} points")
             else:
-                if streak > self.records.dice_best_streak:
-                    self.records.dice_best_streak = min(6, streak)
+                dice_key = f"dice:{w_id}"
+                dice_lose_key = f"dice:{l_id}"
+                self._patron_streaks[dice_key] = self._patron_streaks.get(dice_key, 0) + 1
+                self._patron_streaks[dice_lose_key] = 0
+                dice_streak = self._patron_streaks[dice_key]
+                if dice_streak > self.records.dice_best_streak:
+                    self.records.dice_best_streak = min(9, dice_streak)
                     self.records.dice_holder = w_name
                     events.append(f"{w_name} went on a {self.records.dice_best_streak}-win Poker Dice streak at the inn")
 
