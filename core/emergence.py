@@ -25,6 +25,7 @@ from core.explorer_roster import WANDERER_HANDLES
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
 from core.living_dungeons import LivingDungeonsSim
+from core.work_orders import WorkOrderSim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
 from core.virtual_explorers import STALE_NOTICE_HOURS, VirtualExplorerSim
@@ -838,6 +839,9 @@ class EmergenceManager:
         )
         self.weather_fronts: WeatherFrontsSim = WeatherFrontsSim(
             rng=random.Random(None if seed is None else seed + 161803)
+        )
+        self.work_orders: WorkOrderSim = WorkOrderSim(
+            rng=random.Random(None if seed is None else seed + 693147)
         )
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
@@ -1740,6 +1744,11 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(line, category="economy")
 
+        # 8e. Crafter Work Orders & Shortage Bounties (zero-GPU hourly tick).
+        for notice in self.work_orders.tick_hours(dt_game_hours):
+            if self.history is not None:
+                self.history.record(notice, category="economy")
+
         return new_events
 
     def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
@@ -1980,6 +1989,7 @@ class EmergenceManager:
             "living_dungeons": self.living_dungeons.to_dict(),
             "astral": self.astral.to_dict(),
             "weather_fronts": self.weather_fronts.to_dict(),
+            "work_orders": self.work_orders.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
@@ -2046,6 +2056,7 @@ class EmergenceManager:
         self.living_dungeons.load_dict(data.get("living_dungeons"))
         self.astral.load_dict(data.get("astral"))
         self.weather_fronts.load_dict(data.get("weather_fronts"))
+        self.work_orders.load_dict(data.get("work_orders"))
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):
             for k in _SAVED_ACCUMS:

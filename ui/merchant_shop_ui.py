@@ -389,11 +389,19 @@ class MerchantDialogUI(NpcContextMenuUI):
         on_talk: Callable[[], None],
         on_close: Callable[[], None] | None = None,
         on_recharge: Callable[[], None] | None = None,
+        on_order: Callable[[], None] | None = None,
+        on_bounty: Callable[[], None] | None = None,
+        order_label_fn: Callable[[str], str | None] | None = None,
+        bounty_label_fn: Callable[[str], str | None] | None = None,
     ) -> None:
         super().__init__(on_close=on_close)
         self._on_browse = on_browse
         self._on_talk = on_talk
         self._on_recharge = on_recharge
+        self._on_order = on_order
+        self._on_bounty = on_bounty
+        self._order_label_fn = order_label_fn
+        self._bounty_label_fn = bounty_label_fn
         self._show_recharge: bool = False
         self.merchant_name: str = "Master Garrick"
         self.merchant_title: str = "Weapons Merchant"
@@ -414,6 +422,14 @@ class MerchantDialogUI(NpcContextMenuUI):
         ]
         if self._show_recharge:
             options.append(NpcMenuOption("Recharge", self._on_recharge, ROW_COLOR_ALT, TXT_COLOR_WARM))
+        if self._on_order is not None and self._order_label_fn is not None:
+            order_lbl = self._order_label_fn(shop_id)
+            if order_lbl:
+                options.append(NpcMenuOption(order_lbl, self._on_order, ROW_COLOR_ALT, TXT_COLOR_GOLD if "Collect" in order_lbl else TXT_COLOR_WARM))
+        if self._on_bounty is not None and self._bounty_label_fn is not None:
+            bounty_lbl = self._bounty_label_fn(shop_id)
+            if bounty_lbl:
+                options.append(NpcMenuOption(bounty_lbl, self._on_bounty, ROW_COLOR_ACTION, TXT_COLOR_WARM))
         options.append(NpcMenuOption("Leave", None, ROW_COLOR_LEAVE, TXT_COLOR_MUTED))
         self.open_menu(merchant_name, options, target=target)
 
