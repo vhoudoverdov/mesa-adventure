@@ -92,6 +92,7 @@ from assets.monsters.visuals.humanoids import (
     KeepSapperVisual,
     BannerShamanVisual,
     PetrifiedGolemVisual,
+    RuneforgeSentinelVisual,
 )
 from assets.monsters.visuals import fiends as _mod_fiends
 from assets.monsters.visuals.fiends import (
@@ -184,6 +185,7 @@ MONSTER_VISUAL_BUILDERS = {
     "keep_sapper": KeepSapperVisual,
     "banner_shaman": BannerShamanVisual,
     "petrified_golem": PetrifiedGolemVisual,
+    "runeforge_sentinel": RuneforgeSentinelVisual,
     "dread_skull": DreadSkullVisual,
     "candelabra_wraith": CandelabraWraithVisual,
     "sconce_crawler": SconceCrawlerVisual,

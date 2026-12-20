@@ -466,6 +466,8 @@ class TombScene:
             self._build_fane_details(spec, lit_b, unlit_b)
         elif is_astral:
             self._build_astral_details(spec, lit_b, unlit_b)
+        elif is_cavern:
+            self._build_caverns_details(spec, lit_b, unlit_b)
 
         # 2. Four perimeter walls with carved doorways ONLY for active exits in `spec.doors`
         wall_h = cy + 0.6
@@ -1084,6 +1086,21 @@ class TombScene:
                 self._box(lit_b, (rx, 0.38 * rsc, rz), (0.92 * rsc, 0.76 * rsc, 0.82 * rsc), (64, 74, 92), rot=(0, rrot, 0))
                 self._box(lit_b, (rx, 0.78 * rsc, rz), (0.98 * rsc, 0.10 * rsc, 0.88 * rsc), (118, 130, 150), rot=(0, rrot, 0))
                 self._box(unlit_b, (rx, 0.52 * rsc, rz), (0.34 * rsc, 0.12 * rsc, 0.88 * rsc), (84, 242, 255), rot=(0, rrot, 0), emissive=True)
+            elif is_cavern:
+                # Dwarven Iron-Ribbed Ore Minecart heaped with glowing mithril/gold ore, or stacked bronze ingots!
+                if int(round(abs(rx * 3 + rz * 5))) % 2 == 0:
+                    self._box(lit_b, (rx, 0.14 * rsc, rz), (0.96 * rsc, 0.10 * rsc, 0.72 * rsc), (36, 40, 48), rot=(0, rrot, 0))
+                    self._box(lit_b, (rx, 0.44 * rsc, rz), (1.04 * rsc, 0.50 * rsc, 0.78 * rsc), (54, 60, 72), rot=(0, rrot, 0))
+                    self._box(lit_b, (rx, 0.72 * rsc, rz), (1.12 * rsc, 0.08 * rsc, 0.86 * rsc), (168, 122, 54), rot=(0, rrot, 0))
+                    self._box(unlit_b, (rx - 0.14 * rsc, 0.82 * rsc, rz), (0.34 * rsc, 0.22 * rsc, 0.34 * rsc), (76, 228, 248), rot=(14, rrot + 25, -12), emissive=True)
+                    self._box(unlit_b, (rx + 0.22 * rsc, 0.80 * rsc, rz + 0.08 * rsc), (0.28 * rsc, 0.18 * rsc, 0.28 * rsc), (244, 188, 62), rot=(-10, rrot - 18, 16), emissive=True)
+                else:
+                    # Pallet of hammered Dwarven bronze ingots & timber shoring prop
+                    self._box(lit_b, (rx, 0.08 * rsc, rz), (1.10 * rsc, 0.14 * rsc, 0.86 * rsc), timber_dark, rot=(0, rrot, 0))
+                    for ig_o in (-0.28 * rsc, 0.0, 0.28 * rsc):
+                        self._box(lit_b, (rx + ig_o, 0.24 * rsc, rz), (0.22 * rsc, 0.16 * rsc, 0.68 * rsc), (176, 128, 56), rot=(0, rrot, 0))
+                    for ig_top in (-0.14 * rsc, 0.14 * rsc):
+                        self._box(lit_b, (rx + ig_top, 0.40 * rsc, rz), (0.22 * rsc, 0.16 * rsc, 0.64 * rsc), (212, 164, 76), rot=(0, rrot, 0))
             else:
                 self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
         cable_rgb = bone_shade if is_ossuary else (58, 92, 54)
@@ -1107,10 +1124,23 @@ class TombScene:
             sc = float(ff.scale)
             swap_xz = abs(ff.rot_deg % 180.0 - 90.0) < 25.0
             if feat == "mosaic":
-                self._box(lit_b, (fx, fy + 0.04, fz), (4.6 * sc, 0.05, 4.6 * sc), sand_dark, rot=(0, 45, 0))
-                self._box(lit_b, (fx, fy + 0.06, fz), (3.4 * sc, 0.05, 3.4 * sc), gold_inlay)
-                self._box(lit_b, (fx, fy + 0.08, fz), (2.4 * sc, 0.05, 2.4 * sc), sand_warm, rot=(0, 45, 0))
-                self._box(unlit_b, (fx, fy + 0.10, fz), (1.1 * sc, 0.05, 1.1 * sc), (248, 204, 82), emissive=True)
+                if spec.theme == "echoing_caverns":
+                    # Inlaid Dwarven Bronze Cog-Wheel & Glowing Runic Forge Medallion
+                    bronze_dk = (142, 100, 44)
+                    bronze_hi = (206, 158, 72)
+                    basalt_in = (34, 38, 48)
+                    self._box(lit_b, (fx, fy + 0.036, fz), (4.8 * sc, 0.032, 4.8 * sc), basalt_in, rot=(0, 45, 0))
+                    self._box(lit_b, (fx, fy + 0.056, fz), (3.8 * sc, 0.030, 3.8 * sc), bronze_dk)
+                    self._box(lit_b, (fx, fy + 0.074, fz), (3.8 * sc, 0.026, 3.8 * sc), bronze_hi, rot=(0, 45, 0))
+                    self._box(lit_b, (fx, fy + 0.092, fz), (2.5 * sc, 0.026, 2.5 * sc), basalt_in)
+                    self._box(unlit_b, (fx, fy + 0.110, fz), (2.3 * sc, 0.020, 0.22 * sc), (76, 228, 248), emissive=True)
+                    self._box(unlit_b, (fx, fy + 0.122, fz), (0.22 * sc, 0.020, 2.3 * sc), (76, 228, 248), emissive=True)
+                    self._box(unlit_b, (fx, fy + 0.136, fz), (0.92 * sc, 0.026, 0.92 * sc), (255, 178, 54), rot=(0, 45, 0), emissive=True)
+                else:
+                    self._box(lit_b, (fx, fy + 0.04, fz), (4.6 * sc, 0.05, 4.6 * sc), sand_dark, rot=(0, 45, 0))
+                    self._box(lit_b, (fx, fy + 0.06, fz), (3.4 * sc, 0.05, 3.4 * sc), gold_inlay)
+                    self._box(lit_b, (fx, fy + 0.08, fz), (2.4 * sc, 0.05, 2.4 * sc), sand_warm, rot=(0, 45, 0))
+                    self._box(unlit_b, (fx, fy + 0.10, fz), (1.1 * sc, 0.05, 1.1 * sc), (248, 204, 82), emissive=True)
             elif feat == "obelisk":
                 if spec.theme in ("forsaken_chapel", "desecrated_fane"):
                     # The Waxen Monolith (Great Vigil Pillar): fused beeswax mountain crowned with 24 burning tapers!
@@ -1121,6 +1151,17 @@ class TombScene:
                         flame_specs_out=self._candle_flame_specs,
                         phase_seed=spec.room_id * 3.7 + ff_idx * 1.9,
                     )
+                elif spec.theme == "echoing_caverns":
+                    # Dwarven Runic Seam-Monolith: stepped basalt plinth, bronze collar bands, vertical rune conduits & azure spire
+                    bronze_bd = (176, 128, 56)
+                    self._box(lit_b, (fx, fy + 0.32 * sc, fz), (2.5 * sc, 0.64 * sc, 2.5 * sc), (42, 48, 58))
+                    self._box(lit_b, (fx, fy + 0.80 * sc, fz), (1.92 * sc, 0.32 * sc, 1.92 * sc), bronze_bd)
+                    self._box(lit_b, (fx, fy + 2.86 * sc, fz), (1.24 * sc, 3.80 * sc, 1.24 * sc), sand_dark)
+                    for cb_y in (1.75 * sc, 3.85 * sc):
+                        self._box(lit_b, (fx, fy + cb_y, fz), (1.36 * sc, 0.24 * sc, 1.36 * sc), bronze_bd)
+                    self._box(unlit_b, (fx, fy + 2.80 * sc, fz), (1.32 * sc, 1.65 * sc, 0.22 * sc), (76, 228, 248), emissive=True)
+                    self._box(unlit_b, (fx, fy + 2.80 * sc, fz), (0.22 * sc, 1.65 * sc, 1.32 * sc), (76, 228, 248), emissive=True)
+                    self._box(unlit_b, (fx, fy + 5.18 * sc, fz), (0.78 * sc, 1.08 * sc, 0.78 * sc), (96, 236, 255), rot=(18, 45, 18), emissive=True)
                 else:
                     self._box(lit_b, (fx, fy + 0.35 * sc, fz), (2.4 * sc, 0.70 * sc, 2.4 * sc), sand_dark)
                     self._box(lit_b, (fx, fy + 0.85 * sc, fz), (1.8 * sc, 0.35 * sc, 1.8 * sc), sand_trim)
@@ -1132,19 +1173,40 @@ class TombScene:
                 sx1, sz1 = (2.75 * sc, 1.75 * sc) if swap_xz else (1.75 * sc, 2.75 * sc)
                 sx2, sz2 = (2.92 * sc, 1.92 * sc) if swap_xz else (1.92 * sc, 2.92 * sc)
                 sx3, sz3 = (1.75 * sc, 0.72 * sc) if swap_xz else (0.72 * sc, 1.75 * sc)
-                self._box(lit_b, (fx, fy + 0.16, fz), (sx0, 0.32, sz0), sand_dark)
-                self._box(lit_b, (fx, fy + 0.68, fz), (sx1, 0.78, sz1), sand_warm)
-                self._box(lit_b, (fx, fy + 1.16, fz), (sx2, 0.22, sz2), sand_trim)
-                self._box(unlit_b, (fx, fy + 1.30, fz), (sx3, 0.10, sz3), gold_inlay, emissive=True)
+                if spec.theme == "echoing_caverns":
+                    # Dwarven Thane's Tomb-Bier with hammered bronze cornice, warhammer effigy & 4 corner posts
+                    bronze_c = (176, 128, 56)
+                    bronze_lt = (216, 168, 80)
+                    self._box(lit_b, (fx, fy + 0.16, fz), (sx0, 0.32, sz0), (40, 46, 56))
+                    self._box(lit_b, (fx, fy + 0.68, fz), (sx1, 0.72, sz1), sand_dark)
+                    self._box(lit_b, (fx, fy + 1.15, fz), (sx2, 0.22, sz2), bronze_c)
+                    # Sculpted Warhammer & Shield relief on lid
+                    wh_haft = (1.65 * sc, 0.08, 0.14 * sc) if swap_xz else (0.14 * sc, 0.08, 1.65 * sc)
+                    wh_head = (0.34 * sc, 0.12, 0.68 * sc) if swap_xz else (0.68 * sc, 0.12, 0.34 * sc)
+                    head_off_x = 0.56 * sc if swap_xz else 0.0
+                    head_off_z = 0.0 if swap_xz else 0.56 * sc
+                    self._box(lit_b, (fx, fy + 1.30, fz), wh_haft, bronze_lt)
+                    self._box(lit_b, (fx + head_off_x, fy + 1.32, fz + head_off_z), wh_head, bronze_lt)
+                    self._box(unlit_b, (fx - head_off_x * 0.5, fy + 1.31, fz - head_off_z * 0.5), (0.38 * sc, 0.09, 0.38 * sc), (76, 228, 248), rot=(0, 45, 0), emissive=True)
+                else:
+                    self._box(lit_b, (fx, fy + 0.16, fz), (sx0, 0.32, sz0), sand_dark)
+                    self._box(lit_b, (fx, fy + 0.68, fz), (sx1, 0.78, sz1), sand_warm)
+                    self._box(lit_b, (fx, fy + 1.16, fz), (sx2, 0.22, sz2), sand_trim)
+                    self._box(unlit_b, (fx, fy + 1.30, fz), (sx3, 0.10, sz3), gold_inlay, emissive=True)
             elif feat == "oasis_pool":
-                # Sunken glowing turquoise cavern cistern with carved stone rim
+                # Sunken glowing turquoise cavern cistern with carved stone rim (riveted bronze sluice in Echoing Caverns)
                 rim_off = 2.65 * sc
-                self._box(lit_b, (fx, 0.12, fz - rim_off), (5.6 * sc, 0.28, 0.60 * sc), sand_trim)
-                self._box(lit_b, (fx, 0.12, fz + rim_off), (5.6 * sc, 0.28, 0.60 * sc), sand_trim)
-                self._box(lit_b, (fx - rim_off, 0.12, fz), (0.60 * sc, 0.28, 4.8 * sc), sand_trim)
-                self._box(lit_b, (fx + rim_off, 0.12, fz), (0.60 * sc, 0.28, 4.8 * sc), sand_trim)
-                self._box(unlit_b, (fx, 0.03, fz), (4.8 * sc, 0.06, 4.8 * sc), (44, 198, 224), emissive=True)
+                rim_col = (168, 122, 54) if spec.theme == "echoing_caverns" else sand_trim
+                self._box(lit_b, (fx, 0.12, fz - rim_off), (5.6 * sc, 0.28, 0.60 * sc), rim_col)
+                self._box(lit_b, (fx, 0.12, fz + rim_off), (5.6 * sc, 0.28, 0.60 * sc), rim_col)
+                self._box(lit_b, (fx - rim_off, 0.12, fz), (0.60 * sc, 0.28, 4.4 * sc), rim_col)
+                self._box(lit_b, (fx + rim_off, 0.12, fz), (0.60 * sc, 0.28, 4.4 * sc), rim_col)
+                self._box(unlit_b, (fx, 0.03, fz), (4.7 * sc, 0.06, 4.7 * sc), (44, 198, 224), emissive=True)
                 self._box(unlit_b, (fx, 0.07, fz), (2.2 * sc, 0.04, 2.2 * sc), (108, 236, 248), rot=(0, 45, 0), emissive=True)
+                if spec.theme == "echoing_caverns":
+                    for sx_c, sz_c in ((-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)):
+                        self._box(lit_b, (fx + sx_c * rim_off, 0.38, fz + sz_c * rim_off), (0.48 * sc, 0.24, 0.48 * sc), (46, 52, 62))
+                        self._box(unlit_b, (fx + sx_c * rim_off, 0.64, fz + sz_c * rim_off), (0.24 * sc, 0.34, 0.24 * sc), (84, 232, 255), rot=(0, 45, 0), emissive=True)
             elif feat == "fallen_statue":
                 # Half-buried weathered stone colossus bust & broken shoulder slab
                 rot_y = float(ff.rot_deg)
@@ -1214,6 +1276,23 @@ class TombScene:
                     self._box(self._idol_entity, (0.0, 0.24, 0.0), (0.24, 1.35, 0.24), (218, 222, 234), rot=(0, 0, -10))
                     self._box(self._idol_entity, (0.04, 0.50, 0.0), (0.92, 0.22, 0.24), (218, 222, 234), rot=(0, 0, -10))
                     self._box(self._idol_entity, (0.0, 0.24, 0.0), (0.34, 0.34, 0.34), (146, 76, 228), rot=(45, 45, 0), emissive=True)
+                elif spec.theme == "echoing_caverns":
+                    # The Eternal Runeforge Anvil & Levitating Mithril Gyro-Hammer!
+                    bronze_lt = (214, 166, 78)
+                    iron_anv = (42, 46, 56)
+                    # Master Runesmith's Horned Anvil crowning the static forge dais beneath the floating relic
+                    self._box(lit_b, (fx, 1.78, fz), (1.06 * sc, 0.26, 0.62 * sc), iron_anv)
+                    self._box(lit_b, (fx, 2.02, fz), (1.42 * sc, 0.24, 0.56 * sc), (64, 70, 84))
+                    self._box(lit_b, (fx + 0.84 * sc, 2.04, fz), (0.42 * sc, 0.16, 0.30 * sc), bronze_lt)
+                    self._box(unlit_b, (fx, 2.03, fz), (0.86 * sc, 0.06, 0.60 * sc), (255, 172, 48), emissive=True)
+                    # Hovering Mithril Gyro-Rings & Runic Forge-Hammer (rotates & bobs via self._idol_entity!)
+                    self._idol_entity.y = 2.68
+                    self._box(self._idol_entity, (0.0, 0.18, 0.0), (1.18, 0.10, 1.18), bronze_lt, rot=(24, 45, 0))
+                    self._box(self._idol_entity, (0.0, 0.18, 0.0), (0.10, 1.18, 1.18), (156, 174, 198), rot=(0, 35, 24))
+                    self._box(self._idol_entity, (0.0, 0.10, 0.0), (0.12, 0.92, 0.12), iron_anv)
+                    self._box(self._idol_entity, (0.0, 0.44, 0.0), (0.68, 0.32, 0.34), (72, 80, 96))
+                    self._box(self._idol_entity, (0.0, 0.44, 0.0), (0.74, 0.14, 0.16), (76, 232, 255), emissive=True)
+                    self._box(self._idol_entity, (0.0, -0.18, 0.0), (0.30, 0.30, 0.30), (255, 184, 58), rot=(45, 45, 0), emissive=True)
                 elif spec.theme == "desecrated_fane":
                     # The Drowned Star: colossal cracked inverted bronze bell wrapped around a levitating violet Astral core!
                     self._box(self._idol_entity, (0.0, 0.05, 0.0), (0.95, 0.55, 0.95), (44, 62, 52))
@@ -1229,6 +1308,121 @@ class TombScene:
                     self._box(self._idol_entity, (0.0, 0.82, 0.0), (0.82, 0.18, 0.18), (255, 232, 118), emissive=True)
                     self._box(self._idol_entity, (-0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
                     self._box(self._idol_entity, (0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
+
+    def _build_caverns_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build monumental Dwarven Runeforge Hold details for Echoing Caverns:
+        narrow-gauge iron minecart haulage rails & oak sleepers, hammered-bronze Dwarven
+        wall friezes with glowing cyan/amber runic chevrons, recessed smelter forge-hearths
+        with horned iron anvils on doorless walls, and bioluminescent mithril-crystal geodes."""
+        hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
+        rid = spec.room_id
+        basalt_dk = (36, 40, 50)
+        iron_steel = (128, 138, 154)
+        oak_tie = (82, 54, 34)
+        bronze_dk = (138, 96, 42)
+        bronze_lt = (204, 156, 70)
+        rune_cyan = (76, 228, 248)
+        ember_glow = (255, 152, 42)
+        amethyst_glow = (168, 96, 244)
+
+        # 1. Narrow-gauge iron minecart haulage tracks along active N-S / E-W corridors
+        #    (skip cleanly over central focal footprints & recessed floor zones so zero clipping!)
+        def _rail_clear(px: float, pz: float) -> bool:
+            for zn in spec.floor_zones:
+                if zn.min_x - 0.8 <= px <= zn.max_x + 0.8 and zn.min_z - 0.8 <= pz <= zn.max_z + 0.8:
+                    return False
+            for ff in spec.focal_features:
+                rad = 4.05 * float(ff.scale)
+                if (px - ff.x) ** 2 + (pz - ff.z) ** 2 < rad * rad:
+                    return False
+            return True
+
+        if "N" in spec.doors or "S" in spec.doors or rid == 0:
+            z_cur = -hz + 1.55
+            while z_cur <= hz - 1.55:
+                if _rail_clear(0.0, z_cur):
+                    self._box(self._ground_b, (0.0, 0.036, z_cur), (1.32, 0.016, 0.22), oak_tie)
+                    for rx_o in (-0.44, 0.44):
+                        self._box(self._ground_b, (rx_o, 0.056, z_cur), (0.09, 0.024, 1.06), iron_steel)
+                z_cur += 1.08
+        elif "E" in spec.doors or "W" in spec.doors:
+            x_cur = -hx + 1.55
+            while x_cur <= hx - 1.55:
+                if _rail_clear(x_cur, 0.0):
+                    self._box(self._ground_b, (x_cur, 0.036, 0.0), (0.22, 0.016, 1.32), oak_tie)
+                    for rz_o in (-0.44, 0.44):
+                        self._box(self._ground_b, (x_cur, 0.056, rz_o), (1.06, 0.024, 0.09), iron_steel)
+                x_cur += 1.08
+
+        # 2. Hammered-bronze Dwarven runic frieze band & basalt dado along perimeter walls
+        #    (kept strictly within WALL_BAND so indoor cutaway lowers them with occluding walls)
+        frieze_y = min(cy - 1.35, 4.35)
+        for sgn, dkey in ((-1.0, "S"), (1.0, "N")):
+            wz = sgn * (hz - 0.06)
+            wz_proud = sgn * (hz - 0.11)
+            if dkey not in spec.doors:
+                self._box(lit_b, (0.0, frieze_y, wz), (hx * 1.88, 0.34, 0.10), bronze_dk)
+                for ux in (-hx * 0.62, -hx * 0.22, hx * 0.22, hx * 0.62):
+                    self._box(unlit_b, (ux, frieze_y, wz_proud), (0.42, 0.12, 0.04), rune_cyan, emissive=True)
+            else:
+                seg_w = max(1.6, hx - 2.3)
+                for sx_seg in (-1.0, 1.0):
+                    cx_seg = sx_seg * (2.0 + seg_w * 0.5)
+                    self._box(lit_b, (cx_seg, frieze_y, wz), (seg_w, 0.34, 0.10), bronze_dk)
+                    self._box(unlit_b, (cx_seg, frieze_y, wz_proud), (0.42, 0.12, 0.04), rune_cyan, emissive=True)
+
+        for sgn, dkey in ((-1.0, "W"), (1.0, "E")):
+            wx = sgn * (hx - 0.06)
+            wx_proud = sgn * (hx - 0.11)
+            if dkey not in spec.doors:
+                self._box(lit_b, (wx, frieze_y, 0.0), (0.10, 0.34, hz * 1.88), bronze_dk)
+                for uz in (-hz * 0.62, -hz * 0.22, hz * 0.22, hz * 0.62):
+                    self._box(unlit_b, (wx_proud, frieze_y, uz), (0.04, 0.12, 0.42), rune_cyan, emissive=True)
+            else:
+                seg_d = max(1.6, hz - 2.3)
+                for sz_seg in (-1.0, 1.0):
+                    cz_seg = sz_seg * (2.0 + seg_d * 0.5)
+                    self._box(lit_b, (wx, frieze_y, cz_seg), (0.10, 0.34, seg_d), bronze_dk)
+                    self._box(unlit_b, (wx_proud, frieze_y, cz_seg), (0.04, 0.12, 0.42), rune_cyan, emissive=True)
+
+        # 3. Recessed Dwarven Smelter Forge-Hearth & Horned Anvil on a doorless E/W or N wall
+        #    (skip if wall already carries a centered wall_feature to keep wall clear)
+        occupied_walls = {wf.wall_dir for wf in spec.wall_features}
+        hearth_wall = next(
+            (d for d in ("W", "E", "N") if d not in spec.doors and d not in occupied_walls),
+            None,
+        )
+        if hearth_wall in ("W", "E"):
+            sgn = -1.0 if hearth_wall == "W" else 1.0
+            wx_b = sgn * (hx - 0.22)
+            self._box(lit_b, (wx_b, 1.15, 0.0), (0.42, 2.30, 2.90), basalt_dk)
+            self._box(lit_b, (wx_b - sgn * 0.06, 2.38, 0.0), (0.54, 0.24, 3.16), bronze_lt)
+            self._box(lit_b, (wx_b, 0.52 + (cy - 2.50) * 0.5 + 1.98, 0.0), (0.34, max(1.0, cy - 2.52), 1.42), basalt_dk)
+            self._box(unlit_b, (wx_b - sgn * 0.24, 0.72, 0.0), (0.08, 0.78, 1.72), ember_glow, emissive=True)
+            # Adjacent Dwarven Horned Anvil on iron-banded oak stump (inset slightly along wall)
+            ax_a = sgn * (hx - 1.18)
+            az_a = 2.35
+            self._box(lit_b, (ax_a, 0.24, az_a), (0.56, 0.48, 0.56), oak_tie)
+            self._box(lit_b, (ax_a, 0.58, az_a), (0.48, 0.20, 0.76), basalt_dk)
+            self._box(lit_b, (ax_a, 0.78, az_a), (0.52, 0.20, 1.06), iron_steel)
+            self._box(lit_b, (ax_a, 0.80, az_a + 0.66), (0.28, 0.14, 0.30), bronze_lt)
+        elif hearth_wall == "N":
+            wz_b = hz - 0.22
+            self._box(lit_b, (0.0, 1.15, wz_b), (2.90, 2.30, 0.42), basalt_dk)
+            self._box(lit_b, (0.0, 2.38, wz_b - 0.06), (3.16, 0.24, 0.54), bronze_lt)
+            self._box(lit_b, (0.0, 0.52 + (cy - 2.50) * 0.5 + 1.98, wz_b), (1.42, max(1.0, cy - 2.52), 0.34), basalt_dk)
+            self._box(unlit_b, (0.0, 0.72, wz_b - 0.24), (1.72, 0.78, 0.08), ember_glow, emissive=True)
+
+        # 4. Bioluminescent Mithril-Azure & Amethyst Crystal Geode Clusters in diagonal cavern corners
+        geode_col_a = rune_cyan if rid % 2 == 0 else amethyst_glow
+        geode_col_b = amethyst_glow if rid % 2 == 0 else rune_cyan
+        for (gx, gz), gcol, sgn_x in (
+            ((-hx + 1.35, hz - 1.35), geode_col_a, 1.0),
+            ((hx - 1.35, -hz + 1.35), geode_col_b, -1.0),
+        ):
+            self._box(lit_b, (gx, 0.18, gz), (0.92, 0.36, 0.92), basalt_dk, rot=(0, 28, 0))
+            self._box(unlit_b, (gx, 0.82, gz), (0.28, 1.24, 0.28), gcol, rot=(12, 20, sgn_x * 16), emissive=True)
+            self._box(unlit_b, (gx + sgn_x * 0.26, 0.56, gz - sgn_x * 0.18), (0.20, 0.78, 0.20), gcol, rot=(-16, 42, sgn_x * 26), emissive=True)
 
     def _build_fane_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
         """Build creepy, monumental Desecrated Fane belfry details: flooded dark swamp sheen,

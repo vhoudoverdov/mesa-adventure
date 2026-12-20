@@ -138,6 +138,44 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
             self.assertIsInstance(m, ZombieDwarf)
             self.assertEqual(m.temperament, "aggressive")
 
+    def test_echoing_caverns_runeforge_hold_and_sentinel(self) -> None:
+        from assets.monsters import RuneforgeSentinel
+        from core.elements import Element, elemental_multiplier
+
+        caverns = TombDungeon.generate(num_rooms=25, seed=77, theme="echoing_caverns")
+        self.assertEqual(caverns.get_room(0).name, "Ironpeak Haulage Gate")
+        sanctum = next(r for r in caverns.rooms if r.archetype == "sun_sanctum")
+        self.assertEqual(sanctum.name, "Vault of the Eternal Anvil")
+        self.assertGreaterEqual(sanctum.ceil_y, 8.4)
+        for rm in caverns.rooms:
+            if rm.room_id > 0:
+                self.assertGreaterEqual(rm.ceil_y, 7.8)
+
+        # Sanctum is guarded by a Runeforge Sentinel + Zombie Dwarf honor-guards
+        sanctum_species = [m.species_id for m in sanctum.monsters]
+        self.assertIn("runeforge_sentinel", sanctum_species)
+        self.assertIn("zombie_dwarf", sanctum_species)
+
+        # Diverse Dwarven Deep-Hold roster across the 25 rooms
+        all_species = {m.species_id for rm in caverns.rooms for m in rm.monsters}
+        self.assertIn("runeforge_sentinel", all_species)
+        self.assertIn("zombie_dwarf", all_species)
+        self.assertTrue(all_species & {"dwarven_miner", "sconce_crawler", "cobalt_demon", "keep_sapper"})
+
+        # Runeforge Sentinel affinities & Runic Furnace Overdrive self-enrage at <= 50% HP
+        sentinel = spawn_monster("runeforge_sentinel", "rs_test", 0.0, 0.0, seed=11)
+        self.assertIsInstance(sentinel, RuneforgeSentinel)
+        self.assertLess(elemental_multiplier(sentinel, Element.FIRE.value), 1.0)
+        self.assertLess(elemental_multiplier(sentinel, Element.LIGHTNING.value), 1.0)
+        self.assertGreater(elemental_multiplier(sentinel, Element.WATER.value), 1.0)
+        self.assertGreater(elemental_multiplier(sentinel, Element.TIME.value), 1.0)
+        self.assertFalse(sentinel.is_enraged)
+        base_cd = sentinel.attack_cooldown
+        sentinel.hp = sentinel.max_hp // 2
+        sentinel.update_ai(0.05, 2.0, 2.0, self.world, player_alive=True)
+        self.assertTrue(sentinel.is_enraged)
+        self.assertLess(sentinel.attack_cooldown, base_cd)
+
     def test_the_ossuary_and_random_compass_in_all_dungeons(self) -> None:
         import math
         from world.overworld_data import OSSUARY_EXTERIOR_CENTER, OSSUARY_EXTERIOR_PORTAL, OSSUARY_RETURN_SPAWN, BIOME_DISPLAY_NAMES

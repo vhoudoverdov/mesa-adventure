@@ -962,7 +962,18 @@ class CombatController:
             return reagent_drops
         apex_ids = {"arch_tesseract", "yeti"}
         catacomb_ids = {"dweller", "embalmed", "gravestepper", "ectoplasm", "congregation"}
-        elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "congregation", "mummy"}
+        elite_ids = {
+            "ogre",
+            "ogre_mage",
+            "tesseract",
+            "chapel_guardian",
+            "overseer",
+            "cosmic_tear",
+            "hierophant",
+            "congregation",
+            "mummy",
+            "runeforge_sentinel",
+        }
         m_lvl = int(getattr(monster, "level", 1) or 1)
 
         if sp_id in apex_ids:
