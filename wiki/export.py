@@ -984,6 +984,48 @@ def _extract_professions() -> list[dict[str, Any]]:
             "shiny_model": s_tree,
         })
 
+    from assets.professions.forgecraft import FORGE_RECIPES
+    from assets.professions.forgecraft_visuals import create_forge_entity
+
+    for rec in FORGE_RECIPES:
+        n_root, _ = create_forge_entity(rec, parent=_ShimEntity(name="fg_n"), scale=1.0, is_shiny=False)
+        s_root, _ = create_forge_entity(rec, parent=_ShimEntity(name="fg_s"), scale=1.0, is_shiny=True)
+        n_tree, n_parts = _serialize_entity(n_root, set())
+        s_tree, _ = _serialize_entity(s_root, set())
+        dep_parts = [f"{qty}x {DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title()}" for d, qty in rec.deposits]
+        if rec.kind == "ammo":
+            m_label, m_unit = "Yield (Normal / Masterwork)", "pcs"
+            m_min, m_max = int(rec.ammo_qty), int(rec.mw_ammo_qty)
+        elif rec.kind == "crystal":
+            m_label, m_unit = "Staff Recharge (Normal / MW)", "charges"
+            m_min, m_max = int(rec.staff_recharge), int(rec.mw_staff_recharge)
+        else:
+            m_label, m_unit = "Duration (Normal / MW)", "sec"
+            m_min, m_max = int(rec.duration_s), int(round(rec.duration_s * 1.5))
+        items.append({
+            "id": rec.id,
+            "name": rec.name,
+            "profession": "forging",
+            "rarity": rec.rarity,
+            "xp": int(RARITY_XP.get(rec.rarity, 10)),
+            "biome": rec.kind,
+            "description": f"{rec.description} Masterwork version grants enhanced potency (needs Mining Lv.{rec.min_level}).",
+            "measure_label": m_label,
+            "measure_unit": m_unit,
+            "min_measure": m_min,
+            "max_measure": m_max,
+            "shape": rec.kind,
+            "recipe": " + ".join(dep_parts),
+            "ingredients": [{"id": d, "name": DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title(), "count": qty} for d, qty in rec.deposits],
+            "min_level": rec.min_level,
+            "has_shiny": True,
+            "palette": _extract_model_palette(n_tree),
+            "shiny_palette": _extract_model_palette(s_tree),
+            "part_count": n_parts,
+            "model": n_tree,
+            "shiny_model": s_tree,
+        })
+
     return items
 
 

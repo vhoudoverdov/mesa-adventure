@@ -820,6 +820,7 @@ const ITEM_FACETS = {
         ["herbalism", "Herbalism"],
         ["cooking", "Cooking"],
         ["alchemy", "Alchemy"],
+        ["forging", "Forging"],
       ],
     },
   ],
@@ -831,6 +832,7 @@ const PROF_LABELS = {
   herbalism: "Herbalism",
   cooking: "Cooking",
   alchemy: "Alchemy",
+  forging: "Forging",
 };
 
 const PROF_RARITY_META = {
@@ -1759,12 +1761,17 @@ function renderProfessionDetails(p, { keepShiny = false } = {}) {
 
   btnShiny.classList.remove("hidden");
   btnShiny.classList.toggle("active", showShinyVariant);
-  const variantWord = p.profession === "cooking" ? "Masterwork" : p.profession === "alchemy" ? "Quintessence" : "Shiny";
+  const variantWord =
+    p.profession === "cooking" || p.profession === "forging"
+      ? "Masterwork"
+      : p.profession === "alchemy"
+        ? "Quintessence"
+        : "Shiny";
   btnShiny.textContent = showShinyVariant ? `✨ ${variantWord}: ON` : `✨ ${variantWord}`;
 
   const famBadge = document.getElementById("viewer-family-badge");
   famBadge.className = `badge ${
-    p.profession === "mining"
+    p.profession === "mining" || p.profession === "forging"
       ? "fam-humanoid"
       : p.profession === "herbalism"
         ? "fam-herbalism"
@@ -1777,13 +1784,15 @@ function renderProfessionDetails(p, { keepShiny = false } = {}) {
   famBadge.textContent =
     p.profession === "mining"
       ? "⛏️ Mining"
-      : p.profession === "herbalism"
-        ? "🌿 Herbalism"
-        : p.profession === "cooking"
-          ? "🍲 Cooking"
-          : p.profession === "alchemy"
-            ? "⚗️ Alchemy"
-            : "🎣 Fishing";
+      : p.profession === "forging"
+        ? "🔨 Forging"
+        : p.profession === "herbalism"
+          ? "🌿 Herbalism"
+          : p.profession === "cooking"
+            ? "🍲 Cooking"
+            : p.profession === "alchemy"
+              ? "⚗️ Alchemy"
+              : "🎣 Fishing";
 
   const partsBadgeP = document.getElementById("viewer-parts-badge");
   partsBadgeP.classList.remove("hidden");
@@ -1813,7 +1822,7 @@ function renderProfessionDetails(p, { keepShiny = false } = {}) {
       ? "Deposit Node"
       : p.profession === "herbalism"
         ? "Species"
-        : p.profession === "cooking" || p.profession === "alchemy"
+        : p.profession === "cooking" || p.profession === "alchemy" || p.profession === "forging"
           ? "Recipe"
           : "Active Time";
   const extraVal =
@@ -1821,7 +1830,7 @@ function renderProfessionDetails(p, { keepShiny = false } = {}) {
       ? p.deposit_label || formatBiome(p.deposit_type || "ore")
       : p.profession === "herbalism"
         ? p.species || "Botanical"
-        : p.profession === "cooking" || p.profession === "alchemy"
+        : p.profession === "cooking" || p.profession === "alchemy" || p.profession === "forging"
           ? p.recipe || "Fish + herbs"
           : (p.active_phases || ["ANY"]).join(", ");
   specsEl.innerHTML = `
