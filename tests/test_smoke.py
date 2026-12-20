@@ -308,7 +308,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 if sum(1 for _j in range(_inv.active_bag.base_capacity) if _inv.get_slot(_j) is None) >= 4:
                     break
                 _it = _inv.get_slot(_i)
-                if _it is not None and not _it.equipped and not _it.item_id.startswith("ing_") and _it.item_id != "healing_potion":
+                if _it is not None and not _it.equipped and not _it.item_id.startswith("ing_") and _it.item_id != "pot_minor_healing_d":
                     _inv.active_bag.remove(_i)
             self.assertTrue(add_ingredient_to_inventory(game.profile.inventory, "moonlight_carp", 1))
             self.assertTrue(add_ingredient_to_inventory(game.profile.inventory, "desert_rosemary", 2))
@@ -323,8 +323,8 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("ing_moonlight_carp")))
             self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("ing_desert_rosemary")))
             self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("ing_desert_rosemary")))
-            game.profile.inventory.add_item(_mk_item("healing_potion"))
-            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("healing_potion")))
+            game.profile.inventory.add_item(_mk_item("pot_minor_healing_d"))
+            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("pot_minor_healing_d")))
             self.assertEqual(game.cooking_ui.contents(), {"moonlight_carp": 1, "desert_rosemary": 2})
             game.update()
             self.assertNotIn("combination", game.cooking_ui._recipe_line.text)
@@ -362,7 +362,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.handle_input("tab")
             self.assertEqual(game.cooking_ui.mode, "alchemy")
             self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("rg_empty_vial")))  # vials are automatic
-            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("healing_potion")))
+            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("pot_minor_healing_d")))
             for _ in range(2):
                 self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("rg_honeycomb")))
             self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("rg_spring_water")))
@@ -437,7 +437,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game._open_active_merchant_shop()
             pot_idx = next(
                 i for i, it in enumerate(game.merchant_shop_ui.stock)
-                if it is not None and it.item_id == "healing_potion"
+                if it is not None and it.item_id == "pot_minor_healing_d"
             )
             game.merchant_shop_ui._open_confirm(pot_idx)
             self.assertTrue(game.merchant_shop_ui._confirm_root.enabled)

@@ -100,19 +100,20 @@ def get_trinket_merchant_stock() -> list[InventoryItem]:
 
 
 def get_apothecary_merchant_stock() -> list[InventoryItem]:
-    """Return the Apothecary's stock: all defined Consumable items (potions, salves, balms) in `ITEM_CATALOG` plus the Alchemy reagents (vials, solvents, catalysts)."""
+    """Return the Apothecary's stock: Minor Healing Draught, any catalog consumables, plus Alchemy reagents (vials, solvents, catalysts)."""
     from assets.items import ITEM_CATALOG
 
     from assets.items.alchemy_items import alchemy_item_catalog
     from assets.professions.alchemy import VENDOR_REAGENT_IDS
 
-    stock = [
+    reagents = alchemy_item_catalog()
+    stock = [reagents["pot_minor_healing_d"].to_inventory_item()]
+    stock.extend(
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
         if item.category == "consumable"
-    ]
+    )
     # Alchemy coin sinks: empty vials, solvents and catalysts (monster-drop reagents are never sold).
-    reagents = alchemy_item_catalog()
     stock.extend(reagents[rid].to_inventory_item() for rid in VENDOR_REAGENT_IDS)
     return stock
 

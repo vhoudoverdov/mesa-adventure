@@ -246,7 +246,7 @@ def make_faire_merchants(
             shop_id="faire_apothecary",
             purse=Currency(total_copper=80 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
             dialogue_lines=(
-                "Freshly stoppered Healing Potions — fifty copper a vial! Double-click one in your pack whenever you take a hit.",
+                "Freshly brewed Minor Healing Draughts, vials, and reagents! Double-click a draught in your pack whenever you take a hit.",
                 "We pitch our pavilions here whenever the road between Crownwatch and the Dark Forest clears.",
                 "Stock up on red vials before stepping into the Sunken Sun Tomb or Forsaken Chapel!",
             ),

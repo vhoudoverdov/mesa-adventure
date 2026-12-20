@@ -179,7 +179,7 @@ class TestAuctionHouse(unittest.TestCase):
         self.assertFalse(ah.place_bid(mine.uid, 999, 10 ** 9)[0])      # no bidding on your own auction
         self.assertTrue(ah.cancel(mine.uid)[0])
         self.assertEqual(ah.pending_claims(), 1)
-        potion = make_inventory_item("healing_potion")
+        potion = make_inventory_item("pot_minor_healing_d")
         self.assertIsNone(ah.list_item(potion, 5, 0, 24)[0])           # stackables never go on the block
 
     def test_player_listings_attract_bidders(self) -> None:

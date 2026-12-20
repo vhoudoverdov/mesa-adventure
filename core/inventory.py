@@ -261,6 +261,11 @@ class InventoryItem:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
+        if str(data.get("item_id", "")) == "healing_potion":
+            from assets.items import make_inventory_item
+
+            qty = max(1, min(MAX_STACK_SIZE, int(data.get("quantity", 1))))
+            return make_inventory_item("pot_minor_healing_d", quantity=qty)
         raw_stats = data.get("stats", {})
         stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
         raw_affixes = data.get("affixes", [])

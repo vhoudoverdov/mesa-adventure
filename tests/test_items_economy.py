@@ -452,7 +452,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 319)
+        self.assertEqual(len(wiki_data["items"]), 318)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 155)
         for it in armor_wiki:
@@ -669,78 +669,91 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 
     def test_consumables_healing_potion_stacking_and_mireille(self) -> None:
-        import json
-        from pathlib import Path
-        from assets.items import ConsumableItem, HealingPotionItem, ITEM_CATALOG, ItemRarity, make_inventory_item
+        from assets.items import ConsumableItem, ITEM_CATALOG, ItemRarity, get_item, make_inventory_item
+        from assets.items.alchemy_items import PotionBrewItem
+        from assets.professions.core import PlayerProfile
         from core.currency import COPPER_PER_SILVER, Currency
-        from core.inventory import MAX_STACK_SIZE, default_starter_inventory
+        from core.inventory import MAX_STACK_SIZE, Inventory, default_starter_inventory
         from ui.merchant_shop_ui import get_merchant_stock, purchase_merchant_item, sell_item_to_merchant
 
-        # 1. Taxonomy: Item > Consumable > Healing Potion (Common, 50c, +20 HP, stackable up to 99)
-        pot = ITEM_CATALOG["healing_potion"]
+        # 1. Legacy healing_potion is gone from ITEM_CATALOG; Minor Healing Draught (Alchemy) replaces it
+        self.assertNotIn("healing_potion", ITEM_CATALOG)
+        pot = get_item("pot_minor_healing_d")
         self.assertIsInstance(pot, ConsumableItem)
-        self.assertIsInstance(pot, HealingPotionItem)
-        self.assertEqual(pot.taxonomy_path, "Item > Consumable > Healing Potion")
+        self.assertIsInstance(pot, PotionBrewItem)
+        self.assertEqual(pot.name, "Minor Healing Draught")
         self.assertEqual(pot.rarity, ItemRarity.COMMON)
-        self.assertEqual(pot.value_copper, 50)  # raw catalog base; appraised via core.economy when instantiated
-        self.assertEqual(pot.heal_hp, 20)
+        self.assertEqual(pot.value_copper, 30)  # raw catalog base; appraised via core.economy when instantiated
+        self.assertEqual(pot.heal_hp, 35)
         self.assertTrue(pot.stackable)
         self.assertEqual(MAX_STACK_SIZE, 99)
 
         # 2. Never equippable; stacks up to 99 per slot and overflows cleanly into a second slot
         inv = default_starter_inventory()
-        s1 = inv.add_item(make_inventory_item("healing_potion", quantity=95))
+        s1 = inv.add_item(make_inventory_item("pot_minor_healing_d", quantity=95))
         self.assertIsNotNone(s1)
         ok_eq, _ = inv.equip_slot(s1)
         self.assertFalse(ok_eq)
         self.assertFalse(inv.get_slot(s1).equipped)
-        inv.add_item(make_inventory_item("healing_potion", quantity=10))
-        pot_slots = [inv.get_slot(i) for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "healing_potion"]
+        inv.add_item(make_inventory_item("pot_minor_healing_d", quantity=10))
+        pot_slots = [inv.get_slot(i) for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "pot_minor_healing_d"]
         self.assertEqual(sorted(p.quantity for p in pot_slots), [6, 99])
 
         # 3. Consuming decrements stack by 1 and removes slot when depleted
-        s_small = next(i for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "healing_potion" and it.quantity == 6)
+        s_small = next(i for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "pot_minor_healing_d" and it.quantity == 6)
         ok_c, _, consumed = inv.consume_slot(s_small)
         self.assertTrue(ok_c)
-        self.assertEqual(consumed.item_id, "healing_potion")
+        self.assertEqual(consumed.item_id, "pot_minor_healing_d")
         self.assertEqual(inv.get_slot(s_small).quantity, 5)
         for _ in range(5):
             ok_c, _, _ = inv.consume_slot(s_small)
             self.assertTrue(ok_c)
         self.assertIsNone(inv.get_slot(s_small))
 
-        # 4. Mireille sells Healing Potions at the vendor markup; selling 1 from a stack decrements by 1
+        # 4. Mireille sells Minor Healing Draughts at the vendor markup; selling 1 from a stack decrements by 1
         by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
         mireille = by_id["merchant_mireille"]
         self.assertEqual(mireille.shop_id, "faire_apothecary")
         self.assertEqual(mireille.purse.total_copper, 80 * COPPER_PER_SILVER * NPC_PURSE_SCALE)
         stock = get_merchant_stock("faire_apothecary")
-        self.assertIn("healing_potion", {it.item_id for it in stock})
+        self.assertIn("pot_minor_healing_d", {it.item_id for it in stock})
+        self.assertNotIn("healing_potion", {it.item_id for it in stock})
 
         p_inv = default_starter_inventory()
         p_cur = Currency(total_copper=600)
         m_purse = Currency(total_copper=mireille.purse.total_copper)
-        hp_stock = next(it for it in stock if it.item_id == "healing_potion")
+        hp_stock = next(it for it in stock if it.item_id == "pot_minor_healing_d")
         for _ in range(3):
             ok_b, _ = purchase_merchant_item(hp_stock, p_inv, p_cur, merchant_purse=m_purse)
             self.assertTrue(ok_b)
         self.assertEqual(p_cur.total_copper, 600 - 3 * vendor_buy_unit_price(hp_stock))
-        pot_idx = next(i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "healing_potion")
+        pot_idx = next(i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "pot_minor_healing_d")
         self.assertEqual(p_inv.get_slot(pot_idx).quantity, 3)
 
         ok_s, _, sold = sell_item_to_merchant(pot_idx, p_inv, p_cur, m_purse, merchant_name="Mireille")
         self.assertTrue(ok_s)
-        self.assertEqual(sold.item_id, "healing_potion")
+        self.assertEqual(sold.item_id, "pot_minor_healing_d")
         self.assertEqual(p_inv.get_slot(pot_idx).quantity, 2)
         self.assertEqual(p_cur.total_copper, 600 - 3 * vendor_buy_unit_price(hp_stock) + vendor_sell_unit_price(sold))
 
-        # 5. Wiki exports Healing Potion with 3D model
-        root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
-        by_wid = {it["id"]: it for it in wiki_data["items"]}
-        self.assertIn("healing_potion", by_wid)
-        self.assertEqual(by_wid["healing_potion"]["category"], "consumable")
-        self.assertGreaterEqual(by_wid["healing_potion"]["part_count"], 5)
+        # 5. Legacy saved healing_potion stacks migrate seamlessly to pot_minor_healing_d (backpack & inn stash)
+        legacy_slot = {"item_id": "healing_potion", "name": "Healing Potion", "category": "consumable", "quantity": 7, "stackable": True}
+        raw_inv = {"active_bag_idx": 0, "starters_seeded": True, "bags": [{"name": "Backpack", "capacity": 25, "slots": {"4": legacy_slot}}]}
+        migrated_inv = Inventory.from_dict(raw_inv, ensure_starters=False)
+        migrated_item = migrated_inv.get_slot(4)
+        self.assertIsNotNone(migrated_item)
+        self.assertEqual(migrated_item.item_id, "pot_minor_healing_d")
+        self.assertEqual(migrated_item.name, "Minor Healing Draught")
+        self.assertEqual(migrated_item.quantity, 7)
+
+        prof_data = PlayerProfile().to_dict()
+        prof_data["inventory"]["bags"][0]["slots"]["8"] = dict(legacy_slot, quantity=4)
+        prof_data["inn_stash"]["bags"][0]["slots"]["2"] = dict(legacy_slot, quantity=12)
+        restored_prof = PlayerProfile.from_dict(prof_data)
+        self.assertEqual(restored_prof.inventory.get_slot(8).item_id, "pot_minor_healing_d")
+        self.assertEqual(restored_prof.inventory.get_slot(8).quantity, 4)
+        self.assertEqual(restored_prof.inn_stash.get_slot(2).item_id, "pot_minor_healing_d")
+        self.assertEqual(restored_prof.inn_stash.get_slot(2).quantity, 12)
 
     def test_catalog_swords_rarities_requirements_and_rare_elemental_edges(self):
         """30 catalog swords span all rarities, pin requirements, and only a minority can roll an elemental edge."""
@@ -1246,12 +1259,12 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         sword = make_inventory_item("short_sword")
         sword.equipped = True
         inv.active_bag.set(3, sword)
-        potions = make_inventory_item("healing_potion")
+        potions = make_inventory_item("pot_minor_healing_d")
         potions.quantity = 6
         inv.active_bag.set(0, potions)
         ok, _ = split_stack_to_slot(inv, 0, inv, 3, 2)
         self.assertTrue(ok)
-        self.assertEqual(inv.get_slot(3).item_id, "healing_potion")
+        self.assertEqual(inv.get_slot(3).item_id, "pot_minor_healing_d")
         self.assertEqual(inv.get_slot(3).quantity, 2)
         self.assertTrue(sword.equipped and any(s is sword for s in inv.active_bag.slots))
 
@@ -1333,7 +1346,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         # 2. Splitting a stack of 6 potions within player inventory and into mercenary inventory
         player_inv = Inventory()
         merc_inv = Inventory()
-        potions = make_inventory_item("healing_potion")
+        potions = make_inventory_item("pot_minor_healing_d")
         potions.quantity = 6
         player_inv.active_bag.set(0, potions)
         sword = make_inventory_item("short_sword")
@@ -1363,7 +1376,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(ok_p)
         self.assertEqual(player_inv.get_slot(0).quantity, 4)
         self.assertEqual(player_inv.get_slot(5).quantity, 2)
-        self.assertEqual(player_inv.get_slot(5).item_id, "healing_potion")
+        self.assertEqual(player_inv.get_slot(5).item_id, "pot_minor_healing_d")
 
         # Split 3 of remaining 4 potions into empty mercenary slot 8
         ok_m, _ = split_stack_to_slot(player_inv, 0, merc_inv, 8, 3)
@@ -1384,7 +1397,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(merc_inv.get_slot(12).quantity, 2)
 
         # Respect MAX_STACK_SIZE cap when merging
-        big_p = make_inventory_item("healing_potion")
+        big_p = make_inventory_item("pot_minor_healing_d")
         big_p.quantity = MAX_STACK_SIZE - 1
         player_inv.active_bag.set(10, big_p)
         ok_cap, _ = split_stack_to_slot(merc_inv, 12, player_inv, 10, 2)
@@ -1404,7 +1417,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             purchase_merchant_item,
         )
 
-        potion = make_inventory_item("healing_potion")
+        potion = make_inventory_item("pot_minor_healing_d")
         sword = make_inventory_item("short_sword")
         self.assertTrue(is_bulk_purchasable_item(potion))
         self.assertFalse(is_bulk_purchasable_item(sword))
@@ -1449,7 +1462,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         full_inv = Inventory()
         for s_idx in range(full_inv.capacity - 1):
             full_inv.active_bag.set(s_idx, make_inventory_item("short_sword"))
-        near_full_pot = make_inventory_item("healing_potion")
+        near_full_pot = make_inventory_item("pot_minor_healing_d")
         near_full_pot.quantity = MAX_STACK_SIZE - 3
         full_inv.active_bag.set(full_inv.capacity - 1, near_full_pot)
         self.assertEqual(inventory_capacity_for_item(full_inv, potion), 3)
@@ -1951,7 +1964,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             )
 
         # Commodity spread is tighter than gear spread
-        potion = make_inventory_item("healing_potion")
+        potion = make_inventory_item("pot_minor_healing_d")
         sword = make_inventory_item("longsword")
         self.assertGreater(
             vendor_sell_unit_price(potion) / vendor_buy_unit_price(potion),
@@ -2011,7 +2024,7 @@ class TestIconVariants(unittest.TestCase):
         base, v = split_icon_variant(k)
         self.assertEqual(base, "armor_caster_head")
         self.assertTrue(0 <= v < ICON_VARIANT_COUNT)
-        for unique in ("healing_potion", "bolts", "short_sword", "simple_wooden_staff", "shield_kite"):
+        for unique in ("fishing_rod", "bolts", "short_sword", "simple_wooden_staff", "shield_kite"):
             self.assertEqual(with_icon_variant(unique, "x"), unique)
         self.assertEqual(len({split_icon_variant(with_icon_variant("trinket_charm", f"c{i}"))[1] for i in range(200)}), ICON_VARIANT_COUNT)
 

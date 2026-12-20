@@ -81,11 +81,12 @@ _PROFILES: tuple[VendorProfile, ...] = (
     ),
     VendorProfile(
         "merchant_mireille", "faire_apothecary", ("consumable",), stock_size=0, reagents=True,
-        good="tonics", guild="greenhand", blurb="tonics, salves and brewing reagents",
+        always=("pot_minor_healing_d",), good="tonics", guild="greenhand",
+        blurb="tonics, salves and brewing reagents",
     ),
     VendorProfile(
         "hermit_halvar", "alpine_hermit", ("consumable",), stock_size=8, rotating=3, reagents=True,
-        always=("healing_potion",), markup=1.10, good="tonics", guild="ironvein",
+        always=("pot_minor_healing_d",), markup=1.10, good="tonics", guild="ironvein",
         blurb="hardy supplies for the frozen peaks",
     ),
     # --- the five newcomers ---
@@ -108,8 +109,8 @@ _PROFILES: tuple[VendorProfile, ...] = (
     VendorProfile(
         "taiga_trapper_ysolde", "taiga_lodge", ("armor", "weapon", "profession", "consumable"), stock_size=18, rotating=5,
         armor_classes=("leather",), slots=("hands", "feet", "legs"),
-        subtypes=("leather_legs", "leather_gloves", "leather_boots", "dagger", "fishing_rod", "pickaxe", "healing_potion"),
-        always=("fishing_rod", "pickaxe"), taste=(("magic", 1.3),), markup=0.97, buy_bias=1.08, good="armor",
+        subtypes=("leather_legs", "leather_gloves", "leather_boots", "dagger", "fishing_rod", "pickaxe"),
+        always=("fishing_rod", "pickaxe", "pot_minor_healing_d"), taste=(("magic", 1.3),), markup=0.97, buy_bias=1.08, good="armor",
         guild="lanternreed", blurb="trapper's furs, field tools and a few hardy balms",
         display_name="Ysolde Kask", estate=150_000, craft_inputs=(("fish", 0.4),), craft_rate=0.25,
     ),
@@ -295,15 +296,22 @@ def _group_key(item: Any) -> str:
 
 
 def _pool(p: VendorProfile) -> list[Any]:
-    from assets.items import ITEM_CATALOG
+    from assets.items import ITEM_CATALOG, get_item
 
     pool = [it for it in ITEM_CATALOG.values() if _eligible(p, it)]
+    have = {str(it.id) for it in pool}
+    for iid in p.always:
+        if iid not in have:
+            it = get_item(iid)
+            if it is not None:
+                pool.append(it)
+                have.add(iid)
     if p.reagents:
         from assets.items.alchemy_items import alchemy_item_catalog
         from assets.professions.alchemy import VENDOR_REAGENT_IDS
 
         cat = alchemy_item_catalog()
-        pool.extend(cat[rid] for rid in VENDOR_REAGENT_IDS if rid in cat)
+        pool.extend(cat[rid] for rid in VENDOR_REAGENT_IDS if rid in cat and rid not in have)
     return pool
 
 
