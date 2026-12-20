@@ -17,16 +17,19 @@ from core.auction_house import (
     PLAYER,
     SALE_CUT,
     Listing,
+    SupplyLot,
     deposit_for,
+    is_consignable,
     is_listable,
     min_raise,
+    supply_price_cap,
 )
 from core.currency import format_copper
 from core.item_market import _PATRON_BY_ID
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 TABS: tuple[tuple[str, str], ...] = (
-    ("browse", "Browse"), ("bids", "My Bids"), ("watch", "Watching"), ("mine", "My Auctions"), ("sell", "Sell"), ("history", "Sold"),
+    ("browse", "Browse"), ("bids", "My Bids"), ("watch", "Watching"), ("mine", "My Auctions"), ("sell", "Sell"), ("supplies", "Supplies"), ("history", "Sold"),
 )
 SORTS: tuple[tuple[str, str], ...] = (("ending", "Ending soon"), ("price", "Price"), ("rarity", "Rarity"))
 _RARITY_RGB: dict[str, tuple[int, int, int]] = {
@@ -118,7 +121,7 @@ class AuctionHouseUI:
         self._wallet = _text(-0.56, 0.352, 0.66, (110, 76, 40), (-0.5, 0), "")
         self._tab_btns: dict[str, _Button] = {}
         for i, (tid, label) in enumerate(TABS):
-            self._tab_btns[tid] = _Button(self.root, -0.43 + i * 0.172, 0.300, 0.166, 0.040, label,
+            self._tab_btns[tid] = _Button(self.root, -0.472 + i * 0.157, 0.300, 0.150, 0.040, label,
                                           lambda t=tid: self.set_tab(t), (86, 98, 150))
         hw, hh = self._PANEL_W * 0.5, self._PANEL_H * 0.5
         self._close_btn = CloseToggleButton(parent=self.root, position=(hw - 0.060, hh - 0.050, -0.27),
@@ -303,7 +306,19 @@ class AuctionHouseUI:
             return sorted(ah.player_listings(), key=lambda l: l.hours_left)
         if self._tab == "sell":
             return self._sellables()
+        if self._tab == "supplies":
+            return list(ah.supply_lots) + self._consignables()
         return list(reversed(ah.history))
+
+    def _consignables(self) -> list[tuple[Any, int, Any]]:
+        out: list[tuple[Any, int, Any]] = []
+        if self._inv is None:
+            return out
+        for bag in getattr(self._inv, "bags", ()):
+            for idx, it in enumerate(bag.slots):
+                if is_consignable(it):
+                    out.append((bag, idx, it))
+        return out
 
     def refresh(self, keep_selection: bool = False) -> None:
         if self._ah is None:
@@ -337,6 +352,8 @@ class AuctionHouseUI:
     def _row_key(r: Any) -> Any:
         if isinstance(r, Listing):
             return ("L", r.uid)
+        if isinstance(r, SupplyLot):
+            return ("C", r.uid)
         if isinstance(r, tuple):
             return ("S", id(r[2]))
         return None
@@ -353,7 +370,8 @@ class AuctionHouseUI:
     # --- list -----------------------------------------------------------------------------------------------
     def _paint_list(self) -> None:
         heads = {"browse": ("Item", "Time  /  Price"), "watch": ("Item", "Time  /  Price"), "bids": ("Item", "Time  /  Price"),
-                 "mine": ("Item", "Time  /  Price"), "sell": ("Your pack", "Appraised"), "history": ("Item", "Result")}
+                 "mine": ("Item", "Time  /  Price"), "sell": ("Your pack", "Appraised"), "supplies": ("Delve Supplies", "Qty / Price"),
+                 "history": ("Item", "Result")}
         self._hdr_l.text, self._hdr_r.text = heads[self._tab]
         for i in range(_ROWS):
             ri = self._scroll + i
@@ -371,9 +389,14 @@ class AuctionHouseUI:
                 self._row_l[i].text = r.name + lead
                 self._row_l[i].color = color.rgb32(*_RARITY_RGB.get(r.rarity, (52, 36, 24)))
                 self._row_r[i].text = f"{r.hours_left}h  {format_copper(price)}"
+            elif isinstance(r, SupplyLot):
+                self._row_l[i].text = f"[Board] {r.name} x{r.qty}"
+                self._row_l[i].color = color.rgb32(36, 102, 72)
+                self._row_r[i].text = f"{r.hours_left}h  {format_copper(r.unit_price)}/ea"
             elif isinstance(r, tuple):
                 it = r[2]
-                self._row_l[i].text = str(it.name)
+                qty_tag = f" x{it.quantity}" if getattr(it, "quantity", 1) > 1 else ""
+                self._row_l[i].text = str(it.name) + qty_tag
                 self._row_l[i].color = color.rgb32(*_RARITY_RGB.get(str(it.rarity), (52, 36, 24)))
                 self._row_r[i].text = format_copper(int(it.value_copper))
             else:
@@ -408,9 +431,13 @@ class AuctionHouseUI:
             self._bid = r.min_next_bid()
         elif isinstance(r, tuple):
             it = r[2]
-            appraised = max(1, int(it.value_copper * self._market.price_multiplier_for_item(it)))
-            self._start = max(1, int(appraised * 0.8))
-            self._buyout = 0
+            if self._tab == "supplies":
+                self._start = max(1, min(int(it.value_copper), supply_price_cap(it)))
+                self._buyout = 0
+            else:
+                appraised = max(1, int(it.value_copper * self._market.price_multiplier_for_item(it)))
+                self._start = max(1, int(appraised * 0.8))
+                self._buyout = 0
 
     # --- detail ---------------------------------------------------------------------------------------------
     def _item_lines(self, item: Any) -> list[str]:
@@ -438,9 +465,29 @@ class AuctionHouseUI:
             elif self._tab == "sell":
                 self._d_lines[0].text = "Only unequipped weapons, armor, shields"
                 self._d_lines[1].text = "and trinkets can go on the block."
+            elif self._tab == "supplies":
+                self._d_lines[0].text = "Consign potions, stews, whetstones, or ammo"
+                self._d_lines[1].text = "for virtual delve crews to buy before raids."
+            return
+        if isinstance(r, SupplyLot):
+            self._d_name.text = f"{r.name} x{r.qty}"
+            self._d_name.color = color.rgb32(36, 102, 72)
+            lines = [
+                "Consigned to Delve Supply Board",
+                f"Unit price: {format_copper(r.unit_price)}   Time left: {r.hours_left}h",
+                f"Sold so far: {r.sold_qty}   House cut: 5%",
+                "Delving crews buy these before entering",
+                "dungeons, improving their survival odds.",
+            ]
+            for t, s in zip(self._d_lines, lines):
+                t.text = s
+            self._b_cancel.show(True)
             return
         if isinstance(r, tuple):
-            self._paint_sell(r[2])
+            if self._tab == "supplies":
+                self._paint_consign(r[2])
+            else:
+                self._paint_sell(r[2])
             return
         from core.inventory import InventoryItem
 
@@ -478,7 +525,28 @@ class AuctionHouseUI:
         if r.buyout:
             self._b_buy.label("Buyout")
 
+    def _paint_consign(self, item: Any) -> None:
+        cap = supply_price_cap(item)
+        self._start = max(1, min(self._start, cap))
+        self._d_name.text = f"{item.name} x{item.quantity}"
+        self._d_name.color = color.rgb32(*_RARITY_RGB.get(str(item.rarity), (52, 36, 24)))
+        lines = [
+            f"Delve Supply ({item.subtype or item.category})",
+            f"Fair value: {format_copper(int(item.value_copper))}/ea  (max {format_copper(cap)}/ea)",
+        ]
+        lines += self._item_lines(item)
+        for t, s in zip(self._d_lines, lines):
+            t.text = s
+        self._s_start.text = f"Unit price: {format_copper(self._start)}/ea"
+        self._s_buy.text = f"Stack total: {format_copper(self._start * int(item.quantity))} (5% cut)"
+        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h   Deposit: none"
+        for i, b in enumerate(self._sb):
+            b.show(i in (0, 1, 4))
+        self._b_list.label("Consign Stack")
+        self._b_list.show(True)
+
     def _paint_sell(self, item: Any) -> None:
+        self._b_list.label("List Item")
         self._d_name.text = str(item.name)
         self._d_name.color = color.rgb32(*_RARITY_RGB.get(str(item.rarity), (52, 36, 24)))
         lines = [f"{str(item.rarity).title()} {item.subtype or item.category}",
@@ -540,6 +608,14 @@ class AuctionHouseUI:
 
     def _do_cancel(self) -> None:
         r = self._selected()
+        if isinstance(r, SupplyLot):
+            ok, msg = self._ah.cancel_supply(r.uid)
+            if ok:
+                self._collect(quiet=True)
+                self._persist()
+            self._msg.text = msg
+            self.refresh()
+            return
         if not isinstance(r, Listing):
             return
         ok, msg = self._ah.cancel(r.uid)
@@ -568,6 +644,16 @@ class AuctionHouseUI:
         if not isinstance(r, tuple):
             return
         bag, idx, item = r
+        if self._tab == "supplies":
+            lot, msg = self._ah.consign_supply(item, int(item.quantity), self._start, DURATIONS[self._dur_i])
+            if lot is None:
+                self._msg.text = msg
+                return
+            bag.remove(idx)
+            self._msg.text = msg
+            self._persist()
+            self.refresh()
+            return
         dep = deposit_for(int(item.value_copper))
         if not self._cur.can_afford(dep):
             self._msg.text = f"You need {format_copper(dep)} for the listing deposit."

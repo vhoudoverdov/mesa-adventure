@@ -90,6 +90,12 @@ def deposit_for(fair_copper: int) -> int:
     return max(DEPOSIT_MIN, int(round(max(0, int(fair_copper)) * DEPOSIT_RATE)))
 
 
+CONSIGNABLE_CATEGORIES: frozenset[str] = frozenset({"consumable", "ammo", "ingredient"})
+MAX_SUPPLY_LOTS: int = 12
+SUPPLY_SALE_CUT: float = 0.05           # 5% House cut on consigned delve supplies
+SUPPLY_PRICE_CAP_MULT: float = 1.05     # <= 1.05x fair value (strictly below vendor 1.10x commodity buy markup)
+
+
 def is_listable(item: Any) -> bool:
     """Only rolled, unequipped, single-piece gear goes on the block."""
     try:
@@ -100,6 +106,83 @@ def is_listable(item: Any) -> bool:
         return str(getattr(item, "category", "") or "").lower() in _LOT_CATEGORIES
     except (TypeError, ValueError):
         return False
+
+
+def is_consignable(item: Any) -> bool:
+    """True when an `InventoryItem` may be consigned to the Delve Supply Board."""
+    try:
+        if item is None or bool(getattr(item, "equipped", False)) or not bool(getattr(item, "stackable", False)):
+            return False
+        if int(getattr(item, "quantity", 0) or 0) < 1 or int(getattr(item, "value_copper", 0) or 0) <= 0:
+            return False
+        return str(getattr(item, "category", "") or "").lower() in CONSIGNABLE_CATEGORIES
+    except (TypeError, ValueError):
+        return False
+
+
+def supply_price_cap(item_or_fair: Any) -> int:
+    """Max allowed unit price for consigned supplies (keeps vendor commodities non-flippable)."""
+    fair = int(item_or_fair) if isinstance(item_or_fair, (int, float)) else max(1, int(getattr(item_or_fair, "value_copper", 1)))
+    return max(1, int(fair * SUPPLY_PRICE_CAP_MULT))
+
+
+@dataclass
+class SupplyLot:
+    """A player-consigned stack of crafted consumables, ammo, or materials for virtual delve crews."""
+
+    uid: int
+    item: dict[str, Any]
+    item_id: str
+    name: str
+    category: str
+    subtype: str
+    rarity: str
+    qty: int
+    unit_price: int
+    fair_unit: int
+    hours_left: int
+    sold_qty: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "uid": self.uid,
+            "item": self.item,
+            "item_id": self.item_id,
+            "name": self.name,
+            "category": self.category,
+            "subtype": self.subtype,
+            "rarity": self.rarity,
+            "qty": self.qty,
+            "unit_price": self.unit_price,
+            "fair_unit": self.fair_unit,
+            "hours_left": self.hours_left,
+            "sold_qty": self.sold_qty,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Any) -> SupplyLot | None:
+        if not isinstance(d, dict) or not isinstance(d.get("item"), dict):
+            return None
+        try:
+            qty = max(0, int(d["qty"]))
+            if qty <= 0:
+                return None
+            return cls(
+                uid=int(d["uid"]),
+                item=dict(d["item"]),
+                item_id=str(d["item_id"]),
+                name=str(d["name"]),
+                category=str(d.get("category", "consumable")),
+                subtype=str(d.get("subtype", "")),
+                rarity=str(d.get("rarity", "common")),
+                qty=qty,
+                unit_price=max(1, int(d["unit_price"])),
+                fair_unit=max(1, int(d.get("fair_unit", d["unit_price"]))),
+                hours_left=max(1, int(d["hours_left"])),
+                sold_qty=max(0, int(d.get("sold_qty", 0))),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
 
 
 @dataclass
@@ -181,6 +264,7 @@ class AuctionHouse:
         self.chronicle: list[str] = []                         # lines for the realm's Chronicle (drained by emergence)
         self.hours: int = 0                                    # whole in-game hours the house has run
         self.vendor_finds: dict[str, list[str]] = {}           # vendor_id -> catalog ids won for their shelf (max 3)
+        self.supply_lots: list[SupplyLot] = []                 # player-consigned stacks bought by virtual delve crews
 
     # --- queries --------------------------------------------------------------------------------------------
     def lot_uids(self) -> set[int]:
@@ -219,6 +303,131 @@ class AuctionHouse:
 
     def pending_claims(self) -> int:
         return len(self.claims)
+
+    def get_supply(self, uid: int) -> SupplyLot | None:
+        for s in self.supply_lots:
+            if s.uid == uid:
+                return s
+        return None
+
+    def consign_supply(self, item: Any, qty: int, unit_price: int, hours: int = 48) -> tuple[SupplyLot | None, str]:
+        """Consign a stackable supply (`dish`, `alchemy_potion`, `forgecraft`, `ammo`, etc.) for delve crews."""
+        if not is_consignable(item):
+            return None, "Only unequipped stackable consumables, ammo, or materials can be consigned."
+        if len(self.supply_lots) >= MAX_SUPPLY_LOTS:
+            return None, f"You already have {MAX_SUPPLY_LOTS} supply lots on the board."
+        qty = max(1, min(int(qty), int(getattr(item, "quantity", 1))))
+        if hours not in DURATIONS:
+            return None, "Choose a 12, 24 or 48 hour consignment."
+        fair = max(1, int(getattr(item, "value_copper", 1)))
+        cap = supply_price_cap(fair)
+        unit_price = max(1, min(int(unit_price), cap))
+        item_dict = item.to_dict()
+        item_dict["quantity"] = qty
+        uid = self._next_uid
+        self._next_uid += 1
+        lot = SupplyLot(
+            uid=uid,
+            item=item_dict,
+            item_id=str(item.item_id),
+            name=str(item.name),
+            category=str(getattr(item, "category", "consumable")),
+            subtype=str(getattr(item, "subtype", "")),
+            rarity=str(getattr(item, "rarity", "common")),
+            qty=qty,
+            unit_price=unit_price,
+            fair_unit=fair,
+            hours_left=int(hours),
+        )
+        self.supply_lots.append(lot)
+        return lot, f"Consigned {qty}x {lot.name} at {unit_price}c each for {hours}h."
+
+    def cancel_supply(self, uid: int) -> tuple[bool, str]:
+        """Withdraw an active supply consignment and return unsold units via `claims`."""
+        lot = self.get_supply(uid)
+        if lot is None:
+            return False, "That supply lot is no longer on the board."
+        self.supply_lots.remove(lot)
+        if lot.qty > 0:
+            rem = dict(lot.item)
+            rem["quantity"] = lot.qty
+            self._claim_item(rem, f"Withdrawn: {lot.qty}x {lot.name}")
+        return True, f"Withdrew {lot.qty}x {lot.name}."
+
+    def purchase_delve_supplies(
+        self,
+        crew: list[Any],
+        dungeon_spec: Any,
+        rng: random.Random,
+    ) -> tuple[int, float, list[str]]:
+        """Let an off-screen delving crew buy player-consigned supplies before descending.
+
+        Returns `(units_bought, survival_bonus, item_names)`. Proceeds land in `claims` after `SUPPLY_SALE_CUT`.
+        """
+        if not self.supply_lots:
+            return 0, 0.0, []
+        tier = max(1, int(getattr(dungeon_spec, "tier", 1)))
+        dname = str(getattr(dungeon_spec, "name", "the dungeon"))
+        leader = str(getattr(crew[0], "handle", "Delvers")) if crew else "Delvers"
+        budget_units = min(4, max(1, len(crew) + 1))
+        scored: list[tuple[float, SupplyLot]] = []
+        for lot in self.supply_lots:
+            if lot.qty <= 0:
+                continue
+            fair_cap = supply_price_cap(lot.fair_unit)
+            if lot.unit_price > fair_cap:
+                continue
+            pref = 1.0 if lot.category in ("consumable", "ammo") else 0.45
+            if lot.subtype in ("alchemy_potion", "forgecraft", "dish"):
+                pref += 0.35
+            ratio = lot.unit_price / max(1.0, float(lot.fair_unit))
+            score = pref * (1.25 - 0.35 * ratio) + 0.05 * tier + rng.random() * 0.25
+            scored.append((score, lot))
+        scored.sort(key=lambda kv: -kv[0])
+
+        total_bought = 0
+        bought_names: list[str] = []
+        for _, lot in scored:
+            if total_bought >= budget_units:
+                break
+            want = min(lot.qty, max(1, budget_units - total_bought))
+            if lot.category == "ammo":
+                want = min(lot.qty, max(1, min(10, lot.qty)))
+            gross = want * lot.unit_price
+            if crew and hasattr(crew[0], "purse_copper"):
+                purse = int(getattr(crew[0], "purse_copper", 0))
+                if purse >= lot.unit_price:
+                    afford = min(want, purse // lot.unit_price)
+                    want = max(1, afford)
+                    gross = want * lot.unit_price
+                    crew[0].purse_copper = max(0, purse - gross)
+            cut = int(gross * SUPPLY_SALE_CUT)
+            net = max(1, gross - cut)
+            lot.qty -= want
+            lot.sold_qty += want
+            total_bought += 1 if lot.category == "ammo" else want
+            bought_names.append(lot.name)
+            self._claim_copper(net, f"Delve supply sold: {want}x {lot.name} to {leader} ({dname})")
+            self.events.append({
+                "kind": "sold",
+                "name": f"{want}x {lot.name}",
+                "price": net,
+                "to": leader,
+            })
+            self.history.append({
+                "name": f"{want}x {lot.name}",
+                "rarity": lot.rarity,
+                "price": net,
+                "to": leader,
+                "mine": True,
+            })
+            if len(self.history) > HISTORY_KEEP:
+                del self.history[:-HISTORY_KEEP]
+            if lot.qty <= 0 and lot in self.supply_lots:
+                self.supply_lots.remove(lot)
+
+        survival_bonus = min(0.14, 0.04 * total_bought)
+        return total_bought, survival_bonus, bought_names
 
     def toggle_watch(self, uid: int) -> bool:
         """Watch / unwatch a listing; True when it is now watched."""
@@ -459,6 +668,15 @@ class AuctionHouse:
                 self.events.append({"kind": "watching", "name": L.name, "hours": L.hours_left})
             if L.hours_left <= 0:
                 self._close(L)
+        for s in list(self.supply_lots):
+            s.hours_left -= 1
+            if s.hours_left <= 0:
+                self.supply_lots.remove(s)
+                if s.qty > 0:
+                    rem = dict(s.item)
+                    rem["quantity"] = s.qty
+                    self._claim_item(rem, f"Expired consignment: {s.qty}x {s.name}")
+                    self.events.append({"kind": "expired", "name": f"{s.qty}x {s.name}"})
 
     def _lot_of(self, L: Listing) -> Any:
         if not L.lot_uid:
@@ -608,6 +826,7 @@ class AuctionHouse:
             "chronicle": self.chronicle[-CHRONICLE_KEEP:],
             "hours": self.hours,
             "vendor_finds": {k: list(v)[-3:] for k, v in self.vendor_finds.items() if v},
+            "supply_lots": [s.to_dict() for s in self.supply_lots],
         }
 
     def load_dict(self, data: Any) -> None:
@@ -629,5 +848,9 @@ class AuctionHouse:
             self._next_uid = max([int(data.get("next_uid", 1))] + [l.uid + 1 for l in self.listings])
             vf = data.get("vendor_finds") or {}
             self.vendor_finds = {str(k): [str(i) for i in v][-3:] for k, v in vf.items() if isinstance(v, list)} if isinstance(vf, dict) else {}
+            s_rows = [SupplyLot.from_dict(r) for r in (data.get("supply_lots") or [])[: MAX_SUPPLY_LOTS + 4]]
+            self.supply_lots = [s for s in s_rows if s is not None]
+            if self.supply_lots:
+                self._next_uid = max(self._next_uid, max(s.uid + 1 for s in self.supply_lots))
         except (TypeError, ValueError, AttributeError):
-            self.listings, self.claims, self.events, self.history = [], [], [], []
+            self.listings, self.claims, self.events, self.history, self.supply_lots = [], [], [], [], []
