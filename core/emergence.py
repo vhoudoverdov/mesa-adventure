@@ -24,6 +24,7 @@ from core.ecology import EcologySim
 from core.explorer_roster import WANDERER_HANDLES
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
+from core.caravans import CaravanSim
 from core.inn_stations import InnStationsSim
 from core.living_dungeons import LivingDungeonsSim
 from core.work_orders import WorkOrderSim
@@ -845,6 +846,9 @@ class EmergenceManager:
             rng=random.Random(None if seed is None else seed + 693147)
         )
         self.inn_stations: InnStationsSim = InnStationsSim()
+        self.caravans: CaravanSim = CaravanSim(
+            rng=random.Random(None if seed is None else seed + 884213)
+        )
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
 
@@ -1756,6 +1760,16 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(notice, category="economy")
 
+        # 8g. Mercenary Supply Runs & Regional Trade Caravans (zero-GPU hourly tick).
+        for notice in self.caravans.tick_hours(
+            dt_game_hours,
+            market=self.market,
+            ecology=self.ecology,
+            weather_fronts=self.weather_fronts,
+        ):
+            if self.history is not None:
+                self.history.record(notice, category="economy")
+
         return new_events
 
     def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
@@ -1998,6 +2012,7 @@ class EmergenceManager:
             "weather_fronts": self.weather_fronts.to_dict(),
             "work_orders": self.work_orders.to_dict(),
             "inn_stations": self.inn_stations.to_dict(),
+            "caravans": self.caravans.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
@@ -2066,6 +2081,7 @@ class EmergenceManager:
         self.weather_fronts.load_dict(data.get("weather_fronts"))
         self.work_orders.load_dict(data.get("work_orders"))
         self.inn_stations.load_dict(data.get("inn_stations"))
+        self.caravans.load_dict(data.get("caravans"))
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):
             for k in _SAVED_ACCUMS:

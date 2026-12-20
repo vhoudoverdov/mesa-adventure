@@ -1,0 +1,316 @@
+"""Zero-GPU Mercenary Supply Runs & Regional Trade Caravans (`core/caravans.py`).
+
+Owned by `EmergenceManager.caravans` and ticked hourly:
+- **Supply Run** (180c, 4h): Dispatches scouts/off-duty mercs to gather `ore`, `herbs`, or `fish`.
+  Yields scale with `core.ecology.EcologySim` pool abundance and record real harvest pressure.
+- **Trade Caravan** (350c, 6h): Hauls regional goods between biomes and the Grand Merchant Faire.
+  Profit scales with `core.market.MarketSim` price index; ambush/delay risk scales with
+  `ecology.abundance("monster", "raiders")` and active `WeatherFrontsSim` storms. Having a
+  hired mercenary cuts ambush risk in half.
+
+Dispatched at Captain Vane (`shop_id == "faire_mercenaries"`).
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from typing import Any
+
+from assets.items import make_inventory_item
+from core.inventory import InventoryItem
+
+SUPPLY_RUN_FEE: int = 180
+SUPPLY_RUN_HOURS: float = 4.0
+CARAVAN_STAKE: int = 350
+CARAVAN_HOURS: float = 6.0
+
+
+@dataclass(frozen=True)
+class CaravanRoute:
+    route_id: str
+    name: str
+    biome: str
+    good: str          # "ore" | "herbs" | "fish"
+    base_payout: int
+
+
+CARAVAN_ROUTES: tuple[CaravanRoute, ...] = (
+    CaravanRoute("dwarven_ore", "Dwarven Ore Train", "dwarven", "ore", 470),
+    CaravanRoute("alpine_herbs", "Alpine Herb Run", "alpine", "herbs", 460),
+    CaravanRoute("coast_fish", "Coral Cove Fish Haul", "coast", "fish", 450),
+    CaravanRoute("mesa_ore", "Red-Rock Copper Wagon", "mesa", "ore", 440),
+)
+ROUTE_BY_ID: dict[str, CaravanRoute] = {r.route_id: r for r in CARAVAN_ROUTES}
+
+
+@dataclass
+class ActiveDispatch:
+    kind: str                  # "supply" | "caravan"
+    route_id: str
+    label: str
+    hours_left: float
+    has_escort: bool
+    status: str = "active"     # "active" | "ready"
+    payout_copper: int = 0
+    items: list[dict[str, Any]] | None = None
+    summary: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "route_id": self.route_id,
+            "label": self.label,
+            "hours_left": round(max(0.0, float(self.hours_left)), 2),
+            "has_escort": bool(self.has_escort),
+            "status": self.status,
+            "payout_copper": int(self.payout_copper),
+            "items": list(self.items or []),
+            "summary": self.summary,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Any) -> ActiveDispatch | None:
+        if not isinstance(d, dict):
+            return None
+        try:
+            return cls(
+                kind=str(d["kind"]),
+                route_id=str(d.get("route_id", "")),
+                label=str(d.get("label", "Dispatch")),
+                hours_left=max(0.0, float(d.get("hours_left", 0.0))),
+                has_escort=bool(d.get("has_escort", False)),
+                status=str(d.get("status", "active")),
+                payout_copper=max(0, int(d.get("payout_copper", 0))),
+                items=[dict(x) for x in (d.get("items") or []) if isinstance(x, dict)],
+                summary=str(d.get("summary", "")),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+
+class CaravanSim:
+    """Hourly supply-run and trade-caravan manager owned by `EmergenceManager`."""
+
+    def __init__(self, rng: random.Random | None = None) -> None:
+        self.rng = rng or random.Random()
+        self.supply_run: ActiveDispatch | None = None
+        self.caravan: ActiveDispatch | None = None
+        self.completed_runs: int = 0
+        self.completed_caravans: int = 0
+
+    def dispatch_supply_run(
+        self,
+        currency: Any,
+        *,
+        ecology: Any | None = None,
+        has_escort: bool = False,
+    ) -> tuple[bool, str]:
+        if self.supply_run is not None:
+            if self.supply_run.status == "ready":
+                return False, "Collect your finished Supply Run first."
+            return False, f"Supply Run already underway ({max(1, int(round(self.supply_run.hours_left)))}h left)."
+        if not currency.can_afford(SUPPLY_RUN_FEE):
+            return False, f"Dispatching a Supply Run costs {SUPPLY_RUN_FEE}c."
+        currency.spend(SUPPLY_RUN_FEE)
+        # Pick the route whose biome ecology is currently healthiest
+        best = max(
+            CARAVAN_ROUTES,
+            key=lambda r: self._eco_abundance(ecology, r) + self.rng.random() * 0.25,
+        )
+        self.supply_run = ActiveDispatch(
+            kind="supply",
+            route_id=best.route_id,
+            label=f"Supply Run ({best.name})",
+            hours_left=SUPPLY_RUN_HOURS,
+            has_escort=bool(has_escort),
+        )
+        return True, f"Dispatched {self.supply_run.label} ({int(SUPPLY_RUN_HOURS)}h) for {SUPPLY_RUN_FEE}c."
+
+    def dispatch_caravan(
+        self,
+        currency: Any,
+        *,
+        market: Any | None = None,
+        has_escort: bool = False,
+    ) -> tuple[bool, str]:
+        if self.caravan is not None:
+            if self.caravan.status == "ready":
+                return False, "Collect your finished Trade Caravan first."
+            return False, f"Trade Caravan already en route ({max(1, int(round(self.caravan.hours_left)))}h left)."
+        if not currency.can_afford(CARAVAN_STAKE):
+            return False, f"Backing a Trade Caravan requires a {CARAVAN_STAKE}c stake."
+        currency.spend(CARAVAN_STAKE)
+        # Pick the route whose traded good has the strongest market price index
+        goods = getattr(market, "goods", {}) if market is not None else {}
+        best = max(
+            CARAVAN_ROUTES,
+            key=lambda r: float(getattr(goods.get(r.good), "index", 1.0)) + self.rng.random() * 0.12,
+        )
+        self.caravan = ActiveDispatch(
+            kind="caravan",
+            route_id=best.route_id,
+            label=best.name,
+            hours_left=CARAVAN_HOURS,
+            has_escort=bool(has_escort),
+        )
+        escort_note = " (mercenary escort halves raider risk)" if has_escort else ""
+        return True, f"Backed {best.name} ({int(CARAVAN_HOURS)}h) for {CARAVAN_STAKE}c{escort_note}."
+
+    def collect(self, kind: str, inventory: Any, currency: Any) -> tuple[bool, str]:
+        disp = self.supply_run if kind == "supply" else self.caravan
+        if disp is None:
+            return False, "No dispatch to collect."
+        if disp.status != "ready":
+            return False, f"{disp.label} will return in ~{max(1, int(round(disp.hours_left)))}h."
+        if disp.payout_copper > 0:
+            currency.add(disp.payout_copper)
+        leftover: list[dict[str, Any]] = []
+        got_names: list[str] = []
+        for raw in (disp.items or []):
+            it = InventoryItem.from_dict(raw)
+            if inventory.add_item(it) is not None:
+                got_names.append(f"{it.quantity}x {it.name}")
+            else:
+                leftover.append(raw)
+        disp.payout_copper = 0
+        disp.items = leftover
+        if leftover:
+            return False, "Pack full — collected what fit; make room for the rest."
+        summary = disp.summary or (
+            "Collected: " + ", ".join(got_names) if got_names else f"{disp.label} settled."
+        )
+        if kind == "supply":
+            self.supply_run = None
+            self.completed_runs += 1
+        else:
+            self.caravan = None
+            self.completed_caravans += 1
+        return True, summary
+
+    def tick_hours(
+        self,
+        dt_game_hours: float,
+        *,
+        market: Any | None = None,
+        ecology: Any | None = None,
+        weather_fronts: Any | None = None,
+    ) -> list[str]:
+        dt = max(0.0, float(dt_game_hours))
+        if dt <= 0.0:
+            return []
+        notices: list[str] = []
+        if self.supply_run is not None and self.supply_run.status == "active":
+            self.supply_run.hours_left = max(0.0, self.supply_run.hours_left - dt)
+            if self.supply_run.hours_left <= 0.0:
+                notices.append(self._resolve_supply_run(self.supply_run, ecology=ecology))
+        if self.caravan is not None and self.caravan.status == "active":
+            self.caravan.hours_left = max(0.0, self.caravan.hours_left - dt)
+            if self.caravan.hours_left <= 0.0:
+                notices.append(
+                    self._resolve_caravan(
+                        self.caravan, market=market, ecology=ecology, weather_fronts=weather_fronts
+                    )
+                )
+        return notices
+
+    def _eco_abundance(self, ecology: Any | None, route: CaravanRoute) -> float:
+        if ecology is None or not hasattr(ecology, "abundance"):
+            return 1.0
+        if route.good == "ore":
+            return float(ecology.abundance("mineral", "copper"))
+        if route.good == "herbs":
+            return float(ecology.abundance("herb", route.biome))
+        return float(ecology.abundance("fish", route.biome))
+
+    def _resolve_supply_run(self, disp: ActiveDispatch, *, ecology: Any | None) -> str:
+        from assets.professions.fishing import FISH_CATALOG
+        from assets.professions.herbalism import HERB_CATALOG
+        from assets.professions.mining import MINERAL_CATALOG
+
+        route = ROUTE_BY_ID.get(disp.route_id, CARAVAN_ROUTES[0])
+        ab = self._eco_abundance(ecology, route)
+        qty = max(2, min(7, int(round(3.5 * ab)) + (1 if disp.has_escort else 0)))
+        shiny = self.rng.random() < (0.14 if disp.has_escort else 0.08)
+
+        if route.good == "ore":
+            pool = [m for m in MINERAL_CATALOG if m.biome == route.biome] or list(MINERAL_CATALOG)
+            picked = self.rng.choice(pool)
+            iid = f"min_{picked.id}{'_shiny' if shiny else ''}"
+        elif route.good == "herbs":
+            pool = [h for h in HERB_CATALOG if h.biome == route.biome] or list(HERB_CATALOG)
+            picked = self.rng.choice(pool)
+            iid = f"ing_{picked.id}{'_shiny' if shiny else ''}"
+        else:
+            pool = [f for f in FISH_CATALOG if f.biome == route.biome] or list(FISH_CATALOG)
+            picked = self.rng.choice(pool)
+            iid = f"ing_{picked.id}{'_shiny' if shiny else ''}"
+
+        item = make_inventory_item(iid, quantity=qty)
+        if ecology is not None and hasattr(ecology, "note_npc_harvest"):
+            ecology.note_npc_harvest(route.good, float(qty))
+        disp.status = "ready"
+        disp.hours_left = 0.0
+        disp.items = [item.to_dict()]
+        disp.summary = f"Supply Run returned with {qty}x {item.name}!"
+        return f"Captain Vane's scouts returned from {route.name} with {qty}x {item.name}."
+
+    def _resolve_caravan(
+        self,
+        disp: ActiveDispatch,
+        *,
+        market: Any | None,
+        ecology: Any | None,
+        weather_fronts: Any | None,
+    ) -> str:
+        route = ROUTE_BY_ID.get(disp.route_id, CARAVAN_ROUTES[0])
+        goods = getattr(market, "goods", {}) if market is not None else {}
+        idx = float(getattr(goods.get(route.good), "index", 1.0))
+
+        raiders = float(ecology.abundance("monster", "raiders")) if (ecology is not None and hasattr(ecology, "abundance")) else 1.0
+        storm_pen = 0.0
+        if weather_fronts is not None and hasattr(weather_fronts, "active_fronts"):
+            for fr in getattr(weather_fronts, "active_fronts", ()):
+                if getattr(fr, "kind", "") in ("storm", "early_frost"):
+                    storm_pen = 0.08
+                    break
+        risk = max(0.04, min(0.45, 0.12 * raiders + storm_pen))
+        if disp.has_escort:
+            risk *= 0.5
+
+        if self.rng.random() < risk:
+            # Raiders or storm took a cut; return partial salvage of stake
+            payout = max(120, int(round(CARAVAN_STAKE * (0.65 if disp.has_escort else 0.50))))
+            disp.summary = f"{route.name} hit trouble on the road — recovered {payout}c."
+            notice = f"{route.name} ran into raiders/weather and salvaged {payout}c."
+        else:
+            payout = max(CARAVAN_STAKE + 40, int(round(route.base_payout * idx)))
+            if route.good in goods:
+                goods[route.good].stock += 3.0
+            disp.summary = f"{route.name} arrived safely! Collected {payout}c."
+            notice = f"{route.name} reached the Faire safely ({payout}c payout, {route.good} stocked)."
+
+        disp.status = "ready"
+        disp.hours_left = 0.0
+        disp.payout_copper = payout
+        disp.items = []
+        return notice
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "supply_run": self.supply_run.to_dict() if self.supply_run is not None else None,
+            "caravan": self.caravan.to_dict() if self.caravan is not None else None,
+            "completed_runs": self.completed_runs,
+            "completed_caravans": self.completed_caravans,
+        }
+
+    def load_dict(self, data: Any) -> None:
+        self.supply_run = None
+        self.caravan = None
+        self.completed_runs = 0
+        self.completed_caravans = 0
+        if not isinstance(data, dict):
+            return
+        self.supply_run = ActiveDispatch.from_dict(data.get("supply_run"))
+        self.caravan = ActiveDispatch.from_dict(data.get("caravan"))
+        self.completed_runs = max(0, int(data.get("completed_runs", 0)))
+        self.completed_caravans = max(0, int(data.get("completed_caravans", 0)))

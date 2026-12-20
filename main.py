@@ -3128,6 +3128,11 @@ class MesaUrsinaApp:
         self.mmo.push_dialogue(npc.name, self._merchant_venue(), line, rgb=(252, 230, 178))
 
     def _merchant_order_label(self, shop_id: str) -> str | None:
+        if shop_id == "faire_mercenaries":
+            sr = self.profile.emergence.caravans.supply_run
+            if sr is None:
+                return "Supply Run"
+            return "Collect Run" if sr.status == "ready" else f"Run ({max(1, int(round(sr.hours_left)))}h)"
         wo = self.profile.emergence.work_orders
         if wo.spec_for(shop_id) is None:
             return None
@@ -3139,6 +3144,11 @@ class MesaUrsinaApp:
         return f"Order ({max(1, int(round(existing.hours_left)))}h)"
 
     def _merchant_bounty_label(self, shop_id: str) -> str | None:
+        if shop_id == "faire_mercenaries":
+            cv = self.profile.emergence.caravans.caravan
+            if cv is None:
+                return "Caravan"
+            return "Collect Caravan" if cv.status == "ready" else f"Caravan ({max(1, int(round(cv.hours_left)))}h)"
         em = self.profile.emergence
         bounty = em.work_orders.active_bounty(shop_id, em.market)
         if bounty is None:
@@ -3151,6 +3161,18 @@ class MesaUrsinaApp:
         if npc is None:
             return
         em = self.profile.emergence
+        if npc.shop_id == "faire_mercenaries":
+            cv = em.caravans
+            if cv.supply_run is not None:
+                ok, msg = cv.collect("supply", self.profile.inventory, self.profile.currency)
+            else:
+                has_merc = bool(self.active_mercenary is not None and self.active_mercenary.alive)
+                ok, msg = cv.dispatch_supply_run(self.profile.currency, ecology=em.ecology, has_escort=has_merc)
+            if ok:
+                self.inventory_ui.refresh()
+                self.persist()
+            self.set_toast(msg, 3.2)
+            return
         wo = em.work_orders
         existing = wo.order_for_shop(npc.shop_id)
         if existing is not None:
@@ -3176,6 +3198,18 @@ class MesaUrsinaApp:
         if npc is None:
             return
         em = self.profile.emergence
+        if npc.shop_id == "faire_mercenaries":
+            cv = em.caravans
+            if cv.caravan is not None:
+                ok, msg = cv.collect("caravan", self.profile.inventory, self.profile.currency)
+            else:
+                has_merc = bool(self.active_mercenary is not None and self.active_mercenary.alive)
+                ok, msg = cv.dispatch_caravan(self.profile.currency, market=em.market, has_escort=has_merc)
+            if ok:
+                self.inventory_ui.refresh()
+                self.persist()
+            self.set_toast(msg, 3.2)
+            return
         ok, msg, _reward = em.work_orders.fulfill_bounty(
             npc.shop_id,
             self.profile.inventory,
