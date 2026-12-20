@@ -91,13 +91,13 @@ class BadgerVisual:
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 0.58, 0.12))
         part((0.0, -0.06, 0.10), (0.16, 0.16, 0.28), fur_dark, par=self.arm_l)
         self.shield_root = Entity(parent=self.arm_l, position=(-0.10, -0.02, 0.26), rotation=(0, -18, 0))
-        # Wooden plank shield face
+        # Wooden plank shield face (z in [-0.035, +0.035])
         part((0.0, 0.0, 0.0), (0.48, 0.56, 0.07), wood_shield, par=self.shield_root)
-        # Iron border rim around the shield
-        part((0.0, 0.26, 0.01), (0.52, 0.07, 0.09), iron_rim, par=self.shield_root)
-        part((0.0, -0.26, 0.01), (0.52, 0.07, 0.09), iron_rim, par=self.shield_root)
-        part((-0.23, 0.0, 0.01), (0.07, 0.54, 0.09), iron_rim, par=self.shield_root)
-        part((0.23, 0.0, 0.01), (0.07, 0.54, 0.09), iron_rim, par=self.shield_root)
+        # Iron border rim around the shield (z in [-0.047, +0.057], >=0.012u proud on both faces; corners butt cleanly)
+        part((0.0, 0.26, 0.005), (0.52, 0.07, 0.104), iron_rim, par=self.shield_root)
+        part((0.0, -0.26, 0.005), (0.52, 0.07, 0.104), iron_rim, par=self.shield_root)
+        part((-0.23, 0.0, 0.005), (0.07, 0.45, 0.104), iron_rim, par=self.shield_root)
+        part((0.23, 0.0, 0.005), (0.07, 0.45, 0.104), iron_rim, par=self.shield_root)
         # Central gleaming steel boss
         part((0.0, 0.0, 0.05), (0.16, 0.16, 0.07), steel, par=self.shield_root)
 
@@ -106,12 +106,12 @@ class BadgerVisual:
         part((0.0, -0.06, 0.10), (0.16, 0.16, 0.28), fur_dark, par=self.arm_r)
         self.trident_root = Entity(parent=self.arm_r, position=(0.06, 0.02, 0.20), rotation=(-16, 0, 0))
         # Long wooden/bronze polearm shaft pointing upward-forward
-        part((0.0, 0.34, 0.0), (0.065, 1.32, 0.065), wood_haft, par=self.trident_root)
+        part((0.0, 0.32, 0.0), (0.065, 1.24, 0.065), wood_haft, par=self.trident_root)
         # Golden-bronze decorative collar & trident crossbar
         part((0.0, 0.96, 0.0), (0.46, 0.08, 0.08), gold_trim, par=self.trident_root)
         # Three sharp gleaming steel prongs (tall center tine + flanking outer prongs)
-        part((0.0, 1.24, 0.0), (0.065, 0.52, 0.045), steel, par=self.trident_root)
-        part((0.0, 1.52, 0.0), (0.04, 0.12, 0.035), steel_tip, par=self.trident_root)
+        part((0.0, 1.24, 0.0), (0.052, 0.52, 0.045), steel, par=self.trident_root)
+        part((0.0, 1.52, 0.0), (0.038, 0.12, 0.030), steel_tip, par=self.trident_root)
         part((-0.20, 1.16, 0.0), (0.055, 0.38, 0.045), steel, par=self.trident_root, rot=(0, 0, 8))
         part((-0.22, 1.36, 0.0), (0.035, 0.10, 0.035), steel_tip, par=self.trident_root, rot=(0, 0, 8))
         part((0.20, 1.16, 0.0), (0.055, 0.38, 0.045), steel, par=self.trident_root, rot=(0, 0, -8))
@@ -1218,7 +1218,7 @@ class OrcVisual:
         part((0.0, 0.24, 0.0), (0.44, 0.09, 0.12), armor_dark, par=self.sword_pivot)          # wide crossguard
         part((0.0, 0.82, 0.0), (0.20, 1.08, 0.06), blade_steel, par=self.sword_pivot)         # heavy broad blade
         part((0.0, 0.84, 0.032), (0.07, 1.02, 0.02), blade_edge, par=self.sword_pivot)        # fuller/edge highlight
-        part((0.0, 1.42, 0.0), (0.12, 0.16, 0.055), blade_edge, par=self.sword_pivot)         # tapered blade tip
+        part((0.0, 1.42, 0.0), (0.12, 0.16, 0.044), blade_edge, par=self.sword_pivot)         # tapered blade tip
 
         # Tall imposing Orc Head: dark green skin, heavy brow, red eyes, lower tusks, & shorter pointed ears
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.50, 0.04))

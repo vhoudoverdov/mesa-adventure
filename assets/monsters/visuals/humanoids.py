@@ -293,12 +293,12 @@ class OgreVisual:
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.42, 1.36, 0.0))
         part((0.0, -0.36, 0.0), (0.48, 0.72, 0.48), skin_shade, par=self.leg_l)
         part((0.0, -0.88, 0.0), (0.52, 0.50, 0.52), armor_dark, par=self.leg_l)
-        part((0.0, -1.24, 0.10), (0.54, 0.24, 0.68), armor_mid, par=self.leg_l)
+        part((0.0, -1.24, 0.10), (0.58, 0.24, 0.68), armor_mid, par=self.leg_l)
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.42, 1.36, 0.0))
         part((0.0, -0.36, 0.0), (0.48, 0.72, 0.48), skin_shade, par=self.leg_r)
         part((0.0, -0.88, 0.0), (0.52, 0.50, 0.52), armor_dark, par=self.leg_r)
-        part((0.0, -1.24, 0.10), (0.54, 0.24, 0.68), armor_mid, par=self.leg_r)
+        part((0.0, -1.24, 0.10), (0.58, 0.24, 0.68), armor_mid, par=self.leg_r)
 
         # Hulking barrel torso + heavy forged iron breastplate & war belt
         part((0.0, 2.08, 0.04), (1.48, 1.40, 1.04), skin)
@@ -307,8 +307,8 @@ class OgreVisual:
         part((0.0, 2.26, 0.71), (0.24, 0.60, 0.06), armor_trim)
         # War belt + loin-armor flap
         part((0.0, 1.46, 0.04), (1.58, 0.26, 1.12), leather)
-        part((0.0, 1.46, 0.61), (0.34, 0.26, 0.08), armor_trim)
-        part((0.0, 1.18, 0.54), (0.76, 0.38, 0.12), armor_dark)
+        part((0.0, 1.46, 0.61), (0.34, 0.20, 0.08), armor_trim)
+        part((0.0, 1.18, 0.50), (0.76, 0.38, 0.12), armor_dark)
 
         # Left arm with massive spiked pauldron & bracer
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.98, 2.66, 0.0))
@@ -316,7 +316,7 @@ class OgreVisual:
         part((-0.26, 0.32, 0.0), (0.18, 0.24, 0.18), armor_trim, par=self.arm_l, rot=(0, 0, 24))
         part((0.0, -0.46, 0.0), (0.44, 0.78, 0.44), skin, par=self.arm_l)
         part((0.0, -0.92, 0.0), (0.48, 0.36, 0.48), armor_dark, par=self.arm_l)
-        part((0.0, -1.20, 0.06), (0.40, 0.28, 0.40), skin_shade, par=self.arm_l)
+        part((0.0, -1.22, 0.06), (0.40, 0.26, 0.40), skin_shade, par=self.arm_l)
 
         # Right arm wielding a HUGE CLUB
         self.arm_r = Entity(parent=self.body_pivot, position=(0.98, 2.66, 0.0))
@@ -324,7 +324,7 @@ class OgreVisual:
         part((0.26, 0.32, 0.0), (0.18, 0.24, 0.18), armor_trim, par=self.arm_r, rot=(0, 0, -24))
         part((0.0, -0.46, 0.0), (0.44, 0.78, 0.44), skin, par=self.arm_r)
         part((0.0, -0.92, 0.0), (0.48, 0.36, 0.48), armor_dark, par=self.arm_r)
-        part((0.0, -1.20, 0.06), (0.40, 0.28, 0.40), skin_shade, par=self.arm_r)
+        part((0.0, -1.22, 0.06), (0.40, 0.26, 0.40), skin_shade, par=self.arm_r)
 
         # Huge iron-studded war club (~2.35u long!)
         self.club_pivot = Entity(parent=self.arm_r, position=(0.0, -1.22, 0.16), rotation=(62, 0, 0))
@@ -341,10 +341,10 @@ class OgreVisual:
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 2.86, 0.10))
         part((0.0, 0.48, 0.0), (0.94, 0.90, 0.90), skin, par=self.head_pivot)
         # Protruding jaw, mouth, & blunt tusks
-        part((0.0, 0.18, 0.12), (0.86, 0.30, 0.80), skin_shade, par=self.head_pivot)
+        part((0.0, 0.15, 0.12), (0.86, 0.30, 0.80), skin_shade, par=self.head_pivot)
         part((0.0, 0.22, 0.53), (0.50, 0.09, 0.05), (42, 28, 26), par=self.head_pivot)
-        part((-0.20, 0.30, 0.54), (0.10, 0.18, 0.10), ivory, par=self.head_pivot)
-        part((0.20, 0.30, 0.54), (0.10, 0.18, 0.10), ivory, par=self.head_pivot)
+        part((-0.19, 0.30, 0.54), (0.08, 0.18, 0.10), ivory, par=self.head_pivot)
+        part((0.19, 0.30, 0.54), (0.08, 0.18, 0.10), ivory, par=self.head_pivot)
         # Big white eyes with heavy half-closed drooping upper eyelids!
         part((-0.24, 0.54, 0.455), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
         part((0.24, 0.54, 0.455), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
@@ -656,27 +656,27 @@ class OgreMageVisual:
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.40, 1.32, 0.0))
         part((0.0, -0.44, 0.0), (0.46, 0.84, 0.46), robe_dark, par=self.leg_l)
         part((0.0, -1.04, 0.0), (0.44, 0.36, 0.44), skin_shade, par=self.leg_l)
-        part((0.0, -1.24, 0.10), (0.50, 0.18, 0.64), (74, 48, 34), par=self.leg_l)
+        part((0.0, -1.24, 0.08), (0.50, 0.18, 0.68), (74, 48, 34), par=self.leg_l)
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.40, 1.32, 0.0))
         part((0.0, -0.44, 0.0), (0.46, 0.84, 0.46), robe_dark, par=self.leg_r)
         part((0.0, -1.04, 0.0), (0.44, 0.36, 0.44), skin_shade, par=self.leg_r)
-        part((0.0, -1.24, 0.10), (0.50, 0.18, 0.64), (74, 48, 34), par=self.leg_r)
+        part((0.0, -1.24, 0.08), (0.50, 0.18, 0.68), (74, 48, 34), par=self.leg_r)
 
         # Hulking beige torso draped in crimson-and-gold shamanic vestments
         part((0.0, 2.04, 0.04), (1.42, 1.36, 0.98), skin)
         # Crimson shamanic sash & shoulder mantle
-        part((0.0, 2.66, 0.0), (1.58, 0.24, 1.08), cape_red)
-        part((0.0, 2.72, 0.52), (0.52, 0.14, 0.10), gold_trim)
+        part((0.0, 2.66, 0.0), (1.58, 0.24, 1.14), cape_red)
+        part((0.0, 2.68, 0.55), (0.52, 0.14, 0.10), gold_trim)
         part((0.0, 2.08, 0.53), (0.42, 1.06, 0.08), cape_dark, rot=(0, 0, 18))
         part((0.0, 1.44, 0.04), (1.50, 0.24, 1.04), robe_dark)
-        part((0.0, 1.44, 0.56), (0.32, 0.22, 0.08), gold_trim)
-        part((0.0, 1.12, 0.50), (0.70, 0.44, 0.10), cape_red)
+        part((0.0, 1.46, 0.56), (0.32, 0.14, 0.08), gold_trim)
+        part((0.0, 1.12, 0.46), (0.70, 0.44, 0.10), cape_red)
 
         # Dramatic flowing RED CAPE down the back!
         self.cape_pivot = Entity(parent=self.body_pivot, position=(0.0, 2.64, -0.52), rotation=(8, 0, 0))
         part((0.0, -0.96, -0.04), (1.48, 1.92, 0.12), cape_red, par=self.cape_pivot)
-        part((0.0, -1.88, -0.05), (1.52, 0.18, 0.13), gold_trim, par=self.cape_pivot)
+        part((0.0, -1.88, -0.04), (1.52, 0.18, 0.15), gold_trim, par=self.cape_pivot)
         part((-0.72, -0.96, -0.02), (0.14, 1.88, 0.14), cape_dark, par=self.cape_pivot)
         part((0.72, -0.96, -0.02), (0.14, 1.88, 0.14), cape_dark, par=self.cape_pivot)
 
@@ -703,10 +703,10 @@ class OgreMageVisual:
         # Smooth bald dome crown
         part((0.0, 0.94, -0.02), (0.74, 0.14, 0.70), skin, par=self.head_pivot)
         # Jaw & tusks
-        part((0.0, 0.18, 0.12), (0.84, 0.28, 0.78), skin_shade, par=self.head_pivot)
+        part((0.0, 0.14, 0.12), (0.84, 0.28, 0.78), skin_shade, par=self.head_pivot)
         part((0.0, 0.22, 0.52), (0.48, 0.08, 0.05), (42, 28, 26), par=self.head_pivot)
-        part((-0.19, 0.30, 0.53), (0.09, 0.16, 0.09), ivory, par=self.head_pivot)
-        part((0.19, 0.30, 0.53), (0.09, 0.16, 0.09), ivory, par=self.head_pivot)
+        part((-0.18, 0.30, 0.55), (0.075, 0.16, 0.075), ivory, par=self.head_pivot)
+        part((0.18, 0.30, 0.55), (0.075, 0.16, 0.075), ivory, par=self.head_pivot)
         # Big white eyes with heavy half-closed drooping upper eyelids
         part((-0.23, 0.54, 0.445), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
         part((0.23, 0.54, 0.445), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
@@ -722,7 +722,7 @@ class OgreMageVisual:
         tattoo_bright = (58, 148, 236)
         # Forehead vertical center glyph + angled brow chevrons
         part((0.0, 0.79, 0.452), (0.07, 0.22, 0.025), tattoo_blue, par=self.head_pivot)
-        part((0.0, 0.84, 0.456), (0.15, 0.055, 0.025), tattoo_bright, par=self.head_pivot)
+        part((0.0, 0.84, 0.470), (0.15, 0.055, 0.025), tattoo_bright, par=self.head_pivot)
         part((-0.18, 0.76, 0.452), (0.18, 0.055, 0.025), tattoo_blue, par=self.head_pivot, rot=(0, 0, -18))
         part((0.18, 0.76, 0.452), (0.18, 0.055, 0.025), tattoo_blue, par=self.head_pivot, rot=(0, 0, 18))
         # Under-eye cheek war stripes (pair on each cheek)
@@ -938,7 +938,7 @@ class PirateVisual:
 
         self.sword_pivot = Entity(parent=self.arm_r, position=(0.0, -0.48, 0.08), rotation=(60, 0, 0))
         part((0.0, 0.04, 0.0), (0.06, 0.22, 0.06), beard, par=self.sword_pivot)              # grip
-        part((0.0, 0.16, 0.03), (0.20, 0.06, 0.12), coat_trim, par=self.sword_pivot)         # brass basket guard
+        part((0.0, 0.16, 0.02), (0.20, 0.06, 0.14), coat_trim, par=self.sword_pivot)         # brass basket guard
         part((0.0, 0.56, 0.0), (0.06, 0.74, 0.11), blade_steel, par=self.sword_pivot)        # curved blade
         part((0.0, 0.96, 0.04), (0.048, 0.22, 0.09), (226, 234, 244), par=self.sword_pivot, rot=(18, 0, 0))
 
@@ -1176,24 +1176,24 @@ class _DarkForestHumanoidVisual:
             sh_rim = (74, 46, 26)
             stag_brown = (132, 78, 38)
             stag_hi = (168, 108, 56)
-            # Shield plank body & tapered lower heater tip (x in [-0.145, -0.095])
+            # Shield plank body & tapered lower heater tip (x in [-0.145, -0.095], butted cleanly at y=-0.56)
             part((-0.120, -0.32, 0.14), (0.050, 0.48, 0.40), sh_green, par=self.arm_l)
-            part((-0.120, -0.58, 0.14), (0.050, 0.12, 0.24), sh_green, par=self.arm_l)
+            part((-0.120, -0.60, 0.14), (0.050, 0.08, 0.24), sh_green, par=self.arm_l)
             # Stepped dark oak outer rim bars (x in [-0.160, -0.080], >=0.015u proud on both +X and -X)
             part((-0.120, -0.07, 0.14), (0.080, 0.055, 0.44), sh_rim, par=self.arm_l)
             part((-0.120, -0.32, 0.345), (0.080, 0.44, 0.05), sh_rim, par=self.arm_l)
             part((-0.120, -0.32, -0.065), (0.080, 0.44, 0.05), sh_rim, par=self.arm_l)
             part((-0.120, -0.64, 0.14), (0.080, 0.055, 0.20), sh_rim, par=self.arm_l)
-            # Stylized brown stag emblem raised proudly on outward -X face (x in [-0.180, -0.140])
-            part((-0.160, -0.38, 0.14), (0.040, 0.11, 0.19), stag_brown, par=self.arm_l)   # torso
-            part((-0.160, -0.28, 0.21), (0.040, 0.13, 0.065), stag_brown, par=self.arm_l)  # neck
-            part((-0.160, -0.21, 0.24), (0.040, 0.065, 0.10), stag_brown, par=self.arm_l)  # snout/head
-            part((-0.160, -0.48, 0.20), (0.040, 0.11, 0.045), stag_brown, par=self.arm_l)  # foreleg
-            part((-0.160, -0.48, 0.07), (0.040, 0.11, 0.045), stag_brown, par=self.arm_l)  # hindleg
+            # Stylized brown stag emblem raised proudly on outward -X face (x in [-0.180, -0.140], parts butt cleanly)
+            part((-0.160, -0.38, 0.14), (0.040, 0.11, 0.19), stag_brown, par=self.arm_l)    # torso
+            part((-0.160, -0.270, 0.21), (0.040, 0.11, 0.065), stag_brown, par=self.arm_l)  # neck
+            part((-0.160, -0.185, 0.24), (0.040, 0.060, 0.10), stag_brown, par=self.arm_l)  # snout/head
+            part((-0.160, -0.485, 0.20), (0.040, 0.10, 0.045), stag_brown, par=self.arm_l)  # foreleg
+            part((-0.160, -0.485, 0.07), (0.040, 0.10, 0.045), stag_brown, par=self.arm_l)  # hindleg
             # Branched stag antlers on distinct stepped tier (x in [-0.196, -0.160])
             part((-0.178, -0.13, 0.19), (0.036, 0.11, 0.038), stag_hi, par=self.arm_l)
             part((-0.178, -0.12, 0.25), (0.036, 0.09, 0.038), stag_hi, par=self.arm_l)
-            part((-0.178, -0.10, 0.14), (0.036, 0.045, 0.08), stag_hi, par=self.arm_l)
+            part((-0.178, -0.10, 0.135), (0.036, 0.045, 0.07), stag_hi, par=self.arm_l)
         else:
             # Royal blue & gold kite shield (stepped cross bars to prevent coplanarity)
             part((-0.11, -0.34, 0.14), (0.065, 0.62, 0.46), tunic, par=self.arm_l)
@@ -1365,7 +1365,7 @@ class AcolyteVisual:
         part((0.0, 0.32, 0.02), (0.54, 0.62, 0.38), crimson, par=self.torso_pivot)
         # Hunched back-cloak bulge & gold ceremonial stole down front
         part((0.0, 0.44, -0.16), (0.56, 0.48, 0.22), crimson_d, par=self.torso_pivot, rot=(-12, 0, 0))
-        part((0.0, 0.30, 0.225), (0.14, 0.58, 0.04), gold, par=self.torso_pivot)
+        part((0.0, 0.32, 0.225), (0.14, 0.56, 0.04), gold, par=self.torso_pivot)
         part((0.0, 0.08, 0.02), (0.57, 0.11, 0.41), sash_dark, par=self.torso_pivot)
         part((0.0, 0.08, 0.248), (0.16, 0.095, 0.04), gold_d, par=self.torso_pivot)
         # Crimson-and-gold draped mantle over hunched shoulders
@@ -1383,11 +1383,11 @@ class AcolyteVisual:
         part((0.0, 0.39, -0.02), (0.50, 0.14, 0.50), crimson, par=self.head_pivot)
         part((-0.215, 0.17, 0.01), (0.09, 0.38, 0.44), crimson, par=self.head_pivot)
         part((0.215, 0.17, 0.01), (0.09, 0.38, 0.44), crimson, par=self.head_pivot)
-        part((0.0, 0.18, -0.225), (0.46, 0.40, 0.11), crimson_d, par=self.head_pivot)
+        part((0.0, 0.19, -0.225), (0.46, 0.36, 0.11), crimson_d, par=self.head_pivot)
         # Gold hood border framing the shadowed face
-        part((0.0, 0.345, 0.245), (0.53, 0.06, 0.045), gold, par=self.head_pivot)
-        part((-0.225, 0.15, 0.245), (0.06, 0.33, 0.045), gold, par=self.head_pivot)
-        part((0.225, 0.15, 0.245), (0.06, 0.33, 0.045), gold, par=self.head_pivot)
+        part((0.0, 0.36, 0.245), (0.56, 0.06, 0.045), gold, par=self.head_pivot)
+        part((-0.24, 0.17, 0.245), (0.06, 0.32, 0.045), gold, par=self.head_pivot)
+        part((0.24, 0.17, 0.245), (0.06, 0.32, 0.045), gold, par=self.head_pivot)
         # Pointed cultist hood tail drooping behind
         part((0.0, 0.38, -0.32), (0.28, 0.22, 0.26), crimson_d, par=self.head_pivot, rot=(-28, 0, 0))
 

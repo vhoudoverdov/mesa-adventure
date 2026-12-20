@@ -69,7 +69,7 @@ def create_potion_entity(
     box((0.0, body_y + body_h * 0.5 + 0.02, 0.0), (body_w + 0.12, 0.05, body_w + 0.12), glass_c)
     box((0.0, body_y + body_h * 0.5 + 0.0, 0.0), (body_w - 0.06, 0.03, body_w - 0.06), _mix(liquid_c, (255, 255, 255), 0.35), emissive=True, track=glow)
     # Neck, lip and stopper
-    box((0.0, neck_y, 0.0), (0.20, 0.26, 0.20), glass_c)
+    box((0.0, neck_y, 0.0), (0.20, 0.22, 0.20), glass_c)
     box((0.0, neck_y + 0.15, 0.0), (0.28, 0.05, 0.28), glass_c)
     box((0.0, neck_y + 0.23, 0.0), (0.18, 0.14, 0.18), cork_c, emissive=glow, track=glow)
     # Bubbles / glint
@@ -77,7 +77,9 @@ def create_potion_entity(
         for i in range(3 + (2 if is_shiny else 0)):
             bx = rng.uniform(-body_w * 0.3, body_w * 0.3)
             box((bx, body_y + rng.uniform(-0.12, 0.14), -body_w * 0.5 - 0.02), (0.05, 0.05, 0.02), _mix(liquid_c, (255, 255, 255), 0.6), emissive=True)
-        box((-body_w * 0.5 - 0.05, body_y + 0.04, -body_w * 0.5 - 0.04), (0.04, body_h * 0.55, 0.012), (255, 255, 255), emissive=True)
+        glint_x = -(body_w * 0.5 + (0.11 if style == 0 else 0.05))
+        glint_z = -(body_w * 0.5 + (0.09 if style == 0 else 0.04))
+        box((glint_x, body_y + 0.04, glint_z), (0.04, body_h * 0.55, 0.012), (255, 255, 255), emissive=True)
 
     if is_shiny and not silhouette:
         motes: list[tuple[Entity, float, float]] = []

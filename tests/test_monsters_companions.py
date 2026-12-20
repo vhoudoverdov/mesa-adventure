@@ -50,15 +50,39 @@ from tests._mesa_base import (
 )
 
 
-def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059, same_color_rgb: tuple | None = None) -> list[str]:
-    """Same-normal coplanar face pairs between distinct-colored axis-aligned boxes of an exported model tree."""
+def _coplanar_violations(
+    tag: str,
+    node: dict,
+    eps: float = 0.0059,
+    same_color_rgb: tuple | None = None,
+    *,
+    check_all_same_color: bool = False,
+    normal_axis: int | None = None,
+) -> list[str]:
+    """Same-normal coplanar face pairs between axis-aligned boxes of an exported model tree.
+
+    When `check_all_same_color=True`, every overlapping same-color pair is also audited (needed for shadow-mapped
+    shields where tied depths self-shadow/hatch even for identical RGBs). When `normal_axis` (0=X, 2=Z) is set,
+    boxes rotated only around that normal axis (e.g. 45-deg diamond shield plates or diagonal emblems) still have
+    their parallel front/back planes audited against overlapping boxes.
+    """
+    import math
+
     boxes: list[tuple[float, ...]] = []
+    rot_boxes: list[tuple[float, ...]] = []
 
     def walk(n: dict, px=0.0, py=0.0, pz=0.0, sx=1.0, sy=1.0, sz=1.0) -> None:
         lp, lr, ls = n.get("p", [0.0] * 3), n.get("r", [0.0] * 3), n.get("s", [1.0] * 3)
         wx, wy, wz = px + lp[0] * sx, py + lp[1] * sy, pz + lp[2] * sz
         wsx, wsy, wsz = sx * ls[0], sy * ls[1], sz * ls[2]
         if any(abs(a) > 2.0 for a in lr):
+            if (
+                normal_axis is not None
+                and "c" in n
+                and n.get("m", "cube") == "cube"
+                and all(abs(lr[ax]) <= 2.0 for ax in range(3) if ax != normal_axis)
+            ):
+                rot_boxes.append((wx, wy, wz, wsx, wsy, wsz, lr[normal_axis], *n["c"][:3]))
             return
         if "c" in n and n.get("m", "cube") == "cube":
             boxes.append((wx, wy, wz, wsx, wsy, wsz, *n["c"][:3]))
@@ -70,12 +94,17 @@ def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059, same_color_r
     def ov(a0: float, a1: float, b0: float, b1: float) -> bool:
         return min(a1, b1) - max(a0, b0) > 0.004
 
+    def _same_skip(ca: tuple, cb: tuple) -> bool:
+        if check_all_same_color or ca != cb:
+            return False
+        return same_color_rgb is None or any(abs(x * 255.0 - y) > 0.6 for x, y in zip(ca[:3], same_color_rgb))
+
     out: list[str] = []
     for i, a in enumerate(boxes):
         ab = (a[0] - a[3] / 2, a[0] + a[3] / 2, a[1] - a[4] / 2, a[1] + a[4] / 2, a[2] - a[5] / 2, a[2] + a[5] / 2)
         for j in range(i + 1, len(boxes)):
             b = boxes[j]
-            if a[6:] == b[6:] and (same_color_rgb is None or any(abs(x * 255.0 - y) > 0.6 for x, y in zip(a[6:9], same_color_rgb))):
+            if _same_skip(a[6:], b[6:]):
                 continue
             bb = (b[0] - b[3] / 2, b[0] + b[3] / 2, b[1] - b[4] / 2, b[1] + b[4] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2)
             for k0, k1, (u0, u1), (v0, v1), names in (
@@ -87,6 +116,34 @@ def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059, same_color_r
                     for k, nm in ((k0, names[0]), (k1, names[1])):
                         if abs(ab[k] - bb[k]) < eps:
                             out.append(f"{tag} {nm} box#{i}({ab[k]:.3f}) vs box#{j}({bb[k]:.3f})")
+
+    if normal_axis is not None and rot_boxes:
+        all_planar = [(*b[:6], 0.0, *b[6:]) for b in boxes] + rot_boxes
+        n_aa = len(boxes)
+        u_ax, v_ax = (1, 2) if normal_axis == 0 else (0, 1)
+        n_names = ("-X", "+X") if normal_axis == 0 else ("-Z", "+Z")
+
+        def _uv_bounds(item: tuple[float, ...]) -> tuple[float, float, float, float]:
+            th = math.radians(item[6])
+            cu, su = abs(math.cos(th)), abs(math.sin(th))
+            hu = (cu * item[3 + u_ax] + su * item[3 + v_ax]) / 2.0
+            hv = (su * item[3 + u_ax] + cu * item[3 + v_ax]) / 2.0
+            return item[u_ax] - hu, item[u_ax] + hu, item[v_ax] - hv, item[v_ax] + hv
+
+        for i in range(len(all_planar)):
+            a = all_planar[i]
+            au0, au1, av0, av1 = _uv_bounds(a)
+            for j in range(max(i + 1, n_aa), len(all_planar)):
+                b = all_planar[j]
+                if _same_skip(a[7:], b[7:]):
+                    continue
+                bu0, bu1, bv0, bv1 = _uv_bounds(b)
+                if ov(au0, au1, bu0, bu1) and ov(av0, av1, bv0, bv1):
+                    for sgn, nm in ((-1.0, n_names[0]), (1.0, n_names[1])):
+                        fa = a[normal_axis] + sgn * a[3 + normal_axis] / 2.0
+                        fb = b[normal_axis] + sgn * b[3 + normal_axis] / 2.0
+                        if abs(fa - fb) < eps:
+                            out.append(f"{tag} {nm} planar#{i}({fa:.3f}) vs planar#{j}({fb:.3f})")
     return out
 
 
@@ -1682,55 +1739,35 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertNotIn((168, 248, 255), qs_pal_rgbs)
         self.assertNotIn((52, 62, 76), qs_pal_rgbs)
 
-        def _collect_boxes(node: dict, px=0.0, py=0.0, pz=0.0, sx=1.0, sy=1.0, sz=1.0, out=None):
-            if out is None:
-                out = []
-            lp = node.get("p", [0.0, 0.0, 0.0])
-            lr = node.get("r", [0.0, 0.0, 0.0])
-            ls = node.get("s", [1.0, 1.0, 1.0])
-            wx = px + lp[0] * sx
-            wy = py + lp[1] * sy
-            wz = pz + lp[2] * sz
-            wsx = sx * ls[0]
-            wsy = sy * ls[1]
-            wsz = sz * ls[2]
-            rotated = any(abs(a) > 2.0 for a in lr)
-            if "c" in node and node.get("m", "cube") == "cube" and not rotated:
-                out.append((wx, wy, wz, wsx, wsy, wsz, tuple(node["c"][:3])))
-            if not rotated:
-                for ch in node.get("ch", []):
-                    _collect_boxes(ch, wx, wy, wz, wsx, wsy, wsz, out)
-            return out
+        def _audit_with_subrigs(tag: str, node: dict) -> list[str]:
+            hits = _coplanar_violations(tag, node)
+            stack = list(node.get("ch", []))
+            idx = 0
+            while stack:
+                cur = stack.pop()
+                ch = cur.get("ch", [])
+                if any(abs(a) > 2.0 for a in cur.get("r", [0, 0, 0])) and ch:
+                    idx += 1
+                    sub = {"p": [0, 0, 0], "r": [0, 0, 0], "s": cur.get("s", [1, 1, 1]), "ch": ch}
+                    hits += _coplanar_violations(f"{tag}@rot{idx}", sub)
+                stack.extend(ch)
+            return hits
 
-        def _ov(a0: float, a1: float, b0: float, b1: float, pad: float = 0.004) -> bool:
-            return min(a1, b1) - max(a0, b0) > pad
-
-        eps = 0.0059
         violations: list[str] = []
-        for mid in audited_ids:
-            self.assertIn(mid, by_id)
-            boxes = _collect_boxes(by_id[mid]["model"])
-            self.assertGreater(len(boxes), 0, f"{mid} exported 0 axis-aligned boxes")
-            for i in range(len(boxes)):
-                ax, ay, az, asx, asy, asz, ac = boxes[i]
-                ab = (ax - asx * 0.5, ax + asx * 0.5, ay - asy * 0.5, ay + asy * 0.5, az - asz * 0.5, az + asz * 0.5)
-                for j in range(i + 1, len(boxes)):
-                    bx, by, bz, bsx, bsy, bsz, bc = boxes[j]
-                    if ac == bc:
-                        continue
-                    bb = (bx - bsx * 0.5, bx + bsx * 0.5, by - bsy * 0.5, by + bsy * 0.5, bz - bsz * 0.5, bz + bsz * 0.5)
-                    if _ov(ab[2], ab[3], bb[2], bb[3]) and _ov(ab[4], ab[5], bb[4], bb[5]):
-                        for s_idx, axis in ((0, "-X"), (1, "+X")):
-                            if abs(ab[s_idx] - bb[s_idx]) < eps:
-                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
-                    if _ov(ab[0], ab[1], bb[0], bb[1]) and _ov(ab[4], ab[5], bb[4], bb[5]):
-                        for s_idx, axis in ((2, "-Y"), (3, "+Y")):
-                            if abs(ab[s_idx] - bb[s_idx]) < eps:
-                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
-                    if _ov(ab[0], ab[1], bb[0], bb[1]) and _ov(ab[2], ab[3], bb[2], bb[3]):
-                        for s_idx, axis in ((4, "-Z"), (5, "+Z")):
-                            if abs(ab[s_idx] - bb[s_idx]) < eps:
-                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+        # Audit ALL monsters (root + rotated sub-rigs), ALL 424 wiki items, ALL 200 profession specimens, and ALL biomes
+        self.assertGreaterEqual(len(wiki_data["monsters"]), 70)
+        for m in wiki_data["monsters"]:
+            violations += _audit_with_subrigs(f"mon:{m['id']}", m["model"])
+        for it in wiki_data.get("items", []):
+            if it.get("model"):
+                violations += _audit_with_subrigs(f"item:{it['id']}", it["model"])
+        for sp in wiki_data.get("professions", []):
+            if sp.get("model"):
+                violations += _audit_with_subrigs(f"prof:{sp['id']}", sp["model"])
+        for b in wiki_data.get("biomes", []):
+            bm = b.get("model") or b.get("diorama")
+            if bm:
+                violations += _audit_with_subrigs(f"biome:{b['id']}", bm)
 
         self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
 
@@ -2353,13 +2390,25 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                             violations += _coplanar_violations(f"npc:{npc.name}@held", sub)
                         stack.extend(cur.get("ch", []))
 
-        # Held shields (all silhouettes x emblems): rim/back faces never co-plane with the plate or emblem
+        # Held shields AND Wiki 3D shield dioramas (all silhouettes x emblems) + ALL held weapons:
+        # every plate, rim, strap & emblem on shields stays >=0.012u clear (incl same-color corners & in-plane rotations),
+        # and every held weapon stays >=0.006u clear across all distinct-color faces.
         from assets.items import ITEM_CATALOG
+        from wiki.export import _build_item_3d_model
 
         seen_shapes: set[tuple[str, str]] = set()
+        weapons_checked = 0
         with patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
             for iid, it in ITEM_CATALOG.items():
-                if getattr(it, "category", "") != "shield":
+                cat = getattr(it, "category", "")
+                if cat == "weapon":
+                    holder = _ShimEntity(name="weapon_root")
+                    equip_vis.build_held_weapon_parts(holder, iid)
+                    node, _ = _serialize_entity(holder, set())
+                    violations += _coplanar_violations(f"held_weapon:{iid}", node)
+                    weapons_checked += 1
+                    continue
+                if cat != "shield":
                     continue
                 key = (str(getattr(it, "visual_shape", "")), str(getattr(it, "emblem", "")))
                 if key in seen_shapes:
@@ -2368,8 +2417,15 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 holder = _ShimEntity(name="shield_root")
                 equip_vis.build_held_shield_parts(holder, iid)
                 node, _ = _serialize_entity(holder, set())
-                violations += _coplanar_violations(f"shield:{key}", node, eps=0.0119, same_color_rgb=tuple(it.primary_rgb))
+                violations += _coplanar_violations(
+                    f"shield:{key}", node, eps=0.0119, check_all_same_color=True, normal_axis=0,
+                )
+                wiki_model, _ = _build_item_3d_model(it)
+                violations += _coplanar_violations(
+                    f"wiki_shield:{key}", wiki_model, eps=0.0119, check_all_same_color=True, normal_axis=2,
+                )
         self.assertGreaterEqual(len(seen_shapes), 8)
+        self.assertGreaterEqual(weapons_checked, 100)
 
         # Crimson Lionfish (normal + shiny): the pectoral fan blades must not share parallel faces
         lion = next(f for f in FISH_CATALOG if f.id == "crimson_lionfish")

@@ -557,12 +557,12 @@ class RogueMercenaryVisual:
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 1.15, 0.0))
         self._arm_l_mesh = part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), leather_blk, par=self.arm_l)
         part((0.0, -0.38, 0.0), (0.20, 0.14, 0.22), leather_br, par=self.arm_l)
-        part((0.0, -0.46, 0.02), (0.15, 0.13, 0.17), leather_dk, par=self.arm_l)
+        part((0.0, -0.46, 0.0), (0.15, 0.13, 0.15), leather_dk, par=self.arm_l)
 
         self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.15, 0.0))
         self._arm_r_mesh = part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), leather_blk, par=self.arm_r)
         part((0.0, -0.38, 0.0), (0.20, 0.14, 0.22), leather_br, par=self.arm_r)
-        part((0.0, -0.46, 0.02), (0.15, 0.13, 0.17), leather_dk, par=self.arm_r)
+        part((0.0, -0.46, 0.0), (0.15, 0.13, 0.15), leather_dk, par=self.arm_r)
 
         self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.06))
         self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.46, 0.06))

@@ -485,9 +485,9 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.19, 1.12, 0.13), (1.06, 0.22, 0.28), (216, 118, 72), rot=(0, 16, 0)))
         # Saguaro cactus with blossoms
         parts.append(_diorama_part("cube", (-0.82, 0.68, 0.58), (0.14, 0.62, 0.14), (54, 146, 80)))
-        parts.append(_diorama_part("cube", (-0.96, 0.70, 0.58), (0.18, 0.10, 0.10), (46, 130, 70)))
+        parts.append(_diorama_part("cube", (-0.96, 0.70, 0.58), (0.18, 0.10, 0.08), (46, 130, 70)))
         parts.append(_diorama_part("cube", (-1.02, 0.82, 0.58), (0.10, 0.22, 0.10), (54, 146, 80)))
-        parts.append(_diorama_part("cube", (-0.68, 0.76, 0.58), (0.16, 0.10, 0.10), (46, 130, 70)))
+        parts.append(_diorama_part("cube", (-0.68, 0.76, 0.58), (0.16, 0.10, 0.08), (46, 130, 70)))
         parts.append(_diorama_part("cube", (-0.62, 0.86, 0.58), (0.10, 0.18, 0.10), (54, 146, 80)))
         parts.append(_diorama_part("cube", (-0.82, 1.02, 0.58), (0.10, 0.08, 0.10), (252, 116, 128), unlit=True))
         # Campfire + copper ore rock
@@ -539,7 +539,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (-0.54, 0.34, -0.48), (1.36, 0.12, 1.38), (220, 232, 240)))
         parts.append(_diorama_part("cube", (0.68, 0.34, 0.68), (1.06, 0.12, 1.04), (200, 216, 228)))
         # Frostpine Creek + footbridge
-        parts.append(_diorama_part("cube", (0.34, 0.37, 0.0), (0.48, 0.07, 2.48), (74, 152, 176), alpha=0.88))
+        parts.append(_diorama_part("cube", (0.34, 0.38, 0.0), (0.48, 0.07, 2.48), (74, 152, 176), alpha=0.88))
         parts.append(_diorama_part("cube", (0.34, 0.46, 0.18), (0.76, 0.07, 0.34), (132, 92, 58)))
         # Trapper's Log Lodge
         parts.append(_diorama_part("cube", (-0.64, 0.64, -0.52), (0.74, 0.46, 0.58), (112, 76, 48)))
@@ -556,7 +556,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (124, 96, 62)))
         parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (196, 184, 86)))
         parts.append(_diorama_part("cube", (-0.48, 0.38, -0.44), (1.36, 0.14, 1.32), (154, 176, 82)))
-        parts.append(_diorama_part("cube", (0.64, 0.36, 0.56), (1.08, 0.10, 1.02), (182, 170, 76)))
+        parts.append(_diorama_part("cube", (0.64, 0.37, 0.56), (1.08, 0.10, 1.02), (182, 170, 76)))
         # Covered Wagon (Pioneer's Rest!)
         parts.append(_diorama_part("cube", (0.28, 0.58, -0.18), (0.86, 0.22, 0.48), (132, 86, 52), rot=(0, -18, 0)))
         parts.append(_diorama_part("cylinder", (0.28, 0.80, -0.18), (0.48, 0.82, 0.48), (244, 236, 218), rot=(0, -18, 90)))
@@ -583,8 +583,8 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (-0.42, 1.32, -0.28), (1.04, 0.16, 0.20), (132, 88, 52)))
         parts.append(_diorama_part("cube", (-0.42, 1.18, -0.26), (0.12, 0.14, 0.12), (255, 198, 78), unlit=True))
         # Minecart rails leading out
-        parts.append(_diorama_part("cube", (-0.58, 0.40, 0.46), (0.06, 0.04, 1.36), (156, 166, 178)))
-        parts.append(_diorama_part("cube", (-0.26, 0.40, 0.46), (0.06, 0.04, 1.36), (156, 166, 178)))
+        parts.append(_diorama_part("cube", (-0.58, 0.415, 0.46), (0.06, 0.04, 1.36), (156, 166, 178)))
+        parts.append(_diorama_part("cube", (-0.26, 0.415, 0.46), (0.06, 0.04, 1.36), (156, 166, 178)))
         for rz in (0.05, 0.32, 0.59, 0.86):
             parts.append(_diorama_part("cube", (-0.42, 0.39, rz), (0.48, 0.03, 0.08), (104, 72, 46)))
         # Rich ore crystal clusters (Amethyst & Gold!)
@@ -621,7 +621,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (196, 174, 140)))
         parts.append(_diorama_part("cube", (-0.64, 0.50, -0.62), (1.12, 0.26, 1.06), (180, 158, 126)))
         # Steaming turquoise mineral geyser pool + rising steam puffs
-        parts.append(_diorama_part("cube", (0.18, 0.42, 0.22), (1.02, 0.10, 0.92), (214, 198, 166)))
+        parts.append(_diorama_part("cube", (0.18, 0.43, 0.22), (1.02, 0.10, 0.92), (214, 198, 166)))
         parts.append(_diorama_part("cube", (0.18, 0.48, 0.22), (0.72, 0.06, 0.64), (72, 216, 224), unlit=True))
         parts.append(_diorama_part("cube", (0.12, 0.72, 0.24), (0.24, 0.20, 0.24), (226, 236, 242), rot=(0, 18, 0)))
         parts.append(_diorama_part("cube", (0.24, 0.98, 0.18), (0.32, 0.24, 0.32), (232, 240, 246), rot=(0, 42, 0)))
@@ -640,7 +640,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         # Sandy beach sloping into a shimmering turquoise bay
         parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (176, 156, 108)))
         parts.append(_diorama_part("cube", (0.0, 0.30, -0.42), (2.56, 0.16, 1.72), (232, 212, 154)))
-        parts.append(_diorama_part("cube", (0.0, 0.30, 0.78), (2.56, 0.12, 1.00), (56, 198, 224), alpha=0.88))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.78), (2.52, 0.12, 1.00), (56, 198, 224), alpha=0.88))
         # Red-and-white striped Coastal Lighthouse + glowing beacon
         parts.append(_diorama_part("cube", (0.64, 0.46, -0.58), (0.58, 0.18, 0.58), (132, 136, 146)))
         parts.append(_diorama_part("cube", (0.64, 0.72, -0.58), (0.44, 0.34, 0.44), (238, 240, 244)))
@@ -671,7 +671,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
             parts.append(_diorama_part("cube", (mx, 0.38 + mh * 0.4, mz), (0.20, mh * 0.8, 0.20), (222, 216, 206)))
             parts.append(_diorama_part("cube", (mx, 0.38 + mh * 0.86, mz), (0.86, 0.22, 0.86), cap_rgb))
             parts.append(_diorama_part("cube", (mx, 0.38 + mh * 1.02, mz), (0.58, 0.14, 0.58), cap_rgb))
-            parts.append(_diorama_part("cube", (mx + 0.18, 0.38 + mh * 0.98, mz + 0.14), (0.14, 0.06, 0.14), spot_rgb, unlit=True))
+            parts.append(_diorama_part("cube", (mx + 0.18, 0.38 + mh * 1.02 + 0.075, mz + 0.14), (0.14, 0.05, 0.14), spot_rgb, unlit=True))
         # Ancient cyan-runed standing stones + floating Will-o'-Wisp orbs
         for sx, sz in ((0.64, 0.64), (0.04, 0.88)):
             parts.append(_diorama_part("cube", (sx, 0.72, sz), (0.22, 0.68, 0.16), (78, 86, 108)))
@@ -704,7 +704,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (-0.98, 1.24, -0.35), (0.48, 0.12, 0.62), (34, 96, 198), rot=(0, 0, 32)))
         parts.append(_diorama_part("cube", (-0.06, 1.24, -0.35), (0.48, 0.12, 0.62), (34, 96, 198), rot=(0, 0, -32)))
         parts.append(_diorama_part("cube", (-0.72, 2.02, -0.58), (0.05, 0.48, 0.05), (70, 40, 22)))
-        parts.append(_diorama_part("cube", (-0.54, 2.18, -0.58), (0.34, 0.14, 0.04), (206, 44, 44)))
+        parts.append(_diorama_part("cube", (-0.54, 2.18, -0.58), (0.34, 0.14, 0.03), (206, 44, 44)))
         # Lush blocky woodland canopy pads
         parts.append(_diorama_part("cube", (0.62, 0.84, -0.45), (0.42, 0.95, 0.42), (74, 42, 22)))
         parts.append(_diorama_part("cube", (0.62, 1.44, -0.45), (1.05, 0.32, 1.00), (34, 138, 52)))
@@ -724,12 +724,12 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (-0.42, 2.08, -0.26), (0.22, 0.62, 0.22), (72, 78, 84)))
         # Red & blue medieval heraldic pennants flanking the cobbled street
         parts.append(_diorama_part("cube", (0.58, 0.98, 0.42), (0.06, 1.18, 0.06), (76, 52, 34)))
-        parts.append(_diorama_part("cube", (0.80, 1.42, 0.42), (0.44, 0.18, 0.05), (206, 44, 44)))
+        parts.append(_diorama_part("cube", (0.80, 1.42, 0.42), (0.44, 0.18, 0.03), (206, 44, 44)))
         parts.append(_diorama_part("cube", (0.58, 0.98, -0.52), (0.06, 1.18, 0.06), (76, 52, 34)))
-        parts.append(_diorama_part("cube", (0.80, 1.42, -0.52), (0.44, 0.18, 0.05), (34, 96, 198)))
+        parts.append(_diorama_part("cube", (0.80, 1.42, -0.52), (0.44, 0.18, 0.03), (34, 96, 198)))
         parts.append(_diorama_part("cube", (0.96, 0.70, -0.58), (0.24, 0.64, 0.24), (54, 40, 74)))
         parts.append(_diorama_part("cone", (0.84, 0.60, 0.78), (0.18, 0.36, 0.18), (194, 114, 248), unlit=True))
-        parts.append(_diorama_part("cube", (-0.96, 0.50, 0.24), (0.24, 0.20, 0.24), (248, 202, 74), unlit=True))
+        parts.append(_diorama_part("cube", (-1.02, 0.50, 0.48), (0.24, 0.20, 0.24), (248, 202, 74), unlit=True))
 
     else:
         # Generic fallback diorama for any future biome added to FAST_TRAVEL_SPOTS
@@ -1928,7 +1928,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.28, 0.055, 0.28), (206, 170, 74), rot=(0, 45, 0)),
             _diorama_part("cube", (0.0, 0.00, 0.0), (0.06, 0.09, 0.06), (232, 198, 96)),
             _diorama_part("cube", (0.0, 0.27, 0.0), (0.11, 0.38, 0.10), (144, 128, 92)),
-            _diorama_part("cube", (0.0, 0.46, 0.0), (0.44, 0.08, 0.11), (206, 170, 74)),
+            _diorama_part("cube", (0.0, 0.46, 0.0), (0.44, 0.08, 0.13), (206, 170, 74)),
         ])
         # Connected knuckle-bow curving cleanly from guard to disc pommel
         _add_chain(
@@ -1980,7 +1980,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         parts.extend([
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.19, 0.19, 0.12), (168, 178, 192), rot=(0, 0, 45)),
             _diorama_part("cube", (0.0, 0.38, 0.0), (0.11, 0.58, 0.11), (78, 52, 38)),
-            _diorama_part("cube", (0.0, 0.68, 0.0), (0.78, 0.10, 0.12), (176, 186, 200)),
+            _diorama_part("cube", (0.0, 0.68, 0.0), (0.78, 0.10, 0.14), (176, 186, 200)),
             _diorama_part("cube", (0.0, 1.66, 0.0), (0.21, 1.90, 0.072), (218, 228, 242)),
             _diorama_part("cube", (0.0, 1.62, 0.0), (0.075, 1.74, 0.088), (174, 186, 204)),
             _diorama_part("cube", (0.0, 2.70, 0.0), (0.12, 0.28, 0.058), (242, 248, 255)),
@@ -1990,7 +1990,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         parts.extend([
             _diorama_part("sphere", (0.0, 0.06, 0.0), (0.20, 0.20, 0.20), (164, 174, 188)),
             _diorama_part("cube", (0.0, 0.42, 0.0), (0.12, 0.66, 0.12), (92, 56, 36)),
-            _diorama_part("cube", (0.0, 0.76, 0.0), (0.26, 0.15, 0.14), (164, 174, 188)),
+            _diorama_part("cube", (0.0, 0.76, 0.0), (0.29, 0.15, 0.15), (164, 174, 188)),
         ])
         _add_chain([(0.0, 0.76), (-0.56, 1.04)], [0.095], 0.10, [(172, 182, 196)], overlap=0.04)
         _add_chain([(0.0, 0.76), (0.56, 1.04)], [0.095], 0.10, [(172, 182, 196)], overlap=0.04)
@@ -2006,10 +2006,10 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         parts.extend([
             _diorama_part("sphere", (0.0, 0.06, 0.0), (0.22, 0.24, 0.22), (168, 178, 194)),
             _diorama_part("cube", (0.0, 0.48, 0.0), (0.125, 0.78, 0.125), (84, 48, 34)),
-            _diorama_part("cube", (0.0, 0.88, 0.0), (1.16, 0.11, 0.13), (176, 186, 202)),
+            _diorama_part("cube", (0.0, 0.88, 0.0), (1.16, 0.11, 0.16), (176, 186, 202)),
             _diorama_part("cube", (-0.58, 0.90, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
             _diorama_part("cube", (0.58, 0.90, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
-            _diorama_part("cube", (0.0, 1.18, 0.0), (0.19, 0.56, 0.095), (96, 58, 38)),
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.19, 0.56, 0.120), (96, 58, 38)),
         ])
         # Connected Parierhaken parrying hooks jutting cleanly from the blade above the ricasso
         _add_chain([(0.0, 1.44), (-0.32, 1.58)], [0.085], 0.085, [(186, 196, 212)], overlap=0.04)
@@ -2067,7 +2067,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             # Loaded bolt resting along the flight groove
             _diorama_part("cube", (0.0, 1.18, 0.126), (0.044, 0.92, 0.044), bolt_w),
             _diorama_part("cube", (0.0, 1.70, 0.126), (0.078, 0.18, 0.060), steel_hi),
-            _diorama_part("cube", (0.0, 0.78, 0.132), (0.096, 0.16, 0.024), (168, 52, 46)),
+            _diorama_part("cube", (0.0, 0.78, 0.126), (0.096, 0.16, 0.020), (168, 52, 46)),
             # Front iron foot-stirrup loop
             _diorama_part("cube", (0.0, 1.56, 0.0), (0.26, 0.055, 0.055), steel_d),
             _diorama_part("cube", (-0.11, 1.70, 0.0), (0.048, 0.28, 0.048), steel_d),
@@ -2292,10 +2292,10 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.52, 0.10, 0.52), trim_rgb))
         elif vis.guard == "basket":
             parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.58, 0.13, 0.15), trim_rgb))
-            parts.append(_diorama_part("cube", (-0.27, guard_y + 0.18, 0.0), (0.07, 0.40, 0.09), trim_rgb))
-            parts.append(_diorama_part("cube", (0.27, guard_y + 0.18, 0.0), (0.07, 0.40, 0.09), trim_rgb))
-            parts.append(_diorama_part("cube", (0.0, guard_y + 0.34, 0.0), (0.55, 0.07, 0.09), trim_rgb))
-            parts.append(_diorama_part("cube", (0.0, guard_y + 0.05, 0.09), (0.07, 0.07, 0.20), trim_rgb))
+            parts.append(_diorama_part("cube", (-0.27, guard_y + 0.18, 0.0), (0.07, 0.40, 0.115), trim_rgb))
+            parts.append(_diorama_part("cube", (0.27, guard_y + 0.18, 0.0), (0.07, 0.40, 0.115), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, guard_y + 0.34, 0.0), (0.55, 0.07, 0.115), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, guard_y + 0.07, 0.09), (0.07, 0.07, 0.20), trim_rgb))
         else:
             parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.68, 0.13, 0.15), trim_rgb))
         if vis.curve > 0.0 or vis.wavy:
@@ -2311,7 +2311,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 pts_b,
                 [bw * (1.0 - 0.10 * i) for i in range(5)],
                 0.075,
-                [blade_rgb, blade_rgb, blade_hi, blade_hi, blade_hi],
+                [blade_rgb] * 5,
                 overlap=0.07,
             )
         else:
@@ -2467,14 +2467,14 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         _diorama_part("cube", (0.0, 0.72, -0.34), (0.68, 0.12, 0.08), p_rgb),
                         _diorama_part("cube", (-0.34, 0.72, 0.0), (0.08, 0.12, 0.68), p_rgb),
                         _diorama_part("cube", (0.34, 0.72, 0.0), (0.08, 0.12, 0.68), p_rgb),
-                        _diorama_part("cube", (0.0, 0.86, 0.34), (0.24, 0.18, 0.09), p_hi),
-                        _diorama_part("cube", (0.0, 0.86, 0.38), (0.10, 0.10, 0.05), a_rgb),
+                        _diorama_part("cube", (0.0, 0.86, 0.34), (0.24, 0.18, 0.11), p_hi),
+                        _diorama_part("cube", (0.0, 0.86, 0.39), (0.10, 0.10, 0.05), a_rgb),
                     ])
                     if shape in ("tiara", "chaplet"):
                         parts.extend([
-                            _diorama_part("cube", (-0.22, 0.82, 0.34), (0.10, 0.12, 0.08), p_hi),
-                            _diorama_part("cube", (0.22, 0.82, 0.34), (0.10, 0.12, 0.08), p_hi),
-                            _diorama_part("cube", (0.0, 0.98, 0.34), (0.10, 0.12, 0.08), p_hi),
+                            _diorama_part("cube", (-0.22, 0.84, 0.34), (0.10, 0.12, 0.08), p_hi),
+                            _diorama_part("cube", (0.22, 0.84, 0.34), (0.10, 0.12, 0.08), p_hi),
+                            _diorama_part("cube", (0.0, 1.00, 0.34), (0.10, 0.10, 0.08), p_hi),
                         ])
                 elif shape == "mitre":
                     # Tall twin-peaked ceremonial cloth mitre with embroidered bands & back lappets
@@ -2483,10 +2483,10 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         _diorama_part("cube", (0.0, 0.96, 0.14), (0.62, 0.48, 0.22), p_rgb),
                         _diorama_part("cube", (0.0, 1.24, 0.14), (0.34, 0.22, 0.18), p_rgb),
                         _diorama_part("cube", (0.0, 0.96, -0.14), (0.62, 0.48, 0.22), p_dark),
-                        _diorama_part("cube", (0.0, 0.62, 0.32), (0.68, 0.10, 0.05), a_rgb),
+                        _diorama_part("cube", (0.0, 0.62, 0.32), (0.71, 0.10, 0.05), a_rgb),
                         _diorama_part("cube", (0.0, 0.96, 0.26), (0.12, 0.56, 0.05), a_rgb),
-                        _diorama_part("cube", (-0.16, 0.34, -0.28), (0.12, 0.42, 0.06), a_rgb),
-                        _diorama_part("cube", (0.16, 0.34, -0.28), (0.12, 0.42, 0.06), a_rgb),
+                        _diorama_part("cube", (-0.16, 0.34, -0.33), (0.12, 0.42, 0.06), a_rgb),
+                        _diorama_part("cube", (0.16, 0.34, -0.33), (0.12, 0.42, 0.06), a_rgb),
                     ])
                 elif shape == "coronet":
                     # Plush velvet cap encircled by a scalloped bronze/gold coronet rim
@@ -2524,7 +2524,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     parts.extend([
                         _diorama_part("cube", (-0.30, 0.56, -0.06), (0.12, 0.34, 0.52), p_dark),
                         _diorama_part("cube", (0.30, 0.56, -0.06), (0.12, 0.34, 0.52), p_dark),
-                        _diorama_part("cube", (0.0, 0.52, -0.28), (0.62, 0.42, 0.14), p_dark),
+                        _diorama_part("cube", (0.0, 0.52, -0.24), (0.62, 0.42, 0.14), p_dark),
                     ])
                 if shape == "huntsman_cap":
                     parts.append(_diorama_part("cube", (0.0, 0.72, 0.22), (0.86, 0.08, 0.96), p_dark))
@@ -2543,7 +2543,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         _diorama_part("cube", (0.0, 0.88, 0.0), (0.62, 0.36, 0.62), p_rgb),
                         _diorama_part("cube", (0.0, 1.08, 0.0), (0.44, 0.12, 0.44), p_hi),
                         _diorama_part("cube", (0.0, 0.68, 0.0), (1.06, 0.09, 1.06), p_dark),
-                        _diorama_part("cube", (0.0, 0.73, 0.0), (0.68, 0.07, 0.68), a_rgb),
+                        _diorama_part("cube", (0.0, 0.76, 0.0), (0.68, 0.08, 0.68), a_rgb),
                     ])
                 elif shape == "great_helm":
                     parts.extend([
@@ -2557,7 +2557,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 elif shape == "sallet":
                     parts.extend([
                         _diorama_part("cube", (0.0, 0.88, 0.02), (0.66, 0.44, 0.72), p_rgb),
-                        _diorama_part("cube", (0.0, 0.76, 0.36), (0.58, 0.20, 0.10), p_hi),
+                        _diorama_part("cube", (0.0, 0.78, 0.36), (0.58, 0.20, 0.10), p_hi),
                         _diorama_part("cube", (0.0, 0.78, 0.41), (0.48, 0.05, 0.04), shadow_in),
                         # Swept lobster-tail neck guard
                         _diorama_part("cube", (0.0, 0.62, -0.44), (0.62, 0.14, 0.44), p_dark, rot=(26, 0, 0)),
@@ -2585,14 +2585,14 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         parts.append(_diorama_part("cube", (0.0, 0.92, 0.0), (0.70, 0.44, 0.10), a_rgb))
                         parts.append(_diorama_part("cube", (0.0, 0.92, 0.0), (0.10, 0.44, 0.70), a_rgb))
                     elif shape == "nasal_helm":
-                        parts.append(_diorama_part("cube", (0.0, 0.56, 0.34), (0.10, 0.34, 0.07), p_hi))
+                        parts.append(_diorama_part("cube", (0.0, 0.55, 0.34), (0.10, 0.30, 0.07), p_hi))
                     elif shape == "bascinet":
                         parts.append(_diorama_part("cube", (0.0, 1.22, 0.0), (0.28, 0.14, 0.28), p_hi))
                         parts.append(_diorama_part("cube", (0.0, 0.46, -0.06), (0.74, 0.32, 0.66), p_dark))
                     elif shape == "barbute":
-                        parts.append(_diorama_part("cube", (-0.24, 0.54, 0.22), (0.22, 0.36, 0.26), p_rgb))
-                        parts.append(_diorama_part("cube", (0.24, 0.54, 0.22), (0.22, 0.36, 0.26), p_rgb))
-                        parts.append(_diorama_part("cube", (0.0, 0.54, -0.26), (0.66, 0.36, 0.16), p_dark))
+                        parts.append(_diorama_part("cube", (-0.23, 0.51, 0.21), (0.20, 0.34, 0.24), p_rgb))
+                        parts.append(_diorama_part("cube", (0.23, 0.51, 0.21), (0.20, 0.34, 0.24), p_rgb))
+                        parts.append(_diorama_part("cube", (0.0, 0.51, -0.23), (0.62, 0.34, 0.16), p_dark))
 
         elif slot == "chest":
             # Humanoid torso armor displayed on a sturdy timber armor-stand peg seated into the torso
@@ -2603,9 +2603,9 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (0.0, 1.12, 0.0), (0.66, 0.66, 0.38), p_rgb),
                     _diorama_part("cube", (0.0, 0.56, 0.0), (0.76, 0.52, 0.44), p_rgb),
                     _diorama_part("cube", (0.0, 0.32, 0.0), (0.80, 0.10, 0.48), a_rgb),
-                    _diorama_part("cube", (0.0, 0.84, 0.0), (0.70, 0.10, 0.42), a_rgb),
+                    _diorama_part("cube", (0.0, 0.82, 0.0), (0.70, 0.10, 0.42), a_rgb),
                     # Vertical embroidered stole / orphrey band down the front
-                    _diorama_part("cube", (0.0, 0.90, 0.20), (0.16, 1.06, 0.05), a_rgb),
+                    _diorama_part("cube", (0.0, 0.90, 0.215), (0.16, 1.06, 0.05), a_rgb),
                     # Draped sleeves
                     _diorama_part("cube", (-0.46, 1.14, 0.0), (0.26, 0.56, 0.28), p_dark, rot=(0, 0, 10)),
                     _diorama_part("cube", (0.46, 1.14, 0.0), (0.26, 0.56, 0.28), p_dark, rot=(0, 0, -10)),
@@ -2618,8 +2618,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 parts.extend([
                     _diorama_part("cube", (0.0, 1.06, 0.0), (0.68, 0.76, 0.40), p_rgb),
                     _diorama_part("cube", (0.0, 0.64, 0.0), (0.74, 0.22, 0.44), p_dark),
-                    _diorama_part("cube", (0.0, 0.78, 0.0), (0.72, 0.10, 0.44), a_rgb),
-                    _diorama_part("cube", (0.0, 0.78, 0.23), (0.14, 0.12, 0.05), a_rgb),
+                    _diorama_part("cube", (0.0, 0.78, 0.0), (0.77, 0.10, 0.47), a_rgb),
+                    _diorama_part("cube", (0.0, 0.78, 0.24), (0.14, 0.12, 0.05), a_rgb),
                 ])
                 if shape not in ("jerkin", "studded_jerkin"):
                     parts.extend([
@@ -2643,7 +2643,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     # Shoulder pauldrons (like Undead Cleric's!)
                     _diorama_part("cube", (-0.48, 1.32, 0.0), (0.28, 0.28, 0.34), p_hi, rot=(0, 0, 14)),
                     _diorama_part("cube", (0.48, 1.32, 0.0), (0.28, 0.28, 0.34), p_hi, rot=(0, 0, -14)),
-                    _diorama_part("cube", (0.0, 0.76, 0.0), (0.76, 0.09, 0.48), a_rgb),
+                    _diorama_part("cube", (0.0, 0.76, 0.0), (0.79, 0.09, 0.50), a_rgb),
                 ])
                 if shape in ("byrnie", "hauberk", "scale_armor", "lamellar"):
                     parts.extend([
@@ -2696,8 +2696,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             parts.extend([
                 # Waist belt / hip yoke connecting both legs
                 _diorama_part("cube", (0.0, 1.18, 0.0), (0.70, 0.22, 0.38), p_dark),
-                _diorama_part("cube", (0.0, 1.24, 0.0), (0.74, 0.09, 0.42), a_rgb),
-                _diorama_part("cube", (0.0, 1.24, 0.22), (0.14, 0.12, 0.05), a_rgb),
+                _diorama_part("cube", (0.0, 1.22, 0.0), (0.74, 0.09, 0.42), a_rgb),
+                _diorama_part("cube", (0.0, 1.22, 0.22), (0.14, 0.12, 0.05), a_rgb),
                 # Left & right thighs + shins
                 _diorama_part("cube", (-0.20, 0.84, 0.0), (0.26, 0.52, 0.28), p_rgb),
                 _diorama_part("cube", (0.20, 0.84, 0.0), (0.26, 0.52, 0.28), p_rgb),
@@ -2707,14 +2707,14 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             # Knee cops / poleyns or leather knee patches
             if acls == "fighter" or shape in ("leather_cuisses", "studded_leggings", "splinted_leather", "brigandine_legs"):
                 parts.extend([
-                    _diorama_part("cube", (-0.20, 0.60, 0.14), (0.26, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
-                    _diorama_part("cube", (0.20, 0.60, 0.14), (0.26, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
+                    _diorama_part("cube", (-0.20, 0.60, 0.14), (0.29, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
+                    _diorama_part("cube", (0.20, 0.60, 0.14), (0.29, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
                 ])
             if acls == "fighter" and shape in ("poleyn_legs", "tasset_cuisses", "curved_plate_legs", "gothic_legs", "maximilian_legs"):
                 # Winged poleyns & hip tassets
                 parts.extend([
-                    _diorama_part("cube", (-0.34, 0.60, 0.04), (0.08, 0.16, 0.16), a_rgb),
-                    _diorama_part("cube", (0.34, 0.60, 0.04), (0.08, 0.16, 0.16), a_rgb),
+                    _diorama_part("cube", (-0.34, 0.60, 0.04), (0.08, 0.13, 0.16), a_rgb),
+                    _diorama_part("cube", (0.34, 0.60, 0.04), (0.08, 0.13, 0.16), a_rgb),
                     _diorama_part("cube", (-0.22, 1.04, 0.18), (0.28, 0.22, 0.08), a_rgb),
                     _diorama_part("cube", (0.22, 1.04, 0.18), (0.28, 0.22, 0.08), a_rgb),
                 ])
@@ -2842,119 +2842,126 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         e_hi = tuple(min(255, int(c * 1.18)) for c in e_rgb)
         leather_strap = (76, 48, 28)
 
-        # Reverse enarmes/grip straps anchored directly into the shield body (z = -0.08)
+        # Reverse enarmes/grip straps anchored directly into the shield body (z in [-0.115, -0.035])
         parts.extend([
             _diorama_part("cube", (-0.18, 0.96, -0.075), (0.08, 0.30, 0.08), leather_strap),
             _diorama_part("cube", (0.18, 0.96, -0.075), (0.08, 0.30, 0.08), leather_strap),
         ])
 
+        # Z-planes (front = +Z, back = -Z), all overlapping faces stepped >= 0.014u to prevent Z-fighting:
+        # - Main plate:      z = 0.000, sz = 0.100 -> [-0.050, +0.050]
+        # - Secondary plate: z = -0.014, sz = 0.100 -> [-0.064, +0.036]
+        # - Outer rim bars:  z = 0.004, sz = 0.168 -> [-0.080, +0.088] (proud on both front & back; corners butt cleanly)
+        RIM_Z, RIM_T = 0.004, 0.168
+
         if shape == "buckler":
             parts.extend([
                 _diorama_part("cube", (0.0, 0.96, 0.0), (0.68, 0.68, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 0.96, -0.015), (0.68, 0.68, 0.08), a_rgb, rot=(0, 0, 45)),
-                _diorama_part("cube", (0.0, 0.96, -0.10), (0.44, 0.10, 0.08), leather_strap),
+                _diorama_part("cube", (0.0, 0.96, -0.014), (0.68, 0.68, 0.10), a_rgb, rot=(0, 0, 45)),
+                _diorama_part("cube", (0.0, 0.96, -0.10), (0.38, 0.10, 0.08), leather_strap),
             ])
         elif shape in ("targe", "rondache", "boss_round"):
             sz = 0.92 if shape != "targe" else 0.86
             parts.extend([
                 _diorama_part("cube", (0.0, 0.96, 0.0), (sz, sz, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 0.96, -0.015), (sz * 0.96, sz * 0.96, 0.08), p_rgb, rot=(0, 0, 45)),
-                _diorama_part("cube", (0.0, 0.96 + sz * 0.50, 0.015), (sz * 0.90, 0.09, 0.13), a_rgb),
-                _diorama_part("cube", (0.0, 0.96 - sz * 0.50, 0.015), (sz * 0.90, 0.09, 0.13), a_rgb),
-                _diorama_part("cube", (-sz * 0.50, 0.96, 0.015), (0.09, sz * 0.82, 0.13), a_rgb),
-                _diorama_part("cube", (sz * 0.50, 0.96, 0.015), (0.09, sz * 0.82, 0.13), a_rgb),
+                _diorama_part("cube", (0.0, 0.96, -0.014), (sz * 0.96, sz * 0.96, 0.10), p_rgb, rot=(0, 0, 45)),
+                _diorama_part("cube", (0.0, 0.96 + sz * 0.50, RIM_Z), (sz * 0.90, 0.09, RIM_T), a_rgb),
+                _diorama_part("cube", (0.0, 0.96 - sz * 0.50, RIM_Z), (sz * 0.90, 0.09, RIM_T), a_rgb),
+                _diorama_part("cube", (-sz * 0.50, 0.96, RIM_Z), (0.09, sz * 0.82, RIM_T), a_rgb),
+                _diorama_part("cube", (sz * 0.50, 0.96, RIM_Z), (0.09, sz * 0.82, RIM_T), a_rgb),
             ])
         elif shape == "kite":
             parts.extend([
                 _diorama_part("cube", (0.0, 1.18, 0.0), (0.86, 0.84, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 0.62, 0.0), (0.60, 0.44, 0.10), p_rgb),
+                _diorama_part("cube", (0.0, 0.62, -0.014), (0.60, 0.44, 0.10), p_rgb),
                 _diorama_part("cube", (0.0, 0.30, 0.0), (0.34, 0.28, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 1.61, 0.015), (0.92, 0.09, 0.13), a_rgb),
-                _diorama_part("cube", (-0.44, 1.16, 0.015), (0.09, 0.88, 0.13), a_rgb),
-                _diorama_part("cube", (0.44, 1.16, 0.015), (0.09, 0.88, 0.13), a_rgb),
-                _diorama_part("cube", (0.0, 0.16, 0.015), (0.26, 0.10, 0.13), a_rgb),
+                _diorama_part("cube", (0.0, 1.61, RIM_Z), (0.92, 0.09, RIM_T), a_rgb),
+                _diorama_part("cube", (-0.44, 1.1425, RIM_Z), (0.09, 0.845, RIM_T), a_rgb),
+                _diorama_part("cube", (0.44, 1.1425, RIM_Z), (0.09, 0.845, RIM_T), a_rgb),
+                _diorama_part("cube", (0.0, 0.16, RIM_Z), (0.26, 0.10, RIM_T), a_rgb),
             ])
         elif shape == "pavise":
             parts.extend([
                 _diorama_part("cube", (0.0, 0.98, 0.0), (0.96, 1.48, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 0.98, 0.055), (0.22, 1.52, 0.09), a_rgb),
-                _diorama_part("cube", (0.0, 1.73, 0.015), (1.02, 0.09, 0.13), a_rgb),
-                _diorama_part("cube", (0.0, 0.23, 0.015), (1.02, 0.09, 0.13), a_rgb),
-                _diorama_part("cube", (-0.49, 0.98, 0.015), (0.08, 1.42, 0.13), a_rgb),
-                _diorama_part("cube", (0.49, 0.98, 0.015), (0.08, 1.42, 0.13), a_rgb),
+                _diorama_part("cube", (0.0, 0.98, 0.062), (0.22, 1.41, 0.09), a_rgb),
+                _diorama_part("cube", (0.0, 1.73, RIM_Z), (1.02, 0.09, RIM_T), a_rgb),
+                _diorama_part("cube", (0.0, 0.23, RIM_Z), (1.02, 0.09, RIM_T), a_rgb),
+                _diorama_part("cube", (-0.49, 0.98, RIM_Z), (0.08, 1.41, RIM_T), a_rgb),
+                _diorama_part("cube", (0.49, 0.98, RIM_Z), (0.08, 1.41, RIM_T), a_rgb),
             ])
         elif shape == "winged":
             parts.extend([
                 _diorama_part("cube", (0.0, 0.92, 0.0), (0.86, 0.94, 0.10), p_rgb),
-                _diorama_part("cube", (0.22, 1.48, 0.0), (0.46, 0.36, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 0.38, 0.0), (0.50, 0.22, 0.10), p_rgb),
-                _diorama_part("cube", (0.44, 1.12, 0.015), (0.09, 1.12, 0.13), a_rgb),
-                _diorama_part("cube", (-0.44, 0.92, 0.015), (0.09, 0.88, 0.13), a_rgb),
-                _diorama_part("cube", (0.22, 1.67, 0.015), (0.48, 0.09, 0.13), a_rgb),
+                _diorama_part("cube", (0.22, 1.48, -0.014), (0.46, 0.36, 0.10), p_rgb),
+                _diorama_part("cube", (0.0, 0.38, -0.014), (0.50, 0.22, 0.10), p_rgb),
+                _diorama_part("cube", (0.44, 1.0925, RIM_Z), (0.09, 1.065, RIM_T), a_rgb),
+                _diorama_part("cube", (-0.44, 0.92, RIM_Z), (0.09, 0.88, RIM_T), a_rgb),
+                _diorama_part("cube", (0.22, 1.67, RIM_Z), (0.51, 0.09, RIM_T), a_rgb),
             ])
         else:
             # Heater / Strapped shield (with optional guige loop on back)
             parts.extend([
                 _diorama_part("cube", (0.0, 1.06, 0.0), (0.88, 0.88, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 0.52, 0.0), (0.54, 0.28, 0.10), p_rgb),
+                _diorama_part("cube", (0.0, 0.52, -0.014), (0.54, 0.28, 0.10), p_rgb),
                 _diorama_part("cube", (0.0, 0.34, 0.0), (0.28, 0.16, 0.10), p_rgb),
-                _diorama_part("cube", (0.0, 1.51, 0.015), (0.94, 0.09, 0.13), a_rgb),
-                _diorama_part("cube", (-0.45, 1.06, 0.015), (0.09, 0.84, 0.13), a_rgb),
-                _diorama_part("cube", (0.45, 1.06, 0.015), (0.09, 0.84, 0.13), a_rgb),
-                _diorama_part("cube", (0.0, 0.25, 0.015), (0.26, 0.09, 0.13), a_rgb),
+                _diorama_part("cube", (0.0, 1.51, RIM_Z), (0.94, 0.09, RIM_T), a_rgb),
+                _diorama_part("cube", (-0.45, 1.0525, RIM_Z), (0.09, 0.825, RIM_T), a_rgb),
+                _diorama_part("cube", (0.45, 1.0525, RIM_Z), (0.09, 0.825, RIM_T), a_rgb),
+                _diorama_part("cube", (0.0, 0.25, RIM_Z), (0.31, 0.09, RIM_T), a_rgb),
             ])
 
-        # Connected front heraldic emblem seated into the shield front face (+Z = +0.05..+0.14)
+        # Connected front heraldic emblem seated into the shield front face (+Z = +0.034..+0.158)
         if emblem == "stag":
             # Stylized brown stag with connected torso, legs, proud neck, snout, and branched antlers
             parts.extend([
-                _diorama_part("cube", (-0.02, 0.88, 0.075), (0.36, 0.19, 0.06), e_rgb),   # torso
-                _diorama_part("cube", (-0.15, 0.70, 0.075), (0.08, 0.22, 0.06), e_rgb),   # hindleg
-                _diorama_part("cube", (0.11, 0.70, 0.075), (0.08, 0.22, 0.06), e_rgb),    # foreleg
-                _diorama_part("cube", (-0.21, 0.94, 0.075), (0.07, 0.08, 0.06), e_hi),    # short tail
-                _diorama_part("cube", (0.12, 1.06, 0.075), (0.12, 0.24, 0.06), e_rgb),    # upright neck
-                _diorama_part("cube", (0.20, 1.18, 0.075), (0.18, 0.10, 0.06), e_rgb),    # head/snout
-                _diorama_part("cube", (0.10, 1.32, 0.085), (0.06, 0.22, 0.05), e_hi, rot=(0, 0, 18)),   # back antler tine
-                _diorama_part("cube", (0.20, 1.32, 0.085), (0.06, 0.20, 0.05), e_hi, rot=(0, 0, -16)),  # front antler tine
-                _diorama_part("cube", (0.03, 1.36, 0.095), (0.14, 0.05, 0.045), e_hi),    # upper crown tine
-                _diorama_part("cube", (0.26, 1.35, 0.095), (0.12, 0.05, 0.045), e_hi),    # forward brow tine
+                _diorama_part("cube", (-0.02, 0.88, 0.068), (0.36, 0.19, 0.068), e_rgb),   # torso
+                _diorama_part("cube", (-0.15, 0.685, 0.068), (0.08, 0.20, 0.068), e_rgb),  # hindleg
+                _diorama_part("cube", (0.11, 0.685, 0.068), (0.08, 0.20, 0.068), e_rgb),   # foreleg
+                _diorama_part("cube", (-0.235, 0.94, 0.068), (0.07, 0.08, 0.068), e_hi),   # short tail
+                _diorama_part("cube", (0.12, 1.075, 0.068), (0.12, 0.20, 0.068), e_rgb),   # upright neck
+                _diorama_part("cube", (0.20, 1.225, 0.068), (0.18, 0.10, 0.068), e_rgb),   # head/snout
+                _diorama_part("cube", (0.10, 1.35, 0.092), (0.06, 0.20, 0.052), e_hi, rot=(0, 0, 18)),   # back antler tine
+                _diorama_part("cube", (0.21, 1.35, 0.092), (0.06, 0.18, 0.052), e_hi, rot=(0, 0, -16)),  # front antler tine
+                _diorama_part("cube", (0.03, 1.40, 0.114), (0.14, 0.05, 0.044), e_hi),    # upper crown tine
+                _diorama_part("cube", (0.27, 1.39, 0.114), (0.12, 0.05, 0.044), e_hi),    # forward brow tine
             ])
         elif emblem == "cross":
-            z_front = 0.115 if shape == "pavise" else 0.075
+            z_front = 0.124 if shape == "pavise" else 0.068
             parts.extend([
-                _diorama_part("cube", (0.0, 0.98, z_front), (0.14, 0.72, 0.06), e_rgb),
-                _diorama_part("cube", (0.0, 1.08, z_front + 0.015), (0.54, 0.14, 0.05), e_rgb),
+                _diorama_part("cube", (0.0, 0.98, z_front), (0.14, 0.72, 0.068), e_rgb),
+                _diorama_part("cube", (0.0, 1.08, z_front + 0.018), (0.54, 0.14, 0.060), e_rgb),
             ])
         elif emblem == "chevron":
             parts.extend([
-                _diorama_part("cube", (-0.13, 1.00, 0.075), (0.34, 0.12, 0.06), e_rgb, rot=(0, 0, 28)),
-                _diorama_part("cube", (0.13, 1.00, 0.085), (0.34, 0.12, 0.05), e_rgb, rot=(0, 0, -28)),
-                _diorama_part("cube", (0.0, 1.08, 0.095), (0.14, 0.14, 0.05), e_hi, rot=(0, 0, 45)),
+                _diorama_part("cube", (-0.13, 1.00, 0.068), (0.34, 0.12, 0.068), e_rgb, rot=(0, 0, 28)),
+                _diorama_part("cube", (0.13, 1.00, 0.088), (0.34, 0.12, 0.056), e_rgb, rot=(0, 0, -28)),
+                _diorama_part("cube", (0.0, 1.08, 0.108), (0.14, 0.14, 0.048), e_hi, rot=(0, 0, 45)),
             ])
         elif emblem in ("sun", "star"):
+            z_front = 0.124 if shape == "pavise" else 0.068
             parts.extend([
-                _diorama_part("cube", (0.0, 0.98, 0.075), (0.30, 0.30, 0.06), e_rgb),
-                _diorama_part("cube", (0.0, 0.98, 0.090), (0.30, 0.30, 0.05), e_hi, rot=(0, 0, 45)),
-                _diorama_part("sphere", (0.0, 0.98, 0.105), (0.18, 0.18, 0.12), e_hi),
+                _diorama_part("cube", (0.0, 0.98, z_front), (0.30, 0.30, 0.068), e_rgb),
+                _diorama_part("cube", (0.0, 0.98, z_front + 0.020), (0.30, 0.30, 0.060), e_hi, rot=(0, 0, 45)),
+                _diorama_part("sphere", (0.0, 0.98, z_front + 0.038), (0.18, 0.18, 0.12), e_hi),
             ])
         elif emblem == "studs":
             parts.append(_diorama_part("sphere", (0.0, 0.96, 0.075), (0.24, 0.24, 0.16), e_rgb))
             for sx_o, sy_o in ((-0.24, 0.0), (0.24, 0.0), (0.0, -0.24), (0.0, 0.24)):
-                parts.append(_diorama_part("cube", (sx_o, 0.96 + sy_o, 0.070), (0.10, 0.10, 0.06), e_rgb))
+                parts.append(_diorama_part("cube", (sx_o, 0.96 + sy_o, 0.068), (0.10, 0.10, 0.068), e_rgb))
         elif emblem == "wings":
             parts.extend([
-                _diorama_part("cube", (0.04, 0.98, 0.075), (0.14, 0.56, 0.06), e_rgb, rot=(0, 0, -18)),
-                _diorama_part("cube", (0.14, 1.14, 0.085), (0.12, 0.42, 0.05), e_hi, rot=(0, 0, -26)),
+                _diorama_part("cube", (0.04, 0.98, 0.068), (0.14, 0.56, 0.068), e_rgb, rot=(0, 0, -18)),
+                _diorama_part("cube", (0.14, 1.14, 0.088), (0.12, 0.42, 0.056), e_hi, rot=(0, 0, -26)),
             ])
         elif emblem == "stripe":
             parts.extend([
-                _diorama_part("cube", (0.0, 1.02, 0.075), (0.72, 0.16, 0.06), e_rgb, rot=(0, 0, -24)),
-                _diorama_part("cube", (0.0, 1.02, 0.095), (0.18, 0.18, 0.05), a_rgb),
+                _diorama_part("cube", (0.0, 1.02, 0.068), (0.72, 0.16, 0.068), e_rgb, rot=(0, 0, -24)),
+                _diorama_part("cube", (0.0, 1.02, 0.092), (0.18, 0.18, 0.052), a_rgb),
             ])
         else:
             # Conical / domed central shield boss (umbo)
             parts.extend([
-                _diorama_part("cube", (0.0, 0.96, 0.070), (0.28, 0.28, 0.06), a_rgb),
+                _diorama_part("cube", (0.0, 0.96, 0.068), (0.28, 0.28, 0.068), a_rgb),
                 _diorama_part("sphere", (0.0, 0.96, 0.095), (0.24, 0.24, 0.18), e_rgb),
             ])
     elif getattr(item_obj, "category", "") == "consumable":

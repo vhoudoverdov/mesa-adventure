@@ -332,12 +332,12 @@ def build_held_weapon_parts(
         d_hi = tuple(min(255, int(c * 1.14 + 12)) for c in d_blade)
         part((0.0, 0.0, 0.05), (0.056, 0.056, 0.22), (54, 42, 36))
         part((0.0, 0.0, -0.08), (0.082, 0.082, 0.065), d_trim)
-        part((0.0, 0.0, 0.18), (0.24, 0.064, 0.055), d_trim)
+        part((0.0, 0.0, 0.18), (0.24, 0.074, 0.055), d_trim)
         part((-0.11, 0.0, 0.21), (0.075, 0.052, 0.050), d_trim, rot=(0.0, -24.0, 0.0))
         part((0.11, 0.0, 0.21), (0.075, 0.052, 0.050), d_trim, rot=(0.0, 24.0, 0.0))
         part((0.0, 0.0, 0.44), (0.088, 0.036, 0.48), d_blade)
         part((0.0, 0.0, 0.41), (0.032, 0.050, 0.36), (72, 78, 92))
-        part((0.0, 0.0, 0.73), (0.052, 0.028, 0.14), d_hi)
+        part((0.0, 0.0, 0.73), (0.052, 0.022, 0.14), d_hi)
         slash_z, slash_len, slash_w = 0.56, 0.68, 0.42
     elif weapon_id in ("crossbow", "gilded_windlass_crossbow", "catacomb_siege_arbalest"):
         # Compact one-handed crossbow / siege arbalest with bowed steel prod limbs, taut string & nocked bolt
@@ -351,7 +351,7 @@ def build_held_weapon_parts(
         part((0.0, 0.0, 0.34), (0.088, 0.096, 0.72), tiller_wood)
         part((0.0, -0.10, 0.05), (0.070, 0.16, 0.084), leather_dark, rot=(18.0, 0.0, 0.0))
         part((0.0, -0.08, 0.18), (0.032, 0.09, 0.042), xb_trim)
-        part((0.0, 0.058, 0.40), (0.046, 0.024, 0.54), steel_dark)
+        part((0.0, 0.058, 0.39), (0.046, 0.024, 0.52), steel_dark)
         part((0.0, 0.0, 0.63), (0.118, 0.126, 0.090), xb_trim)
         part((0.0, 0.012, 0.63), (0.30, 0.054, 0.060), steel)
         for side in (-1, 1):
@@ -359,7 +359,7 @@ def build_held_weapon_parts(
             part((side * 0.18, 0.042, 0.35), (0.018, 0.018, 0.38), bowstring_c, rot=(0.0, -side * 30.0, 0.0))
         part((0.0, 0.0, 0.75), (0.12, 0.034, 0.13), steel_dark)
         part((0.0, 0.078, 0.48), (0.026, 0.026, 0.42), bolt_wood)
-        part((0.0, 0.078, 0.72), (0.044, 0.034, 0.09), steel_hi)
+        part((0.0, 0.078, 0.72), (0.044, 0.042, 0.09), steel_hi)
         slash_z, slash_len, slash_w = 0.58, 0.52, 0.34
     elif weapon_id == "slingshot":
         # Forked ashwood slingshot: leather-wrapped grip, splayed prongs, stretchy bands to a pouch holding a clay pellet
@@ -373,25 +373,25 @@ def build_held_weapon_parts(
             part((side * 0.09, 0.0, 0.50), (0.050, 0.056, 0.28), fork_wood, rot=(0.0, side * 22.6, 0.0))
             part((side * 0.14, 0.0, 0.63), (0.076, 0.076, 0.07), leather_dark)
             part((side * 0.07, 0.0, 0.46), (0.016, 0.016, 0.35), band_c, rot=(0.0, side * 23.6, 0.0))
-        part((0.0, 0.0, 0.29), (0.090, 0.050, 0.075), leather_dark)
+        part((0.0, 0.0, 0.30), (0.082, 0.050, 0.075), leather_dark)
         part((0.0, 0.034, 0.32), (0.050, 0.050, 0.050), clay)
         slash_z, slash_len, slash_w = 0.50, 0.42, 0.30
     elif weapon_id == "estoc":
         part((0.0, 0.0, 0.08), (0.06, 0.06, 0.30), leather_dark)
         part((0.0, 0.0, -0.09), (0.09, 0.09, 0.09), steel_dark)
-        part((0.0, 0.0, 0.25), (0.34, 0.07, 0.07), steel_dark)
+        part((0.0, 0.0, 0.25), (0.34, 0.08, 0.07), steel_dark)
         part((0.0, 0.0, 0.80), (0.065, 0.048, 1.08), steel)
         part((0.0, 0.0, 1.38), (0.038, 0.032, 0.16), steel_hi)
         slash_z, slash_len, slash_w = 0.96, 1.15, 0.38
     elif weapon_id == "falchion":
         part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
         part((0.0, 0.0, -0.08), (0.11, 0.10, 0.09), brass)
-        part((0.0, 0.0, 0.24), (0.36, 0.08, 0.08), brass)
+        part((0.0, 0.0, 0.24), (0.36, 0.09, 0.08), brass)
         chain_xz(
             [(0.0, 0.28), (0.01, 0.62), (0.04, 0.94), (0.05, 1.16), (0.01, 1.26)],
             widths=[0.12, 0.15, 0.21, 0.17],
             thickness=0.045,
-            colors=[steel, steel, steel_hi, steel_hi],
+            colors=[steel] * 4,
             overlap=0.05,
         )
         slash_z, slash_len, slash_w = 0.92, 1.02, 0.62
@@ -417,7 +417,7 @@ def build_held_weapon_parts(
     elif weapon_id == "shamshir":
         part((0.0, 0.0, 0.09), (0.06, 0.06, 0.24), leather_dark)
         part((-0.05, 0.0, -0.05), (0.065, 0.065, 0.14), leather_dark, rot=(0.0, 38.0, 0.0))
-        part((0.0, 0.0, 0.23), (0.32, 0.07, 0.065), gold)
+        part((0.0, 0.0, 0.23), (0.32, 0.08, 0.065), gold)
         chain_xz(
             [(0.0, 0.26), (0.03, 0.48), (0.10, 0.70), (0.22, 0.90), (0.38, 1.08), (0.54, 1.20), (0.64, 1.24)],
             widths=[0.095, 0.09, 0.085, 0.08, 0.07, 0.05],
@@ -431,7 +431,7 @@ def build_held_weapon_parts(
         part((0.0, 0.0, -0.14), (0.12, 0.11, 0.10), gold)
         part((0.0, 0.0, 0.26), (0.48, 0.085, 0.08), steel_dark)
         part((0.0, 0.0, 0.86), (0.13, 0.045, 1.16), steel)
-        part((0.0, 0.0, 1.49), (0.075, 0.035, 0.18), steel_hi)
+        part((0.0, 0.0, 1.49), (0.075, 0.030, 0.18), steel_hi)
         slash_z, slash_len, slash_w = 1.04, 1.24, 0.64
     elif weapon_id == "claymore":
         part((0.0, 0.0, 0.04), (0.075, 0.075, 0.42), leather)
@@ -446,12 +446,12 @@ def build_held_weapon_parts(
     elif weapon_id == "zweihander":
         part((0.0, 0.0, 0.02), (0.08, 0.08, 0.48), crimson)
         part((0.0, 0.0, -0.24), (0.14, 0.13, 0.12), gold)
-        part((0.0, 0.0, 0.28), (0.62, 0.09, 0.085), gold)
-        part((0.0, 0.0, 0.44), (0.11, 0.06, 0.28), leather_dark)
+        part((0.0, 0.0, 0.28), (0.62, 0.10, 0.085), gold)
+        part((0.0, 0.0, 0.44), (0.11, 0.068, 0.28), leather_dark)
         part((-0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, -24.0, 0.0))
         part((0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, 24.0, 0.0))
         part((0.0, 0.0, 1.18), (0.16, 0.052, 1.32), steel)
-        part((0.0, 0.0, 1.90), (0.09, 0.04, 0.22), steel_hi)
+        part((0.0, 0.0, 1.90), (0.09, 0.036, 0.22), steel_hi)
         slash_z, slash_len, slash_w = 1.30, 1.64, 0.80
     elif weapon_id == "tundra_gothic_axe":
         haft_w = (112, 82, 54)
@@ -459,7 +459,7 @@ def build_held_weapon_parts(
         mid_s = (144, 152, 166)
         part((0.0, 0.0, 0.48), (0.095, 0.095, 1.66), haft_w)
         part((0.0, 0.0, 0.04), (0.115, 0.115, 0.56), leather_dark)
-        part((0.0, 0.0, -0.28), (0.145, 0.145, 0.16), etch)
+        part((0.0, 0.0, -0.28), (0.155, 0.155, 0.16), etch)
         part((0.0, 0.0, -0.18), (0.135, 0.135, 0.055), brass)
         part((0.0, 0.0, 0.34), (0.135, 0.135, 0.06), brass)
         part((0.0, 0.0, 0.90), (0.155, 0.155, 0.06), brass)
@@ -478,7 +478,7 @@ def build_held_weapon_parts(
         wood_ash = (146, 104, 62)
         part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), wood_ash)
         part((0.0, 0.0, 0.06), (0.098, 0.098, 0.36), leather)
-        part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
+        part((0.0, 0.0, -0.28), (0.105, 0.105, 0.10), brass)
         part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
         pal = resolve_staff_tip_palette(weapon_id)
         tip_z = 1.40
@@ -568,8 +568,8 @@ def build_held_weapon_parts(
         if style == "flanged":
             # Classic Undead Cleric flanged mace head (central core + 4-way perpendicular flanges + finial)
             part((0.0, 0.0, hz), (0.22 * hs, 0.22 * hs, 0.22 * hs), head_hi)
-            part((0.0, 0.0, hz), (0.32 * hs, 0.068 * hs, 0.18 * hs), head_c)
-            part((0.0, 0.0, hz), (0.068 * hs, 0.32 * hs, 0.192 * hs), head_c)
+            part((0.0, 0.0, hz), (0.32 * hs, 0.058 * hs, 0.18 * hs), head_c)
+            part((0.0, 0.0, hz), (0.058 * hs, 0.32 * hs, 0.192 * hs), head_c)
             part((0.0, 0.0, hz + 0.16 * hs), (0.11 * hs, 0.11 * hs, 0.12 * hs), gem_c, unlit=is_magic)
         elif style == "knobbed":
             # Heavy knobbed / morning star orb with protruding lugs on all sides + top spike
@@ -628,24 +628,24 @@ def build_held_weapon_parts(
             part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), trim_c)
         # Guard
         if vis.guard == "short":
-            part((0.0, 0.0, gz), (0.20, 0.085, 0.06), trim_c)
+            part((0.0, 0.0, gz), (0.20, 0.092, 0.06), trim_c)
         elif vis.guard == "wide":
-            part((0.0, 0.0, gz), (0.58, 0.085, 0.07), trim_c)
-            part((-0.29, 0.0, gz), (0.07, 0.085, 0.11), trim_c)
-            part((0.29, 0.0, gz), (0.07, 0.085, 0.11), trim_c)
+            part((0.0, 0.0, gz), (0.58, 0.092, 0.07), trim_c)
+            part((-0.29, 0.0, gz), (0.07, 0.092, 0.11), trim_c)
+            part((0.29, 0.0, gz), (0.07, 0.092, 0.11), trim_c)
         elif vis.guard == "winged":
-            part((0.0, 0.0, gz), (0.46, 0.08, 0.07), trim_c)
-            part((-0.25, 0.0, gz + 0.07), (0.12, 0.08, 0.17), trim_c, rot=(0.0, 18.0, 0.0))
-            part((0.25, 0.0, gz + 0.07), (0.12, 0.08, 0.17), trim_c, rot=(0.0, -18.0, 0.0))
+            part((0.0, 0.0, gz), (0.46, 0.092, 0.07), trim_c)
+            part((-0.25, 0.0, gz + 0.07), (0.12, 0.092, 0.17), trim_c, rot=(0.0, 18.0, 0.0))
+            part((0.25, 0.0, gz + 0.07), (0.12, 0.092, 0.17), trim_c, rot=(0.0, -18.0, 0.0))
         elif vis.guard == "disc":
             part((0.0, 0.0, gz), (0.30, 0.30, 0.05), trim_c)
         elif vis.guard == "basket":
-            part((0.0, 0.0, gz), (0.34, 0.08, 0.06), trim_c)
-            part((0.0, 0.14, gz + 0.08), (0.05, 0.05, 0.22), trim_c)
-            part((0.0, -0.14, gz + 0.08), (0.05, 0.05, 0.22), trim_c)
-            part((0.0, 0.0, gz + 0.17), (0.05, 0.30, 0.05), trim_c)
+            part((0.0, 0.0, gz), (0.34, 0.092, 0.06), trim_c)
+            part((0.0, 0.14, gz + 0.07), (0.05, 0.05, 0.18), trim_c)
+            part((0.0, -0.14, gz + 0.07), (0.05, 0.05, 0.18), trim_c)
+            part((0.0, 0.0, gz + 0.14), (0.05, 0.30, 0.05), trim_c)
         else:
-            part((0.0, 0.0, gz), (0.40, 0.08, 0.065), trim_c)
+            part((0.0, 0.0, gz), (0.40, 0.092, 0.065), trim_c)
         # Blade (straight, curved or rippling) with an optional luminous fuller and a bright tip
         if vis.curve > 0.0 or vis.wavy:
             pts = [(0.0, bz)]
@@ -657,12 +657,12 @@ def build_held_weapon_parts(
                     dx = vis.curve * 0.55 * blen * t * t
                 pts.append((dx, bz + blen * t))
             widths = [bw * (1.0 - 0.10 * i) for i in range(5)]
-            chain_xz(pts, widths=widths, thickness=0.05, colors=[blade_c, blade_c, blade_hi, blade_hi, blade_hi], overlap=0.05)
+            chain_xz(pts, widths=widths, thickness=0.05, colors=[blade_c] * 5, overlap=0.05)
         else:
             part((0.0, 0.0, bz + blen * 0.5), (bw, 0.05, blen), blade_c)
-            part((0.0, 0.0, bz + blen + 0.07), (bw * 0.55, 0.04, 0.16), blade_hi)
+            part((0.0, 0.0, bz + blen + 0.07), (bw * 0.55, 0.034, 0.16), blade_hi)
             if vis.glow_rgb is not None:
-                part((0.0, 0.0, bz + blen * 0.46), (bw * 0.28, 0.064, blen * 0.76), vis.glow_rgb, unlit=True)
+                part((0.0, 0.0, bz + blen * 0.50), (bw * 0.28, 0.064, blen * 0.70), vis.glow_rgb, unlit=True)
         slash_z = bz + blen * 0.5
         slash_len = blen * 1.2 + 0.2
         slash_w = 0.56 + min(0.3, (blen - 0.7) * 0.3) + (0.08 if is_2h else 0.0)
@@ -675,7 +675,7 @@ def build_held_weapon_parts(
         b_len = 1.34 if weapon_id == "starforged_claymore" else (1.14 if weapon_id == "rune_etched_longsword" else 0.96)
         part((0.0, 0.0, 0.06), (0.075, 0.075, 0.36), (48, 42, 86))
         part((0.0, 0.0, -0.14), (0.12, 0.12, 0.10), glow_c, unlit=True)
-        part((0.0, 0.0, 0.26), (0.46, 0.085, 0.085), gold)
+        part((0.0, 0.0, 0.26), (0.46, 0.095, 0.085), gold)
         part((0.0, 0.0, 0.28 + b_len * 0.5), (0.14, 0.048, b_len), blade_c)
         part((0.0, 0.0, 0.28 + b_len * 0.48), (0.045, 0.062, b_len * 0.82), glow_c, unlit=True)
         part((0.0, 0.0, 0.28 + b_len + 0.09), (0.085, 0.036, 0.18), steel_hi)
@@ -686,7 +686,7 @@ def build_held_weapon_parts(
         part((0.0, 0.0, -0.08), (0.10, 0.10, 0.08), gold)
         part((0.0, 0.0, 0.24), (0.36, 0.09, 0.08), gold)
         part((0.0, 0.0, 0.68), (0.13, 0.045, 0.84), steel)
-        part((0.0, 0.0, 1.15), (0.08, 0.035, 0.16), steel_hi)
+        part((0.0, 0.0, 1.15), (0.08, 0.030, 0.16), steel_hi)
 
     return created, (slash_z, slash_len, slash_w)
 
@@ -746,11 +746,11 @@ def build_held_shield_parts(
         part((-0.107, -0.20, 0.10), (0.05, 0.24, 0.26), p_rgb)
         part((-0.083, -0.37, 0.10), (0.05, 0.14, 0.14), p_rgb)
         part((BX, 0.33, 0.10), (BT, 0.05, 0.46), a_rgb)
-        part((BX, 0.121, 0.30), (BT, 0.442, 0.05), a_rgb)
-        part((BX, 0.121, -0.10), (BT, 0.442, 0.05), a_rgb)
+        part((BX, 0.1025, 0.30), (BT, 0.405, 0.05), a_rgb)
+        part((BX, 0.1025, -0.10), (BT, 0.405, 0.05), a_rgb)
     elif shape == "pavise":
         part((-0.095, 0.02, 0.10), (0.05, 0.68, 0.44), p_rgb)
-        part((BX, 0.02, 0.10), (BT, 0.74, 0.11), a_rgb)
+        part((BX, 0.02, 0.10), (BT, 0.65, 0.11), a_rgb)
         part((BX, 0.37, 0.10), (BT, 0.05, 0.52), a_rgb)
         part((BX, -0.33, 0.10), (BT, 0.05, 0.52), a_rgb)
     elif shape == "winged":
@@ -763,17 +763,17 @@ def build_held_shield_parts(
         part((-0.095, 0.06, 0.10), (0.05, 0.44, 0.38), p_rgb)
         part((-0.107, -0.20, 0.10), (0.05, 0.12, 0.24), p_rgb)
         part((BX, 0.29, 0.10), (BT, 0.05, 0.46), a_rgb)
-        part((BX, 0.081, 0.30), (BT, 0.442, 0.05), a_rgb)
-        part((BX, 0.081, -0.10), (BT, 0.442, 0.05), a_rgb)
+        part((BX, 0.0625, 0.30), (BT, 0.405, 0.05), a_rgb)
+        part((BX, 0.0625, -0.10), (BT, 0.405, 0.05), a_rgb)
         part((BX, -0.27, 0.10), (BT, 0.05, 0.32), a_rgb)
 
     # Outward emblem on stepped -X planes (-0.143 / -0.160; fronts >=0.02u / 0.034u proud of the -0.146 rim)
     if emblem == "stag":
         part((-0.143, 0.00, 0.10), (0.046, 0.10, 0.17), e_rgb)
-        part((-0.143, 0.09, 0.16), (0.046, 0.12, 0.06), e_rgb)
-        part((-0.143, 0.15, 0.19), (0.046, 0.06, 0.09), e_rgb)
-        part((-0.143, -0.09, 0.15), (0.046, 0.10, 0.042), e_rgb)
-        part((-0.143, -0.09, 0.04), (0.046, 0.10, 0.042), e_rgb)
+        part((-0.143, 0.095, 0.16), (0.046, 0.09, 0.06), e_rgb)
+        part((-0.143, 0.165, 0.19), (0.046, 0.05, 0.09), e_rgb)
+        part((-0.143, -0.095, 0.15), (0.046, 0.09, 0.042), e_rgb)
+        part((-0.143, -0.095, 0.04), (0.046, 0.09, 0.042), e_rgb)
         part((-0.160, 0.22, 0.14), (0.040, 0.10, 0.036), e_hi)
         part((-0.160, 0.23, 0.20), (0.040, 0.08, 0.036), e_hi)
     elif emblem == "cross":

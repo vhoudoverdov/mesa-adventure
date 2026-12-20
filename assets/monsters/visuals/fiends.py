@@ -230,7 +230,7 @@ class CobaltDemonVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.34, 0.0))
         for leg in (self.leg_l, self.leg_r):
             part((0.0, -0.14, 0.0), (0.17, 0.26, 0.18), skin_deep, par=leg)
-            part((0.0, -0.29, 0.04), (0.20, 0.09, 0.25), black, par=leg)
+            part((0.0, -0.29, 0.025), (0.20, 0.09, 0.26), black, par=leg)
 
         # Big round belly torso with a paler belly plate and a glowing reflective sigil
         part((0.0, 0.64, 0.0), (0.52, 0.50, 0.42), skin_cobalt, rot=(6, 0, 0))
@@ -1506,10 +1506,10 @@ class SconceCrawlerVisual:
             cpiv = Entity(parent=self.body_pivot, position=(cx, 0.105, cz), rotation=(rx, idx * 35.0, rz))
             cw = 0.050
             part((0.0, ch * 0.5, 0.0), (cw, ch, cw), wax_col, par=cpiv)
-            part((0.0, ch * 0.95, 0.0), (cw * 1.20, 0.026, cw * 1.20), wax_drip, par=cpiv)
-            part((cw * 0.48, ch * 0.65, 0.0), (cw * 0.42, ch * 0.40, cw * 0.42), wax_drip, par=cpiv)
+            part((0.0, ch - 0.068, 0.0), (cw * 1.52, 0.026, cw * 1.52), wax_drip, par=cpiv)
+            part((cw * 0.48, ch * 0.58, 0.0), (cw * 0.42, ch * 0.32, cw * 0.42), wax_drip, par=cpiv)
             part((0.0, ch + 0.020, 0.0), (0.010, 0.040, 0.010), wick_col, par=cpiv)
-            part((0.0, ch - 0.040, 0.0), (cw * 1.06, 0.09, cw * 1.06), (248, 204, 112), par=cpiv, emissive=True)
+            part((0.0, ch - 0.022, 0.0), (cw * 1.26, 0.032, cw * 1.26), (248, 204, 112), par=cpiv, emissive=True)
             fpiv = Entity(parent=cpiv, position=(0.0, ch + 0.042, 0.0))
             part((0.0, 0.058, 0.0), (0.048, 0.145, 0.048), flame_outer, par=fpiv, emissive=True, alpha=168)
             part((0.0, 0.044, 0.0), (0.022, 0.094, 0.022), flame_core, par=fpiv, emissive=True)
