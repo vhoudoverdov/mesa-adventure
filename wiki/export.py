@@ -299,6 +299,7 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
         stats["retreat_range"] = round(float(inst.retreat_range), 2)
 
     from core.elements import affinity_for  # deferred: REPO_ROOT is only on sys.path once main() runs
+    from assets.monsters.lore import MONSTER_LORE
 
     # Taxonomy / traits
     family = str(getattr(inst, "family", "generic")).lower()
@@ -328,7 +329,11 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
             {"element": el.value, "multiplier": mult}
             for el, mult in sorted(affinity_for(species_id, family).items(), key=lambda kv: kv[1]) if mult < 1.0
         ],
-        "description": inspect.cleandoc(cls.__doc__ or "").strip(),
+        "description": (
+            str(getattr(cls, "lore", "") or "").strip()
+            or MONSTER_LORE.get(species_id, "").strip()
+            or inspect.cleandoc(cls.__doc__ or "").strip()
+        ),
         "default_temperament": str(inst.temperament),
         "temperament_locked": temperament_locked,
         "traits": {
@@ -933,7 +938,7 @@ def _extract_professions() -> list[dict[str, Any]]:
             "rarity": dish.rarity,
             "xp": int(RARITY_XP.get(dish.rarity, 10)),
             "biome": dish.biome,
-            "description": f"{dish.lore} Masterwork version restores {dish.masterwork_hp} HP (needs Cooking Lv.{dish.min_level}).",
+            "description": dish.lore,
             "measure_label": "Heals (Normal / Masterwork)",
             "measure_unit": "HP",
             "min_measure": int(dish.heal_hp),
@@ -967,7 +972,7 @@ def _extract_professions() -> list[dict[str, Any]]:
             "rarity": pot.rarity,
             "xp": int(RARITY_XP.get(pot.rarity, 10)),
             "biome": pot.family,
-            "description": f"{pot.lore} Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.{pot.min_level}).",
+            "description": pot.lore,
             "measure_label": "Restores (Draught / Elixir)" if pot.is_instant else "Lasts (Draught / Elixir)",
             "measure_unit": "HP" if pot.is_instant else "sec",
             "min_measure": int(potion_heal(pot, 1, False)) if pot.is_instant else int(dur),
@@ -1009,7 +1014,7 @@ def _extract_professions() -> list[dict[str, Any]]:
             "rarity": rec.rarity,
             "xp": int(RARITY_XP.get(rec.rarity, 10)),
             "biome": rec.kind,
-            "description": f"{rec.description} Masterwork version grants enhanced potency (needs Mining Lv.{rec.min_level}).",
+            "description": rec.description,
             "measure_label": m_label,
             "measure_unit": m_unit,
             "min_measure": m_min,

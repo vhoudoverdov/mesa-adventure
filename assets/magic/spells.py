@@ -385,7 +385,7 @@ class MagicBolt(MagicAttack):
 
     @property
     def description(self) -> str:
-        return "An entry-rank bolt of condensed arcane violet energy hurled from a caster's staff."
+        return "Hurls a crisp bolt of condensed violet starlight from a caster's staff."
 
     def cast(
         self,
@@ -495,7 +495,7 @@ class ApprenticeTidalBolt(MagicBolt):
 
     @property
     def description(self) -> str:
-        return "Launches a pressurized orb of foaming turquoise sea-water at an attacker, dealing 2–3 Water damage (6 casts)."
+        return "Launches a pressurized orb of foaming turquoise seawater that crashes against its target like a breaking wave."
 
 
 class AdeptMagicBolt(MagicBolt):
@@ -551,7 +551,7 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def description(self) -> str:
-        return "A stronger Adept-tier arcane bolt infused with searing amber force, flying faster and hitting harder than the Apprentice variant."
+        return "Fires a swift bolt of searing amber force, blazing brighter and striking truer than an apprentice's spark."
 
 
 #: Small undead that `ArchmageSmite` can strike down (never big undead such as Dread Skulls or wraiths).
@@ -654,9 +654,8 @@ class ApprenticeHolyBolt(HolyBolt):
     @property
     def description(self) -> str:
         return (
-            "A slender lance of pale golden light that darts straight at its target, dealing a small amount of "
-            "Holy damage. Invoked from a Magic or better mace with a right-click; can strike undead such as "
-            "Zombies and Skeletons."
+            "Sends a slender lance of pale golden light darting straight at its mark, "
+            "searing the restless dead with sanctified brilliance."
         )
 
 
@@ -710,9 +709,8 @@ class AdeptHolyBolt(HolyBolt):
     @property
     def description(self) -> str:
         return (
-            "A longer, brighter spear of radiant light that flies swift and true, dealing a moderate amount of "
-            "Holy damage. Invoked from a Magic or better mace with a right-click; can strike undead such as "
-            "Zombies and Skeletons."
+            "Looses a long, luminous spear of radiant dawnlight that flies swift and true "
+            "against creatures of the grave."
         )
 
 
@@ -801,9 +799,8 @@ class ArchmageSmite(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "A great white cross blazes above a single small undead creature (Zombie, Skeleton, Mummy and the like), "
-            "then its whole body is enveloped in searing white light. 50% chance to instantly KO the target; "
-            "large undead such as the Dread Skull are immune. Invoked from a Magic or better mace with a right-click."
+            "Calls down a blazing white cross above a lesser undead before wrapping its form in "
+            "blinding radiance capable of turning bone to ash in an instant."
         )
 
     @staticmethod
@@ -910,7 +907,7 @@ class AdeptEnrage(MagicAttack):
 
     @property
     def description(self) -> str:
-        return "A crimson shamanic battle-chant that surges through nearby allies, boosting their strike power and movement speed for 9 seconds."
+        return "A crimson shamanic battle-chant that surges through nearby allies, kindling fierce strength and swiftness."
 
     def cast(
         self,
@@ -1036,7 +1033,7 @@ class ApprenticeHeal(RestorativeSpell):
 
     @property
     def description(self) -> str:
-        return "Channels restorative blue energy bars around both caster and target for the duration of the cast, mending 4-6 HP."
+        return "Weaves rising ribbons of restorative blue light around caster and ally to knit fresh wounds."
 
 
 class ApprenticeBless(RestorativeSpell):
@@ -1096,7 +1093,7 @@ class ApprenticeBless(RestorativeSpell):
 
     @property
     def description(self) -> str:
-        return "Envelops the caster or an ally in pale sky-blue light bars that persistently animate for 10 minutes, boosting attack power and movement speed."
+        return "Envelops an ally in shimmering pale-blue benediction, lending steady strength and lighter footing."
 
 
 class ApprenticeRegen(RestorativeSpell):
@@ -1164,7 +1161,7 @@ class ApprenticeRegen(RestorativeSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds the caster or an ally with persistent emerald restoration bars for 2 minutes, steadily mending 1 HP every 4 seconds."
+        return "Surrounds an ally in gentle emerald light that steadily mends bruised flesh and weary bones."
 
 
 class WardSpell(MagicAttack):
@@ -1278,7 +1275,7 @@ class ApprenticeWardFire(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with a rising crimson ring of warding energy that shields against Fire for 5 minutes."
+        return "Raises a shimmering crimson ring of warding flame to turn aside searing heat and fire."
 
 
 class ApprenticeWardWater(WardSpell):
@@ -1314,7 +1311,7 @@ class ApprenticeWardWater(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with a rising azure ring of warding energy that shields against Water for 5 minutes."
+        return "Raises a cool azure ring of warding light to blunt freezing tides and watery blasts."
 
 
 class ApprenticeWardShadow(WardSpell):
@@ -1346,7 +1343,7 @@ class ApprenticeWardShadow(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with a rising violet ring of warding energy that shields against Shadow for 5 minutes."
+        return "Raises a pale violet ring of warding light to keep encroaching shadow and dread at bay."
 
 
 class AdeptWardFire(WardSpell):
@@ -1382,7 +1379,7 @@ class AdeptWardFire(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with two rising deep-crimson rings of warding energy that shield against Fire for 10 minutes."
+        return "Weaves twin deep-crimson rings of warding power that steadily quench incoming flame."
 
 
 class AdeptWardWater(WardSpell):
@@ -1418,7 +1415,7 @@ class AdeptWardWater(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with two rising deep-cobalt rings of warding energy that shield against Water for 10 minutes."
+        return "Weaves twin cobalt rings of warding power that part raging surges and biting frost."
 
 
 class AdeptWardShadow(WardSpell):
@@ -1458,7 +1455,7 @@ class AdeptWardShadow(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with two rising deep-violet rings of warding energy that shield against Shadow for 10 minutes."
+        return "Weaves twin deep-violet rings of warding power that steady the soul against shadow sorcery."
 
 
 class ArchmageWardFire(WardSpell):
@@ -1494,7 +1491,7 @@ class ArchmageWardFire(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with three rising dark-crimson rings of warding energy that shield against Fire for 15 minutes."
+        return "Encircles the warded soul in three blazing dark-crimson rings that defy even furnace-hot fire."
 
 
 class ArchmageWardWater(WardSpell):
@@ -1530,7 +1527,7 @@ class ArchmageWardWater(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with three rising abyssal-navy rings of warding energy that shield against Water for 15 minutes."
+        return "Encircles the warded soul in three abyssal-navy rings that turn aside crushing tides and chill."
 
 
 class ArchmageWardShadow(WardSpell):
@@ -1570,7 +1567,7 @@ class ArchmageWardShadow(WardSpell):
 
     @property
     def description(self) -> str:
-        return "Surrounds a player or monster with three rising midnight-violet rings of warding energy that shield against Shadow for 15 minutes."
+        return "Encircles the warded soul in three midnight-violet rings impervious to all but the deepest gloom."
 
 
 class AdeptFervor(MagicAttack):
@@ -1659,8 +1656,8 @@ class AdeptFervor(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Inspires another nearby monster (never the caster) with unwavering courage for 60 seconds, "
-            "manifesting as a glowing crimson cross above the target's head."
+            "Kindles unwavering zeal in a nearby ally, crowning them with a glowing crimson cross "
+            "that steels their resolve."
         )
 
     def cast(
@@ -1768,8 +1765,8 @@ class AdeptBolt(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Calls down a single brilliant yellow strike from above onto another target (never the caster), "
-            "briefly illuminating the victim in golden light upon impact."
+            "Calls down a brilliant vertical strike of golden light from above, "
+            "briefly illuminating its victim in a searing flash."
         )
 
     def cast(
@@ -1892,8 +1889,7 @@ class AdeptSlow(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Weighs down another target (never the caster) with syrupy astral viscosity, "
-            "slowing their movement speed by 50% for 5 seconds (5 casts)."
+            "Drags down a foe with syrupy astral mire, turning brisk strides into a heavy, laboured trudge."
         )
 
     def cast(
@@ -1998,9 +1994,8 @@ class AdeptVoid(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Tears open a nebulous expanse of pitch-black void on the ground for 10 seconds. "
-            "Explorers standing in or stepping into the gaping maw suffer 2 Shadow damage every second; "
-            "enemies are unaffected."
+            "Tears open a swirling pool of pitch-black void across the stone, "
+            "gnawing at any traveler caught within its hungry shadow."
         )
 
     def spawn_hazard(
@@ -2131,9 +2126,8 @@ class ArchmageChainLightning(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Channels a persistent, violently vibrating yellow chain of lightning directly into an explorer "
-            "for 5 seconds, dealing heavy Lightning damage every second (never hitting other monsters). "
-            "The caster is rooted in place while channeling (5 casts)."
+            "Roots the caster in place to channel a violently crackling tether of golden lightning "
+            "straight into a hapless target."
         )
 
     def spawn_beam(
@@ -2265,8 +2259,7 @@ class ApprenticeHaste(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Surrounds the caster or an allied monster with briskly rising upward cyan arrows, "
-            "boosting movement speed by 45% for 8 seconds (3 casts)."
+            "Surrounds an ally in briskly rising cyan wind-ribbons that lend sudden, darting speed."
         )
 
     def cast(
@@ -2363,8 +2356,8 @@ class ArchmageNova(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Detonates a violent radial pulse of starlight and nebula plasma around the caster, "
-            "blasting nearby explorers within 3.8u for heavy Magic damage (4 casts)."
+            "Detonates a violent radial pulse of starlight and nebula fire around the caster, "
+            "scouring everything within arm's reach."
         )
 
     def cast(
@@ -2453,8 +2446,8 @@ class ArchmageHaste(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Archmage-rank multi-target war-wind incantation: in a single cast, surges all nearby allied "
-            "monsters with heightened velocity (+68% move speed for 12s)."
+            "Unleashes a sweeping war-wind incantation that carries an entire band of allies forward "
+            "in a sudden blur of motion."
         )
 
     def cast(
@@ -2543,8 +2536,7 @@ class ArchmageEnrage(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Archmage-rank multi-target war-chant: in a single cast, ignites every nearby allied monster "
-            "with blazing battle fury (+4 damage and +50% speed for 12s)."
+            "Ignites every nearby ally at once with a roaring war-chant of untamed fury and blistering speed."
         )
 
     def cast(
@@ -2621,8 +2613,8 @@ class ArchmageEntropicDecay(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Conjures a slow, pulsing nebulous orb of shadow magic that relentlessly pursues the target "
-            "for 20s, dissipating on impact to sever 50% of current HP or dissolving upon hitting an obstacle."
+            "Conjures a slow, pulsing orb of entropic shadow that drifts relentlessly after its prey, "
+            "draining away half their remaining vitality on impact."
         )
 
     def cast(
@@ -2783,7 +2775,7 @@ class ApprenticeSummonSkeleton(SummonSpell):
 
     @property
     def description(self) -> str:
-        return "Conjures a loyal animated Skeleton to fight alongside you for 75 seconds."
+        return "Conjures a rattling, loyal Skeleton from scattered bones to fight at your side."
 
 
 class ApprenticeSummonZombie(SummonSpell):
@@ -2803,7 +2795,7 @@ class ApprenticeSummonZombie(SummonSpell):
 
     @property
     def description(self) -> str:
-        return "Raises a sturdy, player-friendly Zombie companion to soak blows and brawl enemies for 75 seconds."
+        return "Raises a sturdy shambling Zombie to soak heavy blows and wade into the fray beside you."
 
 
 class AdeptSummonWerebear(SummonSpell):
@@ -2823,7 +2815,7 @@ class AdeptSummonWerebear(SummonSpell):
 
     @property
     def description(self) -> str:
-        return "Calls forth a ferocious allied Werebear bruiser to maul nearby foes for 90 seconds."
+        return "Calls forth a ferocious Werebear bruiser to tear into nearby foes with heavy claws."
 
 
 class AdeptSummonGargoyle(SummonSpell):
@@ -2843,7 +2835,7 @@ class AdeptSummonGargoyle(SummonSpell):
 
     @property
     def description(self) -> str:
-        return "Animates a winged stone Gargoyle guardian to defend you with heavy strikes and arcane blasts for 90 seconds."
+        return "Animates a winged stone Gargoyle guardian to defend you with crushing blows and arcane blasts."
 
 
 class ArchmageSummonFiend(SummonSpell):
@@ -2866,8 +2858,8 @@ class ArchmageSummonFiend(SummonSpell):
     @property
     def description(self) -> str:
         return (
-            "Tears open a fiery rift to summon a Fiend — a spellcasting Brimstone Imp, or (35%) a hulking Cobalt Demon "
-            "that reflects magic back at its caster. Dangerous magic: 50% chance the fiend breaks free and attacks YOU instead!"
+            "Tears open a fiery rift to bind a Brimstone Imp or a spell-reflecting Cobalt Demon. "
+            "Fickle magic—the summoned fiend may just as easily slip its leash and turn on its master."
         )
 
 
@@ -2888,7 +2880,7 @@ class ArchmageSummonStoneGolem(SummonSpell):
 
     @property
     def description(self) -> str:
-        return "Binds a towering Petrified Stone Golem to crush your enemies for 105 seconds."
+        return "Binds a towering Petrified Stone Golem of sandstone and amber to crush your enemies."
 
 
 class WizardSummonUndeadCleric(SummonSpell):
@@ -2909,8 +2901,8 @@ class WizardSummonUndeadCleric(SummonSpell):
     @property
     def description(self) -> str:
         return (
-            "Summons an allied Undead Cleric for 120 seconds that heals, blesses, and regenerates YOU "
-            "instead of monsters while battling nearby foes."
+            "Calls an allied Undead Cleric into your service, lending grim litanies of mending "
+            "and blessing while wading into battle."
         )
 
 
@@ -3014,8 +3006,8 @@ class ArchmageStop(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Completely stops one hostile target in place in whatever state they were in for 5 seconds, "
-            "suspending a frozen black-and-white analog clock over their head while they remain vulnerable to damage (5 casts)."
+            "Freezes a single foe mid-stride beneath a hovering, silent clockface, "
+            "leaving them stranded in suspended time."
         )
 
     def cast(
@@ -3098,8 +3090,8 @@ class WizardUnwind(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Rewinds time across the threshold, returning you and all active mercenaries and summons to the "
-            "previous dungeon chamber while resetting the unwound room's monsters, health, and door seals."
+            "Rewinds the hours across a dungeon threshold, pulling your party back into the previous "
+            "chamber as the room behind snaps back to how you found it."
         )
 
     def cast(
@@ -3210,8 +3202,8 @@ class AdeptFiddle(LockSpell):
     @property
     def description(self) -> str:
         return (
-            "Tinkers with the tumblers of a locked chest or door in front of you for a 10% chance to open it. "
-            "Targets only locked chests and doors. The chest's trap is sprung whether or not the lock gives way."
+            "Prods stubborn tumblers inside a locked chest or door with fickle arcane fingers—"
+            "rarely successful, and never gentle enough to spare a hidden trap."
         )
 
 
@@ -3247,8 +3239,8 @@ class WizardDisengage(LockSpell):
     @property
     def description(self) -> str:
         return (
-            "Disengages every lock on a chest or door in front of you with 100% success. "
-            "Targets only locked chests and doors. The chest can be looted as normal, but its trap is sprung."
+            "Throws every bolt and tumbler of a locked chest or door wide open in one deft gesture, "
+            "though any warded trap inside still snaps awake."
         )
 
 
@@ -3380,9 +3372,8 @@ class ApprenticeEnvenom(MagicBolt):
     @property
     def description(self) -> str:
         return (
-            "A glob of curdled spore-venom. It stings for 1 Nature damage, then the poison keeps eating "
-            "1 HP every second for 8 seconds (recasting refreshes it, never stacks). Mindless undead are immune; "
-            "a poisoned explorer is never poisoned to death (potion rules: the venom stops at 1 HP)."
+            "Lobs a glob of curdled spore-venom that stings on contact and lingers in living blood, "
+            "though mindless undead feel nothing of its bite."
         )
 
 
@@ -3489,9 +3480,8 @@ class ArchmageVenomMist(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Exhales a slow rolling bank of emerald miasma that lingers for 9 seconds. Anyone standing in it takes "
-            "1-2 Nature damage a second and is Poisoned (2 HP/s) for as long as they breathe it and a few seconds after. "
-            "Mindless undead are immune; the cloud also poisons whoever cast it into the room's other side, so mind your allies."
+            "Exhales a slow, rolling bank of emerald miasma that chokes every living lung caught "
+            "in its haze—friend and foe alike."
         )
 
     def spawn_hazard(self, owner_id, owner_name, target, seq=1, rng=None) -> GroundHazard:
@@ -3561,8 +3551,8 @@ class AdeptHexOfFrailty(_AfflictionSpell):
     @property
     def description(self) -> str:
         return (
-            "A cracking curse that splinters a target's defences for 12 seconds: 75% of its elemental resistances "
-            "are peeled away and every hit it takes (even physical ones) lands 20% harder. Never stacks."
+            "A splintering hex that fractures a target's wards and armor alike, leaving them "
+            "markedly vulnerable to blade and sorcery."
         )
 
 
@@ -3618,8 +3608,8 @@ class ArchmageSilence(_AfflictionSpell):
     @property
     def description(self) -> str:
         return (
-            "Brands a sealed rune over the target's head. For 8 seconds it cannot cast a single spell: monsters' "
-            "spell slots stay shut, and an explorer cannot fire staves, wands or charged trinkets (weapons still swing)."
+            "Brands a sealed rune above a foe's brow, muting every incantation and snuffing "
+            "the spark of wands and staves until the mark fades."
         )
 
 
@@ -3671,8 +3661,8 @@ class AdeptLullaby(_AfflictionSpell):
     @property
     def description(self) -> str:
         return (
-            "A soft, drowsy refrain. The target freezes in place asleep for up to 7 seconds without ever being provoked. "
-            "The first blow wakes it - and lands 50% harder (a rude awakening). Mindless undead cannot be lulled."
+            "Weaves a soft, drowsy refrain that lulls a living creature into a sudden stupor, "
+            "leaving it wide open to a rude awakening."
         )
 
 
@@ -3720,8 +3710,8 @@ class AdeptDread(_AfflictionSpell):
     @property
     def description(self) -> str:
         return (
-            "Whispers the one thing the target fears most. For 5 seconds a monster bolts away from the caster in blind panic; "
-            "an explorer is rattled instead: -2 damage and spells recover 50% slower. Mindless undead feel no dread."
+            "Whispers a target's deepest fear, sending lesser beasts fleeing in blind panic "
+            "and shaking even seasoned travelers' nerve."
         )
 
 
@@ -3777,9 +3767,8 @@ class ArchmageCharm(_AfflictionSpell):
     @property
     def description(self) -> str:
         return (
-            "Wreathes a monster in drifting hearts: for 20 seconds it fights for you, then comes to its senses and "
-            "remembers who charmed it. Bosses, mercenaries and critters cannot be charmed, and a charmed foe yields no loot or XP. "
-            "Cast against your own summons by an enemy shaman, it turns them on you instead."
+            "Wreathes a foe in drifting crimson hearts, bending its loyalty to the caster "
+            "until the enchantment breaks and old grudges return."
         )
 
 
@@ -3865,9 +3854,8 @@ class ApprenticeDispel(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "A ring of pale gold light. On an enemy it strips every enchantment (Bless, Regen, Wards, Fervor, Enrage, Haste) "
-            "and breaks Charm; on yourself or an ally it washes away Poison, Frailty, Silence, Sleep, Dread, Slow and Stop. "
-            "Cast by a Hierophant it unpicks the buffs you are wearing."
+            "Sends a ring of pale gold light rippling outward, stripping away hostile enchantments "
+            "from foes or washing curses and hexes from allies."
         )
 
     def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
