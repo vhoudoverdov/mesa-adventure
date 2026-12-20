@@ -3525,6 +3525,18 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=-90.0, frame_room=False)
         self.set_toast("Stepped away from the Darts Corridor.", 1.8)
 
+    def _handle_inn_room_stations(self) -> None:
+        st = self.profile.emergence.inn_stations
+        nxt = st.next_locked()
+        if nxt is None:
+            self.set_toast(st.status_summary(), 3.6)
+            return
+        ok, msg = st.unlock_station(nxt.station_id, self.profile.inventory, self.profile.currency)
+        if ok:
+            self.inventory_ui.refresh()
+            self.persist()
+        self.set_toast(msg, 3.6)
+
     def _on_stash_changed(self) -> None:
         self._sync_equipped_gear()
         self.inventory_ui.refresh()
@@ -4360,18 +4372,25 @@ class MesaUrsinaApp:
                         rgb=(255, 228, 152),
                     )
 
+                inn_opts = [
+                    NpcMenuOption("Talk", _talk_innkeeper, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+                    NpcMenuOption(
+                        "Rooms",
+                        lambda: self.inn_lodging_ui.open(self.tavern_data, self.profile.currency),
+                        ROW_COLOR_ACTION,
+                        TXT_COLOR_GOLD,
+                    ),
+                    NpcMenuOption("Drink", self.start_tavern_bar, ROW_COLOR_ALT, TXT_COLOR_WARM),
+                ]
+                if self.tavern_data.owned_room_number is not None:
+                    nxt_st = self.profile.emergence.inn_stations.next_locked()
+                    st_lbl = f"Install {nxt_st.name.split()[0]}" if nxt_st is not None else "Room Stations"
+                    inn_opts.append(
+                        NpcMenuOption(st_lbl, self._handle_inn_room_stations, ROW_COLOR_ALT, TXT_COLOR_GOLD)
+                    )
                 self.npc_menu_ui.open_menu(
                     near_npc.name,
-                    [
-                        NpcMenuOption("Talk", _talk_innkeeper, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
-                        NpcMenuOption(
-                            "Rooms",
-                            lambda: self.inn_lodging_ui.open(self.tavern_data, self.profile.currency),
-                            ROW_COLOR_ACTION,
-                            TXT_COLOR_GOLD,
-                        ),
-                        NpcMenuOption("Drink", self.start_tavern_bar, ROW_COLOR_ALT, TXT_COLOR_WARM),
-                    ],
+                    inn_opts,
                     target=near_npc,
                 )
             else:
@@ -5411,7 +5430,7 @@ class MesaUrsinaApp:
             dt_game_hours = dt * rate
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
             self.world_history.advance_hours(dt_game_hours)
-            self.profile.emergence.tick_game_hours(dt_game_hours)
+            self.profile.emergence.tick_game_hours(dt_game_hours, inn_stash=self.profile.inn_stash)
             self.tavern_data.sync_visiting_explorer()
             if self.tavern_data.no_vacancy_hours_remaining > 0.0 or self.tavern_data.rented_room_hours_remaining > 0.0:
                 was_rented = self.tavern_data.rented_room_number
