@@ -685,6 +685,9 @@ class MesaUrsinaApp:
             lambda: _vendors_mod.week_of(self.world_history.calendar.year, self.world_history.calendar.day)
         )
         self._jester_week: int = -1
+        self._world_boss = None  # the live Ogre Warlord Monster (world event), mirrored from `world_event_sim`
+        self._world_event_timer: float = 0.0
+        self._world_event_rev: int = -1
         self.time_speed_idx: int = 0
         self.elapsed: float = 0.0
         self.fps_ema: float = 60.0
@@ -1678,6 +1681,94 @@ class MesaUrsinaApp:
                 self.set_toast(f"Auction lost: {ev['name']} sold to {ev['to']} for {_fc(int(ev['price']))}. Collect your refund at the auction house.", 4.6)
             else:
                 self.set_toast(f"Auction sold: {ev['name']} for {_fc(int(ev['price']))} (you receive {_fc(int(ev['net']))}). Collect at the auction house.", 4.6)
+
+    def _update_world_event(self, dt: float) -> None:
+        """Stage the weekly world event (`core/world_events.py`): stream the Ogre Warlord 3D boss, show/hide the
+        explorer party rigs, and drive the real-time fight when the player is near the meet point.
+
+        The sim is the source of truth; this only mirrors it. The per-frame cost is two attribute reads unless a
+        live fight is running; everything else runs at ~1 Hz.
+        """
+        sim = self.profile.emergence.world_event_sim
+        spec = sim.spec
+        boss = self._world_boss
+        in_overworld = self.current_zone == "overworld"
+        if sim.live:  # scripted party damage, every frame
+            near = (
+                in_overworld
+                and boss is not None
+                and boss.alive
+                and math.hypot(self.player.x - spec.meet[0], self.player.z - spec.meet[1]) < 110.0
+            )
+            if not near:
+                sim.abort_live_fight()
+            else:
+                frac = sim.advance_live_fight(dt)
+                if frac is not None:
+                    boss.hp = min(boss.hp, max(1, int(math.ceil(frac * boss.max_hp))))
+        self._world_event_timer += dt
+        if self._world_event_timer < 1.0 and sim.revision == self._world_event_rev:
+            return
+        self._world_event_timer = 0.0
+
+        from core.world_events import ANNOUNCE_RGB, JOIN_CHAT_RGB
+
+        for kind, handle, text in sim.pop_chat():
+            if kind == "system":
+                self.mmo.push_system(text, rgb=ANNOUNCE_RGB)
+                self.set_toast(text, 4.2)
+            else:
+                self.mmo.push_dialogue(handle, spec.zone_label, text, rgb=JOIN_CHAT_RGB)
+
+        # --- the 3D boss mirrors the sim ---
+        if boss is not None and not boss.alive and sim.boss_alive:
+            sim.note_boss_slain(by_player=True)  # felled by the player (alone, or beside a live party)
+            self._world_boss = boss = None
+        elif boss is not None and boss.removed:
+            self._world_boss = boss = None
+        if sim.boss_alive and boss is None:
+            from assets.monsters import spawn_monster
+            from world.overworld_data import sample_terrain_height
+
+            bx, bz = spec.boss_pos
+            face = math.degrees(math.atan2(spec.meet[0] - bx, spec.meet[1] - bz))
+            boss = spawn_monster(
+                spec.boss_species, spec.boss_id, bx, bz, y=float(sample_terrain_height(bx, bz)),
+                facing_deg=face, seed=sim.state.serial,
+            )
+            if sim.state.boss_hp_frac < 1.0:
+                boss.hp = max(1, int(math.ceil(sim.state.boss_hp_frac * boss.max_hp)))
+            self.world_data.monsters.append(boss)
+            self._world_boss = boss
+        elif not sim.boss_alive and boss is not None and boss.alive:
+            if sim.state.boss_hp_frac <= 0.0:
+                boss.hp = 0  # the party won: let the death animation play
+            else:
+                boss.removed = True  # withdrew unbeaten
+            self._world_boss = None
+        if boss is not None and boss.alive and self._world_boss is boss:
+            sim.state.boss_hp_frac = max(0.01, boss.hp / max(1, boss.max_hp))
+
+        # --- engage live when the player is at the meet and the fight is staged ---
+        if (
+            sim.phase == "engaged"
+            and not sim.live
+            and in_overworld
+            and boss is not None
+            and boss.alive
+            and math.hypot(self.player.x - spec.meet[0], self.player.z - spec.meet[1]) < 80.0
+        ):
+            sim.begin_live_fight()
+
+        # --- the party rigs ---
+        present: dict[str, tuple[float, float, float]] = {}
+        if sim.live:
+            stand = sim.party_stand_positions()
+            present = {h: stand[h] for h in sim.present_handles() if h in stand}
+        if sim.revision != self._world_event_rev:
+            self._world_event_rev = sim.revision
+            self.mmo.apply_event_party(sim.away_handles(), present)
+            self.persist()
 
     def _guild_ranks(self) -> dict[str, int]:
         """guild_id -> Moot rank (0 = leading), recomputed at most every 20 s (vendor price factors ask often)."""
@@ -4753,6 +4844,11 @@ class MesaUrsinaApp:
             )
             self.mmo.push_dialogue("You", zone_lbl, sub.text, rgb=(162, 242, 186))
             return
+        if sub.kind == "worldevent":
+            sim = self.profile.emergence.world_event_sim
+            self.mmo.push_system(sim.debug_command(sub.text), rgb=(190, 210, 255))
+            self._world_event_timer = 9.0  # stage the boss/party this frame
+            return
         if sub.kind == "emote" and sub.emote_id is not None:
             if self.player_effects.is_stopped:
                 self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
@@ -5500,6 +5596,7 @@ class MesaUrsinaApp:
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
         self._update_auction_events(dt)
+        self._update_world_event(dt)
 
         # Poll manually-triggered updater (never runs automatically)
         upd_res = self.updater.poll_result()

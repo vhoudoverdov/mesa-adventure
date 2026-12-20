@@ -144,7 +144,7 @@ for _spec in EMOTE_REGISTRY.values():
 class ChatSubmission:
     """Parsed result of submitting a line of text in the chat input bar."""
 
-    kind: str               # "empty" | "chat" | "emote" | "error"
+    kind: str               # "empty" | "chat" | "emote" | "worldevent" | "error"
     text: str = ""
     emote_id: str | None = None
     command: str | None = None
@@ -168,6 +168,8 @@ def parse_chat_input(raw_text: str) -> ChatSubmission:
             return ChatSubmission(kind="error", text=f"Enter a command after '/'. Available emotes: {cmds}")
         parts = body.split(None, 1)
         cmd = parts[0].lower()
+        if cmd in ("worldevent", "we"):  # developer/testing command (see `WorldEventSim.debug_command`)
+            return ChatSubmission(kind="worldevent", text=parts[1].strip() if len(parts) > 1 else "", command=cmd)
         spec = _COMMAND_LOOKUP.get(cmd)
         if spec is not None:
             return ChatSubmission(

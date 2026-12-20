@@ -49,6 +49,7 @@ from assets.monsters.mummy import Mummy
 from assets.monsters.mushroom import Mushroom
 from assets.monsters.ogre import Ogre
 from assets.monsters.ogre_mage import OgreMage
+from assets.monsters.ogre_warlord import OgreWarlord
 from assets.monsters.orc import Orc
 from assets.monsters.overseer import Overseer
 from assets.monsters.ozone import Ozone
@@ -132,6 +133,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "orc": Orc,
     "ogre": Ogre,
     "ogre_mage": OgreMage,
+    "ogre_warlord": OgreWarlord,
     "pirate": Pirate,
     "barnacled_hulk": BarnacledHulk,
     "sea_hag": SeaHag,
@@ -246,6 +248,7 @@ __all__ = [
     "Orc",
     "Ogre",
     "OgreMage",
+    "OgreWarlord",
     "Pirate",
     "BarnacledHulk",
     "SeaHag",
