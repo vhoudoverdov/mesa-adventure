@@ -22,6 +22,12 @@ mesa-adventure is an elaborate, emergent world where **hundreds of adventurers, 
 - **Living Dungeons & Delve Crews** — Dungeons aren't static loot hallways. Off-screen crews of explorers delve into them, shifting each site between quiet, disturbed, loot-rich, and infested states. Cleared runs thin out monsters and earn guild glory—and if a crew wipes, a prized collector lot can end up lost deep inside a chest, waiting for you to haul it back out.
 - **Gossip, Memories & the Chronicle** — NPCs carry moods, memories, relationships, and regional world pulses woven together by a recursive dialogue grammar. Between tavern rumors, passing remarks from adventurers, and the **Library Chronicle**, you can always catch up on what the realm has been up to while you were away.
 
+### Proof in Motion: 1 Full Game Year Simulated Headlessly
+
+Every system above can be extrapolated across multiple full in-game years. Below is a single 100-day (2,400 game-hour) run of all 8 emergent subsystems executing in lockstep.
+
+![A Year in the Realm — 8 Emergent Subsystems Running in Lockstep](docs/sim/timeline_master_year1.png)
+
 ---
 
 ## Core Architecture: Decoupled Logic & Presentation
@@ -132,6 +138,10 @@ python -m unittest -q -b tests/test_smoke.py
 
 # Regenerate the 3D Explorer's Guide data (headless, no GPU required)
 python -m wiki.export
+
+# Run headless 1-year economy or multi-system emergent simulations (outputs charts + report)
+python tools/sim_economy.py
+python tools/sim_emergent_systems.py
 ```
 
 ### Useful Developer Launch Flags
@@ -146,7 +156,7 @@ python main.py --fane                           # Also --caverns, --ossuary, --k
 python main.py --catch-book                     # Open directly in the 3D Catch Book (Fishing/Mining/Herbalism/Cooking)
 ```
 
-While running, press **`F8`** after editing Python files to immediately hot-relaunch the process.
+While running, press **`F8`** to immediately hot-relaunch the game.
 
 ---
 
