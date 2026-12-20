@@ -11,6 +11,7 @@ from typing import Callable
 from ursina import Entity, color, mouse
 
 from core.inventory import equip_slot_key, is_two_handed_item
+from ui.status_icons import icon_texture, resolve_icon_art, tile_colors
 from ui.theme import ThemedText as Text
 
 
@@ -484,8 +485,9 @@ class StatsPage:
             _quad(clock, (-0.005, 0.003), (0.014, 0.004), blk, 54, rotation_z=-30.0)
             _quad(clock, (0.007, 0.004), (0.019, 0.003), blk, 54, rotation_z=30.0)
             _quad(clock, (0.0, 0.0), (0.006, 0.006), blk, 55)
+            art = _layer(Entity(parent=sr, model="quad", position=(0.0, 0.0), scale=(0.040, 0.040), enabled=False), 54)
             timer = _txt(sr, "", (0.0, -0.037), 0.45, (226, 238, 255), 56, origin=(0, 0))
-            self._icons.append({"root": sr, "border": border, "bg": bg, "cv": cv, "ch": ch, "orb": orb, "clock": clock, "timer": timer})
+            self._icons.append({"root": sr, "border": border, "bg": bg, "cv": cv, "ch": ch, "orb": orb, "clock": clock, "art": art, "timer": timer})
 
         self._tip_root = Entity(parent=self.root, enabled=False)
         self._tip_border = _quad(self._tip_root, (0.0, 0.0), (0.27, 0.100), (217, 164, 65, 240), 74)
@@ -662,6 +664,15 @@ class StatsPage:
     @staticmethod
     def _style_icon(slot: dict, eff, is_hov: bool) -> None:
         style = getattr(eff, "icon_style", "blue_cross")
+        art_name = resolve_icon_art(eff)
+        slot["art"].enabled = bool(art_name)
+        if art_name:
+            slot["clock"].enabled = slot["orb"].enabled = slot["cv"].enabled = slot["ch"].enabled = False
+            slot["art"].texture = icon_texture(art_name)
+            bg_rgb, border_rgb = tile_colors(art_name, bool(eff.is_debuff), is_hov)
+            slot["bg"].color = color.rgba32(*bg_rgb, 255)
+            slot["border"].color = color.rgba32(*border_rgb, 255)
+            return
         is_clock = style == "analog_clock"
         is_orb = style == "red_orb" and not eff.is_debuff
         slot["clock"].enabled = is_clock

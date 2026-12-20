@@ -96,5 +96,41 @@ class TestStatusSpells(unittest.TestCase):
         self.assertFalse(pe.is_silenced)
 
 
+class TestStatusIcons(unittest.TestCase):
+    def test_icon_grids_are_well_formed(self):
+        from ui.status_icons import ICON_PX, ICONS, PALETTE
+
+        for name, (_bg, _border, grid) in ICONS.items():
+            self.assertEqual(len(grid), ICON_PX, name)
+            for row in grid:
+                self.assertEqual(len(row), ICON_PX, name)
+                self.assertTrue(all(c == "." or c in PALETTE for c in row), name)
+
+    def test_every_buff_family_resolves_and_shares_art(self):
+        from core.monster_effects import _TIMED_EFFECTS, monster_active_effects
+        from ui.status_icons import ICONS, resolve_icon_art
+
+        m = _mon()
+        for attr, *_ in _TIMED_EFFECTS:
+            setattr(m, attr, 5.0)
+        arts = {e.name: resolve_icon_art(e) for e in monster_active_effects(m)}
+        for name, art in arts.items():
+            if name in ("Stop",):
+                self.assertIsNone(art)  # bespoke clock renderer
+            else:
+                self.assertIn(art, ICONS, name)
+        self.assertEqual(arts["Poison"], "poison")
+        self.assertEqual({arts["Ward: Fire"], arts["Ward: Water"], arts["Ward: Shadow"]}, {"ward_fire", "ward_water", "ward_shadow"})
+        # Both poison spells share one icon on the player's bar.
+        pe = PlayerEffectManager()
+        for sid in ("apprentice_envenom", "archmage_venom_mist"):
+            eff = st.apply_status_to_player(SPELL_CATALOG[sid], pe, caster_name="x")
+            self.assertEqual(resolve_icon_art(eff), "poison", sid)
+        for sid, art in (("archmage_silence", "silence"), ("adept_lullaby", "sleep"), ("adept_dread", "dread"),
+                         ("adept_hex_of_frailty", "frailty")):
+            eff = st.apply_status_to_player(SPELL_CATALOG[sid], pe, caster_name="x")
+            self.assertEqual(resolve_icon_art(eff), art, sid)
+
+
 if __name__ == "__main__":
     unittest.main()
