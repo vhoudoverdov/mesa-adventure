@@ -24,6 +24,7 @@ from core.ecology import EcologySim
 from core.explorer_roster import WANDERER_HANDLES
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
+from core.inn_stations import InnStationsSim
 from core.living_dungeons import LivingDungeonsSim
 from core.work_orders import WorkOrderSim
 from core.market import MarketSim
@@ -843,6 +844,7 @@ class EmergenceManager:
         self.work_orders: WorkOrderSim = WorkOrderSim(
             rng=random.Random(None if seed is None else seed + 693147)
         )
+        self.inn_stations: InnStationsSim = InnStationsSim()
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
 
@@ -1612,7 +1614,7 @@ class EmergenceManager:
 
         return events
 
-    def tick_game_hours(self, dt_game_hours: float) -> list[str]:
+    def tick_game_hours(self, dt_game_hours: float, inn_stash: Any | None = None) -> list[str]:
         """Advance low-frequency world simulation: pantry decay, off-screen events, NPC records."""
         if dt_game_hours <= 0.0:
             return []
@@ -1746,6 +1748,11 @@ class EmergenceManager:
 
         # 8e. Crafter Work Orders & Shortage Bounties (zero-GPU hourly tick).
         for notice in self.work_orders.tick_hours(dt_game_hours):
+            if self.history is not None:
+                self.history.record(notice, category="economy")
+
+        # 8f. Pinecrest Inn passive refining stations (zero-GPU hourly tick on personal stash).
+        for notice in self.inn_stations.tick_hours(dt_game_hours, inn_stash):
             if self.history is not None:
                 self.history.record(notice, category="economy")
 
@@ -1990,6 +1997,7 @@ class EmergenceManager:
             "astral": self.astral.to_dict(),
             "weather_fronts": self.weather_fronts.to_dict(),
             "work_orders": self.work_orders.to_dict(),
+            "inn_stations": self.inn_stations.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
@@ -2057,6 +2065,7 @@ class EmergenceManager:
         self.astral.load_dict(data.get("astral"))
         self.weather_fronts.load_dict(data.get("weather_fronts"))
         self.work_orders.load_dict(data.get("work_orders"))
+        self.inn_stations.load_dict(data.get("inn_stations"))
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):
             for k in _SAVED_ACCUMS:
