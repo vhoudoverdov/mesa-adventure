@@ -138,12 +138,19 @@ def monster_affinity(monster) -> dict[Element, float]:
     return affinity_for(getattr(monster, "species_id", ""), getattr(monster, "family", ""))
 
 
+def _frail_peel(monster, mult: float) -> float:
+    """Hex of Frailty strips most of a resistance: the multiplier moves 75% of the way back to 1.0."""
+    if mult < 1.0 and float(getattr(monster, "frailty_timer", 0.0) or 0.0) > 0.0:
+        return mult + (1.0 - mult) * 0.75
+    return mult
+
+
 def elemental_multiplier(monster, damage_type: str | None) -> float:
     """Damage multiplier for `damage_type` against `monster` (1.0 for physical / neutral)."""
     el = element_of(damage_type)
     if el is None or monster is None:
         return 1.0
-    return float(monster_affinity(monster).get(el, 1.0))
+    return _frail_peel(monster, float(monster_affinity(monster).get(el, 1.0)))
 
 
 # --- Elemental edges on weapons ------------------------------------------------------------------------------------
@@ -223,7 +230,7 @@ def apply_elemental_hit(
         dmg, hook_note = response(dmg, damage_type)
     if el is None or monster is None or not getattr(monster, "alive", True):
         return ElementalHit(dmg, 1.0, hook_note)
-    mult = float(monster_affinity(monster).get(el, 1.0))
+    mult = _frail_peel(monster, float(monster_affinity(monster).get(el, 1.0)))
     scaled = max(1, int(round(dmg * mult))) if mult != 1.0 else dmg
     name = str(getattr(monster, "name", "the foe"))
     notes: list[str] = []

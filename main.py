@@ -2440,6 +2440,9 @@ class MesaUrsinaApp:
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
+        if self.player_effects.is_silenced:
+            self.set_toast("Silenced! You cannot cast spells.", 2.2)
+            return
         from assets.magic import SPELL_CATALOG
 
         spell = SPELL_CATALOG.get(pending.spell_id)
@@ -2511,6 +2514,12 @@ class MesaUrsinaApp:
                 )
                 msg = f"Cast {spell.name} on yourself (+{gained} HP, {rem}/{max_c} left)!"
                 rgb = (130, 236, 174)
+            elif eff_type == "dispel":
+                washed = self.player_effects.cleanse()
+                self._sync_character_stats()
+                washed_s = ", ".join(washed) if washed else "nothing to wash away"
+                msg = f"Cast {spell.name} on yourself ({washed_s}; {rem}/{max_c} left)!"
+                rgb = (255, 244, 190)
             else:
                 self.player_effects.apply_spell(spell, caster_name=src_name)
                 self._sync_character_stats()
@@ -2539,6 +2548,9 @@ class MesaUrsinaApp:
         """Invoke the equipped charged mace's beneficial spell on an in-world Right-Click tap."""
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
+        if self.player_effects.is_silenced:
+            self.set_toast("Silenced! You cannot cast spells.", 2.2)
             return
         if not self.combat.has_weapon_equipped:
             return
@@ -2613,6 +2625,9 @@ class MesaUrsinaApp:
         """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
+        if self.player_effects.is_silenced:
+            self.set_toast("Silenced! You cannot cast spells.", 2.2)
             return
         from assets.magic import SPELL_CATALOG
 

@@ -2797,7 +2797,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before - 3)
 
         # Out of offensive charges: shakes the staff, mutters, switches to melee; resumes after a couple recharge
-        for sid in ("apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void"):
+        for sid in ("apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void", "apprentice_envenom"):
             mage.spell_slots[sid].uses_remaining = 0
         mage.tick_arcane(0.05)
         self.assertFalse(mage.arcane_standoff_active)

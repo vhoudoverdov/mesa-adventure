@@ -41,6 +41,8 @@ class SeaHag(Humanoid):
         )
         self.spell_slot: SpellSlot = SpellSlot(spell or ApprenticeTidalBolt())
         self.debuff_slot: SpellSlot = SpellSlot(AdeptSlow())
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["adept_hex_of_frailty"], max_uses=4, recharge_seconds=None)]
         self.cast_anim_timer: float = 0.0
         self._proj_seq: int = 0
 

@@ -402,6 +402,109 @@ function animate() {
           ch.material.opacity = 0.96 * fade;
         }
       });
+    } else if (fx === "status_poison" || fx === "status_frailty" || fx === "status_silence" || fx === "status_sleep" || fx === "status_dread" || fx === "status_charm" || fx === "venom_mist" || fx === "dispel_burst") {
+      // Affliction spells: each FX root animates its blocky children (see wiki/export.py `_wiki_status_fx`)
+      const kids = obj.children;
+      const n = Math.max(1, kids.length);
+      const fadeTo = (node, a) => node.traverse((ch) => {
+        if (ch.isMesh && ch.material) { ch.material.transparent = true; ch.material.opacity = Math.max(0, Math.min(1, a)); }
+      });
+      if (fx === "status_poison") {
+        // Toxic bubbles spiral upward, shrinking and fading
+        kids.forEach((k, i) => {
+          const p = (t * 0.46 + i / n) % 1.0;
+          const ang = i * 0.95 + t * 1.7;
+          const r = 0.46 + 0.10 * Math.sin(t * 2.2 + i);
+          k.position.set(Math.cos(ang) * r, 0.12 + p * 1.7, Math.sin(ang) * r);
+          k.scale.setScalar(0.55 + 0.7 * (1.0 - p));
+          k.rotation.set(t + i * 0.3, t * 1.5, 0);
+          fadeTo(k, Math.min(1, p * 5) * Math.min(1, (1 - p) * 3.5));
+        });
+      } else if (fx === "venom_mist") {
+        // child 0 = floor, 1..14 = billowing puffs, 15.. = rising bubbles
+        kids.forEach((k, i) => {
+          if (i === 0) { fadeTo(k, 0.40 + 0.08 * Math.sin(t * 1.5)); return; }
+          if (i <= 14) {
+            const a = (i - 1) * (Math.PI * 2 / 14) + t * ((i % 2) ? 0.32 : -0.26);
+            const d = (0.35 + 1.15 * ((((i - 1) * 37) % 10) / 10)) * (0.9 + 0.12 * Math.sin(t * 1.4 + i));
+            k.position.set(Math.cos(a) * d, 0.26 + 0.2 * (0.5 + 0.5 * Math.sin(t * 1.7 + i * 0.8)), Math.sin(a) * d);
+            k.rotation.y = a + t * 0.25;
+            k.scale.setScalar(1.0 + 0.12 * Math.sin(t * 2.1 + i * 1.3));
+            fadeTo(k, 0.40);
+          } else {
+            const j = i - 15;
+            const p = (t * 0.40 + j / 9) % 1.0;
+            const a = (j / 9) * Math.PI * 6 + t * 0.9;
+            const rad = 0.3 + 1.0 * (((j * 53) % 10) / 10);
+            k.position.set(Math.cos(a) * rad, 0.15 + p * 1.5, Math.sin(a) * rad);
+            k.scale.setScalar(1.0 - 0.5 * p);
+            k.rotation.set(t * 1.4, t * 1.9, 0);
+            fadeTo(k, Math.min(1, (1 - p) * 3));
+          }
+        });
+      } else if (fx === "status_frailty") {
+        // 6 shards orbit and flicker; the last two children are the cracked weak-point X underfoot
+        kids.forEach((k, i) => {
+          if (i < 6) {
+            const a = i * (Math.PI * 2 / 6) - t * 1.1;
+            k.position.set(Math.cos(a) * 0.78, 0.72 + 0.34 * Math.sin(t * 1.9 + i * 1.3), Math.sin(a) * 0.78);
+            k.rotation.set(0, -a, (28 + 40 * Math.sin(t * 2.4 + i)) * Math.PI / 180);
+            fadeTo(k, 0.55 + 0.45 * Math.abs(Math.sin(t * 5 + i * 1.7)));
+          } else {
+            k.rotation.y = (i === 6 ? 0.785 : -0.785) + t * 0.38;
+            fadeTo(k, 0.5 + 0.25 * Math.sin(t * 3));
+          }
+        });
+      } else if (fx === "status_silence") {
+        // Sealed rune ring with a slash through it, bobbing above the target's head
+        const [bx, by, bz] = obj.userData.basePos || [0, 2.34, 0];
+        obj.position.set(bx, by + 0.05 * Math.sin(t * 2.6), bz);
+        fadeTo(obj, 0.9 + 0.1 * Math.sin(t * 5));
+      } else if (fx === "status_sleep") {
+        // Three Zs drifting up and to the right, growing and fading
+        kids.forEach((k, i) => {
+          const p = (t * 0.34 + i / n) % 1.0;
+          k.position.set(0.18 + 0.5 * p + 0.05 * Math.sin(t * 3 + i), 2.1 + 0.95 * p, 0);
+          k.scale.setScalar(0.45 + 0.95 * p);
+          fadeTo(k, Math.min(1, p * 6) * Math.min(1, (1 - p) * 3));
+        });
+      } else if (fx === "status_dread") {
+        // Wide, shaking eyes overhead and falling sweat drops
+        kids.forEach((k, i) => {
+          if (i === 0) { k.position.x = Math.sin(t * 41) * 0.022; return; }
+          const p = (t * 0.7 + i / n) % 1.0;
+          const side = (i % 2) ? 1 : -1;
+          k.position.set(side * (0.34 + 0.05 * i), 2.22 - 0.62 * p, 0);
+          fadeTo(k, Math.min(1, p * 8) * Math.min(1, (1 - p) * 3));
+        });
+      } else if (fx === "status_charm") {
+        // Hearts float up in a lazy sway
+        kids.forEach((k, i) => {
+          const p = (t * 0.30 + i / n) % 1.0;
+          k.position.set(Math.sin(t * 2.3 + i * 2.1) * 0.42, 1.4 + 1.05 * p, Math.cos(t * 2.3 + i * 2.1) * 0.2);
+          k.scale.setScalar(0.8 + 0.25 * Math.sin(t * 7 + i));
+          fadeTo(k, Math.min(1, p * 6) * Math.min(1, (1 - p) * 3));
+        });
+      } else if (fx === "dispel_burst") {
+        // 3 expanding pale-gold rings + 10 sparks thrown outward, repeating
+        const cyc = (t * 0.55) % 1.0;
+        kids.forEach((k, i) => {
+          if (i < 3) {
+            const q = Math.max(0, Math.min(1, cyc * 1.25 - i * 0.14));
+            k.scale.set(0.5 + 2.6 * q, 0.04, 0.5 + 2.6 * q);
+            k.rotation.y = t * 0.9 + i;
+            fadeTo(k, 0.8 * (1 - q) * (q > 0 ? 1 : 0));
+          } else {
+            const j = i - 3;
+            const a = j * (Math.PI * 2 / 7) + 0.4;
+            const rr = 0.2 + 1.6 * cyc;
+            k.position.set(Math.cos(a) * rr, 0.1 + 0.7 * Math.sin(cyc * Math.PI) * ((j % 3) + 1) / 2, Math.sin(a) * rr);
+            k.rotation.set(t * 3, t * 4, 0);
+            k.scale.setScalar(1.0 - 0.7 * cyc);
+            fadeTo(k, 1 - cyc);
+          }
+        });
+      }
     } else if (fx === "cosmic_nova") {
       // Expanding radial starlight shockwave rings + 6 crackling plasma-lightning spokes (like Chain Lightning)
       const p = (t * 0.62) % 1.0;

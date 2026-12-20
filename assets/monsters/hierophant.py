@@ -39,6 +39,8 @@ class Hierophant(Humanoid):
         )
         self.fervor_spell: MagicAttack = AdeptFervor()
         self.fervor_slot: SpellSlot = SpellSlot(self.fervor_spell, max_uses=10, recharge_seconds=None)
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["apprentice_dispel"], max_uses=6, recharge_seconds=None)]
         self.cast_anim_timer: float = 0.0
         self._has_allies: bool = False
         self.kneel_progress: float = 0.0  # 0.0 = standing upright, 1.0 = kneeling & begging for mercy

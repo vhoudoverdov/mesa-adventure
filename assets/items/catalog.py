@@ -851,6 +851,8 @@ class CantorsApprenticeStaveItem(StaffItem):
         SpellPoolEntry("apprentice_magic_bolt", 12.0, 0),
         SpellPoolEntry("apprentice_tidal_bolt", 2.0, 8),
         SpellPoolEntry("adept_magic_bolt", 1.0, 38),
+        SpellPoolEntry("apprentice_envenom", 1.5, 4),
+        SpellPoolEntry("apprentice_dispel", 1.5, 4),
     )
     CHARGES_RANGE: tuple[int, int] = (12, 18)
 

@@ -35,6 +35,8 @@ def spell_requires_target_selection(spell) -> bool:
     if spell is None:
         return False
     eff = str(getattr(spell, "effect_type", "damage") or "damage").lower()
+    if eff == "dispel":  # Apprentice's Dispel: pick a foe to strip or a friend (or yourself) to cleanse
+        return True
     if eff not in ("healing", "buff", "regen"):
         return False
     if not bool(getattr(spell, "is_restorative", False)):
@@ -192,6 +194,16 @@ def is_valid_staff_spell_target(
         return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by spells."
     if sp_id in ("archmage_stop", "adept_slow") and bool(getattr(target, "never_engages", False)):
         return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by {spell.name}."
+    from core.status_effects import charm_block_reason, is_status_immune, status_kind
+
+    sk = status_kind(spell)
+    if sk in ("poison", "frailty", "silence", "sleep", "dread", "charm"):
+        if is_status_immune(target, sk):
+            return False, f"{getattr(target, 'name', 'Target')} is immune to {spell.name}."
+        if sk == "charm":
+            why = charm_block_reason(target)
+            if why:
+                return False, f"{getattr(target, 'name', 'Target')} {why}."
     if sp_id == "archmage_smite" and hasattr(spell, "is_valid_target") and not spell.is_valid_target(target):
         return False, f"{spell.name} only works on small undead targets."
 
@@ -223,6 +235,12 @@ def apply_beneficial_spell_to_monster(
     eff = str(getattr(spell, "effect_type", "buff") or "buff").lower()
     sp_id = str(getattr(spell, "id", "") or "").lower()
     dur = float(getattr(spell, "buff_duration", 60.0) or 60.0)
+
+    if eff == "dispel":
+        from core.status_effects import apply_status_to_monster
+
+        _ok, note = apply_status_to_monster(spell, target)
+        return "buff", note
 
     if eff == "healing":
         heal_amt = (

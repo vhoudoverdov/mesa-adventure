@@ -35,6 +35,8 @@ class ArchTesseract(Tesseract):
         )
         self.spell_slot = SpellSlot(AdeptMagicBolt(), max_uses=10, recharge_seconds=None)
         self.ward_slot = SpellSlot(ArchmageWardShadow(), max_uses=5, recharge_seconds=None)
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["archmage_silence"], max_uses=3, recharge_seconds=None)]
         self.blink_cooldown = 3.4
 
     @property

@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
 from assets.magic import MagicProjectile
+from core.status_effects import FRAILTY_DAMAGE_BONUS, SLEEP_WAKE_BONUS
 
 SUMMON_MATERIALIZE_DURATION: float = 0.50
 SUMMON_DISSIPATE_DURATION: float = 0.50
@@ -203,6 +204,21 @@ class Monster(ABC):
         self.stop_timer: float = 0.0
         self.slow_timer: float = 0.0
         self.slow_speed_multiplier: float = 1.0
+        # Affliction spells (core/status_effects.py): one timer per status.
+        self.poison_timer: float = 0.0
+        self.poison_damage: float = 0.0
+        self.poison_interval: float = 1.0
+        self.poison_owner_id: str = ""
+        self._poison_accum: float = 0.0
+        self.frailty_timer: float = 0.0
+        self.silence_timer: float = 0.0
+        self.sleep_timer: float = 0.0
+        self.dread_timer: float = 0.0
+        self.dread_from: tuple[float, float] = (0.0, 0.0)
+        self.charm_timer: float = 0.0
+        self._charm_was_ally: bool = False
+        self.status_slots: list = []  # SpellSlots of affliction spells this monster casts (see `try_cast_status`)
+        self.status_killed: bool = False  # set when a poison tick killed this monster (the controller pays out once)
 
         import zlib
 
@@ -404,8 +420,164 @@ class Monster(ABC):
 
     @property
     def is_stopped(self) -> bool:
-        """True while completely immobilized in time by Archmage's Stop."""
-        return self.alive and self.stop_timer > 0.0
+        """True while completely immobilized: frozen by Archmage's Stop or put to sleep by Adept's Lullaby."""
+        return self.alive and (self.stop_timer > 0.0 or self.sleep_timer > 0.0)
+
+    # ---- affliction spells -------------------------------------------------
+    @property
+    def is_poisoned(self) -> bool:
+        return self.alive and self.poison_timer > 0.0
+
+    @property
+    def is_frail(self) -> bool:
+        return self.alive and self.frailty_timer > 0.0
+
+    @property
+    def is_silenced(self) -> bool:
+        return self.alive and self.silence_timer > 0.0
+
+    @property
+    def is_asleep(self) -> bool:
+        return self.alive and self.sleep_timer > 0.0
+
+    @property
+    def is_dreading(self) -> bool:
+        return self.alive and self.dread_timer > 0.0
+
+    @property
+    def is_charmed(self) -> bool:
+        return self.alive and self.charm_timer > 0.0
+
+    def apply_poison(self, duration: float, damage: float = 2.0, interval: float = 1.0, owner_id: str = "") -> bool:
+        """Venom: `damage` nature HP every `interval` seconds for `duration` (refresh, never stack)."""
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.poison_timer = max(self.poison_timer, float(duration))
+        self.poison_damage = max(self.poison_damage, float(damage))
+        self.poison_interval = max(0.25, float(interval))
+        self.poison_owner_id = owner_id or self.poison_owner_id
+        return True
+
+    def apply_frailty(self, duration: float) -> bool:
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.frailty_timer = max(self.frailty_timer, float(duration))
+        return True
+
+    def apply_silence(self, duration: float) -> bool:
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.silence_timer = max(self.silence_timer, float(duration))
+        return True
+
+    def apply_sleep(self, duration: float) -> bool:
+        """Lullaby: freeze like Stop, but the next hit wakes (and is amplified). Never provokes the target."""
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.sleep_timer = max(self.sleep_timer, float(duration))
+        self.vx = 0.0
+        self.vz = 0.0
+        if hasattr(self, "channel_timer"):
+            self.channel_timer = 0.0
+        return True
+
+    def apply_dread(self, duration: float, from_x: float | None = None, from_z: float | None = None) -> bool:
+        """Dread: bolt away from the caster for the whole duration (refreshes the flee each tick)."""
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.dread_timer = max(self.dread_timer, float(duration))
+        if from_x is not None and from_z is not None:
+            self.dread_from = (float(from_x), float(from_z))
+        fx, fz = self.dread_from
+        self.trigger_flee(fx, fz, duration=float(duration))
+        return True
+
+    def apply_charm(self, duration: float) -> bool:
+        """Charm: switch sides until the timer ends (a hostile fights for the player; a player summon turns on them)."""
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        if self.charm_timer <= 0.0:
+            self._charm_was_ally = bool(self.is_player_ally)
+            self.is_player_ally = not self._charm_was_ally
+            self.engaged = not self.is_player_ally  # a fresh enemy immediately goes for the player
+        self.charm_timer = max(self.charm_timer, float(duration))
+        return True
+
+    def break_charm(self) -> None:
+        """End Charm now: the monster returns to its original side."""
+        if self.charm_timer <= 0.0:
+            return
+        self.charm_timer = 0.0
+        self.is_player_ally = self._charm_was_ally
+        self.engaged = not self.is_player_ally
+
+    def tick_status_effects(self, dt: float) -> int:
+        """Advance affliction timers; returns poison HP lost this frame. Sets `status_killed` on a lethal tick."""
+        dt = max(0.0, min(dt, 0.05))
+        if not self.alive:
+            return 0
+        lost = 0
+        if self.frailty_timer > 0.0:
+            self.frailty_timer = max(0.0, self.frailty_timer - dt)
+        if self.silence_timer > 0.0:
+            self.silence_timer = max(0.0, self.silence_timer - dt)
+            if hasattr(self, "cast_gcd"):
+                self.cast_gcd = max(float(self.cast_gcd), 0.2)  # SpellSlot.can_cast honours the shared cast GCD
+        if self.sleep_timer > 0.0:
+            self.sleep_timer = max(0.0, self.sleep_timer - dt)
+        if self.dread_timer > 0.0:
+            self.dread_timer = max(0.0, self.dread_timer - dt)
+            if self.flee_timer < 0.5 and self.dread_timer > 0.0:
+                self.trigger_flee(self.dread_from[0], self.dread_from[1], duration=min(1.5, self.dread_timer))
+        if self.charm_timer > 0.0:
+            self.charm_timer = max(0.0, self.charm_timer - dt)
+            if self.charm_timer <= 0.0:
+                self.charm_timer = 1e-6
+                self.break_charm()
+        if self.poison_timer > 0.0:
+            self.poison_timer = max(0.0, self.poison_timer - dt)
+            self._poison_accum += dt
+            while self._poison_accum >= self.poison_interval and self.hp > 0:
+                self._poison_accum -= self.poison_interval
+                tick = min(self.hp, max(1, int(round(self.poison_damage))))
+                self.hp -= tick
+                lost += tick
+                self.hit_flash_timer = max(self.hit_flash_timer, 0.18)
+            if self.hp <= 0:
+                self.hp = 0
+                self.status_killed = True
+                self.death_timer = 0.0
+                self.speed_ratio = 0.0
+                self.poison_timer = 0.0
+            if self.poison_timer <= 0.0:
+                self._poison_accum = 0.0
+                self.poison_damage = 0.0
+        return lost
+
+    def try_cast_status(self, dt: float, tx: float, tz: float, player_alive: bool = True, *, wanted=None) -> list:
+        """Pick one ready affliction spell in `status_slots` (within range, `wanted(spell)` true) and spend a charge."""
+        slots = self.status_slots
+        if not slots:
+            return []
+        dt = min(dt, 0.05)
+        for sl in slots:
+            if sl.gcd_owner is None:
+                sl.gcd_owner = self
+            sl.tick(dt)
+        if not self.alive or not player_alive or not self.engaged or self.is_stopped or self.is_silenced:
+            return []
+        dist = math.hypot(tx - self.x, tz - self.z)
+        for sl in slots:
+            if not sl.can_cast or dist > float(sl.attack.cast_range):
+                continue
+            if wanted is not None and not wanted(sl.attack):
+                continue
+            sl.uses_remaining = max(0, sl.uses_remaining - 1)
+            sl.cooldown_timer = float(sl.attack.cooldown)
+            if hasattr(self, "cast_anim_timer"):
+                self.cast_anim_timer = 0.5
+            return [sl.attack]
+        return []
 
     def apply_stop(self, duration: float = 5.0) -> bool:
         """Freeze this monster/companion in place in its current state for `duration` seconds."""
@@ -627,6 +799,8 @@ class Monster(ABC):
             self.bless_timer = 0.0
             self.regen_timer = 0.0
             self.stop_timer = 0.0
+            self.sleep_timer = 0.0
+            self.poison_timer = 0.0
             self._regen_accum = 0.0
             return 0
         if self.stop_timer > 0.0:
@@ -692,6 +866,12 @@ class Monster(ABC):
             return 0, False
 
         dmg = max(1, int(amount))
+        if self.frailty_timer > 0.0:
+            dmg = max(dmg + 1, int(round(dmg * (1.0 + FRAILTY_DAMAGE_BONUS))))
+        woke = self.sleep_timer > 0.0
+        if woke:  # rude awakening: the first blow lands harder and ends the nap
+            self.sleep_timer = 0.0
+            dmg = max(dmg + 1, int(round(dmg * (1.0 + SLEEP_WAKE_BONUS))))
         actual = min(self.hp, dmg)
         self.hp -= actual
         self.engaged = True

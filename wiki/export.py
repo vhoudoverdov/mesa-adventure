@@ -1029,6 +1029,82 @@ def _extract_professions() -> list[dict[str, Any]]:
     return items
 
 
+_STATUS_WIKI_TARGET_STYLES = ("frail_shards", "silence_seal", "sleep_zzz", "dread_eyes", "charm_hearts", "dispel_burst")
+
+
+def _wiki_status_fx(style: str, base: tuple[int, int, int], hi: tuple[int, int, int], head_y: float = 2.34) -> tuple[dict[str, Any], int]:
+    """Blocky animated FX tree (animated by wiki/app.js) for the affliction spells; returns `(group, part_count)`."""
+    import math as _m
+
+    def col(rgb: tuple[int, int, int], a: float = 0.95) -> list[float]:
+        return [round(rgb[0] / 255.0, 4), round(rgb[1] / 255.0, 4), round(rgb[2] / 255.0, 4), a]
+
+    def cube(p, sc, rgb, a=0.95, r=(0, 0, 0)) -> dict[str, Any]:
+        return {"m": "cube", "p": [round(v, 4) for v in p], "r": list(r), "s": [round(v, 4) for v in sc], "c": col(rgb, a), "u": True}
+
+    def group(p, ch, fx: str | None = None) -> dict[str, Any]:
+        g: dict[str, Any] = {"p": [round(v, 4) for v in p], "r": [0, 0, 0], "s": [1, 1, 1], "ch": ch}
+        if fx:
+            g["fx"] = fx
+        return g
+
+    if style == "venom_bolt":  # toxic bubbles boiling up where the bolt lands
+        ch = [cube((0, 0, 0), (0.17, 0.17, 0.17), base if i % 2 == 0 else hi, 0.9, (20 * i, 35 * i, 0)) for i in range(8)]
+        return group((0.0, 0.0, 1.5), ch, "status_poison"), len(ch)
+    if style == "venom_mist":  # rolling emerald bank: floor, 14 puffs, 9 bubbles
+        ch = [cube((0, 0.01, 0), (3.6, 0.014, 3.6), base, 0.45)]
+        for i in range(14):
+            a = i * _m.tau / 14.0
+            d = 0.35 + 1.15 * (((i * 37) % 10) / 10.0)
+            ch.append(cube((_m.cos(a) * d, 0.3, _m.sin(a) * d), (0.9, 0.5, 0.9), base if i % 2 == 0 else hi, 0.42, (0, a * 57.0, 0)))
+        for i in range(9):
+            ch.append(cube((0, 0.2, 0), (0.15, 0.15, 0.15), hi, 0.9))
+        return group((0.0, 0.02, 1.5), ch, "venom_mist"), len(ch)
+    if style == "frail_shards":
+        ch = [cube((0, 0, 0), (0.05, 0.34, 0.05), base if i % 2 == 0 else hi, 0.9, (0, 0, 28)) for i in range(6)]
+        ch.append(cube((0, 0.03, 0), (1.25, 0.02, 0.075), hi, 0.6, (0, 45, 0)))
+        ch.append(cube((0, 0.05, 0), (1.25, 0.02, 0.075), base, 0.6, (0, -45, 0)))
+        return group((0, 0, 0), ch, "status_frailty"), len(ch)
+    if style == "silence_seal":
+        ch = [
+            cube((_m.cos(j * _m.tau / 12) * 0.30, _m.sin(j * _m.tau / 12) * 0.30, 0.0), (0.085, 0.085, 0.06), base, 0.95, (0, 0, j * 30))
+            for j in range(12)
+        ]
+        ch.append(cube((0, 0, 0.045), (0.78, 0.075, 0.05), hi, 0.98, (0, 0, -45)))
+        return group((0, head_y, 0), ch, "status_silence"), len(ch)
+    if style == "sleep_zzz":
+        ch = [
+            group(
+                (0, 0, 0),
+                [cube((0, 0.11, 0), (0.24, 0.05, 0.05), hi), cube((0, -0.11, 0), (0.24, 0.05, 0.05), hi), cube((0, 0, 0), (0.30, 0.05, 0.05), base, 0.95, (0, 0, -38))],
+            )
+            for _ in range(3)
+        ]
+        return group((0, 0, 0), ch, "status_sleep"), 9
+    if style == "dread_eyes":
+        eyes = group(
+            (0, head_y, 0),
+            [cube((sx, 0, 0), (0.19, 0.25, 0.05), hi) for sx in (-0.15, 0.15)] + [cube((sx, 0, 0.04), (0.06, 0.08, 0.04), (20, 14, 30)) for sx in (-0.15, 0.15)],
+        )
+        drops = [cube((0.4, head_y - 0.2, 0), (0.06, 0.12, 0.06), (120, 190, 255)) for _ in range(3)]
+        return group((0, 0, 0), [eyes] + drops, "status_dread"), 7
+    if style == "charm_hearts":
+        def heart(hot):
+            return group(
+                (0, 0, 0),
+                [cube((-0.065, 0.075, 0), (0.12, 0.12, 0.06), hot), cube((0.065, 0.075, 0), (0.12, 0.12, 0.06), hot),
+                 cube((0, 0, 0), (0.26, 0.11, 0.06), hot), cube((0, -0.085, 0), (0.14, 0.08, 0.06), hot),
+                 cube((0, -0.14, 0), (0.05, 0.05, 0.06), hot), cube((-0.07, 0.085, 0.04), (0.04, 0.04, 0.03), hi)],
+            )
+
+        return group((0, 0, 0), [heart(base), heart((255, 150, 196)), heart(base)], "status_charm"), 18
+    if style == "dispel_burst":
+        ch = [cube((0, 0, 0), (1.0, 0.04, 1.0), base if i % 2 == 0 else hi, 0.7, (0, 45 * i, 0)) for i in range(3)]
+        ch += [cube((0, 0, 0), (0.1, 0.1, 0.1), hi, 0.95, (30 * i, 20 * i, 0)) for i in range(10)]
+        return group((0, 1.0, 0), ch, "dispel_burst"), len(ch)
+    return group((0, 0, 0), []), 0
+
+
 def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Export all ranked spells from `SPELL_CATALOG` with animated 3D caster models."""
     import copy
@@ -1088,8 +1164,11 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         is_cosmic_nova = getattr(sp, "aura_style", "") == "cosmic_nova"
         is_holy_spear = getattr(sp, "aura_style", "") == "holy_spear"
         is_smite = getattr(sp, "aura_style", "") == "smite"
+        wiki_style = str(getattr(sp, "aura_style", ""))
+        is_status_fx = wiki_style in _STATUS_WIKI_TARGET_STYLES
         is_target_showcase = (
             sp.target_type in ("allies", "all_allies", "self_or_allies", "any")
+            or is_status_fx
             or is_holy_spear
             or is_smite
             or is_rising_ring
@@ -1242,6 +1321,10 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(cross_group)
             model_tree.setdefault("ch", []).append(glow_group)
             part_count += 4
+        elif is_status_fx or wiki_style == "venom_mist":
+            fx_group, fx_parts = _wiki_status_fx(wiki_style, sp.color_rgb, sp.core_rgb)
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += fx_parts
         elif sp.school == "projectile":
             # Scale proportionally to caster size AND spell rank tier so Adept+ visibly dwarfs Apprentice!
             caster_scale = 1.65 if is_tall else 1.0
@@ -1681,6 +1764,10 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(aura_children)
 
+        if wiki_style == "venom_bolt":  # poison bubbles boil up where the bolt lands (the bolt itself is the generic projectile fx)
+            fx_group, fx_parts = _wiki_status_fx(wiki_style, sp.color_rgb, sp.core_rgb)
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += fx_parts
         if is_summon and base_monster is not None and base_monster.get("palette"):
             palette = copy.deepcopy(base_monster["palette"])
         else:

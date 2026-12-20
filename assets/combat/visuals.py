@@ -14,7 +14,9 @@ from ui.spell_fx_shapes import (
     build_arrow_glyph,
     build_fervor_cross,
     build_frozen_analog_clock,
+    build_status_glyph,
     make_rising_ring_mesh,
+    pose_status_glyph,
     pose_fervor_cross,
     pose_orbit_bar,
     pose_rising_ring,
@@ -44,6 +46,7 @@ _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int
     "adept_bolt": ((255, 254, 214), (255, 226, 48), (255, 194, 28)),
     "adept_void": ((186, 132, 255), (46, 18, 86), (18, 10, 32)),
     "adept_slow": ((208, 244, 255), (96, 186, 236), (54, 126, 196)),
+    "apprentice_envenom": ((226, 255, 150), (86, 214, 64), (40, 136, 38)),
     "archmage_chain_lightning": ((248, 254, 255), (112, 226, 255), (244, 226, 98)),
     "archmage_nova": ((255, 246, 214), (244, 168, 86), (186, 94, 244)),
     "sapper_bomb": ((255, 224, 96), (246, 102, 28), (58, 56, 62)),
@@ -1084,6 +1087,67 @@ class _VoidHazardVisual:
         destroy(self.root)
 
 
+class _MistHazardVisual:
+    """Archmage's Venom Mist: a rolling emerald miasma bank with rising toxic bubbles."""
+
+    def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
+        self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z))
+        r = max(0.8, float(hazard.radius))
+        self.radius = r
+        cr, cg, cb = hazard.color_rgb
+        kr, kg, kb = hazard.core_rgb
+        self._floor = Entity(
+            parent=self.root, model="cube", position=(0.0, 0.01, 0.0), scale=(r * 2.0, 0.014, r * 2.0),
+            color=color.rgba32(cr, cg, cb, 120), shader=unlit_shader, unlit=True,
+        )
+        self._puffs: list[tuple[Entity, float, float, float]] = []
+        for i in range(14):
+            ang = i * (math.tau / 14.0) + (i % 3) * 0.2
+            dist = r * (0.25 + 0.6 * ((i * 37) % 10) / 10.0)
+            sc = r * (0.42 + 0.14 * (i % 3))
+            col = color.rgba32(cr, cg, cb, 118) if i % 2 == 0 else color.rgba32(kr, kg, kb, 92)
+            ent = Entity(
+                parent=self.root, model="cube", position=(math.cos(ang) * dist, 0.30, math.sin(ang) * dist),
+                scale=(sc, sc * 0.55, sc), rotation=(0.0, ang * 57.0, 0.0), color=col, shader=unlit_shader, unlit=True,
+            )
+            self._puffs.append((ent, ang, dist, sc))
+        self._bubbles: list[tuple[Entity, float]] = []
+        for i in range(9):
+            ent = Entity(
+                parent=self.root, model="cube", scale=(0.14, 0.14, 0.14),
+                color=color.rgba32(kr, kg, kb, 220), shader=unlit_shader, unlit=True,
+            )
+            self._bubbles.append((ent, i / 9.0))
+
+    def sync(self, hazard: GroundHazard, time_s: float) -> None:
+        self.root.position = (hazard.x, hazard.y + 0.02, hazard.z)
+        if hazard.age < 0.6:
+            env = 0.2 + 0.8 * (hazard.age / 0.6)
+        elif hazard.age > hazard.max_age - 1.2:
+            env = max(0.05, (hazard.max_age - hazard.age) / 1.2)
+        else:
+            env = 1.0
+        self.root.scale = (env, 1.0, env)
+        for i, (ent, ang0, dist0, sc) in enumerate(self._puffs):
+            ang = ang0 + time_s * (0.32 if i % 2 == 0 else -0.26)
+            d = dist0 * (0.9 + 0.12 * math.sin(time_s * 1.4 + i))
+            ent.position = (math.cos(ang) * d, 0.26 + 0.20 * (0.5 + 0.5 * math.sin(time_s * 1.7 + i * 0.8)), math.sin(ang) * d)
+            pulse = 1.0 + 0.12 * math.sin(time_s * 2.1 + i * 1.3)
+            ent.scale = (sc * pulse, sc * 0.55 * pulse, sc * pulse)
+            ent.rotation_y = math.degrees(ang) + time_s * 14.0
+        for i, (ent, phase) in enumerate(self._bubbles):
+            p = (time_s * 0.40 + phase) % 1.0
+            ang = phase * math.tau * 3.0 + time_s * 0.9
+            rad = self.radius * (0.2 + 0.62 * ((i * 53) % 10) / 10.0)
+            sc = 0.16 * (1.0 - 0.5 * p)
+            ent.position = (math.cos(ang) * rad, 0.15 + p * 1.5, math.sin(ang) * rad)
+            ent.scale = (sc, sc, sc)
+            ent.rotation = (time_s * 80.0, time_s * 110.0, 0.0)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
 class _ChainLightningVisual:
     """Persistent, violently vibrating yellow chain of lightning tethered between caster and player."""
 
@@ -1554,6 +1618,7 @@ class CombatVisualManager:
         self._haste_arrow_auras: dict[str, Entity] = {}
         self._slow_arrow_auras: dict[str, tuple[Entity, list[list[Entity]]]] = {}
         self._stop_clock_auras: dict[str, Entity] = {}
+        self._status_glyphs: dict[tuple[str, str], Entity] = {}
         self._frozen_monster_times: dict[str, float] = {}
         self._frozen_player_time: float | None = None
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
@@ -1664,6 +1729,8 @@ class CombatVisualManager:
         clk_root = self._stop_clock_auras.pop(mid, None)
         if clk_root is not None:
             destroy(clk_root)
+        for gkey in [k for k in self._status_glyphs if k[0] == mid]:
+            destroy(self._status_glyphs.pop(gkey))
         self._frozen_monster_times.pop(mid, None)
 
     def clear_monsters(self) -> None:
@@ -1691,6 +1758,9 @@ class CombatVisualManager:
         for clk_root in self._stop_clock_auras.values():
             destroy(clk_root)
         self._stop_clock_auras.clear()
+        for glyph in self._status_glyphs.values():
+            destroy(glyph)
+        self._status_glyphs.clear()
         self._frozen_monster_times.clear()
         self._frozen_player_time = None
         self.clear_projectiles()
@@ -2176,6 +2246,9 @@ class CombatVisualManager:
                 clk_far = self._stop_clock_auras.get(m.id)
                 if clk_far is not None:
                     _set_enabled(clk_far, False)
+                for gkey, gent in self._status_glyphs.items():
+                    if gkey[0] == m.id:
+                        _set_enabled(gent, False)
                 continue
             existing_vis = self._monster_visuals.get(m.id)
             if existing_vis is None or getattr(existing_vis, "monster", None) is not m:
@@ -2245,6 +2318,7 @@ class CombatVisualManager:
             self._sync_haste_aura(m, vis_time_s)
             self._sync_slow_aura(m, vis_time_s)
             self._sync_stop_clock_aura(m)
+            self._sync_status_auras(m, vis_time_s)
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
@@ -2278,7 +2352,8 @@ class CombatVisualManager:
             self._hazard_visuals.pop(hid).destroy_all()
         for hid, hz in active_hazards.items():
             if hid not in self._hazard_visuals:
-                self._hazard_visuals[hid] = _VoidHazardVisual(hz, self.world_root)
+                vis_cls = _MistHazardVisual if hz.spell_id == "archmage_venom_mist" else _VoidHazardVisual
+                self._hazard_visuals[hid] = vis_cls(hz, self.world_root)
             self._hazard_visuals[hid].sync(hz, time_s)
 
         # 1b-iii. Sync active channeled lightning beams (e.g. Overseer's Archmage's Chain Lightning)
@@ -2579,9 +2654,30 @@ class CombatVisualManager:
             for pt in pts:
                 pt.color = c_arrow
 
+    _STATUS_GLYPH_ATTRS: tuple[tuple[str, str], ...] = (
+        ("poison", "is_poisoned"), ("frailty", "is_frail"), ("silence", "is_silenced"),
+        ("sleep", "is_asleep"), ("dread", "is_dreading"), ("charm", "is_charmed"),
+    )
+
+    def _sync_status_auras(self, m: Monster, time_s: float) -> None:
+        """Poison bubbles, frailty shards, silence seal, sleep Zs, dread eyes and charm hearts over afflicted monsters."""
+        hy = float(getattr(m, "overhead_fx_height", 2.34))
+        for kind, attr in self._STATUS_GLYPH_ATTRS:
+            key = (m.id, kind)
+            glyph = self._status_glyphs.get(key)
+            if not bool(m.alive and getattr(m, attr, False)):
+                if glyph is not None:
+                    _set_enabled(glyph, False)
+                continue
+            if glyph is None:
+                glyph = build_status_glyph(kind, self.world_root)
+                self._status_glyphs[key] = glyph
+            _set_enabled(glyph, True)
+            pose_status_glyph(glyph, m.x, m.y, m.z, time_s, head_y=hy)
+
     def _sync_stop_clock_aura(self, m: Monster) -> None:
         """Suspend a completely frozen white-and-black analog clock above a stopped target's head."""
-        active = bool(m.alive and getattr(m, "is_stopped", False))
+        active = bool(m.alive and float(getattr(m, "stop_timer", 0.0)) > 0.0)  # Lullaby shows Zs instead of the clock
         clk = self._stop_clock_auras.get(m.id)
         if not active:
             if clk is not None:

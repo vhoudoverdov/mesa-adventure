@@ -5,6 +5,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from assets.magic import SPELL_CATALOG as _SPELL_CATALOG
 from assets.magic import ChanneledBeam, GroundHazard, LockSpell, MagicProjectile, SpellSlot
 
 # Cap (seconds) on the player staff/wand spell cooldown so 10s+ spells never lock out the weapon.
@@ -21,6 +22,7 @@ from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core import threat as _threat
 from core.elements import apply_elemental_hit
+from core import status_effects as _status
 from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
 from core.emergence import (
@@ -1440,6 +1442,120 @@ class CombatController:
         self.swing_timer = 0.0
         self.cooldown_timer = 0.0
 
+    # ------------------------------------------------------------------ affliction spells (core/status_effects.py)
+    def _monster_status_kill(self, m: Monster, events: list[CombatEvent], label: str, damage_type: str = "nature") -> None:
+        """Pay out a monster that a poison tick just killed (loot + XP once; allies/charmed foes give nothing)."""
+        m.status_killed = False
+        if getattr(m, "is_player_ally", False):
+            if getattr(m, "is_mercenary", False) or getattr(m, "is_summoned", False):
+                events.append(
+                    CombatEvent(kind="hit", damage=0, damage_type=damage_type, x=m.x, y=m.y + 1.5, z=m.z,
+                                target_name=m.name, message=f"{m.name} succumbs to {label}!")
+                )
+            self._finalize_dead_ally(m, events)
+            return
+        if m.species_id == "loot_chest":
+            return
+        self.total_defeated += 1
+        dropped_c = roll_monster_currency_drop(m)
+        if dropped_c > 0:
+            self._spawn_coin_burst(m.x, m.y, m.z, dropped_c)
+        self.spawn_monster_item_drop(m)
+        events.append(
+            CombatEvent(
+                kind="kill", damage=1, damage_type=damage_type, x=m.x, y=m.y + 1.5, z=m.z, target_name=m.name,
+                message=f"{m.name} succumbed to {label}!", monster_species_id=m.species_id,
+                monster_level=m.level, monster_xp_reward=m.xp_reward,
+            )
+        )
+
+    def _tick_monster_status(self, m: Monster, dt: float, events: list[CombatEvent]) -> None:
+        """Advance one monster's afflictions (poison ticks, sleep, silence, dread, charm expiry)."""
+        if not (m.poison_timer > 0.0 or m.frailty_timer > 0.0 or m.silence_timer > 0.0 or m.sleep_timer > 0.0
+                or m.dread_timer > 0.0 or m.charm_timer > 0.0):
+            return
+        was_charmed = m.charm_timer > 0.0
+        lost = m.tick_status_effects(dt)
+        if was_charmed and m.charm_timer <= 0.0 and m.alive:
+            events.append(
+                CombatEvent(kind="alert", x=m.x, y=m.y + 1.6, z=m.z, target_name=m.name,
+                            message=f"{m.name} shakes off the charm and remembers whose side it is on!")
+            )
+        if m.status_killed:
+            self._monster_status_kill(m, events, "poison")
+        elif lost > 0 and not getattr(m, "is_player_ally", False):
+            events.append(
+                CombatEvent(kind="hit", damage=lost, damage_type="nature", x=m.x, y=m.y + 1.5, z=m.z, target_name=m.name,
+                            message=f"{m.name} writhes from poison for {lost} nature dmg ({m.hp}/{m.max_hp} HP)")
+            )
+
+    def _apply_bolt_status(self, bolt, victim, events: list[CombatEvent], *, player_effects=None) -> None:
+        """On-hit status of a bolt (Envenom): poison a monster/ally `victim`, or the player when `victim == "player"`."""
+        sp = _SPELL_CATALOG.get(bolt.spell_id)
+        if sp is None or _status.status_kind(sp) != "poison":
+            return
+        if victim == "player":
+            eff = _status.apply_status_to_player(sp, player_effects, caster_name=bolt.owner_name)
+            if eff is not None:
+                events.append(
+                    CombatEvent(kind="debuff", x=0.0, y=0.0, z=0.0, target_name="player",
+                                message=f"{bolt.owner_name}'s {sp.name} POISONS you ({sp.poison_damage}/s for {int(sp.buff_duration)}s)!")
+                )
+            return
+        ok, _ = _status.apply_status_to_monster(sp, victim, caster_id=bolt.owner_id or "player")
+        if ok:
+            events.append(
+                CombatEvent(kind="debuff", x=victim.x, y=victim.y + 1.6, z=victim.z, target_name=victim.name,
+                            message=f"{victim.name} is POISONED by {sp.name} ({sp.poison_damage}/s for {int(sp.buff_duration)}s)!")
+            )
+
+    def _cast_affliction_spell(
+        self, spell, target, *, px: float, py: float, pz: float, monsters, player_effects, rem: int, max_c: int,
+        depleted_note: str, events: list[CombatEvent], rng=None,
+    ) -> bool:
+        """Player-cast Dispel / Hex / Silence / Lullaby / Dread / Charm / Venom Mist (charge already spent). True if handled."""
+        kind = _status.status_kind(spell)
+        if kind not in ("dispel", "frailty", "silence", "sleep", "dread", "charm", "poison") or spell.id == "apprentice_envenom":
+            return False
+        note = f"[{rem}/{max_c} charges]{depleted_note}"
+        if kind == "dispel" and target == "player":
+            washed = player_effects.cleanse() if player_effects is not None else []
+            events.append(CombatEvent(kind="cast", damage=0, damage_type="holy", x=px, y=py + 1.25, z=pz, target_name=spell.name,
+                                      message=f"Cast {spell.name} on yourself ({', '.join(washed) if washed else 'nothing to wash away'}) {note}"))
+            return True
+        if kind == "poison":  # Venom Mist: a lingering cloud under the target
+            self._proj_seq += 1
+            dmg = max(1, spell.roll_damage(rng=rng) + self.player_stats.spell_damage_bonus)
+            self.hazards.append(
+                GroundHazard(
+                    hazard_id=f"pmist_{self._proj_seq}", spell_id=spell.id, owner_id="player", owner_name=self.weapon.name,
+                    x=target.x, y=target.y, z=target.z, radius=float(spell.zone_radius), damage=dmg, damage_type="nature",
+                    tick_interval=float(spell.tick_interval), max_age=float(spell.buff_duration), from_player=True,
+                    color_rgb=tuple(spell.color_rgb), core_rgb=tuple(spell.core_rgb),
+                )
+            )
+            events.append(CombatEvent(kind="cast", damage=dmg, damage_type="nature", x=target.x, y=target.y + 0.5, z=target.z,
+                                      target_name=spell.name, message=f"Cast {spell.name} {note}"))
+            return True
+        if target == "player" or target is None:
+            return False
+        ok, detail = _status.apply_status_to_monster(spell, target, caster_id="player", origin=(px, pz))
+        label = {"frailty": "FRAIL", "silence": "SILENCED", "sleep": "ASLEEP", "dread": "TERRIFIED", "charm": "CHARMED", "dispel": "DISPELLED"}[kind]
+        if kind == "dispel":
+            msg = f"Cast {spell.name} on {target.name} ({detail}) {note}"
+        elif ok:
+            msg = f"Cast {spell.name} on {target.name} - {label} for {int(round(float(spell.buff_duration)))}s! {note}"
+        else:
+            msg = f"{target.name} {detail or 'shrugs off ' + spell.name}! {note}"
+        if kind == "charm" and ok:
+            _threat.note_cc(target, _threat.PLAYER_ID)
+        elif ok and kind in ("frailty", "silence", "dread") and not getattr(target, "is_player_ally", False):
+            target.engaged = True
+            _threat.note_cc(target, _threat.PLAYER_ID)
+        events.append(CombatEvent(kind="debuff", damage=0, damage_type="magic", x=target.x, y=target.y + 1.6, z=target.z,
+                                  target_name=target.name, message=msg))
+        return True
+
     def try_cast_staff_spell(
         self,
         px: float,
@@ -1496,6 +1612,13 @@ class CombatController:
             return events
         spell = self.weapon.get_active_spell()
         if spell is None:
+            return events
+        if player_effects is not None and getattr(player_effects, "is_silenced", False):
+            events.append(
+                CombatEvent(kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name,
+                            message=f"{spell.name} dies on your lips - you are SILENCED!")
+            )
+            self.cooldown_timer = 0.3
             return events
 
         if not self.weapon_drawn:
@@ -1733,6 +1856,13 @@ class CombatController:
         depleted_note = " (Depleted)" if rem <= 0 else ""
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
         tgt_type = str(getattr(spell, "target_type", "enemy") or "enemy").lower()
+
+        # 4b. Affliction spells (Dispel, Hex of Frailty, Silence, Lullaby, Dread, Charm, Venom Mist)
+        if _status.is_status_spell(spell) and self._cast_affliction_spell(
+            spell, target, px=px, py=py, pz=pz, monsters=monsters, player_effects=player_effects,
+            rem=rem, max_c=max_c, depleted_note=depleted_note, events=events, rng=rng,
+        ):
+            return events
 
         # 5. Beneficial spells (healing, buff, ward, regen) on player, ally, or party (`all_allies`)
         if eff_type in ("healing", "buff", "regen"):
@@ -3335,6 +3465,90 @@ class CombatController:
                 )
             )
 
+    def _monster_status_casts(
+        self, m: Monster, dt: float, tgt_x: float, tgt_y: float, tgt_z: float, tgt_alive: bool, target_ally,
+        living_allies, player_effects, world, events: list[CombatEvent],
+    ) -> None:
+        """Hostile caster uses one of its affliction spells (Envenom, Venom Mist, Hex, Silence, Lullaby, Dread, Charm, Dispel)."""
+        in_party = [a for a in (living_allies or ()) if a.alive and not a.removed]
+
+        def charm_victim(sp):
+            best, best_d = None, float(sp.cast_range)
+            for a in in_party:
+                if not getattr(a, "is_summoned", False) or _status.charm_block_reason(a):
+                    continue
+                d = math.hypot(a.x - m.x, a.z - m.z)
+                if d <= best_d:
+                    best, best_d = a, d
+            return best
+
+        def wanted(sp) -> bool:
+            kind = _status.status_kind(sp)
+            if kind == "charm":
+                return charm_victim(sp) is not None
+            if target_ally is not None:
+                a = target_ally
+                if kind == "dispel":
+                    return any(float(getattr(a, t, 0.0) or 0.0) > 0.0 for t in _status.ENCHANTMENT_TIMERS)
+                if kind in ("poison", "frailty", "silence", "sleep", "dread"):
+                    return not _status.is_status_immune(a, kind) and float(getattr(a, f"{kind}_timer", 0.0) or 0.0) <= 0.0
+                return True
+            pe = player_effects
+            if kind == "dispel":
+                return _status.player_has_buffs(pe)
+            if pe is None:
+                return False
+            if kind == "poison":
+                return not pe.has("apprentice_envenom") and not pe.has("archmage_venom_mist")
+            if kind == "silence":
+                return not pe.is_silenced
+            if kind == "sleep":
+                return not pe.is_asleep and not pe.is_stopped
+            return not pe.has(sp.id)
+
+        for sp in m.try_cast_status(dt, tgt_x, tgt_z, tgt_alive, wanted=wanted):
+            kind = _status.status_kind(sp)
+            who = target_ally.name if target_ally is not None else "you"
+            self._proj_seq += 1
+            if sp.school == "projectile":
+                f_rad = math.atan2(tgt_x - m.x, tgt_z - m.z)
+                origin = (m.x + math.sin(f_rad) * 0.5, m.y + 0.85, m.z + math.cos(f_rad) * 0.5)
+                self.projectiles.extend(sp.cast(m.id, m.name, origin, (tgt_x, tgt_y + 1.0, tgt_z), self._proj_seq, rng=m._rng))
+                events.append(CombatEvent(kind="cast", damage_type=sp.damage_type, x=origin[0], y=origin[1], z=origin[2],
+                                          target_name=m.name, message=f"{m.name} spat {sp.name} at {who}!"))
+                continue
+            if sp.school == "hazard":
+                gy, _ = world.sample_ground(tgt_x, tgt_z)
+                hz = sp.spawn_hazard(owner_id=m.id, owner_name=m.name, target=(tgt_x, gy, tgt_z), seq=self._proj_seq, rng=m._rng)
+                self.hazards.append(hz)
+                events.append(CombatEvent(kind="hazard", damage_type=hz.damage_type, x=hz.x, y=hz.y + 0.1, z=hz.z,
+                                          target_name=m.name, message=f"{m.name} exhaled {sp.name} over {who}!"))
+                continue
+            if kind == "charm":
+                victim = charm_victim(sp)
+                if victim is not None and _status.apply_status_to_monster(sp, victim, caster_id=m.id)[0]:
+                    events.append(CombatEvent(kind="debuff", x=victim.x, y=victim.y + 1.8, z=victim.z, target_name=victim.name,
+                                              message=f"{m.name} cast {sp.name} - {victim.name} turns on you for {int(sp.buff_duration)}s!"))
+                continue
+            if target_ally is not None:
+                ok, detail = _status.apply_status_to_monster(sp, target_ally, caster_id=m.id, origin=(m.x, m.z))
+                msg = f"{m.name} cast {sp.name} on {target_ally.name}" + (f" ({detail})" if kind == "dispel" else "")
+                events.append(CombatEvent(kind="debuff", x=target_ally.x, y=target_ally.y + 1.7, z=target_ally.z,
+                                          target_name=target_ally.name, message=msg + "!"))
+                continue
+            if kind == "dispel":
+                gone = _status.dispel_player_buffs(player_effects)
+                msg = f"{m.name} cast {sp.name} - your {', '.join(gone) if gone else 'enchantments'} unravel!"
+            else:
+                _status.apply_status_to_player(sp, player_effects, caster_name=m.name)
+                msg = {
+                    "frailty": f"{m.name} cast {sp.name} on you - your defences crack (+20% damage taken for {int(sp.buff_duration)}s)!",
+                    "silence": f"{m.name} cast {sp.name} on you - SILENCED for {int(sp.buff_duration)}s!",
+                    "sleep": f"{m.name} cast {sp.name} on you - you drift into sleep (a hit wakes you, harder)!",
+                    "dread": f"{m.name} cast {sp.name} on you - DREAD grips you for {int(sp.buff_duration)}s!",
+                }.get(kind, f"{m.name} cast {sp.name} on you!")
+            events.append(CombatEvent(kind="debuff", x=tgt_x, y=tgt_y + 1.65, z=tgt_z, target_name="player", message=msg))
+
     def _hedge_mage_engage(
         self,
         ally,
@@ -3580,6 +3794,8 @@ class CombatController:
                 say("debuff", f"{ally.name} cast {atk.name} on {enemy.name} — STOPPED for {int(round(dur_st))}s!{note}", enemy.x, enemy.y + 1.6, enemy.z, enemy.name)
             else:
                 say("alert", f"{enemy.name} shrugs off {atk.name}!", enemy.x, enemy.y + 1.6, enemy.z, enemy.name)
+        elif kind == "status":
+            self._merc_status_cast(ally, atk, enemy, events, note=note)
         elif kind in ("heal", "regen", "bless", "ward", "haste", "enrage", "fervor"):
             self._hedge_mage_cast_support(ally, atk, kind, plan.target, monsters, px, py, pz, events, note, player_effects)
         elif kind == "summon":
@@ -3668,13 +3884,43 @@ class CombatController:
             CombatEvent(kind="buff", x=tx, y=ty, z=tz, target_name=ally.name, message=f"{ally.name} cast {atk.name} on {who}!{note}")
         )
 
+    def _merc_status_cast(self, ally, spell, enemy, events: list, *, note: str = "") -> None:
+        """A mercenary or Hedge-Mage casts an affliction spell (Hex, Silence, Lullaby, Dread, Charm, Dispel, Venom Mist) at `enemy`."""
+        kind = _status.status_kind(spell)
+        if kind == "poison" and spell.school == "hazard":
+            self._proj_seq += 1
+            self.hazards.append(
+                GroundHazard(
+                    hazard_id=f"mmist_{self._proj_seq}", spell_id=spell.id, owner_id=ally.id, owner_name=ally.name,
+                    x=enemy.x, y=enemy.y, z=enemy.z, radius=float(spell.zone_radius), damage=max(1, spell.roll_damage()),
+                    damage_type="nature", tick_interval=float(spell.tick_interval), max_age=float(spell.buff_duration),
+                    from_player=True, color_rgb=tuple(spell.color_rgb), core_rgb=tuple(spell.core_rgb),
+                )
+            )
+            events.append(CombatEvent(kind="cast", damage_type="nature", x=enemy.x, y=enemy.y + 0.5, z=enemy.z, target_name=spell.name,
+                                      message=f"{ally.name} cast {spell.name} under {enemy.name}{note}"))
+            return
+        ok, detail = _status.apply_status_to_monster(spell, enemy, caster_id=ally.id, origin=(ally.x, ally.z))
+        if ok:
+            msg = f"{ally.name} cast {spell.name} on {enemy.name}" + (f" ({detail})" if kind == "dispel" else f" - {kind.upper()} for {int(round(float(spell.buff_duration)))}s") + f"!{note}"
+        else:
+            msg = f"{enemy.name} shrugs off {spell.name}!{note}"
+        events.append(CombatEvent(kind="debuff", x=enemy.x, y=enemy.y + 1.6, z=enemy.z, target_name=enemy.name, message=msg))
+
     def _merc_cast_staff_spell(self, ally, staff, enemy, events: list) -> bool:
         """Mercenary fires one charge of its staff's ranged spell (Magic Bolt family or Adept's Bolt) at `enemy`."""
         spell = staff.get_active_spell()
-        if spell is None or not staff.consume_spell_charge():
+        if spell is None or getattr(ally, "is_silenced", False) or not staff.consume_spell_charge():
             return False
         rem, max_c = staff.current_charges, staff.max_charges
         depleted_note = " (Depleted)" if rem <= 0 else ""
+        if _status.is_status_spell(spell) and spell.id != "apprentice_envenom":
+            ally.attack_cooldown_timer = max(0.9, float(getattr(spell, "cooldown", 1.6)))
+            ally.attack_swing_timer = 0.30
+            if hasattr(ally, "cast_anim_timer"):
+                ally.cast_anim_timer = 0.50
+            self._merc_status_cast(ally, spell, enemy, events, note=f" [{rem}/{max_c} charges]{depleted_note}")
+            return True
         if spell.id == "adept_slow":
             from core.spell_targeting import apply_slow_to_monster
 
@@ -3920,6 +4166,8 @@ class CombatController:
             if m.removed:
                 continue
             m.tick_shield_guard(dt)
+            if m.alive:
+                self._tick_monster_status(m, dt, events)
             if not getattr(m, "is_player_ally", False):
                 if not getattr(m, "_gcd_bound", False):
                     m._gcd_bound = True
@@ -4318,6 +4566,8 @@ class CombatController:
                             message=f"{m.name} cast {sp.name} on you (-50% move speed for {int(round(sp.buff_duration))}s)!",
                         )
                     )
+            if m.status_slots and m.alive:
+                self._monster_status_casts(m, dt, tgt_x, tgt_y, tgt_z, tgt_alive, target_ally, living_allies, player_effects, world, events)
             if hasattr(m, "try_cast_ward") and m.alive:
                 ward_casts = m.try_cast_ward(dt, hostile_monsters)
                 for sp, ally in ward_casts:
@@ -4681,6 +4931,8 @@ class CombatController:
                                 message=hit_msg,
                             )
                         )
+                    if not killed:
+                        self._apply_bolt_status(bolt, hit_monster, events)
                     react_hits = evaluate_monster_reactions(
                         trigger="attacked",
                         subject=hit_monster,
@@ -4768,6 +5020,8 @@ class CombatController:
                                 message=f"{bolt.owner_name} blasted {hit_ally.name} for -{actual_a} HP ({hit_ally.hp}/{hit_ally.max_hp})",
                             )
                         )
+                    if hit_ally.alive:
+                        self._apply_bolt_status(bolt, hit_ally, events)
                     continue
                 if math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
                     bolt.alive = False
@@ -4811,6 +5065,7 @@ class CombatController:
                         damage_type=bolt.damage_type,
                         player_effects=player_effects,
                     )
+                    self._apply_bolt_status(bolt, "player", events, player_effects=player_effects)
                     continue
 
             alive_bolts.append(bolt)
@@ -4825,6 +5080,10 @@ class CombatController:
             if hz.age >= hz.max_age:
                 hz.alive = False
                 continue
+            _hz_spell = _SPELL_CATALOG.get(hz.spell_id)
+            _hz_name = getattr(_hz_spell, "name", "Adept's Void")
+            _hz_status = _status.is_status_spell(_hz_spell) and _status.status_kind(_hz_spell) == "poison"
+            _hz_short = "Venom Mist" if _hz_status else "Void"
             if getattr(hz, "from_player", False):
                 if hz.player_tick_timer > 0.0:
                     hz.player_tick_timer = max(0.0, hz.player_tick_timer - dt)
@@ -4842,7 +5101,7 @@ class CombatController:
                                 caster_id="player",
                                 damage=hz.damage,
                                 damage_type=hz.damage_type,
-                                spell_label="Adept's Void",
+                                spell_label=_hz_name,
                                 px=px,
                                 py=py,
                                 pz=pz,
@@ -4873,7 +5132,7 @@ class CombatController:
                                         y=m.y + 1.5,
                                         z=m.z,
                                         target_name=m.name,
-                                        message=f"Defeated {m.name} with Adept's Void (-{actual} shadow dmg)!",
+                                        message=f"Defeated {m.name} with {_hz_name} (-{actual} {hz.damage_type} dmg)!",
                                         monster_species_id=m.species_id,
                                         monster_level=m.level,
                                         monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
@@ -4889,9 +5148,11 @@ class CombatController:
                                         y=m.y + 1.5,
                                         z=m.z,
                                         target_name=m.name,
-                                        message=f"Adept's Void seared {m.name} for {actual} shadow dmg ({m.hp}/{m.max_hp} HP)",
+                                        message=f"{_hz_name} seared {m.name} for {actual} {hz.damage_type} dmg ({m.hp}/{m.max_hp} HP)",
                                     )
                                 )
+                                if _hz_status:
+                                    _status.apply_status_to_monster(_hz_spell, m, caster_id="player")
                 alive_hazards.append(hz)
                 continue
             if getattr(hz, "from_trap", False):
@@ -4943,13 +5204,17 @@ class CombatController:
                 and abs(py - hz.y) <= 1.6
             )
             if in_zone:
+                if _hz_status and player_effects is not None and not self.is_ko:
+                    cur = player_effects.get(hz.spell_id)
+                    if cur is None or cur.remaining_s < 1.6:
+                        _status.apply_status_to_player(_hz_spell, player_effects, caster_name=hz.owner_name)
                 if hz.player_tick_timer > 0.0:
                     hz.player_tick_timer = max(0.0, hz.player_tick_timer - dt)
                 if hz.player_tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
                     hz.player_tick_timer = hz.tick_interval
                     self._apply_player_damage(
                         hz.damage,
-                        f"{hz.owner_name}'s Void",
+                        f"{hz.owner_name}'s {_hz_short}",
                         px,
                         py,
                         pz,
@@ -4970,7 +5235,9 @@ class CombatController:
                         math.hypot(am.x - hz.x, am.z - hz.z) <= (hz.radius + float(getattr(am, "collision_radius", 0.45)))
                         and abs(am.y - hz.y) <= 1.8
                     ):
-                        self._damage_party_ally(am, hz.damage, hz.damage_type, f"{hz.owner_name}'s Void", hz.x, hz.z, events, verb="seared", src=hz.owner_id, hostiles=hostile_monsters)
+                        self._damage_party_ally(am, hz.damage, hz.damage_type, f"{hz.owner_name}'s {_hz_short}", hz.x, hz.z, events, verb="seared", src=hz.owner_id, hostiles=hostile_monsters)
+                        if _hz_status and am.alive:
+                            _status.apply_status_to_monster(_hz_spell, am, caster_id=hz.owner_id)
                         hit_any = True
                 ally_tick = hz.tick_interval if hit_any else 0.0
             hz.ally_tick_timer = ally_tick

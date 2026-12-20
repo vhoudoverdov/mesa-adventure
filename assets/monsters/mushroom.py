@@ -34,6 +34,8 @@ class Mushroom(Beast):
             seed=seed,
         )
         self.spell_slot: SpellSlot = SpellSlot(spell or SporeBolt())
+        from assets.magic import SPELL_CATALOG as _SC
+        self.status_slots = [SpellSlot(_SC["apprentice_envenom"], max_uses=4, recharge_seconds=None)]
 
     @property
     def species_id(self) -> str:
