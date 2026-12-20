@@ -66,8 +66,8 @@ EXPLICIT_REQUIREMENTS: dict[str, tuple[int, dict[str, int]]] = {
     "claymore": (4, {"strength": 13}),
 }
 
-_LIGHT_BLADE_TOKENS = ("dagger", "estoc", "rapier", "shamshir", "crossbow", "bow", "sling")
-_MAX_ARMOR_STAT_EXCESS = 40
+_LIGHT_BLADE_TOKENS = ("dagger", "dirk", "estoc", "rapier", "shamshir", "seax", "crossbow", "arbalest", "bow", "sling")
+_MAX_ARMOR_STAT_EXCESS = 56
 
 
 def _max_int(text: str) -> int:
@@ -161,8 +161,10 @@ def _weapon_requirements(item) -> ItemRequirements:
             level = _clamp(int(avg - 2), 1, 5)
         elif rarity == "magic":
             level = _rarity_level(rarity, _clamp((hi - 10) // 2, 0, 4) + max(0, rank - 1))
+        elif rarity == "renowned":
+            level = _rarity_level(rarity, _clamp((hi - 17) // 2, 0, 18) + max(0, rank - 1))
         else:
-            level = _rarity_level(rarity, _clamp((hi - 17) // 2, 0, 4) + max(0, rank - 1))
+            level = _rarity_level(rarity, _clamp((hi - 18) * 2, 0, 58) + max(0, rank - 1) * 3)
         # Maces need both brawn and arcane focus; heavy two-handers demand a little more Strength.
         return _reqs(
             level,
@@ -174,8 +176,10 @@ def _weapon_requirements(item) -> ItemRequirements:
         level = _clamp(int(avg - 2), 1, 5)
     elif rarity == "magic":
         level = _rarity_level(rarity, _clamp((hi - 10) // 2, 0, 4))
+    elif rarity == "renowned":
+        level = _rarity_level(rarity, _clamp((hi - 17) // 2, 0, 18))
     else:
-        level = _rarity_level(rarity, _clamp((hi - 17) // 2, 0, 4))
+        level = _rarity_level(rarity, _clamp((hi - 18) * 2, 0, 58))
     if level <= 1 and rarity == "common":
         return _reqs(1)
     excess = _excess(level, 0.85)
@@ -204,8 +208,10 @@ def _armor_requirements(item) -> ItemRequirements:
         level = _clamp(1 + armor // 4, 1, 5)
     elif rarity == "magic":
         level = _rarity_level(rarity, _clamp(armor // 5, 0, 4))
+    elif rarity == "renowned":
+        level = _rarity_level(rarity, _clamp(armor // 8, 0, 18))
     else:
-        level = _rarity_level(rarity, _clamp(armor // 8, 0, 4))
+        level = _rarity_level(rarity, _clamp(max(0, armor - 10) * 2, 0, 58))
     excess = _excess(level, 0.8)
     if "fighter" in sub:
         return _reqs(level, strength=BASE_STAT_VALUE + excess)
@@ -223,8 +229,10 @@ def _shield_requirements(item) -> ItemRequirements:
         level = _clamp(1 + armor // 2, 1, 5)
     elif rarity == "magic":
         level = _rarity_level(rarity, _clamp(armor // 4, 0, 3))
+    elif rarity == "renowned":
+        level = _rarity_level(rarity, _clamp(armor // 4, 0, 18))
     else:
-        level = _rarity_level(rarity, _clamp(armor // 4, 0, 4))
+        level = _rarity_level(rarity, _clamp(max(0, armor - 8) * 2, 0, 58))
     return _reqs(level, strength=BASE_STAT_VALUE + _excess(level, 0.8))
 
 

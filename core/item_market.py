@@ -82,7 +82,7 @@ SEASON_AFFIX_BONUS = 0.10
 
 # Lots seeded per rarity (sums to `LOT_POOL`): the realm holds a few sacred pieces, a fair spread of renowned
 # ones and plenty of lesser magic gear that only reaches the ledger's top on a bubble.
-_RARITY_QUOTA: dict[str, int] = {"sacred": 4, "renowned": 28, "magic": 28}
+_RARITY_QUOTA: dict[str, int] = {"sacred": 12, "renowned": 26, "magic": 22}
 _LOT_CATEGORIES = ("weapon", "armor", "shield", "trinket")
 _RARITY_ORDER = {"common": 0, "magic": 1, "renowned": 2, "sacred": 3}
 

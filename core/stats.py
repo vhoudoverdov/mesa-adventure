@@ -78,6 +78,7 @@ class CharacterStats:
     bonus_ward_flat: int = 0
     shield_block_reduction: int = 0
     shield_armor_bonus: int = 0
+    armor_rating: int = 0
     spell_cooldown_mult: float = 1.0   # Alchemy potions: < 1 shortens staff/wand spell cooldowns
 
     def _non_alloc_delta(self, key: str) -> int:
@@ -108,6 +109,26 @@ class CharacterStats:
         return legacy + int(round(self._alloc("dexterity", ALLOC_DAMAGE)))
 
     @property
+    def finesse_damage_bonus(self) -> int:
+        """Light/dual-wield/thrusting melee blades scale off whichever of STR or DEX yields the stronger edge."""
+        return max(self.melee_damage_bonus, self.ranged_damage_bonus)
+
+    def physical_armor_mitigation(self, dmg_in: int) -> int:
+        """Diminishing physical damage shaved by total equipped Armor rating (caps at 35% of hit, never reduces to 0)."""
+        if self.armor_rating <= 0 or dmg_in <= 1:
+            return 0
+        frac = (self.armor_rating / (self.armor_rating + 40.0)) * 0.35
+        return max(0, min(dmg_in - 1, int(round(dmg_in * frac))))
+
+    def glancing_dodge_reduction(self, dmg_in: int) -> int:
+        """Damage shaved on a successful Glancing Dodge: 1 HP on light hits, scaling to ~30% + DEX tier on heavy end-game blows."""
+        if dmg_in <= 1:
+            return 0
+        dex_bonus = max(0, self._non_alloc_delta("dexterity") // 12)
+        scaled = max(1, int(round(dmg_in * 0.30)) + dex_bonus)
+        return min(dmg_in - 1, scaled)
+
+    @property
     def knockback_multiplier(self) -> float:
         delta = self._non_alloc_delta("strength")
         return max(0.75, min(1.45, 1.0 + delta * 0.03))
@@ -123,7 +144,7 @@ class CharacterStats:
     def attack_cooldown_multiplier(self) -> float:
         delta = self._non_alloc_delta("dexterity")
         dex = self._alloc("dexterity", ALLOC_ATTACK_SPEED)
-        return max(0.65, min(1.25, 1.0 - delta * 0.015 - dex - self.bonus_attack_speed_pct))
+        return max(0.58, min(1.25, 1.0 - delta * 0.015 - dex - self.bonus_attack_speed_pct))
 
     @property
     def glancing_dodge_chance(self) -> float:
@@ -213,8 +234,12 @@ def _apply_innate_item_stats(
             extras["elemental_ward_sum"] += val
         elif k == "block":
             extras["shield_block_reduction"] += abs(val)
-        elif k == "armor" and str(getattr(item, "category", "") or "").lower() in ("shield", "offhand"):
-            extras["shield_armor_bonus"] += abs(val)
+        elif k == "armor":
+            cat_l = str(getattr(item, "category", "") or "").lower()
+            if cat_l in ("armor", "shield", "offhand"):
+                extras["armor_rating"] += abs(val)
+            if cat_l in ("shield", "offhand"):
+                extras["shield_armor_bonus"] += abs(val)
 
 
 def _effect_stat_deltas(effect) -> dict[str, int]:
@@ -273,6 +298,7 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         "elemental_ward_sum": 0.0,
         "shield_block_reduction": 0.0,
         "shield_armor_bonus": 0.0,
+        "armor_rating": 0.0,
     }
 
     if inventory is not None:
@@ -323,5 +349,6 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         bonus_ward_flat=total_ward_flat,
         shield_block_reduction=int(extras["shield_block_reduction"]),
         shield_armor_bonus=int(extras["shield_armor_bonus"]),
+        armor_rating=int(extras["armor_rating"]),
         spell_cooldown_mult=max(0.4, min(1.6, spell_cd_mult)),
     )
