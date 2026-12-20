@@ -146,15 +146,16 @@ class TestProfessions(MesaWorldTestCase):
         # wiki/data.json exports every fish, mineral & herb once, with normal + shiny variant models & PaintColor palettes
         from assets.professions.alchemy import POTION_CATALOG
         from assets.professions.cooking import DISH_CATALOG
+        from assets.professions.forgecraft import FORGE_RECIPES
         from assets.professions.herbalism import HERB_CATALOG
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         profs = wiki_data.get("professions", [])
-        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG) + len(DISH_CATALOG) + len(POTION_CATALOG))
+        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG) + len(DISH_CATALOG) + len(POTION_CATALOG) + len(FORGE_RECIPES))
         self.assertEqual(len({p["id"] for p in profs}), len(profs))
         valid_enums = {p.name for p in PaintColor}
         for p in profs:
-            self.assertIn(p["profession"], ("fishing", "mining", "herbalism", "cooking", "alchemy"))
+            self.assertIn(p["profession"], ("fishing", "mining", "herbalism", "cooking", "alchemy", "forging"))
             self.assertTrue(p["has_shiny"])
             self.assertIsNotNone(p["model"])
             self.assertIsNotNone(p["shiny_model"])
