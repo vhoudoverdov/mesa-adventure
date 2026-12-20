@@ -63,18 +63,48 @@ class IngredientItem(Item):
         return inv_item
 
 
+# Regional Well-Fed buff definitions: biome -> (label, stat_deltas, resist_mods, regen_hp, dmg_bonus, shiny_bonus, charge_refresh_pct)
+_BIOME_DISH_BUFFS: dict[str, tuple[str, dict[str, int], dict[str, float], int, int, float, float]] = {
+    "valley": ("Hearty Stamina", {"vitality": 2}, {}, 2, 0, 0.0, 0.0),
+    "prairie": ("Hearty Stamina", {"vitality": 2}, {}, 2, 0, 0.0, 0.0),
+    "mesa": ("Canyon Grit", {"strength": 2}, {"fire": 0.15}, 0, 2, 0.0, 0.0),
+    "badlands": ("Canyon Grit", {"strength": 2}, {"fire": 0.15}, 0, 2, 0.0, 0.0),
+    "caldera": ("Canyon Grit", {"strength": 2}, {"fire": 0.20}, 0, 2, 0.0, 0.0),
+    "alpine": ("Mountain Vigor", {"vitality": 2}, {"water": 0.15}, 0, 2, 0.0, 0.0),
+    "taiga": ("Mountain Vigor", {"vitality": 2}, {"water": 0.15}, 0, 2, 0.0, 0.0),
+    "dwarven": ("Mountain Vigor", {"vitality": 2}, {"water": 0.15}, 0, 3, 0.0, 0.0),
+    "coast": ("Tide-Lucky", {"dexterity": 2}, {"water": 0.15}, 0, 0, 0.08, 0.0),
+    "fen": ("Marsh Focus", {"magic": 2}, {"nature": 0.15, "shadow": 0.15}, 0, 0, 0.0, 10.0),
+    "hollow": ("Marsh Focus", {"magic": 2}, {"nature": 0.15, "shadow": 0.15}, 0, 0, 0.0, 12.0),
+    "dark_forest": ("Marsh Focus", {"magic": 2}, {"shadow": 0.20}, 0, 0, 0.0, 12.0),
+}
+_DEFAULT_DISH_BUFF = ("Well-Fed", {"vitality": 2}, {}, 2, 0, 0.0, 0.0)
+
+
 class DishItem(ConsumableItem):
-    """Item > Consumable > Dish — cooked meal that restores HP (Masterwork versions restore more)."""
+    """Item > Consumable > Dish — cooked meal that restores HP and grants a regional Well-Fed buff."""
 
     subtype = "dish"
 
-    def __init__(self, dish_id: str, name: str, heal: int, masterwork: bool, value: int, description: str) -> None:
+    def __init__(
+        self,
+        dish_id: str,
+        name: str,
+        heal: int,
+        masterwork: bool,
+        value: int,
+        description: str,
+        biome: str = "valley",
+        dish_rarity: str = "common",
+    ) -> None:
         self._dish_id = dish_id
         self._name = name
         self._heal = int(heal)
         self._masterwork = bool(masterwork)
         self._value = int(value)
         self._description = description
+        self._biome = str(biome or "valley").lower()
+        self._dish_rarity = str(dish_rarity or "common").lower()
 
     @property
     def id(self) -> str:
@@ -107,14 +137,50 @@ class DishItem(ConsumableItem):
 
     @property
     def stats(self) -> dict[str, str]:
+        label, _sd, _rm, _rg, _db, _sb, _cr = _BIOME_DISH_BUFFS.get(self._biome, _DEFAULT_DISH_BUFF)
+        dur = 360 if self._masterwork else 240
         out = {
             "Effect": f"Restores {self._heal} HP",
-            "Use": "Double-click to eat",
+            "Well-Fed": f"{label} ({dur}s)",
+            "Use": "Double-click to eat (or feed merc)",
             "Max Stack": "99",
         }
         if self._masterwork:
             out["Quality"] = "Masterwork"
         return out
+
+    def build_effect(self):
+        """Construct the regional Well-Fed `ActiveSpellEffect` granted on eating this dish."""
+        from core.player_effects import ActiveSpellEffect
+
+        label, sd, rm, rg, db, sb, cr = _BIOME_DISH_BUFFS.get(self._biome, _DEFAULT_DISH_BUFF)
+        rarity_mult = {"common": 1.0, "uncommon": 1.15, "rare": 1.35, "mythic": 1.6}.get(self._dish_rarity, 1.0)
+        mw_mult = 1.5 if self._masterwork else 1.0
+        scale = rarity_mult * mw_mult
+        dur = 360.0 if self._masterwork else 240.0
+        stat_deltas = {k: max(1, int(round(v * scale))) for k, v in sd.items()} or None
+        resist_mods = {k: min(0.35, round(v * scale, 2)) for k, v in rm.items()} or None
+        return ActiveSpellEffect(
+            spell_id="well_fed",
+            name=f"Well-Fed: {label}",
+            effect_type="buff",
+            remaining_s=dur,
+            duration_s=dur,
+            dispellable=True,
+            is_debuff=False,
+            damage_bonus=int(round(db * scale)) if db else 0,
+            regen_tick_hp=max(1, int(round(rg * scale))) if rg else 0,
+            regen_tick_interval=6.0,
+            color_rgb=(242, 188, 92),
+            core_rgb=(255, 240, 198),
+            icon_style="green_cross",
+            is_potion=True,
+            stack_group="well_fed",
+            stat_deltas=stat_deltas,
+            resist_mods=resist_mods,
+            shiny_bonus=round(sb * scale, 3) if sb else 0.0,
+            charge_refresh_pct=round(cr * scale, 1) if cr else 0.0,
+        )
 
     def to_inventory_item(self, quantity: int = 1, rng=None):
         inv_item = super().to_inventory_item(quantity=quantity, rng=rng)
@@ -140,14 +206,25 @@ def _build_catalog() -> dict[str, Item]:
         sh = IngredientItem(h.id, h.name, "herb", h.rarity, f"A rare, luminous {h.name} ({h.species}). Combine with fish at a campfire to cook a stew.", shiny=True)
         cat[sh.id] = sh
     for d in DISH_CATALOG:
-        cat[d.id] = DishItem(d.id, d.name, d.heal_hp, False, d.heal_hp * 4, f"{d.lore} Double-click in your inventory to eat and restore {d.heal_hp} HP.")
+        cat[d.id] = DishItem(
+            d.id,
+            d.name,
+            d.heal_hp,
+            False,
+            d.heal_hp * 4,
+            f"{d.lore} Double-click to eat (+{d.heal_hp} HP & Well-Fed) or drag to a mercenary to feed.",
+            biome=d.biome,
+            dish_rarity=d.rarity,
+        )
         cat[d.masterwork_item_id] = DishItem(
             d.id,
             d.masterwork_name,
             d.masterwork_hp,
             True,
             d.masterwork_hp * 5,
-            f"A flawlessly cooked version of {d.name}. Double-click in your inventory to eat and restore {d.masterwork_hp} HP.",
+            f"A flawlessly cooked version of {d.name}. Double-click to eat (+{d.masterwork_hp} HP & Masterwork Well-Fed) or drag to a mercenary.",
+            biome=d.biome,
+            dish_rarity=d.rarity,
         )
     return cat
 

@@ -955,6 +955,26 @@ class Mercenary(Humanoid, ABC):
         else:
             self.hp = min(new_max, old_hp) if old_hp > 0 else new_max
 
+    def feed_dish(self, dish_item: object) -> tuple[int, str]:
+        """Feed a cooked `DishItem` to this mercenary: restores HP and grants Well-Fed combat morale."""
+        if not self.alive:
+            return 0, f"{self.name} cannot eat right now."
+        heal = max(1, int(getattr(dish_item, "heal_hp", 10)))
+        before = self.hp
+        self.hp = min(self.max_hp, self.hp + heal)
+        gained = self.hp - before
+        is_mw = bool(getattr(dish_item, "_masterwork", False))
+        dur = 360.0 if is_mw else 240.0
+        dmg_bonus = 5 if is_mw else 3
+        regen_hp = 3 if is_mw else 2
+        self.bless_timer = max(self.bless_timer, dur)
+        self.bless_damage_bonus = max(self.bless_damage_bonus, dmg_bonus)
+        self.regen_timer = max(self.regen_timer, dur)
+        self.regen_tick_hp = max(self.regen_tick_hp, regen_hp)
+        dname = str(getattr(dish_item, "name", "stew"))
+        hp_part = f"+{gained} HP" if gained > 0 else "HP full"
+        return gained, f"Fed {dname} ({hp_part}, Well-Fed +{dmg_bonus} dmg for {int(dur)}s)."
+
     def take_damage(
         self,
         amount: int,
