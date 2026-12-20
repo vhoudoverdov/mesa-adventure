@@ -27,6 +27,7 @@ from core.guilds import GuildSim
 from core.caravans import CaravanSim
 from core.inn_stations import InnStationsSim
 from core.living_dungeons import LivingDungeonsSim
+from core.world_events import WorldEventSim
 from core.work_orders import WorkOrderSim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
@@ -846,6 +847,10 @@ class EmergenceManager:
             rng=random.Random(None if seed is None else seed + 693147)
         )
         self.inn_stations: InnStationsSim = InnStationsSim()
+        # Weekly announced world events (the Ogre Warlord boss): recruiting, muster and fight over the 24 explorers.
+        self.world_event_sim: WorldEventSim = WorldEventSim(
+            rng=random.Random(None if seed is None else seed + 1618033)
+        )
         self.caravans: CaravanSim = CaravanSim(
             rng=random.Random(None if seed is None else seed + 884213)
         )
@@ -1770,6 +1775,11 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(notice, category="economy")
 
+        # 8h. World events (weekly world boss): Chronicle lines now; chat lines are drained by `main.py`.
+        for cat, line in self.world_event_sim.tick_hours(dt_game_hours):
+            if self.history is not None:
+                self.history.record(line, category=cat)
+
         return new_events
 
     def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
@@ -2013,6 +2023,7 @@ class EmergenceManager:
             "work_orders": self.work_orders.to_dict(),
             "inn_stations": self.inn_stations.to_dict(),
             "caravans": self.caravans.to_dict(),
+            "world_event_director": self.world_event_sim.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
@@ -2082,6 +2093,7 @@ class EmergenceManager:
         self.work_orders.load_dict(data.get("work_orders"))
         self.inn_stations.load_dict(data.get("inn_stations"))
         self.caravans.load_dict(data.get("caravans"))
+        self.world_event_sim.load_dict(data.get("world_event_director"))
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):
             for k in _SAVED_ACCUMS:

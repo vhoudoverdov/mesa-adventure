@@ -55,6 +55,7 @@ class ChatMessage:
 
 
 CHAT_MODES: tuple[str, ...] = ("compact", "expanded", "off")
+EVENT_LINGER_SECONDS: float = 6.0  # world-event party lingers at the meet after the fight, then returns home
 
 
 def cycle_chat_mode(current_mode: str) -> str:
@@ -943,6 +944,10 @@ class SimulatedPlayer:
     greet_delay: float = -1.0  # <0 = player not lingering nearby; >=0 counts down a randomized pre-greeting pause
     chat_cooldown: float = 14.0
     in_tavern: bool = False
+    event_away: bool = False  # off on a world-event party (hidden like `in_tavern`; see `core/world_events.py`)
+    event_hold: bool = False  # standing at the world-event meet point, frozen and facing the boss
+    event_home: tuple[float, float] | None = None  # where they stood before being summoned to the meet
+    event_linger: float = -1.0  # >= 0: dismissed; seconds left before they vanish and reappear back home
     active_emote: str | None = None
     emote_timer: float = 0.0
     emote_duration: float = 0.0
@@ -1377,6 +1382,49 @@ class MMOSimulator:
                 self._pick_roam_target(sp, skip_current=False)
             self.players.append(sp)
 
+    def apply_event_party(
+        self,
+        away: set[str],
+        present: dict[str, tuple[float, float, float]],
+    ) -> None:
+        """Sync world-event party state onto the rigs: `away` handles are hidden; `present` handles
+        (handle -> (x, z, facing_deg)) are placed and frozen at the meet point. Everyone else is released."""
+        for sp in self.players:
+            h = sp.profile.handle
+            sp.event_away = h in away
+            pos = present.get(h)
+            if pos is not None:
+                if sp.event_home is None:
+                    sp.event_home = (sp.x, sp.z)
+                sp.event_linger = -1.0
+                gx, gz = self._snap_to_clear_ground(pos[0], pos[1], radius=0.35)
+                gy, _ = self.world.sample_ground(gx, gz)
+                sp.x, sp.z, sp.y, sp.ground_y = gx, gz, gy, gy
+                sp.vy = 0.0
+                sp.facing_deg = pos[2]
+                sp.speed_ratio = 0.0
+                sp.active_emote = None
+                sp.event_hold = True
+            elif sp.event_hold and sp.event_linger < 0.0:
+                if sp.event_away:
+                    self._send_event_member_home(sp)  # hidden anyway (fight aborted): no need to linger
+                else:
+                    sp.event_linger = EVENT_LINGER_SECONDS
+
+    def _send_event_member_home(self, sp: SimulatedPlayer) -> None:
+        """Abstracted return trip: no pathfinding, no walking across biomes. They reappear where they came from."""
+        if sp.event_home is not None:
+            hx, hz = self._snap_to_clear_ground(sp.event_home[0], sp.event_home[1], radius=0.35)
+            hy, _ = self.world.sample_ground(hx, hz)
+            sp.x, sp.z, sp.y, sp.ground_y = hx, hz, hy, hy
+        sp.event_home = None
+        sp.event_hold = False
+        sp.event_linger = -1.0
+        sp.vy = 0.0
+        sp.state = "idle"
+        sp.state_timer = 0.0
+        sp.state_duration = 1.5
+
     def push_chat(self, msg: ChatMessage) -> None:
         self.chat_log.append(msg)
         self.chat_revision = int(getattr(self, "chat_revision", 0)) + 1
@@ -1791,8 +1839,15 @@ class MMOSimulator:
 
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
         for idx, sp in enumerate(self.players):
-            sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle)
+            sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle) or sp.event_away
+            if sp.event_hold and sp.event_linger >= 0.0:  # dismissed after the fight: cheer a moment, then "go home"
+                sp.event_linger -= dt  # (counts down even for the tavern's visiting explorer, who may be in the party)
+                if sp.event_linger <= 0.0:
+                    self._send_event_member_home(sp)
             if sp.in_tavern:
+                continue
+            if sp.event_hold:
+                sp.speed_ratio = 0.0
                 continue
             if sp.interact_held or self.elapsed < sp.interact_hold_until:
                 dx, dz = local_px - sp.x, local_pz - sp.z

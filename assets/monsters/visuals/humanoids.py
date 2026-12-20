@@ -250,10 +250,14 @@ class OgreVisual:
     like a giant) with half-closed big white eyes, forged armor, a crimson mohawk, Huge Club, and Enraged FX.
     """
 
+    PLATE_Y: float = 2.50  # world-space height of the nameplate above the monster's feet
+    BODY_SCALE: float = 0.55
+    SHADOW_SCALE: float = 1.18
+
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root, scale=0.55)
+        self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
         skin = (212, 184, 148)
@@ -375,7 +379,7 @@ class OgreVisual:
         self.shadow = Entity(
             parent=world_root,
             model="cube",
-            scale=(1.18, 0.03, 1.18),
+            scale=(self.SHADOW_SCALE, 0.03, self.SHADOW_SCALE),
             color=color.rgba32(12, 14, 22, 125),
             shader=unlit_shader,
             unlit=True,
@@ -493,7 +497,7 @@ class OgreVisual:
                 spk.scale = (base_s * pulse, base_s * pulse, base_s * pulse)
 
         ui_near = show_ui and d2 <= (32.0 * 32.0)
-        proj = _world_to_plate(Vec3(m.x, m.y + 2.50, m.z)) if ui_near else None
+        proj = _world_to_plate(Vec3(m.x, m.y + self.PLATE_Y, m.z)) if ui_near else None
         if proj is not None:
             ux, uy = proj
             _set_enabled(self.hp_bg, True)
@@ -514,6 +518,100 @@ class OgreVisual:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
             _set_enabled(self.label_text, False)
+
+
+class OgreWarlordVisual(OgreVisual):
+    """World-boss Ogre Warlord: a ~1.3x Ogre in dark hide with a bone-white mane, bone necklace + trophy skull,
+    spiked bone pauldrons, belt skulls, war paint, long tusks, curved horns and a bone-studded club ("evil
+    Flintstones"). Reuses OgreVisual's animation/tint loop; only palette, scale and bone extras differ.
+    """
+
+    PLATE_Y: float = 3.25
+    BODY_SCALE: float = 0.72
+    SHADOW_SCALE: float = 1.62
+
+    _RECOLOR: dict[tuple[int, int, int], tuple[int, int, int]] = {
+        (212, 184, 148): (178, 156, 132),  # skin -> ashen
+        (184, 154, 118): (146, 122, 100),  # skin shade
+        (58, 62, 72): (54, 34, 30),        # dark armor -> blackened hide
+        (88, 94, 108): (104, 66, 46),      # mid armor -> tanned hide
+        (176, 134, 64): (214, 202, 172),   # gold trim -> bone
+        (86, 56, 36): (62, 40, 28),        # belt leather
+        (216, 38, 38): (236, 230, 212),    # mohawk -> bone-white mane
+        (244, 68, 52): (250, 246, 234),
+        (114, 74, 42): (92, 62, 42),       # club wood
+        (84, 52, 30): (66, 42, 28),
+    }
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root)
+        recolored: list[tuple[Entity, tuple[int, int, int]]] = []
+        for ent, rgb in self._parts:
+            new_rgb = self._RECOLOR.get(rgb, rgb)
+            ent.color = color.rgb32(*new_rgb)
+            recolored.append((ent, new_rgb))
+        self._parts = recolored
+
+        bone = (232, 224, 202)
+        bone_shade = (186, 176, 150)
+        dark = (30, 24, 24)
+        paint = (150, 28, 24)
+
+        def part(pos, sc, rgb, par, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._parts.append((e, rgb))
+            return e
+
+        bp = self.body_pivot
+        # Bone necklace (V of vertebrae) + a big trophy skull on the chest (all >= 0.04 proud of the breastplate)
+        for sx in (-1, 1):
+            part((sx * 0.46, 2.66, 0.84), (0.14, 0.14, 0.12), bone, bp)
+            part((sx * 0.31, 2.52, 0.88), (0.15, 0.15, 0.12), bone_shade, bp)  # stepped in z: no coplanar faces
+            part((sx * 0.17, 2.40, 0.84), (0.16, 0.16, 0.12), bone, bp)
+        part((0.0, 2.24, 0.90), (0.34, 0.32, 0.20), bone, bp)  # skull
+        part((-0.08, 2.27, 1.005), (0.08, 0.09, 0.02), dark, bp)
+        part((0.08, 2.27, 1.005), (0.08, 0.09, 0.02), dark, bp)
+        part((0.0, 2.13, 1.005), (0.18, 0.05, 0.02), bone_shade, bp)
+
+        # Belt trophy skulls
+        for sx in (-1, 1):
+            part((sx * 0.60, 1.28, 0.74), (0.22, 0.22, 0.16), bone, bp)
+            part((sx * 0.64, 1.30, 0.835), (0.05, 0.06, 0.02), dark, bp)
+            part((sx * 0.56, 1.30, 0.835), (0.05, 0.06, 0.02), dark, bp)
+
+        # Bone spikes crowning each pauldron
+        for arm, sx in ((self.arm_l, -1), (self.arm_r, 1)):
+            part((sx * 0.30, 0.54, 0.0), (0.12, 0.44, 0.12), bone, arm, rot=(0, 0, -sx * 28))
+            part((sx * 0.06, 0.62, 0.20), (0.11, 0.38, 0.11), bone_shade, arm, rot=(14, 0, 0))
+            part((sx * 0.06, 0.62, -0.20), (0.11, 0.38, 0.11), bone_shade, arm, rot=(-14, 0, 0))
+
+        # Bone-spiked war club: corner spikes on the head and a bone pommel knob
+        cp = self.club_pivot
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                part((sx * 0.30, 1.76, sz * 0.30), (0.16, 0.16, 0.16), bone, cp)
+        part((0.0, 1.98, 0.0), (0.22, 0.34, 0.22), bone_shade, cp)
+        part((0.0, -0.22, 0.0), (0.30, 0.20, 0.30), bone, cp)
+
+        # Head: long tusks, curved horns, and red war paint under the eyes
+        hp = self.head_pivot
+        part((-0.32, 0.38, 0.58), (0.12, 0.46, 0.12), bone, hp, rot=(0, 0, -8))
+        part((0.32, 0.38, 0.58), (0.12, 0.46, 0.12), bone, hp, rot=(0, 0, 8))
+        part((-0.54, 1.00, 0.0), (0.14, 0.44, 0.14), bone, hp, rot=(0, 0, 26))
+        part((0.54, 1.00, 0.0), (0.14, 0.44, 0.14), bone, hp, rot=(0, 0, -26))
+        part((-0.24, 0.40, 0.48), (0.24, 0.05, 0.04), paint, hp)
+        part((0.24, 0.40, 0.48), (0.24, 0.05, 0.04), paint, hp)
+
+    def destroy_all(self) -> None:
+        super().destroy_all()
 
 
 class OgreMageVisual:
