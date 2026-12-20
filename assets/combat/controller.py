@@ -878,7 +878,7 @@ class CombatController:
         )
 
     def _finalize_dead_ally(self, ally: Monster, events: list[CombatEvent]) -> None:
-        """Handle permanent mercenary death (dropping all gear) or summon removal idempotently."""
+        """Handle mercenary death (the merc is marked fallen by `main`, keeping its gear; revived by Brother Aldric) or summon removal idempotently."""
         if getattr(ally, "is_mercenary", False):
             if getattr(ally, "_death_dropped", False):
                 return
@@ -888,14 +888,6 @@ class CombatController:
             ally.ko_timer = 0.0
             ally.vx = 0.0
             ally.vz = 0.0
-            dropped_items = ally.extract_all_items() if hasattr(ally, "extract_all_items") else []
-            for inv_item in dropped_items:
-                self.spawn_ground_item(inv_item, ally.x, ally.y, ally.z)
-            gear_note = (
-                f" ({len(dropped_items)} item{'s' if len(dropped_items) != 1 else ''} dropped to the ground!)"
-                if dropped_items
-                else ""
-            )
             events.append(
                 CombatEvent(
                     kind="merc_died",
@@ -905,7 +897,7 @@ class CombatController:
                     y=ally.y + 1.4,
                     z=ally.z,
                     target_name=ally.name,
-                    message=f"{ally.name} has fallen permanently in battle!{gear_note}",
+                    message=f"{ally.name} has fallen in battle! Brother Aldric can revive them; their gear is kept.",
                 )
             )
         elif getattr(ally, "is_summoned", False):
@@ -2811,7 +2803,7 @@ class CombatController:
     ) -> None:
         """Tick a player-friendly companion (hired mercenary or summoned monster).
 
-        - Permadeath for mercenaries: drops all equipped & bagged gear onto the ground permanently.
+        - Mercenary death: marks the merc fallen (gear and bag kept in `core.merc_roster`); Brother Aldric revives it.
         - Inverted support spells (e.g. summoned Undead Cleric heals/blesses/regens the player).
         - Spots nearby aggressive/engaged hostiles even outside the player leash (`spot_range`).
         - Runs Barbarian Whirlwind, offensive spells (with `from_player=True`), and melee strikes.

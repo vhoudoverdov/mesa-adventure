@@ -17,6 +17,7 @@ from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
+from core import merc_roster
 from assets.monsters.mercenary import (
     MERC_START_LEVEL,
     MERC_STAT_FOCUS,
@@ -60,12 +61,18 @@ def hire_mercenary(
     x: float,
     y: float,
     z: float,
+    roster: dict | None = None,
+    free: bool = False,
 ) -> tuple[bool, str, Mercenary | None, list[InventoryItem]]:
     """Hire a mercenary from `MERCENARY_CATALOG`, replacing `current_merc` if present.
 
     Returns `(ok, message, new_merc_or_None, overflow_items_to_drop)`.
     When replacing an existing mercenary, any gear on the dismissed mercenary is returned
     to `player_inventory` (or returned in `overflow_items_to_drop` if the player's pack is full).
+
+    With a `roster` (`core.merc_roster`, i.e. `Profile.merc_roster`) nothing is lost: the dismissed merc keeps its
+    level, gear and bag in the roster, a known merc is restored from it at full HP, and a *fallen* merc cannot be hired
+    until Brother Aldric revives it.
     """
     spec = MERCENARY_CATALOG.get(merc_id)
     if spec is None:
@@ -73,6 +80,10 @@ def hire_mercenary(
     cost = int(spec["cost_copper"])
     spec_name = str(spec["name"])
     role_title = str(spec["class_label"])
+    if roster is not None and merc_roster.is_fallen(roster, merc_id):
+        return False, f"{spec_name} has fallen. Ask Brother Aldric at the Crownwatch Temple to revive them.", None, []
+    if free:
+        cost = 0
     if not currency.can_afford(cost):
         return (
             False,
@@ -84,7 +95,12 @@ def hire_mercenary(
     currency.spend(cost)
     overflow: list[InventoryItem] = []
     replaced_note = ""
-    if current_merc is not None and current_merc.alive:
+    if current_merc is not None and current_merc.alive and roster is not None:
+        merc_roster.store(roster, current_merc)
+        current_merc.hp = 0
+        current_merc.removed = True
+        replaced_note = f" ({current_merc.name} keeps their level and gear.)"
+    elif current_merc is not None and current_merc.alive:
         returned = current_merc.extract_all_items()
         for it in returned:
             if player_inventory.add_item(it) is None:
@@ -93,7 +109,16 @@ def hire_mercenary(
         current_merc.removed = True
         replaced_note = f" (Replaced {current_merc.name}; {len(returned)} item(s) returned.)"
 
-    new_merc = create_mercenary(merc_id, x, y, z)
+    new_merc = None
+    if roster is not None and isinstance(roster.get(merc_id), dict):
+        new_merc = Mercenary.from_save_dict(roster[merc_id], x=x, z=z, y=y)
+        if new_merc is not None:
+            new_merc.hp = new_merc.max_hp
+            replaced_note += f" Welcome back, Lv {new_merc.char_level}."
+    if new_merc is None:
+        new_merc = create_mercenary(merc_id, x, y, z)
+    if roster is not None:
+        merc_roster.store(roster, new_merc)
     return (
         True,
         f"Hired {new_merc.name} ({role_title}) for {format_copper(cost)}!{replaced_note}",
@@ -139,8 +164,10 @@ class MercenaryHireUI:
         get_current_merc: Callable[[], Mercenary | None],
         on_hire: Callable[[str], tuple[bool, str]],
         on_close: Callable[[], None] | None = None,
+        get_roster: Callable[[], dict] | None = None,
     ) -> None:
         self.currency = currency
+        self._get_roster = get_roster
         self._get_current_merc = get_current_merc
         self._on_hire = on_hire
         self._on_close = on_close
@@ -253,10 +280,18 @@ class MercenaryHireUI:
             destroy(self._confirm_root)
             self._confirm_root = None
 
+    def _roster(self) -> dict:
+        return self._get_roster() if self._get_roster is not None else {}
+
     def _on_pick_merc(self, merc_id: str) -> None:
         cur = self._get_current_merc()
         spec = MERCENARY_CATALOG.get(merc_id)
         if spec is None:
+            return
+        if merc_roster.is_fallen(self._roster(), merc_id):
+            self._status_msg = f"{spec['name']} has fallen. Brother Aldric at the Crownwatch Temple can revive them."
+            self._status_color = color.rgb32(246, 118, 108)
+            self.refresh()
             return
         if cur is not None and cur.alive and cur.species_id == spec["species_id"]:
             return  # Same mercenary is already hired.
@@ -270,7 +305,7 @@ class MercenaryHireUI:
             self._pending_replace_id = merc_id
             self._status_msg = (
                 f"Confirm replacing {cur.name} with {spec['name']}? "
-                f"({cur.name}'s gear will be returned to your pack.)"
+                f"({cur.name} keeps their level and gear for later.)"
             )
             self._status_color = color.rgb32(252, 212, 102)
             self.refresh()
@@ -340,7 +375,10 @@ class MercenaryHireUI:
             focus_txt = " ".join(
                 f"{STAT_SHORT[k]} {start_stats[k]}" for k in MERC_STAT_FOCUS.get(str(spec["species_id"]), ())
             )
-            stats_line = f"HP: {base_hp}   Lv {MERC_START_LEVEL}   {focus_txt}"
+            r_entry = self._roster().get(str(spec["species_id"]))
+            fallen = merc_roster.is_fallen(self._roster(), str(spec["species_id"]))
+            card_lv = merc_roster.entry_level(r_entry, MERC_START_LEVEL)
+            stats_line = f"HP: {base_hp}   Lv {card_lv}   {focus_txt}"
             _ui_layer(
                 Text(
                     parent=card,
@@ -386,6 +424,20 @@ class MercenaryHireUI:
                         origin=(0, 0),
                         scale=0.8,
                         color=color.rgb32(132, 236, 158),
+                    ),
+                    77,
+                )
+                continue
+
+            if fallen:
+                _ui_layer(
+                    Text(
+                        parent=card,
+                        text=f"Fallen (Lv {card_lv}) - see Brother Aldric",
+                        position=(0.0, -0.128),
+                        origin=(0, 0),
+                        scale=0.72,
+                        color=color.rgb32(246, 118, 108),
                     ),
                     77,
                 )

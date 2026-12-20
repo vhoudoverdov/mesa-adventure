@@ -194,6 +194,7 @@ class PlayerProfile:
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
+    merc_roster: dict[str, dict[str, Any]] = field(default_factory=dict)  # `core.merc_roster` (levels/gear/fallen)
     level: int = MIN_LEVEL
     xp: int = 0
     unspent_stat_points: int = 0
@@ -327,6 +328,7 @@ class PlayerProfile:
             "economy_version": ECONOMY_VERSION,
             "mercenary_data": self.mercenary_data,
             "merc_errand": self.merc_errand,
+            "merc_roster": self.merc_roster,
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
             "xp": max(0, int(self.xp)),
             "unspent_stat_points": max(0, int(self.unspent_stat_points)),
@@ -403,6 +405,14 @@ class PlayerProfile:
             prof.npc_purses = {k: v * NPC_PURSE_SCALE for k, v in prof.npc_purses.items()}
         raw_merc = data.get("mercenary_data")
         prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
+        from core.merc_roster import sanitize as _sanitize_roster
+
+        prof.merc_roster = _sanitize_roster(data.get("merc_roster"))
+        if isinstance(prof.mercenary_data, dict):
+            # Pre-roster saves: seed the roster from the one living merc so its level carries over.
+            sid = str(prof.mercenary_data.get("species_id", "") or "")
+            if sid and sid not in prof.merc_roster:
+                prof.merc_roster[sid] = {**prof.mercenary_data, "fallen": False}
         raw_errand = data.get("merc_errand")
         prof.merc_errand = dict(raw_errand) if isinstance(raw_errand, dict) and prof.mercenary_data else None
         if "level" not in data:
