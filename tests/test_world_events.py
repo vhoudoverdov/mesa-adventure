@@ -168,7 +168,7 @@ class TestWorldEventLifecycle(unittest.TestCase):
             sim.state.phase = "recruiting"
             sim.state.boss_alive = True
             sim.state.serial = serial
-            sim.state.party = list(WANDERER_HANDLES[:2])
+            sim.state.party = list(WANDERER_HANDLES[: _SPEC.min_party])
             sim.state.leader = sim.state.party[0]
             sim._close_recruiting(sim.spec)
             self.assertEqual(sim.phase, "mustering")
@@ -195,7 +195,7 @@ class TestWorldEventLifecycle(unittest.TestCase):
                 wins += 1
                 self.assertIn("felled the Ogre Warlord", text)
                 self.assertFalse(sim.boss_alive)
-                self.assertEqual(len(sim.pop_victors()), 5)
+                self.assertEqual(len(sim.pop_victors()), _SPEC.max_party)
             else:
                 wipes += 1
                 self.assertIn("routed by the Ogre Warlord", text)
@@ -273,7 +273,7 @@ class TestWorldEventLifecycle(unittest.TestCase):
         sim.note_boss_slain(by_player=True)
         text = " ".join(t for _, t in sim.pop_chronicle())
         self.assertIn("You and", text)
-        self.assertEqual(len(sim.pop_victors()), 5)
+        self.assertEqual(len(sim.pop_victors()), _SPEC.max_party)
 
     def test_skill_is_stable_and_bounded(self) -> None:
         for h in WANDERER_HANDLES:
@@ -325,6 +325,223 @@ class TestWorldEventLifecycle(unittest.TestCase):
         _run(sim, 24 * 7 * 20)
         self.assertGreaterEqual(sim.total_events, 12)
         self.assertLessEqual(sim.total_events, 22)
+
+
+class TestWarlordBalance(unittest.TestCase):
+    """The Warlord is a party boss: huge HP, brutal hits, flat hide, no knockback, recovery when left alone."""
+
+    def _boss(self):
+        from assets.monsters import spawn_monster
+
+        return spawn_monster("ogre_warlord", "w", 0.0, 0.0, seed=3)
+
+    def test_stats_are_party_scale(self) -> None:
+        from assets.monsters.ogre_warlord import WARLORD_MAX_HP
+
+        boss = self._boss()
+        self.assertEqual(boss.max_hp, WARLORD_MAX_HP)
+        self.assertEqual(boss.max_hp, _SPEC.boss_hp_ref)  # rewards measure a damage share against this
+        self.assertGreaterEqual(boss.max_hp, 4000)
+        hits = [boss.attack_damage for _ in range(30)]
+        self.assertGreaterEqual(min(hits), 55)  # three blows drop a geared 150-HP character
+        self.assertLessEqual(max(hits), 70)
+
+    def test_enrages_below_threshold_and_hits_harder(self) -> None:
+        boss = self._boss()
+        calm = max(boss.attack_damage for _ in range(30))
+        calm_speed = boss.move_speed
+        boss.hp = int(boss.max_hp * 0.30)
+        self.assertTrue(boss.is_enraged)
+        self.assertGreater(boss.move_speed, calm_speed)
+        self.assertGreater(min(boss.attack_damage for _ in range(30)), calm - 4)
+        self.assertLess(boss.attack_cooldown, 1.9)
+
+    def test_flat_hide_blunts_weak_weapons_and_knockback_is_tiny(self) -> None:
+        boss = self._boss()
+        weak, _ = boss.take_damage(4, 5.0, 0.0, knockback=5.0)
+        self.assertEqual(weak, 1)
+        big, _ = boss.take_damage(30, 5.0, 0.0, knockback=5.0)
+        self.assertEqual(big, 27)
+        self.assertEqual(boss.player_damage, 28)
+        self.assertLess(abs(boss.vx), 1.5)  # a knockback of 5 barely moves it
+
+    def test_one_geared_player_cannot_win_a_war_of_attrition(self) -> None:
+        """Best catalog weapon ~25 avg x ~1.4 blows/s ~ 35 dps. Even then it needs minutes and the boss one-shots in 3."""
+        boss = self._boss()
+        best_dps = 25.0 * 1.4
+        self.assertGreater(boss.max_hp / best_dps, 120.0)  # > 2 min of uninterrupted perfect hits
+        self.assertLessEqual(150 / min(boss.attack_damage for _ in range(30)), 3)  # a 150 HP player lasts 3 hits
+
+    def test_recovers_when_left_alone_but_not_mid_fight(self) -> None:
+        from assets.monsters.ogre_warlord import WARLORD_REGEN_DELAY
+
+        boss = self._boss()
+        boss.hp = boss.max_hp // 2
+        world = _FlatWorld()
+        for _ in range(int((WARLORD_REGEN_DELAY - 1) / 0.1)):
+            boss.update_ai(0.1, 400.0, 400.0, world)
+        self.assertEqual(boss.hp, boss.max_hp // 2)  # still inside the no-regen window
+        for _ in range(int(60 / 0.1)):
+            boss.update_ai(0.1, 400.0, 400.0, world)
+        self.assertGreater(boss.hp, boss.max_hp // 2 + 400)
+        hurt = boss.hp
+        boss.take_damage(40, 5.0, 0.0)
+        for _ in range(50):
+            boss.update_ai(0.1, 400.0, 400.0, world)
+        self.assertLessEqual(boss.hp, hurt)  # hit again: the regen timer restarted
+
+
+class _FlatWorld:
+    """Minimal stand-in for `WorldData` for monster AI ticks."""
+
+    def resolve_collisions(self, x, z, player_radius=0.0, **kw):
+        return x, z
+
+    def sample_ground(self, x, z):
+        return 0.0, None
+
+    def __getattr__(self, name):
+        raise AttributeError(name)
+
+
+class TestWorldEventRewards(unittest.TestCase):
+    def test_party_deeds_flow_to_the_guild_board_for_a_win_and_less_for_a_wipe(self) -> None:
+        from core.guilds import GuildSim
+
+        g = GuildSim(rng=random.Random(1))
+        sim = _join_everyone(power_needed=1.0)
+        sim.deed_sink = g.note_named_deed
+        _run(sim, 1 + 1 + _SPEC.muster_hours)
+        party = sim.party_handles()
+        sim.state.outcome = "win"
+        sim._engage(sim.spec)
+        sim.state.outcome = "win"
+        _run(sim, _SPEC.fight_hours)
+        self.assertEqual(sim.phase, "dormant")
+        for h in party:
+            self.assertGreater(g.named_deeds[h], 0.0)
+        leader_pts = max(g.named_deeds.values())
+        self.assertGreaterEqual(leader_pts, _SPEC.party_deed_points * 0.7)
+        rows = g.leaders(10)
+        self.assertTrue({r.handle for r in rows} & set(party))  # they show on the Realm Leaders board
+        self.assertGreater(sum(s.period_points for s in g.states.values()), 0.0)
+        self.assertAlmostEqual(sim.total_party_deeds, sum(g.named_deeds.values()), places=3)
+
+        g2 = GuildSim(rng=random.Random(1))
+        lose = _join_everyone(power_needed=1.0)
+        lose.deed_sink = g2.note_named_deed
+        _run(lose, 1 + 1 + _SPEC.muster_hours)
+        lose.state.outcome = "wipe"
+        _run(lose, _SPEC.fight_hours)
+        self.assertLess(sum(g2.named_deeds.values()), sum(g.named_deeds.values()) * (_SPEC.wipe_deed_fraction + 0.05))
+        self.assertGreater(sum(g2.named_deeds.values()), 0.0)
+
+    def test_guild_named_deeds_persist_and_rank_the_player(self) -> None:
+        from core.guilds import GuildSim
+
+        g = GuildSim(rng=random.Random(2))
+        g.note_named_deed("cactus_jack", 80.0)
+        g.note_named_deed("cactus_jack", 0.0)
+        g.note_named_deed("", 50.0)
+        g.note_player_deed(40.0)
+        self.assertEqual(g.player_rank(), 2)  # one named wanderer is ahead of the player
+        blob = g.to_dict()
+        g2 = GuildSim(rng=random.Random(3))
+        g2.load_dict(blob)
+        self.assertEqual(g2.named_deeds, {"cactus_jack": 80.0})
+        self.assertEqual(g2.leaders(1)[0].handle, "cactus_jack")
+
+    def test_reward_table_is_contribution_gated(self) -> None:
+        from core.world_events import compute_player_reward, contribution_share
+
+        self.assertEqual(contribution_share(_SPEC, 0), 0.0)
+        self.assertEqual(contribution_share(_SPEC, 10**9), 1.0)
+        self.assertIsNone(compute_player_reward(_SPEC, 1, 0.0, True))
+        self.assertIsNone(compute_player_reward(_SPEC, 1, _SPEC.qualify_share * 0.9, True))
+        token = compute_player_reward(_SPEC, 1, _SPEC.qualify_share, True)
+        top = compute_player_reward(_SPEC, 1, 0.5, True)
+        self.assertIsNotNone(token)
+        self.assertIsNotNone(top)
+        self.assertLess(token.xp_factor, top.xp_factor)
+        self.assertLess(token.copper_legacy, top.copper_legacy)
+        self.assertLess(token.deed_points, top.deed_points)
+        self.assertEqual(len(token.items) - (1 if len(token.items) > _SPEC.hoard_renowned else 0), _SPEC.hoard_renowned)
+        self.assertGreaterEqual(len(top.items), _SPEC.hoard_renowned + 1)  # a top contribution earns an extra piece
+        wipe = compute_player_reward(_SPEC, 1, 0.5, False)
+        self.assertEqual((wipe.items, wipe.copper_legacy, wipe.xp_factor), ((), 0, 0.0))
+        self.assertGreater(wipe.deed_points, 0.0)
+        self.assertLess(wipe.deed_points, top.deed_points * 0.3)
+
+    def test_hoard_is_renowned_seeded_and_sacred_is_rare(self) -> None:
+        from assets.items import ITEM_CATALOG
+        from assets.items.base import ItemRarity
+        from core.world_events import hoard_item_ids
+
+        a = hoard_item_ids(_SPEC, 7, 0.4)
+        self.assertEqual(a, hoard_item_ids(_SPEC, 7, 0.4))  # reload-stable
+        self.assertEqual(len(set(a[: _SPEC.hoard_renowned])), _SPEC.hoard_renowned)  # no duplicates among renowned
+        for iid in a:
+            self.assertIn(ITEM_CATALOG[iid].rarity, (ItemRarity.RENOWNED, ItemRarity.SACRED))
+        sacred = sum(
+            any(ITEM_CATALOG[i].rarity == ItemRarity.SACRED for i in hoard_item_ids(_SPEC, s, 0.05)) for s in range(400)
+        )
+        self.assertGreater(sacred, 0)
+        self.assertLess(sacred / 400, 0.25)
+        sacred_top = sum(
+            any(ITEM_CATALOG[i].rarity == ItemRarity.SACRED for i in hoard_item_ids(_SPEC, s, 1.0)) for s in range(400)
+        )
+        self.assertGreater(sacred_top, sacred)  # more contribution, better odds
+
+    def test_claims_are_queued_with_context_and_off_screen_results_pay_nothing(self) -> None:
+        sim = _join_everyone(power_needed=1.0)
+        sim.state.serial = 12
+        _run(sim, 1 + 1 + _SPEC.muster_hours)
+        sim.state.player_damage = 700
+        sim.boss_xy = (-150.0, 30.0)
+        _run(sim, _SPEC.fight_hours)  # off-screen resolution
+        claim = sim.pop_player_claim()
+        self.assertIsNotNone(claim)
+        self.assertEqual((claim.player_damage, claim.boss_xy, claim.live, claim.by_player), (700, (-150.0, 30.0), False, False))
+        self.assertIsNone(sim.pop_player_claim())
+
+        live = _join_everyone(power_needed=1.0)
+        _run(live, 1 + 1 + _SPEC.muster_hours)
+        live.begin_live_fight()
+        live.state.outcome = "win"
+        live.advance_live_fight(1e6)
+        c2 = live.pop_player_claim()
+        self.assertTrue(c2.live and c2.win and not c2.by_player)
+
+        solo = _sim(lead_interest=0.0, join_interest=0.0)
+        _run(solo, 1)
+        solo.note_boss_slain(by_player=True)
+        c3 = solo.pop_player_claim()
+        self.assertTrue(c3.by_player and c3.live and c3.win)
+        self.assertEqual(solo.party_handles(), [])
+
+    def test_player_damage_persists_with_the_event(self) -> None:
+        sim = _sim(lead_interest=0.0, join_interest=0.0)
+        _run(sim, 1)
+        sim.state.player_damage = 321
+        again = _sim(seed=9)
+        again.load_dict(sim.to_dict())
+        self.assertEqual(again.state.player_damage, 321)
+        again.state.spawn_countdown = 0.2
+        again.state.boss_alive = False
+        again.state.phase = "dormant"
+        _run(again, 1)
+        self.assertEqual(again.state.player_damage, 0)  # a new event starts a fresh tally
+
+    def test_emergence_manager_wires_deeds_into_the_guild_board(self) -> None:
+        from core.emergence import EmergenceManager
+
+        em = EmergenceManager(seed=11)
+        self.assertEqual(em.world_event_sim.deed_sink, em.guilds.note_named_deed)
+        em.world_event_sim.deed_sink("cactus_jack", 33.0)
+        blob = em.to_dict()
+        em2 = EmergenceManager(seed=11)
+        em2.load_dict(blob)
+        self.assertAlmostEqual(em2.guilds.named_deeds["cactus_jack"], 33.0)
 
 
 class TestWorldEventSlashCommand(unittest.TestCase):

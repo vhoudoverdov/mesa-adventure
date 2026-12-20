@@ -63,11 +63,24 @@ class WorldEventSpec:
     muster_hours: int = 3
     fight_hours: int = 1
     linger_hours: int = 30          # an unbeaten boss withdraws this long after the fight/recruiting ends
-    min_party: int = 2
-    max_party: int = 5
-    power_needed: float = 3.0       # sum of party skill the boss demands at ratio 1.0
+    min_party: int = 3
+    max_party: int = 6
+    power_needed: float = 4.2       # sum of party skill the boss demands at ratio 1.0 (~4 average explorers)
     lead_interest: float = 0.014    # per explorer-hour chance a free explorer volunteers to lead (x skill)
     join_interest: float = 0.034    # per explorer-hour chance once a leader exists (x skill)
+    # --- rewards & deeds (see `compute_player_reward` and `WorldEventSim._award_party_deeds`) ---
+    boss_hp_ref: int = 5200         # boss max HP: a player's damage share is measured against this
+    party_deed_points: float = 60.0     # guild deeds each named party member banks for a victory (x skill)
+    leader_deed_bonus: float = 1.25
+    wipe_deed_fraction: float = 0.15    # a brave failure still earns a little
+    player_deed_points: float = 150.0   # the player's Realm Leaders deeds at full contribution
+    qualify_share: float = 0.02         # the player needs >= this share of the boss's HP in real damage for anything
+    xp_mult: float = 6.0                # x the boss's base kill XP, scaled by contribution
+    copper_pot: int = 900               # legacy-scale copper (the caller applies `scale_income`)
+    hoard_renowned: int = 3             # guaranteed Renowned drops for a qualifying winner
+    top_share: float = 0.25             # a contribution at/above this earns one extra drop
+    sacred_chance: float = 0.08         # + `sacred_share_bonus` x share
+    sacred_share_bonus: float = 0.5
     announce: str = "A colossal {title} has risen in the {zone}!"
     leader_lines: tuple[str, ...] = (
         "The {title} is up in the {zone}. I'm going after it - who's with me?",
@@ -105,6 +118,71 @@ def _seeded(*parts: Any) -> random.Random:
     return random.Random(zlib.crc32("|".join(str(p) for p in parts).encode()))
 
 
+@dataclass(frozen=True)
+class PlayerClaim:
+    """Queued when an event ends so the game can pay the player (`WorldEventSim.pop_player_claim`)."""
+
+    serial: int
+    win: bool
+    boss_xy: tuple[float, float]
+    player_damage: int
+    by_player: bool          # the player's own blows (or a party fight they joined) felled the boss
+    live: bool = False       # the fight played out in front of the player; off-screen results pay the player nothing
+
+
+@dataclass(frozen=True)
+class PlayerReward:
+    """What a contributing player is owed. `items` are catalog ids (Renowned, maybe one Sacred)."""
+
+    share: float
+    win: bool
+    xp_factor: float         # multiply the boss's base kill XP
+    copper_legacy: int       # pass through `core.economy.scale_income`
+    items: tuple[str, ...]
+    deed_points: float
+
+
+def contribution_share(spec: WorldEventSpec, player_damage: int) -> float:
+    """The player's share (0..1) of the boss's HP dealt in real damage."""
+    return max(0.0, min(1.0, float(player_damage) / max(1, spec.boss_hp_ref)))
+
+
+def hoard_item_ids(spec: WorldEventSpec, serial: int, share: float, count_hint: int | None = None) -> tuple[str, ...]:
+    """Seeded loot for a victory: `hoard_renowned` Renowned pieces, +1 for a top contribution, and a small chance
+    of one Sacred piece that grows with contribution. Same (event, serial, share) -> same drops (no reload re-rolls)."""
+    from assets.items import ITEM_CATALOG
+    from assets.items.base import ItemRarity
+
+    renowned = sorted(k for k, it in ITEM_CATALOG.items() if getattr(it, "rarity", None) == ItemRarity.RENOWNED)
+    sacred = sorted(k for k, it in ITEM_CATALOG.items() if getattr(it, "rarity", None) == ItemRarity.SACRED)
+    rng = _seeded(spec.event_id, serial, "hoard", round(share, 2))
+    n = spec.hoard_renowned + (1 if share >= spec.top_share else 0) if count_hint is None else count_hint
+    picks: list[str] = []
+    pool = list(renowned)
+    for _ in range(min(n, len(pool))):
+        picks.append(pool.pop(rng.randrange(len(pool))))
+    if sacred and rng.random() < spec.sacred_chance + spec.sacred_share_bonus * share:
+        picks.append(rng.choice(sacred))
+    return tuple(picks)
+
+
+def compute_player_reward(spec: WorldEventSpec, serial: int, share: float, win: bool) -> PlayerReward | None:
+    """Pure reward table. None when the player did not contribute enough (standing nearby earns nothing)."""
+    if share < spec.qualify_share:
+        return None
+    scale = 0.4 + 0.6 * min(1.0, share / spec.top_share)  # 40% for a token effort .. 100% at a top contribution
+    if not win:
+        return PlayerReward(share, False, 0.0, 0, (), round(spec.player_deed_points * spec.wipe_deed_fraction * scale, 1))
+    return PlayerReward(
+        share=share,
+        win=True,
+        xp_factor=round(spec.xp_mult * scale, 3),
+        copper_legacy=int(round(spec.copper_pot * scale)),
+        items=hoard_item_ids(spec, serial, share),
+        deed_points=round(spec.player_deed_points * scale, 1),
+    )
+
+
 @dataclass
 class WorldEventState:
     """Everything that persists for the one event slot."""
@@ -124,6 +202,7 @@ class WorldEventState:
     boss_alive: bool = False
     boss_hours_left: float = 0.0
     boss_hp_frac: float = 1.0
+    player_damage: int = 0          # real damage the player side has dealt to this event's boss
 
 
 class WorldEventSim:
@@ -149,7 +228,11 @@ class WorldEventSim:
         self.total_wipes: int = 0
         self._chronicle: list[tuple[str, str]] = []
         self._chat: list[tuple[str, str, str]] = []  # (kind "system"|"say", handle, text)
-        self._victors: list[str] = []                 # handles owed guild deeds for a win (see `pop_victors`)
+        self._victors: list[str] = []                 # handles who won the last fight (see `pop_victors`)
+        self.deed_sink: Callable[[str, float], None] | None = None  # `GuildSim.note_named_deed`, set by the owner
+        self.boss_xy: tuple[float, float] | None = None  # live boss position, mirrored by the game each second
+        self._claims: list[PlayerClaim] = []
+        self.total_party_deeds: float = 0.0
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -265,6 +348,7 @@ class WorldEventSim:
         st.outcome = ""
         st.boss_alive = True
         st.boss_hp_frac = 1.0
+        st.player_damage = 0
         st.boss_hours_left = float(spec.recruit_hours + spec.muster_hours + spec.fight_hours + spec.linger_hours)
         text = spec.fmt(spec.announce)
         self._system(text)
@@ -380,12 +464,12 @@ class WorldEventSim:
         self.live_elapsed += max(0.0, dt_real)
         if self.live_elapsed >= LIVE_FIGHT_SECONDS:
             self.live = False
-            self._resolve(self.spec)
+            self._resolve(self.spec, live=True)
             return None
         return self.live_boss_hp_frac()
 
     # ------------------------------------------------------------------ resolution
-    def _resolve(self, spec: WorldEventSpec) -> None:
+    def _resolve(self, spec: WorldEventSpec, live: bool = False) -> None:
         st = self.state
         party = list(st.party)
         names = ", ".join(party)
@@ -405,6 +489,7 @@ class WorldEventSim:
             st.boss_hours_left = float(spec.linger_hours)
             st.boss_hp_frac = min(st.boss_hp_frac, WIPE_BOSS_FLOOR)  # the party at least chipped it
         self._victors = list(party) if st.outcome == "win" else []
+        self._finish(spec, win=(st.outcome == "win"), party=party, leader=lead, by_player=False, live=live)
         st.phase = "dormant"
         st.party = []
         st.leader = ""
@@ -415,6 +500,40 @@ class WorldEventSim:
     def pop_victors(self) -> list[str]:
         out, self._victors = list(self._victors), []
         return out
+
+    # ------------------------------------------------------------------ rewards & deeds
+    def _finish(
+        self, spec: WorldEventSpec, *, win: bool, party: list[str], leader: str, by_player: bool, live: bool = False
+    ) -> None:
+        """An event just ended: pay the named party's guild deeds now and queue a claim for the player."""
+        if party:
+            self._award_party_deeds(spec, party, leader, win)
+        st = self.state
+        self._claims.append(
+            PlayerClaim(st.serial, win, self.boss_xy or spec.boss_pos, int(st.player_damage), by_player, live or by_player)
+        )
+        del self._claims[:-4]
+
+    def _award_party_deeds(self, spec: WorldEventSpec, party: list[str], leader: str, win: bool) -> float:
+        """Realm Leaders deeds (and the member's guild Moot points) for the named explorers who fought.
+
+        A victory pays `party_deed_points` x the member's skill (the leader a bonus); a wipe pays a small fraction.
+        """
+        total = 0.0
+        frac = 1.0 if win else spec.wipe_deed_fraction
+        for h in party:
+            pts = spec.party_deed_points * explorer_skill(h) * frac * (spec.leader_deed_bonus if h == leader else 1.0)
+            if self.deed_sink is not None:
+                self.deed_sink(h, pts)
+            total += pts
+        self.total_party_deeds += total
+        if win:
+            self._log(f"The guild halls tallied {total:.0f} deeds for {leader or party[0]}'s party.", "world")
+        return total
+
+    def pop_player_claim(self) -> PlayerClaim | None:
+        """Oldest unpaid claim for the player (win or wipe), or None."""
+        return self._claims.pop(0) if self._claims else None
 
     def _boss_withdraws(self, spec: WorldEventSpec) -> None:
         st = self.state
@@ -431,14 +550,18 @@ class WorldEventSim:
         spec = self.spec
         party = list(st.party)
         in_fight = st.phase == "engaged" and self.live
+        lead = st.leader or (party[0] if party else "")
         if by_player and in_fight and party:
             self._log(f"You and {', '.join(party)} brought down the {spec.title} in the {spec.zone_label}.")
             self.total_victories += 1
             self._victors = list(party)
+            self._finish(spec, win=True, party=party, leader=lead, by_player=True)
         elif by_player:
             self._log(f"You slew the {spec.title} in the {spec.zone_label}.")
+            self.total_victories += 1
             if party:
                 self._say(party[0], spec.fmt("The {title} is already dead? Someone beat us to it."))
+            self._finish(spec, win=True, party=[], leader="", by_player=True)
         st.boss_alive = False
         st.boss_hours_left = 0.0
         st.boss_hp_frac = 0.0
@@ -543,8 +666,10 @@ class WorldEventSim:
             "boss_alive": bool(st.boss_alive),
             "boss_hours_left": round(st.boss_hours_left, 3),
             "boss_hp_frac": round(st.boss_hp_frac, 3),
+            "player_damage": int(st.player_damage),
             "accum": round(self._accum, 3),
             "totals": [self.total_events, self.total_victories, self.total_wipes],
+            "party_deeds": round(self.total_party_deeds, 1),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -568,6 +693,7 @@ class WorldEventSim:
         st.boss_alive = bool(data.get("boss_alive", False))
         st.boss_hours_left = float(data.get("boss_hours_left", 0.0) or 0.0)
         st.boss_hp_frac = max(0.05, min(1.0, float(data.get("boss_hp_frac", 1.0) or 1.0)))
+        st.player_damage = max(0, int(data.get("player_damage", 0) or 0))
         if st.phase != "dormant" and not st.boss_alive:
             st.phase = "dormant"
             st.party = []
@@ -578,6 +704,10 @@ class WorldEventSim:
             self.total_events, self.total_victories, self.total_wipes = (int(totals[0]), int(totals[1]), int(totals[2]))
         except (TypeError, ValueError, IndexError):
             pass
+        try:
+            self.total_party_deeds = max(0.0, float(data.get("party_deeds", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            self.total_party_deeds = 0.0
         self.live = False
         self.live_elapsed = 0.0
         self._bump()
