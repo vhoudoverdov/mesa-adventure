@@ -103,11 +103,13 @@ def _record_extent(x, y, w, h, rot, base_rot, ox=0.0) -> None:
     """Record the axis-aligned extent (in icon root space) of a possibly rotated quad."""
     import math
 
+    x = x + ox
     a = math.radians(rot)
     hw = abs(math.cos(a)) * w / 2 + abs(math.sin(a)) * h / 2
     hh = abs(math.sin(a)) * w / 2 + abs(math.cos(a)) * h / 2
     if base_rot:
-        b = math.radians(base_rot)
+        # Ursina rotation_z is clockwise-positive (so -45 deg rotates +45 deg CCW in screen XY).
+        b = math.radians(-base_rot)
         c, s = math.cos(b), math.sin(b)
         x, y = x * c - y * s, x * s + y * c
         a2 = math.radians(rot + base_rot)
@@ -715,7 +717,7 @@ _BOX_Y_MIN = -0.028
 _BOX_Y_MAX = 0.030
 
 
-_STAFF_BOX = (0.039, -0.038, 0.032)  # (half-width, y_min, y_max)
+_STAFF_BOX = (0.036, -0.034, 0.033)  # (half-width, y_min, y_max) — clear of 0.088 slot border & shop +0.006 Y offset
 
 
 def _fit_to_box(inner: Entity, box=None, allow_shrink: bool = True) -> None:

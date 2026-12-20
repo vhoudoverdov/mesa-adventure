@@ -259,11 +259,75 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58, *, unmet
     return root
 
 
+_ICON_BOX_X: float = 0.036
+_ICON_BOX_Y_MIN: float = -0.034
+_ICON_BOX_Y_MAX: float = 0.033
+
+
+def _fit_icon_art_to_slot(
+    art: Entity,
+    bx: float = _ICON_BOX_X,
+    ymin: float = _ICON_BOX_Y_MIN,
+    ymax: float = _ICON_BOX_Y_MAX,
+) -> None:
+    """Uniformly scale down (never up) and nudge `art` so every drawn quad/circle stays inside the slot safe box."""
+    import math
+
+    x0 = y0 = float("inf")
+    x1 = y1 = float("-inf")
+    found = False
+
+    def _walk(node, px: float, py: float, psx: float, psy: float, prot: float) -> None:
+        nonlocal x0, y0, x1, y1, found
+        rad = math.radians(-prot)  # Ursina rotation_z is clockwise-positive
+        cp, sp = math.cos(rad), math.sin(rad)
+        for ch in list(getattr(node, "children", ()) or ()):
+            if isinstance(ch, Text):
+                continue
+            lx, ly = float(ch.x) * psx, float(ch.y) * psy
+            wx = px + lx * cp - ly * sp
+            wy = py + lx * sp + ly * cp
+            wsx = abs(float(ch.scale_x)) * psx
+            wsy = abs(float(ch.scale_y)) * psy
+            wrot = prot + float(ch.rotation_z)
+            if getattr(ch, "model", None) is not None:
+                a = math.radians(wrot)
+                ca, sa = abs(math.cos(a)), abs(math.sin(a))
+                hw = ca * wsx * 0.5 + sa * wsy * 0.5
+                hh = sa * wsx * 0.5 + ca * wsy * 0.5
+                x0 = min(x0, wx - hw)
+                x1 = max(x1, wx + hw)
+                y0 = min(y0, wy - hh)
+                y1 = max(y1, wy + hh)
+                found = True
+            if getattr(ch, "children", None):
+                _walk(ch, wx, wy, wsx, wsy, wrot)
+
+    _walk(art, 0.0, 0.0, 1.0, 1.0, 0.0)
+    if not found:
+        return
+    span_x = max(x1 - x0, 1e-6)
+    span_y = max(y1 - y0, 1e-6)
+    s = min(1.0, (2.0 * bx) / span_x, (ymax - ymin) / span_y)
+    sx0, sx1, sy0, sy1 = x0 * s, x1 * s, y0 * s, y1 * s
+    dx = dy = 0.0
+    if sx1 > bx:
+        dx = bx - sx1
+    elif sx0 < -bx:
+        dx = -bx - sx0
+    if sy1 > ymax:
+        dy = ymax - sy1
+    elif sy0 < ymin:
+        dy = ymin - sy0
+    art.scale = (s, s)
+    art.position = (dx, dy)
+
+
 def _chain_blade(root, layer, start, length, width, rgb, bend=0.0, wave=0.0, steps=9, across=0.0):
     """One continuous blade: a chain of overlapping quads walked along a diagonal centreline (bottom-left -> top-right).
 
-    `bend` shifts the tip toward the lower-right (scimitar curve); `wave` adds a flame ripple. Every quad is as long as
-    two steps and tangent to the line, so neighbours always overlap and there are no gaps or stair-steps.
+    `bend` curves the blade upward (scimitar / sabre sweep); `wave` adds a flame ripple. Every quad is tangent to the
+    centreline and overlaps its neighbours so there are no gaps or stair-steps.
     `across` offsets the whole chain perpendicular to the blade (used for a highlight along one edge).
     """
     import math
@@ -272,10 +336,9 @@ def _chain_blade(root, layer, start, length, width, rgb, bend=0.0, wave=0.0, ste
     dx, dy, nx, ny = k, k, -k, k
 
     def pt(t):
-        off = -bend * t * t + wave * math.sin(t * 6.2832 * 1.5) * min(1.0, t * 3.0) + across
+        off = bend * t * t + wave * math.sin(t * 6.2832 * 1.5) * min(1.0, t * 3.0) + across
         return start[0] + dx * length * t + nx * off, start[1] + dy * length * t + ny * off
 
-    step = length / steps
     for i in range(steps):
         a, c = pt(i / steps), pt((i + 1) / steps)
         mx, my = (a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5
@@ -286,7 +349,8 @@ def _chain_blade(root, layer, start, length, width, rgb, bend=0.0, wave=0.0, ste
 
 def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
     """Build the item's 2D icon geometry without status badges."""
-    root = Entity(parent=parent)
+    outer = Entity(parent=parent)
+    root = Entity(parent=outer)
     from core.icon_variants import split_icon_tint, split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
 
@@ -294,26 +358,31 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         from ui.alchemy_icons import build_alchemy_icon
 
         if build_alchemy_icon(root, icon_key, bin_base):
-            return root
+            _fit_icon_art_to_slot(root)
+            return outer
     if icon_key.startswith("forge_"):
         from ui.ingredient_icons import build_ingredient_icon
 
         if build_ingredient_icon(root, icon_key, bin_base):
-            return root
+            _fit_icon_art_to_slot(root)
+            return outer
     if ":" in icon_key:
         from ui.ingredient_icons import build_ingredient_icon
 
         if build_ingredient_icon(root, icon_key, bin_base):
-            return root
+            _fit_icon_art_to_slot(root)
+            return outer
         icon_key = icon_key.partition(":")[0]
     _icon_tint = split_icon_tint(icon_key)
     icon_key, _icon_variant = split_icon_variant(icon_key)
     if (_icon_variant or _icon_tint is not None or variant_family(icon_key) in ("staff", "mace")) and build_variant_icon(
         root, icon_key, _icon_variant, bin_base, _icon_tint
     ):
-        return root
+        _fit_icon_art_to_slot(root)
+        return outer
     if icon_key.startswith("armor_") and icon_key.endswith(("_hands", "_feet")) and build_variant_icon(root, icon_key, 1, bin_base):
-        return root  # un-varianted gloves/boots (legacy flat art has no hand/foot silhouette)
+        _fit_icon_art_to_slot(root)
+        return outer  # un-varianted gloves/boots (legacy flat art has no hand/foot silhouette)
     if icon_key == "short_sword":
         # Angled steel blade + bright edge + gold crossguard + brown leather hilt
         _ui_layer(Entity(parent=root, model="quad", position=(0.008, 0.008), scale=(0.052, 0.011), rotation_z=-45, color=color.rgb32(188, 202, 222)), bin_base)
@@ -425,24 +494,30 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         _ui_layer(Entity(parent=root, model="quad", position=(-0.028, -0.028), scale=(0.009, 0.009), rotation_z=-45, color=color.rgb32(166, 178, 196)), bin_base + 2)
     elif icon_key == "falchion":
         # Single-edged European chopping sword with flared cleaver-like tip
-        _chain_blade(root, bin_base, (-0.009, -0.009), 0.058, 0.012, (176, 190, 210), bend=0.004)
-        _chain_blade(root, bin_base + 1, (0.014, 0.014), 0.024, 0.019, (206, 220, 238), bend=0.004, steps=3)
+        _chain_blade(root, bin_base, (-0.009, -0.009), 0.058, 0.012, (176, 190, 210), bend=0.005)
+        _chain_blade(root, bin_base + 1, (0.013, 0.015), 0.024, 0.018, (206, 220, 238), bend=0.003, steps=3)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.011, -0.011), scale=(0.009, 0.028), rotation_z=-45, color=color.rgb32(198, 152, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.020, -0.020), scale=(0.017, 0.008), rotation_z=-45, color=color.rgb32(114, 70, 38)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.027, -0.027), scale=(0.010, 0.010), rotation_z=-45, color=color.rgb32(198, 152, 62)), bin_base + 2)
     elif icon_key == "tulwar":
         # Curved Indian sabre + brass disc pommel & knuckle-bow
-        _chain_blade(root, bin_base, (-0.009, -0.009), 0.064, 0.010, (196, 210, 228), bend=0.030)
-        _chain_blade(root, bin_base + 1, (-0.006, -0.006), 0.056, 0.004, (226, 238, 252), bend=0.030, across=0.002)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.013, -0.011), scale=(0.008, 0.026), rotation_z=-48, color=color.rgb32(226, 178, 64)), bin_base + 2)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.020), scale=(0.016, 0.007), rotation_z=-48, color=color.rgb32(138, 38, 44)), bin_base + 1)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.028, -0.027), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(238, 194, 74)), bin_base + 2)
+        _chain_blade(root, bin_base, (-0.009, -0.009), 0.062, 0.010, (196, 210, 228), bend=0.018)
+        _chain_blade(
+            root, bin_base + 1, (-0.006, -0.006), 0.054, 0.0038, (226, 238, 252),
+            bend=0.018 * (0.054 / 0.062) ** 2, across=-0.0022,
+        )
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.012, -0.012), scale=(0.008, 0.026), rotation_z=-45, color=color.rgb32(226, 178, 64)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.020, -0.020), scale=(0.016, 0.007), rotation_z=-45, color=color.rgb32(138, 38, 44)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.028, -0.028), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(238, 194, 74)), bin_base + 2)
     elif icon_key == "shamshir":
         # Deeply curved crescent Persian scimitar + pistol-grip pommel
-        _chain_blade(root, bin_base, (-0.009, -0.009), 0.066, 0.0095, (198, 214, 232), bend=0.046)
-        _chain_blade(root, bin_base + 1, (-0.006, -0.006), 0.058, 0.0035, (240, 248, 255), bend=0.046, across=0.002)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.013, -0.012), scale=(0.007, 0.024), rotation_z=-52, color=color.rgb32(226, 178, 64)), bin_base + 2)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.021), scale=(0.017, 0.007), rotation_z=-32, color=color.rgb32(96, 54, 34)), bin_base + 1)
+        _chain_blade(root, bin_base, (-0.009, -0.009), 0.064, 0.0095, (198, 214, 232), bend=0.024)
+        _chain_blade(
+            root, bin_base + 1, (-0.006, -0.006), 0.056, 0.0035, (240, 248, 255),
+            bend=0.024 * (0.056 / 0.064) ** 2, across=-0.0022,
+        )
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.012, -0.012), scale=(0.007, 0.024), rotation_z=-45, color=color.rgb32(226, 178, 64)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.021), scale=(0.017, 0.007), rotation_z=-56, color=color.rgb32(96, 54, 34)), bin_base + 1)
     elif icon_key == "longsword":
         # Long balanced two-handed cruciform blade + wide steel crossguard
         _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.060, 0.010), rotation_z=-45, color=color.rgb32(194, 208, 228)), bin_base)
@@ -479,12 +554,19 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         bwid = 0.006 + 0.016 * min(1.0, vis.blade_w / 0.25)
         bl_rgb = tuple(vis.blade_rgb)
         ed_rgb = tuple(min(255, int(c * 1.12 + 22)) for c in vis.blade_rgb)
-        bend = (0.050 * vis.curve / 0.16) if vis.curve > 0.0 else 0.0
+        bend = (blen * min(0.32, vis.curve * 1.4)) if vis.curve > 0.0 else 0.0
         wave = 0.0045 if vis.wavy else 0.0
+        edge_across = (-bwid * 0.18) if bend > 0.0 else (bwid * 0.18)
         _chain_blade(root, bin_base, (-0.009, -0.009), blen, bwid, bl_rgb, bend, wave)
-        _chain_blade(root, bin_base + 1, (-0.007, -0.007), blen * 0.88, max(0.0026, bwid * 0.36), ed_rgb, bend, wave, across=bwid * 0.18)
+        _chain_blade(
+            root, bin_base + 1, (-0.007, -0.007), blen * 0.88, max(0.0026, bwid * 0.36), ed_rgb,
+            bend * (0.88 ** 2), wave, across=edge_across,
+        )
         if vis.glow_rgb is not None:
-            _chain_blade(root, bin_base + 2, (-0.004, -0.004), blen * 0.74, 0.0032, tuple(vis.glow_rgb), bend, wave, steps=6)
+            _chain_blade(
+                root, bin_base + 2, (-0.004, -0.004), blen * 0.74, 0.0032, tuple(vis.glow_rgb),
+                bend * (0.74 ** 2), wave, steps=6,
+            )
         guard_w = {"short": 0.020, "cross": 0.028, "wide": 0.040, "winged": 0.036, "disc": 0.026, "basket": 0.032}.get(vis.guard, 0.028)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.011, -0.011), scale=(0.0075, guard_w), rotation_z=-45, color=trim_c), bin_base + 2)
         if vis.guard in ("basket", "winged"):
@@ -670,7 +752,8 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
     else:
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.036), rotation_z=45, color=color.rgb32(236, 188, 72)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.020, 0.020), rotation_z=45, color=color.rgb32(255, 232, 138)), bin_base + 1)
-    return root
+    _fit_icon_art_to_slot(root)
+    return outer
 
 
 class InventoryUI:
