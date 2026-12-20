@@ -73,7 +73,8 @@ from core.spell_targeting import (
 )
 from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
-from core.interactions import resolve_contextual_interaction
+from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interaction
+from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core.quests import QuestLog
 from core.merc_errand import MercErrand, errand_fee, format_clock, is_outdoors
@@ -315,6 +316,7 @@ class MesaUrsinaApp:
             on_inventory_changed=self._on_cooking_inventory_changed,
             on_status=lambda msg: self.set_toast(msg, 3.2),
             on_closed=self._on_cooking_closed,
+            on_crafted=self._on_craft_completed,
         )
         self.inn_lodging_ui = InnLodgingUI()
         self.stash_ui = PersonalStashUI(
@@ -399,6 +401,10 @@ class MesaUrsinaApp:
                 exit_pos_fn=lambda: TAVERN_RETURN_SPAWN,
                 landmark_id="valley_tavern",
                 exit_toast="Stepped back outside into Emerald Valley",
+                loading_label="Loading The Pinecrest Inn...",
+                no_map_toast="No map needed inside The Pinecrest Inn — explore both floors!",
+                on_enter=self._on_enter_tavern,
+                on_exit=self._on_exit_tavern,
             )
         )
         self.zones.register(
@@ -414,6 +420,10 @@ class MesaUrsinaApp:
                 enter_toast="Welcome to Crownwatch Library — Approach the central lectern to read the Chronicle!",
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Library.",
+                loading_label="Loading Crownwatch Library...",
+                no_map_toast="No map needed inside Crownwatch Library!",
+                sun_rgb=(236, 212, 174),
+                ambient_rgb=(158, 138, 114),
             )
         )
         self.zones.register(
@@ -428,6 +438,10 @@ class MesaUrsinaApp:
                 landmark_id="crownwatch_auction_house",
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered the Crownwatch Auction House.",
+                loading_label="Loading the Auction House...",
+                no_map_toast="No map needed inside the Auction House!",
+                sun_rgb=(240, 214, 170),
+                ambient_rgb=(160, 138, 112),
             )
         )
         for _site in SHOP_SITES:
@@ -443,6 +457,10 @@ class MesaUrsinaApp:
                     landmark_id=_site.landmark_id,
                     exit_toast="Stepped back outside",
                     history_entry=f"You visited {_site.name}.",
+                    loading_label=f"Loading {_site.name}...",
+                    no_map_toast="No map needed inside the shop!",
+                    sun_rgb=(240, 214, 170),
+                    ambient_rgb=(160, 138, 112),
                 )
             )
         self.zones.register(
@@ -457,6 +475,10 @@ class MesaUrsinaApp:
                 landmark_id="crownwatch_temple",
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Temple.",
+                loading_label="Loading Crownwatch Temple...",
+                no_map_toast="No map needed inside Crownwatch Temple!",
+                sun_rgb=(226, 236, 252),
+                ambient_rgb=(154, 166, 188),
             )
         )
         self.zones.register(
@@ -472,6 +494,10 @@ class MesaUrsinaApp:
                 enter_toast="Inside Hollow Tree Fortress — Inspect the Explorer Notes or Forestmen Chest!",
                 exit_toast="Stepped back outside into the Dark Forest",
                 history_entry="You entered the Hollow Tree Fortress in Dark Forest.",
+                loading_label="Loading Hollow Tree Fortress...",
+                no_map_toast="No map needed inside Hollow Tree Fortress!",
+                sun_rgb=(236, 206, 156),
+                ambient_rgb=(142, 130, 112),
             )
         )
         self.zones.register(
@@ -487,6 +513,9 @@ class MesaUrsinaApp:
                 enter_toast="Inside the Sunken Bell-Shrine",
                 exit_toast="Stepped back outside into Lantern Fen",
                 history_entry="You entered the Sunken Bell-Shrine in Lantern Fen.",
+                loading_label="Loading Sunken Bell-Shrine...",
+                no_map_toast="No map needed inside the Sunken Bell-Shrine!",
+                on_exit=self.bell_shrine_data.reset_to_upper,
             )
         )
         self.zones.register(
@@ -502,25 +531,28 @@ class MesaUrsinaApp:
                 enter_toast="Inside Crownwatch Castle",
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Castle.",
+                loading_label="Loading Crownwatch Castle...",
+                no_map_toast="No map needed inside Crownwatch Castle!",
+                on_enter=self._on_enter_castle,
             )
         )
 
         self.modals = ModalManager()
         self.modals.register("catch_book", self.catch_book, close_on_zone_change=False)
         self.cooking_ui.brew_bonus_getter = lambda: self.profile.emergence.brew_quintessence_bonus(dominant_biome(self.player.x, self.player.z))
-        self.modals.register("cooking", self.cooking_ui, close_on_zone_change=True)
+        self.modals.register("cooking", self.cooking_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("full_map", self.full_map, close_on_zone_change=True)
         self.modals.register("tavern_dice", self.tavern_dice, close_on_zone_change=False)
         self.modals.register("tavern_bar", self.tavern_bar, close_on_zone_change=False)
         self.modals.register("tavern_darts", self.tavern_darts, close_on_zone_change=False)
         self.modals.register("inn_lodging", self.inn_lodging_ui, close_on_zone_change=True)
-        self.modals.register("stash", self.stash_ui, close_on_zone_change=True)
+        self.modals.register("stash", self.stash_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("notice_board", self.notice_board_ui, close_on_zone_change=True)
         self.modals.register("history_book", self.history_book_ui, close_on_zone_change=True)
-        self.modals.register("auction_house", self.auction_ui, close_on_zone_change=True)
+        self.modals.register("auction_house", self.auction_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
-        self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True)
+        self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
         self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
         self.npc_menu_ui = NpcContextMenuUI()
@@ -530,6 +562,14 @@ class MesaUrsinaApp:
             on_trade=self._on_explorer_trade,
             on_wave=self._on_explorer_wave,
             on_close=self._on_explorer_menu_closed,
+        )
+        self.modals.register(
+            "explorer_menu",
+            self.explorer_menu_ui,
+            blocks_movement=False,
+            blocks_chat=False,
+            blocks_hint=True,
+            close_on_zone_change=True,
         )
         self.explorer_trade_ui = ExplorerTradeUI(
             player_inventory=self.profile.inventory,
@@ -542,7 +582,7 @@ class MesaUrsinaApp:
             on_close=self._on_explorer_trade_closed,
         )
         self._inv_pre_trade_state: tuple[bool, float, float] | None = None
-        self.modals.register("explorer_trade", self.explorer_trade_ui, close_on_zone_change=True)
+        self.modals.register("explorer_trade", self.explorer_trade_ui, close_on_zone_change=True, is_item_window=True)
 
         # Permanent Hireable Mercenary + Recruitment & Companion Inventory UIs
         from assets.monsters.mercenary import Mercenary
@@ -575,6 +615,7 @@ class MesaUrsinaApp:
             get_current_merc=lambda: self.active_mercenary,
             on_hire=self._hire_mercenary_contract,
         )
+        self.modals.register("mercenary_hire", self.mercenary_hire_ui, close_on_zone_change=True)
         self.mercenary_inv_ui = MercenaryInventoryUI(
             player_inventory=self.profile.inventory,
             on_transfer_refresh=lambda: (
@@ -683,17 +724,7 @@ class MesaUrsinaApp:
         """True for peaceful interiors registered as safe zones in `ZoneRegistry`."""
         return self.zones.is_safe_zone(self.current_zone)
 
-    _DUNGEON_SEED_OFFSETS: dict[str, int] = {
-        "sun_tomb": 0,
-        "echoing_caverns": 1000,
-        "the_ossuary": 2000,
-        "shattered_keep": 3000,
-        "smugglers_grotto": 4000,
-        "astral_realm": 5000,
-        "forsaken_chapel": 6000,
-        "desecrated_fane": 7000,
-        "crownwatch_catacombs": 8000,
-    }
+    _DUNGEON_SEED_OFFSETS: dict[str, int] = {d.dungeon_id: d.seed_offset for d in DUNGEON_SPECS}
 
     _ZONE_LOADING_LABELS: dict[str, str] = {
         "tavern": "Loading The Pinecrest Inn...",
@@ -1716,22 +1747,14 @@ class MesaUrsinaApp:
             self.zones.set_only_active_scene("tomb")
             self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
 
+        dspec = DUNGEON_BY_ID.get(theme, DUNGEON_BY_ID["sun_tomb"])
         self.overworld_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(True)
-        self.atmo.set_outdoor_enabled(theme == "shattered_keep")
+        self.atmo.set_outdoor_enabled(dspec.outdoor_sky)
         self._run_with_loading_indicator("Loading Dungeon...", _prepare_tomb)
 
-        lm_key = {
-            "echoing_caverns": "dwarven_minehead",
-            "the_ossuary": "badlands_ossuary",
-            "shattered_keep": "caldera_keep",
-            "smugglers_grotto": "coast_grotto",
-            "astral_realm": "hollow_astral",
-            "forsaken_chapel": "dark_forest_chapel",
-            "desecrated_fane": "fen_bell_shrine",
-            "crownwatch_catacombs": "crownwatch_castle",
-        }.get(theme, "sun_tomb")
+        lm_key = dspec.landmark_id
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
             self.persist()
@@ -1771,60 +1794,47 @@ class MesaUrsinaApp:
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
 
-        if self.active_dungeon_theme == "desecrated_fane":
-            # Return directly into the subterranean Sunken Undercroft beneath the bell tower!
-            if self._tomb_scene is not None:
-                self._tomb_scene.unload_room()
-                self._tomb_scene.set_active(False)
-            self.tomb_minimap.set_visible(False)
-            self.current_zone = "bell_shrine"
-            self.bell_shrine_data.level = "lower"
-            self.bell_shrine_data.elevator_state = "idle"
-            self._run_with_loading_indicator(
-                self._ZONE_LOADING_LABELS.get("bell_shrine", "Loading..."),
-                lambda: self.zones.set_only_active_scene("bell_shrine"),
-            )
-            if self.bell_shrine_scene is not None:
-                self.bell_shrine_scene.sync_level_visibility()
-            self.atmo.set_outdoor_enabled(False)
-            self.mmo_vis.set_dungeon_layout(False)
-            self.mmo_vis.set_world_visible(False)
-            self.player.world = self.bell_shrine_data
-            rx, rz, rf = BELL_SHRINE_FANE_RETURN_SPAWN
-            self.player.teleport(rx, rz, rf)
-            self.cam_rig.snap_to(self.player, yaw_deg=rf)
-            self._sync_mercenary_to_active_zone()
-            self.set_toast("Stepped back into the Sunken Undercroft", 2.8)
-            return
-
-        if self.active_dungeon_theme == "crownwatch_catacombs":
-            # Climb back into the Castle Undercroft, in front of the (now open) tomb gate
-            if self._tomb_scene is not None:
-                self._tomb_scene.unload_room()
-                self._tomb_scene.set_active(False)
-            self.tomb_minimap.set_visible(False)
-            self.current_zone = "castle"
-            self._run_with_loading_indicator(
-                self._ZONE_LOADING_LABELS.get("castle", "Loading..."),
-                lambda: self.zones.set_only_active_scene("castle"),
-            )
-            self.atmo.set_outdoor_enabled(False)
-            self.mmo_vis.set_dungeon_layout(False)
-            self.mmo_vis.set_world_visible(False)
-            self.player.world = self.castle_data
-            rx, rz, rf = CATACOMBS_RETURN_SPAWN
-            self.player.teleport(rx, rz, rf)
-            self.cam_rig.snap_to(self.player, yaw_deg=rf)
-            self._sync_mercenary_to_active_zone()
-            self.set_toast("Climbed back into the Castle Undercroft", 2.8)
-            return
-
-        self.current_zone = "overworld"
-
+        dspec = DUNGEON_BY_ID.get(self.active_dungeon_theme, DUNGEON_BY_ID["sun_tomb"])
         if self._tomb_scene is not None:
             self._tomb_scene.unload_room()
             self._tomb_scene.set_active(False)
         self.tomb_minimap.set_visible(False)
+
+        return_spawns: dict[str, tuple[float, float, float]] = {
+            "sun_tomb": TOMB_RETURN_SPAWN,
+            "echoing_caverns": CAVERNS_RETURN_SPAWN,
+            "the_ossuary": OSSUARY_RETURN_SPAWN,
+            "shattered_keep": KEEP_RETURN_SPAWN,
+            "smugglers_grotto": GROTTO_RETURN_SPAWN,
+            "astral_realm": ASTRAL_RETURN_SPAWN,
+            "forsaken_chapel": CHAPEL_RETURN_SPAWN,
+            "desecrated_fane": BELL_SHRINE_FANE_RETURN_SPAWN,
+            "crownwatch_catacombs": CATACOMBS_RETURN_SPAWN,
+        }
+        rx, rz, rf = return_spawns.get(dspec.dungeon_id, TOMB_RETURN_SPAWN)
+
+        if dspec.return_zone != "overworld":
+            ret_zone = dspec.return_zone
+            ret_spec = self.zones.get(ret_zone)
+            self.current_zone = ret_zone
+            if ret_zone == "bell_shrine":
+                self.bell_shrine_data.level = "lower"
+                self.bell_shrine_data.elevator_state = "idle"
+            load_lbl = (ret_spec.loading_label if ret_spec and ret_spec.loading_label else None) or self._ZONE_LOADING_LABELS.get(ret_zone, "Loading...")
+            self._run_with_loading_indicator(load_lbl, lambda: self.zones.set_only_active_scene(ret_zone))
+            if ret_zone == "bell_shrine" and self.bell_shrine_scene is not None:
+                self.bell_shrine_scene.sync_level_visibility()
+            self.atmo.set_outdoor_enabled(False)
+            self.mmo_vis.set_dungeon_layout(False)
+            self.mmo_vis.set_world_visible(False)
+            self.player.world = ret_spec.data if ret_spec is not None else self.world_data
+            self.player.teleport(rx, rz, rf)
+            self.cam_rig.snap_to(self.player, yaw_deg=rf)
+            self._sync_mercenary_to_active_zone()
+            self.set_toast(dspec.exit_toast or f"Returned to {dspec.exit_label}", 2.8)
+            return
+
+        self.current_zone = "overworld"
         self.zones.set_only_active_scene("overworld")
         self.atmo.set_outdoor_enabled(True)
         self.mmo_vis.set_dungeon_layout(False)
@@ -1832,31 +1842,10 @@ class MesaUrsinaApp:
         self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
 
         self.player.world = self.world_data
-        if self.active_dungeon_theme == "echoing_caverns":
-            rx, rz, rf = CAVERNS_RETURN_SPAWN
-            dest_label = "Dwarven Mountains"
-        elif self.active_dungeon_theme == "the_ossuary":
-            rx, rz, rf = OSSUARY_RETURN_SPAWN
-            dest_label = "Petrified Badlands"
-        elif self.active_dungeon_theme == "shattered_keep":
-            rx, rz, rf = KEEP_RETURN_SPAWN
-            dest_label = "Obsidian Caldera"
-        elif self.active_dungeon_theme == "smugglers_grotto":
-            rx, rz, rf = GROTTO_RETURN_SPAWN
-            dest_label = "Coral Cove"
-        elif self.active_dungeon_theme == "astral_realm":
-            rx, rz, rf = ASTRAL_RETURN_SPAWN
-            dest_label = "Mushroom Hollow"
-        elif self.active_dungeon_theme == "forsaken_chapel":
-            rx, rz, rf = CHAPEL_RETURN_SPAWN
-            dest_label = "Dark Forest"
-        else:
-            rx, rz, rf = TOMB_RETURN_SPAWN
-            dest_label = "Red-Rock Mesa"
         self.player.teleport(rx, rz, rf)
         self.cam_rig.snap_to(self.player, yaw_deg=front_facing_cam_yaw(rf))
         self._sync_mercenary_to_active_zone()
-        self.set_toast(f"Emerged into {dest_label}", 2.6)
+        self.set_toast(dspec.exit_toast or f"Emerged into {dspec.exit_label}", 2.6)
 
     def _apply_unwind_result(self, res) -> None:
         """Complete a Wizard's Unwind room rewind in the live Ursina tomb scene."""
@@ -1939,9 +1928,10 @@ class MesaUrsinaApp:
         self._cancel_spell_targeting()
 
         self.current_zone = zone_id
+        load_lbl = spec.loading_label or self._ZONE_LOADING_LABELS.get(zone_id, "Loading...")
         if not self.zones.is_scene_loaded(zone_id):
             self._run_with_loading_indicator(
-                self._ZONE_LOADING_LABELS.get(zone_id, "Loading..."),
+                load_lbl,
                 lambda: self.zones.set_only_active_scene(zone_id),
             )
         else:
@@ -1965,8 +1955,8 @@ class MesaUrsinaApp:
             self.world_history.record(spec.history_entry, category="travel")
         if spec.enter_toast:
             self.set_toast(spec.enter_toast, 3.6)
-        if zone_id == "castle":
-            self._castle_room_lbl = ""
+        if spec.on_enter is not None:
+            spec.on_enter()
         merc = self.active_mercenary
         if (
             merc is not None
@@ -1982,12 +1972,8 @@ class MesaUrsinaApp:
         """Unified exit transition returning from a peaceful interior back to the overworld."""
         zid = zone_id or self.current_zone
         spec = self.zones.get(zid)
-        if self.tavern_dice.is_active:
-            self.stop_tavern_dice()
-        if self.tavern_darts.is_active:
-            self.stop_tavern_darts()
-        if self.tavern_bar.is_active:
-            self.stop_tavern_bar()
+        if spec is not None and spec.on_exit is not None:
+            spec.on_exit()
         self.modals.close_zone_modals()
         self._cancel_spell_targeting()
 
@@ -2007,9 +1993,18 @@ class MesaUrsinaApp:
         if spec is not None and spec.exit_toast:
             self.set_toast(spec.exit_toast, 2.4)
 
-    def enter_tavern(self) -> None:
-        """Zone into the cozy two-story interior of The Pinecrest Inn."""
-        self.enter_interior("tavern")
+    def _on_enter_castle(self) -> None:
+        self._castle_room_lbl = ""
+
+    def _on_exit_tavern(self) -> None:
+        if self.tavern_dice.is_active:
+            self.stop_tavern_dice()
+        if self.tavern_darts.is_active:
+            self.stop_tavern_darts()
+        if self.tavern_bar.is_active:
+            self.stop_tavern_bar()
+
+    def _on_enter_tavern(self) -> None:
         was_no_vac = self.tavern_data.no_vacancy_hours_remaining > 0.0
         now_no_vac = self.tavern_data.maybe_roll_occupancy_on_enter()
         self.tavern_data.sync_visiting_explorer()
@@ -2025,6 +2020,10 @@ class MesaUrsinaApp:
             self.set_toast(f"Welcome to {self.tavern_data.name} — Busy night! All rooms upstairs are currently full.", 3.6)
         else:
             self.set_toast(f"Welcome to {self.tavern_data.name} — Warm hearth downstairs, guest rooms upstairs!", 3.4)
+
+    def enter_tavern(self) -> None:
+        """Zone into the cozy two-story interior of The Pinecrest Inn."""
+        self.enter_interior("tavern")
 
     def exit_tavern(self) -> None:
         self.exit_interior("tavern")
@@ -2331,45 +2330,55 @@ class MesaUrsinaApp:
             return None
 
         # 3. Project 3D world candidates (player, all living monsters/allies/chests, and closed doors)
-        from panda3d.core import Point2, Point3
-
         aspect = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
         projected: list[tuple[object, float, float, float, float, float]] = []
 
-        def _project_actor(obj, wx: float, wy: float, wz: float, height: float, radius: float) -> None:
-            p_bot_cam = camera.get_relative_point(scene, Point3(wx, wy, wz))
-            p_top_cam = camera.get_relative_point(scene, Point3(wx, wy + height, wz))
-            depth = 0.5 * (float(p_bot_cam.z) + float(p_top_cam.z))
-            if depth <= 0.25 or float(p_bot_cam.z) <= 0.15 or float(p_top_cam.z) <= 0.15:
-                return
-            p2_bot = Point2()
-            p2_top = Point2()
-            if not camera.lens.project(p_bot_cam, p2_bot) or not camera.lens.project(p_top_cam, p2_top):
-                return
-            cx = 0.5 * (float(p2_bot.x) + float(p2_top.x)) * 0.5 * aspect
-            bot_y = float(p2_bot.y) * 0.5
-            top_y = float(p2_top.y) * 0.5
-            screen_h = abs(top_y - bot_y)
-            half_w = max(0.036, screen_h * max(0.36, radius / max(0.8, height)))
-            projected.append((obj, cx, bot_y, top_y, half_w, depth))
-
-        _project_actor("player", self.player.x, self.player.y, self.player.z, 1.85, 0.52)
+        self._project_world_actor(projected, aspect, "player", self.player.x, self.player.y, self.player.z, 1.85, 0.52)
 
         for m in self.active_monsters:
             if not m.alive or m.removed:
                 continue
             m_h = max(1.1, float(getattr(m, "height", getattr(m, "body_height", 1.75)) or 1.75))
             m_r = max(0.45, float(getattr(m, "radius", getattr(m, "collision_radius", 0.55)) or 0.55))
-            _project_actor(m, m.x, m.y, m.z, m_h, m_r)
+            self._project_world_actor(projected, aspect, m, m.x, m.y, m.z, m_h, m_r)
 
         if self.current_zone == "tavern" and self.tavern_data is not None:
             for door in getattr(self.tavern_data, "doors", ()):
                 if getattr(door, "is_open", False):
                     continue
                 dy = float(getattr(door, "y", self.player.y))
-                _project_actor(door, float(door.x), dy, float(door.z), 2.1, 0.65)
+                self._project_world_actor(projected, aspect, door, float(door.x), dy, float(door.z), 2.1, 0.65)
 
         return pick_screen_target(projected, float(mouse.x), float(mouse.y))
+
+    @staticmethod
+    def _project_world_actor(
+        projected: list[tuple[object, float, float, float, float, float]],
+        aspect: float,
+        obj: object,
+        wx: float,
+        wy: float,
+        wz: float,
+        height: float,
+        radius: float,
+    ) -> None:
+        from panda3d.core import Point2, Point3
+
+        p_bot_cam = camera.get_relative_point(scene, Point3(wx, wy, wz))
+        p_top_cam = camera.get_relative_point(scene, Point3(wx, wy + height, wz))
+        depth = 0.5 * (float(p_bot_cam.z) + float(p_top_cam.z))
+        if depth <= 0.25 or float(p_bot_cam.z) <= 0.15 or float(p_top_cam.z) <= 0.15:
+            return
+        p2_bot = Point2()
+        p2_top = Point2()
+        if not camera.lens.project(p_bot_cam, p2_bot) or not camera.lens.project(p_top_cam, p2_top):
+            return
+        cx = 0.5 * (float(p2_bot.x) + float(p2_top.x)) * 0.5 * aspect
+        bot_y = float(p2_bot.y) * 0.5
+        top_y = float(p2_top.y) * 0.5
+        screen_h = abs(top_y - bot_y)
+        half_w = max(0.036, screen_h * max(0.36, radius / max(0.8, height)))
+        projected.append((obj, cx, bot_y, top_y, half_w, depth))
 
     def _pick_beneficial_spell_target(self, spell) -> object | None:
         """Return `"player"`, a `Monster`/ally, or None under the current mouse pointer."""
@@ -2399,30 +2408,11 @@ class MesaUrsinaApp:
             return None
 
         # 3. Project 3D world candidates (player + active zone monsters/allies) into camera.ui space
-        from panda3d.core import Point2, Point3
-
         aspect = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
         projected: list[tuple[object, float, float, float, float, float]] = []
 
-        def _project_actor(obj, wx: float, wy: float, wz: float, height: float, radius: float) -> None:
-            p_bot_cam = camera.get_relative_point(scene, Point3(wx, wy, wz))
-            p_top_cam = camera.get_relative_point(scene, Point3(wx, wy + height, wz))
-            depth = 0.5 * (float(p_bot_cam.z) + float(p_top_cam.z))
-            if depth <= 0.25 or float(p_bot_cam.z) <= 0.15 or float(p_top_cam.z) <= 0.15:
-                return
-            p2_bot = Point2()
-            p2_top = Point2()
-            if not camera.lens.project(p_bot_cam, p2_bot) or not camera.lens.project(p_top_cam, p2_top):
-                return
-            cx = 0.5 * (float(p2_bot.x) + float(p2_top.x)) * 0.5 * aspect
-            bot_y = float(p2_bot.y) * 0.5
-            top_y = float(p2_top.y) * 0.5
-            screen_h = abs(top_y - bot_y)
-            half_w = max(0.036, screen_h * max(0.36, radius / max(0.8, height)))
-            projected.append((obj, cx, bot_y, top_y, half_w, depth))
-
         # Include player body (visible in 3rd-person)
-        _project_actor("player", self.player.x, self.player.y, self.player.z, 1.85, 0.52)
+        self._project_world_actor(projected, aspect, "player", self.player.x, self.player.y, self.player.z, 1.85, 0.52)
 
         # Include living allies (and for 'any' wards, other spell-targetable monsters)
         tgt_type = str(getattr(spell, "target_type", "self_or_allies") or "self_or_allies").lower()
@@ -2433,7 +2423,7 @@ class MesaUrsinaApp:
                 continue
             m_h = max(1.1, float(getattr(m, "height", getattr(m, "body_height", 1.75)) or 1.75))
             m_r = max(0.45, float(getattr(m, "radius", 0.55) or 0.55))
-            _project_actor(m, m.x, m.y, m.z, m_h, m_r)
+            self._project_world_actor(projected, aspect, m, m.x, m.y, m.z, m_h, m_r)
 
         return pick_screen_target(projected, float(mouse.x), float(mouse.y))
 
@@ -2819,9 +2809,7 @@ class MesaUrsinaApp:
         return bool(
             self.inventory_ui.is_pointer_over()
             or self.mercenary_inv_ui.is_pointer_over()
-            or (self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over())
-            or (self.explorer_trade_ui.is_open and self.explorer_trade_ui.is_pointer_over())
-            or (self.cooking_ui.is_open and self.cooking_ui.is_pointer_over())
+            or self.modals.is_pointer_over_item_window()
         )
 
     def _on_merc_drop_outside(self, slot_idx: int, _pos: tuple[float, float]) -> bool:
@@ -3507,9 +3495,7 @@ class MesaUrsinaApp:
     def _close_all_windows(self) -> None:
         """Close every open window (modals, Catch Book, pack, mercenary bag); nothing reopens afterwards."""
         self._history_pre_inv_open = False  # so closing the Chronicle doesn't bring the pack back
-        self.modals.close_zone_modals()
-        if self.catch_book.is_open:
-            self.catch_book.close_book()
+        self.modals.close_all()
         if self.inventory_ui.is_open:
             self.inventory_ui.close()
         if self.mercenary_inv_ui.visible:
@@ -3529,11 +3515,7 @@ class MesaUrsinaApp:
         self.combat_vis.clear_projectiles()
         if self.current_zone == "tomb":
             self.exit_tomb()
-        if self.current_zone == "tavern":
-            self.exit_tavern()
-        elif self.current_zone != "overworld" and self.zones.get(self.current_zone) is not None:
-            if self.current_zone == "bell_shrine":
-                self.bell_shrine_data.reset_to_upper()
+        if self.current_zone != "overworld" and self.zones.get(self.current_zone) is not None:
             self.exit_interior(self.current_zone)
         spot = FAST_TRAVEL_SPOTS[biome_key]
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
@@ -3565,23 +3547,9 @@ class MesaUrsinaApp:
 
     def cycle_map_mode(self) -> None:
         """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
-        if self.current_zone == "tavern":
-            self.set_toast("No map needed inside The Pinecrest Inn — explore both floors!", 2.2)
-            return
-        if self.current_zone == "library":
-            self.set_toast("No map needed inside Crownwatch Library!", 2.2)
-            return
-        if self.current_zone == "auction_hall":
-            self.set_toast("No map needed inside the Auction House!", 2.2)
-            return
-        if self.current_zone in SITE_BY_ZONE:
-            self.set_toast("No map needed inside the shop!", 2.2)
-            return
-        if self.current_zone == "temple":
-            self.set_toast("No map needed inside Crownwatch Temple!", 2.2)
-            return
-        if self.current_zone == "castle":
-            self.set_toast("No map needed inside Crownwatch Castle!", 2.2)
+        zspec = self.zones.get(self.current_zone)
+        if zspec is not None and zspec.no_map_toast:
+            self.set_toast(zspec.no_map_toast, 2.2)
             return
         if self.current_zone == "tomb":
             self.tomb_minimap_closed = False
@@ -3815,6 +3783,21 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.persist()
 
+    def _on_craft_completed(self, profession_id: str, item_id: str, item_name: str, amount: int) -> None:
+        cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.current_zone
+        prog_q, done_notices = self.quest_log.record_craft(
+            profession_id,
+            item_id=item_id,
+            item_name=item_name,
+            biome_id=cur_b,
+            amount=amount,
+        )
+        if prog_q:
+            self._refresh_quest_log_ui()
+        if done_notices:
+            q = done_notices[0]
+            self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
+
     def _open_chronicle_from_inventory(self) -> None:
         """Globe button in the Inventory header: hide the pack, show the Chronicle on its Economy tab."""
         self._history_pre_inv_open = True
@@ -4044,29 +4027,71 @@ class MesaUrsinaApp:
                     self.persist()
 
     def _resolve_interaction(self, *, include_professions: bool = True):
-        return resolve_contextual_interaction(
-            zone=self.current_zone,
-            px=self.player.x,
-            py=self.player.y,
-            pz=self.player.z,
-            facing_deg=self.player.facing_deg,
-            world_data=self.world_data,
-            tomb_active_world=(self._tomb_scene.active_world if self._tomb_scene is not None else None),
-            tomb_dungeon=self.tomb_dungeon,
-            active_dungeon_theme=self.active_dungeon_theme,
-            active_deposits=self.active_deposits,
-            tavern_data=self.tavern_data,
-            library_data=self.library_data,
-            temple_data=self.temple_data,
-            auction_hall_data=self.auction_hall_data,
-            shop_hall_data=self.shop_hall_data.get(self.current_zone),
-            fortress_data=self.fortress_data,
-            bell_shrine_data=self.bell_shrine_data,
-            castle_data=self.castle_data,
-            active_mercenary=self.active_mercenary,
-            active_monsters=self.active_monsters,
-            include_professions=include_professions,
+        cache_key = (
+            self.elapsed,
+            self.current_zone,
+            round(self.player.x, 3),
+            round(self.player.y, 3),
+            round(self.player.z, 3),
+            round(self.player.facing_deg, 2),
         )
+        cached = getattr(self, "_interaction_frame_cache", None)
+        if cached is not None and cached[0] == cache_key:
+            full_ix = cached[1]
+        else:
+            full_ix = resolve_contextual_interaction(
+                zone=self.current_zone,
+                px=self.player.x,
+                py=self.player.y,
+                pz=self.player.z,
+                facing_deg=self.player.facing_deg,
+                world_data=self.world_data,
+                tomb_active_world=(self._tomb_scene.active_world if self._tomb_scene is not None else None),
+                tomb_dungeon=self.tomb_dungeon,
+                active_dungeon_theme=self.active_dungeon_theme,
+                active_deposits=self.active_deposits,
+                tavern_data=self.tavern_data,
+                library_data=self.library_data,
+                temple_data=self.temple_data,
+                auction_hall_data=self.auction_hall_data,
+                shop_hall_data=self.shop_hall_data.get(self.current_zone),
+                fortress_data=self.fortress_data,
+                bell_shrine_data=self.bell_shrine_data,
+                castle_data=self.castle_data,
+                active_mercenary=self.active_mercenary,
+                active_monsters=self.active_monsters,
+                include_professions=True,
+            )
+            self._interaction_frame_cache = (cache_key, full_ix)
+        if not include_professions and full_ix is not None and full_ix.kind in ("mine", "herb", "fish"):
+            return None
+        return full_ix
+
+    def _try_deliver_quest_to_npc(
+        self,
+        npc,
+        channel_label: str,
+        *,
+        rgb: tuple[int, int, int] = (216, 232, 255),
+        line_prefix: str = "Ah, thank you for bringing",
+    ) -> str | None:
+        """Record any matching courier/delivery quest for `npc` and emit dialogue + toast if delivered."""
+        npc_id = getattr(npc, "npc_id", "")
+        if not npc_id:
+            return None
+        prog_q, done_msgs = self.quest_log.record_delivery(npc_id, npc.name)
+        if prog_q:
+            self._refresh_quest_log_ui()
+        if not done_msgs:
+            return None
+        notice = done_msgs[0]
+        line = f"{line_prefix} {notice.giver}'s '{notice.title}'!"
+        npc.chat_text = line
+        npc.chat_until = self.elapsed + 5.5
+        self.mmo.push_dialogue(npc.name, channel_label, line, rgb=rgb)
+        self.persist()
+        self.set_toast(f"Delivered '{notice.title}' to {npc.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
+        return line
 
     def _handle_locked_chest_interaction(self, chest: LootChest) -> None:
         """Execute `[F]` on a nearby locked `LootChest` (Vex 75% lockpick or trap spring)."""
@@ -4188,8 +4213,8 @@ class MesaUrsinaApp:
                 self.set_toast(msg, 3.6)
                 self.mmo.push_combat(msg, rgb=(176, 242, 255))
             self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
-        elif k == "tavern_exit":
-            self.exit_tavern()
+        elif k in INTERIOR_EXIT_KINDS:
+            self.exit_interior()
         elif k == "tavern_door":
             near_door = ix.target
             was_locked = near_door.is_locked and not near_door.is_open
@@ -4267,89 +4292,58 @@ class MesaUrsinaApp:
             self.start_tavern_dice()
         elif k == "tavern_darts":
             self.start_tavern_darts()
-        elif k == "library_exit":
-            self.exit_library()
         elif k == "library_chronicle":
             self.history_book_ui.open(self.world_history, self.profile.emergence.item_market, self.profile.emergence.guilds)
         elif k == "library_npc":
             near_lib_npc = ix.target
-            prog_q, done_msgs = self.quest_log.record_delivery(near_lib_npc.npc_id, near_lib_npc.name)
-            if prog_q:
-                self._refresh_quest_log_ui()
-            if done_msgs:
-                notice = done_msgs[0]
-                line = f"Ah, thank you for bringing {notice.giver}'s '{notice.title}'! I'll tend to it right away."
-                self.persist()
-                self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
-            else:
+            if self._try_deliver_quest_to_npc(near_lib_npc, "Crownwatch Library", rgb=(216, 232, 255)) is None:
                 line = self._npc_talk_line(near_lib_npc)
-            near_lib_npc.chat_text = line
-            near_lib_npc.chat_until = self.elapsed + 5.5
-            self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
+                near_lib_npc.chat_text = line
+                near_lib_npc.chat_until = self.elapsed + 5.5
+                self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
         elif k == "auction_hall_board":
             self._open_auction_house()
-        elif k == "auction_hall_exit":
-            self.exit_interior("auction_hall")
         elif k == "auction_hall_npc":
             npc = ix.target
+            self._try_deliver_quest_to_npc(npc, "Crownwatch Auction House", rgb=(214, 226, 255))
             if npc.npc_id == AUCTIONEER_ID:
                 self._open_auctioneer_menu(npc)
-            else:
+            elif not getattr(npc, "chat_text", "") or npc.chat_until < self.elapsed + 5.4:
                 line = self._npc_talk_line(npc)
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(npc.name, "Crownwatch Auction House", line, rgb=(214, 226, 255))
-        elif k == "shop_hall_exit":
-            self.exit_interior(self.current_zone)
         elif k == "shop_hall_npc":
             npc = ix.target
+            self._try_deliver_quest_to_npc(npc, "Merchant Shop", rgb=(255, 224, 134))
             self._active_merchant = npc
             self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
-        elif k == "temple_exit":
-            self.exit_temple()
         elif k == "temple_cleric":
             near_cleric = ix.target
-            prog_q, done_msgs = self.quest_log.record_delivery(near_cleric.npc_id, near_cleric.name)
-            if prog_q:
-                self._refresh_quest_log_ui()
-            if done_msgs:
-                notice = done_msgs[0]
-                line = f"Blessings upon you for delivering {notice.giver}'s '{notice.title}'!"
-                near_cleric.chat_text = line
-                near_cleric.chat_until = self.elapsed + 5.5
-                self.mmo.push_dialogue(near_cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
-                self.persist()
-                self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
+            self._try_deliver_quest_to_npc(
+                near_cleric,
+                "Crownwatch Temple",
+                rgb=(214, 234, 255),
+                line_prefix="Blessings upon you for delivering",
+            )
             self.cleric_dialog_ui.open(title=near_cleric.name, target=near_cleric)
-        elif k == "fortress_exit":
-            self.exit_fortress()
         elif k == "fortress_chest":
             self._open_fortress_chest()
         elif k == "fortress_notes":
             self._read_fortress_notes()
-        elif k == "bell_shrine_exit":
-            self.bell_shrine_data.reset_to_upper()
-            self.exit_interior("bell_shrine")
-        elif k == "castle_exit":
-            self.exit_castle()
         elif k == "castle_npc":
             npc = ix.target
+            delivered = self._try_deliver_quest_to_npc(npc, "Crownwatch Castle", rgb=(214, 228, 255))
             if npc.shop_id:
                 self._active_merchant = npc
                 self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
-            else:
+            elif delivered is None:
                 line = self._npc_talk_line(npc)
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(npc.name, "Crownwatch Castle", line, rgb=(214, 228, 255))
         elif k == "castle_drink":
             self._order_castle_drink(ix.target)
-        elif k == "castle_sealed_door":
-            self.set_toast(
-                "Chains, a rusted padlock, and violet runes that pulse like a slow heartbeat. "
-                "Something old sleeps beyond this door... it will not open. Not yet.",
-                4.6,
-            )
         elif k == "castle_throne":
             self.set_toast("The King and Queen regard you in silence from their thrones; the guards do not stir.", 3.2)
         elif k == "bell_shrine_ring":
@@ -4366,12 +4360,18 @@ class MesaUrsinaApp:
                     self.set_toast("Rusted counterweight chains groan as the stone platform rises back up the shaft...", 3.8)
         elif k == "overworld_npc":
             npc = ix.target
+            loc_lbl = (
+                "The Star Sanctum"
+                if npc.npc_id == "stargazer_astrid"
+                else ("Lantern Fen" if npc.npc_id in ("lamplighter_wick", "bog_witch_maren") else "Grand Merchant Faire")
+            )
+            delivered = self._try_deliver_quest_to_npc(npc, loc_lbl, rgb=(246, 232, 198))
             if npc.npc_id == AUCTIONEER_ID:
                 self._open_auctioneer_menu(npc)
             elif getattr(npc, "shop_id", ""):
                 self._active_merchant = npc
                 self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
-            else:
+            elif delivered is None:
                 if npc.npc_id == "stargazer_astrid":
                     from assets.npcs.townsfolk import pick_astrid_dialogue
 
@@ -4382,10 +4382,8 @@ class MesaUrsinaApp:
                         for it in (self.profile.inventory.get_slot(i),)
                     )
                     line = pick_astrid_dialogue(npc, hist_texts, has_dead_star=has_star)
-                    loc_lbl = "The Star Sanctum"
                 else:
                     line = self._npc_talk_line(npc)
-                    loc_lbl = "Lantern Fen" if npc.npc_id in ("lamplighter_wick", "bog_witch_maren") else "Grand Merchant Faire"
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(npc.name, loc_lbl, line, rgb=(246, 232, 198))
@@ -5203,47 +5201,37 @@ class MesaUrsinaApp:
         return ix.label, ix.text_rgb, ix.bg_rgb
 
     def _compute_profession_thought(self) -> str | None:
-        """Return 'mining' or 'fishing' when near a profession node (for the overhead thought bubble)."""
-        if self.is_profession_busy or self.show_help or self.full_map.is_open or self.show_fast_travel or self.show_exit_confirm:
-            return None
-
-        if self.current_zone == "tomb":
-            if self.tomb_scene.active_world.is_near_return_portal(self.player.x, self.player.z):
-                return None
-            if self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z) is not None:
-                return None
-            dep = find_nearby_deposit(
-                self.player.x,
-                self.player.z,
-                self.tomb_scene.active_spec.ore_deposits,
-                include_depleted=False,
-            )
-            return "mining" if dep is not None else None
-
-        if self.is_indoor_safe_zone:
-            return None
-
+        """Return 'mining', 'herbalism', or 'fishing' when near a profession node (unified via `_resolve_interaction`)."""
         if (
-            self.world_data.is_near_tavern_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_tomb_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_caverns_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_ossuary_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_keep_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_grotto_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_astral_portal(self.player.x, self.player.z)
+            self.is_profession_busy
+            or self.show_help
+            or self.modals.blocks_hint()
+            or self.show_fast_travel
+            or self.show_exit_confirm
+            or self.is_indoor_safe_zone
         ):
             return None
-
-        if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=False) is not None:
-            return "mining"
-
-        if find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False) is not None:
+        if self.combat.find_nearest_ground_item(self.player.x, self.player.z) is not None:
+            return None
+        ix = self._resolve_interaction(include_professions=True)
+        if ix is None:
+            return None
+        if ix.kind == "mine":
+            deps = self.tomb_scene.active_spec.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
+            return "mining" if find_nearby_deposit(self.player.x, self.player.z, deps, include_depleted=False) is not None else None
+        if ix.kind == "herb":
             return "herbalism"
-
-        if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
+        if ix.kind == "fish":
             return "fishing"
-
         return None
+
+    def _apply_zone_static_lighting(self) -> None:
+        """Apply fog-free static sun & ambient lighting from the active `ZoneSpec`."""
+        scene.fog_density = 0.0
+        zspec = self.zones.get(self.current_zone)
+        if zspec is not None:
+            self.atmo.sun_light.color = color.rgb32(*zspec.sun_rgb)
+            self.atmo.ambient_light.color = color.rgb32(*zspec.ambient_rgb)
 
     @staticmethod
     def _window_has_focus() -> bool:
@@ -5507,7 +5495,7 @@ class MesaUrsinaApp:
                         self.mercenary_inv_ui.refresh()
                 elif ev.kind == "flee":
                     self.mmo.push_combat(ev.message, rgb=(246, 214, 134))
-                    if "kneels and begs for mercy" in ev.message:
+                    if getattr(ev, "is_mercy", False):
                         self._maybe_mercenary_remark("enemy_mercy", chance=0.65, cooldown_s=8.0)
                     else:
                         self._maybe_mercenary_remark("enemy_flee", chance=0.60, cooldown_s=8.0)
@@ -5637,11 +5625,7 @@ class MesaUrsinaApp:
             )
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
         elif self.current_zone == "library":
-            from ursina import scene as u_scene
-
-            u_scene.fog_density = 0.0
-            self.atmo.sun_light.color = color.rgb32(236, 212, 174)
-            self.atmo.ambient_light.color = color.rgb32(158, 138, 114)
+            self._apply_zone_static_lighting()
             self.library_scene.update(
                 self.elapsed,
                 time_of_day=self.time_of_day,
@@ -5651,11 +5635,7 @@ class MesaUrsinaApp:
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
         elif self.current_zone == "auction_hall":
-            from ursina import scene as u_scene
-
-            u_scene.fog_density = 0.0
-            self.atmo.sun_light.color = color.rgb32(240, 214, 170)
-            self.atmo.ambient_light.color = color.rgb32(160, 138, 112)
+            self._apply_zone_static_lighting()
             self.auction_hall_scene.update(
                 self.elapsed,
                 time_of_day=self.time_of_day,
@@ -5666,11 +5646,7 @@ class MesaUrsinaApp:
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.auction_ui.is_open))
         elif self.current_zone in SITE_BY_ZONE:
-            from ursina import scene as u_scene
-
-            u_scene.fog_density = 0.0
-            self.atmo.sun_light.color = color.rgb32(240, 214, 170)
-            self.atmo.ambient_light.color = color.rgb32(160, 138, 112)
+            self._apply_zone_static_lighting()
             _shop_scene = self.zones.get_scene(self.current_zone, create=False)
             if _shop_scene is not None:
                 _shop_scene.update(
@@ -5683,11 +5659,7 @@ class MesaUrsinaApp:
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=ui_ok)
         elif self.current_zone == "temple":
-            from ursina import scene as u_scene
-
-            u_scene.fog_density = 0.0
-            self.atmo.sun_light.color = color.rgb32(226, 236, 252)
-            self.atmo.ambient_light.color = color.rgb32(154, 166, 188)
+            self._apply_zone_static_lighting()
             self.temple_scene.update(
                 self.elapsed,
                 time_of_day=self.time_of_day,
@@ -5696,11 +5668,7 @@ class MesaUrsinaApp:
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.cleric_dialog_ui.is_open))
         elif self.current_zone == "fortress":
-            from ursina import scene as u_scene
-
-            u_scene.fog_density = 0.0
-            self.atmo.sun_light.color = color.rgb32(236, 206, 156)
-            self.atmo.ambient_light.color = color.rgb32(142, 130, 112)
+            self._apply_zone_static_lighting()
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
         elif self.current_zone == "castle":

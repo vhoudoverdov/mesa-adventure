@@ -160,60 +160,12 @@ class BannerShaman(Humanoid):
         monsters: list[Monster],
     ) -> list[tuple[MagicAttack, list[Monster]]]:
         """Single-cast multi-target Archmage's Haste or Archmage's Enrage targeting all nearby allied monsters."""
-        if not self.alive or not self.engaged:
-            return []
-        allies = [
-            m
-            for m in monsters
-            if m is not self
-            and m.alive
-            and not m.removed
-            and getattr(m, "is_spell_targetable", True)
-            and self.is_friendly_monster(m)
-            and getattr(m, "family", "") != "critter"
-            and getattr(m, "species_id", "") != "loot_chest"
-            and math.hypot(m.x - self.x, m.z - self.z) <= self.CHANT_RANGE
-        ]
-        if not allies:
-            return []
-
-        # Alternate / pick whichever Archmage multi-target chant is ready and needed
-        order = (
-            ("enrage", "haste") if self._next_chant_enrage else ("haste", "enrage")
+        return self._cast_allied_war_chant(
+            monsters,
+            chant_range=self.CHANT_RANGE,
+            anim_seconds=0.75,
+            require_self_engaged=True,
         )
-        for kind in order:
-            if kind == "enrage" and self.enrage_slot.can_cast:
-                sp = self.enrage_slot.attack
-                need = [a for a in allies if not a.is_enraged]
-                if not need:
-                    continue
-                self.enrage_slot.uses_remaining -= 1
-                self.enrage_slot.cooldown_timer = sp.cooldown
-                for ally in allies:
-                    ally.apply_enrage(
-                        duration=sp.buff_duration,
-                        damage_bonus=sp.damage_bonus,
-                        speed_multiplier=sp.speed_multiplier,
-                    )
-                self._next_chant_enrage = False
-                self.buff_cast_anim_timer = 0.75
-                return [(sp, allies)]
-            if kind == "haste" and self.haste_slot.can_cast:
-                sp = self.haste_slot.attack
-                need = [a for a in allies if not a.is_hasted]
-                if not need:
-                    continue
-                self.haste_slot.uses_remaining -= 1
-                self.haste_slot.cooldown_timer = sp.cooldown
-                for ally in allies:
-                    ally.apply_haste(
-                        duration=sp.buff_duration,
-                        speed_multiplier=sp.speed_multiplier,
-                    )
-                self._next_chant_enrage = True
-                self.buff_cast_anim_timer = 0.75
-                return [(sp, allies)]
-        return []
 
     def try_cast_spell(
         self,

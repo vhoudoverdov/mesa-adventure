@@ -8,11 +8,7 @@ from ursina import Entity, Text, camera, color
 from core.economy import FOREST_TOLL_COPPER
 
 
-def _ui_layer(ent: Entity, order: int) -> Entity:
-    ent.setBin("fixed", order)
-    ent.setDepthTest(False)
-    ent.setDepthWrite(False)
-    return ent
+from ui.theme import ui_layer as _ui_layer
 
 
 class ExplorerNotesModalUI:

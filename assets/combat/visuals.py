@@ -1384,6 +1384,7 @@ class _GroundItemCalloutOverlay:
         )
         self._pane_h: float = 0.21
         self._last_key: str = ""
+        self._last_drop_ident: tuple[Any, int] | None = None
 
     def update(self, drop, *, show_ui: bool) -> None:
         if not show_ui or drop is None or drop.picked_up or not drop.landed:
@@ -1395,59 +1396,62 @@ class _GroundItemCalloutOverlay:
             _set_enabled(self.root, False)
             return
 
-        from assets.items import parse_item_rarity
-        from assets.items.rolls import format_affix_label
-        from core.currency import format_copper
-
         item = drop.item
-        rar = parse_item_rarity(getattr(item, "rarity", "common"))
-        lines: list[str] = []
-        for k, v in (getattr(item, "stats", None) or {}).items():
-            lines.append(f"{k}: {v}")
-        for afx in getattr(item, "affixes", ()) or ():
-            lbl = format_affix_label(afx)
-            if lbl:
-                lines.append(lbl)
-        if getattr(item, "value_copper", 0) > 0:
-            lines.append(f"Value: {format_copper(item.value_copper)}")
-        desc = getattr(item, "description", "") or ""
-        if desc:
-            if lines:
-                lines.append("")
-            words = desc.split()
-            cur = ""
-            for w in words:
-                if cur and len(cur) + 1 + len(w) > 34:
-                    lines.append(cur)
-                    cur = w
-                else:
-                    cur = f"{cur} {w}".strip()
-            if cur:
-                lines.append(cur)
-        lines.append("")
-        lines.append("[F] Pick Up")
+        drop_ident = (getattr(drop, "drop_id", None), id(item))
+        if self._last_drop_ident != drop_ident:
+            self._last_drop_ident = drop_ident
+            from assets.items import parse_item_rarity
+            from assets.items.rolls import format_affix_label
+            from core.currency import format_copper
 
-        body_s = "\n".join(lines)
-        sub_raw = getattr(item, "subtype", "") or ""
-        sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
-        cat_s = f"{rar.label} · {item.category.replace('_', ' ').title()}{sub_lbl}"
-        key = f"{drop.drop_id}|{item.name}|{rar.id}|{cat_s}|{body_s}"
-        if self._last_key != key:
-            self._last_key = key
-            self.title.text = item.name
-            self.title.color = color.rgb32(*rar.color_rgb)
-            self.border.color = color.rgba32(*rar.color_rgb, 235)
-            self.line.color = color.rgba32(*rar.color_rgb, 210)
-            self.anchor_dot.color = color.rgba32(*rar.color_rgb, 245)
-            self.cat.text = cat_s
-            self.body.text = body_s
-            n_lines = max(3, len(lines))
-            self._pane_h = max(0.16, 0.088 + n_lines * 0.0225)
-            self.border.scale = (self._PANE_W + 0.010, self._pane_h + 0.010)
-            self.bg.scale = (self._PANE_W, self._pane_h)
-            self.title.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.018)
-            self.cat.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.044)
-            self.body.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.070)
+            rar = parse_item_rarity(getattr(item, "rarity", "common"))
+            lines: list[str] = []
+            for k, v in (getattr(item, "stats", None) or {}).items():
+                lines.append(f"{k}: {v}")
+            for afx in getattr(item, "affixes", ()) or ():
+                lbl = format_affix_label(afx)
+                if lbl:
+                    lines.append(lbl)
+            if getattr(item, "value_copper", 0) > 0:
+                lines.append(f"Value: {format_copper(item.value_copper)}")
+            desc = getattr(item, "description", "") or ""
+            if desc:
+                if lines:
+                    lines.append("")
+                words = desc.split()
+                cur = ""
+                for w in words:
+                    if cur and len(cur) + 1 + len(w) > 34:
+                        lines.append(cur)
+                        cur = w
+                    else:
+                        cur = f"{cur} {w}".strip()
+                if cur:
+                    lines.append(cur)
+            lines.append("")
+            lines.append("[F] Pick Up")
+
+            body_s = "\n".join(lines)
+            sub_raw = getattr(item, "subtype", "") or ""
+            sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
+            cat_s = f"{rar.label} · {item.category.replace('_', ' ').title()}{sub_lbl}"
+            key = f"{drop.drop_id}|{item.name}|{rar.id}|{cat_s}|{body_s}"
+            if self._last_key != key:
+                self._last_key = key
+                self.title.text = item.name
+                self.title.color = color.rgb32(*rar.color_rgb)
+                self.border.color = color.rgba32(*rar.color_rgb, 235)
+                self.line.color = color.rgba32(*rar.color_rgb, 210)
+                self.anchor_dot.color = color.rgba32(*rar.color_rgb, 245)
+                self.cat.text = cat_s
+                self.body.text = body_s
+                n_lines = max(3, len(lines))
+                self._pane_h = max(0.16, 0.088 + n_lines * 0.0225)
+                self.border.scale = (self._PANE_W + 0.010, self._pane_h + 0.010)
+                self.bg.scale = (self._PANE_W, self._pane_h)
+                self.title.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.018)
+                self.cat.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.044)
+                self.body.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.070)
 
         ix, iy = float(p2d[0]), float(p2d[1])
         from ursina import window
@@ -1519,12 +1523,8 @@ class CombatVisualManager:
         self.set_equipped_weapon("short_sword")
 
         # Impact sparks on sword contact
-        self._sword_in_camera: bool = False
-        self._offhand_in_camera: bool = False
         self._sword_in_hand: bool = False
         self._offhand_in_hand: bool = False
-        self._fp_swing_t: float | None = None
-        self._was_swinging: bool = False
         self._tp_was_swinging: bool = False
         self._mace_swing_seq: int = 0
         self._mace_swing_horizontal: bool = False
@@ -1809,12 +1809,6 @@ class CombatVisualManager:
     ) -> None:
         """Sweep a two-handed weapon between front 2H grip (`stow_t=0`) and over-shoulder back stow (`stow_t=1`)."""
         self._detach_hand_pivots_to_world()
-        if self._sword_in_camera:
-            self.sword_pivot.parent = self.world_root
-            self._sword_in_camera = False
-        if self._offhand_in_camera:
-            self.offhand_pivot.parent = self.world_root
-            self._offhand_in_camera = False
         _set_enabled(self.offhand_pivot, False)
         _set_enabled(self.offhand_slash_arc, False)
         _set_enabled(self.slash_arc, False)
@@ -1833,19 +1827,6 @@ class CombatVisualManager:
             pz + right_z * right_off + fwd_z * fwd_off,
         )
         self.sword_pivot.rotation = (-88.0 - 68.0 * s, facing_deg, 24.0 * s)
-
-    def _update_first_person_two_handed_stow(self, stow_t: float) -> None:
-        """Lower or raise the first-person 2H viewmodel smoothly during 2H `/wave` sheath & unsheath."""
-        self._detach_hand_pivots_to_world()
-        if not self._sword_in_camera:
-            self.sword_pivot.parent = camera
-            self._sword_in_camera = True
-        _set_enabled(self.offhand_pivot, False)
-        _set_enabled(self.offhand_slash_arc, False)
-        _set_enabled(self.slash_arc, False)
-        s = max(0.0, min(1.0, float(stow_t)))
-        self.sword_pivot.position = Vec3(0.32 + 0.14 * s, -0.62 - 0.72 * s, 0.94 - 0.22 * s)
-        self.sword_pivot.rotation = (-88.0 + 40.0 * s, -4.0 - 20.0 * s, 3.0 + 19.0 * s)
 
     def _update_third_person_sword(
         self,
@@ -2133,153 +2114,6 @@ class CombatVisualManager:
         self._detach_hand_pivots_to_world()
         self._apply_ko_weapon_drop(combat, player, px, py, pz, facing_deg)
 
-    def _update_first_person_sword(
-        self,
-        dt: float,
-        time_s: float,
-        combat: CombatController,
-        player: object | None = None,
-    ) -> None:
-        """Render the sword as a camera-attached viewmodel with a stretched, view-filling swing.
-
-        The gameplay swing (`weapon.swing_duration`) is far too brief to read in first person, so the
-        animation is slowed visually by `weapon.first_person_swing_scale` and swept across the screen.
-        Hit detection is unaffected; it still uses the weapon's real swing timing.
-        """
-        self._detach_hand_pivots_to_world()
-        if not self._sword_in_camera:
-            self.sword_pivot.parent = camera
-            self._sword_in_camera = True
-
-        weapon = combat.weapon
-        is_dual = bool(getattr(weapon, "dual_wield", False)) or self._is_dual_wield_visual
-        if is_dual and not self._offhand_in_camera:
-            self.offhand_pivot.parent = camera
-            self._offhand_in_camera = True
-
-        if combat.is_swinging and not self._was_swinging:
-            self._fp_swing_t = 0.0
-            self._mace_swing_seq += 1
-            self._mace_swing_horizontal = (self._mace_swing_seq % 4 == 0)
-        self._was_swinging = combat.is_swinging
-
-        swing_w = 0.0
-        q = 0.0
-        if self._fp_swing_t is not None:
-            self._fp_swing_t += dt
-            dur = weapon.swing_duration * weapon.first_person_swing_scale
-            p = self._fp_swing_t / max(1e-4, dur)
-            if p >= 1.0:
-                self._fp_swing_t = None
-            else:
-                q = 1.0 - (1.0 - p) ** 2  # same ease-out as the third-person slash
-                # Blend in from the resting pose, then back out again so there's no pop
-                swing_w = max(0.0, min(1.0, p / 0.18, (1.0 - p) / 0.25))
-
-        wave_env = 0.0
-        wave_osc = 0.0
-        if (
-            self._fp_swing_t is None
-            and player is not None
-            and getattr(player, "active_emote", None) == "wave"
-            and bool(getattr(player, "grounded", False))
-            and not bool(getattr(player, "wave_two_handed_sequence", False))
-        ):
-            from core.chat_commands import WAVE_DURATION, compute_wave_pose
-
-            wave_env, wave_osc = compute_wave_pose(float(getattr(player, "emote_timer", 0.0)), WAVE_DURATION)
-
-        bob = math.sin(time_s * 2.6) * 0.012
-        if is_dual:
-            _set_enabled(self.offhand_pivot, True)
-            idle_r = (
-                0.44 - 0.14 * (wave_osc / 24.0) * wave_env,
-                -0.46 + bob + 0.22 * wave_env,
-                0.78,
-                -46.0 - 22.0 * wave_env,
-                -14.0,
-                14.0 - wave_osc * 0.85 * wave_env,
-            )
-            sw_r = (0.48 - 0.72 * q, -0.36 - 0.12 * q, 0.78 + 0.06 * math.sin(math.pi * q), -52.0 + 38.0 * q, 44.0 - 94.0 * q, 26.0 - 48.0 * q)
-            pose_r = [i + (s - i) * swing_w for i, s in zip(idle_r, sw_r)]
-            self.sword_pivot.position = Vec3(pose_r[0], pose_r[1], pose_r[2])
-            self.sword_pivot.rotation = (pose_r[3], pose_r[4], pose_r[5])
-
-            idle_l = (-0.44, -0.46 - bob, 0.78, -46.0, 14.0, -14.0)
-            sw_l = (-0.48 + 0.72 * q, -0.38 - 0.12 * q, 0.78 + 0.06 * math.sin(math.pi * q), -52.0 + 38.0 * q, -44.0 + 94.0 * q, -26.0 + 48.0 * q)
-            pose_l = [i + (s - i) * swing_w for i, s in zip(idle_l, sw_l)]
-            self.offhand_pivot.position = Vec3(pose_l[0], pose_l[1], pose_l[2])
-            self.offhand_pivot.rotation = (pose_l[3], pose_l[4], pose_l[5])
-            show_arc = self._fp_swing_t is not None and swing_w > 0.35
-            _set_enabled(self.slash_arc, show_arc)
-            _set_enabled(self.offhand_slash_arc, show_arc)
-            return
-
-        _set_enabled(self.offhand_pivot, False)
-        _set_enabled(self.offhand_slash_arc, False)
-        if getattr(weapon, "category", "") == "ranged":
-            _set_enabled(self.slash_arc, False)
-            kick = math.sin(math.pi * q) * swing_w
-            self.sword_pivot.position = Vec3(
-                0.36 - 0.10 * (wave_osc / 24.0) * wave_env,
-                -0.38 + bob + 0.025 * kick + 0.18 * wave_env,
-                0.82 - 0.11 * kick,
-            )
-            self.sword_pivot.rotation = (
-                -4.0 - 9.0 * kick - 18.0 * wave_env,
-                -5.0,
-                3.0 - wave_osc * 0.70 * wave_env,
-            )
-            return
-        # Resting pose: single two-handed weapons stand straight upright; 1H blades rest angled at lower right
-        if bool(getattr(weapon, "two_handed", False)):
-            idle = (0.32, -0.62 + bob, 0.94, -88.0, -4.0, 3.0)
-        else:
-            idle = (
-                0.50 - 0.15 * (wave_osc / 24.0) * wave_env,
-                -0.52 + bob + 0.24 * wave_env,
-                0.88,
-                -52.0 - 24.0 * wave_env,
-                -12.0,
-                12.0 - wave_osc * 0.85 * wave_env,
-            )
-        is_mace = bool(getattr(weapon, "is_mace", False))
-        if is_mace:
-            if self._mace_swing_horizontal:
-                # Occasional heavy horizontal bludgeon sweep across the view
-                sw = (
-                    0.60 - 1.06 * q,
-                    -0.34 - 0.08 * math.sin(math.pi * q),
-                    0.84 + 0.10 * math.sin(math.pi * q),
-                    -18.0 + 16.0 * q,
-                    62.0 - 126.0 * q,
-                    72.0 - 24.0 * q,
-                )
-            else:
-                # Downward overhead priest-smite: raise high then slam straight down
-                sw = (
-                    0.28 - 0.14 * q,
-                    -0.10 - 0.58 * q,
-                    0.86 + 0.14 * math.sin(math.pi * q),
-                    -104.0 + 128.0 * q,
-                    10.0 - 16.0 * q,
-                    8.0 - 12.0 * q,
-                )
-        else:
-            # Slash pose: wind up high on the right, chop diagonally down across to the left
-            sw = (
-                0.55 - 0.85 * q,
-                -0.38 - 0.16 * q,
-                0.86 + 0.07 * math.sin(math.pi * q),
-                -58.0 + 46.0 * q,
-                52.0 - 108.0 * q,
-                30.0 - 54.0 * q,
-            )
-        pose = [i + (s - i) * swing_w for i, s in zip(idle, sw)]
-        self.sword_pivot.position = Vec3(pose[0], pose[1], pose[2])
-        self.sword_pivot.rotation = (pose[3], pose[4], pose[5])
-        _set_enabled(self.slash_arc, self._fp_swing_t is not None and swing_w > 0.35)
-
     def update(
         self,
         dt: float,
@@ -2524,23 +2358,8 @@ class CombatVisualManager:
             self._ko_weapon_start = None
         if effective_show:
             if wave_2h_stow_t is not None:
-                self._fp_swing_t = None
-                self._was_swinging = False
-                if first_person:
-                    self._update_first_person_two_handed_stow(wave_2h_stow_t)
-                else:
-                    self._update_third_person_two_handed_stow(wave_2h_stow_t, px, py, pz, facing_deg)
-            elif first_person:
-                self._update_first_person_sword(p_dt, p_time_s, combat, player=player)
+                self._update_third_person_two_handed_stow(wave_2h_stow_t, px, py, pz, facing_deg)
             else:
-                self._fp_swing_t = None
-                self._was_swinging = False
-                if self._sword_in_camera:
-                    self.sword_pivot.parent = self.world_root
-                    self._sword_in_camera = False
-                if self._offhand_in_camera:
-                    self.offhand_pivot.parent = self.world_root
-                    self._offhand_in_camera = False
                 self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg, player=player)
                 if player is not None and getattr(player, "ko_style", ""):
                     self._apply_ko_weapon_drop(combat, player, px, py, pz, facing_deg)

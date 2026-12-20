@@ -412,6 +412,7 @@ class WandererVisual:
         """(Re)paint chest / legs / head armor and the held weapon + shield from the explorer's equipped catalog items."""
         from assets.monsters.visuals.equipment import (
             _classify_merc_weapon_mode,
+            build_hand_foot_overlays,
             build_held_shield_parts,
             build_held_weapon_parts,
         )
@@ -508,6 +509,19 @@ class WandererVisual:
                 overlay((0.22, 1.34, 0.0), (0.08, 0.30, 0.30), _dim(pr, 0.9))
         for ent in self._hair_side_ents:
             ent.enabled = h_style != "plate"
+
+        # --- Hands & Feet --------------------------------------------------------------------------------------
+        eq_hands = gear.equipped("hands")
+        eq_feet = gear.equipped("feet")
+        if eq_hands is not None or eq_feet is not None:
+            build_hand_foot_overlays(
+                lambda pos, sc, rgb, parent=None: overlay(pos, sc, rgb, par=parent),
+                eq_hands,
+                eq_feet,
+                (self.arm_l, self.arm_r),
+                (self.leg_l, self.leg_r),
+                "explorer",
+            )
 
         # --- Held weapon + shield --------------------------------------------------------------------------------
         eq_wpn = gear.equipped("weapon")

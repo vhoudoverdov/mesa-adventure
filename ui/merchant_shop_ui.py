@@ -362,11 +362,7 @@ def sell_item_to_merchant(
     return True, f"Sold {sold_lbl} to {merchant_name} for {format_copper(sell_price)}!", sold
 
 
-def _ui_layer(ent, order: int):
-    ent.setBin("fixed", order)
-    ent.setDepthTest(False)
-    ent.setDepthWrite(False)
-    return ent
+from ui.theme import ui_layer as _ui_layer
 
 
 from ui.npc_context_menu_ui import (

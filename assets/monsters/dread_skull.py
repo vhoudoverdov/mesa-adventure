@@ -157,7 +157,11 @@ class DreadSkull(Undead):
         self.facing_deg = math.degrees(math.atan2(dx, dz))
         spd = self.move_speed
         if dist < self.flee_range and dist > 0.1:
-            self.step_flee_with_corner_guard(dt, player_x, player_z, spd * 0.90, world)
+            halt, rx, rz, _ux, _uz = self.step_flee_with_corner_guard(dt, -dx / dist, -dz / dist, spd * 0.90, world)
+            if not halt:
+                ny, _ = world.sample_ground(rx, rz)
+                self.x, self.y, self.z = rx, ny, rz
+                self.walk_phase += dt * 4.0
         elif dist > self.preferred_range + 2.5:
             ux, uz = dx / dist, dz / dist
             nx, nz = world.resolve_collisions(

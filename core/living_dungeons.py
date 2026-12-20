@@ -32,18 +32,115 @@ class DungeonSpec:
     name: str
     adjacent_biome: str
     tier: int  # 1 (entry) .. 5 (endgame Catacombs)
+    seed_offset: int = 0
+    landmark_id: str = "sun_tomb"
+    return_zone: str = "overworld"
+    exit_label: str = "Red-Rock Mesa"
+    exit_toast: str = ""
+    outdoor_sky: bool = False
 
 
 DUNGEON_SPECS: tuple[DungeonSpec, ...] = (
-    DungeonSpec("sun_tomb", "Sunken Sun Tomb", "mesa", 1),
-    DungeonSpec("echoing_caverns", "Echoing Caverns", "dwarven", 2),
-    DungeonSpec("smugglers_grotto", "Smuggler's Grotto", "coast", 2),
-    DungeonSpec("the_ossuary", "The Ossuary", "badlands", 3),
-    DungeonSpec("forsaken_chapel", "Forsaken Chapel", "dark_forest", 3),
-    DungeonSpec("shattered_keep", "Shattered Keep", "caldera", 4),
-    DungeonSpec("desecrated_fane", "Desecrated Fane", "fen", 4),
-    DungeonSpec("astral_realm", "Astral Realm", "hollow", 4),
-    DungeonSpec("crownwatch_catacombs", "Crownwatch Catacombs", "crownwatch", 5),
+    DungeonSpec(
+        "sun_tomb",
+        "Sunken Sun Tomb",
+        "mesa",
+        1,
+        seed_offset=0,
+        landmark_id="sun_tomb",
+        return_zone="overworld",
+        exit_label="Red-Rock Mesa",
+        exit_toast="Emerged into Red-Rock Mesa",
+    ),
+    DungeonSpec(
+        "echoing_caverns",
+        "Echoing Caverns",
+        "dwarven",
+        2,
+        seed_offset=1000,
+        landmark_id="dwarven_minehead",
+        return_zone="overworld",
+        exit_label="Dwarven Mountains",
+        exit_toast="Emerged into Dwarven Mountains",
+    ),
+    DungeonSpec(
+        "smugglers_grotto",
+        "Smuggler's Grotto",
+        "coast",
+        2,
+        seed_offset=4000,
+        landmark_id="coast_grotto",
+        return_zone="overworld",
+        exit_label="Coral Cove",
+        exit_toast="Emerged into Coral Cove",
+    ),
+    DungeonSpec(
+        "the_ossuary",
+        "The Ossuary",
+        "badlands",
+        3,
+        seed_offset=2000,
+        landmark_id="badlands_ossuary",
+        return_zone="overworld",
+        exit_label="Petrified Badlands",
+        exit_toast="Emerged into Petrified Badlands",
+    ),
+    DungeonSpec(
+        "forsaken_chapel",
+        "Forsaken Chapel",
+        "dark_forest",
+        3,
+        seed_offset=6000,
+        landmark_id="dark_forest_chapel",
+        return_zone="overworld",
+        exit_label="Dark Forest",
+        exit_toast="Emerged into Dark Forest",
+    ),
+    DungeonSpec(
+        "shattered_keep",
+        "Shattered Keep",
+        "caldera",
+        4,
+        seed_offset=3000,
+        landmark_id="caldera_keep",
+        return_zone="overworld",
+        exit_label="Obsidian Caldera",
+        exit_toast="Emerged into Obsidian Caldera",
+        outdoor_sky=True,
+    ),
+    DungeonSpec(
+        "desecrated_fane",
+        "Desecrated Fane",
+        "fen",
+        4,
+        seed_offset=7000,
+        landmark_id="fen_bell_shrine",
+        return_zone="bell_shrine",
+        exit_label="Sunken Undercroft",
+        exit_toast="Stepped back into the Sunken Undercroft",
+    ),
+    DungeonSpec(
+        "astral_realm",
+        "Astral Realm",
+        "hollow",
+        4,
+        seed_offset=5000,
+        landmark_id="hollow_astral",
+        return_zone="overworld",
+        exit_label="Mushroom Hollow",
+        exit_toast="Emerged into Mushroom Hollow",
+    ),
+    DungeonSpec(
+        "crownwatch_catacombs",
+        "Crownwatch Catacombs",
+        "crownwatch",
+        5,
+        seed_offset=8000,
+        landmark_id="crownwatch_castle",
+        return_zone="castle",
+        exit_label="Castle Undercroft",
+        exit_toast="Climbed back into the Castle Undercroft",
+    ),
 )
 
 DUNGEON_BY_ID: dict[str, DungeonSpec] = {d.dungeon_id: d for d in DUNGEON_SPECS}

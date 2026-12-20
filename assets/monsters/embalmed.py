@@ -170,5 +170,6 @@ class Embalmed(Undead):
                 gravity=gravity,
                 splash_radius=self.VIAL_SPLASH,
                 is_explosive=True,
+                is_magical=False,
             )
         ]

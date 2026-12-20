@@ -204,7 +204,9 @@ class Monster(ABC):
         self.slow_timer: float = 0.0
         self.slow_speed_multiplier: float = 1.0
 
-        self._rng = random.Random(seed ^ hash(monster_id))
+        import zlib
+
+        self._rng = random.Random(int(seed) ^ zlib.crc32(str(monster_id).encode("utf-8")))
         self._wander_x: float = x
         self._wander_z: float = z
         self._wander_wait: float = self._rng.uniform(0.8, 2.6)
@@ -733,6 +735,70 @@ class Monster(ABC):
     def should_engage_melee_fallback(self) -> bool:
         """True if a weapon-bearing caster (staff/wand/etc.) has exhausted its spells and should switch to melee."""
         return bool(self.has_melee_fallback_weapon and self.is_magic_exhausted())
+
+    def _cast_allied_war_chant(
+        self,
+        monsters: list[Monster],
+        *,
+        chant_range: float,
+        anim_seconds: float = 0.75,
+        require_self_engaged: bool = True,
+        exclude_never_engages: bool = False,
+        extra_ready: bool = True,
+    ) -> list[tuple[Any, list[Monster]]]:
+        """Shared alternating Archmage's Enrage / Archmage's Haste AoE war chant across allied monsters."""
+        if not self.alive or (require_self_engaged and not self.engaged):
+            return []
+        allies = [
+            m
+            for m in monsters
+            if m is not self
+            and m.alive
+            and not m.removed
+            and getattr(m, "is_spell_targetable", True)
+            and (not exclude_never_engages or not m.never_engages)
+            and self.is_friendly_monster(m)
+            and getattr(m, "family", "") != "critter"
+            and getattr(m, "species_id", "") != "loot_chest"
+            and math.hypot(m.x - self.x, m.z - self.z) <= chant_range
+        ]
+        if not allies:
+            return []
+        if not require_self_engaged and not (extra_ready or any(a.engaged for a in allies)):
+            return []
+
+        enrage_slot = getattr(self, "enrage_slot", None)
+        haste_slot = getattr(self, "haste_slot", None)
+        next_enrage = bool(getattr(self, "_next_chant_enrage", True))
+        order = ("enrage", "haste") if next_enrage else ("haste", "enrage")
+        for kind in order:
+            if kind == "enrage" and enrage_slot is not None and enrage_slot.can_cast:
+                sp = enrage_slot.attack
+                if all(a.is_enraged for a in allies):
+                    continue
+                enrage_slot.uses_remaining -= 1
+                enrage_slot.cooldown_timer = sp.cooldown
+                for ally in allies:
+                    ally.apply_enrage(
+                        duration=sp.buff_duration,
+                        damage_bonus=sp.damage_bonus,
+                        speed_multiplier=sp.speed_multiplier,
+                    )
+                self._next_chant_enrage = False
+                self.buff_cast_anim_timer = anim_seconds
+                return [(sp, allies)]
+            if kind == "haste" and haste_slot is not None and haste_slot.can_cast:
+                sp = haste_slot.attack
+                if all(a.is_hasted for a in allies):
+                    continue
+                haste_slot.uses_remaining -= 1
+                haste_slot.cooldown_timer = sp.cooldown
+                for ally in allies:
+                    ally.apply_haste(duration=sp.buff_duration, speed_multiplier=sp.speed_multiplier)
+                self._next_chant_enrage = True
+                self.buff_cast_anim_timer = anim_seconds
+                return [(sp, allies)]
+        return []
 
     def step_flee_with_corner_guard(
         self,

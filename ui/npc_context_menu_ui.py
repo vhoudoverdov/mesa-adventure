@@ -7,11 +7,7 @@ from typing import Any, Callable, Sequence
 from ui.padlock_widget import CloseToggleButton
 
 
-def _ui_layer(ent: Any, order: int) -> Any:
-    ent.setBin("fixed", order)
-    ent.setDepthTest(False)
-    ent.setDepthWrite(False)
-    return ent
+from ui.theme import ui_layer as _ui_layer
 
 
 # Warm leather row presets matching ExplorerContextMenuUI

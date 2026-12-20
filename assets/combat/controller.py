@@ -102,6 +102,7 @@ class CombatEvent:
     monster_species_id: str = ""
     monster_level: int = 1
     monster_xp_reward: int = 0
+    is_mercy: bool = False
 
 
 @dataclass
@@ -2149,6 +2150,7 @@ class CombatController:
                     radius=0.30,
                     max_age=max(1.0, min(3.0, max_rng / max(1.0, spd) + 0.25)),
                     from_player=True,
+                    is_magical=False,
                 )
             )
             rem_ammo = inv.count_ammo(ammo_t) if inv is not None else 0
@@ -2487,6 +2489,12 @@ class CombatController:
     def _is_physical_damage(damage_type: str | None, spell_id: str = "") -> bool:
         dt = str(damage_type or "magic").lower().strip()
         return dt in ("physical", "piercing", "slashing", "bludgeoning") or str(spell_id).startswith("ranged_")
+
+    @classmethod
+    def _is_physical_projectile(cls, bolt) -> bool:
+        if not bool(getattr(bolt, "is_magical", True)):
+            return True
+        return cls._is_physical_damage(getattr(bolt, "damage_type", "magic"), getattr(bolt, "spell_id", ""))
 
     @staticmethod
     def apply_taunt(src_id: str, monsters: list[Monster], x: float, z: float, radius: float = 9.0) -> int:
@@ -3163,6 +3171,7 @@ class CombatController:
                                     radius=0.30,
                                     max_age=max(1.0, min(3.0, reach / max(1.0, spd) + 0.25)),
                                     from_player=True,
+                                    is_magical=False,
                                 )
                             )
                             rem_m = ally.inventory.count_ammo(ammo_t)
@@ -3856,6 +3865,21 @@ class CombatController:
             return events
 
         engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
+        engaged_reactors: list[Monster] = (
+            [
+                rm
+                for rm in monsters
+                if rm.alive
+                and not rm.removed
+                and not getattr(rm, "is_player_ally", False)
+                and any(
+                    r.matches_reactor(rm.species_id) and (r.reaction != "aggro" or not getattr(rm, "engaged", False))
+                    for r in engaged_rules
+                )
+            ]
+            if (engaged_rules and self.hp > 0)
+            else []
+        )
         alerted_messages: set[str] = set()
         any_engaged = False
         active_r2 = 56.0 * 56.0  # isometric-only camera
@@ -3950,11 +3974,11 @@ class CombatController:
                 continue
             if m.alive and m.engaged:
                 any_engaged = True
-                if engaged_rules and self.hp > 0:
+                if engaged_reactors and self.hp > 0:
                     for reactor, rule in evaluate_monster_reactions(
                         trigger="engaged_in_combat",
                         subject=m,
-                        monsters=monsters,
+                        monsters=engaged_reactors,
                         rules=engaged_rules,
                         biome_id=biome_id,
                         player_pos=(px, pz),
@@ -3980,6 +4004,7 @@ class CombatController:
                     continue
             if m.alive and m.evaluate_combat_flee(px, pz, monsters=hostile_monsters, player_alive=(self.hp > 0)):
                 _threat.clear(m)
+                mercy = bool(getattr(m, "kneels_for_mercy", False))
                 events.append(
                     CombatEvent(
                         kind="flee",
@@ -3989,9 +4014,10 @@ class CombatController:
                         target_name=m.name,
                         message=(
                             f"{m.name} kneels and begs for mercy."
-                            if getattr(m, "kneels_for_mercy", False)
+                            if mercy
                             else f"{m.name} flees from combat."
                         ),
+                        is_mercy=mercy,
                     )
                 )
             target_ally: Monster | None = None
@@ -4530,7 +4556,7 @@ class CombatController:
                     bolt.alive = False
                     self.out_of_combat_timer = 0.0
                     b_dt = str(getattr(bolt, "damage_type", "magic") or "magic").lower().strip()
-                    is_phys_proj = b_dt in ("physical", "piercing", "slashing", "bludgeoning") or str(bolt.spell_id).startswith("ranged_")
+                    is_phys_proj = self._is_physical_projectile(bolt)
                     if is_phys_proj:
                         phase_chance = float(getattr(hit_monster, "physical_phase_chance", 0.0))
                         if phase_chance > 0.0 and random.random() < phase_chance:
@@ -4701,7 +4727,7 @@ class CombatController:
                         break
                 if hit_ally is not None:
                     bolt.alive = False
-                    if not self._is_physical_damage(bolt.damage_type, bolt.spell_id) and self._try_reflect_magic(
+                    if not self._is_physical_projectile(bolt) and self._try_reflect_magic(
                         hit_ally,
                         caster_id=bolt.owner_id,
                         damage=bolt.damage,

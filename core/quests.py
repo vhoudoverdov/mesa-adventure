@@ -458,6 +458,26 @@ class QuestLog:
             amount=amount,
         )
 
+    def record_craft(
+        self,
+        profession_id: str,
+        *,
+        item_id: str | None = None,
+        item_name: str | None = None,
+        biome_id: str | None = None,
+        amount: int = 1,
+    ) -> tuple[list[Quest], list[Quest]]:
+        """Convenience dispatcher for Cooking and Alchemy crafts (scores Guild deeds + quest progress)."""
+        n = max(1, int(amount))
+        self._note_deed("craft", n)
+        return self.record_progress(
+            f"craft_{profession_id}",
+            target_id=item_id,
+            target_name=item_name,
+            biome_id=biome_id,
+            amount=n,
+        )
+
     def record_monster_defeat(
         self,
         species_id: str | None = None,

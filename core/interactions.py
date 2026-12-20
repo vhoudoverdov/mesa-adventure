@@ -13,19 +13,23 @@ from assets.monsters.loot_chest import find_nearby_locked_chest
 from assets.professions.fishing import find_cast_target
 from assets.professions.herbalism import find_nearby_herb
 from assets.professions.mining import find_nearby_deposit
+from core.living_dungeons import DUNGEON_SPECS
 from world.tomb_dungeon import DIR_LABELS, OVERWORLD_EXIT_ID
 
-DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {
-    "sun_tomb": "Red-Rock Mesa",
-    "echoing_caverns": "Dwarven Mountains",
-    "the_ossuary": "Petrified Badlands",
-    "shattered_keep": "Obsidian Caldera",
-    "smugglers_grotto": "Coral Cove",
-    "astral_realm": "Mushroom Hollow",
-    "forsaken_chapel": "Dark Forest",
-    "desecrated_fane": "Sunken Undercroft",
-    "crownwatch_catacombs": "Castle Undercroft",
-}
+DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {d.dungeon_id: d.exit_label for d in DUNGEON_SPECS}
+
+INTERIOR_EXIT_KINDS: frozenset[str] = frozenset(
+    {
+        "tavern_exit",
+        "library_exit",
+        "auction_hall_exit",
+        "shop_hall_exit",
+        "temple_exit",
+        "fortress_exit",
+        "bell_shrine_exit",
+        "castle_exit",
+    }
+)
 
 
 @dataclass(frozen=True)

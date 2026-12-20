@@ -41,11 +41,7 @@ _LIST_X0 = -0.575
 _LIST_W = 0.60
 
 
-def _ui_layer(ent: Entity, order: int) -> Entity:
-    ent.setBin("fixed", order)
-    ent.setDepthTest(False)
-    ent.setDepthWrite(False)
-    return ent
+from ui.theme import ui_layer as _ui_layer
 
 
 class _Button:

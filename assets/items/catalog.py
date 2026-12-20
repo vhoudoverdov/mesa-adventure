@@ -1012,18 +1012,30 @@ ITEM_CATALOG: dict[str, Item] = {
 }
 
 
-def get_item(item_id: str) -> Item | None:
-    """Look up an `Item` definition by its canonical `item_id`."""
-    found = ITEM_CATALOG.get(item_id)
-    if found is None and (item_id.startswith("ing_") or item_id.startswith("dish_")):
+_ALL_ITEMS_CACHE: dict[str, Item] | None = None
+
+
+def all_items_catalog() -> dict[str, Item]:
+    """Unified lazy-built lookup across `ITEM_CATALOG`, `cooking_item_catalog()`, and `alchemy_item_catalog()`."""
+    global _ALL_ITEMS_CACHE
+    if _ALL_ITEMS_CACHE is None:
+        from assets.items.alchemy_items import alchemy_item_catalog
         from assets.items.cooking_items import cooking_item_catalog
 
-        found = cooking_item_catalog().get(item_id)
-    if found is None and (item_id.startswith("pot_") or item_id.startswith("rg_")):
-        from assets.items.alchemy_items import alchemy_item_catalog
+        _ALL_ITEMS_CACHE = {
+            **cooking_item_catalog(),
+            **alchemy_item_catalog(),
+            **ITEM_CATALOG,
+        }
+    return _ALL_ITEMS_CACHE
 
-        found = alchemy_item_catalog().get(item_id)
-    return found
+
+def get_item(item_id: str) -> Item | None:
+    """Look up an `Item` definition by its canonical `item_id` across all gear, consumables, ingredients, dishes, and potions."""
+    found = ITEM_CATALOG.get(item_id)
+    if found is not None:
+        return found
+    return all_items_catalog().get(item_id)
 
 
 def make_inventory_item(item_id: str, quantity: int = 1, rng=None) -> InventoryItem:

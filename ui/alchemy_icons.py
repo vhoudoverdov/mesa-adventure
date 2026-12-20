@@ -5,10 +5,7 @@ from ursina import Entity, color
 
 
 
-def _ui_layer(ent, order):
-    from ui.inventory_ui import _ui_layer as impl
-
-    return impl(ent, order)
+from ui.theme import ui_layer as _ui_layer
 
 
 def _rgb(hexstr: str) -> tuple[int, int, int]:

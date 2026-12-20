@@ -185,5 +185,6 @@ class Gravestepper(Undead):
                 damage_type="nature",  # poison stand-in: no poison status mechanic exists yet
                 radius=0.22,
                 max_age=1.6,
+                is_magical=False,
             )
         ]

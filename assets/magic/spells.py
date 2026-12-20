@@ -70,6 +70,7 @@ class MagicProjectile:
     homing_speed: float = 0.0
     current_hp_pct: float = 0.0
     dissipate_fx: bool = False
+    is_magical: bool = True
 
 
 @dataclass
