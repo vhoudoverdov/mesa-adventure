@@ -22,7 +22,7 @@ mesa-adventure is an elaborate, emergent world where **hundreds of adventurers, 
 - **Living Dungeons & Delve Crews** — Dungeons aren't static loot hallways. Off-screen crews of explorers delve into them, shifting each site between quiet, disturbed, loot-rich, and infested states. Cleared runs thin out monsters and earn guild glory—and if a crew wipes, a prized collector lot can end up lost deep inside a chest, waiting for you to haul it back out.
 - **Gossip, Memories & the Chronicle** — NPCs carry moods, memories, relationships, and regional world pulses woven together by a recursive dialogue grammar. Between tavern rumors, passing remarks from adventurers, and the **Library Chronicle**, you can always catch up on what the realm has been up to while you were away.
 
-### Proof in Motion: 1 Full Game Year Simulated Headlessly
+### Graphing the systems over in-game time
 
 Every system above can be extrapolated across multiple full in-game years. Below is a single 100-day (2,400 game-hour) run of all 8 emergent subsystems executing in lockstep.
 
