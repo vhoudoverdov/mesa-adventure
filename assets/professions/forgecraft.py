@@ -61,6 +61,10 @@ class ForgeRecipe:
     def req_dict(self) -> dict[str, int]:
         return dict(self.deposits)
 
+    @property
+    def biome(self) -> str:
+        return self.kind
+
 
 FORGE_RECIPES: tuple[ForgeRecipe, ...] = (
     # --- Whetstones (weapon damage buffs, stack_group="whetstone") ---
@@ -384,6 +388,7 @@ def forge(
             masterwork += 1
         else:
             normal += 1
+        profile.get_record(recipe.id).record_catch(1.0, is_shiny=is_mw, biome=recipe.kind)
         if recipe.kind == "ammo":
             qty = recipe.mw_ammo_qty if is_mw else recipe.ammo_qty
             out_counts[recipe.ammo_item_id] = out_counts.get(recipe.ammo_item_id, 0) + qty

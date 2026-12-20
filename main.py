@@ -5131,6 +5131,8 @@ class MesaUrsinaApp:
                 self.catch_book.set_tab("cooking")
             elif key == "5":
                 self.catch_book.set_tab("alchemy")
+            elif key == "6":
+                self.catch_book.set_tab("forging")
             elif key == "tab":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
