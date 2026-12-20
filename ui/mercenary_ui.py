@@ -1289,9 +1289,23 @@ class MercenaryInventoryUI:
         return True
 
     def receive_from_player_slot(self, player_slot_idx: int) -> bool:
-        """Transfer an unequipped item from the player's backpack slot into the mercenary's backpack."""
+        """Transfer an unequipped item from the player's backpack slot into the mercenary's backpack (dishes feed the merc)."""
         if not self.visible or self.merc is None or not self.merc.alive:
             return False
+        src_item = self.player_inventory.get_slot(player_slot_idx)
+        if src_item is not None and str(getattr(src_item, "subtype", "")).lower() == "dish":
+            from assets.items import get_item
+
+            cat_item = get_item(src_item.item_id)
+            if cat_item is not None and hasattr(self.merc, "feed_dish"):
+                ok_c, _cmsg, _consumed = self.player_inventory.consume_slot(player_slot_idx)
+                if ok_c:
+                    _gained, feed_msg = self.merc.feed_dish(cat_item)
+                    self._emit_status(f"[-> {self.merc.name}] {feed_msg}")
+                    self.refresh()
+                    if self._on_transfer_refresh is not None:
+                        self._on_transfer_refresh()
+                    return True
         ok, msg = transfer_item_between_inventories(
             self.player_inventory,
             self.merc.inventory,
