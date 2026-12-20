@@ -219,6 +219,7 @@ class LivingDungeonsSim:
         self.total_delves: int = 0
         self.total_wipes: int = 0
         self.total_recoveries: int = 0
+        self.total_supplied_delves: int = 0
         self._chests_opened_in_run: dict[str, int] = {}
 
     def state(self, dungeon_id: str) -> DungeonState:
@@ -387,7 +388,16 @@ class LivingDungeonsSim:
         spec = r.choices(DUNGEON_SPECS, weights=weights, k=1)[0]
         crew = self._pick_crew(virtual_explorers, spec)
         leader = str(crew[0].handle) if crew else r.choice(_DELVER_HANDLES)
-        ev = self._resolve_delve(spec, leader, item_market=item_market)
+        supply_bonus = 0.0
+        if item_market is not None and getattr(item_market, "auction", None) is not None:
+            ah = item_market.auction
+            if hasattr(ah, "purchase_delve_supplies"):
+                bought, bonus, bought_names = ah.purchase_delve_supplies(crew, spec, r)
+                if bought > 0:
+                    supply_bonus = bonus
+                    self.total_supplied_delves += 1
+                    self._push_rumor(f"{leader}'s crew stocked up on {bought_names[0]} before delving {spec.name}")
+        ev = self._resolve_delve(spec, leader, item_market=item_market, supply_bonus=supply_bonus)
         self._apply_crew(crew, spec, self.state(spec.dungeon_id).last_outcome)
         return ev
 
@@ -397,6 +407,7 @@ class LivingDungeonsSim:
         leader: str,
         *,
         item_market: Any | None = None,
+        supply_bonus: float = 0.0,
     ) -> tuple[str, str] | None:
         r = self.rng
         st = self.state(spec.dungeon_id)
@@ -404,8 +415,8 @@ class LivingDungeonsSim:
         st.last_delver = leader
         st.hours_since_delve = 0.0
 
-        # Higher tier & infestation increase wipe/retreat risk
-        danger = _clamp(0.14 + 0.075 * spec.tier + 0.14 * (st.infestation - 1.0), 0.12, 0.65)
+        # Higher tier & infestation increase wipe/retreat risk; player-consigned supplies reduce it
+        danger = _clamp(0.14 + 0.075 * spec.tier + 0.14 * (st.infestation - 1.0) - float(supply_bonus), 0.08, 0.65)
         roll = r.random()
         if roll < danger * 0.48:
             # Wipe!
@@ -489,6 +500,7 @@ class LivingDungeonsSim:
             "total_delves": self.total_delves,
             "total_wipes": self.total_wipes,
             "total_recoveries": self.total_recoveries,
+            "total_supplied_delves": self.total_supplied_delves,
         }
 
     def load_dict(self, data: Any) -> None:
@@ -508,3 +520,4 @@ class LivingDungeonsSim:
         self.total_delves = max(0, int(data.get("total_delves", 0)))
         self.total_wipes = max(0, int(data.get("total_wipes", 0)))
         self.total_recoveries = max(0, int(data.get("total_recoveries", 0)))
+        self.total_supplied_delves = max(0, int(data.get("total_supplied_delves", 0)))
