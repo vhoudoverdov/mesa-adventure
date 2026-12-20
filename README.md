@@ -171,3 +171,12 @@ While running, press **`F8`** after editing Python files to immediately hot-rela
 | `X` | Toggle entity health bars |
 | `P` / `F5` / `F8` | Save PNG screenshot / Check for Git updates / Dev hot-relaunch |
 | `H` / `?` / `Esc` | Toggle HUD / Help overlay / Close active modal or exit |
+
+---
+
+## Author & License
+
+Created and maintained by **Vasken Houdoverdov** ([@vhoudoverdov](https://github.com/vhoudoverdov)).
+
+Released under the [MIT License](LICENSE).
+
