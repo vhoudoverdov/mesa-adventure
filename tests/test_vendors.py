@@ -11,7 +11,7 @@ from assets.npcs import vendors as V
 
 class TestVendorShelves(unittest.TestCase):
     def test_profiles_are_consistent(self) -> None:
-        from assets.items import ITEM_CATALOG
+        from assets.items import get_item
         from core.guilds import GUILD_SPECS
         from core.market import GOOD_LABEL
 
@@ -20,7 +20,7 @@ class TestVendorShelves(unittest.TestCase):
         for p in V.iter_profiles():
             self.assertIn(p.good, GOOD_LABEL, p.vendor_id)
             self.assertTrue(p.guild is None or p.guild in guild_ids, p.vendor_id)
-            self.assertTrue(set(p.always) <= {str(i.id) for i in ITEM_CATALOG.values()} | set(V._pool_ids_reagents()), p.vendor_id)
+            self.assertTrue(all(get_item(iid) is not None for iid in p.always), p.vendor_id)
             self.assertGreater(len(V.vendor_stock_items(p, 0)), 3, p.vendor_id)
 
     def test_stock_is_deterministic_and_rotates_weekly(self) -> None:
@@ -47,7 +47,7 @@ class TestVendorShelves(unittest.TestCase):
         self.assertTrue(all(i.category != "weapon" or i.subtype == "mace" for i in forge))
         self.assertTrue(any(i.category == "shield" for i in forge))
         lodge = V.vendor_item_ids(V.VENDOR_PROFILES["taiga_trapper_ysolde"], 0)
-        self.assertTrue({"fishing_rod", "pickaxe"} <= lodge)
+        self.assertTrue({"fishing_rod", "pickaxe", "pot_minor_healing_d"} <= lodge)
         # Two vendors of the same class never hold the same shelf.
         toren = V.vendor_item_ids(V.VENDOR_PROFILES["merchant_toren"], 0)
         self.assertLess(len(V.vendor_item_ids(V.VENDOR_PROFILES["crown_tailor_odalys"], 0) & toren), 20)

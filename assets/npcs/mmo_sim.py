@@ -688,7 +688,7 @@ _IDLE_LINES = {
         "Prairie herb baskets sell fastest at Mireille's pavilion—she turns them into tonics by the dozen.",
         "met a scout heading west toward Petrified Badlands—warned me about Ogres outside The Ossuary",
         "easy herb foraging around Pioneer's Rest before hiking up to Emerald Valley",
-        "traded some meadow herbs earlier and grabbed two Healing Potions from Mireille at the Faire",
+        "traded some meadow herbs earlier and grabbed two Minor Healing Draughts from Mireille at the Faire",
         "brewed my first Healing Draught from honeycomb at a campfire—vials are cheap at the apothecary!",
     ],
     "valley": [

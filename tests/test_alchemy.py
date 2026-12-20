@@ -164,7 +164,7 @@ class TestPotionItemsAndEffects(unittest.TestCase):
         self.assertFalse({"rg_spider_venom", "rg_ectoplasm", "rg_dweller_ichor", alch.SLUDGE_ID} & stock_ids)
 
     def test_potions_have_cooldown_groups(self) -> None:
-        self.assertEqual(get_item("healing_potion").potion_cooldown[0], "heal")
+        self.assertEqual(get_item("pot_minor_healing_d").potion_cooldown[0], "heal")
         pot = get_item("pot_emberward_d")
         self.assertIsInstance(pot, PotionBrewItem)
         self.assertEqual(pot.potion_cooldown[0], "brew")
@@ -259,7 +259,7 @@ class TestEconomyHooks(unittest.TestCase):
         self.assertTrue(any(c.output == "elixirs" for c in CRAFTERS))
         self.assertEqual(good_for_item(get_item("pot_emberward_d")), "elixirs")
         self.assertEqual(good_for_item(get_item("rg_honeycomb")), "elixirs")
-        self.assertEqual(good_for_item(get_item("healing_potion")), "tonics")
+        self.assertEqual(good_for_item(get_item("pot_minor_healing_d")), "elixirs")
 
     def test_alchemy_rumor_and_pulse(self) -> None:
         line = alch.sample_alchemy_rumor(random.Random(5))

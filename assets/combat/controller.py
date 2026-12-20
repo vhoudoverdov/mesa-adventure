@@ -222,7 +222,7 @@ class CombatController:
 
                 n_pot = 1 if r.random() < 0.75 else 2
                 for _ in range(n_pot):
-                    self.spawn_ground_item(make_inventory_item("healing_potion", rng=r), kx, ky, kz, rng=r)
+                    self.spawn_ground_item(make_inventory_item("pot_minor_healing_d", rng=r), kx, ky, kz, rng=r)
                 found.append("a potion" if n_pot == 1 else "potions")
             events.append(
                 CombatEvent(

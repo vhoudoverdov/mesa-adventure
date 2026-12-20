@@ -38,7 +38,6 @@ from assets.items.base import (
     Item,
     ItemRarity,
     PickaxeItem,
-    PotionItem,
     SlingshotItem,
     StaffItem,
     SwordItem,
@@ -761,55 +760,6 @@ class ExplorerFishingRodItem(FishingRodItem):
         }
 
 
-class HealingPotionItem(PotionItem):
-    """Item > Consumable > Healing Potion (Common): ruby-red glass vial that immediately restores 20 HP."""
-
-    subtype: str = "healing_potion"
-    liquid_rgb: tuple[int, int, int] = (204, 34, 38)
-    stopper_rgb: tuple[int, int, int] = (206, 166, 74)
-
-    @property
-    def id(self) -> str:
-        return "healing_potion"
-
-    @property
-    def name(self) -> str:
-        return "Healing Potion"
-
-    @property
-    def rarity(self) -> ItemRarity:
-        return ItemRarity.COMMON
-
-    @property
-    def value_copper(self) -> int:
-        return 50
-
-    @property
-    def heal_hp(self) -> int:
-        return 20
-
-    @property
-    def potion_cooldown(self) -> tuple[str, float]:
-        """(group, seconds) shared with Alchemy restoratives; no sickness, just a short use cooldown."""
-        return "heal", 15.0
-
-    @property
-    def icon_key(self) -> str:
-        return "healing_potion"
-
-    @property
-    def description(self) -> str:
-        return "Round ruby-red glass vial sealed with a brass stopper. Double-click in your inventory to immediately restore 20 HP."
-
-    @property
-    def stats(self) -> dict[str, str]:
-        return {
-            "Effect": "Restores 20 HP",
-            "Use": "Double-click to consume",
-            "Max Stack": "99",
-        }
-
-
 class FragmentOfDeadStarItem(CharmItem):
     """Rare cosmic charm dropped upon shattering The Arch-Tesseract in the Astral Realm."""
 
@@ -1000,7 +950,6 @@ ITEM_CATALOG: dict[str, Item] = {
     "cantors_apprentice_stave": CantorsApprenticeStaveItem(),
     "pickaxe": ExplorerPickaxeItem(),
     "fishing_rod": ExplorerFishingRodItem(),
-    "healing_potion": HealingPotionItem(),
     "fragment_of_a_dead_star": FragmentOfDeadStarItem(),
     **ARMOR_CATALOG,
     **SHIELD_CATALOG,

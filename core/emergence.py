@@ -779,7 +779,7 @@ _OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
     "scribe_elara delivered three pages of Astral Realm notes to Archivist Aldous in Crownwatch Library",
     "watch_garrick received a ten-minute Apprentice's Bless from Brother Aldric at Crownwatch Temple",
     "smith_toren compared forged plate cuirasses with Toren the Armorer at the Grand Merchant Faire",
-    "baker_marta traded warm sage tarts for two Healing Potions at Mireille's Faire pavilion",
+    "baker_marta traded warm sage tarts for two Minor Healing Draughts at Mireille's Faire pavilion",
     "prairie_finn had his fortune read in Madame Sybil's glowing crystal ball at the Grand Merchant Faire",
     "taiga_astrid recharged her travel stave with Cantor Orin at the Grand Merchant Faire",
     "Captain Vane signed a seasoned Barbarian mercenary onto a tomb expedition at the Faire",

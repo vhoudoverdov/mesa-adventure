@@ -486,7 +486,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertAlmostEqual(astrid.z, 131.0, places=2)
         self.assertAlmostEqual(astrid.facing_deg, -45.0, places=2)
         self.assertEqual(halvar.shop_id, "alpine_hermit")
-        self.assertIn("healing_potion", {it.item_id for it in get_merchant_stock("alpine_hermit")})
+        self.assertIn("pot_minor_healing_d", {it.item_id for it in get_merchant_stock("alpine_hermit")})
         # Old Halvar's cabin fire is a decorative visual/light fire in world.campfires, NOT a healing explorer campfire
         self.assertTrue(any(math.hypot(halvar.x - fx, halvar.z - fz) <= 5.0 for fx, _fy, fz in self.world.campfires))
         self.assertFalse(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))

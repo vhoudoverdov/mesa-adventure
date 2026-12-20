@@ -119,7 +119,7 @@ class TestItemMarket(unittest.TestCase):
     def test_stackables_and_tools_are_untouched(self) -> None:
         _, im = _im()
         im.mod_appetite = 0.4
-        for iid in ("healing_potion", "bronze_pickaxe", "iron_arrow"):
+        for iid in ("pot_minor_healing_d", "bronze_pickaxe", "iron_arrow"):
             if _has(iid):
                 it = make_inventory_item(iid)
                 self.assertEqual(im.item_factor(it), 1.0, iid)
