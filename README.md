@@ -120,6 +120,17 @@ pip install -r requirements.lock
 python main.py
 ```
 
+### Miniconda / Conda
+```bash
+git clone https://github.com/vhoudoverdov/mesa-adventure.git
+cd mesa-adventure
+conda env create -f environment.yml
+conda activate mesa-adventure
+python main.py
+```
+
+> **Note:** Always run `conda activate mesa-adventure` before launching so in-game `[F5]` updates use the environment's `pip` and libraries.
+
 ---
 
 ## Development, Testing & Tooling

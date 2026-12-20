@@ -1,0 +1,9 @@
+name: mesa-adventure
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - -r requirements.lock
