@@ -23,6 +23,10 @@ class ZoneSpec:
     enter_toast: str = ""
     exit_toast: str = ""
     history_entry: str = ""
+    loading_label: str = ""
+    no_map_toast: str = ""
+    on_enter: Callable[[], None] | None = None
+    on_exit: Callable[[], None] | None = None
     sun_rgb: tuple[int, int, int] = (232, 224, 210)
     ambient_rgb: tuple[int, int, int] = (150, 145, 138)
 

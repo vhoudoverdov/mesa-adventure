@@ -236,5 +236,6 @@ class KeepSapper(Humanoid):
                 gravity=gravity,
                 splash_radius=2.25,
                 is_explosive=True,
+                is_magical=False,
             )
         ]

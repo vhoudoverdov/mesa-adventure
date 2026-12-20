@@ -54,11 +54,13 @@ class CookingUI:
         on_inventory_changed: Callable[[], None] | None = None,
         on_status: Callable[[str], None] | None = None,
         on_closed: Callable[[], None] | None = None,
+        on_crafted: Callable[[str, str, str, int], None] | None = None,
     ) -> None:
         self.profile = profile
         self._on_inventory_changed = on_inventory_changed
         self._on_status = on_status
         self._on_closed = on_closed
+        self._on_crafted = on_crafted
         self.slots: list[InventoryItem | None] = [None] * MAX_COOK_SLOTS
         self._icons: list[Entity | None] = [None] * MAX_COOK_SLOTS
         self.last_result_text: str = ""
@@ -422,6 +424,10 @@ class CookingUI:
             self.last_result_text = "Brewed: " + ", ".join(parts) + f"  (+{res.xp_gained} XP)"
             if lost:
                 self.last_result_text += f"  [{lost} lost - pack full]"
+            made_n = int(res.normal) + int(res.quintessence)
+            if made_n > 0 and self._on_crafted is not None:
+                first_id = res.produced[0][0] if res.produced else res.spec.id
+                self._on_crafted("alchemy", first_id, res.spec.display_name(res.tier), made_n)
         if res.leveled_up:
             self.last_result_text += f"  LEVEL UP! Alchemy Lv.{res.new_level}"
         self._say(self.last_result_text)
@@ -460,6 +466,9 @@ class CookingUI:
             self.last_result_text = "Cooked: " + ", ".join(parts) + f"  (+{res.xp_gained} XP)"
             if lost:
                 self.last_result_text += f"  [{lost} lost - pack full]"
+            made_n = int(res.normal) + int(res.masterwork)
+            if made_n > 0 and self._on_crafted is not None:
+                self._on_crafted("cooking", res.dish.item_id, res.dish.name, made_n)
         if res.leveled_up:
             self.last_result_text += f"  LEVEL UP! Cooking Lv.{res.new_level}"
         self._say(self.last_result_text)

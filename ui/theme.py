@@ -52,6 +52,14 @@ def rgba(c: RGB, a: int = 255):
     return color.rgba32(c[0], c[1], c[2], a)
 
 
+def ui_layer(ent, order: int):
+    """Pin a 2D UI entity to Panda3D's `'fixed'` render bin with depth test/write disabled so quads never Z-fight."""
+    ent.setBin("fixed", order)
+    ent.setDepthTest(False)
+    ent.setDepthWrite(False)
+    return ent
+
+
 # --- Font -------------------------------------------------------------------------------------------
 _FONT_CANDIDATES: tuple[str, ...] = (
     "assets/fonts/UIFont.ttf",                 # drop an OFL serif here (e.g. EB Garamond) to override

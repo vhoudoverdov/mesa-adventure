@@ -609,7 +609,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
             gear = build_explorer_gear(handle)
             self.assertIsNotNone(gear, handle)
             # Everything in the loadout is a real catalog item that is actually equipped (no silent drops)
-            want = (lo.weapon, lo.offhand, lo.head, lo.chest, lo.legs)
+            want = (lo.weapon, lo.offhand, lo.head, lo.chest, lo.legs, lo.hands, lo.feet)
             self.assertEqual(gear.snapshot(), want, handle)
             for slot in ("head", "chest", "legs"):
                 iid = getattr(lo, slot)

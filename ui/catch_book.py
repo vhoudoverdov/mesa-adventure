@@ -24,7 +24,14 @@ from assets.professions.herbalism import HERB_CATALOG, HerbSpec, herbalism_stats
 from assets.professions.herbalism_visuals import create_herb_entity
 from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec, mining_stats_for_level
 from assets.professions.mining_visuals import create_mineral_entity
-from assets.professions.core import RARITY_LABELS, RARITY_RGB, PlayerProfile
+from assets.professions.core import (
+    PROFESSION_REGISTRY,
+    PROFESSION_SPECS,
+    RARITY_LABELS,
+    RARITY_RGB,
+    PlayerProfile,
+)
+from ui.theme import ui_layer
 from world.overworld_data import BIOME_DISPLAY_NAMES
 
 
@@ -92,12 +99,6 @@ class CatchBookUI:
         # ---------------------------------------------------------------------
         self.ui_root = Entity(parent=camera.ui, enabled=False)
 
-        def ui_layer(ent: Entity, order: int) -> Entity:
-            ent.setBin("fixed", order)
-            ent.setDepthTest(False)
-            ent.setDepthWrite(False)
-            return ent
-
         # Top header bar
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(0, 0.468), scale=(2.0, 0.065), color=color.rgba32(14, 18, 28, 240)), 10)
         self.header_text = ui_layer(
@@ -115,15 +116,12 @@ class CatchBookUI:
         # Left sidebar backdrop
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(-0.57, -0.01), scale=(0.60, 0.84), color=color.rgba32(16, 20, 32, 232)), 10)
 
-        # Profession Tab Buttons: [1] Fish | [2] Mine | [3] Herb
+        # Profession Tab Buttons driven from `PROFESSION_SPECS`
         self._tab_buttons: dict[str, Button] = {}
-        for tab_key, tab_lbl, tx in (
-            ("fishing", "[1] Fish", -0.811),
-            ("mining", "[2] Mine", -0.693),
-            ("herbalism", "[3] Herb", -0.575),
-            ("cooking", "[4] Cook", -0.457),
-            ("alchemy", "[5] Brew", -0.339),
-        ):
+        for pspec in PROFESSION_SPECS:
+            tab_key = pspec.id
+            tab_lbl = f"[{pspec.hotkey_num}] {pspec.short_tab}"
+            tx = pspec.tab_x
             tbtn = ui_layer(
                 Button(
                     parent=self.ui_root,
@@ -188,17 +186,17 @@ class CatchBookUI:
             30,
         )
 
+    _CATALOG_BY_PROFESSION = {
+        "fishing": FISH_CATALOG,
+        "mining": MINERAL_CATALOG,
+        "herbalism": HERB_CATALOG,
+        "cooking": DISH_CATALOG,
+        "alchemy": POTION_CATALOG,
+    }
+
     @property
     def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...] | tuple[PotionSpec, ...]:
-        if self.active_tab == "fishing":
-            return FISH_CATALOG
-        if self.active_tab == "mining":
-            return MINERAL_CATALOG
-        if self.active_tab == "cooking":
-            return DISH_CATALOG
-        if self.active_tab == "alchemy":
-            return POTION_CATALOG
-        return HERB_CATALOG
+        return self._CATALOG_BY_PROFESSION.get(self.active_tab, HERB_CATALOG)
 
     @property
     def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec | PotionSpec:
@@ -206,7 +204,7 @@ class CatchBookUI:
         return cat[self.selected_idx % len(cat)]
 
     def set_tab(self, tab_key: str) -> None:
-        if tab_key not in ("fishing", "mining", "herbalism", "cooking", "alchemy"):
+        if tab_key not in PROFESSION_REGISTRY:
             return
         if self.active_tab != tab_key:
             self.active_tab = tab_key
@@ -216,7 +214,7 @@ class CatchBookUI:
         self.refresh()
 
     def open_book(self, tab: str | None = None) -> None:
-        if tab in ("fishing", "mining", "herbalism", "cooking", "alchemy"):
+        if tab is not None and tab in PROFESSION_REGISTRY:
             self.active_tab = tab
             self.selected_idx = 0
             self._scroll_offset = 0
@@ -260,9 +258,10 @@ class CatchBookUI:
         discovered = rec.discovered
         display_shiny = discovered and rec.has_shiny and self.show_shiny_variant
 
+        pspec = PROFESSION_REGISTRY.get(self.active_tab, PROFESSION_REGISTRY["herbalism"])
         if self.active_tab == "fishing":
             assert isinstance(entry, FishSpecies)
-            sc = 1.05 if entry.body_shape != "titan" else 0.90
+            sc = pspec.stage_scale if entry.body_shape != "titan" else 0.90
             self._specimen_root, self._fish_tail, self._shiny_parts = create_fish_entity(
                 entry,
                 parent=self.board_pivot,
@@ -270,64 +269,30 @@ class CatchBookUI:
                 is_shiny=display_shiny,
                 silhouette=not discovered,
             )
-            self._specimen_root.position = Vec3(0.0, 0.08, -0.24)
-        elif self.active_tab == "mining":
-            assert isinstance(entry, MineralSpec)
-            self._specimen_root, self._shiny_parts = create_mineral_entity(
-                entry,
-                parent=self.board_pivot,
-                scale=0.66,
-                is_shiny=display_shiny,
-                silhouette=not discovered,
-            )
-            self._specimen_root.position = Vec3(0.0, -0.08, -0.44)
-        elif self.active_tab == "cooking":
-            assert isinstance(entry, DishSpec)
-            self._specimen_root, self._shiny_parts = create_dish_entity(
-                entry,
-                parent=self.board_pivot,
-                scale=1.24,
-                is_shiny=display_shiny,
-                silhouette=not discovered,
-            )
-            self._specimen_root.position = Vec3(0.0, -0.215, 0.14)
-        elif self.active_tab == "alchemy":
-            assert isinstance(entry, PotionSpec)
-            self._specimen_root, self._shiny_parts = create_potion_entity(
-                entry,
-                parent=self.board_pivot,
-                scale=0.8,
-                is_shiny=display_shiny,
-                silhouette=not discovered,
-            )
-            self._specimen_root.position = Vec3(0.0, -0.47, -0.44)
         else:
-            assert isinstance(entry, HerbSpec)
-            self._specimen_root, self._shiny_parts = create_herb_entity(
+            builder = {
+                "mining": create_mineral_entity,
+                "cooking": create_dish_entity,
+                "alchemy": create_potion_entity,
+                "herbalism": create_herb_entity,
+            }.get(self.active_tab, create_herb_entity)
+            self._specimen_root, self._shiny_parts = builder(
                 entry,
                 parent=self.board_pivot,
-                scale=1.18,
+                scale=pspec.stage_scale,
                 is_shiny=display_shiny,
                 silhouette=not discovered,
             )
-            self._specimen_root.position = Vec3(0.0, -0.34, -0.44)
+        self._specimen_root.position = Vec3(*pspec.stage_offset)
 
         for spk in self._sparkles:
             spk.enabled = discovered and display_shiny
 
     def refresh(self) -> None:
         """Refresh UI tabs, header stats, roster rows, info card, and 3D mounted specimen."""
-        fish_lv = self.profile.get_profession("fishing").level
-        mine_lv = self.profile.get_profession("mining").level
-        herb_lv = self.profile.get_profession("herbalism").level
-        cook_lv = self.profile.get_profession("cooking").level
-        alch_lv = self.profile.get_profession("alchemy").level
         tab_labels = {
-            "fishing": f"[1] Fish L{fish_lv}",
-            "mining": f"[2] Mine L{mine_lv}",
-            "herbalism": f"[3] Herb L{herb_lv}",
-            "cooking": f"[4] Cook L{cook_lv}",
-            "alchemy": f"[5] Brew L{alch_lv}",
+            sp.id: f"[{sp.hotkey_num}] {sp.short_tab} L{self.profile.get_profession(sp.id).level}"
+            for sp in PROFESSION_SPECS
         }
         for k, tbtn in self._tab_buttons.items():
             if k in tab_labels:

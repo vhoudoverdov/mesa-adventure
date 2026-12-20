@@ -22,11 +22,7 @@ from ui.spell_fx_shapes import (
 _make_rising_ring_mesh = make_rising_ring_mesh  # backward-compatible alias
 
 
-def _ui_layer(ent: Entity, order: int) -> Entity:
-    ent.setBin("fixed", order)
-    ent.setDepthTest(False)
-    ent.setDepthWrite(False)
-    return ent
+from ui.theme import ui_layer as _ui_layer
 
 
 def _set_enabled(ent: Entity, vis: bool) -> None:

@@ -460,6 +460,9 @@ class StatsPage:
             self._derived.append(_txt(self.root, "", (x + 0.135, y), 0.58, (255, 240, 205), 56))
 
         _txt(self.root, "ACTIVE EFFECTS", (-0.250, -0.188), 0.64, gold, 56)
+        self._prof_summary_txt = _txt(
+            self.root, "", (0.250, -0.188), 0.44, (201, 182, 140), 56, origin=(0.5, 0.0)
+        )
         self._empty_txt = _txt(
             self.root, "No active buffs or debuffs", (0.0, -0.252), 0.56, (170, 150, 115), 56, origin=(0, 0)
         )
@@ -537,6 +540,15 @@ class StatsPage:
         for row in self._rows.values():
             row["plus_root"].enabled = pts > 0
         self._apply_plus_hover()
+        if hasattr(profile, "get_profession"):
+            from assets.professions.core import PROFESSION_SPECS
+
+            self._prof_summary_txt.text = " · ".join(
+                f"{sp.short_tab} L{profile.get_profession(sp.id).level}" for sp in PROFESSION_SPECS
+            )
+            self._prof_summary_txt.enabled = True
+        else:
+            self._prof_summary_txt.enabled = False
 
     def refresh_merc(self, merc) -> None:
         """Show a mercenary: level/XP from `merc.progress`, attributes from its live gear stats."""

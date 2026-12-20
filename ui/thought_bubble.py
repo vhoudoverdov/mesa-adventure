@@ -7,11 +7,7 @@ from panda3d.core import Point2, Point3
 from ursina import Entity, Vec3, camera, color, scene, window
 
 
-def _ui_layer(ent: Entity, order: int) -> Entity:
-    ent.setBin("fixed", order)
-    ent.setDepthTest(False)
-    ent.setDepthWrite(False)
-    return ent
+from ui.theme import ui_layer as _ui_layer
 
 
 def _project_to_ui(world_pos: Vec3) -> tuple[float, float] | None:

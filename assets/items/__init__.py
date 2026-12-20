@@ -98,6 +98,7 @@ from assets.items.catalog import (
     TwinDaggersItem,
     ZweihanderItem,
     TundraGothicAxeItem,
+    all_items_catalog,
     get_item,
     make_inventory_item,
 )

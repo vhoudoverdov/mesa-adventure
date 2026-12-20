@@ -128,50 +128,11 @@ class Congregation(Humanoid):
         monsters: list[Monster],
     ) -> list[tuple[MagicAttack, list[Monster]]]:
         """Archmage's Enrage / Archmage's Haste on every nearby allied monster (never itself), alternating."""
-        if not self.alive:
-            return []
-        allies = [
-            m
-            for m in monsters
-            if m is not self
-            and m.alive
-            and not m.removed
-            and getattr(m, "is_spell_targetable", True)
-            and not m.never_engages
-            and self.is_friendly_monster(m)
-            and getattr(m, "family", "") != "critter"
-            and getattr(m, "species_id", "") != "loot_chest"
-            and math.hypot(m.x - self.x, m.z - self.z) <= self.CHANT_RANGE
-        ]
-        if not allies or not (self._player_near or any(a.engaged for a in allies)):
-            return []
-
-        order = ("enrage", "haste") if self._next_chant_enrage else ("haste", "enrage")
-        for kind in order:
-            if kind == "enrage" and self.enrage_slot.can_cast:
-                sp = self.enrage_slot.attack
-                if all(a.is_enraged for a in allies):
-                    continue
-                self.enrage_slot.uses_remaining -= 1
-                self.enrage_slot.cooldown_timer = sp.cooldown
-                for ally in allies:
-                    ally.apply_enrage(
-                        duration=sp.buff_duration,
-                        damage_bonus=sp.damage_bonus,
-                        speed_multiplier=sp.speed_multiplier,
-                    )
-                self._next_chant_enrage = False
-                self.buff_cast_anim_timer = self.CHANT_ANIM_SECONDS
-                return [(sp, allies)]
-            if kind == "haste" and self.haste_slot.can_cast:
-                sp = self.haste_slot.attack
-                if all(a.is_hasted for a in allies):
-                    continue
-                self.haste_slot.uses_remaining -= 1
-                self.haste_slot.cooldown_timer = sp.cooldown
-                for ally in allies:
-                    ally.apply_haste(duration=sp.buff_duration, speed_multiplier=sp.speed_multiplier)
-                self._next_chant_enrage = True
-                self.buff_cast_anim_timer = self.CHANT_ANIM_SECONDS
-                return [(sp, allies)]
-        return []
+        return self._cast_allied_war_chant(
+            monsters,
+            chant_range=self.CHANT_RANGE,
+            anim_seconds=self.CHANT_ANIM_SECONDS,
+            require_self_engaged=False,
+            exclude_never_engages=True,
+            extra_ready=bool(self._player_near),
+        )

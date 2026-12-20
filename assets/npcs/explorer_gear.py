@@ -28,7 +28,7 @@ BUCKET_FOCUS: dict[str, tuple[str, ...]] = {
     "fighter": ("strength", "vitality"),
 }
 
-ARMOR_SLOTS: tuple[str, ...] = ("head", "chest", "legs")
+ARMOR_SLOTS: tuple[str, ...] = ("head", "chest", "legs", "hands", "feet")
 _STYLE_BY_CLASS: dict[str, str] = {"caster": "robe", "leather": "tunic", "fighter": "plate"}
 
 
@@ -40,6 +40,8 @@ class ExplorerLoadout:
     head: str = ""
     chest: str = ""
     legs: str = ""
+    hands: str = ""
+    feet: str = ""
     weapon: str = ""
     offhand: str = ""
     focus: tuple[str, ...] = ()  # optional override of `BUCKET_FOCUS[bucket]` (e.g. a hammer-wielding smith)
@@ -91,7 +93,7 @@ EXPLORER_LOADOUTS: dict[str, ExplorerLoadout] = {
                         weapon="dawnbringer_longsword", offhand="suncrest_paladin_heater"),
 }
 
-_EQUIP_ORDER: tuple[str, ...] = ("chest", "head", "legs", "weapon", "offhand")
+_EQUIP_ORDER: tuple[str, ...] = ("chest", "head", "legs", "hands", "feet", "weapon", "offhand")
 
 
 def _stable_seed(handle: str, item_id: str) -> int:
@@ -146,9 +148,10 @@ class ExplorerGear:
         return self.inventory.get_equipped("armor", slot)
 
     def snapshot(self) -> tuple[str, ...]:
-        """Cache key `(weapon, offhand, head, chest, legs)` of equipped item ids."""
+        """Cache key `(weapon, offhand, head, chest, legs, hands, feet)` of equipped item ids."""
         return tuple(
-            str(getattr(self.equipped(s), "item_id", "") or "") for s in ("weapon", "offhand", "head", "chest", "legs")
+            str(getattr(self.equipped(s), "item_id", "") or "")
+            for s in ("weapon", "offhand", "head", "chest", "legs", "hands", "feet")
         )
 
     def equip_item_id(self, item_id: str, *, quiet: bool = False) -> bool:
@@ -182,7 +185,7 @@ class ExplorerGear:
                 ok = False
                 break
         self.sync()
-        want = tuple(getattr(self.loadout, k, "") for k in ("weapon", "offhand", "head", "chest", "legs"))
+        want = tuple(getattr(self.loadout, k, "") for k in ("weapon", "offhand", "head", "chest", "legs", "hands", "feet"))
         return ok and self.snapshot() == want  # a two-handed weapon would silently drop a shield, etc.
 
 

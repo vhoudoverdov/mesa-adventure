@@ -130,6 +130,15 @@ class SpecimenRecord:
     def has_shiny(self) -> bool:
         return self.shiny_count > 0
 
+    @property
+    def best_metric(self) -> float:
+        """Unit-agnostic best specimen metric (cm / ct / g / HP / s), persisted as `best_cm` for save compatibility."""
+        return self.best_cm
+
+    @best_metric.setter
+    def best_metric(self, val: float) -> None:
+        self.best_cm = float(val)
+
     def record_catch(self, size_cm: float, is_shiny: bool, biome: str) -> tuple[bool, bool]:
         """Record a catch and return (is_new_species, is_new_record)."""
         is_new = self.count == 0
@@ -434,3 +443,31 @@ class PlayerProfile:
                         prof.allocated_stats[sk] = max(0, int(sv))
         prof.bind_requirements()
         return prof
+
+
+@dataclass(frozen=True)
+class ProfessionSpec:
+    """Declarative metadata for each discovery/crafting profession in the Catch Book & HUD."""
+
+    id: str
+    label: str
+    short_tab: str
+    hotkey_num: int
+    tab_x: float
+    metric_unit: str
+    shiny_label: str
+    is_gathering: bool
+    stage_scale: float
+    stage_offset: tuple[float, float, float]
+
+
+PROFESSION_SPECS: tuple[ProfessionSpec, ...] = (
+    ProfessionSpec("fishing", "FISHING", "Fish", 1, -0.811, "cm", "SHINY", True, 1.05, (0.0, 0.08, -0.24)),
+    ProfessionSpec("mining", "MINING", "Mine", 2, -0.693, "ct", "SHINY", True, 0.66, (0.0, -0.08, -0.44)),
+    ProfessionSpec("herbalism", "HERBALISM", "Herb", 3, -0.575, "g", "SHINY", True, 1.18, (0.0, -0.34, -0.44)),
+    ProfessionSpec("cooking", "COOKING", "Cook", 4, -0.457, "HP", "MASTERWORK", False, 1.24, (0.0, -0.215, 0.14)),
+    ProfessionSpec("alchemy", "ALCHEMY", "Brew", 5, -0.339, "s", "QUINTESSENCE", False, 0.80, (0.0, -0.47, -0.44)),
+)
+
+PROFESSION_REGISTRY: dict[str, ProfessionSpec] = {sp.id: sp for sp in PROFESSION_SPECS}
+PROFESSION_IDS: tuple[str, ...] = tuple(sp.id for sp in PROFESSION_SPECS)
