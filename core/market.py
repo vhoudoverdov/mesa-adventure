@@ -196,11 +196,17 @@ def good_for_item(item: Any) -> str | None:
     if cat == "trinket":
         return "charms"
     if cat == "consumable":
-        return "meals" if sub == "dish" else ("elixirs" if sub == "alchemy_potion" else "tonics")
-    if cat == "ingredient":
-        return "elixirs" if sub == "reagent" else ("fish" if sub == "fish" else "herbs")
+        if sub == "dish":
+            return "meals"
+        if sub == "alchemy_potion":
+            return "elixirs"
+        if sub == "forgecraft":
+            return "steel"
+        return "tonics"
     if sub in ("ore", "mineral", "gem"):
         return "ore"
+    if cat == "ingredient":
+        return "elixirs" if sub == "reagent" else ("fish" if sub == "fish" else "herbs")
     return None
 
 

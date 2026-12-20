@@ -2768,6 +2768,13 @@ class MesaUrsinaApp:
             if cleansed:
                 self._sync_character_stats()
                 extra_msgs.append("cleansed " + ", ".join(cleansed))
+        recharge_amt = int(getattr(cat_item, "staff_recharge", 0)) if cat_item is not None else 0
+        if recharge_amt > 0:
+            restored = self._recharge_staves_from_crystal(recharge_amt)
+            if restored > 0:
+                extra_msgs.append(f"+{restored} staff charges")
+            else:
+                extra_msgs.append("staves already full")
         heal_amt = int(getattr(cat_item, "heal_hp", 0)) if cat_item is not None else 0
         if heal_amt > 0:
             before = self.combat.hp
@@ -2780,7 +2787,8 @@ class MesaUrsinaApp:
                 else f"{verb} {consumed.name} (HP full)."
             )
         elif extra_msgs:
-            toast_msg = f"Drank {consumed.name}."
+            verb = str(getattr(cat_item, "consume_verb", "") or "Drank")
+            toast_msg = f"{verb} {consumed.name} ({'; '.join(extra_msgs)})."
         else:
             toast_msg = f"Used {consumed.name}."
         if heal_amt > 0 and extra_msgs:
@@ -3732,6 +3740,7 @@ class MesaUrsinaApp:
         else:
             msg, res = self.mining.attempt_strike(self.profile)
             if res is not None:
+                self._stash_mineral(res.mineral.id, res.is_shiny)
                 prog_q, done_notices = self.quest_log.record_gather(
                     "mine",
                     item_id=getattr(res.mineral, "species_id", None),
@@ -3765,6 +3774,37 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
         else:
             self.set_toast("Your pack is full - the ingredient was left behind.", 2.6)
+
+    def _stash_mineral(self, mineral_id: str, shiny: bool = False) -> None:
+        """Every mined mineral lands in the pack as a stackable Forgecraft material."""
+        from assets.items.forgecraft_items import add_mineral_to_inventory
+
+        if add_mineral_to_inventory(self.profile.inventory, mineral_id, 1, shiny=shiny):
+            self.inventory_ui.refresh()
+        else:
+            self.set_toast("Your pack is full - the mineral was left behind.", 2.6)
+
+    def _recharge_staves_from_crystal(self, amount: int) -> int:
+        """Restore up to `amount` staff charges across equipped and packed staves."""
+        budget = max(0, int(amount))
+        restored = 0
+        staves = [
+            it
+            for it in self.profile.inventory.active_bag.slots
+            if it is not None and getattr(it, "max_charges", 0) > 0 and it.charges < it.max_charges
+        ]
+        staves.sort(key=lambda it: (0 if it.equipped else 1))
+        for st in staves:
+            if budget <= 0:
+                break
+            need = int(st.max_charges) - int(st.charges)
+            give = min(need, budget)
+            st.charges += give
+            budget -= give
+            restored += give
+        if restored > 0:
+            self._sync_equipped_gear()
+        return restored
 
     def open_cooking(self) -> None:
         """Open the campfire Cooking / Alchemy window beside the player inventory."""

@@ -15,7 +15,7 @@ def ingredient_icon_key(kind: str, species_id: str) -> str:
 
 def split_ingredient_key(icon_key: str) -> tuple[str, str] | None:
     base, sep, sid = str(icon_key).partition(":")
-    if sep and base in ("ingredient_fish", "ingredient_herb") and sid:
+    if sep and base in ("ingredient_fish", "ingredient_herb", "ingredient_mineral") and sid:
         return base, sid
     return None
 
@@ -31,6 +31,8 @@ def _q(root, layer, x, y, w, h, rgb, rz=0.0, model="quad"):
 
 
 def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
+    if str(icon_key).startswith("forge_"):
+        return _forge_consumable(root, str(icon_key), bin_base)
     parts = split_ingredient_key(icon_key)
     if parts is None:
         return False
@@ -45,6 +47,13 @@ def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
         if spec is None:
             return False
         _fish(root, spec, bin_base, shiny)
+    elif base == "ingredient_mineral":
+        from assets.professions.mining import MINERAL_BY_ID
+
+        spec = MINERAL_BY_ID.get(sid)
+        if spec is None:
+            return False
+        _mineral(root, spec, bin_base, shiny)
     else:
         from assets.professions.herbalism import HERB_BY_ID
 
@@ -130,3 +139,56 @@ def _herb(root, h, b, shiny=False):
     if shiny:
         _q(root, b + 5, -0.024, 0.024, 0.007, 0.007, (255, 250, 200), 45)  # sparkle
         _q(root, b + 5, -0.024, 0.024, 0.002, 0.014, (255, 250, 200))
+
+
+def _mineral(root, m, b, shiny=False):
+    base, vein = (m.shiny_rgb, m.shiny_accent_rgb) if shiny else (m.base_rgb, m.vein_rgb)
+    dark = tuple(int(v * 0.55) for v in base)
+    shape = m.shape
+    if shape in ("crystal", "prism"):
+        _q(root, b, -0.010, -0.004, 0.014, 0.034, dark, 18)
+        _q(root, b + 1, 0.002, 0.002, 0.016, 0.044, base, -6)
+        _q(root, b + 2, 0.014, -0.006, 0.012, 0.026, vein, -24)
+        _q(root, b + 3, 0.002, 0.010, 0.008, 0.018, vein, -6)
+    elif shape == "geode":
+        _q(root, b, 0.0, 0.0, 0.044, 0.040, dark, model="circle")
+        _q(root, b + 1, 0.0, 0.0, 0.032, 0.028, base, model="circle")
+        _q(root, b + 2, 0.0, 0.0, 0.018, 0.016, vein, model="circle")
+    elif shape == "nugget":
+        _q(root, b, -0.006, -0.004, 0.032, 0.026, dark, 12, "circle")
+        _q(root, b + 1, 0.006, 0.004, 0.030, 0.024, base, -15, "circle")
+        _q(root, b + 2, 0.002, 0.004, 0.016, 0.010, vein, 20)
+    else:  # "chunk"
+        _q(root, b, 0.0, -0.002, 0.042, 0.034, dark, 8)
+        _q(root, b + 1, -0.002, 0.002, 0.034, 0.026, base, -10)
+        _q(root, b + 2, -0.006, 0.004, 0.014, 0.008, vein, 25)
+        _q(root, b + 2, 0.008, -0.004, 0.012, 0.007, vein, -20)
+    if m.rarity in ("rare", "mythic"):
+        _q(root, b + 4, 0.022, 0.022, 0.006, 0.006, m.shiny_accent_rgb, 45)
+    if shiny:
+        _q(root, b + 5, -0.024, 0.024, 0.007, 0.007, (255, 250, 200), 45)
+        _q(root, b + 5, -0.024, 0.024, 0.002, 0.014, (255, 250, 200))
+
+
+def _forge_consumable(root, icon_key: str, b: int) -> bool:
+    mw = icon_key.endswith("_mw")
+    kind = icon_key[len("forge_") : (-3 if mw else None)]
+    trim = (255, 214, 84) if mw else (188, 198, 212)
+    if kind == "whetstone":
+        _q(root, b, 0.0, -0.002, 0.048, 0.022, (112, 108, 118), 22)
+        _q(root, b + 1, 0.0, 0.004, 0.044, 0.014, (172, 168, 178), 22)
+        _q(root, b + 2, 0.006, 0.008, 0.024, 0.005, trim, 22)
+    elif kind == "plating":
+        _q(root, b, 0.0, 0.0, 0.038, 0.042, (98, 108, 124))
+        _q(root, b + 1, 0.0, 0.0, 0.030, 0.034, (154, 166, 184))
+        for rx, ry in ((-0.011, 0.012), (0.011, 0.012), (-0.011, -0.012), (0.011, -0.012)):
+            _q(root, b + 2, rx, ry, 0.005, 0.005, trim, model="circle")
+    elif kind == "crystal":
+        _q(root, b, 0.0, 0.0, 0.026, 0.044, (118, 92, 198), 0)
+        _q(root, b + 1, 0.0, 0.002, 0.020, 0.036, (186, 152, 255), 45)
+        _q(root, b + 2, 0.0, 0.004, 0.010, 0.018, trim, 45)
+    else:
+        return False
+    if mw:
+        _q(root, b + 4, -0.022, 0.022, 0.007, 0.007, (255, 240, 146), 45)
+    return True

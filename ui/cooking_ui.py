@@ -18,6 +18,7 @@ from typing import Callable
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
 from assets.professions import alchemy as alch
+from assets.professions import forgecraft as fc
 from assets.professions.cooking import (
     MAX_COOK_SLOTS,
     cook,
@@ -45,7 +46,7 @@ class CookingUI:
     _BTN_H: float = 0.064
     _BTN_DX: float = 0.13
     _TAB_Y: float = 0.196
-    _TAB_W: float = 0.16
+    _TAB_W: float = 0.128
     _TAB_H: float = 0.034
 
     def __init__(
@@ -121,13 +122,13 @@ class CookingUI:
             140,
         )
 
-        # Mode tabs: Cooking | Alchemy (the alembic shares the campfire)
+        # Mode tabs: Cooking | Alchemy | Forge (all share the campfire)
         self._tab_bgs: dict[str, Entity] = {}
-        self._tab_xs: dict[str, float] = {"cooking": -0.085, "alchemy": 0.085}
-        for key, lbl in (("cooking", "Cooking"), ("alchemy", "Alchemy [Tab]")):
+        self._tab_xs: dict[str, float] = {"cooking": -0.136, "alchemy": 0.0, "forge": 0.136}
+        for key, lbl in (("cooking", "Cooking"), ("alchemy", "Alchemy"), ("forge", "Forge [Tab]")):
             tx = self._tab_xs[key]
             self._tab_bgs[key] = _ui_layer(Entity(parent=self.root, model="quad", position=(tx, self._TAB_Y), scale=(self._TAB_W, self._TAB_H), color=color.rgb32(60, 50, 44)), 112)
-            _ui_layer(Text(parent=self.root, text=lbl, origin=(0, 0), position=(tx, self._TAB_Y), scale=0.66, color=color.rgb32(240, 228, 206), use_tags=False), 150)
+            _ui_layer(Text(parent=self.root, text=lbl, origin=(0, 0), position=(tx, self._TAB_Y), scale=0.62, color=color.rgb32(240, 228, 206), use_tags=False), 150)
 
         self._lock_pos = (self._PANEL_W * 0.5 - 0.068, self._PANEL_H * 0.5 - 0.044)
         self._close_btn = CloseToggleButton(
@@ -198,7 +199,7 @@ class CookingUI:
         return None
 
     def set_mode(self, mode: str) -> None:
-        if mode not in ("cooking", "alchemy") or mode == self.mode:
+        if mode not in ("cooking", "alchemy", "forge") or mode == self.mode:
             return
         self.return_all()
         self.mode = mode
@@ -206,7 +207,18 @@ class CookingUI:
         self.refresh()
 
     def toggle_mode(self) -> None:
-        self.set_mode("alchemy" if self.mode == "cooking" else "cooking")
+        order = ("cooking", "alchemy", "forge")
+        idx = order.index(self.mode) if self.mode in order else 0
+        self.set_mode(order[(idx + 1) % len(order)])
+
+    def forge_contents(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for it in self.slots:
+            if it is None:
+                continue
+            if fc.mineral_id_from_item_id(it.item_id) is not None:
+                out[it.item_id] = out.get(it.item_id, 0) + int(it.quantity)
+        return out
 
     def _count_in_pack(self, item_id: str) -> int:
         return sum(int(it.quantity) for it in self.inventory.active_bag.slots if it is not None and it.item_id == item_id)
@@ -292,6 +304,10 @@ class CookingUI:
             why = self._alchemy_accepts(item.item_id)
             if why:
                 self._say(why)
+                return False
+        elif self.mode == "forge":
+            if fc.mineral_id_from_item_id(item.item_id) is None:
+                self._say("Only mined ores and gems can be forged.")
                 return False
         elif species_id_from_item_id(item.item_id) is None:
             self._say("Only fish and herbs can be cooked.")
@@ -434,9 +450,50 @@ class CookingUI:
         self._changed()
         self.refresh()
 
+    def do_forge(self) -> None:
+        items = self.forge_contents()
+        if not items:
+            self.last_result_text = "Place mined ores or gemstones first."
+            self.refresh()
+            return
+        res = fc.forge(self.profile, items)
+        self.slots = [None] * MAX_COOK_SLOTS
+
+        from assets.items import make_inventory_item
+
+        lost = 0
+        for item_id, n in res.outputs:
+            if n > 0 and self.inventory.add_item(make_inventory_item(item_id, quantity=n)) is None:
+                lost += n
+        if res.recipe is None:
+            self.last_result_text = "No forge recipe matches that mineral mix - ore wasted."
+        else:
+            parts: list[str] = []
+            if res.normal:
+                parts.append(f"{res.normal}x {res.recipe.name}")
+            if res.masterwork:
+                parts.append(f"{res.masterwork}x Masterwork {res.recipe.name}!")
+            if res.failed:
+                parts.append(f"{res.failed} cracked")
+            self.last_result_text = "Forged: " + ", ".join(parts) + f"  (+{res.xp_gained} Mining XP)"
+            if lost:
+                self.last_result_text += f"  [{lost} lost - pack full]"
+            made_n = int(res.normal) + int(res.masterwork)
+            if made_n > 0 and self._on_crafted is not None:
+                first_id = res.outputs[0][0] if res.outputs else res.recipe.id
+                self._on_crafted("forge", first_id, res.recipe.name, made_n)
+        if res.leveled_up:
+            self.last_result_text += f"  LEVEL UP! Mining Lv.{res.new_level}"
+        self._say(self.last_result_text)
+        self._changed()
+        self.refresh()
+
     def do_cook(self) -> None:
         if self.mode == "alchemy":
             self.do_brew()
+            return
+        if self.mode == "forge":
+            self.do_forge()
             return
         contents = self.contents()
         if not contents:
@@ -488,13 +545,25 @@ class CookingUI:
                 self._icons[i] = holder
             self._slot_qty[i].text = str(it.quantity) if it is not None and it.quantity > 1 else ""
 
-        self._title.text = "CAMPFIRE ALEMBIC" if self.mode == "alchemy" else "CAMPFIRE COOKING"
-        self._sub.text = "Place herbs, catalysts and a solvent here" if self.mode == "alchemy" else "Place fish and herbs here"
-        self._cook_btn_text.text = "BREW" if self.mode == "alchemy" else "COOK"
+        if self.mode == "alchemy":
+            self._title.text = "CAMPFIRE ALEMBIC"
+            self._sub.text = "Place herbs, catalysts and a solvent here"
+            self._cook_btn_text.text = "BREW"
+        elif self.mode == "forge":
+            self._title.text = "CAMPFIRE FORGE"
+            self._sub.text = "Place mined ores and gemstones here"
+            self._cook_btn_text.text = "FORGE"
+        else:
+            self._title.text = "CAMPFIRE COOKING"
+            self._sub.text = "Place fish and herbs here"
+            self._cook_btn_text.text = "COOK"
         for key, bg in self._tab_bgs.items():
             bg.color = color.rgb32(170, 84, 36) if key == self.mode else color.rgb32(60, 50, 44)
         if self.mode == "alchemy":
             self._refresh_alchemy()
+            return
+        if self.mode == "forge":
+            self._refresh_forge()
             return
         prof = self.profile.get_profession("cooking")
         self._level_line.text = f"Cooking Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
@@ -517,6 +586,29 @@ class CookingUI:
                 f"Success {cook_success_chance(lv, dish) * 100:.0f}%   Masterwork {masterwork_chance(lv, dish) * 100:.0f}%"
                 f"   (Masterwork needs Lv.{dish.min_level})"
             )
+        self._result_line.text = self.last_result_text
+        self._name_line.text = ""
+
+    def _refresh_forge(self) -> None:
+        prof = self.profile.get_profession("mining")
+        items = self.forge_contents()
+        pool, has_shiny = fc.deposit_counts_from_items(items)
+        self._level_line.text = f"Mining Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
+        if not pool:
+            self._recipe_line.text = "Add mined ores or gems to begin"
+            self._chance_line.text = "Minerals: -"
+        else:
+            matched = fc.match_forge_recipe(items)
+            if matched is None:
+                self._recipe_line.text = "No forge recipe matches this mix"
+                self._chance_line.text = "Minerals: " + fc.format_deposit_pool(pool)
+            else:
+                recipe, batches, shiny = matched
+                self._recipe_line.text = f"Recipe: {recipe.name}" + (f"  x{batches}" if batches > 1 else "")
+                lv = prof.level
+                succ = fc.forge_success_chance(lv, recipe) * 100.0
+                mw = fc.forge_masterwork_chance(lv, recipe, has_shiny=shiny) * 100.0
+                self._chance_line.text = f"Success {succ:.0f}%   Masterwork {mw:.0f}%   (Lv.{recipe.min_level}+)"
         self._result_line.text = self.last_result_text
         self._name_line.text = ""
 
