@@ -77,6 +77,7 @@ from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interactio
 from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core.quests import QuestLog
+from core import merc_roster
 from core.merc_errand import MercErrand, errand_fee, format_clock, is_outdoors
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
@@ -349,6 +350,7 @@ class MesaUrsinaApp:
         self.cleric_dialog_ui = ClericDialogUI(
             on_bless=self._cast_cleric_blessing,
             on_talk=self._talk_to_cleric,
+            on_revive=self._open_revive_menu,
         )
         self._active_merchant = None
         self._inv_pre_shop_state: tuple[bool, float, float] | None = None
@@ -618,6 +620,7 @@ class MesaUrsinaApp:
             currency=self.profile.currency,
             get_current_merc=lambda: self.active_mercenary,
             on_hire=self._hire_mercenary_contract,
+            get_roster=lambda: self.profile.merc_roster,
         )
         self.modals.register("mercenary_hire", self.mercenary_hire_ui, close_on_zone_change=True)
         self.mercenary_inv_ui = MercenaryInventoryUI(
@@ -1100,8 +1103,11 @@ class MesaUrsinaApp:
             return
         merc = errand.merc
         if errand.merc_in_world and (merc is None or not merc.alive or merc.removed):
-            self._errand = None  # mercenary fell while fading out/in; the normal merc_died flow handles the rest
-            self.persist()
+            self._errand = None  # mercenary fell while fading out/in
+            if merc is not None and not merc.alive:
+                self._on_merc_fallen(merc)
+            else:
+                self.persist()
             return
         event = errand.tick(dt, self.current_zone)
         if errand.merc_in_world:
@@ -1142,7 +1148,7 @@ class MesaUrsinaApp:
 
         return MERCENARY_CHAT_RGB
 
-    def _hire_mercenary_contract(self, merc_id: str) -> tuple[bool, str]:
+    def _hire_mercenary_contract(self, merc_id: str, *, free: bool = False) -> tuple[bool, str]:
         """Hire (or replace) a permanent mercenary via Captain Vane's recruitment ledger."""
         from ui.mercenary_ui import hire_mercenary
 
@@ -1158,6 +1164,8 @@ class MesaUrsinaApp:
             x=self.player.x - 1.4,
             y=self.player.y,
             z=self.player.z - 1.2,
+            roster=self.profile.merc_roster,
+            free=free,
         )
         if not ok or new_merc is None:
             return False, msg
@@ -1608,11 +1616,13 @@ class MesaUrsinaApp:
         errand = getattr(self, "_errand", None)
         if errand is not None and errand.merc is not None and errand.merc.alive:
             self.profile.mercenary_data = errand.merc.to_save_dict()
+            merc_roster.store(self.profile.merc_roster, errand.merc)
             self.profile.merc_errand = errand.to_dict()
         else:
             self.profile.merc_errand = None
             if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
                 self.profile.mercenary_data = self.active_mercenary.to_save_dict()
+                merc_roster.store(self.profile.merc_roster, self.active_mercenary)
             else:
                 self.profile.mercenary_data = None
         self.profile.npc_purses.update(self.profile.emergence.market.bound_purses())
@@ -2043,6 +2053,65 @@ class MesaUrsinaApp:
 
     def exit_temple(self) -> None:
         self.exit_interior("temple")
+
+    def _on_merc_fallen(self, merc) -> None:
+        """A hired merc died: keep level/gear/bag in the roster as *fallen* (Brother Aldric can revive them)."""
+        if merc is not None and getattr(merc, "species_id", None):
+            merc_roster.store(self.profile.merc_roster, merc, fallen=True)
+        self.active_mercenary = None
+        self.profile.mercenary_data = None
+        self.persist()
+
+    def _open_revive_menu(self) -> None:
+        """Brother Aldric's Revive submenu: one row per fallen merc with its level-scaled fee."""
+        from assets.monsters.mercenary import MERCENARY_CATALOG
+
+        cleric = self.temple_data.cleric
+        entries = []
+        for sid in merc_roster.fallen_ids(self.profile.merc_roster):
+            spec = MERCENARY_CATALOG.get(sid)
+            if spec is None:
+                continue
+            lv = merc_roster.entry_level(self.profile.merc_roster.get(sid))
+            entries.append((sid, str(spec["name"]).split()[0], lv, merc_roster.revive_cost(lv)))
+        if not entries:
+            line = "None of your sellswords lie fallen. May it stay so."
+            cleric.chat_text = line
+            cleric.chat_until = self.elapsed + 5.5
+            self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
+            return
+        self.cleric_dialog_ui.open_revive(
+            entries, on_pick=self._revive_merc, purse=self.profile.currency.total_copper, target=cleric
+        )
+
+    def _revive_merc(self, species_id: str) -> None:
+        from assets.monsters.mercenary import MERCENARY_CATALOG
+
+        cleric = self.temple_data.cleric
+        if not merc_roster.is_fallen(self.profile.merc_roster, species_id):
+            return
+        name = str(MERCENARY_CATALOG[species_id]["name"]).split()[0]
+        if self._errand is not None:
+            line = "Your sellsword is away on an errand. Return when they are back, friend."
+            cleric.chat_text = line
+            cleric.chat_until = self.elapsed + 5.5
+            self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
+            return
+        cost = merc_roster.revive_cost(merc_roster.entry_level(self.profile.merc_roster.get(species_id)))
+        if not self.profile.currency.can_afford(cost):
+            line = f"Reviving {name} costs {format_copper(cost)}, and your purse is too light, friend."
+        else:
+            self.profile.currency.spend(cost)
+            merc_roster.revive(self.profile.merc_roster, species_id)
+            ok, _msg = self._hire_mercenary_contract(species_id, free=True)  # rejoins the party, no hire fee
+            self.inventory_ui.refresh_currency()
+            self.persist()
+            line = f"{name} walks again, and returns to your side with their gear. Light keep them."
+            self.set_toast(f"{name} revived for {format_copper(cost)} and rejoined you!", 3.6)
+            self.world_history.record(f"Brother Aldric revived {name} at Crownwatch Temple.", category="world")
+        cleric.chat_text = line
+        cleric.chat_until = self.elapsed + 5.5
+        self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
 
     def _cast_cleric_blessing(self) -> None:
         """Brother Aldric casts Apprentice's Bless (10 min) on the player."""
@@ -4298,9 +4367,7 @@ class MesaUrsinaApp:
             elif ev.kind == "merc_died":
                 if self.mercenary_inv_ui.visible:
                     self.toggle_mercenary_inventory()
-                self.active_mercenary = None
-                self.profile.mercenary_data = None
-                self.persist()
+                self._on_merc_fallen(self.active_mercenary)
                 self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                 self.set_toast(ev.message, 4.5)
                 toast_shown = True
@@ -5690,9 +5757,7 @@ class MesaUrsinaApp:
                 elif ev.kind == "merc_died":
                     if self.mercenary_inv_ui.visible:
                         self.toggle_mercenary_inventory()
-                    self.active_mercenary = None
-                    self.profile.mercenary_data = None
-                    self.persist()
+                    self._on_merc_fallen(self.active_mercenary)
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                     self.set_toast(ev.message, 4.5)
 

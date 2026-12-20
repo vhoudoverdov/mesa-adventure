@@ -1048,17 +1048,37 @@ from ui.npc_context_menu_ui import (
 
 
 class ClericDialogUI(NpcContextMenuUI):
-    """Compact floating sanctuary menu when speaking with Brother Aldric (Talk / Bless / Leave)."""
+    """Compact floating sanctuary menu when speaking with Brother Aldric (Talk / Bless / Revive / Leave)."""
 
-    def __init__(self, on_bless, on_talk, on_close=None) -> None:
+    def __init__(self, on_bless, on_talk, on_close=None, on_revive=None) -> None:
         super().__init__(on_close=on_close)
         self._on_bless = on_bless
         self._on_talk = on_talk
+        self._on_revive = on_revive
+
+    def open_revive(self, entries, on_pick, purse: int = 0, target=None) -> None:
+        """Submenu: `entries` = (species_id, first_name, level, cost_copper); unaffordable rows are dimmed."""
+        from core.currency import format_copper
+
+        options = []
+        for sid, name, lv, cost in entries:
+            ok = purse >= cost
+            options.append(
+                NpcMenuOption(
+                    f"{name} Lv{lv}: {format_copper(cost)}",
+                    (lambda _s=sid: on_pick(_s)),
+                    ROW_COLOR_ACTION if ok else ROW_COLOR_LEAVE,
+                    TXT_COLOR_GOLD if ok else TXT_COLOR_MUTED,
+                )
+            )
+        options.append(NpcMenuOption("Back", lambda: self.open(target=target), ROW_COLOR_TALK, TXT_COLOR_LIGHT))
+        self.open_menu("Revive a Fallen Merc", options, target=target)
 
     def open(self, title: str = "Brother Aldric", target=None) -> None:
         options = [
             NpcMenuOption("Talk", self._on_talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
             NpcMenuOption("Bless", self._on_bless, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption("Revive", self._on_revive, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
             NpcMenuOption("Leave", None, ROW_COLOR_LEAVE, TXT_COLOR_MUTED),
         ]
         self.open_menu(title, options, target=target)

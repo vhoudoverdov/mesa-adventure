@@ -1003,7 +1003,7 @@ class Mercenary(Humanoid, ABC):
         return int(getattr(self._gear_stats, "dexterity", 10))
 
     def extract_all_items(self) -> list[InventoryItem]:
-        """Remove and return every equipped and bagged item (dropped to ground on permadeath)."""
+        """Remove and return every equipped and bagged item (used when a roster-less hire swaps mercs)."""
         dropped: list[InventoryItem] = []
         for bag in self.inventory.bags:
             for idx in range(len(bag.slots)):

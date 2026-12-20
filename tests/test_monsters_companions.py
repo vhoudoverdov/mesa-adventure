@@ -871,12 +871,13 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         # The fallen mercenary plays its KO collapse and lingers before the body is cleared
         self.assertFalse(rogue.removed)
         self.assertIn(rogue.ko_style, ("kneel", "fallback"))
-        self.assertEqual(len(cc.item_drops), 3)
+        self.assertEqual(len(cc.item_drops), 0)  # gear is kept on the fallen merc (revived by Brother Aldric)
         self.assertTrue(any(ev.kind == "merc_died" for ev in events))
         for _ in range(140):
             cc.update(0.05, 0.0, 0.0, 0.0, [rogue], self.world)
         self.assertTrue(rogue.removed)
-        self.assertEqual(len(cc.item_drops), 3)
+        self.assertEqual(len(cc.item_drops), 0)
+        self.assertEqual(sum(1 for it in rogue.inventory.active_bag.slots if it is not None), 3)
 
     def test_ko_dropped_weapon_falls_to_ground_beside_body(self) -> None:
         """A fallen wielder lets go: the weapon stays in hand at first, then falls and lies flat on the ground."""
