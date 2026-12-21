@@ -766,6 +766,61 @@ function animate() {
           }
         }
       }
+    } else if (fx === "portal_swirl") {
+      // Wizard's Portal: intense triple-strand blue swirl, wider at the feet and tightening into a spire overhead
+      const strands = 3;
+      const nSteps = Math.max(1, Math.floor(obj.children.length / 2 / strands));
+      const turns = Math.PI * 7.0;
+      const spin = t * 2.4;
+      const rise = (t * 0.40) % 1.0;
+      for (let k = 0; k < strands; k++) {
+        const phase = k * (Math.PI * 2.0 / strands);
+        for (let i = 0; i < nSteps; i++) {
+          const s0 = ((i / nSteps) + rise) % 1.0;
+          const s1 = Math.min(1.02, s0 + 1.0 / nSteps);
+          const r0 = 1.15 * (1.0 - 0.78 * s0);
+          const r1 = 1.15 * (1.0 - 0.78 * Math.min(1.0, s1));
+          const y0 = 0.05 + s0 * 2.7;
+          const y1 = 0.05 + s1 * 2.7;
+          const a0 = s0 * turns - spin + phase;
+          const a1 = s1 * turns - spin + phase;
+          const x0 = Math.cos(a0) * r0;
+          const z0 = Math.sin(a0) * r0;
+          const x1 = Math.cos(a1) * r1;
+          const z1 = Math.sin(a1) * r1;
+          const dx = x1 - x0;
+          const dy = y1 - y0;
+          const dz = z1 - z0;
+          const segLen = Math.max(0.05, Math.sqrt(dx * dx + dy * dy + dz * dz));
+          const yaw = Math.atan2(dx, dz);
+          const pitch = -Math.atan2(dy, Math.max(1e-4, Math.hypot(dx, dz)));
+          const th = 0.115 * (1.0 - 0.45 * s0);
+          let fade = 1.0;
+          if (s0 < 0.08) fade = s0 / 0.08;
+          else if (s0 > 0.88) fade = Math.max(0.0, (1.0 - s0) / 0.12);
+          const base = (k * nSteps + i) * 2;
+          const outer = obj.children[base];
+          const core = obj.children[base + 1];
+          if (outer) {
+            outer.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+            outer.rotation.set(pitch, yaw, 0);
+            outer.scale.set(th, th * 0.78, segLen * 1.18);
+            if (outer.material) {
+              outer.material.transparent = true;
+              outer.material.opacity = 0.92 * fade;
+            }
+          }
+          if (core) {
+            core.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+            core.rotation.set(pitch, yaw, 0);
+            core.scale.set(th * 0.46, th * 0.40, segLen * 1.14);
+            if (core.material) {
+              core.material.transparent = true;
+              core.material.opacity = 0.99 * fade;
+            }
+          }
+        }
+      }
     }
   });
   controls.update();

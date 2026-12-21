@@ -210,6 +210,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertFalse(game.bell_shrine_data.is_riding_elevator)
             # Fast travel is blocked deep underground in Sunken Undercroft and Desecrated Fane!
             self.assertIsNotNone(game.fast_travel_blocked_reason())
+            self.assertIsNotNone(game.portal_blocked_reason())  # Wizard's Portal has no gate override (yet)
             game.toggle_fast_travel()
             self.assertFalse(game.show_fast_travel)
             # Enter Desecrated Fane directly at its Sanctum from Sunken Undercroft, verify fast travel blocked & return
@@ -247,6 +248,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.enter_tomb(room_id=dweller_room, theme="crownwatch_catacombs")
             self.assertEqual(game.current_zone, "tomb")
             self.assertIsNotNone(game.fast_travel_blocked_reason())
+            self.assertIsNotNone(game.portal_blocked_reason())
             game.update()
             game.exit_tomb()
             self.assertEqual(game.current_zone, "castle")
@@ -292,6 +294,31 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
 
             self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
             game.update()
+
+            # 5b-ii. Wizard's Portal: swirl first, then the party lands mid-aisle in Crownwatch Temple (from outdoors
+            # and from another interior); it refuses to open when already inside the temple.
+            from world.temple_data import TEMPLE_PORTAL_SPAWN
+
+            for start_zone in ("overworld", "tavern"):
+                if start_zone == "tavern":
+                    game.enter_tavern()
+                    self.assertEqual(game.current_zone, "tavern")
+                self.assertIsNone(game.portal_blocked_reason())
+                game.combat_vis.spawn_portal_swirl(game.player.x, game.player.y, game.player.z)
+                game._begin_portal_teleport()
+                self.assertIsNotNone(game.portal_blocked_reason())  # already unfolding
+                game._update_portal_teleport(0.2)
+                self.assertNotEqual(game.current_zone, "temple")  # still swirling
+                game._update_portal_teleport(5.0)
+                self.assertEqual(game.current_zone, "temple")
+                self.assertAlmostEqual(game.player.x, TEMPLE_PORTAL_SPAWN[0], delta=0.5)
+                self.assertAlmostEqual(game.player.z, TEMPLE_PORTAL_SPAWN[1], delta=0.5)
+                self.assertIsNotNone(game.portal_blocked_reason())  # already in the temple
+                for _ in range(3):
+                    game.update()
+                game.exit_temple()
+                self.assertEqual(game.current_zone, "overworld")
+                game.update()
 
             # 5c. Campfire Cooking: [F] at a campfire opens the 5-slot window, pack transfers work, cancel restores the pack
             from assets.items.cooking_items import add_ingredient_to_inventory

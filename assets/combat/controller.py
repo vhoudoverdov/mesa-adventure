@@ -1776,6 +1776,27 @@ class CombatController:
                 )
             return events
 
+        # 2b. Wizard's Portal (instant self-cast; `main` pre-checks zone gates, then moves the party after the swirl)
+        if spell.id == "wizard_portal":
+            if self.weapon.consume_spell_charge():
+                rem = self.weapon.current_charges
+                max_c = self.weapon.max_charges
+                depleted_note = " (Depleted)" if rem <= 0 else ""
+                self.out_of_combat_timer = 0.0
+                events.append(
+                    CombatEvent(
+                        kind="portal",
+                        damage=0,
+                        damage_type="magic",
+                        x=px,
+                        y=py + 1.25,
+                        z=pz,
+                        target_name="Crownwatch Temple",
+                        message=f"Cast {spell.name}! Blue force gathers around your party [{rem}/{max_c} charges]{depleted_note}",
+                    )
+                )
+            return events
+
         # 3. Targeted Time-Magic debuffs (Archmage's Stop / Adept's Slow)
         if spell.id in ("archmage_stop", "adept_slow"):
             if not self.weapon.consume_spell_charge():

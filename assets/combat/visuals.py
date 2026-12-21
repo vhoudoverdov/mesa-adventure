@@ -759,6 +759,78 @@ class _UnwindCoilVisual:
         return True
 
 
+class _PortalSwirlVisual:
+    """Intense blue upward swirl for Wizard's Portal: a taller, wider, triple-strand cousin of the Unwind coil."""
+
+    DURATION: float = 1.6
+    N_STEPS: int = 34
+    STRANDS: int = 3
+    follows_player: bool = True
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity) -> None:
+        self.age: float = 0.0
+        self.root = Entity(parent=world_root, position=(x, y, z))
+        self.segments: list[tuple[Entity, Entity]] = []
+        for _ in range(self.N_STEPS * self.STRANDS):
+            outer = Entity(
+                parent=self.root, model="cube", color=color.rgba32(40, 132, 255, 230), shader=unlit_shader, unlit=True
+            )
+            core = Entity(
+                parent=self.root, model="cube", color=color.rgba32(190, 240, 255, 250), shader=unlit_shader, unlit=True
+            )
+            self.segments.append((outer, core))
+        self._sync_swirl(0.0)
+
+    def _sync_swirl(self, t_norm: float) -> None:
+        draw_head = min(1.0, t_norm / 0.50)
+        tail_fade = 1.0 if t_norm < 0.70 else max(0.0, 1.0 - (t_norm - 0.70) / 0.30)
+        spin = self.age * 4.4
+        turns = 3.5 * math.tau
+        n = self.N_STEPS
+        for idx, (outer, core) in enumerate(self.segments):
+            strand, step = divmod(idx, n)
+            s0 = ((step / n) + self.age * 0.45) % 1.0
+            if s0 > draw_head:
+                _set_enabled(outer, False)
+                _set_enabled(core, False)
+                continue
+            _set_enabled(outer, True)
+            _set_enabled(core, True)
+            s1 = min(1.02, s0 + 1.0 / n)
+            phase = strand * (math.tau / self.STRANDS)
+            # Wide at the feet, tightening into a spire above the head.
+            r0 = 1.15 * (1.0 - 0.78 * s0)
+            r1 = 1.15 * (1.0 - 0.78 * min(1.0, s1))
+            y0 = 0.05 + s0 * 2.7
+            y1 = 0.05 + s1 * 2.7
+            a0 = s0 * turns - spin + phase
+            a1 = s1 * turns - spin + phase
+            x0, z0 = math.cos(a0) * r0, math.sin(a0) * r0
+            x1, z1 = math.cos(a1) * r1, math.sin(a1) * r1
+            mx, my, mz = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
+            seg_len = max(0.05, math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2))
+            th = 0.115 * (1.0 - 0.45 * s0)
+            end_env = (s0 / 0.08) if s0 < 0.08 else ((1.0 - s0) / 0.12 if s0 > 0.88 else 1.0)
+            alpha_f = max(0.0, min(1.0, end_env * tail_fade))
+            outer.position = Vec3(mx, my, mz)
+            outer.look_at(self.root.world_position + Vec3(x1, y1, z1))
+            outer.scale = (th, th * 0.78, seg_len * 1.18)
+            outer.color = color.rgba32(40, 132, 255, int(230 * alpha_f))
+            core.position = Vec3(mx, my, mz)
+            core.rotation = outer.rotation
+            core.scale = (th * 0.46, th * 0.40, seg_len * 1.14)
+            core.color = color.rgba32(190, 240, 255, int(252 * alpha_f))
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        t = self.age / self.DURATION
+        if t >= 1.0:
+            destroy(self.root)
+            return False
+        self._sync_swirl(t)
+        return True
+
+
 class _BombExplosionVisual:
     """Short punchy fiery explosion + smoke puff + flying embers where a Sapper bomb detonates."""
 
@@ -1806,6 +1878,10 @@ class CombatVisualManager:
         """Spawn the blue upward-tapering magical coil around `(x, y, z)` for Wizard's Unwind."""
         self._nova_waves.append(_UnwindCoilVisual(x, y, z, self.world_root))
 
+    def spawn_portal_swirl(self, x: float, y: float, z: float) -> None:
+        """Spawn the intense blue upward swirl around `(x, y, z)` that precedes Wizard's Portal."""
+        self._nova_waves.append(_PortalSwirlVisual(x, y, z, self.world_root))
+
     def trigger_events(self, events: list[CombatEvent]) -> None:
         """Spawn floating damage numbers & impact sparks for combat events."""
         for ev in events:
@@ -1833,6 +1909,8 @@ class CombatVisualManager:
                 self._nova_waves.append(_EntropicDissipationVisual(ev.x, ev.y, ev.z, self.world_root))
             elif ev.kind == "unwind":
                 self.spawn_unwind_coil(ev.x, ev.y - 1.25, ev.z)
+            elif ev.kind == "portal":
+                self.spawn_portal_swirl(ev.x, ev.y - 1.25, ev.z)
             if ev.kind in ("hit", "kill"):
                 self._spark_origin = Vec3(ev.x, ev.y - 0.5, ev.z)
                 self._spark_timer = 0.28
