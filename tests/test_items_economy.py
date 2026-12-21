@@ -471,7 +471,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 424)
+        self.assertEqual(len(wiki_data["items"]), 425)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 194)
         for it in armor_wiki:

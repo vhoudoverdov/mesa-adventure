@@ -164,6 +164,11 @@ GEM_SPECS: tuple[GemSpec, ...] = (
         "Deep crimson garnet radiating quiet vitality and steadier recovery.",
         vitality=2, max_hp=4, regen_pct=0.05, drop_weight=0.7,
     ),
+    GemSpec(
+        "gem_wyrdstone", "Cut Wyrdstone", ItemRarity.MAGIC, 82, (118, 246, 94),
+        "Faceted green meteoric shard from Cinderstead that amplifies arcane focus with eerie resonance.",
+        magic=2, spell_focus_pct=0.04, drop_weight=0.9,
+    ),
 )
 
 GEM_CATALOG: dict[str, CatalogGemItem] = {sp.id: CatalogGemItem(sp) for sp in GEM_SPECS}

@@ -2139,8 +2139,9 @@ class SnowWolfVisual:
         part((0.0, 0.035, 0.49), (0.09, 0.075, 0.06), nose_dark, par=self.head_pivot)
         part((-0.11, 0.24, 0.04), (0.09, 0.16, 0.08), fur_slate, par=self.head_pivot, rot=(0, 0, 8))
         part((0.11, 0.24, 0.04), (0.09, 0.16, 0.08), fur_slate, par=self.head_pivot, rot=(0, 0, -8))
-        part((-0.09, 0.09, 0.27), (0.055, 0.045, 0.04), eye_amber, par=self.head_pivot, emissive=True)
-        part((0.09, 0.09, 0.27), (0.055, 0.045, 0.04), eye_amber, par=self.head_pivot, emissive=True)
+        eye_l = part((-0.09, 0.09, 0.27), (0.055, 0.045, 0.04), eye_amber, par=self.head_pivot, emissive=True)
+        eye_r = part((0.09, 0.09, 0.27), (0.055, 0.045, 0.04), eye_amber, par=self.head_pivot, emissive=True)
+        self._eyes = (eye_l, eye_r)
 
         self.shadow = Entity(
             parent=world_root,
@@ -2228,3 +2229,46 @@ class SnowWolfVisual:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
             _set_enabled(self.label_text, False)
+
+
+class WyrdHoundVisual(SnowWolfVisual):
+    """Gaunt ash-pelted Cinderstead Wyrd-Hound with glowing green eyes and jagged Wyrdstone dorsal spines."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root)
+        # Recolor snow-white/silver/slate wolf fur to charred ash-grey & soot tones
+        recolor_map = {
+            (234, 240, 248): (92, 96, 94),    # ash-grey pelt
+            (188, 198, 212): (68, 72, 70),    # soot ruff & paws
+            (132, 144, 162): (46, 50, 48),    # charred dorsal stripe & ears
+            (32, 34, 42): (24, 26, 26),       # dark snout tip
+        }
+        new_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        for ent, rgb in self._parts:
+            new_rgb = recolor_map.get(rgb, rgb)
+            ent.color = color.rgb32(*new_rgb)
+            new_parts.append((ent, new_rgb))
+        self._parts = new_parts
+
+        # Swap amber eyes to sickly viridian-green directly on the existing eye entities (zero Z-fighting)
+        wyrd_bright = (142, 255, 102)
+        wyrd_core = (86, 226, 78)
+        for eye_ent in self._eyes:
+            eye_ent.color = color.rgb32(*wyrd_bright)
+
+        # Three jagged glowing Wyrdstone crystal spines erupting cleanly above the dorsal ridge
+        for sp_z, sp_y, sp_h, sp_rot in (
+            (0.16, 0.90, 0.26, (-14, 12, 8)),
+            (-0.06, 0.92, 0.30, (-18, -10, -6)),
+            (-0.26, 0.87, 0.22, (-22, 14, 10)),
+        ):
+            Entity(
+                parent=self.body_pivot,
+                model="cube",
+                position=(0.0, sp_y, sp_z),
+                scale=(0.085, sp_h, 0.085),
+                rotation=sp_rot,
+                color=color.rgb32(*wyrd_core),
+                shader=unlit_shader,
+                unlit=True,
+            )

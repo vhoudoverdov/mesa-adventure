@@ -117,6 +117,9 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "acolyte": {Element.SHADOW: WEAK},
     "congregation": {Element.HOLY: RESIST, Element.SHADOW: WEAK},  # crimson-robed zealots
     "censer_bearer": {Element.HOLY: RESIST, Element.WATER: WEAK},
+    "wyrd_hound": {Element.ARCANE: RESIST, Element.FIRE: WEAK},
+    "cinder_flagellant": {Element.FIRE: RESIST, Element.WATER: WEAK},
+    "plague_scavenger": {Element.NATURE: RESIST, Element.LIGHTNING: WEAK},
 }
 
 

@@ -737,6 +737,10 @@ WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
         "crownwatch_sage_flush", "crownwatch", "Crownwatch Village", "Faire-Road Herb Bloom",
         "warm breezes between Crownwatch Village and the Grand Merchant Faire have wild sage shining", "herb_shiny",
     ),
+    WorldPulseCondition(
+        "cinderstead_wyrd_surge", "cinderstead", "Cinderstead", "Comet-Shard Resonance",
+        "faint tremors beneath Cinderstead's crater have Wyrdstone veins pulsing brighter than usual", "ore_rich",
+    ),
 )
 
 VISITING_EXPLORER_POOL: tuple[str, ...] = (
@@ -752,6 +756,7 @@ VISITING_EXPLORER_POOL: tuple[str, ...] = (
     "prairie_wren",
     "frost_pip",
     "briar_wren",
+    "wyrd_gideon",
 )
 
 

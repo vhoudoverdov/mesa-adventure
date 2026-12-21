@@ -1054,3 +1054,152 @@ class LanternTurtleVisual:
     def destroy_all(self) -> None:
         for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
             destroy(e)
+
+
+class WyrdRatVisual:
+    """Soot-furred Cinderstead sewer rat with glowing green eyes and a tiny wyrdstone dorsal shard."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._phase: float = (monster.home_x * 2.9 + monster.home_z * 2.3) % 6.28
+
+        fur_soot = (66, 68, 66)
+        fur_dark = (44, 46, 46)
+        tail_rgb = (148, 128, 124)
+        wyrd_eye = (138, 255, 98)
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            return Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+
+        part((0.0, 0.08, -0.02), (0.15, 0.11, 0.24), fur_soot)
+        part((0.0, 0.09, 0.13), (0.10, 0.085, 0.12), fur_soot)
+        part((0.0, 0.078, 0.20), (0.044, 0.04, 0.04), tail_rgb)
+        part((-0.062, 0.15, 0.09), (0.06, 0.06, 0.028), fur_dark, rot=(0, 14, 10))
+        part((0.062, 0.15, 0.09), (0.06, 0.06, 0.028), fur_dark, rot=(0, -14, -10))
+        part((-0.056, 0.108, 0.155), (0.026, 0.026, 0.026), wyrd_eye, emissive=True)
+        part((0.056, 0.108, 0.155), (0.026, 0.026, 0.026), wyrd_eye, emissive=True)
+        part((0.0, 0.16, -0.03), (0.045, 0.075, 0.045), wyrd_eye, rot=(12, 20, -10), emissive=True)
+        self.tail = part((0.0, 0.055, -0.24), (0.026, 0.024, 0.26), tail_rgb, rot=(8, 0, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.24, 0.015, 0.30),
+            color=color.rgba32(14, 16, 14, 95),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.02, monster.z),
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.02, m.z)
+        if not m.alive:
+            self.body_pivot.rotation_z = 90.0
+            self.body_pivot.y = -0.02
+            return
+        skitter = math.sin(m.walk_phase * 2.4) * m.speed_ratio
+        self.body_pivot.y = abs(skitter) * 0.022
+        self.tail.rotation_y = math.sin(time_s * 9.0 + self._phase) * (20.0 if m.speed_ratio > 0.15 else 6.0)
+
+
+class ThreeEyedCrowVisual:
+    """Soot-black Cinderstead crow bearing a faintly glowing green third eye on its brow."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 3.1) % 6.28
+
+        feather = (30, 32, 36)
+        wing_rgb = (44, 48, 54)
+        beak_rgb = (164, 152, 92)
+        leg_rgb = (84, 78, 66)
+        wyrd_eye = (132, 252, 96)
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            return Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+
+        # Slender crow legs
+        part((-0.045, 0.06, 0.0), (0.025, 0.12, 0.025), leg_rgb)
+        part((0.045, 0.06, 0.0), (0.025, 0.12, 0.025), leg_rgb)
+        # Sleek charcoal torso, folded wings & fanned tail
+        part((0.0, 0.19, 0.0), (0.16, 0.15, 0.24), feather)
+        self.wing_l = part((-0.105, 0.19, -0.01), (0.042, 0.11, 0.21), wing_rgb, rot=(0, 0, -6))
+        self.wing_r = part((0.105, 0.19, -0.01), (0.042, 0.11, 0.21), wing_rgb, rot=(0, 0, 6))
+        part((0.0, 0.16, -0.18), (0.12, 0.04, 0.16), wing_rgb, rot=(18, 0, 0))
+        # Head, beak & three glowing green eyes (two side eyes + central brow third eye)
+        part((0.0, 0.30, 0.11), (0.13, 0.12, 0.14), feather)
+        part((0.0, 0.285, 0.23), (0.048, 0.042, 0.11), beak_rgb)
+        part((-0.068, 0.315, 0.145), (0.022, 0.022, 0.022), wyrd_eye, emissive=True)
+        part((0.068, 0.315, 0.145), (0.022, 0.022, 0.022), wyrd_eye, emissive=True)
+        part((0.0, 0.328, 0.185), (0.026, 0.024, 0.024), wyrd_eye, emissive=True)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.24, 0.015, 0.28),
+            color=color.rgba32(12, 14, 16, 95),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.02, monster.z),
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.02, m.z)
+        if not m.alive:
+            self.body_pivot.rotation_z = 90.0
+            self.body_pivot.y = -0.02
+            return
+        hop = abs(math.sin(m.walk_phase * 2.0)) * m.speed_ratio
+        self.body_pivot.y = hop * 0.08
+        flap = math.sin(time_s * 6.0 + self._phase) * (18.0 if m.speed_ratio > 0.15 else 3.0)
+        self.wing_l.rotation_z = -6.0 - flap
+        self.wing_r.rotation_z = 6.0 + flap
+

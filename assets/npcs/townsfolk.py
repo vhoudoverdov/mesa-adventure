@@ -635,6 +635,92 @@ def make_shop_keepers() -> dict[str, TownsfolkNPC]:
     }
 
 
+def make_cinderstead_residents(
+    out_x: float,
+    out_z: float,
+    sample_y,
+) -> list[TownsfolkNPC]:
+    """Create the three Outskirts Camp NPCs outside Cinderstead's quarantine gate."""
+    def _y(px: float, pz: float) -> float:
+        return float(sample_y(px, pz))
+
+    mx, mz = out_x + 0.5, out_z - 2.6
+    cx, cz = out_x + 1.4, out_z + 2.4
+    wx, wz = out_x - 3.2, out_z - 1.2
+    return [
+        TownsfolkNPC(
+            npc_id="cinderstead_apothecary_morwen",
+            name="Apothecary Morwen Grim",
+            title="Cinderstead Alchemist",
+            role="merchant",
+            zone="overworld",
+            x=mx,
+            y=_y(mx, mz),
+            z=mz,
+            facing_deg=18.0,
+            robe_primary_rgb=(36, 44, 38),      # dark plague-coat charcoal-olive
+            robe_accent_rgb=(112, 232, 92),     # wyrdstone viridian trim
+            hair_rgb=(54, 58, 56),
+            hair_style="hooded",
+            skin_rgb=(210, 198, 182),
+            held_item="lantern",
+            shop_id="cinderstead_apothecary",
+            purse=Currency(total_copper=120 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
+            dialogue_lines=(
+                "Keep your kerchief tight, traveler. The green dust from the crater ruins ordinary lungs, yet distills into finer tinctures than anything at Crownwatch Faire.",
+                "My Wyrd-Tincture and Ash-Salve are brewed strictly from Cinderstead's blighted blooms and spire scrapings. You won't find them on any eastern shelf.",
+                "If you harvest Ashen-Bloom or Star-Blighted Nightshade inside the ruins, bring them to a campfire with my Wyrdstone Dust.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="cinderstead_fence_silas",
+            name="Silas Knell",
+            title="Shard Fence",
+            role="merchant",
+            zone="overworld",
+            x=cx,
+            y=_y(cx, cz),
+            z=cz,
+            facing_deg=162.0,
+            robe_primary_rgb=(64, 58, 54),      # soot-stained scavenger cloak
+            robe_accent_rgb=(196, 152, 74),     # tarnished brass-ochre trim
+            hair_rgb=(42, 38, 34),
+            hair_style="short",
+            skin_rgb=(204, 172, 144),
+            held_item="dagger",
+            shop_id="cinderstead_fence",
+            purse=Currency(total_copper=135 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
+            dialogue_lines=(
+                "No questions asked, friend. Half the warbands in the western hills pay good silver for raw Wyrdstone shards — and twice that for whatever survived the town vaults.",
+                "Watch the alleys past the gate. The Cinder-Bell Flagellants think the green star blessed them, and the Plague-Mask Scavengers don't share their salvage.",
+                "Need a sturdy pickaxe for the Wyrdstone veins or a rod for the old cistern? My wagon's stocked.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="watchman_malachi",
+            name="Watchman Malachi",
+            title="Quarantine Guard",
+            role="guard",
+            zone="overworld",
+            x=wx,
+            y=_y(wx, wz),
+            z=wz,
+            facing_deg=85.0,
+            robe_primary_rgb=(54, 62, 78),      # charred slate-blue town watch coat
+            robe_accent_rgb=(188, 192, 198),    # weathered silver trim
+            hair_rgb=(142, 140, 136),
+            hair_style="parted",
+            skin_rgb=(212, 180, 152),
+            held_item="lantern",
+            dialogue_lines=(
+                "Cinderstead was Crownwatch's twin on the western trade road once — timber gables, dwarven caravans, warm hearths. Then the green comet split the market square.",
+                "The Star Sanctum astronomers up in the Alpine Peaks sent a courier three nights before impact, and Crownwatch Library still keeps the ledger of the dead.",
+                "The fog cleared weeks ago, thank mercy, yet the stones by the crater still float when the wind drops. Step carefully past the barricade.",
+            ),
+        ),
+    ]
+
+
 def make_wandering_jester(x: float, y: float, z: float, stop_label: str = "") -> TownsfolkNPC:
     """Quill Marrowmere, the travelling jester-peddler (a different biome each realm week)."""
     return TownsfolkNPC(

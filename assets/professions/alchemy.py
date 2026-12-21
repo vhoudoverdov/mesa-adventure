@@ -87,6 +87,8 @@ HERB_ASPECTS: dict[str, dict[str, int]] = {
     "bitter_nightshade": {"umbra": 1, "venom": 2, "ember": 1},
     "woodland_foxglove": {"vigor": 2, "venom": 1},
     "crownwatch_sage": {"radiance": 1, "chrono": 1, "clarity": 1},
+    "ashen_bloom": {"calm": 1, "ember": 1, "arcane": 1},
+    "star_blighted_nightshade": {"arcane": 2, "venom": 2},
 }
 
 
@@ -134,6 +136,8 @@ REAGENT_CATALOG: tuple[ReagentSpec, ...] = (
                 lore="A cold, clinging wisp left behind by the restless dead."),
     ReagentSpec("rg_dweller_ichor", "Dweller Ichor", "drop", (("umbra", 2), ("venom", 1), ("arcane", 1)), price_copper=140, vendor=False, rgb=(86, 40, 120),
                 lore="Black ichor from the end-game horrors of the Crownwatch Catacombs."),
+    ReagentSpec("rg_wyrd_dust", "Wyrdstone Dust", "catalyst", (("arcane", 2), ("venom", 1)), price_copper=52, vendor=False, rgb=(126, 238, 96),
+                lore="Glowing green powder scraped from Cinderstead's comet spire; sold exclusively by the Outskirts apothecary."),
     ReagentSpec(SLUDGE_ID, "Murky Sludge", "sludge", price_copper=2, vendor=False, rgb=(86, 80, 60),
                 lore="What a failed brew leaves behind. Worthless, but you could throw it at something."),
 )
@@ -148,6 +152,9 @@ MONSTER_REAGENT_DROPS: dict[str, tuple[str, float]] = {
     "ghost": ("rg_ectoplasm", 0.25), "echo_shade": ("rg_ectoplasm", 0.25), "candelabra_wraith": ("rg_ectoplasm", 0.30),
     "zombie": ("rg_ectoplasm", 0.10), "zombie_dwarf": ("rg_ectoplasm", 0.10), "dread_skull": ("rg_ectoplasm", 0.15),
     "dweller": ("rg_dweller_ichor", 0.35),
+    "wyrd_hound": ("rg_wyrd_dust", 0.25),
+    "cinder_flagellant": ("rg_wyrd_dust", 0.30),
+    "plague_scavenger": ("rg_wyrd_dust", 0.40),
 }
 
 
@@ -355,6 +362,16 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
     # --- Crafting Catalyst (feeds Forgecraft gem faceting) ---
     _p("lapidary_flux", "Lapidary Flux", "arcane", {"clarity": 2, "ember": 1, "radiance": 1}, 2, 60, (132, 234, 242),
        "Clear alchemical binding solvent used at the Forge to facet socketable gemstones.", spell_focus_pct=0.05),
+    # --- Cinderstead Regional Brews (sold exclusively by Apothecary Morwen Grim & brewable with crater herbs) ---
+    _p("wyrd_tincture", "Wyrd-Tincture", "arcane", {"arcane": 2, "venom": 2, "ember": 1}, 4, 60, (112, 242, 92),
+       "Volatile green comet-brew distilled in Cinderstead; sharpens magic and strikes at a small cost to vitality.",
+       stat_deltas={"magic": 5, "vitality": -2}, spell_focus_pct=0.25, damage_bonus=2),
+    _p("ash_salve", "Ash-Salve", "heal", {"calm": 2, "ember": 1, "verdure": 1}, 3, 90, (156, 178, 148),
+       "Cool grey poultice mixed with Cinderstead crater ash; mends wounds and wards off fire and shadow.",
+       heal_hp=10, resist={"fire": 0.25, "shadow": 0.25}),
+    _p("comet_elixir", "Comet-Dust Tonic", "vigor", {"arcane": 2, "spark": 1, "vigor": 2}, 5, 75, (162, 255, 128),
+       "Fizzy emerald tonic steeped in starfall grit; quickens the stride and hastens spell recovery.",
+       speed_mult=1.22, spell_cd_mult=0.80, charge_refresh_pct=0.25),
 )
 POTION_BY_ID: dict[str, PotionSpec] = {p.id: p for p in POTION_CATALOG}
 

@@ -550,6 +550,21 @@ FORGE_RECIPES: tuple[ForgeRecipe, ...] = (
         requires_catalyst="lapidary_flux",
         color_rgb=(196, 44, 72),
     ),
+    ForgeRecipe(
+        id="forge_gem_wyrdstone",
+        name="Cut Wyrdstone",
+        kind="gem",
+        rarity="rare",
+        min_level=4,
+        deposits=(("wyrdstone", 1),),
+        value_copper=92,
+        description="Quench Cinderstead Wyrdstone in Alchemy's Lapidary Flux to facet a socketable Cut Wyrdstone.",
+        ammo_item_id="gem_wyrdstone",
+        ammo_qty=1,
+        mw_ammo_qty=2,
+        requires_catalyst="lapidary_flux",
+        color_rgb=(118, 246, 94),
+    ),
 )
 
 FORGE_RECIPE_BY_ID: dict[str, ForgeRecipe] = {r.id: r for r in FORGE_RECIPES}

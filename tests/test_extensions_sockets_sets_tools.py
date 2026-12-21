@@ -160,7 +160,7 @@ class TestSocketsGemsAndAlchemyForgecraft(unittest.TestCase):
         inv.equip_slot(s_idx)
         gemmed_stats = compute_character_stats(inv)
         self.assertEqual(gemmed_stats.strength, base_stats.strength + 1)
-        self.assertEqual(len(GEM_CATALOG), 7)
+        self.assertEqual(len(GEM_CATALOG), 8)
 
 
 class TestForestmanItemSet(unittest.TestCase):

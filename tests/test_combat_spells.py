@@ -144,8 +144,8 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual(new_sys, [])
 
         # 3. 14 simulated players (including 3 new female explorers in coast/fen/hollow) spread across 9 overworld biomes
-        self.assertEqual(len(mmo.players), 24)
-        self.assertEqual(len({p.profile.handle for p in mmo.players}), 24)
+        self.assertEqual(len(mmo.players), 25)
+        self.assertEqual(len({p.profile.handle for p in mmo.players}), 25)
         player_biomes = {sp.profile.home_biome for sp in mmo.players}
         self.assertEqual(player_biomes, set(BIOME_IDS))
 

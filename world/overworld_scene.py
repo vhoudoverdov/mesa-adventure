@@ -59,6 +59,9 @@ from world.overworld_data import (
     BADLANDS_CENTER,
     BELL_SHRINE_EXTERIOR_CENTER,
     CALDERA_CENTER,
+    CINDERSTEAD_CENTER,
+    CINDERSTEAD_CISTERN_CENTER,
+    CINDERSTEAD_OUTSKIRTS_CENTER,
     CAVERNS_EXTERIOR_CENTER,
     CAVERNS_EXTERIOR_ROT,
     CASTLE_EXTERIOR_CENTER,
@@ -656,7 +659,7 @@ class WorldScene:
         X, Z = np.meshgrid(xs, zs)
         Y = sample_terrain_height(X, Z).astype(np.float32)
         WY = sample_water_level(X, Z).astype(np.float32)
-        WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW = biome_weights(X, Z)
+        WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW, WCIN = biome_weights(X, Z)
 
         p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
         p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
@@ -687,6 +690,7 @@ class WorldScene:
         cell_wcal = (0.25 * (WCAL[:-1, :-1] + WCAL[:-1, 1:] + WCAL[1:, :-1] + WCAL[1:, 1:])).reshape(-1)
         cell_wdf = (0.25 * (WDF[:-1, :-1] + WDF[:-1, 1:] + WDF[1:, :-1] + WDF[1:, 1:])).reshape(-1)
         cell_wcw = (0.25 * (WCW[:-1, :-1] + WCW[:-1, 1:] + WCW[1:, :-1] + WCW[1:, 1:])).reshape(-1)
+        cell_wcin = (0.25 * (WCIN[:-1, :-1] + WCIN[:-1, 1:] + WCIN[1:, :-1] + WCIN[1:, 1:])).reshape(-1)
         cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
 
@@ -703,6 +707,7 @@ class WorldScene:
         wcal = np.concatenate([cell_wcal, cell_wcal])
         wdf = np.concatenate([cell_wdf, cell_wdf])
         wcw = np.concatenate([cell_wcw, cell_wcw])
+        wcin = np.concatenate([cell_wcin, cell_wcin])
         wy = np.concatenate([cell_wy, cell_wy])
 
         avg_y = tris[:, :, 1].mean(axis=1)
@@ -793,6 +798,14 @@ class WorldScene:
         c_cw = (np.array([112.0, 138.0, 72.0]) * par + np.array([98.0, 124.0, 62.0]) * (1.0 - par))
         c_cw = np.where(steep[:, None], np.array([154.0, 134.0, 92.0]), c_cw)
 
+        # Cinderstead: charred ash-slate, scorched cobble, and sickly emerald-tinted crater earth
+        cin_r = np.hypot(cx_t - CINDERSTEAD_CENTER[0], cz_t - CINDERSTEAD_CENTER[1])
+        c_cin_ash = (np.array([86.0, 88.0, 90.0]) * par + np.array([68.0, 70.0, 72.0]) * (1.0 - par))
+        c_cin_soot = (np.array([62.0, 64.0, 62.0]) * par + np.array([50.0, 52.0, 52.0]) * (1.0 - par))
+        c_cin = np.where(grass_patch[:, None], c_cin_soot, c_cin_ash)
+        c_cin = np.where((cin_r < 8.6)[:, None], np.array([66.0, 88.0, 64.0]) * par + np.array([48.0, 64.0, 48.0]) * (1.0 - par), c_cin)
+        c_cin = np.where(steep[:, None], np.array([54.0, 52.0, 56.0]), c_cin)
+
         tri_rgb = (
             c_mesa * wm[:, None]
             + c_val * wv[:, None]
@@ -807,6 +820,7 @@ class WorldScene:
             + c_cal * wcal[:, None]
             + c_df * wdf[:, None]
             + c_cw * wcw[:, None]
+            + c_cin * wcin[:, None]
         ) / 255.0
 
         verts_flat = tris.reshape(-1, 3)
@@ -830,7 +844,7 @@ class WorldScene:
         X, Z = np.meshgrid(xs, zs)
         Y = sample_terrain_height(X, Z).astype(np.float32)
         WY = sample_water_level(X, Z).astype(np.float32)
-        _, _, WA, WT, _, _, WFEN, _, _, _, _, _, _ = biome_weights(X, Z)
+        _, _, WA, WT, _, _, WFEN, _, _, _, _, _, _, WCIN = biome_weights(X, Z)
         WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
         cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
@@ -862,11 +876,14 @@ class WorldScene:
         )[:, None]
         wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
         wfen_all = np.concatenate([WFEN[wj, wi], WFEN[wj, wi]])
+        wcin_all = np.concatenate([WCIN[wj, wi], WCIN[wj, wi]])
         w_base = (np.array([44.0, 192.0, 224.0]) * par_all + np.array([34.0, 174.0, 208.0]) * (1.0 - par_all))
         w_ice = (np.array([134.0, 218.0, 248.0]) * par_all + np.array([114.0, 202.0, 238.0]) * (1.0 - par_all))
         w_swamp = (np.array([34.0, 52.0, 28.0]) * par_all + np.array([44.0, 48.0, 28.0]) * (1.0 - par_all))
+        w_wyrd = (np.array([46.0, 124.0, 68.0]) * par_all + np.array([34.0, 98.0, 52.0]) * (1.0 - par_all))
         tri_rgb = w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]
-        tri_rgb = (tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]) / 255.0
+        tri_rgb = tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]
+        tri_rgb = (tri_rgb * (1.0 - wcin_all[:, None]) + w_wyrd * wcin_all[:, None]) / 255.0
         tri_alpha = 0.86 * (1.0 - wfen_all) + 0.98 * wfen_all
 
         verts_flat = tris.reshape(-1, 3)
@@ -3943,6 +3960,9 @@ class WorldScene:
 
         # --- 14. GRAND MERCHANT FAIRE: Traveling medieval pavilions, striped tents & display wares ---
         self._build_medieval_faire(rng)
+
+        # --- 15. CINDERSTEAD: Comet-struck Mordheim-inspired ruined frontier town & outskirts camp ---
+        self._build_cinderstead_town(rng)
 
     def _add_dark_forest_tree(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
         """Thick chocolate-brown ancient medieval tree with flared roots & lush layered green foliage pads."""
@@ -7927,6 +7947,193 @@ class WorldScene:
                 unlit=True,
             )
             self._snowflakes.append((fl, ox, oz, ph))
+
+    def _build_cinderstead_town(self, rng: np.random.Generator) -> None:
+        """Build Cinderstead: comet impact crater, hovering rubble, 6 blast-tilted Mordheim ruins,
+        cracked cistern, quarantine gate, and Outskirts scavenger/apothecary camp."""
+        cin_x, cin_z = CINDERSTEAD_CENTER
+        cis_x, cis_z = CINDERSTEAD_CISTERN_CENTER
+        out_x, out_z = CINDERSTEAD_OUTSKIRTS_CENTER
+
+        char_timber = (44, 34, 28)
+        soot_stone = (76, 78, 82)
+        soot_dark = (54, 56, 60)
+        plaster = (164, 158, 144)
+        chimney_col = (94, 84, 78)
+        meteor_col = (38, 42, 40)
+        wyrd_bright = (142, 255, 104)
+        wyrd_core = (86, 224, 78)
+
+        # 1. Central Wyrdstone Comet Spire wedged into the sunken crater floor
+        cy = float(sample_terrain_height(cin_x, cin_z))
+        spire_piv = Entity(
+            parent=self._static_parent(cin_x, cin_z, emissive=False),
+            position=(cin_x, cy, cin_z),
+            rotation=(14.0, 22.0, -11.0),
+        )
+        spire_u = Entity(
+            parent=self._static_parent(cin_x, cin_z, emissive=True),
+            position=(cin_x, cy, cin_z),
+            rotation=(14.0, 22.0, -11.0),
+        )
+        self._box((0.0, 1.8, 0.0), (2.1, 4.8, 1.9), meteor_col, parent=spire_piv)
+        self._box((0.55, 3.8, -0.35), (1.35, 2.8, 1.25), soot_dark, parent=spire_piv)
+        self._box((-0.65, 1.1, 0.55), (1.2, 2.4, 1.15), soot_stone, parent=spire_piv)
+        # Glowing Wyrdstone crystal veins bursting from the comet spire
+        self._box((0.0, 4.6, 0.0), (0.68, 1.95, 0.64), wyrd_bright, parent=spire_u, emissive=True)
+        self._box((1.05, 2.1, 0.35), (0.52, 1.55, 0.48), wyrd_core, parent=spire_u, emissive=True)
+        self._box((-0.95, 2.7, -0.42), (0.48, 1.45, 0.44), wyrd_bright, parent=spire_u, emissive=True)
+        self._box((0.18, 1.2, 1.02), (0.54, 1.25, 0.44), wyrd_core, parent=spire_u, emissive=True)
+
+        # 6 glowing radial crater fissures & 8 gravity-warped hovering rubble chunks
+        for k in range(6):
+            ang = k * (math.pi / 3.0) + 0.25
+            for step in (3.0, 5.2, 7.2):
+                fx = cin_x + math.cos(ang) * step
+                fz = cin_z + math.sin(ang) * step
+                fy = float(sample_terrain_height(fx, fz))
+                self._box((fx, fy + 0.05, fz), (0.34, 0.10, 1.35), wyrd_core, rot_y=-math.degrees(ang) + 90.0, emissive=True)
+        for k in range(8):
+            ang = k * (math.pi / 4.0) + 0.4
+            rad = 4.2 + (k % 3) * 1.9
+            hx = cin_x + math.cos(ang) * rad
+            hz = cin_z + math.sin(ang) * rad
+            hy = float(sample_terrain_height(hx, hz)) + 2.0 + (k % 4) * 0.55
+            hsz = 0.44 + (k % 3) * 0.16
+            self._box((hx, hy, hz), (hsz, hsz * 0.78, hsz * 0.92), soot_stone, rot_x=18.0 * (k % 3 - 1), rot_y=k * 41.0, rot_z=-14.0 * (k % 2))
+            self._box((hx, hy - hsz * 0.46, hz), (hsz * 0.52, 0.10, hsz * 0.52), wyrd_bright, emissive=True)
+
+        # 2. Six blast-tilted half-timbered Mordheim ruined houses ringing the crater square
+        ruin_specs = (
+            (-13.5, -9.5, 42.0, 4.8, 4.0, 0),
+            (11.5, -11.5, -38.0, 5.0, 4.2, 1),
+            (-14.5, 6.5, 112.0, 4.6, 3.8, 2),
+            (12.0, 10.5, -128.0, 5.0, 4.0, 3),
+            (-2.0, -15.5, 8.0, 5.2, 4.2, 4),
+            (-3.5, 14.5, 174.0, 4.8, 4.0, 5),
+        )
+        for rx_o, rz_o, yaw_deg, hw, hd, variant in ruin_specs:
+            hx, hz = cin_x + rx_o, cin_z + rz_o
+            hy = float(sample_terrain_height(hx, hz))
+            # Tilt ~3.5 degrees away from the blast center
+            dist = max(1.0, math.hypot(rx_o, rz_o))
+            tilt_x = (rz_o / dist) * 3.6
+            tilt_z = -(rx_o / dist) * 3.6
+            rpiv = Entity(
+                parent=self._static_parent(hx, hz, emissive=False),
+                position=(hx, hy, hz),
+                rotation=(tilt_x, yaw_deg, tilt_z),
+            )
+            rpiv_u = Entity(
+                parent=self._static_parent(hx, hz, emissive=True),
+                position=(hx, hy, hz),
+                rotation=(tilt_x, yaw_deg, tilt_z),
+            )
+            # Stone plinth foundation
+            self._box((0.0, 0.45, 0.0), (hw + 0.16, 1.0, hd + 0.16), soot_stone, parent=rpiv)
+            # Lower ruined plaster walls (front wall blasted open in the middle so interior rafters show)
+            wall_t = 0.28
+            self._box((0.0, 1.85, -hd * 0.5 + wall_t * 0.5), (hw, 1.9, wall_t), plaster, parent=rpiv)
+            self._box((-hw * 0.5 + wall_t * 0.5, 1.85, 0.0), (wall_t, 1.9, hd - 0.56), plaster, parent=rpiv)
+            self._box((hw * 0.5 - wall_t * 0.5, 1.65, -0.35), (wall_t, 1.5, hd * 0.68), plaster, parent=rpiv)
+            # Front wall broken into two flanking stubs
+            self._box((-hw * 0.34, 1.65, hd * 0.5 - wall_t * 0.5), (hw * 0.30, 1.5, wall_t), plaster, parent=rpiv)
+            self._box((hw * 0.36, 1.40, hd * 0.5 - wall_t * 0.5), (hw * 0.26, 1.0, wall_t), plaster, parent=rpiv)
+            # Charred oak corner timber posts & upper belt beam (proud of plaster to prevent Z-fighting)
+            for cx_s in (-1.0, 1.0):
+                for cz_s in (-1.0, 1.0):
+                    post_h = 3.2 if (cz_s < 0 or (cx_s < 0 and variant % 2 == 0)) else 2.1
+                    self._box((cx_s * (hw * 0.5 + 0.04), 0.95 + post_h * 0.5, cz_s * (hd * 0.5 + 0.04)), (0.22, post_h, 0.22), char_timber, parent=rpiv)
+            self._box((0.0, 2.86, -hd * 0.5 - 0.04), (hw + 0.28, 0.18, 0.20), char_timber, parent=rpiv)
+            # Half-collapsed upper story gable & exposed charred rafters
+            self._box((-hw * 0.18, 3.45, -hd * 0.5 + wall_t * 0.5), (hw * 0.62, 1.1, wall_t), plaster, parent=rpiv)
+            for r_i in range(4):
+                rx_beam = -hw * 0.38 + r_i * (hw * 0.25)
+                self._box((rx_beam, 3.35, -0.35), (0.14, 0.16, hd * 0.86), char_timber, rot_x=14.0, parent=rpiv)
+            # Leaning stone chimney stack on the side
+            ch_side = -1.0 if variant % 2 == 0 else 1.0
+            self._box((ch_side * (hw * 0.5 + 0.42), 2.45, -hd * 0.18), (0.72, 4.9, 0.72), chimney_col, parent=rpiv)
+            self._box((ch_side * (hw * 0.5 + 0.42), 5.02, -hd * 0.18), (0.86, 0.22, 0.86), soot_dark, parent=rpiv)
+            # Scattered fallen rubble & glowing Wyrdstone crystal spur erupting from the corner
+            self._box((0.4, 0.22, hd * 0.5 + 0.85), (0.95, 0.44, 0.72), soot_dark, rot_y=24.0, parent=rpiv)
+            self._box((-ch_side * (hw * 0.45), 1.35, hd * 0.42), (0.34, 0.92, 0.34), wyrd_core, rot_x=12.0, rot_y=18.0, rot_z=-18.0, parent=rpiv_u, emissive=True)
+
+        # 3. Shattered cobblestone lane leading East from the crater to the Quarantine Gate & green street lanterns
+        for step in range(8):
+            lx = cin_x + 9.5 + step * 1.9
+            lz = cin_z + (step * 0.45) + float(rng.uniform(-0.5, 0.5))
+            ly = float(sample_terrain_height(lx, lz))
+            self._box((lx, ly + 0.04, lz), (1.35, 0.08, 1.15), soot_stone if step % 2 == 0 else soot_dark, rot_y=float(rng.uniform(-14.0, 14.0)))
+        for lp_x, lp_z in (
+            (cin_x + 11.0, cin_z - 3.2),
+            (cin_x + 16.5, cin_z + 4.8),
+            (cin_x - 10.5, cin_z - 1.5),
+            (cin_x - 8.5, cin_z + 9.5),
+        ):
+            lpy = float(sample_terrain_height(lp_x, lp_z))
+            self._box((lp_x, lpy + 1.45, lp_z), (0.14, 2.9, 0.14), char_timber, rot_x=4.0, rot_z=-5.0)
+            self._box((lp_x + 0.28, lpy + 2.72, lp_z), (0.58, 0.10, 0.10), char_timber)
+            self._box((lp_x + 0.48, lpy + 2.44, lp_z), (0.24, 0.30, 0.24), wyrd_bright, emissive=True)
+
+        # 4. Cracked Town Cistern rim (NW sunken jade-water pond for Fishing)
+        for k in range(10):
+            if k in (2, 7):
+                continue  # broken gaps in the stone rim
+            ang = k * (2.0 * math.pi / 10.0)
+            bx = cis_x + math.cos(ang) * 5.6
+            bz = cis_z + math.sin(ang) * 4.8
+            by = float(sample_terrain_height(bx, bz))
+            self._box((bx, by + 0.42, bz), (1.65, 0.88, 0.62), soot_stone if k % 2 == 0 else soot_dark, rot_y=-math.degrees(ang) + 90.0)
+        # Glowing wyrdstone cluster on the cistern bank
+        cby = float(sample_terrain_height(cis_x + 4.8, cis_z - 3.6))
+        self._box((cis_x + 4.8, cby + 0.55, cis_z - 3.6), (0.42, 1.15, 0.42), wyrd_core, rot_x=10.0, rot_y=20.0, rot_z=-12.0, emissive=True)
+        self._box((cis_x + 5.2, cby + 0.38, cis_z - 3.3), (0.30, 0.78, 0.30), wyrd_bright, rot_x=-12.0, rot_y=-15.0, rot_z=16.0, emissive=True)
+
+        # 5. Quarantine Gate & Outskirts Camp (East approach: Apothecary Morwen, Fence Corvus, Watchman Malachi)
+        gx = out_x - 4.5
+        for side_z in (-3.0, 3.0):
+            gz = out_z + side_z
+            gy = float(sample_terrain_height(gx, gz))
+            self._box((gx, gy + 1.9, gz), (0.42, 3.8, 0.42), char_timber)
+            self._box((gx + 0.36, gy + 3.05, gz), (0.28, 0.34, 0.28), wyrd_bright, emissive=True)
+            # Flanking splintered timber palisade stakes
+            for s_i in range(1, 4):
+                sz = gz + (1.0 if side_z > 0 else -1.0) * (s_i * 1.15)
+                sy = float(sample_terrain_height(gx, sz))
+                sh = 2.1 + (s_i % 2) * 0.45
+                self._box((gx, sy + sh * 0.5, sz), (0.24, sh, 0.24), char_timber, rot_z=6.0 if s_i == 2 else -4.0)
+        gy_mid = float(sample_terrain_height(gx, out_z))
+        self._box((gx, gy_mid + 3.55, out_z), (0.26, 0.32, 6.6), char_timber, rot_x=2.5)
+
+        # Apothecary Morwen's Trestle Table & awning canopy (out_x + 0.5, out_z - 4.2)
+        ax_t, az_t = out_x + 0.5, out_z - 4.2
+        ay_t = float(sample_terrain_height(ax_t, az_t))
+        self._box((ax_t, ay_t + 0.88, az_t), (2.2, 0.14, 1.05), (86, 62, 42))
+        for lx_o in (-0.95, 0.95):
+            for lz_o in (-0.42, 0.42):
+                self._box((ax_t + lx_o, ay_t + 0.42, az_t + lz_o), (0.14, 0.84, 0.14), char_timber)
+                self._box((ax_t + lx_o * 1.12, ay_t + 1.38, az_t + lz_o * 1.25), (0.11, 2.76, 0.11), char_timber)
+        self._box((ax_t, ay_t + 2.78, az_t), (2.55, 0.12, 1.55), (68, 86, 64), rot_x=7.0)
+        # Glowing green & amber alchemical flasks on the table
+        for fx_o, fcol in ((-0.65, wyrd_bright), (-0.25, (238, 178, 62)), (0.20, wyrd_core), (0.62, (198, 244, 132))):
+            self._box((ax_t + fx_o, ay_t + 1.11, az_t + 0.10), (0.18, 0.30, 0.18), fcol, emissive=True)
+
+        # Fence Corvus's Scavenger Wagon (out_x + 1.5, out_z + 4.4)
+        wx_t, wz_t = out_x + 1.5, out_z + 4.4
+        wy_t = float(sample_terrain_height(wx_t, wz_t))
+        wpiv = Entity(parent=self._static_parent(wx_t, wz_t, emissive=False), position=(wx_t, wy_t, wz_t), rotation_y=-24.0)
+        wpiv_u = Entity(parent=self._static_parent(wx_t, wz_t, emissive=True), position=(wx_t, wy_t, wz_t), rotation_y=-24.0)
+        self._box((0.0, 0.82, 0.0), (2.8, 0.22, 1.55), (92, 68, 46), parent=wpiv)
+        self._box((0.0, 1.22, -0.70), (2.8, 0.60, 0.12), (76, 54, 36), parent=wpiv)
+        self._box((0.0, 1.22, 0.70), (2.8, 0.60, 0.12), (76, 54, 36), parent=wpiv)
+        self._box((-1.34, 1.22, 0.0), (0.12, 0.60, 1.32), (76, 54, 36), parent=wpiv)
+        for ux in (-0.95, 0.95):
+            for uz in (-0.88, 0.88):
+                self._box((ux, 0.44, uz), (0.76, 0.76, 0.14), char_timber, parent=wpiv)
+        # Crates & a glowing wyrdstone curio box on the wagon bed
+        self._box((-0.55, 1.26, -0.10), (0.72, 0.64, 0.68), (118, 88, 56), parent=wpiv)
+        self._box((0.48, 1.20, 0.12), (0.64, 0.52, 0.62), (104, 78, 50), parent=wpiv)
+        self._box((0.48, 1.56, 0.12), (0.28, 0.28, 0.28), wyrd_bright, parent=wpiv_u, emissive=True)
 
     def set_npc_ui_enabled(self, enabled: bool) -> None:
         """Show or hide overworld stationary NPC nameplates & speech bubbles."""

@@ -78,6 +78,7 @@ EXPLORER_LOADOUTS: dict[str, ExplorerLoadout] = {
     "shiny_hunter99": _l(head="cuir_bouilli_cap", chest="studded_leather_jerkin", legs="studded_leather_leggings", weapon="shamshir"),
     "dock_gremlin": _l(head="rawhide_skullcap", chest="quilted_linen_aketon", legs="padded_leather_chausses", weapon="twin_daggers"),
     "coral_claire": _l(head="leather_brigandine_cap", chest="masterwork_brigandine", legs="brigandine_leggings", weapon="gale_cutter_rapier"),
+    "wyrd_gideon": _l(head="rangers_leather_cowl", chest="rogues_fitted_doublet", legs="scouts_leather_leggings", weapon="twin_daggers"),
     # --- Fighters: mail / plate + swords, axe, hammer, shields -------------------------------------------------
     "sunset_sam": _f(head="iron_cervelliere", chest="iron_ring_byrnie", legs="iron_mail_chausses", weapon="arming_sword", offhand="umbo_linden_round_shield"),
     "iron_bram": _f(head="crusader_great_helm", chest="laced_lamellar_cuirass", legs="scale_plated_chausses", weapon="tundra_gothic_axe"),  # two-handed: no shield

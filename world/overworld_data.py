@@ -37,8 +37,9 @@ WATER_LEVEL_HOLLOW = -0.58
 WATER_LEVEL_CALDERA = -1.25
 WATER_LEVEL_DARK_FOREST = -0.34
 WATER_LEVEL_CROWNWATCH = -0.65
+WATER_LEVEL_CINDERSTEAD = 6.05
 
-# 13 Connected Overworld Biome Anchor Centers:
+# 14 Connected Overworld Biome Anchor Centers:
 MESA_CENTER = (0.0, 2.0)
 PRAIRIE_CENTER = (42.0, 52.0)
 VALLEY_CENTER = (-8.0, 124.0)
@@ -53,6 +54,9 @@ BADLANDS_CENTER = (-126.0, 8.0)
 COAST_CENTER = (12.0, -118.0)
 HOLLOW_CENTER = (122.0, -104.0)
 CALDERA_CENTER = (-164.0, -158.0)
+CINDERSTEAD_CENTER = (-188.0, -60.0)
+CINDERSTEAD_CISTERN_CENTER = (CINDERSTEAD_CENTER[0] - 18.0, CINDERSTEAD_CENTER[1] + 15.0)
+CINDERSTEAD_OUTSKIRTS_CENTER = (CINDERSTEAD_CENTER[0] + 32.0, CINDERSTEAD_CENTER[1] + 8.0)
 # Small fishing ponds so zones with catch-book fish always have visible, castable water.
 PRAIRIE_POND_CENTER = (PRAIRIE_CENTER[0] - 25.0, PRAIRIE_CENTER[1] + 3.0)
 HOLLOW_POND_CENTER = (HOLLOW_CENTER[0] - 16.0, HOLLOW_CENTER[1] + 12.0)
@@ -82,6 +86,7 @@ BIOME_IDS: tuple[str, ...] = (
     "caldera",
     "dark_forest",
     "crownwatch",
+    "cinderstead",
 )
 
 
@@ -328,6 +333,15 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         facing_deg=0.0,
         cam_yaw_deg=0.0,
     ),
+    "cinderstead": FastTravelSpot(
+        key="c",
+        biome_id="cinderstead",
+        label="Cinderstead",
+        x=CINDERSTEAD_OUTSKIRTS_CENTER[0] + 6.0,
+        z=CINDERSTEAD_OUTSKIRTS_CENTER[1],
+        facing_deg=-90.0,
+        cam_yaw_deg=-90.0,
+    ),
 }
 
 BIOME_DISPLAY_NAMES: dict[str, str] = {
@@ -344,6 +358,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "caldera": "OBSIDIAN CALDERA",
     "dark_forest": "DARK FOREST",
     "crownwatch": "CROWNWATCH VILLAGE",
+    "cinderstead": "CINDERSTEAD",
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
     "the_ossuary": "THE OSSUARY",
@@ -433,11 +448,12 @@ _BIOME_WEIGHT_SPECS: tuple[tuple[float, float, float, float, float], ...] = (
     (CALDERA_CENTER[0], CALDERA_CENTER[1], 1.0 / 54.0, 1.0 / 54.0, 2.05),
     (DARK_FOREST_CENTER[0], DARK_FOREST_CENTER[1], 1.0 / 96.0, 1.0 / 34.0, 2.05),
     (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1], 1.0 / 56.0, 1.0 / 34.0, 2.05),
+    (CINDERSTEAD_CENTER[0], CINDERSTEAD_CENTER[1], 1.0 / 38.0, 1.0 / 34.0, 2.15),
 )
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
-    """Smooth, wide-radius continuous biome weights across all 13 connected overworld biomes summing to 1."""
+    """Smooth, wide-radius continuous biome weights across all 14 connected overworld biomes summing to 1."""
     if isinstance(x, (int, float)) and isinstance(z, (int, float)):
         fx, fz = float(x), float(z)
         _exp = math.exp
@@ -678,9 +694,27 @@ def _crownwatch_height(x, z):
     return 0.55 + hills + 0.08 * np.sin(lx * 0.07 + lz * 0.06)
 
 
+def _cinderstead_height(x, z):
+    """Cinderstead: comet-struck ruined frontier town plateau with a central impact crater & sunken cistern."""
+    cx, cz = CINDERSTEAD_CENTER
+    lx = x - cx
+    lz = z - cz
+    r = np.hypot(lx, lz)
+    # Elevated frontier town shelf (~7.8u) with subtle rubble undulation
+    base = 7.80 + 0.12 * np.sin(lx * 0.11 + 0.3) * np.cos(lz * 0.13 - 0.4)
+    # Central comet impact crater (dry bowl ~1.45u deep, upturned blast rim around r=9.5u)
+    crater_bowl = -1.45 * np.exp(-((r / 7.2) ** 2))
+    crater_rim = 0.42 * np.exp(-(((r - 9.6) / 2.6) ** 2))
+    # Cracked Town Cistern / Millpond on the NW edge (dips below WATER_LEVEL_CINDERSTEAD = 6.05)
+    cis_x, cis_z = CINDERSTEAD_CISTERN_CENTER
+    cis_d2 = ((x - cis_x) / 6.9) ** 2 + ((z - cis_z) / 6.1) ** 2
+    cistern = -2.65 * np.exp(-cis_d2)
+    return base + crater_bowl + crater_rim + cistern
+
+
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
-    """Vectorized continuous terrain elevation across all 13 connected biomes and borderlands."""
-    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw = biome_weights(x, z)
+    """Vectorized continuous terrain elevation across all 14 connected biomes and borderlands."""
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw, wcin = biome_weights(x, z)
     raw = (
         wm * _mesa_height(x, z)
         + wv * _valley_height(x, z)
@@ -695,6 +729,7 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
         + wcal * _caldera_height(x, z)
         + wdf * _dark_forest_height(x, z)
         + wcw * _crownwatch_height(x, z)
+        + wcin * _cinderstead_height(x, z)
     )
     # Gently level a verdant meadow clearing for the Grand Merchant Faire between Crownwatch & Dark Forest
     fx, fz = FAIRE_CENTER
@@ -709,7 +744,7 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
-    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw = biome_weights(x, z)
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw, wcin = biome_weights(x, z)
     return (
         wm * WATER_LEVEL_MESA
         + wv * WATER_LEVEL_VALLEY
@@ -724,6 +759,7 @@ def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
         + wcal * WATER_LEVEL_CALDERA
         + wdf * WATER_LEVEL_DARK_FOREST
         + wcw * WATER_LEVEL_CROWNWATCH
+        + wcin * WATER_LEVEL_CINDERSTEAD
     )
 
 
@@ -1259,8 +1295,36 @@ class WorldData:
         self.colliders.append(CircleCollider(fx - 1.5, fz - 14.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_faire", "Grand Merchant Faire", "crownwatch", fx, fz, 12.0, kind="building"))
 
+        # 3m. CINDERSTEAD (Far West elevated shelf: comet-struck Mordheim-inspired ruined frontier town)
+        cin_x, cin_z = CINDERSTEAD_CENTER
+        cis_x, cis_z = CINDERSTEAD_CISTERN_CENTER
+        out_x, out_z = CINDERSTEAD_OUTSKIRTS_CENTER
+        # Central Wyrdstone Comet Spire in the impact crater
+        self.colliders.append(CircleCollider(cin_x, cin_z, 2.4))
+        # Six blast-tilted half-timbered ruined buildings ringing the crater square
+        for rx_o, rz_o, rad in (
+            (-13.5, -9.5, 2.8),
+            (11.5, -11.5, 2.8),
+            (-14.5, 6.5, 2.7),
+            (12.0, 10.5, 2.8),
+            (-2.0, -15.5, 2.9),
+            (-3.5, 14.5, 2.8),
+        ):
+            self.colliders.append(CircleCollider(cin_x + rx_o, cin_z + rz_o, rad))
+        # Quarantine palisade gate piers & Outskirts Camp (Apothecary table, Fence wagon, campfire)
+        self.colliders.append(CircleCollider(out_x - 4.5, out_z - 3.0, 0.75))
+        self.colliders.append(CircleCollider(out_x - 4.5, out_z + 3.0, 0.75))
+        self.colliders.append(CircleCollider(out_x + 0.5, out_z - 4.2, 1.45))  # Apothecary trestle
+        self.colliders.append(CircleCollider(out_x + 1.5, out_z + 4.4, 1.85))  # Fence scavenger wagon
+        out_fy = float(sample_terrain_height(out_x + 2.8, out_z - 0.5))
+        self.campfires.append((out_x + 2.8, out_fy, out_z - 0.5))
+        self.colliders.append(CircleCollider(out_x + 2.8, out_z - 0.5, 0.55))
+        self.landmarks.append(Landmark("cinderstead_crater", "Cinderstead Crater", "cinderstead", cin_x, cin_z, 9.5, kind="building"))
+        self.landmarks.append(Landmark("cinderstead_outskirts", "Cinderstead Outskirts", "cinderstead", out_x, out_z, 6.5, kind="building"))
+
         from assets.npcs.townsfolk import (
             make_alpine_residents,
+            make_cinderstead_residents,
             make_faire_merchants,
             make_fen_residents,
         )
@@ -1268,6 +1332,7 @@ class WorldData:
             make_faire_merchants(fx, fz, sample_terrain_height)
             + make_alpine_residents(ax, az, sample_terrain_height)
             + make_fen_residents(fen_x, fen_z, sample_terrain_height, fen_deck_y + 0.06, wcx, wcz)
+            + make_cinderstead_residents(out_x, out_z, sample_terrain_height)
         )
         # The travelling jester-peddler: one NPC whose pitch moves weekly (`set_jester_week`); no collider (he roams).
         from assets.npcs.townsfolk import make_wandering_jester
@@ -1329,6 +1394,10 @@ class WorldData:
             ("caldera_amethyst_1", "amethyst", "caldera", cal_x - 21.5, cal_z + 13.5, 1.20, -40.0),
             ("caldera_sunstone_1", "sunstone", "caldera", cal_x + 18.0, cal_z - 22.5, 1.22, 52.0),
             ("caldera_sunstone_2", "sunstone", "caldera", cal_x - 22.0, cal_z - 21.0, 1.18, -18.0),
+            # Cinderstead (crater rim & ruined yard Wyrdstone veins)
+            ("cinderstead_wyrdstone_1", "wyrdstone", "cinderstead", cin_x - 7.5, cin_z - 10.5, 1.14, 28.0),
+            ("cinderstead_wyrdstone_2", "wyrdstone", "cinderstead", cin_x + 9.5, cin_z - 3.5, 1.16, -42.0),
+            ("cinderstead_wyrdstone_3", "wyrdstone", "cinderstead", cin_x - 10.5, cin_z + 12.0, 1.12, 65.0),
         ]
         for dep_id, dep_type, biome_id, ox, oz, sc, rot in overworld_nodes:
             oy = float(sample_terrain_height(ox, oz))
@@ -1387,6 +1456,9 @@ class WorldData:
             # Crownwatch Village (outer village perimeter herb beds, away from Library)
             ("crownwatch_herb_1", "crownwatch_sage", "crownwatch", cw_x - 17.5, cw_z - 16.5, 1.08, 15.0),
             ("crownwatch_herb_2", "common_lavender", "crownwatch", cw_x + 18.5, cw_z - 14.0, 1.05, -24.0),
+            # Cinderstead (crater gardens & cistern bank blighted herbs)
+            ("cinderstead_herb_1", "ashen_bloom", "cinderstead", cin_x + 5.5, cin_z + 13.5, 1.08, 20.0),
+            ("cinderstead_herb_2", "star_blighted_nightshade", "cinderstead", cin_x - 16.5, cin_z - 1.5, 1.06, -35.0),
         ]
         for node_id, herb_id, biome_id, hx, hz, sc, rot in overworld_herbs:
             hy = float(sample_terrain_height(hx, hz))
@@ -1547,6 +1619,20 @@ class WorldData:
             # Petrified Badlands: breakable Metal Loot Chest + nearby Locked Loot Chest ahead of fast-travel spawn for quick testing
             ("loot_chest", "badlands_test_loot_chest", bad_x - 31.2, bad_z + 20.4, "passive", -55.0, 1599),
             ("loot_chest", "badlands_test_locked_chest", bad_x - 28.8, bad_z + 23.6, "passive", -95.0, 1600),
+            # Cinderstead: 3 signature mid-game monsters (Wyrd-Hounds, Cinder-Bell Flagellants, Plague-Mask Scavengers) + 2 critters
+            ("wyrd_hound", "cinderstead_wyrd_hound_1", cin_x - 9.0, cin_z - 5.0, "aggressive", 35.0, 1621),
+            ("wyrd_hound", "cinderstead_wyrd_hound_2", cin_x - 11.2, cin_z - 2.4, "aggressive", 60.0, 1622),
+            ("wyrd_hound", "cinderstead_wyrd_hound_3", cin_x + 7.5, cin_z + 11.5, "aggressive", -125.0, 1623),
+            ("cinder_flagellant", "cinderstead_flagellant_1", cin_x + 6.5, cin_z - 6.5, "aggressive", -45.0, 1631),
+            ("cinder_flagellant", "cinderstead_flagellant_2", cin_x - 6.5, cin_z + 8.5, "aggressive", 140.0, 1632),
+            ("plague_scavenger", "cinderstead_scavenger_1", cin_x + 12.0, cin_z + 2.5, "aggressive", -95.0, 1641),
+            ("plague_scavenger", "cinderstead_scavenger_2", cin_x - 12.5, cin_z + 13.5, "aggressive", 115.0, 1642),
+            ("wyrd_rat", "cinderstead_wyrd_rat_1", cin_x + 4.5, cin_z + 6.2, "passive", 20.0, 1651),
+            ("wyrd_rat", "cinderstead_wyrd_rat_2", cin_x - 8.2, cin_z - 11.5, "passive", -80.0, 1652),
+            ("wyrd_rat", "cinderstead_wyrd_rat_3", cin_x + 15.5, cin_z - 5.5, "passive", 150.0, 1653),
+            ("three_eyed_crow", "cinderstead_crow_1", cin_x - 5.5, cin_z - 12.0, "passive", 45.0, 1661),
+            ("three_eyed_crow", "cinderstead_crow_2", cin_x + 9.5, cin_z - 14.5, "passive", -110.0, 1662),
+            ("three_eyed_crow", "cinderstead_crow_3", cis_x + 6.2, cis_z - 1.5, "passive", 130.0, 1663),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
