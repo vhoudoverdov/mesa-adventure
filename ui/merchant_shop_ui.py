@@ -396,8 +396,12 @@ class MerchantDialogUI(NpcContextMenuUI):
         on_bounty: Callable[[], None] | None = None,
         order_label_fn: Callable[[str], str | None] | None = None,
         bounty_label_fn: Callable[[str], str | None] | None = None,
+        on_service: Callable[[str], None] | None = None,
+        service_labels_fn: Callable[[str], list[tuple[str, str]]] | None = None,
     ) -> None:
         super().__init__(on_close=on_close)
+        self._on_service = on_service
+        self._service_labels_fn = service_labels_fn
         self._on_browse = on_browse
         self._on_talk = on_talk
         self._on_recharge = on_recharge
@@ -434,6 +438,11 @@ class MerchantDialogUI(NpcContextMenuUI):
             bounty_lbl = self._bounty_label_fn(shop_id)
             if bounty_lbl:
                 options.append(NpcMenuOption(bounty_lbl, self._on_bounty, ROW_COLOR_ACTION, TXT_COLOR_WARM))
+        if self._on_service is not None and self._service_labels_fn is not None:
+            for service_id, svc_lbl in self._service_labels_fn(shop_id):
+                options.append(NpcMenuOption(
+                    svc_lbl, (lambda sid=service_id: self._on_service(sid)), ROW_COLOR_ALT, TXT_COLOR_WARM,
+                ))
         options.append(NpcMenuOption("Leave", None, ROW_COLOR_LEAVE, TXT_COLOR_MUTED))
         self.open_menu(merchant_name, options, target=target)
 

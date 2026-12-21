@@ -1449,6 +1449,7 @@ class WorldData:
             # Lantern Fen
             ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 19.5, fen_z - 15.5, 1.05, 16.0),
             ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 21.0, fen_z + 14.5, 1.04, -38.0),
+            ("fen_herb_3", "redcap_toadstool", "fen", FEN_WITCH_CLEARING_CENTER[0] - 4.4, FEN_WITCH_CLEARING_CENTER[1] + 3.6, 1.12, 24.0),
             # Petrified Badlands
             ("badlands_herb_1", "western_thistle", "badlands", bad_x + 20.0, bad_z - 16.5, 1.06, 20.0),
             # Coral Cove

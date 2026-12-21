@@ -94,6 +94,7 @@ class Crafter:
     inputs: tuple[tuple[str, float], ...]
     output: str
     rate: float                      # output units per hour at index 1.0
+    biome: str = ""                  # home biome: herb inputs are foraged there, so the crafter draws its ecology pool
 
 
 CRAFTERS: tuple[Crafter, ...] = (
@@ -106,7 +107,6 @@ CRAFTERS: tuple[Crafter, ...] = (
     Crafter("tavern_patron_sable", "Sable", (("herbs", 0.5),), "tonics", 0.5),
     # Alchemists: herbs plus a little ground ore (catalysts) become brewed elixirs.
     Crafter("merchant_mireille", "Mireille", (("herbs", 0.65), ("ore", 0.3)), "elixirs", 0.8),
-    Crafter("bog_witch_maren", "Maren", (("herbs", 0.7), ("ore", 0.2)), "elixirs", 0.9),
     Crafter("hermit_halvar", "Halvar", (("herbs", 0.4),), "elixirs", 0.45),
     Crafter("baker_marta", "baker_marta", (("herbs", 0.65),), "meals", 1.3),
     Crafter("tavern_innkeeper", "Bramwell", (("fish", 1.5), ("herbs", 0.35)), "meals", 2.2),
@@ -118,7 +118,7 @@ def _vendor_crafters() -> tuple[Crafter, ...]:
     from assets.npcs.vendors import iter_profiles
 
     return tuple(
-        Crafter(p.vendor_id, p.display_name or p.vendor_id, p.craft_inputs, p.good, p.craft_rate)
+        Crafter(p.vendor_id, p.display_name or p.vendor_id, p.craft_inputs, p.good, p.craft_rate, p.home_biome)
         for p in iter_profiles() if p.craft_rate > 0.0 and p.craft_inputs
     )
 
@@ -136,7 +136,6 @@ _MERCHANT_FOCUS: dict[str, tuple[str, str | None]] = {
     "merchant_vespera": ("charms", "ore"),
     "merchant_vane": ("arms", None),
     "hermit_halvar": ("tonics", "herbs"),
-    "bog_witch_maren": ("elixirs", "herbs"),
     "tavern_innkeeper": ("meals", "fish"),
 }
 for _vp in __import__("assets.npcs.vendors", fromlist=["iter_profiles"]).iter_profiles():
@@ -388,7 +387,10 @@ class MarketSim:
                 made *= purse / cost if cost > 0.0 else 0.0
                 cost = float(purse)
             for in_good, per_out in cr.inputs:
-                g[in_good].stock = max(0.0, g[in_good].stock - per_out / cr.rate * made)
+                used = per_out / cr.rate * made
+                g[in_good].stock = max(0.0, g[in_good].stock - used)
+                if eco is not None and cr.biome and in_good == "herbs":
+                    eco.note_npc_harvest(in_good, used, biome=cr.biome)
             g[cr.output].stock += made
             self._pay(cr.actor, made * GOOD_BASE_COPPER[cr.output] * g[cr.output].index * 0.9 - cost)
             self._recover(cr.actor)

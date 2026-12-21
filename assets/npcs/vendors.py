@@ -47,6 +47,10 @@ class VendorProfile:
     estate: int = 0                      # collector's estate at the Auction House (0 = not a bidder)
     craft_inputs: tuple[tuple[str, float], ...] = ()   # core.market inputs consumed per craft (newcomers)
     craft_rate: float = 0.0              # core.market output units/hour at index 1.0 (0 = does not craft)
+    home_biome: str = ""                 # biome whose herb pool supplies the vendor (thins the shelf, lifts herb pay)
+    pool_ids: tuple[str, ...] = ()       # extra lazy (non-`ITEM_CATALOG`) item ids eligible for the rotating shelf
+    collects: tuple[str, ...] = ()       # auction categories the vendor bids on (default: gear categories they sell)
+    services: tuple[str, ...] = ()       # crafter services offered at the counter (see `core/vendor_services.py`)
 
     @property
     def taste_map(self) -> dict[str, float]:
@@ -124,6 +128,20 @@ _PROFILES: tuple[VendorProfile, ...] = (
         display_name="Brokk Ironvein", estate=270_000, craft_inputs=(("steel", 0.5),), craft_rate=0.35,
     ),
     VendorProfile(
+        "bog_witch_maren", "fen_witch", ("consumable",), stock_size=11, rotating=4,
+        always=("rg_fen_dew", "pot_redcap_broth_d", "pot_umbraward_d", "pot_nightshade_cloak_d"),
+        pool_ids=(
+            "pot_redcap_broth_t", "pot_verdantward_d", "pot_tideward_d", "pot_hush_draught_d", "pot_umbraward_t",
+            "pot_verdantward_t", "pot_nightshade_cloak_t", "pot_thornbark_brew_d", "pot_duskblood_philter_d",
+            "pot_foragers_tonic_d", "pot_fortune_draught_d", "pot_rejuvenating_brew_d",
+        ),
+        taste=(("resist", 1.3), ("stealth", 1.3)), markup=1.06, buy_bias=1.08, good="elixirs", guild="greenhand",
+        blurb="fen-brewed wards, cloaks and redcap broth",
+        display_name="Bog-Witch Maren", estate=140_000, collects=("trinket",),
+        craft_inputs=(("herbs", 0.7), ("ore", 0.2)), craft_rate=0.9,
+        home_biome="fen", services=("potion_aging",),
+    ),
+    VendorProfile(
         "wandering_jester_quill", "wandering_jester", ("trinket", "weapon", "consumable"), stock_size=12, rotating=12,
         subtypes=("necklace", "charm", "staff"), reagents=True,
         taste=(("renowned", 1.6), ("magic", 1.4), ("charm", 1.2)), markup=1.18, buy_bias=1.12, good="charms",
@@ -156,6 +174,7 @@ SHOP_NOUNS: dict[str, str] = {
     "wandering_jester": "Curios",
     "cinderstead_apothecary": "Comet Brews",
     "cinderstead_fence": "Scavenged Goods",
+    "fen_witch": "Fen Brews",
 }
 
 # Consignments: pieces a vendor won at the Crownwatch auction, offered as one-off extras on their shelf.
@@ -230,6 +249,38 @@ def profile_for_shop(shop_id: str) -> VendorProfile | None:
 
 def vendor_for_npc(npc_id: str) -> VendorProfile | None:
     return VENDOR_PROFILES.get(npc_id)
+
+
+def vendors_for_biome(biome: str) -> list[VendorProfile]:
+    """Vendors whose herb supply comes from `biome` (their shelves and prices follow its ecology pool)."""
+    return [p for p in _PROFILES if p.home_biome and p.home_biome == biome]
+
+
+def supply_chronicle_line(ecology_line: str) -> str | None:
+    """Turn an ecology band line ("... the fen herbs have grown scarce") into the home vendor's own Chronicle line."""
+    low = ecology_line.lower()
+    for p in _PROFILES:
+        if not p.home_biome:
+            continue
+        label = f"{p.home_biome.replace('_', ' ')} herbs"
+        if label not in low:
+            continue
+        who = p.display_name or p.vendor_id
+        if "scarce" in low:
+            return f"{who}'s shelves are thinning, and she pays dearly for fresh {label}."
+        if "returning" in low:
+            return f"With the {label} returning, {who} is restocking her shelves."
+    return None
+
+
+def home_place_label(vendor_id: str) -> str | None:
+    """Pretty biome name of a vendor's `home_biome` (chat/history venue tag), or None for Faire/town vendors."""
+    p = VENDOR_PROFILES.get(vendor_id or "")
+    if p is None or not p.home_biome:
+        return None
+    from core.virtual_explorers import BIOME_PRETTY
+
+    return BIOME_PRETTY.get(p.home_biome)
 
 
 # --- eligibility, tags and the seeded race -----------------------------------------------------------------------
@@ -322,6 +373,12 @@ def _pool(p: VendorProfile) -> list[Any]:
             if it is not None:
                 pool.append(it)
                 have.add(iid)
+    for iid in p.pool_ids:
+        if iid not in have:
+            it = get_item(iid)
+            if it is not None:
+                pool.append(it)
+                have.add(iid)
     if p.reagents:
         from assets.items.alchemy_items import alchemy_item_catalog
         from assets.professions.alchemy import VENDOR_REAGENT_IDS
@@ -360,16 +417,44 @@ def _pick(p: VendorProfile, items: list[Any], n: int, epoch: int, taste: dict[st
     return chosen
 
 
+def home_herb_abundance(p: VendorProfile) -> float:
+    """Live herb-pool abundance of the vendor's `home_biome` (1.0 = nominal; neutral with no ecology or no biome)."""
+    if not p.home_biome:
+        return 1.0
+    try:
+        from core.ecology import active_ecology
+
+        eco = active_ecology()
+        return 1.0 if eco is None else float(eco.abundance("herb", p.home_biome))
+    except Exception:
+        return 1.0
+
+
+def _supplied_stock_size(p: VendorProfile) -> int:
+    """Shelf size after supply: a vendor whose home herb pool is over-harvested stocks fewer rotating lines.
+
+    Only the rotating portion thins (never below the `always` core + 2), so shelves stay stable at nominal supply.
+    """
+    if p.stock_size <= 0 or not p.home_biome:
+        return p.stock_size
+    ab = home_herb_abundance(p)
+    if ab >= 0.85:
+        return p.stock_size
+    floor = min(p.stock_size, len(p.always) + 2)
+    return max(floor, int(round(p.stock_size * max(0.5, ab))))
+
+
 def vendor_stock_items(p: VendorProfile, epoch: int | None = None) -> list[Any]:
     """Catalog items on `p`'s shelf for stock `epoch` (default: the live realm week), in catalog order."""
     ep = stock_epoch() if epoch is None else int(epoch)
     pool = _pool(p)
-    if p.stock_size <= 0 or len(pool) <= p.stock_size:
+    size = _supplied_stock_size(p)
+    if size <= 0 or len(pool) <= size:
         return pool
     taste = p.taste_map
     always = [it for it in pool if str(it.id) in p.always]
     rest = [it for it in pool if str(it.id) not in p.always]
-    slots = max(0, p.stock_size - len(always))
+    slots = max(0, size - len(always))
     rot = min(max(0, p.rotating), slots)
     core_n = slots - rot
     core_pool = [it for it in rest if _group_key(it) != "trinket:instrument"] if rot > 0 else rest
@@ -437,7 +522,22 @@ def price_factors(vendor_id: str | None, item: Any) -> tuple[float, float]:
     if rank is not None:                                     # a Moot-leading guild's vendor eases prices; the last squeezes
         buy *= 0.98 if rank == 0 else (1.02 if rank >= 5 else 1.0)
     sell = p.buy_bias if (liked and cat_ok) else (1.0 if cat_ok else 0.96)
+    if p.home_biome and _is_home_herb(p, item):
+        # Fresh herbs from the vendor's own biome: pays more the scarcer the local pool (herbs are never on the shelf).
+        scarcity = min(1.25, max(1.0, 1.0 / max(0.4, home_herb_abundance(p))))
+        return max(0.5, buy), max(0.5, 1.04 * scarcity)
     return max(0.5, buy), max(0.5, min(sell, 1.0 / max(0.5, buy) * 1.05))
+
+
+def _is_home_herb(p: VendorProfile, item: Any) -> bool:
+    iid = str(getattr(item, "item_id", getattr(item, "id", "")) or "")
+    if not iid.startswith("ing_"):
+        return False
+    hid = iid[4:-6] if iid.endswith("_shiny") else iid[4:]
+    from assets.professions.herbalism import HERB_BY_ID
+
+    spec = HERB_BY_ID.get(hid)
+    return spec is not None and spec.biome == p.home_biome
 
 
 def specialties(p: VendorProfile) -> tuple[str, ...]:
@@ -496,6 +596,15 @@ def vendor_remark(vendor_id: str, rng: Any, guild_name: str = "", stop_label: st
                 choices.append(f"I won a {cat.name} at the Crownwatch auction. It is on my shelf, priced fair.")
         except Exception:
             pass
+    if p.home_biome:
+        place = home_place_label(vendor_id) or p.home_biome
+        ab = home_herb_abundance(p)
+        if ab < 0.6:
+            choices.append(f"The {place} herb patches are picked near bare. My shelves run thin and I pay dearly for fresh cuttings.")
+        elif ab > 1.15:
+            choices.append(f"The {place} herbs are thick this season. My cauldron is full, so my brews come quicker and cheaper.")
+    if "potion_aging" in p.services:
+        choices.append("Hand me a Draught and a few herbs and I will steep it into a Tincture. Fen-dew gets you an Elixir.")
     rank = guild_rank(p)
     if guild_name and rank == 0:
         choices.append(f"{guild_name.capitalize()} leads the Moot, and trade has never been better. I have trimmed my prices a touch.")

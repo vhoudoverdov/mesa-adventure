@@ -193,6 +193,16 @@ def create_herb_entity(
             box((0.0, ty, 0.0), (sc, 0.14, sc), petal_c, rot=(0, 45, 0), emissive=p_unlit, track=True)
         box((0.0, 0.90, 0.0), (0.10, 0.10, 0.10), accent_c, emissive=p_unlit, track=True)
 
+    elif hid == "redcap_toadstool":
+        # Pale thick stipe + wide spotted crimson cap + a smaller companion toadstool
+        box((0.0, 0.18, 0.0), (0.16, 0.36, 0.16), accent_c)
+        box((0.0, 0.42, 0.0), (0.56, 0.12, 0.56), petal_c, emissive=p_unlit, track=True)
+        box((0.0, 0.52, 0.0), (0.38, 0.10, 0.38), petal_c, emissive=p_unlit, track=True)
+        for sx, sz in ((0.10, 0.10), (-0.13, 0.05), (0.02, -0.13)):
+            box((sx, 0.56, sz), (0.09, 0.05, 0.09), accent_c, emissive=p_unlit, track=True)
+        box((0.30, 0.10, 0.18), (0.08, 0.20, 0.08), accent_c)
+        box((0.30, 0.24, 0.18), (0.26, 0.08, 0.26), petal_c, emissive=p_unlit, track=True)
+
     elif spec.shape == "bloom":
         # Leafy basal rosette + central stem + 4-petal blocky flower head + contrasting center
         box((0.0, 0.08, 0.0), (0.58, 0.10, 0.22), stem_c, rot=(0, 20, 0))

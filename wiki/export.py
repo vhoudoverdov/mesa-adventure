@@ -1439,6 +1439,28 @@ def _fx_unwind_coil(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> in
     return len(coil_children)
 
 
+def _fx_song_notes(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    """Two staggered floating eighth-notes drifting gently upward around the Bard (matches PlayerSpellAuraVisual)."""
+    total = 0
+    for idx, (sx, sz) in enumerate(((0.48, 0.18), (-0.48, -0.14))):
+        col = [ctx.cr, ctx.cg, ctx.cb, 0.92] if idx == 0 else [ctx.kr, ctx.kg, ctx.kb, 0.95]
+        note_parts = [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.10, 0.075, 0.036], "c": col, "u": True},
+            {"m": "cube", "p": [0.038, 0.105, 0.0], "r": [0, 0, 0], "s": [0.024, 0.190, 0.026], "c": col, "u": True},
+            {"m": "cube", "p": [0.070, 0.175, 0.0], "r": [0, 0, -20], "s": [0.064, 0.032, 0.026], "c": col, "u": True},
+        ]
+        model_tree.setdefault("ch", []).append({
+            "p": [sx, 1.50, sz],
+            "r": [0, 28 if idx == 0 else -28, 0],
+            "s": [1, 1, 1],
+            "fx": "song_note",
+            "phase": 0.0 if idx == 0 else 0.5,
+            "ch": note_parts,
+        })
+        total += len(note_parts)
+    return total
+
+
 def _fx_generic_aura(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
     import math as _m
 
@@ -1495,6 +1517,7 @@ _SPELL_FX_BUILDERS: dict[str, Any] = {
     "chain_lightning": _fx_chain_lightning,
     "rising_rings": _fx_rising_rings,
     "unwind_coil": _fx_unwind_coil,
+    "song": _fx_song_notes,
     **{st: _fx_status_overlay for st in _STATUS_WIKI_TARGET_STYLES},
 }
 

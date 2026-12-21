@@ -40,6 +40,8 @@ class WorkOrderSpec:
     output_kind: str                      # "gear" | "elixirs"
     renowned_chance: float = 0.10         # base chance to roll Renowned when eligible
     shiny_renowned_bonus: float = 0.25    # extra Renowned chance when any Shiny material is supplied
+    output_pool: tuple[str, ...] = ()     # "elixirs" orders: potion ids to draw from (empty = the Faire apothecary pool)
+    home_biome: str = ""                  # herb-pool biome that sets the crafter's pace (thin pool = slower, lush = quicker)
 
 
 WORK_ORDER_SPECS: dict[str, WorkOrderSpec] = {
@@ -68,6 +70,14 @@ WORK_ORDER_SPECS: dict[str, WorkOrderSpec] = {
     "faire_apothecary": WorkOrderSpec(
         "faire_apothecary", "Mireille", (("herbs", 4),), fee_copper=300, hours=8, output_kind="elixirs",
     ),
+    "fen_witch": WorkOrderSpec(
+        "fen_witch", "Bog-Witch Maren", (("herbs", 4),), fee_copper=350, hours=10, output_kind="elixirs",
+        output_pool=(
+            "pot_redcap_broth_e", "pot_umbraward_t", "pot_verdantward_t", "pot_nightshade_cloak_t",
+            "pot_hush_draught_t", "pot_thornbark_brew_t",
+        ),
+        home_biome="fen",
+    ),
 }
 
 _ELIXIR_ORDER_POOL: tuple[str, ...] = (
@@ -77,6 +87,20 @@ _ELIXIR_ORDER_POOL: tuple[str, ...] = (
     "pot_arcane_clarity_e",
     "pot_lucky_draught_e",
 )
+
+
+def order_hours(spec: WorkOrderSpec) -> int:
+    """Commission time: crafters tied to a `home_biome` work faster from a lush herb pool and slower from a thin one."""
+    if not spec.home_biome:
+        return int(spec.hours)
+    try:
+        from core.ecology import active_ecology
+
+        eco = active_ecology()
+        ab = 1.0 if eco is None else float(eco.abundance("herb", spec.home_biome))
+    except Exception:
+        ab = 1.0
+    return max(1, int(round(spec.hours * max(0.85, min(1.6, 1.0 / max(0.01, ab))))))
 
 
 def raw_good_of_item(item: Any) -> str | None:
@@ -233,17 +257,18 @@ class WorkOrderSim:
                 market.goods[g].stock += float(qty) * 1.5
         currency.spend(spec.fee_copper)
 
+        hours = order_hours(spec)
         order = WorkOrder(
             order_id=self._next_id,
             shop_id=shop_id,
             vendor_name=spec.vendor_name,
-            hours_left=float(spec.hours),
-            total_hours=float(spec.hours),
+            hours_left=float(hours),
+            total_hours=float(hours),
             used_shiny=used_shiny,
         )
         self._next_id += 1
         self.orders.append(order)
-        return order, f"Commissioned {spec.vendor_name} ({spec.hours}h) — return later to collect."
+        return order, f"Commissioned {spec.vendor_name} ({hours}h) — return later to collect."
 
     def collect_order(self, shop_id: str, inventory: Any) -> tuple[bool, str, InventoryItem | None]:
         """Collect a finished work order from `shop_id` into `inventory`."""
@@ -274,7 +299,7 @@ class WorkOrderSim:
 
     def _roll_order_item(self, spec: WorkOrderSpec, used_shiny: bool) -> InventoryItem | None:
         if spec.output_kind == "elixirs":
-            choices = [get_item(iid) for iid in _ELIXIR_ORDER_POOL]
+            choices = [get_item(iid) for iid in (spec.output_pool or _ELIXIR_ORDER_POOL)]
             choices = [c for c in choices if c is not None]
             if choices:
                 picked = self.rng.choice(choices)

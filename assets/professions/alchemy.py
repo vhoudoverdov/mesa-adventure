@@ -89,6 +89,7 @@ HERB_ASPECTS: dict[str, dict[str, int]] = {
     "crownwatch_sage": {"radiance": 1, "chrono": 1, "clarity": 1},
     "ashen_bloom": {"calm": 1, "ember": 1, "arcane": 1},
     "star_blighted_nightshade": {"arcane": 2, "venom": 2},
+    "redcap_toadstool": {"vigor": 2, "venom": 1, "umbra": 1},
 }
 
 
@@ -138,6 +139,8 @@ REAGENT_CATALOG: tuple[ReagentSpec, ...] = (
                 lore="Black ichor from the end-game horrors of the Crownwatch Catacombs."),
     ReagentSpec("rg_wyrd_dust", "Wyrdstone Dust", "catalyst", (("arcane", 2), ("venom", 1)), price_copper=52, vendor=False, rgb=(126, 238, 96),
                 lore="Glowing green powder scraped from Cinderstead's comet spire; sold exclusively by the Outskirts apothecary."),
+    ReagentSpec("rg_fen_dew", "Fen-Dew", "catalyst", (("tide", 1), ("calm", 1)), price_copper=38, vendor=False, rgb=(150, 226, 196),
+                lore="Cold dew skimmed from fen lily pads at dawn; sold only by Bog-Witch Maren."),
     ReagentSpec(SLUDGE_ID, "Murky Sludge", "sludge", price_copper=2, vendor=False, rgb=(86, 80, 60),
                 lore="What a failed brew leaves behind. Worthless, but you could throw it at something."),
 )
@@ -362,6 +365,10 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
     # --- Crafting Catalyst (feeds Forgecraft gem faceting) ---
     _p("lapidary_flux", "Lapidary Flux", "arcane", {"clarity": 2, "ember": 1, "radiance": 1}, 2, 60, (132, 234, 242),
        "Clear alchemical binding solvent used at the Forge to facet socketable gemstones.", spell_focus_pct=0.05),
+    # --- Lantern Fen Regional Brews (sold by Bog-Witch Maren & brewable with fen herbs) ---
+    _p("redcap_broth", "Redcap Broth", "restorative", {"vigor": 2, "tide": 1, "calm": 1}, 2, 45, (196, 60, 52),
+       "Maren's steaming toadstool broth: thick, earthy and faintly numbing, it knits wounds slowly but surely.",
+       regen_hp=8),
     # --- Cinderstead Regional Brews (sold exclusively by Apothecary Morwen Grim & brewable with crater herbs) ---
     _p("wyrd_tincture", "Wyrd-Tincture", "arcane", {"arcane": 2, "venom": 2, "ember": 1}, 4, 60, (112, 242, 92),
        "Volatile green comet-brew distilled in Cinderstead; sharpens magic and strikes at a small cost to vitality.",

@@ -56,6 +56,19 @@ INN_STATIONS: tuple[InnStationSpec, ...] = (
     ),
 )
 
+_AGE_UP: tuple[tuple[str, str], ...] = (("_d_q", "_t_q"), ("_t_q", "_e_q"), ("_d", "_t"), ("_t", "_e"))
+
+
+def aged_potion_id(item_id: str) -> str | None:
+    """Next tier of a brewed potion id (`pot_*_d` -> `_t` -> `_e`, Quintessence preserved); None when not agable."""
+    if not str(item_id).startswith("pot_"):
+        return None
+    for old, new in _AGE_UP:
+        if item_id.endswith(old):
+            return item_id[: -len(old)] + new
+    return None
+
+
 STATION_BY_ID: dict[str, InnStationSpec] = {s.station_id: s for s in INN_STATIONS}
 
 
@@ -188,15 +201,7 @@ class InnStationsSim:
                 iid = str(getattr(it, "item_id", ""))
                 if not iid.startswith("pot_"):
                     continue
-                out_id = None
-                if iid.endswith("_d"):
-                    out_id = iid[:-2] + "_t"
-                elif iid.endswith("_t"):
-                    out_id = iid[:-2] + "_e"
-                elif iid.endswith("_d_q"):
-                    out_id = iid[:-4] + "_t_q"
-                elif iid.endswith("_t_q"):
-                    out_id = iid[:-4] + "_e_q"
+                out_id = aged_potion_id(iid)
                 if out_id is None or get_item(out_id) is None:
                     continue
                 out_item = make_inventory_item(out_id, quantity=1)
