@@ -312,6 +312,9 @@ class ActiveBuffBarUI:
                         slot["cross_h"].color = color.rgb32(218, 62, 46)
                         slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(142, 38, 32)
                 rem_txt = eff.format_remaining()
+                show_timer = bool(rem_txt)
+                _set_enabled(slot["timer_bg"], show_timer)
+                _set_enabled(slot["timer_txt"], show_timer)
                 if slot["_last_timer"] != rem_txt:
                     slot["_last_timer"] = rem_txt
                     slot["timer_txt"].text = rem_txt
@@ -837,6 +840,7 @@ class PlayerSpellAuraVisual:
         self._rising_arrows_root: Entity | None = None
         self._clock_root: Entity | None = None
         self._cross_root: Entity | None = None
+        self._song_notes: list[tuple[Entity, list[Entity]]] = []
         self._active_ring_count: int = 1
         self._last_spell_id: str = ""
         self._aura_kind: str = "bless"
@@ -882,6 +886,16 @@ class PlayerSpellAuraVisual:
         self._clock_root = build_frozen_analog_clock(self.root)
         self._clock_root.enabled = False
         self._cross_root = build_fervor_cross(self.root)
+        # Passive ambient musical notes (2 staggered eighth-notes drifting gently upward around the player)
+        self._song_notes = []
+        for _ in range(2):
+            n_root = Entity(parent=self.root, enabled=False)
+            n_parts = [
+                Entity(parent=n_root, model="cube", position=(0.0, 0.0, 0.0), scale=(0.098, 0.074, 0.036), color=color.rgba32(252, 224, 112, 235), shader=unlit_shader, unlit=True),
+                Entity(parent=n_root, model="cube", position=(0.038, 0.105, 0.0), scale=(0.024, 0.190, 0.026), color=color.rgba32(252, 224, 112, 235), shader=unlit_shader, unlit=True),
+                Entity(parent=n_root, model="cube", position=(0.070, 0.175, 0.0), scale=(0.064, 0.032, 0.026), rotation=(0, 0, -20), color=color.rgba32(252, 224, 112, 235), shader=unlit_shader, unlit=True),
+            ]
+            self._song_notes.append((n_root, n_parts))
 
     @staticmethod
     def _classify_aura(eff: ActiveSpellEffect) -> str:
@@ -937,6 +951,7 @@ class PlayerSpellAuraVisual:
             use_rising_arrows = self._aura_kind == "rising_arrows"
             use_clock = self._aura_kind == "overhead_clock"
             use_cross = self._aura_kind == "overhead_cross"
+            use_song = self._aura_kind == "song"
             glyph_kind = STATUS_GLYPH_STYLES.get(self._aura_kind, "")
             glyphs = self.__dict__.setdefault("_status_glyph_roots", {})
             for gk, groot in glyphs.items():
@@ -946,8 +961,10 @@ class PlayerSpellAuraVisual:
                 _set_enabled(glyphs[glyph_kind], True)
             _set_enabled(self._cross_root, use_cross)
             _set_enabled(self._rising_arrows_root, use_rising_arrows)
+            for n_root, _ in self._song_notes:
+                _set_enabled(n_root, False)
             self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
-            show_bars = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross or bool(glyph_kind))
+            show_bars = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross or use_song or bool(glyph_kind))
             for bar in self._bars:
                 _set_enabled(bar, show_bars)
             for idx_r, ring in enumerate(self._rings):
@@ -963,6 +980,31 @@ class PlayerSpellAuraVisual:
                     style_orbit_bar(bar, self._aura_kind, i)
 
         kind = self._aura_kind
+        if kind == "song":
+            # Calm, clearly readable ambient music: 2 staggered eighth-notes drifting gently upward around the player
+            period = 3.2
+            vis_dur = 2.1
+            for idx, (n_root, n_parts) in enumerate(self._song_notes):
+                cycle = (time_s + idx * (period * 0.5)) % period
+                if cycle < vis_dur:
+                    t = cycle / vis_dur
+                    fade = (t / 0.20) if t < 0.20 else (max(0.0, (1.0 - t) / 0.30) if t > 0.70 else 1.0)
+                    alpha = int(round(235 * fade))
+                    rgb = eff.color_rgb if idx == 0 else eff.core_rgb
+                    nc = color.rgba32(rgb[0], rgb[1], rgb[2], alpha)
+                    for pt in n_parts:
+                        pt.color = nc
+                    side = 0.48 if idx == 0 else -0.48
+                    n_root.position = (
+                        px + side + math.sin(t * math.pi * 1.8 + idx) * 0.12,
+                        py + 1.48 + t * 0.72,
+                        pz + (0.18 if idx == 0 else -0.14),
+                    )
+                    n_root.rotation_y = (28.0 if idx == 0 else -28.0) + math.sin(t * math.pi) * 18.0
+                    _set_enabled(n_root, True)
+                else:
+                    _set_enabled(n_root, False)
+            return
         if kind in STATUS_GLYPH_STYLES:
             groot = self.__dict__.get("_status_glyph_roots", {}).get(STATUS_GLYPH_STYLES[kind])
             if groot is not None:

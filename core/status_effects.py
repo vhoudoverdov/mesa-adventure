@@ -85,6 +85,8 @@ def is_status_immune(monster, kind: str) -> bool:
         return True
     if kind in ("sleep", "dread", "charm") and bool(getattr(monster, "never_engages", False)):
         return True
+    if kind in (getattr(monster, "song_immunities", ()) or ()):
+        return True
     return False
 
 
@@ -179,6 +181,8 @@ def apply_status_to_player(spell, player_effects, caster_name: str = ""):
     """Afflict the player: records an `ActiveSpellEffect` configured for `spell`'s status. Returns it (or None)."""
     kind = status_kind(spell)
     if player_effects is None or kind in ("", "charm", "dispel"):
+        return None
+    if hasattr(player_effects, "is_immune_to") and player_effects.is_immune_to(kind):
         return None
     eff = player_effects.apply_spell(spell, caster_name=caster_name, is_debuff=True)
     eff.dispellable = True

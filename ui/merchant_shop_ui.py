@@ -419,9 +419,10 @@ class MerchantDialogUI(NpcContextMenuUI):
         self.merchant_name = merchant_name
         self.merchant_title = merchant_title
         self._show_recharge = shop_id == "faire_magic_weapons" and self._on_recharge is not None
+        action_lbl = "Hire" if shop_id == "faire_mercenaries" else "Trade"
         options = [
             NpcMenuOption("Talk", self._on_talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
-            NpcMenuOption("Trade", self._on_browse, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption(action_lbl, self._on_browse, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
         ]
         if self._show_recharge:
             options.append(NpcMenuOption("Recharge", self._on_recharge, ROW_COLOR_ALT, TXT_COLOR_WARM))

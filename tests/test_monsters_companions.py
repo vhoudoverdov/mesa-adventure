@@ -2781,7 +2781,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
 
         self.assertIs(MONSTER_TYPES["merc_hedge_mage"], HedgeMageMercenary)
         self.assertIn("merc_hedge_mage", MONSTER_LEVEL_XP)
-        self.assertEqual(len(MERCENARY_CATALOG), 3)
+        self.assertEqual(len(MERCENARY_CATALOG), 4)
         spec = MERCENARY_CATALOG["merc_hedge_mage"]
         self.assertEqual(spec["class_label"], "Hedge-Mage")
         self.assertEqual(spec["characteristics"], MERCENARY_CHARACTERISTICS["merc_hedge_mage"])
@@ -2796,7 +2796,11 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
 
         non_wizard = {
-            sid for sid, sp in SPELL_CATALOG.items() if sp.rank not in (SpellRank.WIZARD, SpellRank.ARCHMAGE) and sid not in MACE_ONLY_SPELL_IDS
+            sid
+            for sid, sp in SPELL_CATALOG.items()
+            if sp.rank not in (SpellRank.WIZARD, SpellRank.ARCHMAGE)
+            and sid not in MACE_ONLY_SPELL_IDS
+            and not getattr(sp, "is_song", False)
         }
         self.assertEqual(set(mage.spell_slots), non_wizard)
         self.assertEqual(HEDGE_MAGE_SPELL_IDS, frozenset(non_wizard))
@@ -3318,3 +3322,200 @@ class TestMercDragToPlayerPack(unittest.TestCase):
         self.assertEqual(p_inv.used_slots, 1)
         self.assertFalse(p_inv.get_slot(0).equipped)
         self.assertIn("xfer", calls)
+
+
+
+class TestBardMercenaryLirael(unittest.TestCase):
+    """Lirael the Bard (`merc_bard`): hiring, persistence, revival, bard-only instruments, Songs & leather gear."""
+
+    def test_lirael_hire_revive_save_roundtrip_and_kit(self) -> None:
+        from assets.monsters import BardMercenary, MONSTER_TYPES
+        from assets.monsters.mercenary import (
+            MERCENARY_CATALOG,
+            MERCENARY_CHARACTERISTICS,
+            Mercenary,
+            create_mercenary,
+        )
+        from core import merc_roster
+        from core.currency import Currency
+        from core.inventory import Inventory
+        from core.leveling import MONSTER_LEVEL_XP
+        from ui.mercenary_ui import hire_mercenary
+
+        self.assertIs(MONSTER_TYPES["merc_bard"], BardMercenary)
+        self.assertIn("merc_bard", MONSTER_LEVEL_XP)
+        spec = MERCENARY_CATALOG["merc_bard"]
+        self.assertEqual(spec["name"], "Lirael the Bard")
+        self.assertEqual(spec["class_label"], "Bard")
+        self.assertEqual(spec["characteristics"], MERCENARY_CHARACTERISTICS["merc_bard"])
+
+        # Hiring & starter kit (crossbow + bolts + Traveler's Lyre)
+        purse = Currency(total_copper=5000)
+        ok, _msg, bard, overflow = hire_mercenary("merc_bard", purse, Inventory(), None, 0.0, 0.0, 0.0)
+        self.assertTrue(ok)
+        self.assertIsInstance(bard, BardMercenary)
+        self.assertEqual(overflow, [])
+        self.assertEqual(bard.inventory.get_equipped("weapon").item_id, "crossbow")
+        self.assertEqual(bard.get_equipped_instrument().item_id, "travelers_lyre")
+        self.assertTrue(bard.inventory.can_equip_instruments)
+
+        # Save/load roundtrip preserves class, crossbow, instrument & bard-equip capability
+        restored = Mercenary.from_save_dict(bard.to_save_dict(), 0.0, 0.0, 0.0)
+        self.assertIsInstance(restored, BardMercenary)
+        self.assertTrue(restored.inventory.can_equip_instruments)
+        self.assertEqual(restored.get_equipped_instrument().item_id, "travelers_lyre")
+
+        # Roster persistence & Brother Aldric revival flow
+        roster: dict = {}
+        merc_roster.store(roster, bard, fallen=True)
+        self.assertTrue(merc_roster.is_fallen(roster, "merc_bard"))
+        self.assertTrue(merc_roster.revive(roster, "merc_bard"))
+        self.assertFalse(merc_roster.is_fallen(roster, "merc_bard"))
+        # Also test direct factory
+        direct = create_mercenary("merc_bard", 1.0, 0.0, 2.0)
+        self.assertIsInstance(direct, BardMercenary)
+
+    def test_instruments_are_bard_only_charm_slot_song_only_and_sparse_at_vendor(self) -> None:
+        import random as _rnd
+
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from assets.magic import SONG_SPELL_IDS
+        from assets.monsters.mercenary import create_mercenary
+        from assets.npcs.vendors import PROFILE_BY_SHOP, vendor_stock_items
+        from core.inventory import Inventory, equip_slot_key
+
+        instrument_ids = (
+            "travelers_lyre",
+            "woodland_panpipes",
+            "minstrels_lute",
+            "silver_strung_cittern",
+            "gilded_court_harp",
+        )
+        for iid in instrument_ids:
+            self.assertIn(iid, ITEM_CATALOG)
+            cat_item = ITEM_CATALOG[iid]
+            self.assertEqual(cat_item.category, "trinket")
+            self.assertEqual(cat_item.subtype, "instrument")
+            for sp_entry in cat_item.spell_pool:
+                self.assertIn(sp_entry.spell_id, SONG_SPELL_IDS)
+            rolled = make_inventory_item(iid, rng=_rnd.Random(7))
+            self.assertIn(rolled.spell_id, SONG_SPELL_IDS)
+            self.assertEqual(equip_slot_key(rolled), "trinket:charm")
+
+        # Player & non-bard mercenaries cannot equip instruments
+        p_inv = Inventory()
+        lyre = make_inventory_item("travelers_lyre", rng=_rnd.Random(1))
+        slot = p_inv.add_item(lyre)
+        ok, msg = p_inv.equip_slot(slot)
+        self.assertFalse(ok)
+        self.assertIn("Bard", msg)
+
+        barb = create_mercenary("merc_barbarian", 0.0, 0.0, 0.0)
+        b_slot = barb.inventory.add_item(make_inventory_item("woodland_panpipes", rng=_rnd.Random(2)))
+        ok_b, _ = barb.inventory.equip_slot(b_slot)
+        self.assertFalse(ok_b)
+
+        # Bard CAN equip an instrument, and it occupies/replaces the Charm slot
+        bard = create_mercenary("merc_bard", 0.0, 0.0, 0.0)
+        charm_slot = bard.inventory.add_item(make_inventory_item("pressed_clover_charm"))
+        ok_c, _ = bard.inventory.equip_slot(charm_slot)
+        self.assertTrue(ok_c)
+        self.assertIsNone(bard.get_equipped_instrument())  # equipping a charm replaced the Lyre
+        lute_slot = bard.inventory.add_item(make_inventory_item("minstrels_lute", rng=_rnd.Random(3)))
+        ok_l, _ = bard.inventory.equip_slot(lute_slot)
+        self.assertTrue(ok_l)
+        self.assertEqual(bard.get_equipped_instrument().item_id, "minstrels_lute")
+        self.assertEqual(bard.inventory.get_equipped("trinket", "charm").item_id, "minstrels_lute")
+
+        # Merchant Vespera sells instruments sparingly (at most 1 per weekly rotation)
+        vespera_profile = PROFILE_BY_SHOP["faire_trinkets"]
+        for ep in range(1, 6):
+            shelf = vendor_stock_items(vespera_profile, epoch=ep)
+            inst_count = sum(1 for it in shelf if getattr(it, "subtype", "") == "instrument")
+            self.assertLessEqual(inst_count, 1, f"Too many instruments ({inst_count}) on Vespera shelf at epoch {ep}")
+
+    def test_persistent_song_party_buffs_immunities_swap_and_clear(self) -> None:
+        from assets.items import make_inventory_item
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import Skeleton
+        from assets.monsters.mercenary import create_mercenary
+        from core.elements import elemental_multiplier
+        from core.inventory import Inventory
+        from core.player_effects import PlayerEffectManager
+        from core.stats import compute_character_stats
+        from core.status_effects import apply_status_to_monster, apply_status_to_player, is_status_immune
+        from ui.status_icons import resolve_icon_art
+
+        bard = create_mercenary("merc_bard", 0.0, 0.0, 0.0)
+        bard.set_char_level(35)
+        # Equip a Gilded Court Harp forced to Archwizard's Song of Peace
+        harp = make_inventory_item("gilded_court_harp")
+        harp.spell_id = "archmage_song_peace"
+        h_slot = bard.inventory.add_item(harp)
+        ok_h, msg_h = bard.inventory.equip_slot(h_slot)
+        self.assertTrue(ok_h, msg_h)
+
+        effects = PlayerEffectManager()
+        summon = Skeleton("ally_skel", 1.0, 1.0, 0.0)
+        summon.is_player_ally = True
+        summon.is_summoned = True
+
+        started, stopped = bard.sync_party_song(effects, [bard, summon])
+        self.assertEqual(started, "Archwizard's Song of Peace")
+        self.assertIsNone(stopped)
+
+        # Persistent: never expires on tick, formats as "Song", resolves to "song" 2D HUD icon
+        song_eff = effects.active_song()
+        self.assertIsNotNone(song_eff)
+        self.assertEqual(song_eff.format_remaining(), "Song")
+        self.assertEqual(resolve_icon_art(song_eff), "song")
+        effects.tick(0.25)
+        effects.tick(0.25)
+        self.assertIsNotNone(effects.active_song())
+
+        # Stat deltas, elemental resistance & Charm/Dread/Sleep immunities apply to player AND allies
+        base_stats = compute_character_stats(Inventory(), None)
+        song_stats = compute_character_stats(Inventory(), effects)
+        self.assertEqual(song_stats.magic, base_stats.magic + 3)
+        self.assertEqual(song_stats.vitality, base_stats.vitality + 3)
+        mit, _ = effects.mitigate_damage(10, "fire")
+        self.assertEqual(mit, 7)  # 30% elemental resist
+        self.assertLess(elemental_multiplier(summon, "fire"), 1.0)
+        self.assertTrue(is_status_immune(summon, "charm"))
+        self.assertTrue(is_status_immune(summon, "dread"))
+        self.assertIsNone(apply_status_to_player(SPELL_CATALOG["adept_dread"], effects, caster_name="Enemy"))
+        ok_charm, _ = apply_status_to_monster(SPELL_CATALOG["archmage_charm"], summon)
+        self.assertFalse(ok_charm)
+
+        # Only one Song active at a time: swapping instruments replaces the Song
+        lyre = make_inventory_item("travelers_lyre")
+        lyre.spell_id = "adept_song_harmony"
+        l_slot = bard.inventory.add_item(lyre)
+        bard.inventory.equip_slot(l_slot)
+        started2, _ = bard.sync_party_song(effects, [bard, summon])
+        self.assertEqual(started2, "Adept's Song of Harmony")
+        self.assertEqual(sum(1 for e in effects.active_list() if e.is_song), 1)
+        self.assertEqual(effects.active_song().spell_id, "adept_song_harmony")
+        self.assertEqual(summon.active_song_id, "adept_song_harmony")
+
+        # When Lirael dies, the Song immediately clears from player and allies
+        bard.hp = 0
+        _, stopped2 = bard.sync_party_song(effects, [bard, summon])
+        self.assertEqual(stopped2, "Adept's Song of Harmony")
+        self.assertIsNone(effects.active_song())
+        self.assertEqual(summon.active_song_id, "")
+        self.assertFalse(is_status_immune(summon, "charm"))
+
+    def test_bard_themed_leather_gear_wearable_by_anyone_with_stats(self) -> None:
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from core.inventory import Inventory
+
+        p_inv = Inventory()
+        for iid in ("feathered_minstrel_cap", "troubadours_brigandine", "merry_outlaws_hose"):
+            self.assertIn(iid, ITEM_CATALOG)
+            self.assertEqual(ITEM_CATALOG[iid].armor_class, "leather")
+            slot = p_inv.add_item(make_inventory_item(iid))
+            ok, msg = p_inv.equip_slot(slot)
+            self.assertTrue(ok, f"Player should be able to equip {iid}: {msg}")
+        self.assertIn("silver_tongued_doublet", ITEM_CATALOG)
+        self.assertEqual(ITEM_CATALOG["silver_tongued_doublet"].armor_class, "leather")

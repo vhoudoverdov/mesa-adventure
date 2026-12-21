@@ -195,7 +195,7 @@ class MercenaryHireUI:
             Entity(
                 parent=self._root,
                 model="quad",
-                scale=(1.30, 0.66),
+                scale=(1.40, 0.70),
                 color=color.rgba32(150, 108, 58, 245),
             ),
             71,
@@ -204,7 +204,7 @@ class MercenaryHireUI:
             Entity(
                 parent=self._root,
                 model="quad",
-                scale=(1.284, 0.644),
+                scale=(1.384, 0.684),
                 color=color.rgba32(107, 79, 54, 252),
             ),
             72,
@@ -214,7 +214,7 @@ class MercenaryHireUI:
             Text(
                 parent=self._root,
                 text="CAPTAIN VANE'S MERCENARY CONTRACTS",
-                position=(0.0, 0.285),
+                position=(0.0, 0.302),
                 origin=(0, 0),
                 scale=1.18,
                 color=color.rgb32(246, 206, 108),
@@ -225,7 +225,7 @@ class MercenaryHireUI:
             Text(
                 parent=self._root,
                 text="",
-                position=(-0.61, 0.235),
+                position=(-0.655, 0.250),
                 origin=(-0.5, 0),
                 scale=0.86,
                 color=color.rgb32(240, 214, 140),
@@ -236,7 +236,7 @@ class MercenaryHireUI:
             Text(
                 parent=self._root,
                 text="",
-                position=(0.61, 0.235),
+                position=(0.655, 0.250),
                 origin=(0.5, 0),
                 scale=0.84,
                 color=color.rgb32(142, 232, 166),
@@ -247,14 +247,14 @@ class MercenaryHireUI:
             Text(
                 parent=self._root,
                 text="Select a mercenary contract. Only one mercenary may serve you at a time.",
-                position=(0.0, -0.255),
+                position=(0.0, -0.275),
                 origin=(0, 0),
                 scale=0.80,
                 color=color.rgb32(222, 204, 160),
             ),
             75,
         )
-        self._close_btn = CloseToggleButton(parent=self._root, position=(0.615, 0.297), on_click=self.hide, size=0.026, base_order=76)
+        self._close_btn = CloseToggleButton(parent=self._root, position=(0.665, 0.314), on_click=self.hide, size=0.026, base_order=76)
 
     def show(self) -> None:
         self._pending_replace_id = None
@@ -338,23 +338,30 @@ class MercenaryHireUI:
         self._status_txt.color = self._status_color
 
         specs = list(MERCENARY_CATALOG.values())
-        xs = [(i - (len(specs) - 1) / 2.0) * 0.41 for i in range(len(specs))]
+        n_specs = max(1, len(specs))
+        card_step = 0.41 if n_specs <= 3 else (1.32 / n_specs)
+        card_w = 0.375 if n_specs <= 3 else (card_step - 0.018)
+        card_h = 0.415
+        wrap_chars = 34 if n_specs <= 3 else 28
+        title_scale = 0.96 if n_specs <= 3 else 0.78
+        btn_w = 0.280 if n_specs <= 3 else (card_w - 0.036)
+        xs = [(i - (n_specs - 1) / 2.0) * card_step for i in range(n_specs)]
         for idx, spec in enumerate(specs):
             cx = xs[idx]
-            card = Entity(parent=self._root, position=(cx, 0.015))
+            card = Entity(parent=self._root, position=(cx, 0.008))
             self._cards.append(card)
             is_current = cur is not None and cur.alive and cur.species_id == spec["species_id"]
             border_c = color.rgb32(118, 224, 146) if is_current else color.rgb32(150, 108, 58)
-            _ui_layer(Entity(parent=card, model="quad", scale=(0.375, 0.365), color=border_c), 73)
-            _ui_layer(Entity(parent=card, model="quad", scale=(0.363, 0.353), color=color.rgb32(84, 60, 40)), 74)
+            _ui_layer(Entity(parent=card, model="quad", scale=(card_w, card_h), color=border_c), 73)
+            _ui_layer(Entity(parent=card, model="quad", scale=(card_w - 0.012, card_h - 0.012), color=color.rgb32(84, 60, 40)), 74)
 
             _ui_layer(
                 Text(
                     parent=card,
                     text=str(spec["name"]),
-                    position=(0.0, 0.145),
+                    position=(0.0, 0.168),
                     origin=(0, 0),
-                    scale=0.98,
+                    scale=title_scale,
                     color=color.rgb32(246, 206, 108),
                 ),
                 76,
@@ -363,9 +370,9 @@ class MercenaryHireUI:
                 Text(
                     parent=card,
                     text=str(spec["class_label"]),
-                    position=(0.0, 0.108),
+                    position=(0.0, 0.132),
                     origin=(0, 0),
-                    scale=0.76,
+                    scale=0.72,
                     color=color.rgb32(214, 196, 158),
                 ),
                 76,
@@ -373,30 +380,30 @@ class MercenaryHireUI:
             cost_c = int(spec["cost_copper"])
             base_hp = int(spec.get("base_hp", 28 if spec["species_id"] == "merc_barbarian" else 20))
             start_stats = merc_start_stats(str(spec["species_id"]))
-            focus_txt = " ".join(
+            focus_txt = "  ".join(
                 f"{STAT_SHORT[k]} {start_stats[k]}" for k in MERC_STAT_FOCUS.get(str(spec["species_id"]), ())
             )
             r_entry = self._roster().get(str(spec["species_id"]))
             fallen = merc_roster.is_fallen(self._roster(), str(spec["species_id"]))
             card_lv = merc_roster.entry_level(r_entry, MERC_START_LEVEL)
-            stats_line = f"HP: {base_hp}   Lv {card_lv}   {focus_txt}"
+            stats_line = f"HP: {base_hp}  |  Lv {card_lv}\n{focus_txt}"
             _ui_layer(
                 Text(
                     parent=card,
                     text=stats_line,
-                    position=(0.0, 0.075),
+                    position=(0.0, 0.080),
                     origin=(0, 0),
-                    scale=0.72,
+                    scale=0.64,
                     color=color.rgb32(152, 232, 168),
                 ),
                 76,
             )
-            # Wrap description
+            # Wrap description cleanly inside card bounds without truncating mid-sentence
             words = str(spec["summary"]).split()
             lines: list[str] = []
             cur_line = ""
             for w in words:
-                if cur_line and len(cur_line) + 1 + len(w) > 34:
+                if cur_line and len(cur_line) + 1 + len(w) > wrap_chars:
                     lines.append(cur_line)
                     cur_line = w
                 else:
@@ -406,10 +413,10 @@ class MercenaryHireUI:
             _ui_layer(
                 Text(
                     parent=card,
-                    text="\n".join(lines[:4]),
-                    position=(0.0, -0.024),
+                    text="\n".join(lines[:6]),
+                    position=(0.0, -0.026),
                     origin=(0, 0),
-                    scale=0.64,
+                    scale=0.62 if n_specs <= 3 else 0.54,
                     color=color.rgb32(222, 206, 172),
                 ),
                 76,
@@ -421,9 +428,9 @@ class MercenaryHireUI:
                     Text(
                         parent=card,
                         text="Currently Hired",
-                        position=(0.0, -0.128),
+                        position=(0.0, -0.152),
                         origin=(0, 0),
-                        scale=0.8,
+                        scale=0.76,
                         color=color.rgb32(132, 236, 158),
                     ),
                     77,
@@ -434,10 +441,10 @@ class MercenaryHireUI:
                 _ui_layer(
                     Text(
                         parent=card,
-                        text=f"Fallen (Lv {card_lv}) - see Brother Aldric",
-                        position=(0.0, -0.128),
+                        text=f"Fallen (Lv {card_lv})\nSee Brother Aldric",
+                        position=(0.0, -0.150),
                         origin=(0, 0),
-                        scale=0.72,
+                        scale=0.62,
                         color=color.rgb32(246, 118, 108),
                     ),
                     77,
@@ -451,13 +458,13 @@ class MercenaryHireUI:
                 if (cur is not None and cur.alive)
                 else f"Hire ({format_copper(cost_c)})"
             )
-            _ui_layer(Entity(parent=card, model="quad", position=(0.0, -0.128), scale=(0.288, 0.064), color=color.rgb32(150, 108, 58)), 75)
+            _ui_layer(Entity(parent=card, model="quad", position=(0.0, -0.152), scale=(btn_w + 0.008, 0.062), color=color.rgb32(150, 108, 58)), 75)
             hire_btn = _ui_layer(
                 Entity(
                     parent=card,
                     model="quad",
-                    position=(0.0, -0.128),
-                    scale=(0.28, 0.056),
+                    position=(0.0, -0.152),
+                    scale=(btn_w, 0.054),
                     color=btn_c,
                     collider="box",
                 ),

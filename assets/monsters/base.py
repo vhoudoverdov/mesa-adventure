@@ -213,6 +213,11 @@ class Monster(ABC):
         self.frailty_timer: float = 0.0
         self.silence_timer: float = 0.0
         self.sleep_timer: float = 0.0
+        # Persistent Bardic Song aura fields (refreshed by an active living Bard mercenary)
+        self.active_song_id: str = ""
+        self.song_resist_bonus: float = 0.0
+        self.song_damage_bonus: int = 0
+        self.song_immunities: frozenset[str] = frozenset()
         self.dread_timer: float = 0.0
         self.dread_from: tuple[float, float] = (0.0, 0.0)
         self.charm_timer: float = 0.0
@@ -853,6 +858,36 @@ class Monster(ABC):
         out = list(self._pending_projectiles)
         self._pending_projectiles.clear()
         return out
+
+    def apply_song_aura(self, spell) -> None:
+        """Apply a persistent Bardic Song aura to this friendly companion."""
+        if spell is None:
+            self.clear_song_aura()
+            return
+        self.active_song_id = str(getattr(spell, "id", "") or "")
+        self.song_resist_bonus = max(0.0, float(getattr(spell, "song_resist_bonus", 0.0) or 0.0))
+        self.song_damage_bonus = int(getattr(spell, "song_damage_bonus", 0) or 0)
+        imm = frozenset(str(k).lower() for k in (getattr(spell, "song_immunities", ()) or ()))
+        self.song_immunities = imm
+        # Cleanse any active affliction the Song grants immunity to
+        if "poison" in imm:
+            self.poison_timer = 0.0
+        if "sleep" in imm:
+            self.sleep_timer = 0.0
+        if "dread" in imm:
+            self.dread_timer = 0.0
+        if "charm" in imm and getattr(self, "charm_timer", 0.0) > 0.0:
+            if hasattr(self, "break_charm"):
+                self.break_charm()
+            else:
+                self.charm_timer = 0.0
+
+    def clear_song_aura(self) -> None:
+        """Clear any persistent Bardic Song aura on this companion."""
+        self.active_song_id = ""
+        self.song_resist_bonus = 0.0
+        self.song_damage_bonus = 0
+        self.song_immunities = frozenset()
 
     def take_damage(
         self,

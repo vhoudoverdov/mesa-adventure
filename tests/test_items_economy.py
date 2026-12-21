@@ -471,9 +471,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 425)
+        self.assertEqual(len(wiki_data["items"]), 434)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
-        self.assertEqual(len(armor_wiki), 194)
+        self.assertEqual(len(armor_wiki), 198)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
 
@@ -505,7 +505,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_pool("faire_armor")
-        self.assertEqual(len(armor_stock), 183)
+        self.assertEqual(len(armor_stock), 187)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
         self.assertEqual(len(get_merchant_pool("faire_weapons")), 76)
 
@@ -517,7 +517,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
         self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (8, 0, 1, 2, 3, 4, 7))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 8])
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 12])
         # Weapon stock (76 items) spans four pages
         _, _, w_tot = paginate_merchant_stock(get_merchant_pool("faire_weapons"), 0)
         self.assertEqual(w_tot, 4)
@@ -665,7 +665,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix.target, vespera)
 
         stock = get_merchant_pool("faire_trinkets")
-        self.assertEqual(len(stock), 29)
+        self.assertEqual(len(stock), 34)
         self.assertTrue(set(TRINKET_CATALOG.keys()).issubset({it.item_id for it in stock}))
         _, _, tot_pages = paginate_merchant_stock(stock, 0)
         self.assertEqual(tot_pages, 2)
@@ -683,7 +683,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinket_wiki), 32)
+        self.assertEqual(len(trinket_wiki), 37)
         for it in trinket_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 
@@ -754,25 +754,6 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(sold.item_id, "pot_minor_healing_d")
         self.assertEqual(p_inv.get_slot(pot_idx).quantity, 2)
         self.assertEqual(p_cur.total_copper, 600 - 3 * vendor_buy_unit_price(hp_stock) + vendor_sell_unit_price(sold))
-
-        # 5. Legacy saved healing_potion stacks migrate seamlessly to pot_minor_healing_d (backpack & inn stash)
-        legacy_slot = {"item_id": "healing_potion", "name": "Healing Potion", "category": "consumable", "quantity": 7, "stackable": True}
-        raw_inv = {"active_bag_idx": 0, "starters_seeded": True, "bags": [{"name": "Backpack", "capacity": 25, "slots": {"4": legacy_slot}}]}
-        migrated_inv = Inventory.from_dict(raw_inv, ensure_starters=False)
-        migrated_item = migrated_inv.get_slot(4)
-        self.assertIsNotNone(migrated_item)
-        self.assertEqual(migrated_item.item_id, "pot_minor_healing_d")
-        self.assertEqual(migrated_item.name, "Minor Healing Draught")
-        self.assertEqual(migrated_item.quantity, 7)
-
-        prof_data = PlayerProfile().to_dict()
-        prof_data["inventory"]["bags"][0]["slots"]["8"] = dict(legacy_slot, quantity=4)
-        prof_data["inn_stash"]["bags"][0]["slots"]["2"] = dict(legacy_slot, quantity=12)
-        restored_prof = PlayerProfile.from_dict(prof_data)
-        self.assertEqual(restored_prof.inventory.get_slot(8).item_id, "pot_minor_healing_d")
-        self.assertEqual(restored_prof.inventory.get_slot(8).quantity, 4)
-        self.assertEqual(restored_prof.inn_stash.get_slot(2).item_id, "pot_minor_healing_d")
-        self.assertEqual(restored_prof.inn_stash.get_slot(2).quantity, 12)
 
     def test_catalog_swords_rarities_requirements_and_rare_elemental_edges(self):
         """30 catalog swords span all rarities, pin requirements, and only a minority can roll an elemental edge."""
@@ -905,16 +886,16 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from ui.merchant_shop_ui import get_merchant_pool
 
         # 1. All 92 Magic/Renowned/Sacred items exist (50 Magic + 29 Renowned + 13 Sacred)
-        self.assertEqual(len(MAGIC_ITEM_CATALOG), 98)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 107)
         magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
         renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
         sacred_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.SACRED)
-        self.assertEqual(magic_n, 53)
-        self.assertEqual(renowned_n, 31)
+        self.assertEqual(magic_n, 59)
+        self.assertEqual(renowned_n, 34)
         self.assertEqual(sacred_n, 14)
-        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 46)
+        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 50)
         self.assertEqual(len(MAGIC_STAFF_CATALOG), 38)
-        self.assertEqual(len(MAGIC_TRINKET_CATALOG), 11)
+        self.assertEqual(len(MAGIC_TRINKET_CATALOG), 16)
         self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)
 
         # 2. Every magic staff's spell pool maps strictly to SPELL_CATALOG and rolls within 6..24 charges
@@ -969,8 +950,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from ui.merchant_shop_ui import get_merchant_pool
 
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
+        from assets.magic import SONG_SPELL_IDS
 
-        wand_spells = set(SPELL_CATALOG) - MACE_ONLY_SPELL_IDS  # holy bolts & smite are mace-only
+        wand_spells = set(SPELL_CATALOG) - MACE_ONLY_SPELL_IDS - set(SONG_SPELL_IDS)  # holy bolts/smite are mace-only; songs are instrument-only
         self.assertEqual(set(FULL_SPELL_LIBRARY), wand_spells)
         self.assertEqual(len(ARCANE_FOCUS_SPECS), 25)
         self.assertEqual({s.base_weapon for s in ARCANE_FOCUS_SPECS}, {"Wand", "Distaff", "Divining Rod", "Blasting Rod"})

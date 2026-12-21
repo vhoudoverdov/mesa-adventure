@@ -1336,3 +1336,359 @@ class HedgeMageMercenaryVisual:
     def destroy_all(self) -> None:
         for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text, self.bubble_bg, self.bubble_text):
             destroy(e)
+
+
+
+class BardMercenaryVisual:
+    """Lirael the Bard 3D rig: woodland merry-man blending Forestman green tunic & feathered cap with
+    lively crimson/gold performer flair, slung back-lyre, dynamic equipment, and lightweight occasional
+    fluttering musical notes while a Song is active."""
+
+    _DEFAULT_TORSO_RGB = (46, 126, 66)
+    _DEFAULT_SLEEVE_RGB = (52, 134, 72)
+    _DEFAULT_LEG_RGB = (62, 92, 54)
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self._phase = (abs(hash(monster.id)) % 100) * 0.17
+        self._parts: list[list] = []
+        self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
+        self._equipped_key: tuple[str, ...] | None = None
+        self._weapon_mode: str = "one_handed"
+        self._weapon_tip_fx = None
+        self._last_visual_mode: tuple[bool, bool] | None = None
+
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+
+        skin = (224, 186, 152)
+        tunic = self._DEFAULT_TORSO_RGB
+        sleeve = self._DEFAULT_SLEEVE_RGB
+        hose = self._DEFAULT_LEG_RGB
+        crimson = (168, 44, 58)
+        gold = (238, 196, 74)
+        leather = (104, 68, 40)
+        hair = (118, 72, 38)
+        cap_green = (38, 108, 56)
+
+        def part(pos, scl, rgb, *, par=None, rot=(0, 0, 0), emissive: bool = False, alpha: int | None = None) -> Entity:
+            col = color.rgba32(rgb[0], rgb[1], rgb[2], alpha) if alpha is not None else color.rgb32(*rgb)
+            e = Entity(
+                parent=self.body_pivot if par is None else par,
+                model="cube",
+                position=pos,
+                scale=scl,
+                rotation=rot,
+                color=col,
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append([e, rgb])
+            return e
+
+        # Nimble woodland boots & hose
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.52, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.52, 0.0))
+        self._leg_meshes: list[Entity] = []
+        for leg in (self.leg_l, self.leg_r):
+            self._leg_meshes.append(part((0.0, -0.21, 0.0), (0.19, 0.42, 0.20), hose, par=leg))
+            part((0.0, -0.43, 0.015), (0.21, 0.14, 0.25), leather, par=leg)
+            part((0.0, -0.34, 0.015), (0.234, 0.045, 0.274), gold, par=leg)
+
+        # Forest-green merry-man tunic, crimson sash, brass belt buckle & slung wooden lyre on back
+        self._torso_mesh = part((0.0, 0.92, 0.0), (0.50, 0.62, 0.30), tunic)
+        self._default_chest_parts: list[Entity] = [
+            part((0.0, 0.65, 0.0), (0.54, 0.11, 0.34), leather),
+            part((0.0, 0.65, 0.184), (0.14, 0.09, 0.025), gold),
+            part((0.0, 0.94, 0.168), (0.11, 0.54, 0.020), crimson, rot=(0, 0, 26)),
+            part((0.0, 0.94, -0.168), (0.11, 0.54, 0.020), crimson, rot=(0, 0, -26)),
+            part((0.0, 1.19, -0.02), (0.58, 0.14, 0.36), crimson),
+            part((0.0, 1.11, -0.02), (0.604, 0.03, 0.384), gold),
+        ]
+        # Slung back lyre (visible decorative instrument)
+        self._back_lyre = Entity(parent=self.body_pivot, position=(0.04, 0.96, -0.22), rotation=(0.0, 0.0, -22.0))
+        part((0.0, -0.12, 0.0), (0.30, 0.16, 0.068), (178, 122, 58), par=self._back_lyre)
+        part((-0.105, 0.06, 0.0), (0.048, 0.28, 0.046), (146, 94, 42), par=self._back_lyre)
+        part((0.105, 0.06, 0.0), (0.048, 0.28, 0.046), (146, 94, 42), par=self._back_lyre)
+        part((0.0, 0.20, 0.0), (0.324, 0.05, 0.068), gold, par=self._back_lyre)
+
+        # Expressive head, mischievous grin, curly hair & Forestman-style feathered cap
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.36, 0.0))
+        part((0.0, 0.18, 0.0), (0.36, 0.36, 0.36), skin, par=self.head_pivot)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.082, 0.21, 0.188), (0.068, 0.052, 0.014), (246, 244, 240), par=self.head_pivot)
+            part((sgn * 0.080, 0.21, 0.202), (0.038, 0.038, 0.012), (48, 126, 74), par=self.head_pivot)
+            part((sgn * 0.084, 0.258, 0.190), (0.082, 0.020, 0.014), hair, par=self.head_pivot)
+        part((0.01, 0.095, 0.188), (0.12, 0.022, 0.012), (148, 72, 62), par=self.head_pivot, rot=(0, 0, 6))
+        part((0.0, 0.20, -0.196), (0.38, 0.24, 0.036), hair, par=self.head_pivot)
+        self._default_head_parts: list[Entity] = [
+            part((0.0, 0.37, -0.01), (0.42, 0.10, 0.44), cap_green, par=self.head_pivot),
+            part((0.0, 0.46, -0.02), (0.34, 0.14, 0.36), cap_green, par=self.head_pivot, rot=(-8, 0, 0)),
+            part((0.0, 0.326, -0.01), (0.444, 0.035, 0.464), gold, par=self.head_pivot),
+            part((0.23, 0.49, -0.02), (0.045, 0.26, 0.09), crimson, par=self.head_pivot, rot=(-16, 0, -24)),
+            part((0.27, 0.58, -0.05), (0.035, 0.12, 0.07), gold, par=self.head_pivot, rot=(-22, 0, -28)),
+        ]
+
+        # Sleeved arms pivoted outside torso half-width (0.25 -> 0.36)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 1.16, 0.0))
+        self._arm_l_mesh = part((0.0, -0.20, 0.0), (0.17, 0.44, 0.18), sleeve, par=self.arm_l)
+        part((0.0, -0.37, 0.0), (0.19, 0.08, 0.20), gold, par=self.arm_l)
+        part((0.0, -0.43, 0.0), (0.14, 0.10, 0.14), skin, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 1.16, 0.0))
+        self._arm_r_mesh = part((0.0, -0.20, 0.0), (0.17, 0.44, 0.18), sleeve, par=self.arm_r)
+        part((0.0, -0.37, 0.0), (0.19, 0.08, 0.20), gold, par=self.arm_r)
+        part((0.0, -0.43, 0.0), (0.14, 0.10, 0.14), skin, par=self.arm_r)
+
+        self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.42, 0.06))
+        self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.42, 0.06))
+        self.weapon_2h_piv = Entity(parent=self.body_pivot, position=(0.0, 0.96, 0.38), rotation=(-88.0, 0.0, 0.0))
+
+        # Ultra-lightweight occasional fluttering musical notes above Lirael when a Song is active
+        self._song_notes: list[Entity] = []
+        for idx in range(2):
+            note_root = Entity(parent=self.root, enabled=False)
+            note_col = color.rgb32(252, 224, 96) if idx == 0 else color.rgb32(142, 232, 255)
+            Entity(parent=note_root, model="cube", position=(0.0, 0.0, 0.0), scale=(0.075, 0.060, 0.035), color=note_col, shader=unlit_shader, unlit=True)
+            Entity(parent=note_root, model="cube", position=(0.030, 0.085, 0.0), scale=(0.022, 0.16, 0.025), color=note_col, shader=unlit_shader, unlit=True)
+            self._song_notes.append(note_root)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.82, 0.03, 0.82),
+            color=color.rgba32(12, 16, 14, 120),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.156, 0.015), color=color.rgba32(12, 20, 16, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.15, 0.010), color=color.rgb32(76, 232, 134), enabled=False), 9)
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(158, 250, 186), enabled=False),
+            10,
+        )
+        self.bubble_bg = _plate_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 238), enabled=False),
+            11,
+        )
+        self.bubble_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(28, 24, 22), use_tags=False, enabled=False),
+            12,
+        )
+        self._last_bubble: str = ""
+        self._allow_speech_ui: bool = True
+        self._sync_equipped_gear()
+
+    def _set_base_part_rgb(self, target_ent: Entity, rgb: tuple[int, int, int]) -> None:
+        target_ent.color = color.rgb32(*rgb)
+        for pair in self._parts:
+            if pair[0] is target_ent:
+                pair[1] = rgb
+                break
+
+    def _sync_equipped_gear(self) -> None:
+        key = _merc_equip_snapshot(self.monster)
+        if key == self._equipped_key:
+            return
+        self._equipped_key = key
+        for ent, _, _ in self._equip_parts:
+            ent.enabled = False
+            ent.parent = None
+            destroy(ent)
+        self._equip_parts.clear()
+
+        inv = getattr(self.monster, "inventory", None)
+        eq_wpn = inv.get_equipped("weapon") if inv is not None else None
+        eq_off = inv.get_equipped("offhand") if inv is not None else None
+        eq_head = inv.get_equipped("armor", "head") if inv is not None else None
+        eq_chest = inv.get_equipped("armor", "chest") if inv is not None else None
+        eq_legs = inv.get_equipped("armor", "legs") if inv is not None else None
+        eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
+        eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
+
+        def overlay(pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0)) -> Entity:
+            ent = Entity(
+                parent=parent or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._equip_parts.append((ent, rgb, False))
+            return ent
+
+        self._weapon_mode = _classify_merc_weapon_mode(eq_wpn)
+        self._weapon_tip_fx = None
+        wid = str(getattr(eq_wpn, "item_id", "") or "") if eq_wpn is not None else ""
+        if self._weapon_mode == "two_handed" and wid:
+            pts, _ = build_held_weapon_parts(self.weapon_2h_piv, wid)
+            self._equip_parts.extend(pts)
+            self._weapon_tip_fx = getattr(self.weapon_2h_piv, "_staff_tip_fx", None)
+            self.weapon_2h_piv.position = (0.0, 0.96, 0.38)
+            self.weapon_2h_piv.rotation = (-88.0, 0.0, 0.0)
+        elif self._weapon_mode == "dual_wield" and wid:
+            pts_r, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
+            pts_l, _ = build_held_weapon_parts(self.weapon_l_piv, wid)
+            self._equip_parts.extend(pts_r)
+            self._equip_parts.extend(pts_l)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
+            self.weapon_r_piv.rotation = (-12.0, 0.0, 0.0)
+            self.weapon_l_piv.rotation = (-12.0, 0.0, 0.0)
+        elif self._weapon_mode == "one_handed" and wid:
+            pts, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
+            self._equip_parts.extend(pts)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
+            self.weapon_r_piv.rotation = (-32.0, 0.0, 0.0)
+
+        if eq_off is not None and self._weapon_mode != "two_handed":
+            oid = str(getattr(eq_off, "item_id", "") or "")
+            if oid:
+                self._equip_parts.extend(build_held_shield_parts(self.weapon_l_piv, oid))
+
+        has_head = eq_head is not None
+        for p in self._default_head_parts:
+            _set_enabled(p, not has_head)
+        if has_head:
+            h_p, h_a, h_cls = resolve_armor_visual_palette(eq_head)
+            build_head_armor_overlays(
+                overlay,
+                self.head_pivot,
+                h_p,
+                h_a,
+                h_cls,
+                head_w=0.36,
+                head_h=0.36,
+                head_d=0.36,
+                head_center_y=0.18,
+            )
+
+        has_chest = eq_chest is not None
+        for p in self._default_chest_parts:
+            _set_enabled(p, not has_chest)
+        if has_chest:
+            c_p, c_a, c_cls = resolve_armor_visual_palette(eq_chest)
+            self._set_base_part_rgb(self._torso_mesh, c_p)
+            self._set_base_part_rgb(self._arm_l_mesh, c_p)
+            self._set_base_part_rgb(self._arm_r_mesh, c_p)
+            overlay((0.0, 0.65, 0.0), (0.55, 0.11, 0.34), c_a)
+            overlay((0.0, 1.19, 0.0), (0.56, 0.10, 0.34), c_a)
+        else:
+            self._set_base_part_rgb(self._torso_mesh, self._DEFAULT_TORSO_RGB)
+            self._set_base_part_rgb(self._arm_l_mesh, self._DEFAULT_SLEEVE_RGB)
+            self._set_base_part_rgb(self._arm_r_mesh, self._DEFAULT_SLEEVE_RGB)
+
+        if eq_legs is not None:
+            l_p, _l_a, _l_cls = resolve_armor_visual_palette(eq_legs)
+            for lm in self._leg_meshes:
+                self._set_base_part_rgb(lm, l_p)
+        else:
+            for lm in self._leg_meshes:
+                self._set_base_part_rgb(lm, self._DEFAULT_LEG_RGB)
+
+        build_hand_foot_overlays(overlay, eq_hands, eq_feet, (self.arm_l, self.arm_r), (self.leg_l, self.leg_r), "rogue")
+        self._last_visual_mode = None
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        self._sync_equipped_gear()
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            _apply_merc_ko(self, m, hip_h=0.52)
+            for note in self._song_notes:
+                _set_enabled(note, False)
+            for e in (self.hp_bg, self.hp_fill, self.label_text, self.bubble_bg, self.bubble_text):
+                _set_enabled(e, False)
+            return
+        _restore_merc_weapons(self)
+
+        stride = math.sin(time_s * 7.8 + self._phase) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.05
+        self.body_pivot.rotation = (5.0 * m.speed_ratio, 0.0, 0.0)
+        self.leg_l.rotation_x = stride * 30.0
+        self.leg_r.rotation_x = -stride * 30.0
+
+        if self._weapon_mode == "two_handed":
+            chop = 68.0 * math.sin(min(1.0, m.attack_swing_timer / 0.30) * math.pi) if m.attack_swing_timer > 0.0 else 0.0
+            self.arm_l.rotation = (-74.0 + stride * 4.5 + chop * 0.45, 0.0, -40.0)
+            self.arm_r.rotation = (-66.0 + stride * 4.5 + chop * 0.45, 0.0, 40.0)
+            self.weapon_2h_piv.position = (0.0, 0.96 - chop * 0.002, 0.38 + chop * 0.002)
+            self.weapon_2h_piv.rotation = (-88.0 + chop, 0.0, 0.0)
+        elif self._weapon_mode == "dual_wield":
+            swing = -78.0 * math.sin(m.attack_swing_timer * 13.0) if m.attack_swing_timer > 0.0 else (-22.0 + stride * 26.0)
+            self.arm_r.rotation = (swing, 0.0, 0.0)
+            self.arm_l.rotation = (-swing * 0.65 - 18.0, 0.0, 0.0)
+        else:
+            aim = -76.0 if m.attack_swing_timer > 0.0 else (stride * 22.0 - 20.0)
+            self.arm_r.rotation = (aim, 0.0, 0.0)
+            self.arm_l.rotation = (-stride * 22.0, 0.0, 0.0)
+            apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+
+        # Occasional lightweight fluttering musical notes above Lirael when singing
+        singing = bool(getattr(m, "active_song_id", ""))
+        for idx, note in enumerate(self._song_notes):
+            if singing:
+                cycle = (time_s * 0.45 + self._phase + idx * 0.5) % 2.2
+                vis = cycle < 1.1
+                _set_enabled(note, vis)
+                if vis:
+                    t = cycle / 1.1
+                    side = -0.26 if idx == 0 else 0.26
+                    note.position = (
+                        side + math.sin(t * math.pi * 2.0) * 0.10,
+                        1.88 + t * 0.52,
+                        math.cos(t * math.pi * 2.0) * 0.08,
+                    )
+                    note.rotation_y = time_s * 70.0 + idx * 90.0
+            else:
+                _set_enabled(note, False)
+
+        flashing = m.hit_flash_timer > 0.0
+        mode = (flashing, False)
+        if mode != self._last_visual_mode:
+            self._last_visual_mode = mode
+            for ent, rgb in self._parts:
+                ent.color = color.rgba32(255, 132, 122, 235) if flashing else color.rgb32(*rgb)
+            for ent, rgb, is_unlit in self._equip_parts:
+                if is_unlit and not flashing:
+                    ent.color = color.rgb32(*rgb)
+                elif flashing:
+                    ent.color = color.rgba32(255, 132, 122, 235)
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        if self._weapon_tip_fx is not None:
+            animate_staff_tip_fx(
+                self._weapon_tip_fx,
+                time_s,
+                phase=self._phase,
+                flashing=flashing,
+            )
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        p2d = _world_to_plate(Vec3(m.x, m.y + 2.15, m.z)) if dist2 < 34.0 * 34.0 else None
+        if show_ui and p2d is not None:
+            ux, uy = p2d
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy)
+            fw = 0.14 * ratio
+            self.hp_fill.scale = (max(0.001, fw), 0.010)
+            self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
+            self.label_text.position = (ux, uy + 0.014)
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, True)
+        else:
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+        _set_enabled(self.bubble_bg, False)
+        _set_enabled(self.bubble_text, False)
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text, self.bubble_bg, self.bubble_text):
+            destroy(e)

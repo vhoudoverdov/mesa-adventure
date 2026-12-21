@@ -85,6 +85,23 @@ MERCENARY_CHARACTERISTICS: dict[str, tuple[MercenaryCharacteristic, ...]] = {
             value=0.31,
         ),
     ),
+    "merc_bard": (
+        MercenaryCharacteristic(
+            id="bardic_repertoire",
+            name="Bardic Repertoire",
+            description=(
+                "Equips Musical Instrument trinkets in his Charm slot to sustain one persistent "
+                "Song aura across the player and all friendly companions while alive and present."
+            ),
+            value=1.0,
+        ),
+        MercenaryCharacteristic(
+            id="crossbow_skirmisher",
+            name="Crossbow Skirmisher",
+            description="Fights from mid-range with a crossbow and bolts while keeping his Song ringing.",
+            value=1.0,
+        ),
+    ),
 }
 
 # Mercenaries level like the player (1 stat point per level, same XP curve) but spend their own points.
@@ -94,6 +111,7 @@ MERC_STAT_FOCUS: dict[str, tuple[str, ...]] = {
     "merc_barbarian": ("strength", "vitality"),
     "merc_rogue": ("dexterity", "vitality"),
     "merc_hedge_mage": ("magic", "vitality"),
+    "merc_bard": ("dexterity", "magic"),
 }
 
 
@@ -110,7 +128,12 @@ def merc_start_stats(species_id: str) -> dict[str, int]:
 # (`adept_fiddle`, `wizard_disengage`); every attempt springs the trap. Fennick's miscast/brilliance log lines and
 # quirk speech are deliberately sparse (`take_log_flavor()` / `_take_speech_flavor()` throttle them; mechanics unchanged).
 # Legacy hire prices; `core.economy.MERCENARY_COST_SCALE` lifts them to 2.5k/2.5k/3k (about one Magic item).
-MERCENARY_HIRE_BASE_COPPER: dict[str, int] = {"merc_barbarian": 250, "merc_rogue": 250, "merc_hedge_mage": 300}
+MERCENARY_HIRE_BASE_COPPER: dict[str, int] = {
+    "merc_barbarian": 250,
+    "merc_rogue": 250,
+    "merc_hedge_mage": 300,
+    "merc_bard": 275,
+}
 
 MERCENARY_CATALOG: dict[str, dict] = {
     "merc_barbarian": {
@@ -138,6 +161,16 @@ MERCENARY_CATALOG: dict[str, dict] = {
         "base_atk": 2,
         "characteristics": MERCENARY_CHARACTERISTICS["merc_hedge_mage"],
         "summary": "Self-taught caster who knows every non-Wizard spell. Brilliant when it counts, but fizzles and forgets.",
+    },
+    "merc_bard": {
+        "species_id": "merc_bard",
+        "name": "Lirael the Bard",
+        "class_label": "Bard",
+        "cost_copper": MERCENARY_HIRE_BASE_COPPER["merc_bard"] * MERCENARY_COST_SCALE,
+        "base_hp": 20,
+        "base_atk": 4,
+        "characteristics": MERCENARY_CHARACTERISTICS["merc_bard"],
+        "summary": "Fast-talking merry-man wielding a crossbow and musical instruments. Performs persistent party-wide Song buffs while alive and present.",
     },
 }
 
@@ -492,6 +525,89 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         "low_hp_clutch": (
             "Okay, this is the part where I stop messing around! Focus, Fennick, focus!",
             "Right, enough, everyone's in danger, and I remember the incantation! For once!",
+        ),
+    },
+    "merc_bard": {
+        "hired": (
+            "Lirael at your service! Keep the bolts coming and I'll keep the whole company singing.",
+            "Coin accepted, chord struck—let's go make a story worth telling at the tavern!",
+            "Don't worry about the trouble ahead; I've talked my way out of worse with half a lute string.",
+        ),
+        "enter_tavern": (
+            "Ah, warm hearth, clinking tankards, and an audience that hasn't heard my latest ballad yet!",
+            "If the innkeeper asks about last autumn's tab, tell him I'm my own twin brother.",
+        ),
+        "enter_temple": (
+            "Lovely acoustics in here—shame the clerics frown on a jaunty lute solo.",
+            "Mind your step, friend. Brother Aldric has a sharper ear for fibs than most magistrates.",
+        ),
+        "enter_library": (
+            "All these dusty histories and not a single stanza about my escape from the sheriff's cellar!",
+            "Shhh—I'm whispering, see? Even a minstrel knows not to cross a librarian.",
+        ),
+        "enter_fortress": (
+            "Now this is proper woodland style! Green canopies, hidden walkways, and honest merry-men.",
+        ),
+        "enter_bell_shrine": (
+            "A sunken bell tower in the fen? Bet that bronze bell rings a haunting fifth.",
+        ),
+        "enter_castle": (
+            "High arches, royal banners, and guards who take themselves far too seriously. I love it already.",
+        ),
+        "enter_tomb_general": (
+            "Damp stone, rattling bones, and terrible lighting—nothing a good marching tune won't fix!",
+            "Stay in earshot, friend. My song keeps our nerves steady even when the crypts groan.",
+        ),
+        "enter_tomb_caverns": (
+            "Hear that echo off the dwarven rails? Finest natural concert hall under the mountain!",
+        ),
+        "enter_tomb_grotto": (
+            "Salt spray and smugglers' coves—careful, this place practically writes its own sea shanty.",
+        ),
+        "enter_tomb_arcane": (
+            "Floating stone and humming starlight... even I might struggle to talk our way past that.",
+        ),
+        "biome_crownwatch": (
+            "Ah, Crownwatch! Fine markets, finer hats, and at least three bailiffs I'd rather nod to from across the square.",
+            "Keep an eye on Vespera's trinket stall—she occasionally tucks a rare instrument behind the charms.",
+        ),
+        "biome_cold": (
+            "Brrr! Cold air's murder on gut strings—let's keep moving before my fingers freeze to the trigger.",
+        ),
+        "biome_arid": (
+            "Dry heat warps good ashwood, friend. Point us toward some shade—or a very lucrative canyon.",
+        ),
+        "biome_hollow_fen": (
+            "Lanterns bobbing over bog water... feels like the opening verse of a cautionary folk song.",
+        ),
+        "biome_coast": (
+            "Warm breeze, bright surf, and not a tax collector in sight. Care for a ballad by the tide?",
+        ),
+        "biome_dwarven": (
+            "Hammer-song on the ridge! Say what you will about mountain folk, they keep impeccable rhythm.",
+        ),
+        "biome_wilds": (
+            "Tall oaks, mossy trails, and a feathered cap—now this is where a merry-man belongs!",
+            "Greenwood air always puts a spring in my step and a tune on my strings.",
+        ),
+        "notice_board": (
+            "Let's see who's paying gold for heroics today—and whether they'll pay double for a poem about it.",
+        ),
+        "notice_claimed": (
+            "Heavy purse, clean getaway, and not a scratch on the feather. Drinks are on us!",
+        ),
+        "loot_chest": (
+            "A chest! Let's hope there's a fine instrument or a velvet doublet tucked inside.",
+        ),
+        "locked_chest_blocked": (
+            "I can talk a guard out of his keys, friend, but that iron padlock isn't listening.",
+        ),
+        "enemy_flee": (
+            "Off you go, then! Tell your friends Lirael sends his warmest regards!",
+            "See? Half of winning a fight is looking dashing enough to make them reconsider!",
+        ),
+        "spot_fiend_alien": (
+            "Right—I'm fairly certain that thing doesn't speak Common. Crossbow it is!",
         ),
     },
 }
@@ -1441,8 +1557,12 @@ class HedgeMageMercenary(Mercenary):
 
         self.spell_slots: dict[str, SpellSlot] = {}
         for sid, atk in SPELL_CATALOG.items():
-            if atk.rank in (SpellRank.WIZARD, SpellRank.ARCHMAGE) or sid in MACE_ONLY_SPELL_IDS:
-                continue  # Archmage/Wizard-rank spells and the mace-only holy spells are not in his grimoire
+            if (
+                atk.rank in (SpellRank.WIZARD, SpellRank.ARCHMAGE)
+                or sid in MACE_ONLY_SPELL_IDS
+                or getattr(atk, "is_song", False)
+            ):
+                continue  # Archmage/Wizard-rank, mace-only holy, and Bardic Song spells are not in his grimoire
             base_recharge = atk.recharge_seconds
             # He is slow to refill his pools: 60% longer than a regular caster.
             recharge = float(base_recharge) * 1.6 if base_recharge else 16.0
@@ -1835,15 +1955,165 @@ class HedgeMageMercenary(Mercenary):
                 self._queue_speech(key)
 
 
+class BardMercenary(Mercenary):
+    """Lirael the Bard (`merc_bard`) — fast-talking merry-man skirmisher with crossbow & persistent Songs."""
+
+    follow_leash: float = 4.6
+    spot_range: float = 15.0
+
+    def __init__(
+        self,
+        monster_id: str,
+        x: float,
+        z: float,
+        y: float = 0.0,
+        temperament: str = "passive",
+        facing_deg: float = 0.0,
+        seed: int = 0,
+        inventory: Inventory | None = None,
+    ) -> None:
+        if inventory is None:
+            from assets.items import make_inventory_item
+
+            inventory = Inventory()
+            inventory.can_equip_instruments = True
+            rng_init = random.Random(int(seed) if seed else 42)
+            xbow = make_inventory_item("crossbow", rng=rng_init)
+            xbow_slot = inventory.add_item(xbow)
+            if xbow_slot is not None:
+                inventory.equip_slot(xbow_slot)
+            bolts = make_inventory_item("bolts", quantity=50, rng=rng_init)
+            inventory.add_item(bolts)
+            lyre = make_inventory_item("travelers_lyre", rng=rng_init)
+            lyre_slot = inventory.add_item(lyre)
+            if lyre_slot is not None:
+                inventory.equip_slot(lyre_slot)
+        else:
+            inventory.can_equip_instruments = True
+        super().__init__(
+            monster_id=monster_id,
+            x=x,
+            z=z,
+            y=y,
+            temperament=temperament,
+            facing_deg=facing_deg,
+            seed=seed,
+            inventory=inventory,
+        )
+        self.inventory.can_equip_instruments = True
+        self._last_announced_song_id: str = ""
+        from assets.magic.spells import SONG_SPELL_IDS, SPELL_CATALOG, SpellSlot
+        self._song_slots: dict[str, SpellSlot] = {
+            sid: SpellSlot(SPELL_CATALOG[sid]) for sid in SONG_SPELL_IDS if sid in SPELL_CATALOG
+        }
+
+    @property
+    def species_id(self) -> str:
+        return "merc_bard"
+
+    @property
+    def name(self) -> str:
+        return "Lirael the Bard"
+
+    @property
+    def base_max_hp(self) -> int:
+        return 20
+
+    @property
+    def base_attack_damage(self) -> int:
+        return 4
+
+    @property
+    def move_speed(self) -> float:
+        base = 3.55 * self._gear_stats.move_speed_multiplier
+        if self.is_hasted:
+            base *= self.haste_speed_multiplier
+        if self.is_enraged:
+            base *= self.enrage_speed_multiplier
+        return base
+
+    @property
+    def attack_range(self) -> float:
+        if self.has_ranged_weapon_equipped:
+            return 10.5
+        return 2.0
+
+    @property
+    def attack_cooldown(self) -> float:
+        base = 1.05
+        if self.is_hasted:
+            base *= 0.80
+        if self.is_enraged:
+            base *= 0.85
+        return max(0.45, base)
+
+    @property
+    def collision_radius(self) -> float:
+        return 0.44
+
+    def get_equipped_instrument(self):
+        """Return the currently equipped musical instrument trinket, or None."""
+        return self.inventory.get_equipped("trinket", "instrument")
+
+    def equipped_song_spell(self):
+        """Return the `SongSpell` bound to Lirael's equipped instrument, or None."""
+        inst = self.get_equipped_instrument()
+        if inst is None or not getattr(inst, "spell_id", None):
+            return None
+        from assets.magic.spells import SPELL_CATALOG
+
+        sp = SPELL_CATALOG.get(str(inst.spell_id))
+        if sp is not None and getattr(sp, "is_song", False):
+            return sp
+        return None
+
+    def sync_party_song(self, player_effects, allies=()) -> tuple[str | None, str | None]:
+        """Keep the party-wide persistent Song in sync with Lirael's life & equipped instrument.
+
+        Returns `(started_song_name, stopped_song_name)` when a transition occurs.
+        """
+        sp = self.equipped_song_spell() if (self.alive and not self.removed) else None
+        party_allies = [self]
+        for a in (allies or ()):
+            if a is not None and a is not self and getattr(a, "is_player_ally", False):
+                party_allies.append(a)
+        if sp is not None:
+            started_name: str | None = None
+            cur_eff = player_effects.active_song() if player_effects is not None else None
+            if cur_eff is None or cur_eff.spell_id != sp.id:
+                if player_effects is not None:
+                    player_effects.apply_song(sp, caster_name=self.name)
+                if self._last_announced_song_id != sp.id:
+                    started_name = sp.name
+                    self._last_announced_song_id = sp.id
+            for a in party_allies:
+                if getattr(a, "alive", False) and not getattr(a, "removed", False):
+                    if getattr(a, "active_song_id", "") != sp.id:
+                        a.apply_song_aura(sp)
+            return started_name, None
+        # No active song (dead, dismissed, or instrument unequipped)
+        stopped_name: str | None = None
+        if player_effects is not None:
+            removed = player_effects.clear_songs()
+            if removed:
+                stopped_name = removed[0]
+        for a in party_allies:
+            if getattr(a, "active_song_id", ""):
+                a.clear_song_aura()
+        self._last_announced_song_id = ""
+        return None, stopped_name
+
+
 MERCENARY_CLASSES: dict[str, type[Mercenary]] = {
     "merc_barbarian": BarbarianMercenary,
     "merc_rogue": RogueMercenary,
     "merc_hedge_mage": HedgeMageMercenary,
+    "merc_bard": BardMercenary,
 }
 
 
 def create_mercenary(merc_id: str, x: float, y: float, z: float, *, seed: int = 42) -> Mercenary:
-    """Instantiate a new hired `Mercenary` by `merc_id` (`merc_barbarian`, `merc_rogue` or `merc_hedge_mage`)."""
+    """Instantiate a new hired `Mercenary` by `merc_id` (`merc_barbarian`, `merc_rogue`, `merc_hedge_mage` or `merc_bard`)."""
     cls = MERCENARY_CLASSES.get(merc_id)
     if cls is None:
         raise ValueError(f"Unknown mercenary id: {merc_id}")

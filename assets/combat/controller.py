@@ -3344,7 +3344,8 @@ class CombatController:
                                 + ammo_bonus
                                 + dex_b
                                 + int(getattr(ally, "bless_damage_bonus", 0))
-                                + int(getattr(ally, "enrage_damage_bonus", 0)),
+                                + int(getattr(ally, "enrage_damage_bonus", 0))
+                                + int(getattr(ally, "song_damage_bonus", 0)),
                             )
                             f_rad = math.radians(ally.facing_deg)
                             ox = ally.x + math.sin(f_rad) * 0.55
@@ -3751,6 +3752,7 @@ class CombatController:
             (int(getattr(gear_st, "spell_damage_bonus", 0)) if gear_st is not None else 0)
             + int(getattr(ally, "bless_damage_bonus", 0))
             + int(getattr(ally, "enrage_damage_bonus", 0))
+            + int(getattr(ally, "song_damage_bonus", 0))
         )
         dmg_type = str(getattr(atk, "damage_type", "magic"))
         if not show_flavor:
@@ -4031,7 +4033,11 @@ class CombatController:
         base_dmg = spell.roll_damage() if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
         dmg = max(
             1,
-            base_dmg + spell_b + int(getattr(ally, "bless_damage_bonus", 0)) + int(getattr(ally, "enrage_damage_bonus", 0)),
+            base_dmg
+            + spell_b
+            + int(getattr(ally, "bless_damage_bonus", 0))
+            + int(getattr(ally, "enrage_damage_bonus", 0))
+            + int(getattr(ally, "song_damage_bonus", 0)),
         )
         if damage_override is not None:
             dmg = max(1, int(damage_override))
@@ -4207,6 +4213,37 @@ class CombatController:
         ]
         if len(living_allies) > 1:
             living_allies.sort(key=lambda am: 0 if getattr(am, "is_mercenary", False) else 1)
+        # Persistent Bardic Song aura: active across the entire party while a living Bard has an instrument equipped.
+        active_bard = next(
+            (am for am in living_allies if getattr(am, "species_id", "") == "merc_bard" and hasattr(am, "sync_party_song")),
+            None,
+        )
+        if active_bard is not None:
+            started_song, stopped_song = active_bard.sync_party_song(player_effects, living_allies)
+            if started_song:
+                events.append(CombatEvent(
+                    kind="buff", x=active_bard.x, y=active_bard.y + 1.8, z=active_bard.z,
+                    target_name=active_bard.name,
+                    message=f"{active_bard.name} strikes up {started_song}!",
+                ))
+            elif stopped_song:
+                events.append(CombatEvent(
+                    kind="buff", x=active_bard.x, y=active_bard.y + 1.8, z=active_bard.z,
+                    target_name=active_bard.name,
+                    message=f"{stopped_song} fades.",
+                ))
+        else:
+            if player_effects is not None and player_effects.active_song() is not None:
+                gone = player_effects.clear_songs()
+                if gone:
+                    events.append(CombatEvent(
+                        kind="buff", x=px, y=py + 1.6, z=pz,
+                        target_name="player",
+                        message=f"{gone[0]} fades.",
+                    ))
+            for am in living_allies:
+                if getattr(am, "active_song_id", ""):
+                    am.clear_song_aura()
         hostile_monsters = [
             hm for hm in monsters
             if not getattr(hm, "is_player_ally", False)

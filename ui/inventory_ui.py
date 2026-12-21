@@ -801,6 +801,16 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.034, 0.038), color=color.rgb32(198, 62, 128)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.022, 0.010), color=color.rgb32(242, 198, 72)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(252, 222, 92)), bin_base + 2)
+    elif icon_key == "trinket_instrument":
+        # Golden bardic lyre silhouette (soundbox base, twin arms, crossbar, gleaming strings)
+        wood = color.rgb32(188, 132, 62)
+        gold = color.rgb32(246, 208, 86)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.016), scale=(0.034, 0.016), color=wood), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.014, 0.002), scale=(0.006, 0.030), color=wood), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.014, 0.002), scale=(0.006, 0.030), color=wood), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.016), scale=(0.034, 0.006), color=gold), bin_base + 1)
+        for sx in (-0.006, 0.0, 0.006):
+            _ui_layer(Entity(parent=root, model="quad", position=(sx, 0.001), scale=(0.0022, 0.028), color=gold), bin_base + 2)
     elif icon_key in ("archmage_stop", "analog_clock"):
         # Tiny white-and-black analog clock block with 12/3/6/9 numbers and two frozen hands
         clk_blk = color.rgb32(18, 20, 26)
