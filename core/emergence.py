@@ -23,6 +23,7 @@ from core.economy import scale_income
 from core.ecology import EcologySim
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
+from core.black_market import BlackMarketSim, set_clock_provider as _set_fence_clock
 from core.caravans import CaravanSim
 from core.inn_stations import InnStationsSim
 from core.living_dungeons import LivingDungeonsSim
@@ -790,6 +791,11 @@ class EmergenceManager:
         self.caravans: CaravanSim = CaravanSim(
             rng=random.Random(None if seed is None else seed + 884213)
         )
+        # Night-only Greenwood Fence in the Hollow Tree Fortress (hot goods, `core/black_market.py`).
+        self.black_market: BlackMarketSim = BlackMarketSim(
+            rng=random.Random(None if seed is None else seed + 313373)
+        )
+        _set_fence_clock(lambda: self.black_market.clock_h)
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
 
@@ -1360,7 +1366,8 @@ class EmergenceManager:
         notes.append((
             "watch_garrick",
             "Torn Greenwood Ledger",
-            "Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots.",
+            "Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots."
+            " After dark, hooded folk keep a back corner here. Pay their door fee, ask no names, and mind that whatever you buy is hot.",
         ))
         return notes
 
@@ -1676,6 +1683,13 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(notice, category="economy")
 
+        # 8g2. Greenwood Fence: clock for hot goods, purse refill and a fresh shelf every two days (silent).
+        self.black_market.collect_from_world(
+            dt_game_hours, caravans=self.caravans, item_market=self.item_market
+        )  # real goods: seized cargo, unsold lots, abandoned relics
+        for line in self.black_market.tick_hours(dt_game_hours):
+            self.record_event(line)  # also forwards to the Chronicle
+
         # 8h. World events (weekly world boss): Chronicle lines now; chat lines are drained by `main.py`.
         for cat, line in self.world_event_sim.tick_hours(dt_game_hours):
             if self.history is not None:
@@ -1861,6 +1875,7 @@ class EmergenceManager:
             "work_orders": self.work_orders.to_dict(),
             "inn_stations": self.inn_stations.to_dict(),
             "caravans": self.caravans.to_dict(),
+            "black_market": self.black_market.to_dict(),
             "world_event_director": self.world_event_sim.to_dict(),
             "blood_moon": self.blood_moon.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
@@ -1922,6 +1937,7 @@ class EmergenceManager:
         self.work_orders.load_dict(data.get("work_orders"))
         self.inn_stations.load_dict(data.get("inn_stations"))
         self.caravans.load_dict(data.get("caravans"))
+        self.black_market.load_dict(data.get("black_market"))
         self.world_event_sim.load_dict(data.get("world_event_director"))
         self.blood_moon.load_dict(data.get("blood_moon"))
         raw_accums = data.get("accums")

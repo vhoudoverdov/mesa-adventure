@@ -51,6 +51,7 @@ BUYOUT_SNAP_CHANCE = 0.15                       # a bidder whose ceiling covers 
 INCREMENT = 0.05                                # minimum raise: 5% of the standing bid (at least 1 copper)
 DEPOSIT_RATE = 0.04                             # non-refundable listing fee, share of the piece's appraisal
 DEPOSIT_MIN = 5
+COURIER_ROBBERY_PERMILLE = 15                   # chance (per 1000) a sold NPC lot never reaches its buyer (-> the fence)
 SALE_CUT = 0.08                                 # the House keeps this share of a player's sale
 NPC_START_FRAC = 0.55                           # an NPC seller opens at this share of the lot's value
 NPC_START_FLOOR_FAIR = 0.6                      # ...but never below this share of fair value (no flip-for-free)
@@ -96,9 +97,27 @@ SUPPLY_SALE_CUT: float = 0.05           # 5% House cut on consigned delve suppli
 SUPPLY_PRICE_CAP_MULT: float = 1.05     # <= 1.05x fair value (strictly below vendor 1.10x commodity buy markup)
 
 
-def is_listable(item: Any) -> bool:
-    """Only rolled, unequipped, single-piece gear goes on the block."""
+def hot_goods_hours(item: Any) -> float:
+    """Hours left on a black-market item's cooldown (`core.black_market`); 0 when it is clean."""
     try:
+        if float(getattr(item, "hot_until", 0.0) or 0.0) <= 0.0:
+            return 0.0
+        from core.black_market import hot_hours_left
+
+        return hot_hours_left(item)
+    except Exception:
+        return 0.0
+
+
+def _hot_message(item: Any) -> str:
+    return f"That's hot goods from the Greenwood Fence. The House won't touch it for another {int(math.ceil(hot_goods_hours(item)))}h."
+
+
+def is_listable(item: Any) -> bool:
+    """Only rolled, unequipped, single-piece gear goes on the block (and nothing still hot from the black market)."""
+    try:
+        if hot_goods_hours(item) > 0.0:
+            return False
         if bool(getattr(item, "stackable", False)) or bool(getattr(item, "equipped", False)):
             return False
         if int(getattr(item, "quantity", 1) or 1) != 1 or int(getattr(item, "value_copper", 0) or 0) <= 0:
@@ -111,7 +130,9 @@ def is_listable(item: Any) -> bool:
 def is_consignable(item: Any) -> bool:
     """True when an `InventoryItem` may be consigned to the Delve Supply Board."""
     try:
-        if item is None or bool(getattr(item, "equipped", False)) or not bool(getattr(item, "stackable", False)):
+        if item is None or hot_goods_hours(item) > 0.0:
+            return False
+        if bool(getattr(item, "equipped", False)) or not bool(getattr(item, "stackable", False)):
             return False
         if int(getattr(item, "quantity", 0) or 0) < 1 or int(getattr(item, "value_copper", 0) or 0) <= 0:
             return False
@@ -256,6 +277,8 @@ class AuctionHouse:
         self.listings: list[Listing] = []
         self.claims: list[dict[str, Any]] = []                 # {"kind": "item"|"copper", ...} waiting at the desk
         self.events: list[dict[str, Any]] = []
+        self._unsold: list[dict[str, Any]] = []                  # closed-unsold NPC lots awaiting `pop_unsold`
+        self._robbed: list[dict[str, Any]] = []                  # lots a courier lost on the road (`pop_robbed`)
         self.history: list[dict[str, Any]] = []                # recent closed auctions, newest last
         self.explorer_source: Callable[[], Any] | None = None  # -> `VirtualExplorerSim` (or None)
         self._next_uid: int = 1
@@ -312,6 +335,8 @@ class AuctionHouse:
 
     def consign_supply(self, item: Any, qty: int, unit_price: int, hours: int = 48) -> tuple[SupplyLot | None, str]:
         """Consign a stackable supply (`dish`, `alchemy_potion`, `forgecraft`, `ammo`, etc.) for delve crews."""
+        if hot_goods_hours(item) > 0.0:
+            return None, _hot_message(item)
         if not is_consignable(item):
             return None, "Only unequipped stackable consumables, ammo, or materials can be consigned."
         if len(self.supply_lots) >= MAX_SUPPLY_LOTS:
@@ -544,6 +569,8 @@ class AuctionHouse:
     def list_item(self, item: Any, start_bid: int, buyout: int, hours: int) -> tuple[Listing | None, str, int]:
         """Validate and create a player listing. Returns `(listing, message, deposit)`; the caller charges the
         deposit and removes the item from the pack only when `listing` is not None."""
+        if hot_goods_hours(item) > 0.0:
+            return None, _hot_message(item), 0
         if not is_listable(item):
             return None, "That cannot be sold at auction.", 0
         if len(self.player_listings()) >= MAX_PLAYER_LISTINGS:
@@ -773,6 +800,7 @@ class AuctionHouse:
             else:
                 if lot is not None:
                     self.market.record_sale(lot, L.bidder_id, float(price))
+                    self._maybe_rob_courier(L, lot)
                 if L.is_player_listing:
                     net = price - int(round(price * SALE_CUT))
                     self._claim_copper(net, f"Sold: {L.name}")
@@ -786,6 +814,10 @@ class AuctionHouse:
                 self.events.append({"kind": "expired", "name": L.name})
             elif lot is not None:
                 lot.buzz = max(-0.3, lot.buzz - 0.03)     # nobody wanted it at the asking price
+            if not L.is_player_listing and isinstance(L.item, dict):
+                self._unsold.append({"uid": L.uid, "lot_uid": lot.uid if lot is not None else None, "name": L.name,
+                                     "rarity": L.rarity, "item": dict(L.item)})
+                del self._unsold[:-4]
         if sold:
             self._chronicle_sale(L, price)
             self._vendor_consign(L)
@@ -795,6 +827,25 @@ class AuctionHouse:
         })
         del self.history[:-HISTORY_KEEP]
         del self.events[:-EVENT_KEEP]
+
+    def _maybe_rob_courier(self, L: Listing, lot: Any) -> None:
+        """Rarely, the buyer's courier is robbed on the road (deterministic `crc32`; one piece in flight at a time)."""
+        if L.is_player_listing or self._robbed or not isinstance(L.item, dict) or str(L.rarity).lower() == "sacred":
+            return
+        if zlib.crc32(f"courier|{L.uid}".encode("utf-8")) % 1000 >= COURIER_ROBBERY_PERMILLE:
+            return
+        self._robbed.append({"uid": L.uid, "lot_uid": lot.uid, "name": L.name, "rarity": L.rarity,
+                             "buyer": L.bidder, "item": dict(L.item)})
+
+    def pop_robbed(self) -> list[dict[str, Any]]:
+        """Pieces whose courier was robbed since the last call (the Greenwood Fence takes them; never saved)."""
+        out, self._robbed = self._robbed, []
+        return out
+
+    def pop_unsold(self) -> list[dict[str, Any]]:
+        """NPC lots that closed unsold since the last call (the Greenwood Fence may pick them up; never saved)."""
+        out, self._unsold = self._unsold, []
+        return out
 
     def _vendor_consign(self, L: Listing) -> None:
         """A specialty vendor who wins a lot puts the piece on their shelf as a one-off (see `assets/npcs/vendors.py`)."""

@@ -323,6 +323,8 @@ def resolve_contextual_interaction(
             if fortress_data.chest_looted:
                 return ContextualInteraction("fortress_chest", "Forestmen Chest (Empty)", (186, 186, 178), (38, 34, 28))
             return ContextualInteraction("fortress_chest", "[F] Open Forestmen Treasure Chest", (255, 226, 124), (56, 40, 20))
+        if getattr(fortress_data, "fence_open", False) and fortress_data.is_near_fence(px, pz):
+            return ContextualInteraction("fortress_fence", "[F] Approach the Hooded Thieves", (222, 214, 164), (34, 30, 22))
         if fortress_data.is_near_notes_board(px, pz):
             return ContextualInteraction("fortress_notes", "[F] Read Explorer Notes", (214, 242, 198), (30, 48, 30))
         return None

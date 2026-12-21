@@ -711,7 +711,6 @@ _IDLE_LINES = {
         "Forestmen start collecting the Toll of the Greenwood once dusk settles on the road",
         "peeked inside Hollow Tree Fortress earlier—fresh scout notes pinned right to the board",
         "don't spook the Royal Wagon horses unless you want Crownwatch Escorts drawing steel!",
-        "Have you seen The Waxen Monolith inside Forsaken Chapel? Eight colors of melted wax fused together!",
     ],
     "crownwatch": [
         "Master Garrick says the west road into Dark Forest is quiet this hour",

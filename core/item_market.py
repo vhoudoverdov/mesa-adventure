@@ -377,6 +377,21 @@ class ItemMarket:
         self._trim()
         return lot if lot in self.lots else None
 
+    def reinstate_item(self, item: Any, holder: str | None = None) -> Lot | None:
+        """Return a piece that briefly left circulation (fenced, then carted off) to a collector.
+
+        Unlike `adopt_item` (renowned+ pieces the player sold) this accepts any ledger rarity (magic and up) and is
+        not flagged `player_origin`: it is the ledger's own piece coming home, so the pool never drains.
+        """
+        if _RARITY_ORDER.get(_rarity_id(item), 0) < 1 or int(getattr(item, "value_copper", 0)) <= 0:
+            return None
+        self.ensure_seeded()
+        pid = holder if holder in _PATRON_BY_ID else self.rng.choice(PATRONS).patron_id
+        lot = self._make_lot(item, pid)
+        self.lots.append(lot)
+        self._trim()
+        return lot if lot in self.lots else None
+
     def _trim(self) -> None:
         while len(self.lots) > LOT_POOL:
             evictable = [l for l in self.lots if not l.lost_in]
