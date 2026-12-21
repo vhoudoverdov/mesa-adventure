@@ -186,6 +186,43 @@ class TestForestmanItemSet(unittest.TestCase):
         self.assertEqual(len(ctrl.coin_drops), 1)
         self.assertGreaterEqual(ctrl.coin_drops[0].amount_copper, 175)
 
+    def test_item_tooltip_wraps_set_bonuses_and_long_stats_and_sizes_width(self) -> None:
+        from types import SimpleNamespace
+        from ui.inventory_ui import (
+            TOOLTIP_MAX_LINE_CHARS,
+            TOOLTIP_MAX_W,
+            TOOLTIP_MIN_W,
+            compute_tooltip_width,
+            format_item_tooltip_lines,
+        )
+
+        shield = make_inventory_item("forestmans_shield", rng=random.Random(10))
+        lines = format_item_tooltip_lines(shield)
+        self.assertTrue(any("Set: Forestman's Greenwood Attire" in ln for ln in lines))
+        for ln in lines:
+            self.assertLessEqual(
+                len(ln),
+                TOOLTIP_MAX_LINE_CHARS,
+                f"Tooltip line exceeded {TOOLTIP_MAX_LINE_CHARS} chars: {ln!r}",
+            )
+        joined = " ".join(ln.strip() for ln in lines)
+        for expected in ("+25% Coin Find", "+8% Swiftness", "+35% Coin Find", "+6 Max HP", "+50% Coin Find", "+10% Regen"):
+            self.assertIn(expected, joined)
+
+        # General long stat value also wraps cleanly within the line limit
+        shield.stats["Trait"] = "Greenwood Stag of the Whispering Canopy and Silver Brook"
+        long_lines = format_item_tooltip_lines(shield)
+        for ln in long_lines:
+            self.assertLessEqual(len(ln), TOOLTIP_MAX_LINE_CHARS, f"Long stat line not wrapped: {ln!r}")
+
+        # Dynamic tooltip width stays at min_w for short text, expands for wide text, and caps at max_w
+        short_ent = SimpleNamespace(text="Short", scale_x=0.54, width=0.10)
+        self.assertAlmostEqual(compute_tooltip_width(short_ent), TOOLTIP_MIN_W)
+        wide_ent = SimpleNamespace(text="Wide Header", scale_x=0.60, width=0.70)
+        self.assertAlmostEqual(compute_tooltip_width(wide_ent), 0.70 * 0.60 + 0.036)
+        huge_ent = SimpleNamespace(text="Huge", scale_x=0.60, width=2.0)
+        self.assertAlmostEqual(compute_tooltip_width(huge_ent), TOOLTIP_MAX_W)
+
 
 if __name__ == "__main__":
     unittest.main()

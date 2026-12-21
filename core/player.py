@@ -252,7 +252,12 @@ class ExplorerController:
     ) -> None:
         """Reflect equipped Head, Chest, Leg, Hand and Foot Armor plus the Off-Hand Shield on the 3D explorer rig."""
         from assets.items import get_item
-        from assets.monsters.visuals.equipment import build_hand_foot_overlays, build_held_shield_parts
+        from assets.monsters.visuals.equipment import (
+            build_hand_foot_overlays,
+            build_head_armor_overlays,
+            build_held_shield_parts,
+            resolve_armor_visual_spec,
+        )
 
         def _item_key(it) -> str:
             if it is None:
@@ -269,12 +274,13 @@ class ExplorerController:
             destroy(ent)
         self._armor_overlay_parts.clear()
 
-        def overlay(pos, sc, rgb, parent=None) -> Entity:
+        def overlay(pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0)) -> Entity:
             ent = Entity(
                 parent=parent or self.body_pivot,
                 model="cube",
                 position=pos,
                 scale=sc,
+                rotation=rot,
                 color=color.rgb32(*rgb),
                 shader=lit_with_shadows_shader,
             )
@@ -300,7 +306,7 @@ class ExplorerController:
             self._arm_l_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
             self._arm_r_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
         else:
-            torso_rgb, sleeve_rgb, trim_rgb, style = _palette(armor_item, "robe")
+            torso_rgb, sleeve_rgb, trim_rgb, style, chest_shape, _ = resolve_armor_visual_spec(armor_item, "robe")
             self._torso_mesh.color = color.rgb32(*torso_rgb)
             self._arm_l_mesh.color = color.rgb32(*sleeve_rgb)
             self._arm_r_mesh.color = color.rgb32(*sleeve_rgb)
@@ -309,34 +315,37 @@ class ExplorerController:
                 overlay((0.0, 0.36, 0.0), (0.62, 0.36, 0.44), torso_rgb)
                 overlay((0.0, 0.205, 0.0), (0.66, 0.09, 0.48), trim_rgb)
                 overlay((0.0, 0.78, 0.215), (0.14, 0.52, 0.04), trim_rgb)
+                if chest_shape in ("mantle", "shroud", "houppelande"):
+                    overlay((0.0, 1.01, 0.0), (0.72, 0.11, 0.42), sleeve_rgb)  # wide scholar shoulder mantle
+                elif chest_shape in ("dalmatic", "vestment", "chasuble"):
+                    overlay((0.0, 0.58, 0.0), (0.62, 0.08, 0.42), trim_rgb)   # ceremonial waist sash
             elif style == "plate":
                 # Cuirass wraps the whole torso (bottom/top >=0.02u beyond 0.49/1.07) yet stays 0.015u clear of the scarf (±0.21)
                 overlay((0.0, 0.78, 0.0), (0.62, 0.62, 0.39), torso_rgb)
                 overlay((0.0, 0.86, 0.225), (0.26, 0.22, 0.04), trim_rgb)
                 overlay((0.0, 0.08, 0.0), (0.24, 0.16, 0.26), trim_rgb, parent=self.arm_l_piv)
                 overlay((0.0, 0.08, 0.0), (0.24, 0.16, 0.26), trim_rgb, parent=self.arm_r_piv)
+                if chest_shape in ("gothic_plate", "maximilian_plate", "asymmetric_plate", "steel_cuirass"):
+                    # Raised Gothic pauldron ridges
+                    overlay((-0.02, 0.185, 0.0), (0.16, 0.06, 0.20), torso_rgb, parent=self.arm_l_piv)
+                    overlay((0.02, 0.185, 0.0), (0.16, 0.06, 0.20), torso_rgb, parent=self.arm_r_piv)
             else:
                 overlay((0.0, 0.55, 0.0), (0.59, 0.09, 0.39), trim_rgb)  # belt: 0.015u clear of the torso bottom (0.49)
+                if chest_shape in ("studded_jerkin", "brigandine", "jack_of_plates"):
+                    for ry in (0.74, 0.88):
+                        overlay((0.0, ry, 0.205), (0.36, 0.05, 0.03), trim_rgb)
+                elif chest_shape in ("buff_coat", "cuir_bouilli"):
+                    overlay((0.0, 0.07, 0.0), (0.22, 0.10, 0.24), trim_rgb, parent=self.arm_l_piv)
+                    overlay((0.0, 0.07, 0.0), (0.22, 0.10, 0.24), trim_rgb, parent=self.arm_r_piv)
 
-        # 2. Head Armor (hides explorer hat when wearing a Helm, Hood, Crown, or Cap)
+        # 2. Head Armor (hides explorer hat when wearing a Helm, Hood, Crown, Wizard Hat, or Cap)
         if head_item is None:
             self._hat_brim.enabled = True
             self._hat_crown.enabled = True
         else:
             self._hat_brim.enabled = False
             self._hat_crown.enabled = False
-            h_rgb, _, h_acc, h_style = _palette(head_item, "robe")
-            if h_style == "plate":
-                overlay((0.0, 1.395, 0.0), (0.44, 0.40, 0.45), h_rgb)
-                overlay((0.0, 1.395, 0.245), (0.34, 0.06, 0.04), (24, 28, 36))
-                overlay((0.0, 1.605, 0.0), (0.10, 0.10, 0.38), h_acc)
-            elif h_style == "robe":
-                overlay((0.0, 1.48, 0.0), (0.46, 0.16, 0.46), h_rgb)
-                overlay((0.0, 1.37, -0.20), (0.44, 0.34, 0.10), h_rgb)
-                overlay((0.0, 1.50, 0.25), (0.42, 0.07, 0.04), h_acc)
-            else:
-                overlay((0.0, 1.48, 0.0), (0.44, 0.22, 0.44), h_rgb)
-                overlay((0.0, 1.38, 0.0), (0.48, 0.07, 0.48), h_acc)
+            build_head_armor_overlays(overlay, head_item, self.body_pivot, "player")
 
         # 3. Leg Armor
         if legs_item is None:

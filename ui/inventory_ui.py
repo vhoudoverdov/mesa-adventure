@@ -33,6 +33,104 @@ def _is_shift_held() -> bool:
     )
 
 
+TOOLTIP_MAX_LINE_CHARS: int = 42
+TOOLTIP_MIN_W: float = 0.36
+TOOLTIP_MAX_W: float = 0.56
+TOOLTIP_PAD_X: float = 0.036  # 0.018 left + 0.018 right padding
+
+
+def wrap_tooltip_line(
+    line: str,
+    max_chars: int = TOOLTIP_MAX_LINE_CHARS,
+    *,
+    cont_indent: str = "  ",
+    comma_aware: bool = False,
+) -> list[str]:
+    """Wrap a single tooltip line so it stays within `max_chars`, with optional comma-boundary packing."""
+    if not line or len(line) <= max_chars:
+        return [line]
+
+    def _wrap_words(text: str, first_indent: str) -> list[str]:
+        words = text.split()
+        if not words:
+            return [first_indent.rstrip()] if first_indent.strip() else [""]
+        out: list[str] = []
+        cur = first_indent + words[0]
+        for w in words[1:]:
+            if len(cur) + 1 + len(w) > max_chars:
+                out.append(cur)
+                cur = cont_indent + w
+            else:
+                cur = f"{cur} {w}"
+        out.append(cur)
+        return out
+
+    if comma_aware and ", " in line:
+        lead_len = len(line) - len(line.lstrip(" "))
+        lead = line[:lead_len]
+        raw_parts = line[lead_len:].split(", ")
+        parts = [f"{p}," if idx < len(raw_parts) - 1 else p for idx, p in enumerate(raw_parts)]
+        out: list[str] = []
+        cur = ""
+        for idx, part in enumerate(parts):
+            indent = lead if (idx == 0 and not out) else cont_indent
+            if not cur:
+                cand = indent + part
+                if len(cand) <= max_chars:
+                    cur = cand
+                else:
+                    out.extend(_wrap_words(part, indent))
+            elif len(cur) + 1 + len(part) <= max_chars:
+                cur = f"{cur} {part}"
+            else:
+                out.append(cur)
+                cand = cont_indent + part
+                if len(cand) <= max_chars:
+                    cur = cand
+                else:
+                    out.extend(_wrap_words(part, cont_indent))
+                    cur = ""
+        if cur:
+            out.append(cur)
+        return out
+
+    lead_len = len(line) - len(line.lstrip(" "))
+    return _wrap_words(line[lead_len:], line[:lead_len])
+
+
+def _measure_text_entity_width(ent) -> float:
+    """Return rendered camera.ui width of a Text entity, falling back to a char estimate if headless."""
+    if ent is None:
+        return 0.0
+    txt = str(getattr(ent, "text", "") or "")
+    if not txt:
+        return 0.0
+    sx = float(getattr(ent, "scale_x", 0.54) or 0.54)
+    try:
+        raw_w = float(ent.width)
+        if raw_w > 0.0:
+            return raw_w * sx
+    except Exception:
+        pass
+    max_len = max((len(ln) for ln in txt.split("\n")), default=0)
+    return max_len * 0.0145 * sx
+
+
+def compute_tooltip_width(
+    *text_entities,
+    min_w: float = TOOLTIP_MIN_W,
+    max_w: float = TOOLTIP_MAX_W,
+    pad_x: float = TOOLTIP_PAD_X,
+) -> float:
+    """Compute a tooltip card width that fits every Text element without horizontal overflow."""
+    widest = 0.0
+    for ent in text_entities:
+        w = _measure_text_entity_width(ent)
+        if w > widest:
+            widest = w
+    return max(min_w, min(max_w, widest + pad_x))
+
+
 def format_item_tooltip_lines(
     item: InventoryItem,
     *,
@@ -49,11 +147,17 @@ def format_item_tooltip_lines(
     from core.currency import format_copper
     from core.item_requirements import requirement_tooltip_lines
 
-    lines: list[str] = [f"{k}: {v}" for k, v in item.stats.items()]
+    lines: list[str] = []
+
+    def _add(text: str, *, cont_indent: str = "  ", comma_aware: bool = False) -> None:
+        lines.extend(wrap_tooltip_line(text, TOOLTIP_MAX_LINE_CHARS, cont_indent=cont_indent, comma_aware=comma_aware))
+
+    for k, v in item.stats.items():
+        _add(f"{k}: {v}", comma_aware=True)
     for afx in getattr(item, "affixes", ()) or ():
         lbl = format_affix_label(afx)
         if lbl:
-            lines.append(lbl)
+            _add(lbl, comma_aware=True)
     sock_n = int(getattr(item, "sockets", 0) or 0)
     if sock_n > 0:
         from assets.items.gem_catalog import GEM_CATALOG
@@ -63,19 +167,19 @@ def format_item_tooltip_lines(
             if idx < len(gems):
                 g_cat = GEM_CATALOG.get(str(gems[idx]))
                 g_lbl = f"{g_cat.name} ({g_cat.summary_text})" if g_cat is not None else str(gems[idx])
-                lines.append(f"  [Gem] {g_lbl}")
+                _add(f"  [Gem] {g_lbl}", cont_indent="    ", comma_aware=True)
             else:
-                lines.append("  [Empty Socket] (Drag Gem here)")
+                _add("  [Empty Socket] (Drag Gem here)", cont_indent="    ")
     from core.item_sets import ITEM_SET_CATALOG, equipped_set_counts, set_id_for_item
 
     sid = set_id_for_item(item)
     if sid and sid in ITEM_SET_CATALOG:
         sspec = ITEM_SET_CATALOG[sid]
         eq_n = equipped_set_counts(owner_inventory).get(sid, 0) if owner_inventory is not None else 0
-        lines.append(f"Set: {sspec.name} ({eq_n}/{len(sspec.item_ids)})")
+        _add(f"Set: {sspec.name} ({eq_n}/{len(sspec.item_ids)})")
         for tier in sspec.bonuses:
             mark = "*" if eq_n >= tier.pieces else "-"
-            lines.append(f"  {mark} ({tier.pieces}pc) {tier.label}")
+            _add(f"  {mark} ({tier.pieces}pc) {tier.label}", cont_indent="      ", comma_aware=True)
     owner = None
     if owner_inventory is not None and not getattr(item, "equipped", False):
         owner = owner_inventory.owner_level_and_stats()
@@ -90,24 +194,15 @@ def format_item_tooltip_lines(
 
         unit_c = vendor_buy_unit_price(item) if price_label == "Price" else int(item.value_copper)
         if qty > 1 and price_label == "Price":
-            lines.append(f"{price_label}: {format_copper(unit_c * qty)} (bundle of {qty})")
+            _add(f"{price_label}: {format_copper(unit_c * qty)} (bundle of {qty})")
         elif qty > 1:
-            lines.append(f"{price_label}: {format_copper(unit_c)} each ({format_copper(unit_c * qty)} total)")
+            _add(f"{price_label}: {format_copper(unit_c)} each ({format_copper(unit_c * qty)} total)")
         else:
-            lines.append(f"{price_label}: {format_copper(unit_c)}")
+            _add(f"{price_label}: {format_copper(unit_c)}")
     if item.description:
         if lines:
             lines.append("")
-        words = item.description.split()
-        cur = ""
-        for w in words:
-            if cur and len(cur) + 1 + len(w) > 34:
-                lines.append(cur)
-                cur = w
-            else:
-                cur = f"{cur} {w}".strip()
-        if cur:
-            lines.append(cur)
+        lines.extend(wrap_tooltip_line(item.description, 38, cont_indent=""))
     if compare_hint:
         if lines:
             lines.append("")
@@ -549,6 +644,7 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         blade_c = color.rgb32(*vis.blade_rgb)
         edge_c = color.rgb32(*tuple(min(255, int(c * 1.12 + 22)) for c in vis.blade_rgb))
         trim_c = color.rgb32(*vis.trim_rgb)
+        pommel_c = color.rgb32(*(vis.pommel_rgb if vis.pommel_rgb is not None else vis.trim_rgb))
         grip_c = color.rgb32(*vis.grip_rgb)
         blen = 0.040 + 0.030 * min(1.0, max(0.0, (vis.blade_len - 0.6) / 1.0))   # 0.040 .. 0.070 icon blade length
         bwid = 0.006 + 0.016 * min(1.0, vis.blade_w / 0.25)
@@ -572,7 +668,7 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         if vis.guard in ("basket", "winged"):
             _ui_layer(Entity(parent=root, model="quad", position=(-0.004, -0.018), scale=(0.0050, 0.016), rotation_z=-45, color=trim_c), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.021), scale=(0.020, 0.0075), rotation_z=-45, color=grip_c), bin_base + 1)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.030, -0.030), scale=(0.011, 0.011), rotation_z=-45, color=trim_c), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.030, -0.030), scale=(0.011, 0.011), rotation_z=-45, color=pommel_c), bin_base + 2)
     elif icon_key in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
         # Enchanted Magic/Renowned swords with luminous arcane fuller & gilded crossguard
         blade_rgb = (168, 212, 252) if icon_key == "singing_steel_blade" else ((196, 214, 240) if icon_key == "rune_etched_longsword" else (126, 134, 174))
@@ -1370,6 +1466,7 @@ class InventoryUI:
             self._tip_cat.text = cat_s
             self._tip_body.text, self._tip_body_red.text = split_unmet_lines(lines)
             n_lines = max(2, len(lines))
+            self._tip_w = compute_tooltip_width(self._tip_title, self._tip_cat, self._tip_body, self._tip_body_red)
             self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
             self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
             self._tip_bg.scale = (self._tip_w, self._tip_h)
@@ -1406,6 +1503,7 @@ class InventoryUI:
                 self._cmp_cat.text = eq_cat
                 self._cmp_body.text = eq_body
                 n_eq = max(2, len(eq_lines))
+                self._cmp_w = compute_tooltip_width(self._cmp_tag, self._cmp_title, self._cmp_cat, self._cmp_body)
                 self._cmp_h = max(0.17, 0.106 + n_eq * 0.024)
                 self._cmp_border.scale = (self._cmp_w + 0.010, self._cmp_h + 0.010)
                 self._cmp_bg.scale = (self._cmp_w, self._cmp_h)

@@ -1319,7 +1319,7 @@ class MerchantShopUI:
         from ui.inventory_ui import raise_tooltip_layers_once
 
         raise_tooltip_layers_once(self)
-        from ui.inventory_ui import _is_ctrl_held, format_item_tooltip_lines, split_unmet_lines
+        from ui.inventory_ui import _is_ctrl_held, compute_tooltip_width, format_item_tooltip_lines, split_unmet_lines
 
         show_item = self._item_at(self._hovered_slot) if (self.is_open and self.confirm_slot is None) else None
         if show_item is None:
@@ -1367,6 +1367,7 @@ class MerchantShopUI:
             self._tip_cat.text = cat_s
             self._tip_body.text, self._tip_body_red.text = split_unmet_lines(lines)
             n_lines = max(2, len(lines))
+            self._tip_w = compute_tooltip_width(self._tip_title, self._tip_cat, self._tip_body, self._tip_body_red)
             self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
             self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
             self._tip_bg.scale = (self._tip_w, self._tip_h)
@@ -1402,6 +1403,7 @@ class MerchantShopUI:
                 self._cmp_cat.text = eq_cat
                 self._cmp_body.text = eq_body
                 n_eq = max(2, len(eq_lines))
+                self._cmp_w = compute_tooltip_width(self._cmp_tag, self._cmp_title, self._cmp_cat, self._cmp_body)
                 self._cmp_h = max(0.17, 0.106 + n_eq * 0.024)
                 self._cmp_border.scale = (self._cmp_w + 0.010, self._cmp_h + 0.010)
                 self._cmp_bg.scale = (self._cmp_w, self._cmp_h)

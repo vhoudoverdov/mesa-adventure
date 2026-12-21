@@ -77,12 +77,13 @@ class WandererVisual:
         self.root = Entity(parent=world_root)
         self.body_pivot = Entity(parent=self.root)
 
-        def part(pos, sc, rgb, par=None):
+        def part(pos, sc, rgb, par=None, rot=(0.0, 0.0, 0.0)):
             return Entity(
                 parent=par or self.body_pivot,
                 model="cube",
                 position=pos,
                 scale=sc,
+                rotation=rot,
                 color=color.rgb32(*rgb),
                 shader=lit_with_shadows_shader,
             )
@@ -413,8 +414,10 @@ class WandererVisual:
         from assets.monsters.visuals.equipment import (
             _classify_merc_weapon_mode,
             build_hand_foot_overlays,
+            build_head_armor_overlays,
             build_held_shield_parts,
             build_held_weapon_parts,
+            head_hides_side_hair,
         )
 
         gear = self.gear
@@ -430,8 +433,8 @@ class WandererVisual:
             destroy(ent)
         self._weapon_parts.clear()
 
-        def overlay(pos, sc, rgb, par=None):
-            ent = self._part(pos, sc, rgb, par=par)
+        def overlay(pos, sc, rgb, par=None, rot=(0.0, 0.0, 0.0)):
+            ent = self._part(pos, sc, rgb, par=par, rot=rot)
             self._gear_parts.append(ent)
             return ent
 
@@ -488,34 +491,26 @@ class WandererVisual:
         eq_head = gear.equipped("head")
         for ent in self._hair_cap_ents:
             ent.enabled = eq_head is None
-        h_style = "none"
         if eq_head is not None:
-            pr, acc, h_style = armor_palette(eq_head)
-            if h_style == "plate":
-                overlay((0.0, 1.49, 0.0), (0.46, 0.14, 0.48), pr)
-                overlay((0.0, 1.36, 0.245), (0.05, 0.20, 0.03), acc)  # nasal bar
-                overlay((-0.225, 1.33, 0.0), (0.08, 0.24, 0.30), pr)  # cheek guards
-                overlay((0.225, 1.33, 0.0), (0.08, 0.24, 0.30), pr)
-                overlay((0.0, 1.31, -0.24), (0.42, 0.22, 0.10), _dim(pr, 0.88))  # neck guard
-                overlay((0.0, 1.60, 0.0), (0.08, 0.10, 0.34), acc)  # crest
-            elif h_style == "robe":
-                overlay((0.0, 1.505, 0.0), (0.45, 0.11, 0.50), pr)  # cloth cap
-                overlay((0.0, 1.46, 0.0), (0.47, 0.04, 0.52), acc)  # circlet band
-                overlay((0.0, 1.31, -0.24), (0.42, 0.40, 0.12), _dim(pr, 0.9))  # hood tail
-            else:  # leather cap / coif
-                overlay((0.0, 1.49, 0.0), (0.44, 0.14, 0.44), pr)
-                overlay((0.0, 1.425, 0.0), (0.46, 0.04, 0.48), acc)
-                overlay((-0.22, 1.34, 0.0), (0.08, 0.30, 0.30), _dim(pr, 0.9))  # coif flaps
-                overlay((0.22, 1.34, 0.0), (0.08, 0.30, 0.30), _dim(pr, 0.9))
+            build_head_armor_overlays(
+                lambda pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0): overlay(pos, sc, rgb, par=parent, rot=rot),
+                eq_head,
+                self.body_pivot,
+                "explorer",
+            )
+        hide_sides = head_hides_side_hair(eq_head)
         for ent in self._hair_side_ents:
-            ent.enabled = h_style != "plate"
+            ent.enabled = not hide_sides
 
         # --- Hands & Feet --------------------------------------------------------------------------------------
         eq_hands = gear.equipped("hands")
         eq_feet = gear.equipped("feet")
+        # Hide baked standing boots while equipped foot armor overlays replace them (prevents coplanar sole faces)
+        for ent in self._boot_ents[:2]:
+            ent.enabled = eq_feet is None
         if eq_hands is not None or eq_feet is not None:
             build_hand_foot_overlays(
-                lambda pos, sc, rgb, parent=None: overlay(pos, sc, rgb, par=parent),
+                lambda pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0): overlay(pos, sc, rgb, par=parent, rot=rot),
                 eq_hands,
                 eq_feet,
                 (self.arm_l, self.arm_r),

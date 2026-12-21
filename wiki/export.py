@@ -2266,6 +2266,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         vis = get_sword_visual(icon)
         is_2h = bool(getattr(item_obj, "is_two_handed", False))
         blade_rgb, trim_rgb, grip_rgb = vis.blade_rgb, vis.trim_rgb, vis.grip_rgb
+        pommel_rgb = vis.pommel_rgb if vis.pommel_rgb is not None else trim_rgb
         blade_hi = tuple(min(255, int(c * 1.12 + 14)) for c in blade_rgb)
         grip_h = 0.60 if is_2h else 0.44
         guard_y = 0.12 + grip_h + 0.065
@@ -2273,15 +2274,15 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         blen = vis.blade_len * 1.62
         bw = max(0.12, vis.blade_w * 1.7)
         if vis.pommel == "disc":
-            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.26, 0.10, 0.26), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.26, 0.10, 0.26), pommel_rgb))
         elif vis.pommel == "wheel":
-            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.20, 0.16, 0.20), trim_rgb))
-            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.26, 0.10, 0.26), trim_rgb, rot=(0.0, 45.0, 0.0)))
+            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.20, 0.16, 0.20), pommel_rgb))
+            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.26, 0.10, 0.26), pommel_rgb, rot=(0.0, 45.0, 0.0)))
         elif vis.pommel == "spike":
-            parts.append(_diorama_part("cube", (0.0, 0.08, 0.0), (0.20, 0.16, 0.20), trim_rgb))
-            parts.append(_diorama_part("cube", (0.0, -0.02, 0.0), (0.09, 0.16, 0.09), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, 0.08, 0.0), (0.20, 0.16, 0.20), pommel_rgb))
+            parts.append(_diorama_part("cube", (0.0, -0.02, 0.0), (0.09, 0.16, 0.09), pommel_rgb))
         else:
-            parts.append(_diorama_part("sphere", (0.0, 0.08, 0.0), (0.22, 0.22, 0.22), trim_rgb))
+            parts.append(_diorama_part("sphere", (0.0, 0.08, 0.0), (0.22, 0.22, 0.22), pommel_rgb))
         parts.append(_diorama_part("cube", (0.0, 0.12 + grip_h * 0.5, 0.0), (0.12, grip_h, 0.12), grip_rgb))
         if vis.guard == "short":
             parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.34, 0.13, 0.15), trim_rgb))
@@ -2502,6 +2503,20 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         _diorama_part("cube", (0.0, 0.78, 0.34), (0.14, 0.16, 0.06), a_rgb),
                         _diorama_part("cube", (0.28, 0.76, 0.34), (0.12, 0.12, 0.06), a_rgb),
                     ])
+                elif shape == "chaperon" or str(getattr(item_obj, "id", "") or "").lower() == "vesper_chant_hood":
+                    # Fennick-style bent pointed wizard hat with wide brim, buckled band, and tilted spire
+                    a_hi = tuple(min(255, int(c * 1.12 + 10)) for c in a_rgb)
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.34, 0.0), (0.12, 0.68, 0.12), stand_wood),
+                        _diorama_part("cube", (0.0, 0.04, 0.0), (0.44, 0.08, 0.44), stand_wood),
+                        _diorama_part("cube", (0.0, 0.68, 0.0), (1.02, 0.09, 1.02), p_dark),
+                        _diorama_part("cube", (0.0, 0.78, 0.0), (0.68, 0.09, 0.68), a_rgb),
+                        _diorama_part("cube", (0.0, 0.78, 0.36), (0.18, 0.14, 0.05), a_hi),
+                        _diorama_part("cube", (0.0, 0.92, 0.0), (0.62, 0.24, 0.62), p_rgb),
+                        _diorama_part("cube", (0.03, 1.14, -0.03), (0.46, 0.24, 0.46), p_rgb, rot=(0, 0, 7)),
+                        _diorama_part("cube", (0.10, 1.35, -0.06), (0.32, 0.24, 0.32), p_rgb, rot=(0, 0, -13)),
+                        _diorama_part("cube", (0.19, 1.53, -0.09), (0.18, 0.24, 0.18), p_hi, rot=(0, 0, -29)),
+                    ])
                 else:
                     # Draped cloth hood / headscarf / chaperon / cloth coif / wimple (open face)
                     parts.extend([
@@ -2533,6 +2548,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     ])
                 if shape == "huntsman_cap":
                     parts.append(_diorama_part("cube", (0.0, 0.72, 0.22), (0.86, 0.08, 0.96), p_dark))
+                    parts.append(_diorama_part("cube", (0.36, 1.08, -0.04), (0.07, 0.38, 0.13), a_rgb, rot=(0, 0, -14)))
                 if shape in ("studded_coif", "brigandine_cap", "banded_cap"):
                     for rx in (-0.22, 0.0, 0.22):
                         parts.append(_diorama_part("cube", (rx, 0.88, 0.34), (0.08, 0.08, 0.04), a_rgb))
@@ -2598,6 +2614,15 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         parts.append(_diorama_part("cube", (-0.23, 0.51, 0.21), (0.20, 0.34, 0.24), p_rgb))
                         parts.append(_diorama_part("cube", (0.23, 0.51, 0.21), (0.20, 0.34, 0.24), p_rgb))
                         parts.append(_diorama_part("cube", (0.0, 0.51, -0.23), (0.62, 0.34, 0.16), p_dark))
+                # Heraldic swept side wings on winged fighter helms (matching in-game rig silhouettes!)
+                iid_l = str(getattr(item_obj, "id", "") or "").lower()
+                if shape == "armet" or iid_l in (
+                    "tournament_close_helm", "storm_crested_sallet", "gilded_oath_bascinet", "rune_etched_barbute",
+                ):
+                    a_hi = tuple(min(255, int(c * 1.12 + 10)) for c in a_rgb)
+                    for side in (-1.0, 1.0):
+                        parts.append(_diorama_part("cube", (side * 0.42, 0.98, -0.04), (0.07, 0.36, 0.22), a_hi, rot=(-16, 0, side * -26)))
+                        parts.append(_diorama_part("cube", (side * 0.49, 1.15, -0.11), (0.055, 0.24, 0.15), a_rgb, rot=(-22, 0, side * -34)))
 
         elif slot == "chest":
             # Humanoid torso armor displayed on a sturdy timber armor-stand peg seated into the torso
@@ -2684,7 +2709,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             # Wrist lanyard joining the pair so the model reads as one hung item
             parts.append(_diorama_part("cube", (0.0, 0.88, 0.0), (0.80, 0.07, 0.10), p_dark))
         elif slot == "feet":
-            # Pair of simple boot cubes: shaft, foot, sole, and class trim (toe plate / cuff band)
+            # Pair of boot/slipper/sabaton cubes: shaft, foot, sole, and shape-driven toe/cuff detail
             for sx in (-0.26, 0.26):
                 parts.extend([
                     _diorama_part("cube", (sx, 0.62, -0.06), (0.30, 0.52, 0.30), p_rgb),
@@ -2693,7 +2718,20 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (sx, 0.90, -0.06), (0.36, 0.08, 0.34), a_rgb),
                 ])
                 if acls == "fighter":
-                    parts.append(_diorama_part("cube", (sx, 0.28, 0.34), (0.20, 0.14, 0.06), a_rgb))
+                    if shape in ("articulated_sabatons", "march_sabatons", "citadel_sabatons", "ironstride_sabatons"):
+                        parts.append(_diorama_part("cube", (sx, 0.26, 0.38), (0.20, 0.14, 0.18), a_rgb))
+                    else:
+                        parts.append(_diorama_part("cube", (sx, 0.28, 0.34), (0.20, 0.14, 0.06), a_rgb))
+                elif acls == "caster" and shape in (
+                    "soft_shoes", "velvet_slippers", "hush_slippers", "saint_slippers", "firmament_treads",
+                ):
+                    # Pointed upturned elfin/wizard shoe tip
+                    parts.append(_diorama_part("cube", (sx, 0.25, 0.38), (0.18, 0.12, 0.18), p_rgb))
+                    parts.append(_diorama_part("cube", (sx, 0.32, 0.49), (0.11, 0.09, 0.13), a_rgb, rot=(-24, 0, 0)))
+                elif acls == "leather" and shape in (
+                    "riding_boots", "laced_boots", "trail_boots", "league_boots", "eclipse_striders",
+                ):
+                    parts.append(_diorama_part("cube", (sx, 0.98, -0.06), (0.40, 0.10, 0.38), a_rgb))
             # Lace cord joining the pair so the model reads as one hung item
             parts.append(_diorama_part("cube", (0.0, 0.88, -0.06), (0.60, 0.07, 0.10), p_dark))
         else:
