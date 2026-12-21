@@ -66,6 +66,18 @@ SKIRMISH_HIT_FRACTION: float = 0.13   # of the foe's max HP per strike, x explor
 SKIRMISH_PLAYER_RADIUS: float = 52.0  # only explorers near the player are simulated (the rest stay abstract)
 SKIRMISH_WIN_LINES: tuple[str, ...] = ("Back to the grave.", "Stay down!", "One less bonewalker.", "Ha - nothing to it.")
 
+# World-event live boss combat (`MMOSimulator.update_world_event_combat`): generic for any world boss.
+WORLD_EVENT_CHARGE_SPEED: float = 4.1   # speed when rushing the boss or repositioning around it
+WORLD_EVENT_RETREAT_SPEED: float = 3.5  # speed when peeling back toward the meet point
+WORLD_EVENT_STRIKE_PAD: float = 1.85    # standoff beyond `boss.collision_radius` to swing
+WORLD_EVENT_STRIKE_EVERY: float = 1.15  # base seconds between explorer weapon strikes
+WORLD_EVENT_BATTLE_LINES: tuple[str, ...] = (
+    "Keep on it!", "Watch that swing!", "Flank it!", "Don't let up!", "Hold the line!",
+)
+WORLD_EVENT_RETREAT_LINES: tuple[str, ...] = (
+    "Taking heavy hits!", "Pulling back!", "Need a breather!", "Too rough - falling back!",
+)
+
 
 def cycle_chat_mode(current_mode: str) -> str:
     """Cycle chat display mode on [G]: compact -> expanded -> off -> compact."""
@@ -957,6 +969,7 @@ class SimulatedPlayer:
     event_hold: bool = False  # standing at the world-event meet point, frozen and facing the boss
     event_home: tuple[float, float] | None = None  # where they stood before being summoned to the meet
     event_linger: float = -1.0  # >= 0: dismissed; seconds left before they vanish and reappear back home
+    event_combat_timer: float = 0.0  # > 0: actively fighting a world boss (see `update_world_event_combat`)
     skirmish_timer: float = 0.0  # > 0: fighting a Blood Moon undead (frozen for normal roaming; see `update_skirmishes`)
     fight_swing: bool = False    # in striking range: the rig plays its weapon-swing pose
     fight_cooldown: float = 0.0  # seconds until this explorer's next scripted strike
@@ -1416,12 +1429,145 @@ class MMOSimulator:
                 sp.facing_deg = pos[2]
                 sp.speed_ratio = 0.0
                 sp.active_emote = None
+                sp.fight_swing = False
+                sp.skirmish_timer = 0.0
+                sp.event_combat_timer = 0.0
+                sp.fight_cooldown = self.rng.uniform(0.15, 0.9)
                 sp.event_hold = True
             elif sp.event_hold and sp.event_linger < 0.0:
+                sp.fight_swing = False
+                sp.skirmish_timer = 0.0
+                sp.event_combat_timer = 0.0
+                sp.speed_ratio = 0.0
                 if sp.event_away:
                     self._send_event_member_home(sp)  # hidden anyway (fight aborted): no need to linger
                 else:
                     sp.event_linger = EVENT_LINGER_SECONDS
+
+    def update_world_event_combat(
+        self,
+        boss: Any,
+        dt: float,
+        meet_xy: tuple[float, float],
+        party_handles: list[str] | tuple[str, ...],
+        retreated: set[str] | None = None,
+    ) -> None:
+        """Drive a live world-event party fighting any world boss (`OgreWarlord`, `YetiPatriarch`, etc.).
+
+        Active members rush from `meet_xy` into a flanking arc around the boss, swing their weapons on staggered
+        cooldowns (flashing the boss and halting its out-of-combat regen), and peel back toward `meet_xy` when listed
+        in `retreated`. When the boss is not engaged with the player side, it turns and swings back at the party.
+        """
+        if boss is None or not getattr(boss, "alive", False) or getattr(boss, "removed", False) or not party_handles:
+            return
+        dt = min(max(0.0, float(dt)), 0.05)
+        if dt <= 0.0:
+            return
+        by_handle = {sp.profile.handle: sp for sp in self.players}
+        members = [
+            by_handle[h]
+            for h in party_handles
+            if h in by_handle and by_handle[h].event_hold and by_handle[h].event_linger < 0.0
+        ]
+        if not members:
+            return
+
+        bx, bz = float(boss.x), float(boss.z)
+        mx, mz = float(meet_xy[0]), float(meet_xy[1])
+        boss_rad = float(getattr(boss, "collision_radius", 0.85))
+        base_ang = math.atan2(mx - bx, mz - bz)
+        n = len(members)
+        attackers: list[SimulatedPlayer] = []
+
+        for i, sp in enumerate(members):
+            sp.event_combat_timer = 0.35
+            sp.active_emote = None
+            is_retreating = bool(retreated and sp.profile.handle in retreated)
+            if is_retreating:
+                if sp.fight_swing and self.elapsed >= sp.speech_until and self.rng.random() < 0.65:
+                    sp.speech_text = self.rng.choice(WORLD_EVENT_RETREAT_LINES)
+                    sp.speech_until = self.elapsed + 2.6
+                sp.fight_swing = False
+                sp.skirmish_timer = 0.0
+                off = (i - (n - 1) / 2.0) * 1.8
+                rx = mx + math.cos(base_ang) * off
+                rz = mz - math.sin(base_ang) * off
+                rdx, rdz = rx - sp.x, rz - sp.z
+                rd = math.hypot(rdx, rdz)
+                if rd > 1.2:
+                    step = min(WORLD_EVENT_RETREAT_SPEED * dt, rd)
+                    nx, nz = self.world.resolve_collisions(
+                        sp.x + rdx / rd * step, sp.z + rdz / rd * step, player_radius=0.35
+                    )
+                    sp.x, sp.z = nx, nz
+                    sp.y = sp.ground_y = self.world.sample_ground(nx, nz)[0]
+                    sp.facing_deg = math.degrees(math.atan2(rdx, rdz))
+                    sp.speed_ratio = 1.0
+                    sp.walk_phase += dt * 8.5
+                else:
+                    sp.facing_deg = math.degrees(math.atan2(bx - sp.x, bz - sp.z))
+                    sp.speed_ratio = 0.0
+                continue
+
+            # Flanking arc on the approachable side of the boss with gentle per-member drift.
+            spread = 0.0 if n == 1 else ((i / (n - 1)) - 0.5) * math.radians(160.0)
+            drift = 0.14 * math.sin(self.elapsed * 0.45 + i * 1.7)
+            slot_ang = base_ang + spread + drift
+            ring_r = boss_rad + WORLD_EVENT_STRIKE_PAD + ((i % 3) - 1) * 0.25
+            tx = bx + math.sin(slot_ang) * ring_r
+            tz = bz + math.cos(slot_ang) * ring_r
+
+            bd = math.hypot(bx - sp.x, bz - sp.z)
+            sdx, sdz = tx - sp.x, tz - sp.z
+            sd = math.hypot(sdx, sdz)
+            if bd > ring_r + 1.0 or (sd > 1.8 and bd > ring_r + 0.45):
+                step = min(WORLD_EVENT_CHARGE_SPEED * dt, max(sd, bd - ring_r))
+                mx_d, mz_d, md = (sdx, sdz, sd) if sd > 1e-4 else (bx - sp.x, bz - sp.z, bd)
+                if md > 1e-4:
+                    nx, nz = self.world.resolve_collisions(
+                        sp.x + mx_d / md * step, sp.z + mz_d / md * step, player_radius=0.35
+                    )
+                    sp.x, sp.z = nx, nz
+                    sp.y = sp.ground_y = self.world.sample_ground(nx, nz)[0]
+                    sp.facing_deg = math.degrees(math.atan2(mx_d, mz_d))
+                sp.speed_ratio = 1.0
+                sp.walk_phase += dt * 9.5
+                sp.fight_swing = False
+                sp.skirmish_timer = 0.0
+                continue
+
+            sp.facing_deg = math.degrees(math.atan2(bx - sp.x, bz - sp.z))
+            sp.speed_ratio = 0.0
+            sp.fight_swing = True
+            sp.skirmish_timer = 0.35
+            sp.walk_phase += dt * 11.0
+            attackers.append(sp)
+            sp.fight_cooldown -= dt
+            if sp.fight_cooldown <= 0.0:
+                sp.fight_cooldown = WORLD_EVENT_STRIKE_EVERY * self.rng.uniform(0.80, 1.28)
+                boss.hit_flash_timer = max(float(getattr(boss, "hit_flash_timer", 0.0)), 0.16)
+                if hasattr(boss, "since_hit"):
+                    boss.since_hit = 0.0
+                if self.elapsed >= sp.speech_until and self.rng.random() < 0.05:
+                    sp.speech_text = self.rng.choice(WORLD_EVENT_BATTLE_LINES)
+                    sp.speech_until = self.elapsed + 2.4
+
+        # Visual counter-swings when the boss isn't currently engaged with the player / mercenary / summons.
+        if attackers and not getattr(boss, "engaged", False):
+            target = attackers[int(self.elapsed // 3.0) % len(attackers)]
+            tdx, tdz = target.x - bx, target.z - bz
+            td = math.hypot(tdx, tdz)
+            if td > 1e-4:
+                boss.facing_deg = math.degrees(math.atan2(tdx, tdz))
+            if float(getattr(boss, "attack_cooldown_timer", 0.0)) <= 0.0:
+                boss.attack_swing_timer = 0.45
+                boss.attack_cooldown_timer = float(getattr(boss, "attack_cooldown", 1.9))
+                if td > 1e-4:
+                    nx, nz = self.world.resolve_collisions(
+                        target.x + tdx / td * 0.7, target.z + tdz / td * 0.7, player_radius=0.35
+                    )
+                    target.x, target.z = nx, nz
+                    target.y = target.ground_y = self.world.sample_ground(nx, nz)[0]
 
     def update_skirmishes(self, monsters: Any, dt: float, px: float, pz: float) -> None:
         """Named explorers near the player who spot a hostile Blood Moon undead (`bloodmoon~` ids) fight it.
@@ -1490,6 +1636,9 @@ class MMOSimulator:
         sp.event_home = None
         sp.event_hold = False
         sp.event_linger = -1.0
+        sp.event_combat_timer = 0.0
+        sp.fight_swing = False
+        sp.skirmish_timer = 0.0
         sp.vy = 0.0
         sp.state = "idle"
         sp.state_timer = 0.0
@@ -1917,7 +2066,11 @@ class MMOSimulator:
             if sp.in_tavern:
                 continue
             if sp.event_hold:
+                if sp.event_combat_timer > 0.0:
+                    sp.event_combat_timer = max(0.0, sp.event_combat_timer - dt)
+                    continue
                 sp.speed_ratio = 0.0
+                sp.fight_swing = False
                 continue
             if sp.skirmish_timer > 0.0:  # fighting a Blood Moon undead: `update_skirmishes` drives the body
                 sp.skirmish_timer = max(0.0, sp.skirmish_timer - dt)

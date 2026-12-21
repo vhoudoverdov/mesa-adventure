@@ -233,18 +233,53 @@ class TestWorldEventLifecycle(unittest.TestCase):
             _run(sim, 3)
             self.assertEqual(sim.phase, "engaged")
             prev = 1.0
-            steps = int(LIVE_FIGHT_SECONDS / 0.5)
+            dur = sim.live_duration
+            self.assertGreaterEqual(dur, 25.0)
+            self.assertLessEqual(dur, 75.0)
+            wipe_floor = sim.live_wipe_floor
+            steps = int(dur / 0.5)
             for _ in range(steps - 1):
                 frac = sim.advance_live_fight(0.5)
                 self.assertIsNotNone(frac)
                 self.assertLessEqual(frac, prev + 1e-9)
                 prev = frac
             if want == "wipe":
-                self.assertGreaterEqual(prev, WIPE_BOSS_FLOOR - 1e-9)
-            self.assertIsNone(sim.advance_live_fight(1.0))
+                self.assertGreaterEqual(prev, wipe_floor - 1e-9)
+            self.assertIsNone(sim.advance_live_fight(2.0))
             self.assertEqual(sim.phase, "dormant")
             self.assertEqual(sim.boss_alive, want == "wipe")
             self.assertFalse(sim.live)
+
+    def test_live_fight_varies_across_attempts_and_party_strength(self) -> None:
+        win_durs: set[float] = set()
+        wipe_floors: set[float] = set()
+        mid_fracs: set[float] = set()
+        for serial in range(1, 9):
+            sim = _join_everyone()
+            _run(sim, 1 + 1 + _SPEC.muster_hours)
+            sim.state.serial = serial
+            sim.state.outcome = "win"
+            sim.begin_live_fight()
+            win_durs.add(round(sim.live_duration, 2))
+            sim.live_elapsed = sim.live_duration * 0.5
+            mid_fracs.add(round(sim.live_boss_hp_frac(), 3))
+            # Deterministic on same serial:
+            again = _join_everyone()
+            _run(again, 1 + 1 + _SPEC.muster_hours)
+            again.state.serial = serial
+            again.state.outcome = "win"
+            again.begin_live_fight()
+            self.assertAlmostEqual(sim.live_duration, again.live_duration, places=6)
+
+            sim.state.outcome = "wipe"
+            wipe_floors.add(round(sim.live_wipe_floor, 3))
+            sim.live_elapsed = 0.0
+            self.assertEqual(sim.retreated_handles(), set())
+            sim.live_elapsed = sim.live_duration * 0.95
+            self.assertEqual(sim.retreated_handles(), set(sim.party_handles()))
+        self.assertGreaterEqual(len(win_durs), 5)
+        self.assertGreaterEqual(len(wipe_floors), 5)
+        self.assertGreaterEqual(len(mid_fracs), 5)
 
     def test_abort_live_fight_falls_back_to_offscreen_resolution(self) -> None:
         sim = _join_everyone()
@@ -647,6 +682,60 @@ class TestEventPartyRigs(unittest.TestCase):
             mmo.update(0.05, sp.x, sp.z, "day")
         self.assertEqual((sp.x, sp.z), pos)
         self.assertTrue(sp.in_tavern)  # the shared "hidden" flag the rig renderer already honors
+
+    def test_world_event_combat_charges_swings_and_retreats_for_any_boss(self) -> None:
+        from assets.monsters import spawn_monster
+        from assets.npcs.mmo_sim import MMOSimulator
+
+        for spec in (OGRE_WARLORD_SPEC, YETI_PATRIARCH_SPEC):
+            mmo = MMOSimulator(self.world, seed=7)
+            party = [sp.profile.handle for sp in mmo.players[:4]]
+            by_handle = {sp.profile.handle: sp for sp in mmo.players}
+            mx, mz = spec.meet
+            bx, bz = spec.boss_pos
+            boss = spawn_monster(spec.boss_species, spec.boss_id, bx, bz, seed=3)
+            boss.since_hit = 15.0
+            boss.attack_cooldown_timer = 0.0
+            present = {h: (mx, mz, 90.0) for h in party}
+            mmo.apply_event_party(set(), present)
+
+            # Party rushes from meet point into melee range and swings at the boss.
+            saw_hit_flash = False
+            saw_boss_swing = False
+            for _ in range(140):  # ~7s of sim
+                mmo.update_world_event_combat(boss, 0.05, spec.meet, party)
+                mmo.update(0.05, mx, mz, "day")
+                if boss.hit_flash_timer > 0.0:
+                    saw_hit_flash = True
+                if boss.attack_swing_timer > 0.0:
+                    saw_boss_swing = True
+                boss.hit_flash_timer = max(0.0, boss.hit_flash_timer - 0.05)
+                boss.attack_swing_timer = max(0.0, boss.attack_swing_timer - 0.05)
+                boss.attack_cooldown_timer = max(0.0, boss.attack_cooldown_timer - 0.05)
+
+            for h in party:
+                sp = by_handle[h]
+                self.assertLess(math.hypot(sp.x - bx, sp.z - bz), boss.collision_radius + 4.0, spec.event_id)
+                self.assertTrue(sp.fight_swing, (spec.event_id, h))
+                self.assertGreater(sp.skirmish_timer, 0.0, (spec.event_id, h))
+            self.assertTrue(saw_hit_flash, spec.event_id)
+            self.assertTrue(saw_boss_swing, spec.event_id)
+            self.assertLess(boss.since_hit, 1.0, spec.event_id)
+
+            # A retreating member stops swinging and pulls back toward the meet point.
+            retreat_h = party[0]
+            dist_before = math.hypot(by_handle[retreat_h].x - mx, by_handle[retreat_h].z - mz)
+            for _ in range(40):
+                mmo.update_world_event_combat(boss, 0.05, spec.meet, party, retreated={retreat_h})
+                mmo.update(0.05, mx, mz, "day")
+            self.assertFalse(by_handle[retreat_h].fight_swing)
+            self.assertLess(math.hypot(by_handle[retreat_h].x - mx, by_handle[retreat_h].z - mz), dist_before)
+
+            # Dismissal clears combat flags cleanly.
+            mmo.apply_event_party(set(), {})
+            for h in party:
+                self.assertFalse(by_handle[h].fight_swing)
+                self.assertEqual(by_handle[h].skirmish_timer, 0.0)
 
 
 class TestYetiPatriarchWorldBoss(unittest.TestCase):
