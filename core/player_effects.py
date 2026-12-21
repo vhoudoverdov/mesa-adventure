@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from assets.magic import MagicAttack
-from core.elements import element_of
+from core.elements import SONG_RESIST_ELEMENTS, element_of
 from core.status_effects import SLEEP_WAKE_BONUS
 
 
@@ -136,7 +136,7 @@ class PlayerEffectManager:
             del self.active[sid]
         resist_val = float(getattr(spell, "song_resist_bonus", 0.0) or 0.0)
         resist_mods = (
-            {el: resist_val for el in ("fire", "water", "shadow", "nature", "lightning")}
+            {el: resist_val for el in SONG_RESIST_ELEMENTS}
             if resist_val > 0.0 else None
         )
         stat_deltas = dict(getattr(spell, "song_stat_deltas", {}) or {}) or None

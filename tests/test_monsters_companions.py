@@ -3439,7 +3439,7 @@ class TestBardMercenaryLirael(unittest.TestCase):
         from assets.magic import SPELL_CATALOG
         from assets.monsters import Skeleton
         from assets.monsters.mercenary import create_mercenary
-        from core.elements import elemental_multiplier
+        from core.elements import elemental_multiplier, incoming_elemental_multiplier
         from core.inventory import Inventory
         from core.player_effects import PlayerEffectManager
         from core.stats import compute_character_stats
@@ -3480,7 +3480,8 @@ class TestBardMercenaryLirael(unittest.TestCase):
         self.assertEqual(song_stats.vitality, base_stats.vitality + 3)
         mit, _ = effects.mitigate_damage(10, "fire")
         self.assertEqual(mit, 7)  # 30% elemental resist
-        self.assertLess(elemental_multiplier(summon, "fire"), 1.0)
+        self.assertLess(incoming_elemental_multiplier(summon, "fire"), 1.0)
+        self.assertEqual(elemental_multiplier(summon, "time"), elemental_multiplier(Skeleton("x", 0.0, 0.0), "time"))
         self.assertTrue(is_status_immune(summon, "charm"))
         self.assertTrue(is_status_immune(summon, "dread"))
         self.assertIsNone(apply_status_to_player(SPELL_CATALOG["adept_dread"], effects, caster_name="Enemy"))
@@ -3505,6 +3506,63 @@ class TestBardMercenaryLirael(unittest.TestCase):
         self.assertIsNone(effects.active_song())
         self.assertEqual(summon.active_song_id, "")
         self.assertFalse(is_status_immune(summon, "charm"))
+
+    def test_song_damage_bonus_and_stat_deltas_reach_summoned_gargoyle_melee(self) -> None:
+        from assets.items import make_inventory_item
+        from assets.monsters import spawn_monster
+        from assets.monsters.mercenary import create_mercenary
+        from core.player_effects import PlayerEffectManager
+
+        bard = create_mercenary("merc_bard", 0.0, 0.0, 0.0)
+        bard.set_char_level(35)
+        lyre = make_inventory_item("gilded_court_harp")
+        lyre.spell_id = "wizard_song_triumph"  # flat damage bonus + STR/DEX/MAG/VIT +4
+        ok, msg = bard.inventory.equip_slot(bard.inventory.add_item(lyre))
+        self.assertTrue(ok, msg)
+        gargoyle = spawn_monster("chapel_guardian", "summon_gar", 1.0, 1.0, 0.0)
+        gargoyle.is_player_ally = True
+        gargoyle.is_summoned = True
+        self.assertEqual(gargoyle.song_damage_for("melee"), 0)
+        bard.sync_party_song(PlayerEffectManager(), [bard, gargoyle])
+        sp = bard.equipped_song_spell()
+        self.assertEqual(gargoyle.active_song_id, sp.id)
+        # Flat bonus plus +1 per +3 of the matching stat, exactly as the player's CharacterStats
+        self.assertEqual(gargoyle.song_damage_for("melee"), sp.song_damage_bonus + sp.song_stat_deltas["strength"] // 3)
+        self.assertGreaterEqual(gargoyle.song_damage_for("melee"), 1)
+        bard.hp = 0
+        bard.sync_party_song(PlayerEffectManager(), [bard, gargoyle])
+        self.assertEqual(gargoyle.song_damage_for("melee"), 0)
+
+    def test_hostile_elemental_hits_on_allies_use_affinity_and_song_resist(self) -> None:
+        from assets.items import make_inventory_item
+        from assets.monsters import spawn_monster
+        from assets.monsters.mercenary import create_mercenary
+        from core.elements import scale_incoming_elemental
+        from core.player_effects import PlayerEffectManager
+
+        garg = spawn_monster("chapel_guardian", "summon_gar2", 1.0, 1.0, 0.0)
+        garg.is_player_ally = True
+        # Species affinity applies to allies even with no Song: resists Holy, weak to Shadow; physical/magic untouched
+        self.assertLess(scale_incoming_elemental(garg, 20, "holy"), 20)
+        self.assertGreater(scale_incoming_elemental(garg, 20, "shadow"), 20)
+        self.assertEqual(scale_incoming_elemental(garg, 20, "physical"), 20)
+        self.assertEqual(scale_incoming_elemental(garg, 20, "magic"), 20)
+        before_fire = scale_incoming_elemental(garg, 20, "fire")
+        before_holy = scale_incoming_elemental(garg, 20, "holy")
+
+        bard = create_mercenary("merc_bard", 0.0, 0.0, 0.0)
+        bard.set_char_level(35)
+        harp = make_inventory_item("gilded_court_harp")
+        harp.spell_id = "archmage_song_peace"  # 30% elemental resist, same value the player gets
+        ok, msg = bard.inventory.equip_slot(bard.inventory.add_item(harp))
+        self.assertTrue(ok, msg)
+        effects = PlayerEffectManager()
+        bard.sync_party_song(effects, [bard, garg])
+        mit, _ = effects.mitigate_damage(20, "fire")
+        self.assertEqual(scale_incoming_elemental(garg, 20, "fire"), mit)  # parity with the player's mitigation
+        self.assertLess(scale_incoming_elemental(garg, 20, "fire"), before_fire)
+        # Elements outside the Song's resist set (holy) are unchanged by the Song
+        self.assertEqual(scale_incoming_elemental(garg, 20, "holy"), before_holy)
 
     def test_bard_themed_leather_gear_wearable_by_anyone_with_stats(self) -> None:
         from assets.items import ITEM_CATALOG, make_inventory_item

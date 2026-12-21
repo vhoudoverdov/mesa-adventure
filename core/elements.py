@@ -155,10 +155,38 @@ def elemental_multiplier(monster, damage_type: str | None) -> float:
     if el is None or monster is None:
         return 1.0
     mult = float(monster_affinity(monster).get(el, 1.0))
-    song_res = float(getattr(monster, "song_resist_bonus", 0.0) or 0.0)
-    if song_res > 0.0:
-        mult = max(0.25, mult * (1.0 - min(0.75, song_res)))
     return _frail_peel(monster, mult)
+
+
+# Elements a Bardic Song's `song_resist_bonus` mitigates; shared by the player (`PlayerEffectManager.apply_song`) and allies.
+SONG_RESIST_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow", "nature", "lightning")
+
+
+def incoming_elemental_multiplier(ally, damage_type: str | None) -> float:
+    """Damage multiplier for a hostile elemental hit landing on a party ally (companion, summon or mercenary).
+
+    Applies the ally's own species/family affinity (a gargoyle resists Holy, is weak to Shadow) and then the active
+    Bardic Song resist, the same additive-fraction rule the player gets (`song_resist_bonus`, capped at 75%).
+    """
+    el = element_of(damage_type)
+    if el is None or ally is None:
+        return 1.0
+    mult = float(monster_affinity(ally).get(el, 1.0))
+    song_res = float(getattr(ally, "song_resist_bonus", 0.0) or 0.0)
+    if song_res > 0.0 and el.value in SONG_RESIST_ELEMENTS:
+        mult *= 1.0 - min(0.75, song_res)
+    return mult
+
+
+def scale_incoming_elemental(ally, damage: int, damage_type: str | None) -> int:
+    """`damage` after the ally's elemental affinity and Song resist (never below 1 for a positive hit)."""
+    dmg = int(damage)
+    if dmg <= 0:
+        return dmg
+    mult = incoming_elemental_multiplier(ally, damage_type)
+    if abs(mult - 1.0) < 1e-9:
+        return dmg
+    return max(1, int(round(dmg * mult)))
 
 
 # --- Elemental edges on weapons ------------------------------------------------------------------------------------

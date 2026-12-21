@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import zlib
 from dataclasses import dataclass
 
 from ursina import Entity, Text, Vec3, camera, color, destroy
@@ -1618,6 +1619,7 @@ class CombatVisualManager:
         self._haste_arrow_auras: dict[str, Entity] = {}
         self._slow_arrow_auras: dict[str, tuple[Entity, list[list[Entity]]]] = {}
         self._stop_clock_auras: dict[str, Entity] = {}
+        self._song_note_auras: dict[str, list[Entity]] = {}
         self._status_glyphs: dict[tuple[str, str], Entity] = {}
         self._frozen_monster_times: dict[str, float] = {}
         self._frozen_player_time: float | None = None
@@ -1729,6 +1731,8 @@ class CombatVisualManager:
         clk_root = self._stop_clock_auras.pop(mid, None)
         if clk_root is not None:
             destroy(clk_root)
+        for note in self._song_note_auras.pop(mid, None) or ():
+            destroy(note)
         for gkey in [k for k in self._status_glyphs if k[0] == mid]:
             destroy(self._status_glyphs.pop(gkey))
         self._frozen_monster_times.pop(mid, None)
@@ -1758,6 +1762,10 @@ class CombatVisualManager:
         for clk_root in self._stop_clock_auras.values():
             destroy(clk_root)
         self._stop_clock_auras.clear()
+        for notes in self._song_note_auras.values():
+            for note in notes:
+                destroy(note)
+        self._song_note_auras.clear()
         for glyph in self._status_glyphs.values():
             destroy(glyph)
         self._status_glyphs.clear()
@@ -2254,6 +2262,8 @@ class CombatVisualManager:
                 clk_far = self._stop_clock_auras.get(m.id)
                 if clk_far is not None:
                     _set_enabled(clk_far, False)
+                for note in self._song_note_auras.get(m.id, ()):
+                    _set_enabled(note, False)
                 for gkey, gent in self._status_glyphs.items():
                     if gkey[0] == m.id:
                         _set_enabled(gent, False)
@@ -2326,6 +2336,7 @@ class CombatVisualManager:
             self._sync_haste_aura(m, vis_time_s)
             self._sync_slow_aura(m, vis_time_s)
             self._sync_stop_clock_aura(m)
+            self._sync_song_notes(m, m_vis, vis_time_s)
             self._sync_status_auras(m, vis_time_s)
 
         # 1b. Sync active magical projectiles
@@ -2540,6 +2551,42 @@ class CombatVisualManager:
         for i, bar in enumerate(bars):
             _set_enabled(bar, True)
             pose_orbit_bar(bar, mode, i, len(bars), m.x, m.y, m.z, time_s, rad)
+
+    def _sync_song_notes(self, m: Monster, vis: object, time_s: float) -> None:
+        """Flutter two Bardic Song notes above any living party ally under a Song (Lirael's own rig draws hers itself)."""
+        notes = self._song_note_auras.get(m.id)
+        singing = bool(m.alive and getattr(m, "active_song_id", "") and not getattr(vis, "_song_notes", None))
+        if not singing:
+            if notes is not None:
+                for note in notes:
+                    _set_enabled(note, False)
+            return
+        if notes is None:
+            notes = []
+            for idx in range(2):
+                col = color.rgb32(252, 224, 96) if idx == 0 else color.rgb32(142, 232, 255)
+                root = Entity(parent=self.world_root, enabled=False)
+                Entity(parent=root, model="cube", scale=(0.075, 0.060, 0.035), color=col, shader=unlit_shader, unlit=True)
+                Entity(parent=root, model="cube", position=(0.030, 0.085, 0.0), scale=(0.022, 0.16, 0.025), color=col, shader=unlit_shader, unlit=True)
+                notes.append(root)
+            self._song_note_auras[m.id] = notes
+        rad = max(0.42, float(getattr(m, "collision_radius", 0.42)))
+        top = 1.88 + max(0.0, rad - 0.44) * 2.4  # larger bodies (gargoyle, bear) lift the notes above their heads
+        phase = (zlib.crc32(str(m.id).encode("utf-8")) % 97) * 0.07
+        for idx, note in enumerate(notes):
+            cycle = (time_s * 0.45 + phase + idx * 0.5) % 2.2
+            if cycle >= 1.1:
+                _set_enabled(note, False)
+                continue
+            t = cycle / 1.1
+            side = (-0.26 if idx == 0 else 0.26) * (rad / 0.44)
+            _set_enabled(note, True)
+            note.position = (
+                m.x + side + math.sin(t * math.pi * 2.0) * 0.10,
+                m.y + top + t * 0.52,
+                m.z + math.cos(t * math.pi * 2.0) * 0.08,
+            )
+            note.rotation_y = time_s * 70.0 + idx * 90.0
 
     def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
         """Render rising ward rings on monsters protected by Shadow Ward (violet), Water Ward (azure), or Fire Ward (crimson)."""

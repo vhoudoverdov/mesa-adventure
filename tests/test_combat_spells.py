@@ -2165,6 +2165,34 @@ class TestElements(MesaWorldTestCase):
         self.assertEqual(imp.flee_timer, 0.0)  # fiends are staggered, not frightened
         self.assertIn("Banished", hit.note)
 
+    def test_trap_nova_and_reflected_magic_respect_elemental_affinity(self) -> None:
+        from assets.monsters import BrimstoneImp, CobaltDemon, Zombie
+
+        cc = CombatController()
+        events: list = []
+        zombie = Zombie("aff_z", 0.0, 0.0)
+        imp = BrimstoneImp("aff_i", 0.0, 0.0)
+        # Hostile hits (chest-trap Nova / trap hazard ticks) use the full weakness/resist hook
+        self.assertGreater(cc._scale_hit_on(zombie, 10, "fire", 0.0, 0.0, events), 10)
+        self.assertLess(cc._scale_hit_on(imp, 10, "fire", 0.0, 0.0, events), 10)
+        self.assertEqual(cc._scale_hit_on(zombie, 10, "physical", 0.0, 0.0, events), 10)
+        # Party allies use incoming affinity (same table) instead
+        ally_zombie = Zombie("aff_az", 0.0, 0.0)
+        ally_zombie.is_player_ally = True
+        self.assertGreater(cc._scale_hit_on(ally_zombie, 10, "fire", 0.0, 0.0, events), 10)
+
+        # A reflecting allied demon bounces a hostile caster's fire spell back: the caster's own weakness applies
+        demon = CobaltDemon("aff_demon", 3.0, 0.0)
+        demon.is_player_ally = True
+        caster = Zombie("aff_caster", 0.0, 0.0)
+        caster.hp = before = 100  # damage must not be capped by the zombie's own HP pool
+        ok = cc._try_reflect_magic(
+            demon, caster_id=caster.id, damage=10, damage_type="fire", spell_label="Fire Bolt",
+            px=0.0, py=0.0, pz=0.0, monsters=[demon, caster], events=events,
+        )
+        self.assertTrue(ok)
+        self.assertGreater(before - caster.hp, 10)
+
     def test_time_weakness_scales_stop_and_slow(self) -> None:
         from assets.monsters import CosmicTear
 

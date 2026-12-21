@@ -218,6 +218,7 @@ class Monster(ABC):
         self.song_resist_bonus: float = 0.0
         self.song_damage_bonus: int = 0
         self.song_immunities: frozenset[str] = frozenset()
+        self.song_stat_deltas: dict[str, int] = {}
         self.dread_timer: float = 0.0
         self.dread_from: tuple[float, float] = (0.0, 0.0)
         self.charm_timer: float = 0.0
@@ -869,6 +870,9 @@ class Monster(ABC):
         self.song_damage_bonus = int(getattr(spell, "song_damage_bonus", 0) or 0)
         imm = frozenset(str(k).lower() for k in (getattr(spell, "song_immunities", ()) or ()))
         self.song_immunities = imm
+        self.song_stat_deltas = {
+            str(k).lower(): int(v) for k, v in (getattr(spell, "song_stat_deltas", {}) or {}).items()
+        }
         # Cleanse any active affliction the Song grants immunity to
         if "poison" in imm:
             self.poison_timer = 0.0
@@ -888,6 +892,19 @@ class Monster(ABC):
         self.song_resist_bonus = 0.0
         self.song_damage_bonus = 0
         self.song_immunities = frozenset()
+        self.song_stat_deltas = {}
+
+    def song_damage_for(self, kind: str = "melee") -> int:
+        """Bardic Song damage bonus for an attack of `kind` ("melee" / "ranged" / "spell").
+
+        Mirrors the player's treatment: the Song's flat damage bonus plus +1 per +3 of the matching stat
+        (STR melee, DEX ranged, MAG spell; see `CharacterStats.melee_damage_bonus`).
+        """
+        if not self.active_song_id:
+            return 0
+        key = {"melee": "strength", "ranged": "dexterity", "spell": "magic"}.get(kind, "strength")
+        delta = int(self.song_stat_deltas.get(key, 0))
+        return int(self.song_damage_bonus) + (delta // 3 if delta >= 0 else -((-delta) // 4))
 
     def take_damage(
         self,
