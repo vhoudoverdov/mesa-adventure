@@ -2000,36 +2000,13 @@ function selectSpell(id) {
   document.getElementById("detail-id").textContent = s.id;
 
   const callout = document.querySelector(".hp-callout");
-  if (callout) callout.classList.remove("hidden");
   document.getElementById("detail-region-badge")?.classList.add("hidden");
-
-  const fmtDur = (sec) => {
-    const n = Number(sec || 0);
-    if (n >= 60 && n % 60 === 0) return `${Math.round(n / 60)} min`;
-    return `${n}s`;
-  };
-  const st = s.stats || {};
-  if (s.effect_type === "healing") {
-    document.getElementById("detail-callout-label").textContent = "HEAL";
-    document.getElementById("detail-hp").textContent =
-      st.healing_min === st.healing_max ? `+${st.healing_max}` : `+${st.healing_min}–${st.healing_max}`;
-  } else if (s.effect_type === "regen") {
-    document.getElementById("detail-callout-label").textContent = "REGEN";
-    document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
-  } else if (s.effect_type === "buff") {
-    document.getElementById("detail-callout-label").textContent = "DURATION";
-    document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
-  } else if (s.effect_type === "debuff") {
-    document.getElementById("detail-callout-label").textContent = "DURATION";
-    document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
-  } else if (s.effect_type === "unwind") {
-    document.getElementById("detail-callout-label").textContent = "EFFECT";
-    document.getElementById("detail-hp").textContent = "REWIND";
-  } else {
-    document.getElementById("detail-callout-label").textContent = "DAMAGE";
-    document.getElementById("detail-hp").textContent =
-      st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
-    if (!(Number(st.damage_max) > 0) && callout) callout.classList.add("hidden");
+  if (s.callout && s.callout.value) {
+    if (callout) callout.classList.remove("hidden");
+    document.getElementById("detail-callout-label").textContent = s.callout.label || "EFFECT";
+    document.getElementById("detail-hp").textContent = s.callout.value;
+  } else if (callout) {
+    callout.classList.add("hidden");
   }
 
   document.getElementById("detail-description").textContent =
@@ -2045,70 +2022,7 @@ function selectSpell(id) {
   paletteSec.classList.toggle("hidden", !(s.palette && s.palette.length));
 
   const spellStatsEl = document.getElementById("spell-stats");
-  const statRows = [];
-  if (s.element) {
-    statRows.push({ label: "Element", val: s.element.charAt(0).toUpperCase() + s.element.slice(1), pct: 100 });
-  }
-  if (s.effect_type === "buff") {
-    statRows.push({ label: "Damage Bonus", val: `+${st.damage_bonus}`, pct: Math.min(100, (st.damage_bonus / 6) * 100) });
-    statRows.push({ label: "Speed Boost", val: `${st.speed_multiplier}x`, pct: Math.min(100, ((st.speed_multiplier - 1.0) / 0.8) * 100) });
-    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 600) * 100) });
-    if (st.persistent_fx) {
-      statRows.push({ label: "Aura Animation", val: "Persistent", pct: 100 });
-    }
-  } else if (s.effect_type === "debuff") {
-    statRows.push({
-      label: "Movement",
-      val: st.speed_multiplier === 0 ? "Frozen (0x)" : `${st.speed_multiplier}x`,
-      pct: st.speed_multiplier === 0 ? 100 : Math.min(100, (1.0 - st.speed_multiplier) * 100),
-    });
-    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 15) * 100) });
-    if (st.max_uses > 0) {
-      statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
-    }
-  } else if (s.effect_type === "unwind") {
-    if (st.max_uses > 0) {
-      statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
-    }
-  } else if (s.effect_type === "healing") {
-    statRows.push({ label: "Healing", val: `+${st.healing_min}–${st.healing_max} HP`, pct: Math.min(100, (st.healing_max / 12) * 100) });
-    statRows.push({ label: "Cast Bars", val: `${st.cast_fx_duration || 1.6}s`, pct: 45 });
-  } else if (s.effect_type === "regen") {
-    statRows.push({ label: "Regen Tick", val: `+${st.regen_tick_hp || 1} HP / ${st.regen_tick_interval || 4}s`, pct: 65 });
-    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 600) * 100) });
-    if (st.persistent_fx) {
-      statRows.push({ label: "Aura Animation", val: "Persistent", pct: 100 });
-    }
-  } else if (s.school === "hazard") {
-    const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
-    const dType = st.damage_type ? st.damage_type.charAt(0).toUpperCase() + st.damage_type.slice(1) : "Shadow";
-    statRows.push({ label: "Damage / Sec", val: `${dmgText} ${dType} / ${st.tick_interval || 1}s`, pct: Math.min(100, (st.damage_max / 6) * 100) });
-    statRows.push({ label: "Zone Radius", val: `${st.zone_radius || 2.4} u`, pct: Math.min(100, ((st.zone_radius || 2.4) / 5) * 100) });
-    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 20) * 100) });
-  } else if (s.school === "channeled") {
-    const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
-    const dType = st.damage_type ? st.damage_type.charAt(0).toUpperCase() + st.damage_type.slice(1) : "Lightning";
-    statRows.push({ label: "Damage / Sec", val: `${dmgText} ${dType} / ${st.tick_interval || 1}s`, pct: Math.min(100, (st.damage_max / 6) * 100) });
-    statRows.push({ label: "Channel Time", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 10) * 100) });
-  } else {
-    const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
-    const hasDamage = Number(st.damage_max) > 0;
-    if (hasDamage) {
-      statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
-    }
-    if (Number(st.ko_chance) > 0) {
-      statRows.push({ label: "KO Chance", val: `${st.ko_chance}%`, pct: Math.min(100, Number(st.ko_chance)) });
-    }
-    if (hasDamage && s.school === "projectile" && Number(st.projectile_speed) > 0) {
-      statRows.push({ label: "Bolt Speed", val: `${st.projectile_speed} u/s`, pct: Math.min(100, (st.projectile_speed / 16) * 100) });
-    }
-  }
-  statRows.push({ label: "Cast Range", val: `${st.cast_range} u`, pct: Math.min(100, (st.cast_range / 20) * 100) });
-  statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 12) * 100) });
-  statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" || s.target_type === "self_or_allies" ? 100 : 60 });
-  if (st.max_uses > 0 && (s.school === "projectile" || s.school === "hazard" || s.school === "channeled")) {
-    statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
-  }
+  const statRows = s.display_stats || [];
 
   spellStatsEl.innerHTML = statRows
     .map(
@@ -2126,23 +2040,22 @@ function selectSpell(id) {
 
   const castersEl = document.getElementById("spell-casters");
   castersEl.innerHTML = "";
-  for (const c of s.casters || []) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "trait-chip clickable";
-    btn.textContent = `Caster: ${c.name}`;
-    btn.title = `View ${c.name} in Monsters`;
-    btn.addEventListener("click", () => selectMonster(c.id));
-    castersEl.appendChild(btn);
-  }
-  for (const t of s.targets || []) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "trait-chip biome clickable";
-    btn.textContent = `Target: ${t.name}`;
-    btn.title = `View affected target ${t.name} in Monsters`;
-    btn.addEventListener("click", () => selectMonster(t.id));
-    castersEl.appendChild(btn);
+  const casters = s.casters || [];
+  if (casters.length > 0) {
+    for (const c of casters) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "trait-chip clickable";
+      btn.textContent = c.name;
+      btn.title = `View ${c.name} in Monsters`;
+      btn.addEventListener("click", () => selectMonster(c.id));
+      castersEl.appendChild(btn);
+    }
+  } else {
+    const chip = document.createElement("span");
+    chip.className = "trait-chip";
+    chip.textContent = "None (Player / Equipment only)";
+    castersEl.appendChild(chip);
   }
 }
 

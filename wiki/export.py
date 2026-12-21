@@ -241,9 +241,15 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
                 monster_spells.append(packed)
                 seen_spell_ids.add(packed["id"])
 
-    # Auto-discover grimoires: dict attributes of per-spell `SpellSlot`s (e.g. the Hedge-Mage mercenary's `spell_slots`)
+    # Auto-discover list/tuple/dict attributes of `SpellSlot`s (e.g. `status_slots`, Hedge-Mage `spell_slots`)
     for val in vars(inst).values():
-        if isinstance(val, dict) and val and all(isinstance(v, SpellSlot) for v in val.values()):
+        if isinstance(val, (list, tuple)) and val and all(isinstance(v, SpellSlot) for v in val):
+            for slot_val in val:
+                packed = _pack_monster_spell(slot_val.attack, slot_obj=slot_val)
+                if packed["id"] not in seen_spell_ids:
+                    monster_spells.append(packed)
+                    seen_spell_ids.add(packed["id"])
+        elif isinstance(val, dict) and val and all(isinstance(v, SpellSlot) for v in val.values()):
             for slot_val in val.values():
                 packed = _pack_monster_spell(slot_val.attack, slot_obj=slot_val)
                 if packed["id"] not in seen_spell_ids:
@@ -1132,6 +1138,562 @@ def _wiki_status_fx(style: str, base: tuple[int, int, int], hi: tuple[int, int, 
     return group((0, 0, 0), []), 0
 
 
+class _SpellFxCtx:
+    """Shared geometry & palette context passed to spell 3D FX builders."""
+
+    __slots__ = ("cr", "cg", "cb", "kr", "kg", "kb", "is_tall", "cast_x", "cast_y", "cast_z", "aura_style")
+
+    def __init__(
+        self,
+        cr: float, cg: float, cb: float,
+        kr: float, kg: float, kb: float,
+        is_tall: bool,
+        cast_x: float, cast_y: float, cast_z: float,
+        aura_style: str,
+    ) -> None:
+        self.cr, self.cg, self.cb = cr, cg, cb
+        self.kr, self.kg, self.kb = kr, kg, kb
+        self.is_tall = is_tall
+        self.cast_x, self.cast_y, self.cast_z = cast_x, cast_y, cast_z
+        self.aura_style = aura_style
+
+
+def _fx_sky_bolt(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    bolt_group = {
+        "p": [0, 2.2, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "sky_bolt",
+        "ch": [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 45, 0], "s": [0.13, 1.15, 0.13], "c": [ctx.kr, ctx.kg, ctx.kb, 0.98], "u": True},
+            {"m": "cube", "p": [0.06, 0.92, -0.04], "r": [0, 22, 10], "s": [0.20, 1.05, 0.20], "c": [ctx.cr, ctx.cg, ctx.cb, 0.92], "u": True},
+            {"m": "cube", "p": [-0.06, 1.78, 0.04], "r": [0, 35, -9], "s": [0.15, 0.95, 0.15], "c": [ctx.cr, ctx.cg, ctx.cb, 0.80], "u": True},
+            {"m": "cube", "p": [0.0, -0.58, 0.0], "r": [45, 45, 0], "s": [0.28, 0.28, 0.28], "c": [ctx.kr, ctx.kg, ctx.kb, 0.96], "u": True},
+        ],
+    }
+    flash_group = {
+        "p": [0, 0.95, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "sky_bolt_flash",
+        "ch": [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [1.02, 1.92, 1.02], "c": [ctx.kr, ctx.kg, ctx.kb, 0.55], "u": True},
+            {"m": "cube", "p": [0.0, -0.88, 0.0], "r": [0, 45, 0], "s": [1.45, 0.06, 1.45], "c": [ctx.cr, ctx.cg, ctx.cb, 0.72], "u": True},
+        ],
+    }
+    model_tree.setdefault("ch", []).extend((bolt_group, flash_group))
+    return 6
+
+
+def _fx_holy_spear(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    big = sp.rank.tier >= 2
+    half = 0.58 if big else 0.42
+    th = 0.085 if big else 0.06
+    spear_group = {
+        "p": [0, 1.15, 3.2], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "holy_spear",
+        "ch": [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [th, th, round(half * 2, 3)], "c": [ctx.kr, ctx.kg, ctx.kb, 1.0], "u": True},
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [round(th * 2.3, 3), round(th * 2.3, 3), round(half * 1.72, 3)], "c": [ctx.cr, ctx.cg, ctx.cb, 0.42], "u": True},
+            {"m": "cube", "p": [0.0, 0.0, round(-half - 0.08, 3)], "r": [0, 0, 45], "s": [round(th * 2.0, 3), round(th * 2.0, 3), 0.26 if big else 0.20], "c": [ctx.kr, ctx.kg, ctx.kb, 1.0], "u": True},
+            {"m": "cube", "p": [0.0, 0.0, round(half + 0.32, 3)], "r": [0, 0, 0], "s": [round(th * 0.8, 3), round(th * 0.8, 3), 0.62], "c": [ctx.cr, ctx.cg, ctx.cb, 0.40], "u": True},
+        ],
+    }
+    holy_flash = {
+        "p": [0, 1.05, 0.30], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "holy_flash",
+        "ch": [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 45, 0], "s": [0.42, 0.42, 0.42], "c": [ctx.kr, ctx.kg, ctx.kb, 0.80], "u": True},
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [45, 0, 45], "s": [0.62, 0.62, 0.62], "c": [ctx.cr, ctx.cg, ctx.cb, 0.40], "u": True},
+        ],
+    }
+    model_tree.setdefault("ch", []).extend((spear_group, holy_flash))
+    return 6
+
+
+def _fx_smite(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    cross_group = {
+        "p": [0, 2.75, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "smite_cross",
+        "ch": [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.26, 1.50, 0.20], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+            {"m": "cube", "p": [0.0, 0.26, 0.0], "r": [0, 0, 0], "s": [0.92, 0.24, 0.17], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+        ],
+    }
+    glow_group = {
+        "p": [0, 0.95, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "smite_glow",
+        "ch": [
+            {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [1.10, 2.00, 1.10], "c": [ctx.cr, ctx.cg, ctx.cb, 0.60], "u": True},
+            {"m": "cube", "p": [0.0, -0.87, 0.0], "r": [0, 45, 0], "s": [1.6, 0.06, 1.6], "c": [ctx.kr, ctx.kg, ctx.kb, 0.80], "u": True},
+        ],
+    }
+    model_tree.setdefault("ch", []).extend((cross_group, glow_group))
+    return 4
+
+
+def _fx_status_overlay(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    fx_group, fx_parts = _wiki_status_fx(ctx.aura_style, sp.color_rgb, sp.core_rgb)
+    model_tree.setdefault("ch", []).append(fx_group)
+    return fx_parts
+
+
+def _fx_projectile(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    caster_scale = 1.65 if ctx.is_tall else 1.0
+    tier = sp.rank.tier
+    if tier <= 1:
+        bolt_s = 0.15 * caster_scale
+        proj_children = [
+            {"m": "cube", "p": [0, 0, 0], "r": [20, 35, 10], "s": [bolt_s, bolt_s, bolt_s], "c": [ctx.cr, ctx.cg, ctx.cb, 0.86], "u": True},
+            {"m": "cube", "p": [0, 0, 0], "r": [0, 45, 0], "s": [bolt_s * 0.52, bolt_s * 0.52, bolt_s * 0.52], "c": [ctx.kr, ctx.kg, ctx.kb, 1.0], "u": True},
+            {"m": "cube", "p": [0, 0.02, -0.24], "r": [10, 20, 0], "s": [bolt_s * 0.40, bolt_s * 0.40, bolt_s * 0.40], "c": [ctx.cr, ctx.cg, ctx.cb, 0.72], "u": True},
+            {"m": "cube", "p": [-0.03, -0.02, -0.44], "r": [0, 25, 10], "s": [bolt_s * 0.26, bolt_s * 0.26, bolt_s * 0.26], "c": [ctx.kr, ctx.kg, ctx.kb, 0.64], "u": True},
+        ]
+    else:
+        bolt_s = (0.28 + (tier - 2) * 0.07) * caster_scale
+        ring_r = bolt_s * 0.85
+        proj_children = [
+            {"m": "cube", "p": [0, 0, 0], "r": [25, 35, 15], "s": [bolt_s, bolt_s, bolt_s], "c": [ctx.cr, ctx.cg, ctx.cb, 0.90], "u": True},
+            {"m": "cube", "p": [0, 0, 0], "r": [45, 45, 0], "s": [bolt_s * 0.62, bolt_s * 0.62, bolt_s * 0.62], "c": [ctx.kr, ctx.kg, ctx.kb, 1.0], "u": True},
+            {"m": "cube", "p": [ring_r, 0, 0], "r": [0, 0, 45], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [ctx.kr, ctx.kg, ctx.kb, 0.88], "u": True},
+            {"m": "cube", "p": [-ring_r, 0, 0], "r": [0, 0, 45], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [ctx.kr, ctx.kg, ctx.kb, 0.88], "u": True},
+            {"m": "cube", "p": [0, ring_r, 0], "r": [45, 0, 0], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [ctx.cr, ctx.cg, ctx.cb, 0.86], "u": True},
+            {"m": "cube", "p": [0, -ring_r, 0], "r": [45, 0, 0], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [ctx.cr, ctx.cg, ctx.cb, 0.86], "u": True},
+            {"m": "cube", "p": [0, 0.06, -0.46], "r": [15, 25, 0], "s": [bolt_s * 0.44, bolt_s * 0.44, bolt_s * 0.44], "c": [ctx.cr, ctx.cg, ctx.cb, 0.82], "u": True},
+            {"m": "cube", "p": [-0.08, -0.06, -0.86], "r": [0, 35, 15], "s": [bolt_s * 0.34, bolt_s * 0.34, bolt_s * 0.34], "c": [ctx.kr, ctx.kg, ctx.kb, 0.76], "u": True},
+            {"m": "cube", "p": [0.07, 0.08, -1.24], "r": [20, 0, 20], "s": [bolt_s * 0.24, bolt_s * 0.24, bolt_s * 0.24], "c": [ctx.cr, ctx.cg, ctx.cb, 0.68], "u": True},
+        ]
+    fx_group = {
+        "p": [ctx.cast_x, ctx.cast_y, ctx.cast_z], "r": [0, 0, 0], "s": [1, 1, 1],
+        "fx": "projectile", "ch": proj_children,
+    }
+    model_tree.setdefault("ch", []).append(fx_group)
+    return len(proj_children)
+
+
+def _fx_venom_bolt(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    return _fx_projectile(sp, model_tree, ctx) + _fx_status_overlay(sp, model_tree, ctx)
+
+
+def _fx_overhead_cross(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    cross_y = 3.85 if ctx.is_tall else 2.28
+    fx_group = {
+        "p": [0, cross_y, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "overhead_cross",
+        "ch": [
+            {"m": "cube", "p": [0, 0, 0], "r": [0, 0, 0], "s": [0.11, 0.52, 0.11], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+            {"m": "cube", "p": [0, 0.08, 0], "r": [0, 0, 0], "s": [0.38, 0.11, 0.11], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+        ],
+    }
+    model_tree.setdefault("ch", []).append(fx_group)
+    return 2
+
+
+def _fx_overhead_clock(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    import math as _m
+
+    clk_y = 3.85 if ctx.is_tall else 2.34
+    blk_c = [0.0706, 0.0784, 0.102, 1.0]
+    wht_c = [0.9804, 0.9882, 1.0, 1.0]
+    clk_ch: list[dict[str, Any]] = [
+        {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.44, 0.44, 0.08], "c": blk_c, "u": True},
+        {"m": "cube", "p": [0.0, 0.246, 0.0], "r": [0, 0, 0], "s": [0.10, 0.052, 0.056], "c": blk_c, "u": True},
+        {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.36, 0.36, 0.104], "c": wht_c, "u": True},
+    ]
+    num_bars = (
+        (-0.022, 0.128, 0.011, 0.042), (0.014, 0.144, 0.026, 0.009), (0.022, 0.136, 0.009, 0.007),
+        (0.014, 0.128, 0.026, 0.009), (0.006, 0.120, 0.009, 0.007), (0.014, 0.112, 0.026, 0.009),
+        (0.128, 0.016, 0.024, 0.009), (0.130, 0.000, 0.020, 0.009), (0.128, -0.016, 0.024, 0.009),
+        (0.136, 0.008, 0.009, 0.007), (0.136, -0.008, 0.009, 0.007),
+        (0.000, -0.112, 0.024, 0.009), (0.000, -0.128, 0.024, 0.009), (0.000, -0.144, 0.024, 0.009),
+        (-0.008, -0.120, 0.009, 0.007), (-0.008, -0.136, 0.009, 0.007), (0.008, -0.136, 0.009, 0.007),
+        (-0.128, 0.016, 0.024, 0.009), (-0.128, 0.000, 0.024, 0.009), (-0.128, -0.016, 0.024, 0.009),
+        (-0.136, 0.008, 0.009, 0.007), (-0.120, 0.008, 0.009, 0.007), (-0.120, -0.008, 0.009, 0.007),
+    )
+    for sgn in (1.0, -1.0):
+        for bx, by, bw, bh in num_bars:
+            clk_ch.append({"m": "cube", "p": [round(bx * sgn, 4), by, round(sgn * 0.050, 4)], "r": [0, 0, 0], "s": [bw, bh, 0.024], "c": blk_c, "u": True})
+        for ang_d in (30, 60, 120, 150, 210, 240, 300, 330):
+            ar = _m.radians(ang_d)
+            clk_ch.append({"m": "cube", "p": [round(_m.sin(ar) * 0.134 * sgn, 4), round(_m.cos(ar) * 0.134, 4), round(sgn * 0.050, 4)], "r": [0, 0, 0], "s": [0.013, 0.013, 0.024], "c": blk_c, "u": True})
+        clk_ch.append({"m": "cube", "p": [round(-0.036 * sgn, 4), 0.021, round(sgn * 0.056, 4)], "r": [0, 0, round(-30.0 * sgn, 1)], "s": [0.088, 0.021, 0.028], "c": blk_c, "u": True})
+        clk_ch.append({"m": "cube", "p": [round(0.050 * sgn, 4), 0.029, round(sgn * 0.060, 4)], "r": [0, 0, round(30.0 * sgn, 1)], "s": [0.124, 0.014, 0.036], "c": blk_c, "u": True})
+        clk_ch.append({"m": "cube", "p": [0.0, 0.0, round(sgn * 0.064, 4)], "r": [0, 0, 0], "s": [0.028, 0.028, 0.044], "c": blk_c, "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0, clk_y, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "overhead_clock", "ch": clk_ch})
+    return len(clk_ch)
+
+
+def _fx_falling_arrows(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    arrow_children = [
+        {
+            "p": [ax, 0.0, az], "r": [0, rot_y, 0], "s": [1, 1, 1],
+            "ch": [
+                {"m": "cube", "p": [0.0, 0.24, 0.0], "r": [0, 0, 0], "s": [0.09, 0.32, 0.09], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+                {"m": "cube", "p": [0.0, 0.05, 0.0], "r": [0, 0, 0], "s": [0.30, 0.08, 0.09], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+                {"m": "cube", "p": [0.0, -0.03, 0.0], "r": [0, 0, 0], "s": [0.20, 0.08, 0.09], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+                {"m": "cube", "p": [0.0, -0.11, 0.0], "r": [0, 0, 0], "s": [0.10, 0.08, 0.09], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+            ],
+        }
+        for ax, az, rot_y in ((0.88, 0.0, 90), (-0.88, 0.0, -90), (0.0, 0.88, 0), (0.0, -0.88, 180))
+    ]
+    model_tree.setdefault("ch", []).append({"p": [0, 1.92, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "falling_arrows", "ch": arrow_children})
+    return 16
+
+
+def _fx_rising_arrows(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    arrow_children = [
+        {
+            "p": [ax, 0.0, az], "r": [0, rot_y, 0], "s": [1, 1, 1],
+            "ch": [
+                {"m": "cube", "p": [0.0, -0.22, 0.0], "r": [0, 0, 0], "s": [0.085, 0.28, 0.085], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+                {"m": "cube", "p": [0.0, -0.04, 0.0], "r": [0, 0, 0], "s": [0.28, 0.075, 0.085], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True},
+                {"m": "cube", "p": [0.0, 0.035, 0.0], "r": [0, 0, 0], "s": [0.18, 0.075, 0.085], "c": [ctx.kr, ctx.kg, ctx.kb, 0.98], "u": True},
+                {"m": "cube", "p": [0.0, 0.11, 0.0], "r": [0, 0, 0], "s": [0.09, 0.075, 0.085], "c": [ctx.kr, ctx.kg, ctx.kb, 1.0], "u": True},
+            ],
+        }
+        for ax, az, rot_y in ((0.88, 0.0, 90), (-0.88, 0.0, -90), (0.0, 0.88, 0), (0.0, -0.88, 180))
+    ]
+    model_tree.setdefault("ch", []).append({"p": [0, 0.20, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "rising_arrows", "ch": arrow_children})
+    return 16
+
+
+def _fx_cosmic_nova(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    import math as _m
+
+    nova_children = [
+        {"m": "torus", "p": [0, 0.22, 0], "r": [90, 0, 0], "s": [1.0, 1.0, 1.0], "c": [ctx.cr, ctx.cg, ctx.cb, 0.90], "u": True},
+        {"m": "torus", "p": [0, 0.34, 0], "r": [90, 0, 0], "s": [0.76, 0.76, 1.0], "c": [ctx.kr, ctx.kg, ctx.kb, 0.94], "u": True},
+    ]
+    for s_idx in range(6):
+        ang = s_idx * (_m.pi * 2.0 / 6.0)
+        for seg_i in range(4):
+            dist = 0.45 + seg_i * 0.38
+            px_s, pz_s = round(_m.cos(ang) * dist, 3), round(_m.sin(ang) * dist, 3)
+            nova_children.append({"m": "cube", "p": [px_s, 0.28, pz_s], "r": [0, round(_m.degrees(ang), 1), 0], "s": [0.09, 0.09, 0.38], "c": [ctx.cr, ctx.cg, ctx.cb, 0.94], "u": True})
+            nova_children.append({"m": "cube", "p": [px_s, 0.28, pz_s], "r": [0, round(_m.degrees(ang), 1), 0], "s": [0.04, 0.04, 0.36], "c": [1.0, 0.88, 1.0, 0.98], "u": True})
+        nova_children.append({"m": "cube", "p": [round(_m.cos(ang) * 1.9, 3), 0.26, round(_m.sin(ang) * 1.9, 3)], "r": [25, 35, 15], "s": [0.18, 0.18, 0.18], "c": [ctx.kr, ctx.kg, ctx.kb, 0.96], "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0, 0.0, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "cosmic_nova", "ch": nova_children})
+    return len(nova_children)
+
+
+def _fx_void_maw(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    import math as _m
+
+    void_r = 1.15
+    maw_children = [
+        {"m": "cube", "p": [0.0, 0.012, 0.0], "r": [0, 0, 0], "s": [void_r * 1.38, 0.02, void_r * 1.38], "c": [0.012, 0.008, 0.024, 0.98], "u": True},
+        {"m": "cube", "p": [0.0, 0.016, 0.0], "r": [0, 30, 0], "s": [void_r * 1.32, 0.02, void_r * 1.32], "c": [0.016, 0.010, 0.032, 0.97], "u": True},
+        {"m": "cube", "p": [0.0, 0.020, 0.0], "r": [0, 60, 0], "s": [void_r * 1.24, 0.02, void_r * 1.24], "c": [0.024, 0.014, 0.048, 0.95], "u": True},
+        {"m": "cube", "p": [0.0, 0.026, 0.0], "r": [0, 18, 0], "s": [void_r * 0.88, 0.016, void_r * 0.88], "c": [0.045, 0.020, 0.085, 0.92], "u": True},
+    ]
+    for i in range(8):
+        ang = i * (_m.pi * 2.0 / 8.0)
+        dist = void_r * (0.78 + (i % 2) * 0.16)
+        ws = round(void_r * (0.36 if i % 2 == 0 else 0.26), 3)
+        col = [0.065, 0.032, 0.115, 0.82] if i % 2 == 0 else [0.18, 0.065, 0.31, 0.72]
+        maw_children.append({"m": "cube", "p": [round(_m.cos(ang) * dist, 3), 0.034, round(_m.sin(ang) * dist, 3)], "r": [0, round(_m.degrees(ang) + 25.0, 1), 0], "s": [ws, 0.032, round(ws * 0.78, 3)], "c": col, "u": True})
+    for i in range(6):
+        ang = i * (_m.pi * 2.0 / 6.0)
+        dist = void_r * (0.45 + (i % 3) * 0.22)
+        col = [ctx.kr, ctx.kg, ctx.kb, 0.90] if i % 2 == 0 else [0.34, 0.14, 0.58, 0.84]
+        maw_children.append({"m": "cube", "p": [round(_m.cos(ang) * dist, 3), round(0.10 + (i % 3) * 0.06, 3), round(_m.sin(ang) * dist, 3)], "r": [25, round(i * 40.0, 1), 35], "s": [0.11, 0.11, 0.11], "c": col, "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0.0, 0.01, 1.55], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "void_maw", "ch": maw_children})
+    return len(maw_children)
+
+
+def _fx_chain_lightning(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    chain_children = [{"m": "cube", "p": [0.0, 0.0, 0.0], "r": [25, 35, 15], "s": [0.26, 0.26, 0.26], "c": [ctx.kr, ctx.kg, ctx.kb, 0.96], "u": True}]
+    n_seg, total_len = 10, 2.85
+    seg_len = total_len / n_seg
+    for i in range(n_seg):
+        zc = (i + 0.5) * seg_len
+        zig_x = (0.14 if i % 2 == 0 else -0.14) * (1.0 - abs((i + 0.5) / n_seg - 0.5) * 1.4)
+        zig_y = 0.09 if i % 3 == 0 else -0.07
+        chain_children.append({"m": "cube", "p": [round(zig_x, 3), round(zig_y, 3), round(zc, 3)], "r": [0, 0, 0], "s": [0.10, 0.10, round(seg_len * 1.22, 3)], "c": [ctx.cr, ctx.cg, ctx.cb, 0.94], "u": True})
+        chain_children.append({"m": "cube", "p": [round(zig_x, 3), round(zig_y, 3), round(zc, 3)], "r": [0, 0, 0], "s": [0.045, 0.045, round(seg_len * 1.18, 3)], "c": [ctx.kr, ctx.kg, ctx.kb, 1.0], "u": True})
+    chain_children.append({"m": "cube", "p": [0.0, 0.0, total_len], "r": [15, 45, 30], "s": [0.30, 0.30, 0.30], "c": [ctx.cr, ctx.cg, ctx.cb, 0.96], "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0.0, 1.38, 0.45], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "chain_lightning", "ch": chain_children})
+    return len(chain_children)
+
+
+def _fx_rising_rings(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))
+    for r_idx in range(ring_count):
+        model_tree.setdefault("ch", []).append({
+            "p": [0, 0, 0], "r": [0, 0, 0], "s": [1, 1, 1],
+            "fx": "rising_ring", "phase": round(r_idx / float(ring_count), 3),
+            "ch": [{"m": "torus", "p": [0, 0, 0], "r": [90, 0, 0], "s": [1.0, 1.0, 1.0], "c": [ctx.cr, ctx.cg, ctx.cb, 0.90], "u": True}],
+        })
+    return ring_count
+
+
+def _fx_unwind_coil(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    import math as _m
+
+    n_coil, turns = 28, 3.0 * _m.tau
+    coil_children: list[dict[str, Any]] = []
+    for c_idx in range(n_coil):
+        s0 = c_idx / float(n_coil)
+        s1 = min(1.02, (c_idx + 1) / float(n_coil))
+        r0, r1 = 0.86 * (1.0 - 0.81 * s0), 0.86 * (1.0 - 0.81 * min(1.0, s1))
+        y0, y1 = 0.08 + s0 * 1.88, 0.08 + s1 * 1.88
+        a0, a1 = s0 * turns, s1 * turns
+        x0, z0, x1, z1 = _m.cos(a0) * r0, _m.sin(a0) * r0, _m.cos(a1) * r1, _m.sin(a1) * r1
+        mx, my, mz = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
+        dx_c, dy_c, dz_c = x1 - x0, y1 - y0, z1 - z0
+        seg_len = max(0.05, _m.sqrt(dx_c * dx_c + dy_c * dy_c + dz_c * dz_c))
+        yaw_d = _m.degrees(_m.atan2(dx_c, dz_c))
+        pitch_d = -_m.degrees(_m.atan2(dy_c, max(1e-4, _m.hypot(dx_c, dz_c))))
+        th = 0.078 * (1.0 - 0.44 * s0)
+        coil_children.append({"m": "cube", "p": [round(mx, 4), round(my, 4), round(mz, 4)], "r": [round(pitch_d, 2), round(yaw_d, 2), 0.0], "s": [round(th, 4), round(th * 0.78, 4), round(seg_len * 1.18, 4)], "c": [ctx.cr, ctx.cg, ctx.cb, 0.90], "u": True})
+        coil_children.append({"m": "cube", "p": [round(mx, 4), round(my, 4), round(mz, 4)], "r": [round(pitch_d, 2), round(yaw_d, 2), 0.0], "s": [round(th * 0.44, 4), round(th * 0.38, 4), round(seg_len * 1.14, 4)], "c": [ctx.kr, ctx.kg, ctx.kb, 0.98], "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0, 0, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "unwind_coil", "ch": coil_children})
+    return len(coil_children)
+
+
+def _fx_generic_aura(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    import math as _m
+
+    r_rad = 1.24 if ctx.is_tall else 0.78
+    bar_w = 0.18 if ctx.is_tall else 0.10
+    bar_h = 0.52 if ctx.is_tall else 0.36
+    sq_s = 0.28 if ctx.is_tall else 0.17
+    orb_s = 0.34 if ctx.is_tall else 0.22
+    y_base = 0.45 if ctx.is_tall else 0.30
+    y_step = 0.58 if ctx.is_tall else 0.34
+    is_enrage = "enrage" in sp.id.lower()
+    is_regen = sp.effect_type == "regen" or "regen" in sp.id.lower()
+    is_heal = sp.effect_type == "healing" or "heal" in sp.id.lower()
+    aura_children = []
+    for i in range(8):
+        ang = i * (_m.pi * 2.0 / 8.0)
+        ax, az = round(_m.cos(ang) * r_rad, 3), round(_m.sin(ang) * r_rad, 3)
+        ay = round(y_base + (i % 4) * y_step, 3)
+        col = [ctx.cr, ctx.cg, ctx.cb, 0.88] if i % 2 == 0 else [ctx.kr, ctx.kg, ctx.kb, 0.94]
+        if is_enrage:
+            s_cur = orb_s if i % 2 == 0 else round(orb_s * 0.72, 3)
+            aura_children.append({"m": "sphere", "p": [ax, ay, az], "r": [0, 0, 0], "s": [s_cur, s_cur, s_cur], "c": col, "u": True})
+        elif is_regen:
+            if i % 2 == 0:
+                aura_children.append({"m": "cube", "p": [ax, ay, az], "r": [15, round(i * 22.5, 1), 45], "s": [sq_s, sq_s, round(sq_s * 0.36, 3)], "c": col, "u": True})
+            else:
+                aura_children.append({"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [round(bar_w * 0.85, 3), round(bar_h * 0.75, 3), round(bar_w * 0.85, 3)], "c": col, "u": True})
+        elif is_heal:
+            if i % 2 == 0:
+                aura_children.append({"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, round(bar_h * 1.08, 3), bar_w], "c": col, "u": True})
+            else:
+                aura_children.append({"m": "cube", "p": [ax, ay, az], "r": [35, round(i * 22.5, 1), 45], "s": [sq_s, sq_s, sq_s], "c": col, "u": True})
+        else:
+            if i % 2 == 0:
+                aura_children.append({"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, bar_h, bar_w], "c": col, "u": True})
+            else:
+                aura_children.append({"m": "cube", "p": [ax, ay, az], "r": [30, round(i * 22.5, 1), 45], "s": [round(sq_s * 0.92, 3), round(sq_s * 0.92, 3), round(sq_s * 0.92, 3)], "c": col, "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0, 0, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "aura", "ch": aura_children})
+    return len(aura_children)
+
+
+_SPELL_FX_BUILDERS: dict[str, Any] = {
+    "sky_bolt": _fx_sky_bolt,
+    "holy_spear": _fx_holy_spear,
+    "smite": _fx_smite,
+    "venom_bolt": _fx_venom_bolt,
+    "venom_mist": _fx_status_overlay,
+    "overhead_cross": _fx_overhead_cross,
+    "overhead_clock": _fx_overhead_clock,
+    "falling_arrows": _fx_falling_arrows,
+    "rising_arrows": _fx_rising_arrows,
+    "cosmic_nova": _fx_cosmic_nova,
+    "void_maw": _fx_void_maw,
+    "chain_lightning": _fx_chain_lightning,
+    "rising_rings": _fx_rising_rings,
+    "unwind_coil": _fx_unwind_coil,
+    **{st: _fx_status_overlay for st in _STATUS_WIKI_TARGET_STYLES},
+}
+
+_SHOWCASE_BADGE_BY_STYLE: dict[str, str] = {
+    "overhead_clock": "Target: Stopped {name}",
+    "overhead_cross": "Target: Inspired {name}",
+    "rising_rings": "Preview on {name}",
+    "unwind_coil": "Preview on {name}",
+}
+
+_SPELL_TARGET_LABELS: dict[str, str] = {
+    "enemy": "Enemy",
+    "allies": "Ally",
+    "all_allies": "All Nearby Allies",
+    "self": "Self",
+    "self_or_allies": "Self or Ally",
+    "any": "Any Creature",
+    "lock": "Locked Chest or Door",
+}
+
+_SPELL_EFFECT_SUMMARIES: dict[str, tuple[str, str]] = {
+    "frail_shards": ("Effect", "Frailty (Extra Damage Taken)"),
+    "silence_seal": ("Effect", "Silences Spellcasting"),
+    "sleep_zzz": ("Effect", "Sleep (Wakes on Hit)"),
+    "dread_eyes": ("Effect", "Flee in Terror"),
+    "charm_hearts": ("Effect", "Switches Sides"),
+    "dispel_burst": ("Effect", "Strips Active Spells"),
+    "overhead_cross": ("Effect", "Courage (Fear Immunity)"),
+    "overhead_clock": ("Effect", "Freezes Target in Time"),
+    "unwind_coil": ("Effect", "Rewinds Recent Time"),
+    "venom_bolt": ("Bonus Effect", "Poisons Target"),
+    "unlock": ("Effect", "Opens Locked Chests & Doors"),
+}
+
+
+def _fmt_num(val: float) -> str:
+    v = round(float(val), 2)
+    return str(int(v)) if v == int(v) else f"{v:g}"
+
+
+def _fmt_dur(sec: float) -> str:
+    n = round(float(sec), 1)
+    if n >= 60 and n % 60 == 0:
+        return f"{int(round(n / 60))} min"
+    return f"{_fmt_num(n)}s"
+
+
+def _fmt_range(lo: int, hi: int) -> str:
+    return f"{hi}" if lo == hi else f"{lo}–{hi}"
+
+
+def _spell_showcase_badge(sp: Any, showcase_mode: str, showcase_name: str | None) -> str | None:
+    if showcase_mode == "lock":
+        return "Target: Locked Loot Chest"
+    if not showcase_name:
+        return None
+    if showcase_mode == "summon":
+        return f"Summons: {showcase_name}"
+    aura_style = str(getattr(sp, "aura_style", ""))
+    if aura_style in _SHOWCASE_BADGE_BY_STYLE:
+        return _SHOWCASE_BADGE_BY_STYLE[aura_style].format(name=showcase_name)
+    if showcase_mode == "target":
+        if "enrage" in sp.id.lower():
+            return f"Target: Enraged {showcase_name}"
+        return f"Target: {showcase_name}"
+    return f"Cast by {showcase_name}"
+
+
+def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> tuple[str, dict[str, str] | None, list[dict[str, Any]]]:
+    """Build game-object-oriented target label, headline callout, and stat rows for a spell."""
+    aura_style = str(getattr(sp, "aura_style", ""))
+    summon_sid = str(getattr(sp, "summon_species", "")) if sp.effect_type == "summon" else ""
+    summon_name = monster_by_id[summon_sid]["name"] if summon_sid in monster_by_id else ""
+    el_label = str(sp.element).capitalize() if sp.element else ""
+    ko_chance = int(round(float(getattr(sp, "KO_CHANCE", 0.0)) * 100)) if aura_style == "smite" else 0
+    dmg_min, dmg_max = int(sp.min_damage), int(sp.max_damage)
+    heal_min, heal_max = int(sp.healing_min), int(sp.healing_max)
+    regen_hp, regen_iv = int(sp.regen_tick_hp), float(sp.regen_tick_interval or 4.0)
+    dmg_bonus = int(sp.damage_bonus)
+    spd = round(float(sp.speed_multiplier), 2)
+    dur = float(sp.buff_duration or 0.0)
+    zone_r = float(getattr(sp, "zone_radius", 0.0) or 0.0)
+    tick_iv = float(getattr(sp, "tick_interval", 0.0) or 1.0)
+    cast_range = float(sp.cast_range or 0.0)
+    cooldown = float(sp.cooldown or 0.0)
+    max_uses = int(sp.max_uses or 0)
+
+    if summon_name:
+        target_label = "Summoned Ally"
+    elif aura_style == "smite":
+        target_label = "Small Undead"
+    else:
+        target_label = _SPELL_TARGET_LABELS.get(sp.target_type, "Enemy")
+
+    # Headline callout shown in the top-right badge of the spell card
+    callout: dict[str, str] | None = None
+    if sp.effect_type == "healing" and heal_max > 0:
+        callout = {"label": "HEALS", "value": f"+{_fmt_range(heal_min, heal_max)} HP"}
+    elif sp.effect_type == "regen" and regen_hp > 0:
+        callout = {"label": "REGEN", "value": f"+{regen_hp} HP / {_fmt_num(regen_iv)}s"}
+    elif summon_name:
+        callout = {"label": "SUMMONS", "value": summon_name}
+    elif sp.effect_type == "unlock":
+        callout = {"label": "EFFECT", "value": "UNLOCK"}
+    elif sp.effect_type == "unwind":
+        callout = {"label": "EFFECT", "value": "REWIND"}
+    elif sp.effect_type == "dispel":
+        callout = {"label": "EFFECT", "value": "DISPEL"}
+    elif ko_chance > 0:
+        callout = {"label": "BANISH", "value": f"{ko_chance}%"}
+    elif dmg_max > 0:
+        if sp.school in ("hazard", "channeled") and dur > 0:
+            callout = {"label": "DAMAGE", "value": f"{_fmt_range(dmg_min, dmg_max)} / {_fmt_num(tick_iv)}s"}
+        else:
+            callout = {"label": "DAMAGE", "value": _fmt_range(dmg_min, dmg_max)}
+    elif dur > 0:
+        callout = {"label": "DURATION", "value": _fmt_dur(dur)}
+
+    # Game-object stat rows (only meaningful player-facing attributes)
+    rows: list[dict[str, Any]] = []
+    if el_label:
+        rows.append({"label": "Element", "val": el_label, "pct": 100})
+
+    dtype_raw = str(sp.damage_type or "")
+    dtype_label = el_label if dtype_raw in ("", "magic") else dtype_raw.capitalize()
+    if dmg_max > 0:
+        dmg_txt = _fmt_range(dmg_min, dmg_max)
+        if sp.school in ("hazard", "channeled") and dur > 0:
+            rows.append({
+                "label": "Damage / Tick",
+                "val": f"{dmg_txt} {dtype_label} / {_fmt_num(tick_iv)}s",
+                "pct": min(100, round((dmg_max / 6.0) * 100)),
+            })
+        elif sp.school == "hazard":
+            rows.append({
+                "label": "Blast Damage",
+                "val": f"{dmg_txt} {dtype_label}",
+                "pct": min(100, round((dmg_max / 10.0) * 100)),
+            })
+        else:
+            rows.append({
+                "label": "Damage",
+                "val": f"{dmg_txt} {dtype_label}",
+                "pct": min(100, round((dmg_max / 8.0) * 100)),
+            })
+
+    if zone_r > 0 and sp.school == "hazard":
+        rows.append({"label": "Area", "val": f"{_fmt_num(zone_r)} u radius", "pct": min(100, round((zone_r / 5.0) * 100))})
+
+    if ko_chance > 0:
+        rows.append({"label": "Banish Chance", "val": f"{ko_chance}%", "pct": min(100, ko_chance)})
+
+    if sp.effect_type == "healing" and heal_max > 0:
+        rows.append({"label": "Healing", "val": f"+{_fmt_range(heal_min, heal_max)} HP", "pct": min(100, round((heal_max / 10.0) * 100))})
+
+    if sp.effect_type == "regen" and regen_hp > 0:
+        rows.append({"label": "Regeneration", "val": f"+{regen_hp} HP / {_fmt_num(regen_iv)}s", "pct": 65})
+
+    if summon_name:
+        rows.append({"label": "Companion", "val": summon_name, "pct": 100})
+
+    if aura_style == "rising_rings" and el_label:
+        rows.append({"label": "Protection", "val": f"{el_label} Ward", "pct": min(100, sp.rank.tier * 33)})
+
+    if dmg_bonus > 0:
+        rows.append({"label": "Attack Bonus", "val": f"+{dmg_bonus}", "pct": min(100, round((dmg_bonus / 6.0) * 100))})
+
+    if spd > 1.0:
+        pct_inc = round((spd - 1.0) * 100)
+        rows.append({"label": "Move Speed", "val": f"+{pct_inc}%", "pct": min(100, round((pct_inc / 80.0) * 100))})
+    elif 0.0 < spd < 1.0:
+        pct_dec = round((1.0 - spd) * 100)
+        rows.append({"label": "Move Speed", "val": f"-{pct_dec}%", "pct": min(100, pct_dec)})
+
+    eff_summary = _SPELL_EFFECT_SUMMARIES.get(aura_style) or _SPELL_EFFECT_SUMMARIES.get(sp.effect_type)
+    if eff_summary:
+        rows.append({"label": eff_summary[0], "val": eff_summary[1], "pct": 100})
+
+    if dur > 0:
+        dur_label = "Channel" if sp.school == "channeled" else "Duration"
+        dur_scale = 10.0 if sp.school == "channeled" else (600.0 if dur >= 60 else 20.0)
+        rows.append({"label": dur_label, "val": _fmt_dur(dur), "pct": min(100, round((dur / dur_scale) * 100))})
+
+    rows.append({
+        "label": "Target",
+        "val": target_label,
+        "pct": 100 if sp.target_type in ("allies", "all_allies", "self_or_allies", "any") else 60,
+    })
+    if cast_range > 0:
+        rows.append({"label": "Range", "val": f"{_fmt_num(cast_range)} u", "pct": min(100, round((cast_range / 20.0) * 100))})
+    if cooldown > 0:
+        rows.append({"label": "Cooldown", "val": f"{_fmt_num(cooldown)}s", "pct": min(100, round((cooldown / 12.0) * 100))})
+    if max_uses > 0:
+        rows.append({"label": "Charges", "val": str(max_uses), "pct": min(100, round((max_uses / 12.0) * 100))})
+
+    return target_label, callout, rows
+
+
 def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Export all ranked spells from `SPELL_CATALOG` with animated 3D caster models."""
     import copy
@@ -1144,83 +1706,46 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     from assets.monsters.mercenary import HEDGE_MAGE_SPELL_IDS
 
     for spell_id, sp in SPELL_CATALOG.items():
-        # Fennick the Prodigy (hireable Hedge-Mage) knows every non-Wizard spell; list him after the native casters.
-        all_caster_ids = tuple(sp.casters) + (("merc_hedge_mage",) if spell_id in HEDGE_MAGE_SPELL_IDS else ())
+        # Combine native declared casters, any monster whose exported equipment includes this spell,
+        # and Fennick the Prodigy (hireable Hedge-Mage) listed last.
+        discovered_cids = [
+            m["id"]
+            for m in monsters
+            if m["id"] != "merc_hedge_mage"
+            and any(ms.get("id") == spell_id for ms in m.get("equipment", {}).get("spells", ()))
+        ]
+        ordered_cids: list[str] = []
+        for cid in (*sp.casters, *discovered_cids):
+            if cid in monster_by_id and cid not in ordered_cids:
+                ordered_cids.append(cid)
+        if spell_id in HEDGE_MAGE_SPELL_IDS and "merc_hedge_mage" in monster_by_id and "merc_hedge_mage" not in ordered_cids:
+            ordered_cids.append("merc_hedge_mage")
+        all_caster_ids = tuple(ordered_cids)
         caster_refs = [
             {"id": cid, "name": monster_by_id[cid]["name"]}
             for cid in all_caster_ids
-            if cid in monster_by_id
         ]
-        target_refs = [
-            {"id": tid, "name": monster_by_id[tid]["name"]}
-            for tid in sp.target_monsters
-            if tid in monster_by_id
-        ]
-        target_labels = {
-            "enemy": "Hostile Target",
-            "allies": "Allied Targets (Others)",
-            "all_allies": "All Nearby Allies",
-            "self": "Self",
-            "self_or_allies": "Caster or Allied Target",
-            "any": "Player or Monster",
-            "lock": "Locked Chest or Door",
-        }
-        is_summon = sp.effect_type == "summon" and bool(getattr(sp, "summon_species", ""))
-        summon_sid = str(getattr(sp, "summon_species", "")) if is_summon else ""
-        if is_summon and summon_sid in monster_by_id and not any(r["id"] == summon_sid for r in target_refs):
-            target_refs.append({"id": summon_sid, "name": monster_by_id[summon_sid]["name"]})
-        target_label = "Summoned Companion" if is_summon else target_labels.get(sp.target_type, "Hostile Target")
-        is_smite_spell = getattr(sp, "aura_style", "") == "smite"
-        if is_smite_spell:
-            target_label = "Single Small Undead (Zombie, Skeleton, Mummy, ...)"
 
-        # Showcase the affected target monster whenever a spell targets another monster (including
-        # spells that can target either the caster or others). Summon spells display the summoned
-        # 3D monster itself directly (without any placeholder aura FX). Default to Crownwatch Escort
-        # when no specific target monster is declared; projectile/AoE enemy spells show the caster.
+        showcase_mode = sp.wiki_showcase_mode
+        aura_style = str(getattr(sp, "aura_style", ""))
+        summon_sid = str(getattr(sp, "summon_species", "")) if showcase_mode == "summon" else ""
         default_target_id = "crownwatch_guard"
-        is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
-        is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
-        is_overhead_clock = getattr(sp, "aura_style", "") == "overhead_clock"
-        is_unwind = sp.effect_type == "unwind" or getattr(sp, "aura_style", "") == "unwind_coil"
-        is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
-        is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
-        is_rising_arrows = getattr(sp, "aura_style", "") == "rising_arrows"
-        is_void_maw = getattr(sp, "aura_style", "") == "void_maw"
-        is_chain_lightning = getattr(sp, "aura_style", "") == "chain_lightning"
-        is_cosmic_nova = getattr(sp, "aura_style", "") == "cosmic_nova"
-        is_holy_spear = getattr(sp, "aura_style", "") == "holy_spear"
-        is_smite = getattr(sp, "aura_style", "") == "smite"
-        wiki_style = str(getattr(sp, "aura_style", ""))
-        is_status_fx = wiki_style in _STATUS_WIKI_TARGET_STYLES
-        is_target_showcase = (
-            sp.target_type in ("allies", "all_allies", "self_or_allies", "any")
-            or is_status_fx
-            or is_holy_spear
-            or is_smite
-            or is_rising_ring
-            or is_overhead_cross
-            or is_overhead_clock
-            or is_unwind
-            or is_sky_bolt
-            or is_falling_arrows
-            or is_rising_arrows
-        )
-        if is_summon and summon_sid in monster_by_id:
+
+        if showcase_mode == "summon" and summon_sid in monster_by_id:
             showcase_id = summon_sid
-        elif is_target_showcase:
+        elif showcase_mode == "target":
             explicit_target = next((tid for tid in sp.target_monsters if tid in monster_by_id), None)
             showcase_id = explicit_target or (default_target_id if default_target_id in monster_by_id else None)
-        else:
+        elif showcase_mode == "caster":
             showcase_id = next((cid for cid in all_caster_ids if cid in monster_by_id), None)
+        else:
+            showcase_id = None
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
 
         cr, cg, cb = [c / 255.0 for c in sp.color_rgb]
         kr, kg, kb = [c / 255.0 for c in sp.core_rgb]
 
-        is_lock = sp.target_type == "lock"
-        locked_chest_model = None
-        if is_lock:
+        if showcase_mode == "lock":
             from assets.monsters import MONSTER_TYPES
             from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
 
@@ -1228,12 +1753,9 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 monster_id="wiki_locked_chest", x=0.0, z=0.0, y=0.0, temperament="passive",
                 facing_deg=0.0, seed=42, is_locked=True,
             )
-            locked_chest_model, locked_chest_parts = _extract_monster_model(
+            model_tree, locked_chest_parts = _extract_monster_model(
                 "loot_chest", chest, MONSTER_VISUAL_BUILDERS
             )
-        if locked_chest_model is not None:
-            # Lock-picking spells target locked chests/doors: showcase the padlocked chest itself.
-            model_tree = locked_chest_model
             is_tall = False
             cast_x, cast_y, cast_z = 0.0, 1.0, 0.5
             part_count = int(locked_chest_parts)
@@ -1244,8 +1766,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             cast_x = 0.44 if showcase_id in ("ogre_mage", "ogre") else 0.36
             cast_z = 0.78 if showcase_id in ("ogre_mage", "ogre") else 0.68
             part_count = int(base_monster.get("part_count", 0))
-            if is_target_showcase and "enrage" in sp.id.lower():
-                # Tint target monster with the enraged crimson glow (matching OgreVisual enraged state!)
+            if showcase_mode == "target" and "enrage" in sp.id.lower():
                 def _tint_enraged(node: dict[str, Any]) -> None:
                     c = node.get("c")
                     if isinstance(c, list) and len(c) >= 3:
@@ -1265,569 +1786,24 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             cast_x, cast_y, cast_z = 0.0, 1.0, 0.5
             part_count = 0
 
-        if is_sky_bolt:
-            # Single yellow downward strike approaching target from above + brief target illumination flash
-            bolt_group = {
-                "p": [0, 2.2, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "sky_bolt",
-                "ch": [
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 45, 0], "s": [0.13, 1.15, 0.13], "c": [kr, kg, kb, 0.98], "u": True},
-                    {"m": "cube", "p": [0.06, 0.92, -0.04], "r": [0, 22, 10], "s": [0.20, 1.05, 0.20], "c": [cr, cg, cb, 0.92], "u": True},
-                    {"m": "cube", "p": [-0.06, 1.78, 0.04], "r": [0, 35, -9], "s": [0.15, 0.95, 0.15], "c": [cr, cg, cb, 0.80], "u": True},
-                    {"m": "cube", "p": [0.0, -0.58, 0.0], "r": [45, 45, 0], "s": [0.28, 0.28, 0.28], "c": [kr, kg, kb, 0.96], "u": True},
-                ],
-            }
-            flash_group = {
-                "p": [0, 0.95, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "sky_bolt_flash",
-                "ch": [
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [1.02, 1.92, 1.02], "c": [kr, kg, kb, 0.55], "u": True},
-                    {"m": "cube", "p": [0.0, -0.88, 0.0], "r": [0, 45, 0], "s": [1.45, 0.06, 1.45], "c": [cr, cg, cb, 0.72], "u": True},
-                ],
-            }
-            model_tree.setdefault("ch", []).append(bolt_group)
-            model_tree.setdefault("ch", []).append(flash_group)
-            part_count += 6
-        elif is_holy_spear:
-            # Faster, more direct, spear-like bolt: a long slim shaft + diamond head flying straight (-Z) into the
-            # undead target's chest, with a brief white flash on impact. No circling, orbiting shards or spin.
-            big = sp.rank.tier >= 2
-            half = 0.58 if big else 0.42
-            th = 0.085 if big else 0.06
-            spear_group = {
-                "p": [0, 1.15, 3.2],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "holy_spear",
-                "ch": [
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [th, th, round(half * 2, 3)], "c": [kr, kg, kb, 1.0], "u": True},
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [round(th * 2.3, 3), round(th * 2.3, 3), round(half * 1.72, 3)], "c": [cr, cg, cb, 0.42], "u": True},
-                    {"m": "cube", "p": [0.0, 0.0, round(-half - 0.08, 3)], "r": [0, 0, 45], "s": [round(th * 2.0, 3), round(th * 2.0, 3), 0.26 if big else 0.20], "c": [kr, kg, kb, 1.0], "u": True},
-                    {"m": "cube", "p": [0.0, 0.0, round(half + 0.32, 3)], "r": [0, 0, 0], "s": [round(th * 0.8, 3), round(th * 0.8, 3), 0.62], "c": [cr, cg, cb, 0.40], "u": True},
-                ],
-            }
-            holy_flash = {
-                "p": [0, 1.05, 0.30],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "holy_flash",
-                "ch": [
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 45, 0], "s": [0.42, 0.42, 0.42], "c": [kr, kg, kb, 0.80], "u": True},
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [45, 0, 45], "s": [0.62, 0.62, 0.62], "c": [cr, cg, cb, 0.40], "u": True},
-                ],
-            }
-            model_tree.setdefault("ch", []).append(spear_group)
-            model_tree.setdefault("ch", []).append(holy_flash)
-            part_count += 6
-        elif is_smite:
-            # Large white cross floating above the target's head, followed by white light enveloping its body
-            cross_group = {
-                "p": [0, 2.75, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "smite_cross",
-                "ch": [
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.26, 1.50, 0.20], "c": [cr, cg, cb, 0.96], "u": True},
-                    {"m": "cube", "p": [0.0, 0.26, 0.0], "r": [0, 0, 0], "s": [0.92, 0.24, 0.17], "c": [cr, cg, cb, 0.96], "u": True},
-                ],
-            }
-            glow_group = {
-                "p": [0, 0.95, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "smite_glow",
-                "ch": [
-                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [1.10, 2.00, 1.10], "c": [cr, cg, cb, 0.60], "u": True},
-                    {"m": "cube", "p": [0.0, -0.87, 0.0], "r": [0, 45, 0], "s": [1.6, 0.06, 1.6], "c": [kr, kg, kb, 0.80], "u": True},
-                ],
-            }
-            model_tree.setdefault("ch", []).append(cross_group)
-            model_tree.setdefault("ch", []).append(glow_group)
-            part_count += 4
-        elif is_status_fx or wiki_style == "venom_mist":
-            fx_group, fx_parts = _wiki_status_fx(wiki_style, sp.color_rgb, sp.core_rgb)
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += fx_parts
-        elif sp.school == "projectile":
-            # Scale proportionally to caster size AND spell rank tier so Adept+ visibly dwarfs Apprentice!
-            caster_scale = 1.65 if is_tall else 1.0
-            tier = sp.rank.tier
-            if tier <= 1:
-                # Apprentice: modest compact orb + 2 tiny trailing sparks
-                bolt_s = 0.15 * caster_scale
-                proj_children = [
-                    {"m": "cube", "p": [0, 0, 0], "r": [20, 35, 10], "s": [bolt_s, bolt_s, bolt_s], "c": [cr, cg, cb, 0.86], "u": True},
-                    {"m": "cube", "p": [0, 0, 0], "r": [0, 45, 0], "s": [bolt_s * 0.52, bolt_s * 0.52, bolt_s * 0.52], "c": [kr, kg, kb, 1.0], "u": True},
-                    {"m": "cube", "p": [0, 0.02, -0.24], "r": [10, 20, 0], "s": [bolt_s * 0.40, bolt_s * 0.40, bolt_s * 0.40], "c": [cr, cg, cb, 0.72], "u": True},
-                    {"m": "cube", "p": [-0.03, -0.02, -0.44], "r": [0, 25, 10], "s": [bolt_s * 0.26, bolt_s * 0.26, bolt_s * 0.26], "c": [kr, kg, kb, 0.64], "u": True},
-                ]
-            else:
-                # Adept / Archmage / Wizard: larger radiant plasma core + orbiting energy shards + comet tail
-                bolt_s = (0.28 + (tier - 2) * 0.07) * caster_scale
-                ring_r = bolt_s * 0.85
-                proj_children = [
-                    {"m": "cube", "p": [0, 0, 0], "r": [25, 35, 15], "s": [bolt_s, bolt_s, bolt_s], "c": [cr, cg, cb, 0.90], "u": True},
-                    {"m": "cube", "p": [0, 0, 0], "r": [45, 45, 0], "s": [bolt_s * 0.62, bolt_s * 0.62, bolt_s * 0.62], "c": [kr, kg, kb, 1.0], "u": True},
-                    # 4 orbiting energy shards around the bolt
-                    {"m": "cube", "p": [ring_r, 0, 0], "r": [0, 0, 45], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [kr, kg, kb, 0.88], "u": True},
-                    {"m": "cube", "p": [-ring_r, 0, 0], "r": [0, 0, 45], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [kr, kg, kb, 0.88], "u": True},
-                    {"m": "cube", "p": [0, ring_r, 0], "r": [45, 0, 0], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [cr, cg, cb, 0.86], "u": True},
-                    {"m": "cube", "p": [0, -ring_r, 0], "r": [45, 0, 0], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [cr, cg, cb, 0.86], "u": True},
-                    # Comet trail sparks
-                    {"m": "cube", "p": [0, 0.06, -0.46], "r": [15, 25, 0], "s": [bolt_s * 0.44, bolt_s * 0.44, bolt_s * 0.44], "c": [cr, cg, cb, 0.82], "u": True},
-                    {"m": "cube", "p": [-0.08, -0.06, -0.86], "r": [0, 35, 15], "s": [bolt_s * 0.34, bolt_s * 0.34, bolt_s * 0.34], "c": [kr, kg, kb, 0.76], "u": True},
-                    {"m": "cube", "p": [0.07, 0.08, -1.24], "r": [20, 0, 20], "s": [bolt_s * 0.24, bolt_s * 0.24, bolt_s * 0.24], "c": [cr, cg, cb, 0.68], "u": True},
-                ]
-            fx_group = {
-                "p": [cast_x, cast_y, cast_z],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "projectile",
-                "ch": proj_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(proj_children)
-        elif is_overhead_cross:
-            # Glowing red cross hovering cleanly above the target's head (e.g. Adept's Fervor on Acolyte)
-            cross_y = 3.85 if is_tall else 2.28
-            fx_group = {
-                "p": [0, cross_y, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "overhead_cross",
-                "ch": [
-                    {"m": "cube", "p": [0, 0, 0], "r": [0, 0, 0], "s": [0.11, 0.52, 0.11], "c": [cr, cg, cb, 0.96], "u": True},
-                    {"m": "cube", "p": [0, 0.08, 0], "r": [0, 0, 0], "s": [0.38, 0.11, 0.11], "c": [cr, cg, cb, 0.96], "u": True},
-                ],
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += 2
-        elif is_overhead_clock:
-            # Frozen white-and-black analog clock with numbers (12, 3, 6, 9) and two hands suspended over target's head
-            import math as _m
-
-            clk_y = 3.85 if is_tall else 2.34
-            blk_c = [0.0706, 0.0784, 0.102, 1.0]
-            wht_c = [0.9804, 0.9882, 1.0, 1.0]
-            clk_ch: list[dict[str, Any]] = [
-                {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.44, 0.44, 0.08], "c": blk_c, "u": True},
-                {"m": "cube", "p": [0.0, 0.246, 0.0], "r": [0, 0, 0], "s": [0.10, 0.052, 0.056], "c": blk_c, "u": True},
-                {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.36, 0.36, 0.104], "c": wht_c, "u": True},
-            ]
-            num_bars = (
-                (-0.022, 0.128, 0.011, 0.042),
-                (0.014, 0.144, 0.026, 0.009),
-                (0.022, 0.136, 0.009, 0.007),
-                (0.014, 0.128, 0.026, 0.009),
-                (0.006, 0.120, 0.009, 0.007),
-                (0.014, 0.112, 0.026, 0.009),
-                (0.128, 0.016, 0.024, 0.009),
-                (0.130, 0.000, 0.020, 0.009),
-                (0.128, -0.016, 0.024, 0.009),
-                (0.136, 0.008, 0.009, 0.007),
-                (0.136, -0.008, 0.009, 0.007),
-                (0.000, -0.112, 0.024, 0.009),
-                (0.000, -0.128, 0.024, 0.009),
-                (0.000, -0.144, 0.024, 0.009),
-                (-0.008, -0.120, 0.009, 0.007),
-                (-0.008, -0.136, 0.009, 0.007),
-                (0.008, -0.136, 0.009, 0.007),
-                (-0.128, 0.016, 0.024, 0.009),
-                (-0.128, 0.000, 0.024, 0.009),
-                (-0.128, -0.016, 0.024, 0.009),
-                (-0.136, 0.008, 0.009, 0.007),
-                (-0.120, 0.008, 0.009, 0.007),
-                (-0.120, -0.008, 0.009, 0.007),
-            )
-            for sgn in (1.0, -1.0):
-                for bx, by, bw, bh in num_bars:
-                    clk_ch.append(
-                        {"m": "cube", "p": [round(bx * sgn, 4), by, round(sgn * 0.050, 4)], "r": [0, 0, 0], "s": [bw, bh, 0.024], "c": blk_c, "u": True}
-                    )
-                for ang_d in (30, 60, 120, 150, 210, 240, 300, 330):
-                    ar = _m.radians(ang_d)
-                    clk_ch.append(
-                        {
-                            "m": "cube",
-                            "p": [round(_m.sin(ar) * 0.134 * sgn, 4), round(_m.cos(ar) * 0.134, 4), round(sgn * 0.050, 4)],
-                            "r": [0, 0, 0],
-                            "s": [0.013, 0.013, 0.024],
-                            "c": blk_c,
-                            "u": True,
-                        }
-                    )
-                clk_ch.append(
-                    {"m": "cube", "p": [round(-0.036 * sgn, 4), 0.021, round(sgn * 0.056, 4)], "r": [0, 0, round(-30.0 * sgn, 1)], "s": [0.088, 0.021, 0.028], "c": blk_c, "u": True}
-                )
-                clk_ch.append(
-                    {"m": "cube", "p": [round(0.050 * sgn, 4), 0.029, round(sgn * 0.060, 4)], "r": [0, 0, round(30.0 * sgn, 1)], "s": [0.124, 0.014, 0.036], "c": blk_c, "u": True}
-                )
-                clk_ch.append(
-                    {"m": "cube", "p": [0.0, 0.0, round(sgn * 0.064, 4)], "r": [0, 0, 0], "s": [0.028, 0.028, 0.044], "c": blk_c, "u": True}
-                )
-            fx_group = {
-                "p": [0, clk_y, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "overhead_clock",
-                "ch": clk_ch,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(clk_ch)
-        elif is_falling_arrows:
-            # 4 crisp geometric downward-pointed orange arrows (matching Fervor's bold cross silhouette)
-            arrow_children = []
-            for ax, az, rot_y in ((0.88, 0.0, 90), (-0.88, 0.0, -90), (0.0, 0.88, 0), (0.0, -0.88, 180)):
-                arrow_children.append(
-                    {
-                        "p": [ax, 0.0, az],
-                        "r": [0, rot_y, 0],
-                        "s": [1, 1, 1],
-                        "ch": [
-                            {"m": "cube", "p": [0.0, 0.24, 0.0], "r": [0, 0, 0], "s": [0.09, 0.32, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
-                            {"m": "cube", "p": [0.0, 0.05, 0.0], "r": [0, 0, 0], "s": [0.30, 0.08, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
-                            {"m": "cube", "p": [0.0, -0.03, 0.0], "r": [0, 0, 0], "s": [0.20, 0.08, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
-                            {"m": "cube", "p": [0.0, -0.11, 0.0], "r": [0, 0, 0], "s": [0.10, 0.08, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
-                        ],
-                    }
-                )
-            fx_group = {
-                "p": [0, 1.92, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "falling_arrows",
-                "ch": arrow_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += 16
-        elif is_rising_arrows:
-            # 4 crisp geometric upward-pointed cyan arrows rising briskly on Quicksilver (Apprentice's Haste)
-            arrow_children = []
-            for ax, az, rot_y in ((0.88, 0.0, 90), (-0.88, 0.0, -90), (0.0, 0.88, 0), (0.0, -0.88, 180)):
-                arrow_children.append(
-                    {
-                        "p": [ax, 0.0, az],
-                        "r": [0, rot_y, 0],
-                        "s": [1, 1, 1],
-                        "ch": [
-                            {"m": "cube", "p": [0.0, -0.22, 0.0], "r": [0, 0, 0], "s": [0.085, 0.28, 0.085], "c": [cr, cg, cb, 0.96], "u": True},
-                            {"m": "cube", "p": [0.0, -0.04, 0.0], "r": [0, 0, 0], "s": [0.28, 0.075, 0.085], "c": [cr, cg, cb, 0.96], "u": True},
-                            {"m": "cube", "p": [0.0, 0.035, 0.0], "r": [0, 0, 0], "s": [0.18, 0.075, 0.085], "c": [kr, kg, kb, 0.98], "u": True},
-                            {"m": "cube", "p": [0.0, 0.11, 0.0], "r": [0, 0, 0], "s": [0.09, 0.075, 0.085], "c": [kr, kg, kb, 1.0], "u": True},
-                        ],
-                    }
-                )
-            fx_group = {
-                "p": [0, 0.20, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "rising_arrows",
-                "ch": arrow_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += 16
-        elif is_cosmic_nova:
-            # Expanding radial indigo/magenta starlight shockwave rings + 6 crackling plasma-lightning spokes
-            import math as _m
-
-            nova_children = [
-                {"m": "torus", "p": [0, 0.22, 0], "r": [90, 0, 0], "s": [1.0, 1.0, 1.0], "c": [cr, cg, cb, 0.90], "u": True},
-                {"m": "torus", "p": [0, 0.34, 0], "r": [90, 0, 0], "s": [0.76, 0.76, 1.0], "c": [kr, kg, kb, 0.94], "u": True},
-            ]
-            # 6 radial crackling arcs (each 4 outer + 4 core segments) + 6 leading-edge spark nodes
-            for s_idx in range(6):
-                ang = s_idx * (_m.pi * 2.0 / 6.0)
-                for seg_i in range(4):
-                    dist = 0.45 + seg_i * 0.38
-                    px_s = round(_m.cos(ang) * dist, 3)
-                    pz_s = round(_m.sin(ang) * dist, 3)
-                    nova_children.append(
-                        {"m": "cube", "p": [px_s, 0.28, pz_s], "r": [0, round(_m.degrees(ang), 1), 0], "s": [0.09, 0.09, 0.38], "c": [cr, cg, cb, 0.94], "u": True}
-                    )
-                    nova_children.append(
-                        {"m": "cube", "p": [px_s, 0.28, pz_s], "r": [0, round(_m.degrees(ang), 1), 0], "s": [0.04, 0.04, 0.36], "c": [1.0, 0.88, 1.0, 0.98], "u": True}
-                    )
-                nova_children.append(
-                    {"m": "cube", "p": [round(_m.cos(ang) * 1.9, 3), 0.26, round(_m.sin(ang) * 1.9, 3)], "r": [25, 35, 15], "s": [0.18, 0.18, 0.18], "c": [kr, kg, kb, 0.96], "u": True}
-                )
-            fx_group = {
-                "p": [0, 0.0, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "cosmic_nova",
-                "ch": nova_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(nova_children)
-        elif is_void_maw:
-            # Nebulous pitch-black gaping maw / black hole expanse on the ground in front of Ink Blot
-            import math as _m
-
-            void_r = 1.15
-            maw_children = [
-                # 3 overlapped pitch-black slabs forming a light-eating jagged abyss
-                {"m": "cube", "p": [0.0, 0.012, 0.0], "r": [0, 0, 0], "s": [void_r * 1.38, 0.02, void_r * 1.38], "c": [0.012, 0.008, 0.024, 0.98], "u": True},
-                {"m": "cube", "p": [0.0, 0.016, 0.0], "r": [0, 30, 0], "s": [void_r * 1.32, 0.02, void_r * 1.32], "c": [0.016, 0.010, 0.032, 0.97], "u": True},
-                {"m": "cube", "p": [0.0, 0.020, 0.0], "r": [0, 60, 0], "s": [void_r * 1.24, 0.02, void_r * 1.24], "c": [0.024, 0.014, 0.048, 0.95], "u": True},
-                {"m": "cube", "p": [0.0, 0.026, 0.0], "r": [0, 18, 0], "s": [void_r * 0.88, 0.016, void_r * 0.88], "c": [0.045, 0.020, 0.085, 0.92], "u": True},
-            ]
-            # 8 ragged nebulous outer tendrils
-            for i in range(8):
-                ang = i * (_m.pi * 2.0 / 8.0)
-                dist = void_r * (0.78 + (i % 2) * 0.16)
-                ws = round(void_r * (0.36 if i % 2 == 0 else 0.26), 3)
-                col = [0.065, 0.032, 0.115, 0.82] if i % 2 == 0 else [0.18, 0.065, 0.31, 0.72]
-                maw_children.append(
-                    {
-                        "m": "cube",
-                        "p": [round(_m.cos(ang) * dist, 3), 0.034, round(_m.sin(ang) * dist, 3)],
-                        "r": [0, round(_m.degrees(ang) + 25.0, 1), 0],
-                        "s": [ws, 0.032, round(ws * 0.78, 3)],
-                        "c": col,
-                        "u": True,
-                    }
-                )
-            # 6 spiraling violet accretion motes pulled inward
-            for i in range(6):
-                ang = i * (_m.pi * 2.0 / 6.0)
-                dist = void_r * (0.45 + (i % 3) * 0.22)
-                col = [kr, kg, kb, 0.90] if i % 2 == 0 else [0.34, 0.14, 0.58, 0.84]
-                maw_children.append(
-                    {
-                        "m": "cube",
-                        "p": [round(_m.cos(ang) * dist, 3), round(0.10 + (i % 3) * 0.06, 3), round(_m.sin(ang) * dist, 3)],
-                        "r": [25, round(i * 40.0, 1), 35],
-                        "s": [0.11, 0.11, 0.11],
-                        "c": col,
-                        "u": True,
-                    }
-                )
-            fx_group = {
-                "p": [0.0, 0.01, 1.55],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "void_maw",
-                "ch": maw_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(maw_children)
-        elif is_chain_lightning:
-            # Persistent vibrating yellow chain of lightning extending forward from the Overseer
-            chain_children = [
-                # Origin spark at the triad center
-                {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [25, 35, 15], "s": [0.26, 0.26, 0.26], "c": [kr, kg, kb, 0.96], "u": True},
-            ]
-            n_seg = 10
-            total_len = 2.85
-            seg_len = total_len / n_seg
-            for i in range(n_seg):
-                zc = (i + 0.5) * seg_len
-                zig_x = (0.14 if i % 2 == 0 else -0.14) * (1.0 - abs((i + 0.5) / n_seg - 0.5) * 1.4)
-                zig_y = (0.09 if i % 3 == 0 else -0.07)
-                # Outer electric yellow bolt segment + white-hot inner core
-                chain_children.append(
-                    {"m": "cube", "p": [round(zig_x, 3), round(zig_y, 3), round(zc, 3)], "r": [0, 0, 0], "s": [0.10, 0.10, round(seg_len * 1.22, 3)], "c": [cr, cg, cb, 0.94], "u": True}
-                )
-                chain_children.append(
-                    {"m": "cube", "p": [round(zig_x, 3), round(zig_y, 3), round(zc, 3)], "r": [0, 0, 0], "s": [0.045, 0.045, round(seg_len * 1.18, 3)], "c": [kr, kg, kb, 1.0], "u": True}
-                )
-            # Charged impact spark at far end
-            chain_children.append(
-                {"m": "cube", "p": [0.0, 0.0, total_len], "r": [15, 45, 30], "s": [0.30, 0.30, 0.30], "c": [cr, cg, cb, 0.96], "u": True}
-            )
-            fx_group = {
-                "p": [0.0, 1.38, 0.45],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "chain_lightning",
-                "ch": chain_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(chain_children)
-        elif is_rising_ring:
-            # Staggered glowing horizontal ring(s) rising from feet to head and dissipating smoothly
-            ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))
-            for r_idx in range(ring_count):
-                fx_group = {
-                    "p": [0, 0, 0],
-                    "r": [0, 0, 0],
-                    "s": [1, 1, 1],
-                    "fx": "rising_ring",
-                    "phase": round(r_idx / float(ring_count), 3),
-                    "ch": [
-                        {
-                            "m": "torus",
-                            "p": [0, 0, 0],
-                            "r": [90, 0, 0],
-                            "s": [1.0, 1.0, 1.0],
-                            "c": [cr, cg, cb, 0.90],
-                            "u": True,
-                        }
-                    ],
-                }
-                model_tree.setdefault("ch", []).append(fx_group)
-                part_count += 1
-        elif is_summon or locked_chest_model is not None:
-            # Show the summoned 3D monster / locked chest itself cleanly (no placeholder spell FX overlay!)
+        fx_ctx = _SpellFxCtx(cr, cg, cb, kr, kg, kb, is_tall, cast_x, cast_y, cast_z, aura_style)
+        if showcase_mode in ("summon", "lock"):
             pass
-        elif is_unwind:
-            # Blue upward-tapering magical coil starting from the base of the player and spiraling to the top
-            import math as _m
-
-            n_coil = 28
-            turns = 3.0 * _m.tau
-            coil_children: list[dict[str, Any]] = []
-            for c_idx in range(n_coil):
-                s0 = c_idx / float(n_coil)
-                s1 = min(1.02, (c_idx + 1) / float(n_coil))
-                r0 = 0.86 * (1.0 - 0.81 * s0)
-                r1 = 0.86 * (1.0 - 0.81 * min(1.0, s1))
-                y0 = 0.08 + s0 * 1.88
-                y1 = 0.08 + s1 * 1.88
-                a0 = s0 * turns
-                a1 = s1 * turns
-                x0, z0 = _m.cos(a0) * r0, _m.sin(a0) * r0
-                x1, z1 = _m.cos(a1) * r1, _m.sin(a1) * r1
-                mx, my, mz = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
-                dx_c, dy_c, dz_c = x1 - x0, y1 - y0, z1 - z0
-                seg_len = max(0.05, _m.sqrt(dx_c * dx_c + dy_c * dy_c + dz_c * dz_c))
-                yaw_d = _m.degrees(_m.atan2(dx_c, dz_c))
-                pitch_d = -_m.degrees(_m.atan2(dy_c, max(1e-4, _m.hypot(dx_c, dz_c))))
-                th = 0.078 * (1.0 - 0.44 * s0)
-                coil_children.append(
-                    {
-                        "m": "cube",
-                        "p": [round(mx, 4), round(my, 4), round(mz, 4)],
-                        "r": [round(pitch_d, 2), round(yaw_d, 2), 0.0],
-                        "s": [round(th, 4), round(th * 0.78, 4), round(seg_len * 1.18, 4)],
-                        "c": [cr, cg, cb, 0.90],
-                        "u": True,
-                    }
-                )
-                coil_children.append(
-                    {
-                        "m": "cube",
-                        "p": [round(mx, 4), round(my, 4), round(mz, 4)],
-                        "r": [round(pitch_d, 2), round(yaw_d, 2), 0.0],
-                        "s": [round(th * 0.44, 4), round(th * 0.38, 4), round(seg_len * 1.14, 4)],
-                        "c": [kr, kg, kb, 0.98],
-                        "u": True,
-                    }
-                )
-            fx_group = {
-                "p": [0, 0, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "unwind_coil",
-                "ch": coil_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(coil_children)
+        elif fx_builder := _SPELL_FX_BUILDERS.get(aura_style):
+            part_count += fx_builder(sp, model_tree, fx_ctx)
+        elif sp.school == "projectile":
+            part_count += _fx_projectile(sp, model_tree, fx_ctx)
         else:
-            # Buff / restorative aura spell: distinct animated shapes per spell
-            # - Enrage: glowing crimson spheres/circles
-            # - Heal / Regen / Bless: varied mix of vertical light bars & floating/diamond squares
-            r_rad = 1.24 if is_tall else 0.78
-            bar_w = 0.18 if is_tall else 0.10
-            bar_h = 0.52 if is_tall else 0.36
-            sq_s = 0.28 if is_tall else 0.17
-            orb_s = 0.34 if is_tall else 0.22
-            y_base = 0.45 if is_tall else 0.30
-            y_step = 0.58 if is_tall else 0.34
-            is_enrage = "enrage" in sp.id.lower()
-            is_regen = sp.effect_type == "regen" or "regen" in sp.id.lower()
-            is_heal = sp.effect_type == "healing" or "heal" in sp.id.lower()
-            aura_children = []
-            import math as _m
-            for i in range(8):
-                ang = i * (_m.pi * 2.0 / 8.0)
-                ax = round(_m.cos(ang) * r_rad, 3)
-                az = round(_m.sin(ang) * r_rad, 3)
-                ay = round(y_base + (i % 4) * y_step, 3)
-                col = [cr, cg, cb, 0.88] if i % 2 == 0 else [kr, kg, kb, 0.94]
-                if is_enrage:
-                    s_cur = orb_s if i % 2 == 0 else round(orb_s * 0.72, 3)
-                    aura_children.append(
-                        {"m": "sphere", "p": [ax, ay, az], "r": [0, 0, 0], "s": [s_cur, s_cur, s_cur], "c": col, "u": True}
-                    )
-                elif is_regen:
-                    if i % 2 == 0:
-                        aura_children.append(
-                            {"m": "cube", "p": [ax, ay, az], "r": [15, round(i * 22.5, 1), 45], "s": [sq_s, sq_s, round(sq_s * 0.36, 3)], "c": col, "u": True}
-                        )
-                    else:
-                        aura_children.append(
-                            {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [round(bar_w * 0.85, 3), round(bar_h * 0.75, 3), round(bar_w * 0.85, 3)], "c": col, "u": True}
-                        )
-                elif is_heal:
-                    if i % 2 == 0:
-                        aura_children.append(
-                            {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, round(bar_h * 1.08, 3), bar_w], "c": col, "u": True}
-                        )
-                    else:
-                        aura_children.append(
-                            {"m": "cube", "p": [ax, ay, az], "r": [35, round(i * 22.5, 1), 45], "s": [sq_s, sq_s, sq_s], "c": col, "u": True}
-                        )
-                else:  # bless / other buff: alternating slender bars & diamond squares
-                    if i % 2 == 0:
-                        aura_children.append(
-                            {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, bar_h, bar_w], "c": col, "u": True}
-                        )
-                    else:
-                        aura_children.append(
-                            {"m": "cube", "p": [ax, ay, az], "r": [30, round(i * 22.5, 1), 45], "s": [round(sq_s * 0.92, 3), round(sq_s * 0.92, 3), round(sq_s * 0.92, 3)], "c": col, "u": True}
-                        )
-            fx_group = {
-                "p": [0, 0, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "aura",
-                "ch": aura_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(aura_children)
+            part_count += _fx_generic_aura(sp, model_tree, fx_ctx)
 
-        if wiki_style == "venom_bolt":  # poison bubbles boil up where the bolt lands (the bolt itself is the generic projectile fx)
-            fx_group, fx_parts = _wiki_status_fx(wiki_style, sp.color_rgb, sp.core_rgb)
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += fx_parts
-        if is_summon and base_monster is not None and base_monster.get("palette"):
+        if showcase_mode == "summon" and base_monster is not None and base_monster.get("palette"):
             palette = copy.deepcopy(base_monster["palette"])
         else:
             raw_pal = [sp.color_rgb, sp.core_rgb]
             palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
-        showcase_badge = (
-            "Target: Locked Loot Chest"
-            if locked_chest_model is not None
-            else f"Summons: {showcase_name}"
-            if (is_summon and showcase_name)
-            else (
-                f"Target: Stopped {showcase_name}"
-                if (is_overhead_clock and showcase_name)
-                else (
-                    f"Target: Enraged {showcase_name}"
-                    if (is_target_showcase and "enrage" in sp.id.lower() and showcase_name)
-                    else (
-                        f"Target: Inspired {showcase_name}"
-                        if (is_overhead_cross and showcase_name)
-                        else (
-                            f"Preview on {showcase_name}"
-                            if ((is_rising_ring or is_unwind) and showcase_name)
-                            else (
-                                f"Target: {showcase_name}"
-                                if (is_target_showcase and showcase_name)
-                                else (f"Cast by {showcase_name}" if showcase_name else None)
-                            )
-                        )
-                    )
-                )
-            )
-        )
+        showcase_badge = _spell_showcase_badge(sp, showcase_mode, showcase_name)
+        target_label, callout, display_stats = _build_spell_display(sp, monster_by_id)
 
         spells.append({
             "id": spell_id,
@@ -1842,9 +1818,10 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "target_label": target_label,
             "description": sp.description,
             "casters": caster_refs,
-            "targets": target_refs,
             "showcase_caster": showcase_name,
             "showcase_badge": showcase_badge,
+            "callout": callout,
+            "display_stats": display_stats,
             "stats": {
                 "damage_min": int(sp.min_damage),
                 "damage_max": int(sp.max_damage),
@@ -1865,7 +1842,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "projectile_speed": round(float(sp.projectile_speed), 1),
                 "max_uses": int(sp.max_uses),
                 "recharge_seconds": round(float(sp.recharge_seconds), 1) if sp.recharge_seconds is not None else 0.0,
-                "ko_chance": int(round(float(getattr(sp, "KO_CHANCE", 0.0)) * 100)) if is_smite_spell else 0,
+                "ko_chance": int(round(float(getattr(sp, "KO_CHANCE", 0.0)) * 100)) if aura_style == "smite" else 0,
             },
             "palette": palette,
             "part_count": part_count,
