@@ -472,6 +472,66 @@ class WorldEventSim:
         self._bump()
 
     # ------------------------------------------------------------------ live (player-near) fight
+    def _live_profile(self) -> tuple[float, float, float, float, int]:
+        """Seeded per-event live fight pacing: `(duration_s, wipe_floor, curve_exp, wave_amp, wave_cycles)`.
+
+        Deterministic per `(event_id, serial, outcome)` so reloads match, yet varied across attempts and party ratios.
+        """
+        st = self.state
+        spec = self.spec
+        ratio = max(0.25, st.ratio if st.ratio > 0.0 else 1.0)
+        rng = _seeded(spec.event_id, st.serial, "live_profile", st.outcome or "win")
+        if st.outcome == "wipe":
+            pace = max(0.58, min(1.08, 0.56 + 0.34 * ratio))
+            dur = max(26.0, min(66.0, (LIVE_FIGHT_SECONDS * pace) * rng.uniform(0.76, 1.16)))
+        else:
+            pace = max(0.80, min(1.38, 0.78 + 0.24 * ratio))
+            dur = max(32.0, min(74.0, (LIVE_FIGHT_SECONDS / pace) * rng.uniform(0.74, 1.18)))
+        base_floor = max(0.28, min(0.76, 0.86 - 0.30 * ratio))
+        wipe_floor = max(0.22, min(0.84, base_floor + rng.uniform(-0.10, 0.10)))
+        curve_exp = rng.uniform(0.72, 1.38)
+        wave_amp = rng.uniform(0.02, 0.14)
+        wave_cycles = rng.choice((2, 3, 4))
+        return dur, wipe_floor, curve_exp, wave_amp, wave_cycles
+
+    @property
+    def live_duration(self) -> float:
+        """Real-time duration (seconds) for the current live fight (varies by party strength and event serial)."""
+        return self._live_profile()[0]
+
+    @property
+    def live_wipe_floor(self) -> float:
+        """Lowest boss HP fraction a wiping party reaches on this attempt (varies by party strength and serial)."""
+        return self._live_profile()[1]
+
+    def retreated_handles(self) -> set[str]:
+        """Party members currently pulling back toward the meet point during a live fight.
+
+        On a wipe, members break one by one in the second half of the fight; on a win, at most one explorer may
+        briefly disengage to catch their breath before rejoining.
+        """
+        st = self.state
+        if not self.live or st.phase != "engaged" or not st.party:
+            return set()
+        u = max(0.0, min(1.0, self.live_elapsed / max(1.0, self.live_duration)))
+        rng = _seeded(self.spec.event_id, st.serial, "live_retreat", st.outcome or "win")
+        if st.outcome == "wipe":
+            # Lower-skill explorers tend to break first, staggered across u in [0.38, 0.92].
+            order = sorted(st.party, key=lambda h: explorer_skill(h) + rng.uniform(-0.25, 0.25))
+            n = len(order)
+            out: set[str] = set()
+            for i, h in enumerate(order):
+                thresh = 0.38 + (0.54 * i / max(1, n - 1)) if n > 1 else 0.72
+                if u >= thresh:
+                    out.add(h)
+            return out
+        if len(st.party) >= 4 and rng.random() < 0.45:
+            who = rng.choice(st.party)
+            t0 = rng.uniform(0.32, 0.58)
+            if t0 <= u <= t0 + 0.16:
+                return {who}
+        return set()
+
     def begin_live_fight(self) -> bool:
         """The player is close: stage the fight on screen. Returns False when no fight is staged."""
         if self.state.phase != "engaged" or self.live:
@@ -491,17 +551,22 @@ class WorldEventSim:
 
     def live_boss_hp_frac(self) -> float:
         """Scripted boss HP fraction at the current live-fight progress (the party's contribution)."""
-        t = max(0.0, min(1.0, self.live_elapsed / LIVE_FIGHT_SECONDS))
+        dur, wipe_floor, curve_exp, wave_amp, wave_cycles = self._live_profile()
+        u = max(0.0, min(1.0, self.live_elapsed / max(1.0, dur)))
+        # Monotonically non-decreasing wave-modulated progress in [0, 1] (wave_amp < 1 keeps derivative > 0).
+        two_pi_k = 2.0 * math.pi * wave_cycles
+        w_lin = max(0.0, min(1.0, u - (wave_amp / two_pi_k) * math.sin(two_pi_k * u)))
+        w = w_lin ** curve_exp
         if self.state.outcome == "win":
-            return 1.0 - t
-        return 1.0 - (1.0 - WIPE_BOSS_FLOOR) * t
+            return 1.0 - w
+        return 1.0 - (1.0 - wipe_floor) * w
 
     def advance_live_fight(self, dt_real: float) -> float | None:
         """Advance the real-time fight; returns the scripted HP fraction, or None once it resolves."""
         if not self.live:
             return None
         self.live_elapsed += max(0.0, dt_real)
-        if self.live_elapsed >= LIVE_FIGHT_SECONDS:
+        if self.live_elapsed >= self.live_duration:
             self.live = False
             self._resolve(self.spec, live=True)
             return None
@@ -526,7 +591,7 @@ class WorldEventSim:
             self._log(f"{lead}'s party was routed by the {spec.title} in the {spec.zone_label}.")
             self._say(lead, spec.fmt(self.rng.choice(spec.wipe_lines)))
             st.boss_hours_left = float(spec.linger_hours)
-            st.boss_hp_frac = min(st.boss_hp_frac, WIPE_BOSS_FLOOR)  # the party at least chipped it
+            st.boss_hp_frac = min(st.boss_hp_frac, self.live_wipe_floor if live else WIPE_BOSS_FLOOR)  # the party at least chipped it
         self._victors = list(party) if st.outcome == "win" else []
         self._finish(spec, win=(st.outcome == "win"), party=party, leader=lead, by_player=False, live=live)
         st.phase = "dormant"
@@ -666,7 +731,7 @@ class WorldEventSim:
                 return "Nothing to skip; use /worldevent spawn."
             phase = st.phase
             if phase == "engaged" and self.live:
-                self.live_elapsed = LIVE_FIGHT_SECONDS
+                self.live_elapsed = self.live_duration
                 self.advance_live_fight(0.0)
             else:
                 for _ in range(24):

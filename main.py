@@ -1813,6 +1813,9 @@ class MesaUrsinaApp:
             else:
                 sim.state.player_damage = max(sim.state.player_damage, boss.player_damage)  # claims read this
                 sim.boss_xy = (boss.x, boss.z)
+                self.mmo.update_world_event_combat(
+                    boss, dt, spec.meet, sim.present_handles(), sim.retreated_handles()
+                )
                 frac = sim.advance_live_fight(dt)
                 if frac is not None:
                     boss.hp = min(boss.hp, max(1, int(math.ceil(frac * boss.max_hp))))
