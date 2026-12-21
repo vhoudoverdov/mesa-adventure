@@ -428,7 +428,7 @@ def resolve_contextual_interaction(
     if find_cf is not None:
         near_cf = find_cf(px, pz)
         if near_cf is not None:
-            return ContextualInteraction("campfire", "[F] Cook or Brew at the Campfire", (255, 200, 118), (54, 30, 18), target=near_cf)
+            return ContextualInteraction("campfire", "[F] Use Campfire", (255, 200, 118), (54, 30, 18), target=near_cf)
 
     ow_monsters = active_monsters if active_monsters is not None else getattr(world_data, "monsters", None)
     ow_lc_ix = _resolve_locked_chest_interaction(px, pz, ow_monsters, active_mercenary)

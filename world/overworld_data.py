@@ -1266,6 +1266,12 @@ class WorldData:
         ):
             self.colliders.append(CircleCollider(cas_x + cx_off, cas_z + cz_off, crad))
         cas_box = self.add_box_collider(cas_x - 0.1, cas_z, 4.6, 5.6, 0.0)  # Castle curtain walls & flanking towers
+        # Walkable 2-arch stone causeway bridge & sloped approach ramp in front of the West-facing gatehouse
+        # (matches `_add_crownwatch_castle_exterior`, where local +Z points due West -X)
+        cas_y = float(sample_terrain_height(cas_x, cas_z))
+        self.bridges.append(BridgeDeck(cas_x - 5.42, cas_z, half_x=0.96, half_z=1.10, base_y=cas_y + 0.60, curve_amp=0.0))
+        self.bridges.append(BridgeDeck(cas_x - 6.54, cas_z, half_x=0.20, half_z=1.12, base_y=cas_y + 0.42, curve_amp=0.0))
+        self.bridges.append(BridgeDeck(cas_x - 6.92, cas_z, half_x=0.20, half_z=1.14, base_y=cas_y + 0.22, curve_amp=0.0))
         # Sealed walled Royal Garden behind the keep (core box first so castle & garden never bounce a point)
         self.add_box_collider(*garden_core_collider(cas_x, cas_z, (cas_box.x, cas_box.z, cas_box.half_x, cas_box.half_z)))
         self.add_box_collider(*garden_collider(cas_x, cas_z))
@@ -1325,6 +1331,7 @@ class WorldData:
         from assets.npcs.townsfolk import (
             make_alpine_residents,
             make_cinderstead_residents,
+            make_coral_cove_residents,
             make_faire_merchants,
             make_fen_residents,
         )
@@ -1333,6 +1340,7 @@ class WorldData:
             + make_alpine_residents(ax, az, sample_terrain_height)
             + make_fen_residents(fen_x, fen_z, sample_terrain_height, fen_deck_y + 0.06, wcx, wcz)
             + make_cinderstead_residents(out_x, out_z, sample_terrain_height)
+            + make_coral_cove_residents(sample_terrain_height)
         )
         # The travelling jester-peddler: one NPC whose pitch moves weekly (`set_jester_week`); no collider (he roams).
         from assets.npcs.townsfolk import make_wandering_jester

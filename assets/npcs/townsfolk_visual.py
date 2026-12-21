@@ -9,7 +9,7 @@ from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # 
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from assets.npcs.townsfolk import TownsfolkNPC
+from assets.npcs.townsfolk import EYE_SCLERA_RGB, TownsfolkNPC, resolve_eye_rgb
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -152,11 +152,14 @@ class TownsfolkVisual:
                     unlit=True,
                 )
 
-            # Head + eyes + distinct hairstyle
+            # Head + expressive eyes (white sclera, natural iris, subtle brows) + distinct hairstyle
             self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
             part((0.0, 0.19, 0.0), (0.38, 0.38, 0.38), skin, par=self.head_pivot)
-            part((-0.09, 0.21, 0.195), (0.055, 0.055, 0.02), (24, 22, 28), par=self.head_pivot)
-            part((0.09, 0.21, 0.195), (0.055, 0.055, 0.02), (24, 22, 28), par=self.head_pivot)
+            eye_rgb = resolve_eye_rgb(npc.npc_id, npc.eye_rgb)
+            for sgn in (-1.0, 1.0):
+                part((sgn * 0.092, 0.21, 0.197), (0.078, 0.060, 0.018), EYE_SCLERA_RGB, par=self.head_pivot)
+                part((sgn * 0.090, 0.21, 0.211), (0.044, 0.042, 0.014), eye_rgb, par=self.head_pivot)
+                part((sgn * 0.092, 0.268, 0.197), (0.084, 0.024, 0.018), hair_dark, par=self.head_pivot)
 
             # Hair top cap + style-specific silhouette
             part((0.0, 0.37, -0.01), (0.42, 0.12, 0.42), hair, par=self.head_pivot)
@@ -402,12 +405,14 @@ class TownsfolkVisual:
             )
             self._juggle.append((ball, ph, rad))
 
-        # Head: painted face, teal diamond, grin, belled two-horned cap
+        # Head: painted face, teal diamond framing left eye, expressive sclera+iris eyes, grin, belled cap
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
         part((0.0, 0.19, 0.0), (0.38, 0.38, 0.38), skin, par=self.head_pivot)
-        part((-0.09, 0.22, 0.195), (0.06, 0.06, 0.02), (24, 22, 28), par=self.head_pivot)
-        part((0.09, 0.22, 0.195), (0.06, 0.06, 0.02), (24, 22, 28), par=self.head_pivot)
-        part((-0.09, 0.22, 0.205), (0.12, 0.12, 0.012), teal, par=self.head_pivot, rot=(0.0, 0.0, 45.0))
+        part((-0.09, 0.22, 0.197), (0.12, 0.12, 0.012), teal, par=self.head_pivot, rot=(0.0, 0.0, 45.0))
+        eye_rgb = resolve_eye_rgb(npc.npc_id, npc.eye_rgb)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.092, 0.22, 0.209), (0.076, 0.058, 0.016), EYE_SCLERA_RGB, par=self.head_pivot)
+            part((sgn * 0.090, 0.22, 0.222), (0.044, 0.040, 0.014), eye_rgb, par=self.head_pivot)
         part((0.0, 0.08, 0.196), (0.16, 0.04, 0.02), (176, 40, 64), par=self.head_pivot)
         part((0.0, 0.14, 0.2), (0.05, 0.05, 0.03), (236, 120, 110), par=self.head_pivot)
         part((0.0, 0.34, 0.0), (0.42, 0.10, 0.42), plum, par=self.head_pivot)

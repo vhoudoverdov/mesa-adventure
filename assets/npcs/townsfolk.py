@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import zlib
 
 from core.currency import COPPER_PER_SILVER, Currency
 from core.economy import NPC_PURSE_SCALE
@@ -14,6 +15,28 @@ TOWNSFOLK_ROLES: tuple[str, ...] = (
     "artisan",
     "guard",
 )
+
+EYE_SCLERA_RGB: tuple[int, int, int] = (242, 240, 236)
+NATURAL_EYE_COLORS: tuple[tuple[int, int, int], ...] = (
+    (36, 26, 22),     # dark espresso
+    (78, 48, 30),     # warm brown
+    (118, 86, 46),    # amber hazel
+    (54, 108, 66),    # forest green
+    (84, 114, 78),    # sage hazel
+    (66, 106, 148),   # steel blue
+    (54, 126, 184),   # clear sky blue
+)
+
+
+def resolve_eye_rgb(
+    seed_key: str,
+    eye_rgb: tuple[int, int, int] | None = None,
+) -> tuple[int, int, int]:
+    """Return an explicit iris RGB or pick a deterministic natural eye color from `seed_key`."""
+    if eye_rgb is not None:
+        return eye_rgb
+    idx = zlib.crc32(seed_key.encode("utf-8")) % len(NATURAL_EYE_COLORS)
+    return NATURAL_EYE_COLORS[idx]
 
 
 @dataclass
@@ -48,6 +71,7 @@ class TownsfolkNPC:
     stationary: bool = True
     faction: str = "friendly"
     category: str = TOWNSFOLK_CATEGORY
+    eye_rgb: tuple[int, int, int] | None = None
 
     # Runtime speech bubble state
     chat_text: str = ""
@@ -716,6 +740,38 @@ def make_cinderstead_residents(
                 "Cinderstead was Crownwatch's twin on the western trade road once — timber gables, dwarven caravans, warm hearths. Then the green comet split the market square.",
                 "The Star Sanctum astronomers up in the Alpine Peaks sent a courier three nights before impact, and Crownwatch Library still keeps the ledger of the dead.",
                 "The fog cleared weeks ago, thank mercy, yet the stones by the crater still float when the wind drops. Step carefully past the barricade.",
+            ),
+        ),
+    ]
+
+
+def make_coral_cove_residents(sample_y) -> list[TownsfolkNPC]:
+    """Create the Coral Cove shoreline NPC(s) overlooking the southern sea."""
+    nx, nz = 43.0, -157.0
+    return [
+        TownsfolkNPC(
+            npc_id="coral_navigator_orlan",
+            name="Navigator Orlan",
+            title="Horizon Watcher",
+            role="navigator",
+            zone="overworld",
+            x=nx,
+            y=float(sample_y(nx, nz)),
+            z=nz,
+            facing_deg=-25.0,
+            robe_primary_rgb=(36, 74, 108),      # deep sea-navy mariner coat
+            robe_accent_rgb=(218, 174, 76),      # weathered brass-gold nautical trim
+            hair_rgb=(176, 178, 184),            # salt-and-silver windswept hair
+            hair_style="parted",
+            skin_rgb=(218, 176, 142),
+            held_item="book",
+            book_rgb=(42, 92, 106),              # salt-stained sea-chart logbook
+            eye_rgb=(54, 126, 184),              # clear sky-blue mariner eyes
+            dialogue_lines=(
+                "Look past the outer reef at low tide, traveler. Those driftwood timbers aren't from Crownwatch or the Mesa — they rode a current from another landmass beyond the southern swell.",
+                "Everyone up north assumes the world ends where Coral Cove meets the deep water. Yet the trade winds carry warm cedar smoke and unfamiliar seabirds from due south.",
+                "With a sound hull, sturdy sails, and charts drawn past the shoals, a crew could leave these shores behind and make landfall on an uncharted coast.",
+                "I've been logging every tide and star-bearing from this point. One day soon, someone bold enough will launch from this cove and see what lies across the horizon.",
             ),
         ),
     ]

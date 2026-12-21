@@ -27,6 +27,7 @@ from world.candle_props import (
     spawn_candle_flames,
 )
 from world.painted_art import mount_art_frame
+from assets.npcs.townsfolk import EYE_SCLERA_RGB, resolve_eye_rgb
 from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
 from world.tavern_data import (
     BAR_STOOL_X,
@@ -120,11 +121,16 @@ class TavernNPCVisual:
         self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
         part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
 
-        # Scarf/collar + head + eyes + hair/hat (scarf proud of head in X and Z to prevent chin/neck Z-fighting)
+        # Scarf/collar + head + expressive eyes (white sclera, natural iris, subtle brows) + hair/hat
         part((0.0, 1.085, 0.0), (0.47, 0.14, 0.42), npc.scarf_rgb, par=torso_b)
         part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), npc.skin_rgb, par=torso_b)
-        part((-0.09, 1.35, 0.198), (0.06, 0.06, 0.02), (32, 30, 34), par=torso_b)
-        part((0.09, 1.35, 0.198), (0.06, 0.06, 0.02), (32, 30, 34), par=torso_b)
+        eye_rgb = resolve_eye_rgb(npc.npc_id, getattr(npc, "eye_rgb", None))
+        brow_src = getattr(npc, "hair_rgb", (78, 54, 38))
+        brow_rgb = tuple(max(10, int(c * 0.78)) for c in brow_src)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.092, 1.35, 0.197), (0.076, 0.058, 0.018), EYE_SCLERA_RGB, par=torso_b)
+            part((sgn * 0.090, 1.35, 0.211), (0.044, 0.040, 0.014), eye_rgb, par=torso_b)
+            part((sgn * 0.092, 1.402, 0.197), (0.082, 0.022, 0.018), brow_rgb, par=torso_b)
         if is_female:
             hair_rgb = getattr(npc, "hair_rgb", (128, 72, 46))
             part((0.0, 1.32, -0.165), (0.435, 0.44, 0.13), hair_rgb, par=torso_b)
@@ -132,7 +138,7 @@ class TavernNPCVisual:
             part((0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb, par=torso_b)
             part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb, par=torso_b)
             if npc.role != "innkeeper":
-                part((0.0, 1.46, -0.005), (0.465, 0.07, 0.465), npc.scarf_rgb, par=torso_b)
+                part((0.0, 1.456, -0.005), (0.465, 0.064, 0.465), npc.scarf_rgb, par=torso_b)
 
         if npc.role == "innkeeper":
             # Warm hair cap instead of wide travel hat

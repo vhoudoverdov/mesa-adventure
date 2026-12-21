@@ -315,12 +315,88 @@ def emit_sun_tomb_exterior(add_box: BoxEmitter, *, include_flames: bool = True) 
                 n_rows=2, n_cols=4, shades=cliff_shades, seed_tag=15 + st_i * 2 + (0 if sx_c < 0 else 1),
                 gap_u=0.044, gap_y=0.032, d_out_std=0.040, d_out_boss=0.085,
             )
-    add_box((-5.35, 2.35, 0.72), (3.10, 5.50, 4.10), (154, 70, 50), rot_y=14.0)
-    add_box((-5.55, 5.30, 0.80), (2.30, 0.52, 3.20), rock_ochre, rot_y=14.0)
-    add_box((5.35, 2.35, 0.72), (3.10, 5.50, 4.10), (154, 70, 50), rot_y=-14.0)
-    add_box((5.55, 5.30, 0.80), (2.30, 0.52, 3.20), rock_ochre, rot_y=-14.0)
-    add_box((0.0, 7.62, 2.35), (8.40, 0.62, 4.20), rock_ochre)
-    add_box((0.0, 8.12, 2.45), (6.40, 0.44, 3.30), (212, 114, 72))
+    # Craggy red-rock wing buttresses flanking the facade (coarse sedimentary strata in each wing's tilted frame)
+    coarse_shades = (rock_red, (150, 66, 46), rock_ochre, (176, 84, 56))
+    crown_shades = (rock_ochre, (212, 114, 72), rock_red, (186, 92, 60))
+    for w_s, sgn in enumerate((-1.0, 1.0)):
+        cx_w, cz_w = sgn * 5.35, 0.72
+        ang_w = -sgn * 14.0
+        rad_w = math.radians(ang_w)
+        sin_w, cos_w = math.sin(rad_w), math.cos(rad_w)
+
+        def _wing_box(pos, sc, rgb, rot_y=0.0, rot_x=0.0, rot_z=0.0, emissive=False):
+            lx, ly, lz = pos
+            wx = cx_w + lz * sin_w + lx * cos_w
+            wz = cz_w + lz * cos_w - lx * sin_w
+            add_box((wx, ly, wz), sc, rgb, rot_y=ang_w + rot_y, rot_x=rot_x, rot_z=rot_z, emissive=emissive)
+
+        # Recessed shale core + coarse 3x2 horizontal strata slabs on front, outer & rear faces
+        _wing_box((0.0, 2.35, 0.0), (3.10, 5.50, 4.10), rock_shale)
+        _tomb_ashlar_panel(
+            _wing_box, "z", -2.05, -1.0, -1.38, 1.38, 0.08, 4.98,
+            n_rows=3, n_cols=2, shades=coarse_shades, seed_tag=80 + w_s * 10,
+            gap_u=0.068, gap_y=0.062, d_out_std=0.065, d_out_boss=0.115,
+        )
+        _tomb_ashlar_panel(
+            _wing_box, "x", sgn * 1.55, sgn, -1.86, 1.86, 0.08, 4.98,
+            n_rows=3, n_cols=2, shades=coarse_shades, seed_tag=81 + w_s * 10,
+            gap_u=0.068, gap_y=0.062, d_out_std=0.065, d_out_boss=0.115,
+        )
+        _tomb_ashlar_panel(
+            _wing_box, "z", 2.05, 1.0, -1.38, 1.38, 0.08, 4.98,
+            n_rows=3, n_cols=2, shades=coarse_shades, seed_tag=82 + w_s * 10,
+            gap_u=0.068, gap_y=0.062, d_out_std=0.065, d_out_boss=0.115,
+        )
+        # Wing cap rock slab (recessed core + coarse rim strata + broad cap plates)
+        cap_x = sgn * 0.20
+        _wing_box((cap_x, 5.36, 0.08), (2.30, 0.52, 3.20), rock_shale)
+        _tomb_ashlar_panel(
+            _wing_box, "z", -1.52, -1.0, cap_x - 1.04, cap_x + 1.04, 5.14, 5.58,
+            n_rows=1, n_cols=2, shades=crown_shades, seed_tag=83 + w_s * 10,
+            gap_u=0.056, gap_y=0.036, d_out_std=0.048, d_out_boss=0.084,
+        )
+        _tomb_ashlar_panel(
+            _wing_box, "x", cap_x + sgn * 1.15, sgn, -1.40, 1.56, 5.14, 5.58,
+            n_rows=1, n_cols=2, shades=crown_shades, seed_tag=84 + w_s * 10,
+            gap_u=0.056, gap_y=0.036, d_out_std=0.048, d_out_boss=0.084,
+        )
+        _tomb_ashlar_panel(
+            _wing_box, "z", 1.68, 1.0, cap_x - 1.04, cap_x + 1.04, 5.14, 5.58,
+            n_rows=1, n_cols=2, shades=crown_shades, seed_tag=85 + w_s * 10,
+            gap_u=0.056, gap_y=0.036, d_out_std=0.048, d_out_boss=0.084,
+        )
+        _tomb_paver_grid(_wing_box, cap_x - 1.05, cap_x + 1.05, -1.42, 1.58, 5.62, 2, 2, crown_shades, seed_tag=86 + w_s * 10)
+
+    # Upper mesa cap slabs crowning the tomb (coarse wide sedimentary bands & broad stepped cap plates)
+    add_box((0.0, 7.62, 2.35), (8.40, 0.62, 4.20), rock_shale)
+    for sz_m in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "z", 2.35 + sz_m * 2.10, sz_m, -4.04, 4.04, 7.36, 7.88,
+            n_rows=1, n_cols=4, shades=crown_shades, seed_tag=90 + (0 if sz_m < 0 else 1),
+            gap_u=0.068, gap_y=0.040, d_out_std=0.052, d_out_boss=0.090,
+        )
+    for sx_m in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "x", sx_m * 4.20, sx_m, 0.42, 4.28, 7.36, 7.88,
+            n_rows=1, n_cols=2, shades=crown_shades, seed_tag=92 + (0 if sx_m < 0 else 1),
+            gap_u=0.068, gap_y=0.040, d_out_std=0.052, d_out_boss=0.090,
+        )
+    _tomb_paver_grid(add_box, -4.02, 4.02, 0.42, 4.28, 7.93, 2, 4, crown_shades, seed_tag=94)
+
+    add_box((0.0, 8.20, 2.45), (6.40, 0.44, 3.30), rock_shale)
+    for sz_m in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "z", 2.45 + sz_m * 1.65, sz_m, -3.04, 3.04, 8.02, 8.38,
+            n_rows=1, n_cols=3, shades=crown_shades, seed_tag=95 + (0 if sz_m < 0 else 1),
+            gap_u=0.064, gap_y=0.036, d_out_std=0.048, d_out_boss=0.082,
+        )
+    for sx_m in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "x", sx_m * 3.20, sx_m, 0.96, 3.94, 8.02, 8.38,
+            n_rows=1, n_cols=2, shades=crown_shades, seed_tag=97 + (0 if sx_m < 0 else 1),
+            gap_u=0.064, gap_y=0.036, d_out_std=0.048, d_out_boss=0.082,
+        )
+    _tomb_paver_grid(add_box, -3.02, 3.02, 0.96, 3.94, 8.42, 2, 3, ((212, 114, 72), rock_ochre, rock_red, (198, 102, 66)), seed_tag=99)
 
     # 2. Staggered Sandstone Courtyard Apron & Stepped Threshold Stairs
     add_box((0.0, 0.06, -2.50), (6.64, 0.24, 2.64), sand_mortar)
@@ -437,8 +513,39 @@ def emit_echoing_caverns_exterior(add_box: BoxEmitter) -> None:
                 n_rows=2, n_cols=3, shades=cliff_shades, seed_tag=54 + st_i * 2 + (0 if sx_g < 0 else 1),
                 gap_u=0.038, gap_y=0.030, d_out_std=0.034, d_out_boss=0.072,
             )
-    add_box((0.0, 5.18, -2.05), (5.40, 0.78, 3.30), gran_light)
-    add_box((-0.45, 5.74, -2.15), (3.20, 0.46, 2.20), gran_mid)
+    # Upper stratified granite crown slabs (recessed mortar core + staggered cliff strata + stepped outcrop capstones)
+    add_box((0.0, 5.18, -2.05), (5.40, 0.78, 3.30), gran_mortar)
+    for sz_c in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "z", -2.05 + sz_c * 1.65, sz_c, -2.56, 2.56, 4.84, 5.52,
+            n_rows=2, n_cols=4, shades=cliff_shades, seed_tag=70 + (0 if sz_c < 0 else 1),
+            gap_u=0.036, gap_y=0.028, d_out_std=0.032, d_out_boss=0.064,
+        )
+    for sx_c in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "x", sx_c * 2.70, sx_c, -3.56, -0.54, 4.84, 5.52,
+            n_rows=2, n_cols=3, shades=cliff_shades, seed_tag=72 + (0 if sx_c < 0 else 1),
+            gap_u=0.036, gap_y=0.028, d_out_std=0.032, d_out_boss=0.064,
+        )
+    _tomb_paver_grid(add_box, -2.50, 2.50, -3.52, -0.58, 5.57, 3, 5, cliff_shades, seed_tag=74)
+
+    add_box((-0.45, 5.82, -2.15), (3.20, 0.46, 2.20), gran_mortar)
+    for sz_c in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "z", -2.15 + sz_c * 1.10, sz_c, -1.94, 1.04, 5.63, 6.01,
+            n_rows=1, n_cols=3, shades=cliff_shades, seed_tag=75 + (0 if sz_c < 0 else 1),
+            gap_u=0.034, gap_y=0.024, d_out_std=0.028, d_out_boss=0.056,
+        )
+    for sx_c in (-1.0, 1.0):
+        _tomb_ashlar_panel(
+            add_box, "x", -0.45 + sx_c * 1.60, sx_c, -3.14, -1.16, 5.63, 6.01,
+            n_rows=1, n_cols=2, shades=cliff_shades, seed_tag=77 + (0 if sx_c < 0 else 1),
+            gap_u=0.034, gap_y=0.024, d_out_std=0.028, d_out_boss=0.056,
+        )
+    _tomb_paver_grid(add_box, -1.92, 1.02, -3.12, -1.18, 6.05, 2, 3, cliff_shades, seed_tag=79)
+    # Craggy peak outcrops breaking up the silhouette
+    add_box((-0.95, 6.22, -2.35), (1.18, 0.30, 0.96), gran_light, rot_y=18.0)
+    add_box((0.28, 6.18, -1.88), (0.86, 0.22, 0.78), gran_dark, rot_y=-24.0)
 
     # 2. Dressed Dwarven Granite Ashlar Retaining Wings & Corner Quoins flanking the Mine Portal
     gq_l, gq_s, gq_g = 0.28, 0.18, 0.026

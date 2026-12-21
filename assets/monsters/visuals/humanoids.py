@@ -1148,11 +1148,14 @@ class _DarkForestHumanoidVisual:
             part((-0.38, 1.24, 0.0), (0.24, 0.14, 0.36), steel)
             part((0.38, 1.24, 0.0), (0.24, 0.14, 0.36), steel)
 
-        # Head + signature headgear
+        # Head + expressive eyes (white sclera, natural iris, brows) + signature headgear
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.32, 0.0))
         part((0.0, 0.20, 0.0), (0.42, 0.40, 0.40), skin, par=self.head_pivot)
-        part((-0.10, 0.23, 0.21), (0.07, 0.07, 0.04), eye_dark, par=self.head_pivot)
-        part((0.10, 0.23, 0.21), (0.07, 0.07, 0.04), eye_dark, par=self.head_pivot)
+        eye_iris = (54, 108, 66) if variant == "forestman" else (66, 106, 148)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.100, 0.23, 0.207), (0.080, 0.062, 0.018), (242, 240, 236), par=self.head_pivot)
+            part((sgn * 0.098, 0.23, 0.221), (0.044, 0.044, 0.014), eye_iris, par=self.head_pivot)
+            part((sgn * 0.100, 0.288, 0.207), (0.086, 0.024, 0.018), eye_dark, par=self.head_pivot)
         if variant == "forestman":
             # Classic pointed Robin Hood Forestman cap with bright crimson feather (stepped cleanly to avoid Z-fighting)
             part((0.0, 0.42, -0.02), (0.48, 0.14, 0.48), cap, par=self.head_pivot)

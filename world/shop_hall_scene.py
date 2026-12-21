@@ -129,62 +129,266 @@ class ShopHallScene:
 
     # --- per-theme dressing ------------------------------------------------------------------------------------
     def _dress_tudor_cloth(self, box, glow, th) -> None:
-        hx = HALL_HALF_X
-        cols = ((176, 48, 74), (52, 92, 170), (230, 196, 70), (66, 150, 108), (150, 84, 170), (236, 232, 222))
+        hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
+        iron, gold, cream = (44, 46, 54), th["trim"], (236, 232, 222)
+        cols = ((176, 48, 74), (52, 92, 170), (230, 196, 70), (66, 150, 108), (150, 84, 170), cream)
+        wood_d, wood_m = th["beam"], (138, 92, 54)
+
+        # Counter wares: folded plum caster mantle, colorful thread spools, pincushion & brass shears
+        box((-0.35, 1.24, cz), (0.76, 0.14, 0.50), (118, 46, 128))
+        box((-0.35, 1.325, cz), (0.64, 0.03, 0.14), gold)
+        for si, sc_rgb in enumerate(((186, 48, 66), (52, 102, 178), (66, 156, 108))):
+            sx_p = 0.28 + si * 0.22
+            box((sx_p, 1.26, cz - 0.10), (0.08, 0.14, 0.08), sc_rgb)
+            box((sx_p, 1.18, cz - 0.10), (0.11, 0.02, 0.11), wood_m)
+            box((sx_p, 1.34, cz - 0.10), (0.11, 0.02, 0.11), wood_m)
+        box((0.52, 1.23, cz + 0.16), (0.18, 0.12, 0.18), (186, 44, 62))     # pincushion
+        box((0.88, 1.19, cz + 0.06), (0.34, 0.025, 0.05), gold, rot=(0.0, 22.0, 0.0))   # brass shears
+        box((0.88, 1.215, cz + 0.06), (0.34, 0.025, 0.05), gold, rot=(0.0, -22.0, 0.0))
+
+        # Front racks: stacked cloth bolts with wooden cores + folded mitts & slippers
         for side in (-1, 1):
-            for i, rgb in enumerate(cols):                             # bolts of cloth stacked on the racks
-                box((side * (hx - 0.55), 1.30 + (i // 3) * 0.34, -2.0 + (i % 3) * 0.95), (0.62, 0.30, 0.82), rgb)
-            for k in range(2):                                         # mannequin: stand, torso, head
-                mz = 3.2 + k * 0.7
-                box((side * (hx - 0.55), 1.60, mz), (0.10, 0.85, 0.10), th["beam"])
-                box((side * (hx - 0.55), 2.30, mz), (0.46, 0.62, 0.30), cols[(k + (side > 0) * 2) % 6])
-                box((side * (hx - 0.55), 2.78, mz), (0.22, 0.24, 0.22), (226, 200, 172))
+            rx = side * (hx - 0.55)
+            for i, rgb in enumerate(cols):
+                by = 1.33 + (i // 3) * 0.34
+                bz = -2.0 + (i % 3) * 0.96
+                box((rx, by, bz), (0.58, 0.30, 0.78), rgb)
+                box((rx, by, bz), (0.14, 0.14, 0.88), wood_m)               # wooden bolt core
+            # Rear racks: 2 dressed tailor mannequins per side (robe + gold sash + mantle + wizard cowl/hat)
+            for k in range(2):
+                mz = 2.95 + k * 1.25
+                robe_c = cols[(k + (side > 0) * 2) % 6]
+                trim_c = gold if k == 0 else cream
+                box((rx, 1.23, mz), (0.36, 0.10, 0.36), wood_d)
+                box((rx, 1.66, mz), (0.10, 0.76, 0.10), wood_d)
+                box((rx, 2.34, mz), (0.48, 0.64, 0.30), robe_c)
+                box((rx, 2.26, mz), (0.52, 0.09, 0.34), trim_c)             # sash
+                box((rx, 2.68, mz), (0.56, 0.12, 0.36), trim_c)             # shoulder mantle
+                box((rx, 2.88, mz), (0.22, 0.24, 0.22), (226, 200, 172))    # head form
+                box((rx, 3.04, mz), (0.44, 0.06, 0.44), robe_c)             # hat brim
+                box((rx, 3.22, mz), (0.24, 0.30, 0.24), robe_c)             # pointed caster crown
+
+        # West wall (window-free): hanging jewel-tone silk tapestries + thread-spool wall shelf
+        for ti, (tz, tcol) in enumerate(((-2.2, (164, 46, 78)), (0.2, (52, 86, 162)), (3.0, (62, 138, 98)))):
+            box((-hx + 0.08, 3.85, tz), (0.04, 2.40, 1.15), tcol)
+            box((-hx + 0.12, 5.10, tz), (0.07, 0.08, 1.38), wood_d)
+            box((-hx + 0.12, 2.66, tz), (0.06, 0.08, 1.20), gold)
+        box((-hx + 0.18, 2.20, -1.0), (0.28, 0.07, 1.24), wood_d)
+        for si, sc_rgb in enumerate(cols[:5]):
+            box((-hx + 0.20, 2.33, -1.44 + si * 0.22), (0.10, 0.18, 0.10), sc_rgb)
+
+        # South corners: wicker fabric baskets filled with rolled cloth bolts
+        for side in (-1, 1):
+            bx, bz = side * 3.6, -hz + 0.85
+            box((bx, 0.34, bz), (0.86, 0.68, 0.86), (166, 126, 72))
+            box((bx, 0.70, bz), (0.94, 0.08, 0.94), (132, 94, 52))
+            box((bx - 0.16, 0.92, bz - 0.12), (0.22, 0.50, 0.22), cols[0 if side < 0 else 1], rot=(12.0, 0.0, -10.0))
+            box((bx + 0.16, 0.90, bz + 0.14), (0.22, 0.46, 0.22), cols[2 if side < 0 else 4], rot=(-10.0, 0.0, 12.0))
 
     def _dress_tudor_leather(self, box, glow, th) -> None:
-        hx = HALL_HALF_X
-        for side in (-1, 1):
-            for i in range(4):                                         # hung hides (skip those over East windows)
-                hz_p = -3.2 + i * 1.2
-                if side > 0 and any(abs(hz_p - wz) < 1.7 for wz in (-2.6, 2.6)):
-                    continue
-                box((side * (hx - 0.12), 3.4, hz_p), (0.05, 2.0, 0.85), (112 + i * 14, 72 + i * 8, 44))
-            for i in range(3):                                         # boots on the rack + a crossbow
-                box((side * (hx - 0.55), 1.30, -2.0 + i * 0.95), (0.50, 0.30, 0.74), (84, 54, 34))
-            box((side * (hx - 0.55), 2.25, 3.6), (0.12, 0.12, 1.4), (92, 60, 38))
-            box((side * (hx - 0.55), 2.25, 3.6), (0.10, 0.9, 0.10), (92, 60, 38))
-        box((0.0, 0.34, -3.6), (1.1, 0.5, 0.7), (96, 62, 38))             # saddle block
-        box((0.0, 0.66, -3.6), (0.9, 0.16, 0.5), (120, 80, 48))
+        hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
+        iron, gold = (44, 46, 54), th["trim"]
+        l_dk, l_mid, l_lt, l_tan = (74, 46, 28), (112, 70, 40), (146, 98, 56), (182, 134, 82)
+        wood_d = th["beam"]
+
+        # Counter wares: folded leather jerkin with brass buckle, leather gloves & display crossbow
+        box((-0.42, 1.24, cz), (0.72, 0.14, 0.48), l_mid)
+        box((-0.42, 1.325, cz), (0.18, 0.03, 0.48), l_dk)
+        box((-0.42, 1.355, cz), (0.10, 0.03, 0.10), gold)
+        box((0.28, 1.22, cz - 0.06), (0.18, 0.09, 0.26), l_lt)              # pair of leather gloves
+        box((0.52, 1.22, cz - 0.06), (0.18, 0.09, 0.26), l_lt)
+        box((0.96, 1.22, cz + 0.04), (0.52, 0.06, 0.08), wood_d)            # display crossbow stock
+        box((0.80, 1.27, cz + 0.04), (0.07, 0.04, 0.58), iron)              # crossbow prod
+
+        # West front rack: pyramid of rolled tanned leather hides + stitched belt pouches
+        wx = -hx + 0.55
+        for i, col in enumerate((l_mid, l_lt, l_tan)):
+            box((wx, 1.30, -2.0 + i * 0.96), (0.54, 0.24, 0.78), col)
+            box((wx, 1.30, -2.0 + i * 0.96), (0.34, 0.14, 0.84), l_dk)      # rolled hide core
+        for i, col in enumerate((l_dk, l_mid)):
+            box((wx, 1.54, -1.52 + i * 0.96), (0.50, 0.22, 0.74), col)
+
+        # East front rack: 3 pairs of stepped leather boots + leather coif helms
+        ex = hx - 0.55
+        for i in range(3):
+            bz = -2.0 + i * 0.96
+            for dz_b in (-0.17, 0.17):
+                box((ex + 0.04, 1.22, bz + dz_b), (0.36, 0.09, 0.17), l_dk)     # boot sole
+                box((ex - 0.06, 1.38, bz + dz_b), (0.18, 0.24, 0.13), l_mid)    # boot shaft
+                box((ex - 0.06, 1.515, bz + dz_b), (0.21, 0.05, 0.16), l_lt)    # boot cuff
+
+        # West rear rack: bow & quiver stand (2 recurve bows + arrow-filled quivers)
+        for k in range(2):
+            bz = 2.95 + k * 1.25
+            box((wx, 1.65, bz), (0.12, 0.92, 0.12), wood_d)
+            box((wx + 0.12, 1.90, bz), (0.06, 1.15, 0.07), l_lt)            # bow stave
+            box((wx + 0.08, 2.48, bz), (0.06, 0.24, 0.06), l_lt, rot=(0.0, 0.0, 26.0))
+            box((wx + 0.08, 1.32, bz), (0.06, 0.24, 0.06), l_lt, rot=(0.0, 0.0, -26.0))
+            box((wx - 0.12, 1.48, bz + 0.28), (0.20, 0.60, 0.20), l_dk)     # leather quiver
+            box((wx - 0.12, 1.84, bz + 0.28), (0.14, 0.14, 0.14), (236, 232, 220))  # fletching
+
+        # East rear rack: 2 leather armor stands (Faire-style wooden stands with studded leather jerkins)
+        for k, col in enumerate((l_mid, (84, 96, 62))):
+            mz = 2.95 + k * 1.25
+            box((ex, 1.66, mz), (0.10, 0.96, 0.10), wood_d)
+            box((ex, 2.28, mz), (0.30, 0.66, 0.56), col)
+            box((ex, 2.24, mz), (0.34, 0.08, 0.60), l_dk)                   # leather belt
+            box((ex, 2.74, mz), (0.26, 0.26, 0.26), l_dk)                   # leather helm
+
+        # West wall (window-free): 3 stretched cured animal hides on wooden tanning frames
+        for i, col in enumerate((l_mid, l_lt, l_tan)):
+            hz_p = -2.4 + i * 2.4
+            box((-hx + 0.09, 3.35, hz_p), (0.05, 1.85, 1.15), wood_d)       # frame
+            box((-hx + 0.14, 3.35, hz_p), (0.04, 1.40, 0.78), col)          # stretched hide
+            for dy_c, dz_c in ((-0.74, -0.42), (-0.74, 0.42), (0.74, -0.42), (0.74, 0.42)):
+                box((-hx + 0.14, 3.35 + dy_c, hz_p + dz_c), (0.04, 0.18, 0.18), col)
+
+        # South corners: wooden saddle horse (SW) & tanning barrel with hides (SE)
+        box((-3.5, 0.42, -hz + 1.05), (1.15, 0.46, 0.62), wood_d)
+        box((-3.5, 0.72, -hz + 1.05), (0.94, 0.14, 0.50), l_mid)            # stitched saddle
+        box((-3.92, 0.84, -hz + 1.05), (0.14, 0.16, 0.44), l_dk)            # pommel
+        box((3.6, 0.42, -hz + 0.95), (0.78, 0.84, 0.78), l_mid)             # tanning barrel
+        box((3.6, 0.22, -hz + 0.95), (0.82, 0.07, 0.82), iron)
+        box((3.6, 0.62, -hz + 0.95), (0.82, 0.07, 0.82), iron)
+        box((3.6, 0.94, -hz + 0.95), (0.36, 0.36, 0.24), l_tan, rot=(14.0, 20.0, 0.0))
 
     def _dress_lodge(self, box, glow, th) -> None:
-        hx, hz = HALL_HALF_X, HALL_HALF_Z
-        for i in range(8):                                             # horizontal log courses on the walls
-            box((0.0, 1.6 + i * 0.5, -hz + 0.05), (hx * 2, 0.06, 0.05), th["beam"])
-        for z0 in (-2.4, 2.4):                                         # antler mounts
-            box((-hx + 0.16, 4.6, z0), (0.10, 0.5, 0.6), (210, 196, 170))
-        box((hx - 0.4, 0.36, -3.8), (0.9, 0.5, 1.6), (232, 232, 240))     # snowy fur rug stack
-        for i in range(3):                                             # rods leaning on the rack
-            box((-hx + 0.5, 1.55, -2.0 + i * 0.7), (0.05, 1.6, 0.05), (130, 94, 56), rot=(0.0, 0.0, 12.0))
-        box((hx - 0.55, 1.30, -2.0), (0.7, 0.3, 0.8), (186, 130, 74))     # bundled pelts
-        box((hx - 0.55, 1.30, -0.4), (0.7, 0.3, 0.8), (150, 108, 64))
-        box((hx - 0.55, 1.30, 3.6), (0.7, 0.3, 0.8), (196, 196, 204))
-        # stone hearth with a fire on the east wall (clear of East rack at z<=4.9)
-        box((hx - 0.5, 1.0, 5.5), (0.8, 2.0, 1.2), (96, 100, 110))
-        glow((hx - 0.915, 0.8, 5.5), (0.05, 0.9, 0.8), th["glow"])
+        hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
+        iron, wood_d, wood_m = (44, 46, 54), th["beam"], (132, 92, 54)
+        fur_fox, fur_wolf, fur_snow = (182, 114, 62), (118, 116, 122), (228, 228, 236)
+
+        # Horizontal log courses on south wall
+        for i in range(8):
+            box((0.0, 1.6 + i * 0.5, -hz + 0.05), (hx * 2, 0.06, 0.05), wood_d)
+
+        # Counter wares: glowing hardy-balm flasks, trapper's dagger on fur cloth & coiled rope
+        box((-0.55, 1.19, cz), (0.62, 0.04, 0.40), fur_fox)
+        box((-0.55, 1.24, cz), (0.42, 0.04, 0.05), (176, 182, 194))         # dagger blade
+        box((-0.80, 1.24, cz), (0.14, 0.07, 0.08), wood_d)                  # dagger grip
+        for fi, fcol in enumerate(((96, 232, 134), (242, 188, 72), (124, 214, 246))):
+            glow((0.12 + fi * 0.26, 1.29, cz - 0.04), (0.12, 0.22, 0.12), fcol)
+            box((0.12 + fi * 0.26, 1.42, cz - 0.04), (0.07, 0.04, 0.07), wood_m)
+        box((0.96, 1.23, cz + 0.04), (0.30, 0.12, 0.30), (178, 148, 96))    # coiled rope
+
+        # West front rack: field tools (fishing rods, iron pickaxe, herbalist sickle)
+        wx = -hx + 0.55
+        for i in range(3):
+            box((wx - 0.05, 1.98, -2.1 + i * 0.68), (0.05, 1.65, 0.05), wood_m, rot=(0.0, 0.0, 12.0))
+        box((wx + 0.05, 1.23, 0.08), (0.10, 0.06, 0.78), wood_m)            # pickaxe haft
+        box((wx + 0.05, 1.25, 0.38), (0.56, 0.08, 0.10), iron)              # pickaxe head
+        box((wx + 0.02, 1.22, -0.58), (0.28, 0.06, 0.06), wood_d)           # sickle grip
+        box((wx + 0.14, 1.22, -0.44), (0.20, 0.03, 0.26), (172, 178, 190))  # sickle blade
+
+        # East front rack: bundled winter pelts (fox, wolf, snow stoat) with leather straps
+        ex = hx - 0.55
+        for i, col in enumerate((fur_fox, fur_wolf, fur_snow)):
+            bz = -2.0 + i * 0.96
+            box((ex, 1.32, bz), (0.64, 0.28, 0.76), col)
+            box((ex, 1.32, bz), (0.68, 0.32, 0.10), wood_d)                 # leather binding strap
+
+        # West rear rack: trapper's bow, quiver & provision crate with glowing balm jar
+        box((wx, 1.48, 2.95), (0.62, 0.60, 0.62), wood_m)
+        glow((wx, 1.90, 2.95), (0.16, 0.22, 0.16), (112, 238, 142))
+        box((wx, 1.65, 4.10), (0.12, 0.92, 0.12), wood_d)
+        box((wx + 0.12, 1.92, 4.10), (0.06, 1.15, 0.07), wood_m)            # recurve bow
+
+        # East rear rack: snowy pelts + trapper's rucksack with bedroll
+        box((ex, 1.32, 3.0), (0.64, 0.28, 0.76), fur_snow)
+        box((ex, 1.46, 4.15), (0.52, 0.56, 0.44), (118, 82, 48))            # rucksack
+        box((ex, 1.78, 4.15), (0.58, 0.16, 0.22), (62, 126, 94))            # rolled bedroll
+
+        # West wall (window-free): 2 antler trophy mounts on carved oak plaques
+        for z0 in (-2.0, 2.4):
+            box((-hx + 0.09, 4.35, z0), (0.06, 0.76, 0.62), wood_d)         # oak shield plaque
+            box((-hx + 0.18, 4.30, z0), (0.18, 0.28, 0.22), (222, 212, 192))  # skull
+            for sgn in (-1.0, 1.0):
+                box((-hx + 0.22, 4.58, z0 + sgn * 0.26), (0.06, 0.44, 0.06), (210, 196, 170), rot=(sgn * 34.0, 0.0, 0.0))
+                box((-hx + 0.22, 4.78, z0 + sgn * 0.46), (0.05, 0.30, 0.05), (210, 196, 170), rot=(sgn * 58.0, 0.0, 0.0))
+
+        # Stone hearth with fire on the north-east wall (clear of East rack at z<=4.9)
+        box((hx - 0.55, 1.20, 5.55), (0.90, 2.40, 1.20), (96, 100, 110))
+        box((hx - 0.55, 4.40, 5.55), (0.72, 4.00, 0.92), (82, 86, 96))      # chimney flue
+        glow((hx - 1.015, 0.85, 5.55), (0.05, 0.90, 0.78), th["glow"])
+
+        # South corners: firewood stack (SW) & rolled snowy fur rugs (SE)
+        for li in range(3):
+            box((-3.6, 0.16 + li * 0.22, -hz + 0.95), (0.96, 0.18, 0.52), wood_m if li % 2 == 0 else wood_d)
+        box((3.6, 0.26, -hz + 1.05), (0.88, 0.52, 1.38), fur_snow)
+        box((3.6, 0.64, -hz + 1.05), (0.54, 0.24, 1.24), fur_wolf)
 
     def _dress_forge(self, box, glow, th) -> None:
-        hx, hz = HALL_HALF_X, HALL_HALF_Z
-        box((-hx + 1.55, 0.46, -3.6), (0.9, 0.9, 1.4), (58, 60, 70))       # anvil block + horn
-        box((-hx + 1.55, 1.0, -3.6), (0.7, 0.16, 1.6), (36, 38, 44))
-        box((-hx + 1.55, 1.0, -4.5), (0.4, 0.14, 0.4), (36, 38, 44))
-        box((hx - 1.2, 1.2, -4.6), (1.5, 2.4, 1.5), (84, 56, 48))          # forge hearth
-        glow((hx - 1.2, 1.2, -3.84), (1.0, 0.8, 0.04), (255, 130, 40))
-        for i, rgb in enumerate(((176, 60, 52), (60, 96, 176), (214, 176, 70), (96, 150, 96))):   # shields on the wall
-            box((-hx + 0.14, 3.2 + (i % 2) * 1.5, -3.0 + (i // 2) * 2.4 + 0.0), (0.06, 1.1, 0.9), rgb)
-            box((-hx + 0.19, 3.2 + (i % 2) * 1.5, -3.0 + (i // 2) * 2.4), (0.04, 0.5, 0.4), th["trim"])
-        for i in range(4):                                             # maces on the east rack
-            box((hx - 0.55, 1.30, -0.5 + i * 0.5), (0.7, 0.10, 0.12), (150, 156, 168))
-            box((hx - 0.2, 1.30, -0.5 + i * 0.5), (0.14, 0.22, 0.22), (150, 156, 168))
-        box((hx - 0.55, 1.30, 3.6), (0.7, 0.3, 0.9), (190, 150, 74))       # ingot stack
+        hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
+        iron, steel, steel_hi = (42, 44, 52), (128, 134, 148), (174, 180, 196)
+        gold, bronze, wood_d = th["trim"], (196, 148, 68), (82, 54, 34)
+
+        # Counter wares: Steel Great Helm with brass cross, stacked gold/steel ingots & flanged mace
+        box((-0.65, 1.36, cz), (0.34, 0.38, 0.34), steel)                   # Great Helm
+        box((-0.65, 1.38, cz - 0.185), (0.28, 0.05, 0.03), iron)            # eye slit
+        box((-0.65, 1.36, cz - 0.205), (0.05, 0.32, 0.025), gold)           # brass cross
+        for ii, icol in enumerate((gold, steel_hi, bronze)):
+            box((0.05 + ii * 0.22, 1.22, cz - 0.06), (0.16, 0.09, 0.32), icol)
+        box((0.76, 1.22, cz + 0.04), (0.58, 0.07, 0.07), wood_d)            # display mace haft
+        box((1.06, 1.25, cz + 0.04), (0.18, 0.18, 0.18), steel_hi)          # mace flange head
+
+        # West front rack: 2 dwarf-forged plate armor stands (cuirass, pauldrons, crested helm)
+        wx = -hx + 0.55
+        for k, (pl_c, acc_c) in enumerate(((steel, gold), ((94, 100, 114), (186, 56, 48)))):
+            mz = -1.85 + k * 1.55
+            box((wx, 1.66, mz), (0.10, 0.96, 0.10), wood_d)
+            box((wx, 2.30, mz), (0.34, 0.68, 0.56), pl_c)                   # cuirass
+            box((wx, 2.58, mz - 0.36), (0.38, 0.20, 0.16), steel_hi)        # left pauldron
+            box((wx, 2.58, mz + 0.36), (0.38, 0.20, 0.16), steel_hi)        # right pauldron
+            box((wx, 2.82, mz), (0.32, 0.32, 0.32), pl_c)                   # helm
+            box((wx, 3.04, mz), (0.08, 0.14, 0.36), acc_c)                  # helm crest
+
+        # East front rack: 3 dwarven maces + 1 iron pickaxe laid neatly across the rack
+        ex = hx - 0.55
+        for i in range(3):
+            bz = -2.1 + i * 0.72
+            box((ex, 1.24, bz), (0.64, 0.08, 0.08), wood_d)
+            box((ex - 0.32, 1.27, bz), (0.18, 0.20, 0.20), steel_hi)
+        box((ex, 1.24, 0.16), (0.68, 0.08, 0.08), wood_d)                   # mining pickaxe
+        box((ex - 0.32, 1.25, 0.16), (0.10, 0.12, 0.56), iron)
+
+        # West rear rack: glowing coal bin & forged steel gauntlets
+        box((wx, 1.38, 2.95), (0.64, 0.40, 0.78), iron)
+        glow((wx, 1.60, 2.95), (0.50, 0.05, 0.62), (255, 118, 36))
+        box((wx, 1.28, 4.15), (0.48, 0.20, 0.68), steel)
+
+        # East rear rack: pyramid of bronze, iron & gold ingots + iron buckler
+        for i, col in enumerate((bronze, steel, gold)):
+            box((ex, 1.25, 2.75 + i * 0.36), (0.56, 0.14, 0.26), col)
+        for i, col in enumerate((gold, bronze)):
+            box((ex, 1.40, 2.93 + i * 0.36), (0.52, 0.14, 0.24), col)
+        box((ex, 1.25, 4.25), (0.58, 0.12, 0.58), iron)                     # iron buckler
+        box((ex, 1.33, 4.25), (0.20, 0.06, 0.20), gold)                     # shield boss
+
+        # West wall (window-free): 4 heraldic shields with stepped rims & raised emblems
+        for i, (rgb, em_c) in enumerate((
+            ((176, 60, 52), gold),
+            ((60, 96, 176), steel_hi),
+            ((66, 138, 86), gold),
+            ((74, 78, 90), bronze),
+        )):
+            sy = 3.2 + (i % 2) * 1.65
+            sz = -2.4 + (i // 2) * 2.8
+            box((-hx + 0.10, sy, sz), (0.06, 1.16, 0.96), iron)             # shield rim
+            box((-hx + 0.15, sy, sz), (0.04, 1.02, 0.82), rgb)              # shield plate
+            box((-hx + 0.19, sy, sz), (0.03, 0.46, 0.36), em_c)             # central emblem
+
+        # SW corner: dwarven anvil on stone plinth + quench barrel
+        box((-3.55, 0.44, -4.1), (0.86, 0.88, 1.28), (64, 66, 76))          # stone plinth
+        box((-3.55, 0.96, -4.1), (0.64, 0.16, 1.36), iron)                  # anvil face
+        box((-3.55, 0.96, -4.92), (0.32, 0.12, 0.28), iron)                 # anvil horn
+        box((-3.55, 1.08, -4.05), (0.44, 0.07, 0.07), wood_d)               # smithing hammer
+        box((-3.32, 1.09, -4.05), (0.12, 0.14, 0.20), steel)
+        box((-2.45, 0.42, -4.65), (0.72, 0.84, 0.72), wood_d)               # quench barrel
+        box((-2.45, 0.86, -4.65), (0.58, 0.04, 0.58), (52, 118, 168))       # quench water
+
+        # SE corner: glowing dwarven forge hearth & chimney hood
+        box((hx - 1.20, 1.15, -4.85), (1.50, 2.30, 1.45), (84, 56, 48))
+        box((hx - 1.20, 4.10, -4.85), (1.16, 3.60, 1.12), (70, 52, 48))     # chimney hood
+        glow((hx - 1.20, 1.15, -4.10), (1.02, 0.82, 0.05), (255, 130, 40))
 
     # --- lifecycle ---------------------------------------------------------------------------------------------
     def update(self, time_s: float, time_of_day: float = 12.0, show_ui: bool = True, dt: float = 0.016) -> None:

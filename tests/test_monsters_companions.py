@@ -2364,15 +2364,22 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                     node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
                     violations += _coplanar_violations(f"explorer:{prof.handle}/{gender}", node)
 
-        # Townsfolk NPCs: robes, sashes, hair, and held books
+        # Townsfolk NPCs: robes, sashes, hair, eyes, and held books
+        from world.castle_data import make_castle_npcs
+        import world.tavern_data as tavern_data
+        import world.tavern_scene as tavern_scene
+
         npcs = townsfolk.make_crownwatch_librarians() + [townsfolk.make_crownwatch_temple_cleric()]
         npcs += townsfolk.make_faire_merchants(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_alpine_residents(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_fen_residents(0.0, 0.0, lambda x, z: 0.0, 0.0)
+        npcs += townsfolk.make_cinderstead_residents(0.0, 0.0, lambda x, z: 0.0)
+        npcs += townsfolk.make_coral_cove_residents(lambda x, z: 0.0)
         npcs += [townsfolk.make_hall_auctioneer(0.0, 0.0)]
         npcs += townsfolk.make_hall_regulars()
         npcs += list(townsfolk.make_shop_keepers().values())
         npcs += [townsfolk.make_wandering_jester(0.0, 0.0, 0.0, "test")]
+        npcs += make_castle_npcs()
         self.assertTrue(any(n.held_item == "book" for n in npcs))
         with patch.multiple(town_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor):
             for npc in npcs:
@@ -2389,6 +2396,39 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                             sub = {"p": [0, 0, 0], "r": [0, 0, 0], "s": cur.get("s", [1, 1, 1]), "ch": cur["ch"]}
                             violations += _coplanar_violations(f"npc:{npc.name}@held", sub)
                         stack.extend(cur.get("ch", []))
+
+        # Tavern NPCs (innkeeper + male & female patrons/guests)
+        tavern_samples = [
+            tavern_data.TavernNPC(
+                npc_id="test_innkeeper", name="Marta", title="Innkeeper", role="innkeeper",
+                floor=1, x=0.0, y=0.0, z=0.0, facing_deg=0.0,
+                cloak_rgb=(140, 74, 58), scarf_rgb=(218, 184, 122), hat_rgb=(92, 62, 42),
+                skin_rgb=(234, 196, 166), dialogue_lines=("Welcome!",), gender="female",
+            ),
+            tavern_data.TavernNPC(
+                npc_id="test_patron_f", name="Bryn", title="Patron", role="patron",
+                floor=1, x=0.0, y=0.0, z=0.0, facing_deg=0.0,
+                cloak_rgb=(64, 96, 124), scarf_rgb=(196, 152, 86), hat_rgb=(82, 60, 48),
+                skin_rgb=(228, 188, 156), dialogue_lines=("Cheers!",), gender="female",
+            ),
+            tavern_data.TavernNPC(
+                npc_id="test_patron_m", name="Orin", title="Patron", role="patron",
+                floor=1, x=0.0, y=0.0, z=0.0, facing_deg=0.0,
+                cloak_rgb=(88, 72, 56), scarf_rgb=(162, 66, 54), hat_rgb=(68, 52, 42),
+                skin_rgb=(218, 178, 146), dialogue_lines=("Ale!",), gender="male",
+            ),
+        ]
+        with patch.multiple(
+            tavern_scene, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor,
+            batch_static_bucket=lambda *a, **kw: None,
+            make_plate=lambda: _ShimEntity(name="plate"),
+            plate_layer=lambda e, _o: e,
+        ):
+            for tnpc in tavern_samples:
+                vis = tavern_scene.TavernNPCVisual(tnpc, _ShimEntity(name="w"), _ShimEntity(name="u"))
+                node, _ = _serialize_entity(vis.root, {id(vis.shadow), id(vis.plate)})
+                node.update(p=[0.0, 0.0, 0.0], r=[0.0, 0.0, 0.0])
+                violations += _coplanar_violations(f"tavern_npc:{tnpc.npc_id}", node)
 
         # Held shields AND Wiki 3D shield dioramas (all silhouettes x emblems) + ALL held weapons:
         # every plate, rim, strap & emblem on shields stays >=0.012u clear (incl same-color corners & in-plane rotations),
