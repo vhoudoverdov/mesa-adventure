@@ -437,19 +437,33 @@ def _simulate_single_fight(args: tuple[Any, ...]) -> dict[str, Any]:
             and eq_wpn_item is not None
             and (eq_wpn_item.charges or 0) > 0
         )
+        can_cast_on_target = False
+        staff_desired_dist = 8.2
+        if has_staff_charges:
+            sp_obj = wpn.get_active_spell() if hasattr(wpn, "get_active_spell") else None
+            if sp_obj is not None:
+                from core.status_effects import is_status_immune, status_kind
+
+                sk = status_kind(sp_obj)
+                if not (sk in ("poison", "frailty", "silence", "sleep", "dread", "charm") and is_status_immune(target, sk)):
+                    can_cast_on_target = True
+                    if sp_obj.id == "archmage_nova":
+                        staff_desired_dist = 4.2
+                    else:
+                        staff_desired_dist = min(8.2, max(2.2, float(getattr(sp_obj, "cast_range", 12.0)) * 0.72))
 
         # Movement policy
         desired_dist = max(1.1, wpn.reach * 0.68)
         if archetype == "ranged_xbow":
             desired_dist = 8.8
-        elif has_staff_charges:
-            desired_dist = 8.2
+        elif can_cast_on_target:
+            desired_dist = staff_desired_dist
 
         if dist > desired_dist + 0.35 and dist > 1e-4:
             step = min(move_spd * dt, dist - desired_dist)
             px += (dx / dist) * step
             pz += (dz / dist) * step
-        elif archetype in ("ranged_xbow", "battlemage") and dist < desired_dist - 2.0 and dist > 1e-4:
+        elif (archetype == "ranged_xbow" or can_cast_on_target) and dist < desired_dist - 2.0 and dist > 1e-4:
             # Kite backward slightly slower than forward sprint
             step = move_spd * 0.78 * dt
             px -= (dx / dist) * step
@@ -457,7 +471,7 @@ def _simulate_single_fight(args: tuple[Any, ...]) -> dict[str, Any]:
 
         # Offensive / defensive actions
         combat.shield_raised = has_shield
-        if archetype == "battlemage" and has_staff_charges:
+        if archetype == "battlemage" and can_cast_on_target:
             combat.try_cast_staff_spell(
                 px,
                 0.0,

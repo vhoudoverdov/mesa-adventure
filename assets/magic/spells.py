@@ -2307,11 +2307,11 @@ class ArchmageNova(MagicAttack):
 
     @property
     def min_damage(self) -> int:
-        return 3
+        return 6
 
     @property
     def max_damage(self) -> int:
-        return 5
+        return 9
 
     @property
     def cast_range(self) -> float:
