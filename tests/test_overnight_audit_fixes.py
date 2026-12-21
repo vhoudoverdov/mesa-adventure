@@ -193,6 +193,8 @@ class TestOvernightAuditFixes(unittest.TestCase):
         self.assertGreaterEqual(SPELL_CATALOG["adept_magic_bolt"].min_damage, 4)
         self.assertGreaterEqual(SPELL_CATALOG["adept_bolt"].min_damage, 4)
         self.assertGreaterEqual(SPELL_CATALOG["adept_holy_bolt"].min_damage, 5)
+        self.assertGreaterEqual(SPELL_CATALOG["archmage_nova"].min_damage, 6)
+        self.assertGreaterEqual(SPELL_CATALOG["archmage_nova"].max_damage, 9)
 
     def test_endgame_l30_to_l80_sacred_and_renowned_itemization_and_overheal_ward(self) -> None:
         from assets.items import ITEM_CATALOG, ItemRarity, make_inventory_item
