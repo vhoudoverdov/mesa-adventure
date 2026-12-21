@@ -23,6 +23,7 @@ import statistics
 import sys
 import time
 from typing import Any
+import zlib
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -1024,7 +1025,8 @@ def run_simulation(out_dir: Path, seeds_per_matchup: int = 16, workers: int = 10
         timeout = 120.0 if sid in ("ogre_warlord", "yeti_patriarch") else 75.0
         for arch in archetypes:
             for s in range(seeds_per_matchup):
-                jobs.append(("roster", arch, blv, [(sid, blv)], None, 30000 + hash(sid) % 9973 + s, timeout))
+                sid_hash = zlib.crc32(sid.encode("utf-8"))
+                jobs.append(("roster", arch, blv, [(sid, blv)], None, 30000 + sid_hash % 9973 + s, timeout))
 
     # 3. Catacombs pack synergy jobs (5 pack compositions x 6 archetypes x seeds)
     cata_packs = [

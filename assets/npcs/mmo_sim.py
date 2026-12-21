@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from assets.npcs.explorer_gear import ExplorerGear, build_explorer_gear
-from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
+from assets.professions.fishing import FishSpecies, find_cast_target, roll_fish_catch
 from core.dialogue_grammar import (
     build_biome_context,
     build_emergence_context,

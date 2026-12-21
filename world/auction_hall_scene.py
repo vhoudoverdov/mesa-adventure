@@ -20,7 +20,7 @@ from world.auction_hall_data import (
     AuctionHallWorldData,
 )
 from world.door_props import emit_planked_door
-from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket
 from world.window_props import emit_pinecrest_window
 
 _RARITY_RGB = {

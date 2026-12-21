@@ -11,7 +11,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.door_props import emit_planked_door
-from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket
 from world.shop_hall_data import COUNTER_HALF, COUNTER_Z, HALL_CEIL_Y, HALL_HALF_X, HALL_HALF_Z, ShopHallWorldData
 from world.window_props import emit_pinecrest_window
 

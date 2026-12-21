@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 from panda3d.core import NodePath
 from ursina import Entity, Mesh, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader

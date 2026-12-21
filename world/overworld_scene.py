@@ -18,7 +18,7 @@ import zlib
 
 import numpy as np
 from ui.world_plate import PlateGroup
-from ursina import Color, Entity, Mesh, Texture, Vec3, camera, color, destroy
+from ursina import Entity, Mesh, Texture, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual

@@ -1,7 +1,6 @@
 """Church Mouse critter definition (1 HP passive Forsaken Chapel mouse in 4 coat variants with low-tick flee emergence)."""
 from __future__ import annotations
 
-import math
 
 from assets.monsters.base import Critter, Monster
 

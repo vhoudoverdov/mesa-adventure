@@ -5,10 +5,13 @@ on:
     branches: ["main"]
     paths:
       - "assets/colors.py"
+      - "assets/items/**"
       - "assets/monsters/**"
       - "assets/professions/**"
       - "assets/weapons/**"
       - "assets/magic/**"
+      - "core/**"
+      - "ui/spell_fx_shapes.py"
       - "world/**"
       - "wiki/**"
       - ".github/workflows/deploy-wiki.yml"

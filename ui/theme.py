@@ -11,7 +11,6 @@ font is untouched, so unthemed screens (Catch Book, etc.) look the same as befor
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from ursina import Text, color

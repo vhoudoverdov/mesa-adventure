@@ -1,7 +1,6 @@
 """Forestman monster definition (classic Sherwood-inspired green-hooded Dark Forest outlaw/scout)."""
 from __future__ import annotations
 
-import math
 
 from assets.monsters.base import Humanoid, _wrap_deg
 from assets.weapons import Shield, ShortSword, Weapon

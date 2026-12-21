@@ -5,7 +5,7 @@ import colorsys
 from dataclasses import dataclass, field
 import math
 import zlib
-from ursina import Entity, Vec3, color
+from ursina import Entity, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from assets.items.sword_catalog import get_sword_visual

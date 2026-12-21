@@ -1,7 +1,6 @@
 """Batched 3D Ursina interior scene for Crownwatch Temple (2 draw calls total, locked 60 FPS)."""
 from __future__ import annotations
 
-import math
 
 from ursina import Entity, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
@@ -14,7 +13,7 @@ from world.candle_props import (
     spawn_candle_flames,
 )
 from world.door_props import emit_planked_door
-from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket
 from world.statue_props import add_orthodox_statue
 from world.temple_data import (
     TEMPLE_ALTAR_POS,
