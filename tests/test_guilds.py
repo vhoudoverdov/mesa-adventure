@@ -74,12 +74,12 @@ class TestGuilds(unittest.TestCase):
             {k: (v.renown, v.titles) for k, v in b.states.items()},
         )
 
-    def test_rumor_reaches_dialogue_context(self) -> None:
+    def test_rumor_excluded_from_dialogue_context(self) -> None:
         em = self._em()
         em.guilds.tick_hours(60.0)
         self.assertIsNotNone(em.guilds.sample_rumor(random.Random(1)))
         ctx = build_emergence_context(em, npc_id="x")[0]
-        self.assertIn("guild_rumor", ctx)
+        self.assertNotIn("guild_rumor", ctx)
 
     def test_load_dict_tolerates_garbage(self) -> None:
         g = GuildSim()

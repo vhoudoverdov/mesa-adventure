@@ -707,14 +707,15 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
 
         rng = random.Random(101)
         em = EmergenceManager(seed=101)
-        em.record_pair_tuple("trout_wizard", "prairie_wren", "traded herbs with", "Crownwatch Village")
-        self.assertIn(("trout_wizard", "prairie_wren", "traded herbs with", "Crownwatch Village"), em.pair_tuples)
-        self.assertGreater(len(em.sample_pair_tuple(rng=rng) or ""), 10)
 
         ctx = dict(build_biome_context("valley"))
         em_ctx, em_tpls = build_emergence_context(em, npc_id="trout_wizard", rng=rng, biome_id="valley")
-        self.assertIn("pair_story", em_ctx)
-        self.assertIn("pantry_status", em_ctx)
+        self.assertNotIn("pair_story", em_ctx)
+        self.assertNotIn("visiting_explorer", em_ctx)
+        self.assertNotIn("daily_special", em_ctx)
+        self.assertNotIn("darts_champ", em_ctx)
+        self.assertNotIn("social_gossip", em_ctx)
+        self.assertNotIn("pantry_status", em_ctx)  # steady pantry is silent; only low stock emits
         self.assertIn("top_treasure", em_ctx)
         ctx.update(em_ctx)
 
@@ -727,7 +728,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
                 generated.add(line)
         self.assertGreaterEqual(len(generated), 40)
 
-        # 2. Pantry status tuple reacts to scarcity vs abundance & persists pair_tuples + biome_conditions
+        # 2. Pantry status tuple reacts to scarcity vs abundance & persists world state cleanly
         em.pantry.fish = 15.0
         self.assertEqual(em.pantry_status_tuple()[0], "low_fish")
         em.pantry.fish = 90.0
@@ -740,7 +741,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         saved = em.to_dict()
         em2 = EmergenceManager(seed=202)
         em2.load_dict(saved)
-        self.assertEqual(em2.pair_tuples, em.pair_tuples)
+        self.assertEqual([p.pulse_id for p in em2.active_pulses], [p.pulse_id for p in em.active_pulses])
 
         # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all 24 explorers
         self.assertEqual(len(WANDERER_ROSTER), 25)
@@ -1127,13 +1128,12 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
             expanded = expand_grammar(tpl, rng=rng, context=em_ctx)
             self.assertNotIn("#", expanded)
 
-        # 4. MMOSimulator cross-zone world chat & live explorer path-crossing pair tuples
+        # 4. MMOSimulator cross-zone world chat & zone-in grace silence
         sim = MMOSimulator(self.world, seed=88)
         sim.emergence = em
         # Trigger remote cross-zone chat while local player stands in Red-Rock Mesa
         before_dlg = len(sim.all_messages("dialogue"))
         sim._remote_chat_cooldown = 0.01
-        sim._pair_chat_cooldown = 99.0
         for sp in sim.players:
             sp.chat_cooldown = 99.0  # suppress local-radius chatter so remote chime-in is isolated
             sp.greet_cooldown = 99.0
@@ -1143,28 +1143,23 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         self.assertNotEqual(after_msgs[-1].biome, "Red-Rock")
         self.assertNotIn("#", after_msgs[-1].text)
 
-        # Co-locate two active explorers near the player to trigger path-crossing greeting + pair tuple
-        active_roamers = [p for p in sim.players if not p.in_tavern][:2]
-        a, b = active_roamers[0], active_roamers[1]
+        # Zone-in grace: newly-near explorers stay silent on arrival; only once the grace lapses may they remark.
+        active_roamers = [p for p in sim.players if not p.in_tavern][:1]
+        a = active_roamers[0]
         a.x, a.z = 4.0, 4.0
-        b.x, b.z = 5.2, 4.2
         a.state = "roam"
         a.speech_until = 0.0
+        a.chat_cooldown = 0.0
         a.greet_cooldown = 99.0
-        b.greet_cooldown = 99.0
-        # Zone-in grace: newly-near explorers stay silent on arrival; only once the grace lapses may they remark.
-        sim._pair_chat_cooldown = 0.0
+        sim._remote_chat_cooldown = 99.0
         sim.update(0.05, 3.0, 3.0, "SUNSET")
         self.assertEqual(a.speech_text, "")
         self.assertGreater(a.quiet_until, sim.elapsed)
-        a.quiet_until = b.quiet_until = 0.0
-        sim._pair_chat_cooldown = 0.0
+        a.quiet_until = 0.0
+        a.chat_cooldown = 0.0
         sim._remote_chat_cooldown = 99.0
-        pairs_before = list(em.pair_tuples)
         sim.update(0.05, 3.0, 3.0, "SUNSET")
-        self.assertNotEqual(em.pair_tuples[-1], pairs_before[-1])
-        self.assertEqual({em.pair_tuples[-1][0], em.pair_tuples[-1][1]}, {a.profile.handle, b.profile.handle})
-        self.assertIn(b.profile.handle, a.speech_text)
+        self.assertTrue(bool(a.speech_text))
 
     def test_slowed_dialog_cadence_and_animated_sit_bow_wave_emotes(self) -> None:
         """Verify #152 (slowed world dialog cadence) and #161 (1.0s /sit + weapon sheath, /bow & /wave animations + ~70% explorer reciprocation)."""
@@ -1185,7 +1180,6 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         # 1. (#152) Slower emergent world dialog cadence (initial & post-chat cooldowns well spaced out)
         sim = MMOSimulator(self.world, seed=404)
         self.assertGreaterEqual(sim._remote_chat_cooldown, 35.0)
-        self.assertGreaterEqual(sim._pair_chat_cooldown, 30.0)
         self.assertTrue(all(sp.chat_cooldown >= 14.0 for sp in sim.players))
 
         # 2. (#161) /sit, /bow, and /wave parse cleanly and appear in unknown-command help

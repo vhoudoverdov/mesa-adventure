@@ -565,7 +565,6 @@ class VirtualExplorerSim:
                 biome_pretty=pretty_cur,
                 text=text,
                 trigger="notice",
-                reply_hint="nice grab!",
             )
 
         # Priority 2: Migrated away from a depleted ecology pool
@@ -579,7 +578,6 @@ class VirtualExplorerSim:
                 biome_pretty=pretty_cur,
                 text=text,
                 trigger="ecology",
-                reply_hint="same here, moving zones",
             )
 
         # Priority 3: Real market price drift or shock (|index - 1.0| >= 0.12)
@@ -595,50 +593,18 @@ class VirtualExplorerSim:
                         f"{label} is up ~{pct}% at the Faire, good time to haul",
                         f"vendors are paying top coin for {label} right now",
                     ))
-                    hint = "omw to faire"
                 else:
                     text = rng.choice((
                         f"{label} prices dipped ~{pct}%, might switch spots soon",
                         f"market's flooded with {label} today",
                     ))
-                    hint = "yeah prices are wild"
                 return VirtualChatCandidate(
                     handle=ex.handle,
                     biome=ex.current_biome,
                     biome_pretty=pretty_cur,
                     text=text,
                     trigger="market",
-                    reply_hint=hint,
                 )
-
-        # Priority 4: Rare/shiny virtual catch or rich ore seam (~1.5% chance)
-        if good is not None and rng.random() < 0.015:
-            if good == "fish":
-                text = rng.choice((
-                    f"woah just hooked a shiny lunker out in {pretty_cur}!",
-                    f"finally landed a trophy catch off the {pretty_cur} water!",
-                ))
-                hint = "nice catch!"
-            elif good == "ore":
-                text = rng.choice((
-                    f"struck a glistening vein up in {pretty_cur}!",
-                    f"rich ore seam in {pretty_cur} today, pack is full",
-                ))
-                hint = "save some ore for us"
-            else:
-                text = rng.choice((
-                    f"found a rare radiant bloom tucked away in {pretty_cur}!",
-                    f"basket's overflowing with fresh herbs in {pretty_cur}",
-                ))
-                hint = "solid haul!"
-            return VirtualChatCandidate(
-                handle=ex.handle,
-                biome=ex.current_biome,
-                biome_pretty=pretty_cur,
-                text=text,
-                trigger="rare",
-                reply_hint=hint,
-            )
 
         return None
 

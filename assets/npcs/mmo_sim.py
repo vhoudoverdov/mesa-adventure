@@ -839,23 +839,6 @@ _PERSONALITY_LINES: dict[str, tuple[str, ...]] = {
     ),
 }
 
-_PAIR_CROSSING_VERBS: tuple[str, ...] = (
-    "crossed paths with",
-    "swapped trail reports with",
-    "waved in passing to",
-    "swapped bounty leads with",
-    "shared a quick breather with",
-    "traded dungeon warnings with",
-)
-
-_PAIR_CROSSING_LINES: tuple[str, ...] = (
-    "safe trails out there, {other}!",
-    "good seeing you on this loop, {other}!",
-    "hey {other}! watch the road ahead—heard rumors from the ruins.",
-    "save some shiny nodes for the rest of us, {other}!",
-    "heading toward the inn later, {other}?",
-)
-
 _FISH_WAIT_LINES = [
     "bet Bramwell would pay good copper if i land a big one",
     "water's calmer here than the tidepools in Smuggler's Grotto",
@@ -1025,9 +1008,7 @@ class MMOSimulator:
         self._max_log = 64
         self._recent_idle: list[str] = []
         self._remote_chat_cooldown: float = self.rng.uniform(38.0, 66.0)
-        self._pair_chat_cooldown: float = self.rng.uniform(34.0, 58.0)
         self._virtual_chat_cooldown: float = self.rng.uniform(60.0, 150.0)
-        self._pending_virtual_reply: tuple[float, ChatMessage] | None = None
         self._last_local_pos: tuple[float, float] | None = None
         self._last_local_biome: str | None = None
         self.emergence: object | None = None
@@ -2068,7 +2049,6 @@ class MMOSimulator:
         dt = min(dt, 0.05)
         self.elapsed += dt
         self._remote_chat_cooldown = max(0.0, self._remote_chat_cooldown - dt)
-        self._pair_chat_cooldown = max(0.0, self._pair_chat_cooldown - dt)
         self._virtual_chat_cooldown = max(0.0, self._virtual_chat_cooldown - dt)
         local_biome = dominant_biome(local_px, local_pz)
         remote_candidates: list[SimulatedPlayer] = []
@@ -2188,7 +2168,7 @@ class MMOSimulator:
                                 g_line = self.rng.choice(_FISHING_GREET_LINES)
                             else:
                                 g_line = self.rng.choice(_GREET_LINES)
-                            self._say(sp, g_line, duration=4.0, to_log=True)
+                            self._say(sp, g_line, duration=4.0, to_log=False)
                         else:
                             sp.greet_cooldown = self.rng.uniform(20.0, 45.0)
 
@@ -2368,33 +2348,6 @@ class MMOSimulator:
                     else:
                         self._pick_roam_target(sp, skip_current=False)
 
-            # Emergent explorer-to-explorer path crossing: record live pair tuple & occasional passing remark!
-            if self._pair_chat_cooldown <= 0.0 and sp.state == "roam":
-                for other in self.players[idx + 1 :]:
-                    if other.in_tavern:
-                        continue
-                    if math.hypot(other.x - sp.x, other.z - sp.z) <= 5.5:
-                        self._pair_chat_cooldown = self.rng.uniform(65.0, 110.0)
-                        b_here = dominant_biome(sp.x, sp.z)
-                        b_pretty = BIOME_DISPLAY_NAMES.get(b_here, b_here.title()).title()
-                        if self.emergence is not None and hasattr(self.emergence, "record_pair_tuple"):
-                            last_pair = self.emergence.pair_tuples[-1] if getattr(self.emergence, "pair_tuples", None) else None
-                            verbs = [v for v in _PAIR_CROSSING_VERBS if not (last_pair and last_pair[2] == v)] or list(_PAIR_CROSSING_VERBS)
-                            self.emergence.record_pair_tuple(
-                                sp.profile.handle,
-                                other.profile.handle,
-                                self.rng.choice(verbs),
-                                b_pretty,
-                            )
-                        if dist_to_local < 28.0 and not quiet and self.elapsed > sp.speech_until:
-                            p_line = self.rng.choice(_PAIR_CROSSING_LINES).format(
-                                other=other.profile.handle,
-                                biome=b_pretty,
-                            )
-                            self._say(sp, p_line, duration=4.2, to_log=True)
-                            sp.chat_cooldown = self.rng.uniform(32.0, 58.0)
-                        break
-
             # Organic ambient chatter for nearby explorers + occasional world-chat remarks from distant zones!
             if sp.chat_cooldown <= 0.0 and self.elapsed > sp.speech_until:
                 sp.chat_cooldown = self.rng.uniform(34.0, 68.0)
@@ -2419,47 +2372,20 @@ class MMOSimulator:
                 r_line, r_is_econ = self._generate_explorer_chat(speaker, phase_name)
             self._say(speaker, r_line, duration=4.5, to_log=True, is_economy=r_is_econ)
 
-        # Restrained LOD 2+ virtual explorer chat (1 msg per 60-150s, muted slate tint, optional 2-beat micro-reply)
-        if not suppress_virtual_chat:
-            if self._pending_virtual_reply is not None and self.elapsed >= self._pending_virtual_reply[0]:
-                self.push_chat(self._pending_virtual_reply[1])
-                self._pending_virtual_reply = None
-            elif self._virtual_chat_cooldown <= 0.0 and self.emergence is not None:
-                ve = getattr(self.emergence, "virtual_explorers", None)
-                cand = ve.pop_chat_candidate() if ve is not None else None
-                if cand is not None:
-                    self._virtual_chat_cooldown = self.rng.uniform(60.0, 150.0)
-                    is_econ = cand.trigger == "market"
-                    self.push_chat(
-                        ChatMessage(
-                            sender=cand.handle,
-                            biome=cand.biome_pretty,
-                            text=cand.text,
-                            rgb=ECONOMY_CHAT_RGB if is_econ else (188, 206, 224),
-                            channel="general",
-                            is_economy=is_econ,
-                        )
+        # Restrained LOD 2+ virtual explorer chat (1 msg per 60-150s, muted slate tint)
+        if not suppress_virtual_chat and self._virtual_chat_cooldown <= 0.0 and self.emergence is not None:
+            ve = getattr(self.emergence, "virtual_explorers", None)
+            cand = ve.pop_chat_candidate() if ve is not None else None
+            if cand is not None:
+                self._virtual_chat_cooldown = self.rng.uniform(60.0, 150.0)
+                is_econ = cand.trigger == "market"
+                self.push_chat(
+                    ChatMessage(
+                        sender=cand.handle,
+                        biome=cand.biome_pretty,
+                        text=cand.text,
+                        rgb=ECONOMY_CHAT_RGB if is_econ else (188, 206, 224),
+                        channel="general",
+                        is_economy=is_econ,
                     )
-                    if self.rng.random() < 0.15:
-                        peer = ve.pick_reply_peer(cand.handle, cand.biome, rng=self.rng)
-                        if peer is not None:
-                            from core.virtual_explorers import BIOME_PRETTY
-
-                            reply_text = cand.reply_hint or self.rng.choice((
-                                "same here!",
-                                "omw to faire",
-                                "nice catch!",
-                                "good to know",
-                            ))
-                            peer_biome = BIOME_PRETTY.get(peer.current_biome, peer.current_biome.replace("_", " ").title())
-                            self._pending_virtual_reply = (
-                                self.elapsed + self.rng.uniform(5.0, 10.0),
-                                ChatMessage(
-                                    sender=peer.handle,
-                                    biome=peer_biome,
-                                    text=reply_text,
-                                    rgb=ECONOMY_CHAT_RGB if is_econ else (178, 198, 218),
-                                    channel="general",
-                                    is_economy=is_econ,
-                                ),
-                            )
+                )
