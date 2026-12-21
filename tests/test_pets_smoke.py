@@ -77,5 +77,102 @@ class TestPetsSmoke(unittest.TestCase):
             self.assertEqual(game.profile.active_pet, "")
 
 
+    def test_catch_book_book_layout_filters_and_navigation(self) -> None:
+        from unittest.mock import PropertyMock, patch
+        from ursina import mouse
+        from tests.test_smoke import get_shared_offscreen_game
+
+        _app, game = get_shared_offscreen_game()
+        cb = game.catch_book
+        with (
+            patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),
+            patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=0.0),
+        ):
+            cb.open_book("fishing")
+            cb.update(0.016, 1.0)
+            n_tiles = sum(1 for t in cb._tiles if t["btn"].enabled)
+            self.assertGreater(n_tiles, 5)
+            self.assertLessEqual(n_tiles, cb._POOL_TILES)
+            # every ribbon shows "<hotkey> <label>" plus its progress
+            for key, rb in cb._tab_buttons.items():
+                self.assertIn("/", rb.text, key)
+            self.assertTrue(cb._tab_outline["fishing"].enabled)
+
+            # Row / step navigation stays inside the visible (filtered) set and never skips into a heading.
+            first = cb.selected_idx
+            cb.step_selection(1)
+            self.assertNotEqual(cb.selected_idx, first)
+            cb.step_selection(-1)
+            self.assertEqual(cb.selected_idx, first)
+            cb.move_selection(1)
+            self.assertIn(cb.selected_idx, cb._display)
+
+            # "Missing" filter keeps only undiscovered entries and re-selects into the filtered set; clicking again clears it.
+            cb._on_chip("missing")
+            self.assertEqual(cb._filter, "missing")
+            self.assertTrue(all(not cb._discovered(cb._active_catalog[i]) for i in cb._display))
+            self.assertIn(cb.selected_idx, cb._display)
+            cb._on_chip("missing")
+            self.assertEqual(cb._filter, "all")
+
+            # Zone chip cycles through biome groups then back to All; "All" resets everything.
+            zones = list(cb._zones)
+            self.assertGreater(len(zones), 1)
+            cb._on_chip("zone")
+            self.assertEqual(cb._zone, zones[0])
+            self.assertTrue(all(cb._group_of(cb._active_catalog[i]) == zones[0] for i in cb._display))
+            cb._on_chip("all")
+            self.assertIsNone(cb._zone)
+
+            # Tiles carry a real 2D sprite (not a flat colour); undiscovered ones are cached separately as silhouettes.
+            shown = [t for t in cb._tiles if t["btn"].enabled]
+            self.assertTrue(all(t["swatch"].texture is not None for t in shown))
+            self.assertGreater(len(cb._icon_cache), 0)
+
+            # Scrollbar: wheel / arrows / thumb drag move the window without changing the selection, and clamp at both ends.
+            cb.set_tab("cooking")
+            cb.update(0.016, 1.0)
+            self.assertGreater(cb._max_scroll(), 0)
+            self.assertTrue(cb._sb_thumb.enabled)
+            sel = cb.selected_idx
+            top_y = cb._sb_thumb.y
+            cb.scroll(1)
+            self.assertEqual(cb._layout_scroll, 1)
+            self.assertLess(cb._sb_thumb.y, top_y)  # thumb moved down the track
+            self.assertEqual(cb.selected_idx, sel)
+            cb.scroll(999)
+            self.assertEqual(cb._layout_scroll, cb._max_scroll())
+            cb.scroll(-999)
+            self.assertEqual(cb._layout_scroll, 0)
+            cb._scroll_to_fraction(1.0)
+            self.assertEqual(cb._layout_scroll, cb._max_scroll())
+            cb._scroll_to_fraction(0.0)
+            self.assertEqual(cb._layout_scroll, 0)
+            # selecting something far away scrolls it back into view
+            cb.select(cb._display[-1])  # last tile in reading order (a group far below the fold)
+            self.assertGreater(cb._layout_scroll, 0)
+            self.assertTrue(any(t["idx"] == cb.selected_idx and t["btn"].enabled for t in cb._tiles))
+
+            # The info card has no bracketed "[... UNLOCKED - Press Tab]" style tags.
+            for tab in cb._CATALOG_BY_PROFESSION:
+                cb.set_tab(tab)
+                for i in range(min(8, len(cb._active_catalog))):
+                    cb.select(i)
+                    self.assertNotIn("[", cb.card_title.text)
+                    self.assertNotIn("UNLOCKED", cb.card_title.text)
+            cb.set_tab("fishing")
+
+            # Tiles are clickable and every tab builds a layout without errors.
+            slot = next(i for i, t in enumerate(cb._tiles) if t["btn"].enabled and t["idx"] != cb.selected_idx)
+            target = cb._tiles[slot]["idx"]
+            cb._on_tile(slot)
+            self.assertEqual(cb.selected_idx, target)
+            for tab in cb._CATALOG_BY_PROFESSION:
+                cb.set_tab(tab)
+                cb.update(0.016, 1.0)
+                self.assertTrue(any(t["btn"].enabled for t in cb._tiles), tab)
+            cb.close_book()
+
+
 if __name__ == "__main__":
     unittest.main()

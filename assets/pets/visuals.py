@@ -32,7 +32,7 @@ def _cube(parent: Entity, pos, sc, rgb: RGB, rot=(0, 0, 0), emissive: bool = Fal
 class PetRig:
     """A built pet: `root` plus the handful of pivots its idle/move animation drives."""
 
-    def __init__(self, spec: PetSpec, parent: Entity, scale: float = 1.0) -> None:
+    def __init__(self, spec: PetSpec, parent: Entity, scale: float = 1.0, batch: bool = True) -> None:
         self.spec = spec
         self.root = Entity(parent=parent, scale=scale)
         self.body = Entity(parent=self.root)
@@ -50,7 +50,8 @@ class PetRig:
         # No-op in headless mode (wiki export / geometry audits still see the original primitives).
         from world.mesh_utils import batch_rig_static_bones
 
-        batch_rig_static_bones(self)
+        if batch:  # off for the Catch Book icon sprite, which reads the individual cubes back
+            batch_rig_static_bones(self)
 
     # ------------------------------------------------------------------ piglet (pink with black markings)
     def _build_piglet(self) -> None:
@@ -164,8 +165,8 @@ class PetRig:
         destroy(self.root)
 
 
-def build_pet_rig(spec: PetSpec, parent: Entity, scale: float = 1.0) -> PetRig:
-    return PetRig(spec, parent, scale)
+def build_pet_rig(spec: PetSpec, parent: Entity, scale: float = 1.0, batch: bool = True) -> PetRig:
+    return PetRig(spec, parent, scale, batch)
 
 
 class PetVisual:
