@@ -11,5 +11,8 @@ build/
 !docs/sim/*.png
 tools/economy_output/
 tools/emergent_output/
+.build-venv/
+tools/exe-builder/_build_meta.py
+tools/exe-builder/*.spec
 .DS_Store
 Thumbs.db

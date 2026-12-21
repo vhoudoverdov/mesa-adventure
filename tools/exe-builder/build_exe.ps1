@@ -1,0 +1,186 @@
+﻿<#
+.SYNOPSIS
+    Build a standalone Windows .exe deliverable for Mesa Adventure.
+.DESCRIPTION
+    Creates an isolated .build-venv inside tools/exe-builder/, installs the repo's pinned
+    requirements.lock + PyInstaller, generates _build_meta.py with the current git commit SHA,
+    and packages Mesa Adventure as a self-contained --onedir Windows application.
+.EXAMPLE
+    .\tools\exe-builder\build_exe.ps1
+.EXAMPLE
+    .\tools\exe-builder\build_exe.ps1 -Clean -Zip
+#>
+[CmdletBinding()]
+param(
+    [string]$RepoPath = "",
+    [string]$AppName = "MesaAdventure",
+    [switch]$Console,
+    [switch]$Clean,
+    [switch]$Zip
+)
+
+$ErrorActionPreference = "Stop"
+
+$BuildRoot = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($RepoPath)) {
+    $RepoPath = (Resolve-Path (Join-Path $BuildRoot "..\..")).Path
+} else {
+    $RepoPath = (Resolve-Path $RepoPath).Path
+}
+$LauncherPy = Join-Path $BuildRoot "launcher.py"
+$VenvDir = Join-Path $BuildRoot ".build-venv"
+$VenvPy = Join-Path $VenvDir "Scripts\python.exe"
+$DepsMarker = Join-Path $VenvDir ".deps_ok"
+$DistDir = Join-Path $BuildRoot "dist"
+$WorkDir = Join-Path $BuildRoot "build"
+
+if (-not (Test-Path (Join-Path $RepoPath "main.py"))) {
+    throw "Could not find main.py in RepoPath: $RepoPath"
+}
+if (-not (Test-Path $LauncherPy)) {
+    throw "Could not find launcher.py at: $LauncherPy"
+}
+
+function Find-BasePython {
+    param([string]$Repo)
+
+    # 1. Prefer the exact base Python that created mesa-adventure\.venv
+    $pyvenvCfg = Join-Path $Repo ".venv\pyvenv.cfg"
+    if (Test-Path $pyvenvCfg) {
+        $exeLine = Get-Content $pyvenvCfg | Where-Object { $_ -match "^\s*executable\s*=\s*(.+)$" } | Select-Object -First 1
+        if ($exeLine -and $exeLine -match "^\s*executable\s*=\s*(.+)$") {
+            $cand = $Matches[1].Trim()
+            if (Test-Path $cand) {
+                return @($cand)
+            }
+        }
+    }
+
+    # 2. Fallback to py -3 or python on PATH
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" 2>$null
+        if ($LASTEXITCODE -eq 0) { return @("py", "-3") }
+    }
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        & python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" 2>$null
+        if ($LASTEXITCODE -eq 0) { return @("python") }
+    }
+    throw "Python 3.10+ not found. Please install Python 3.11+ or ensure mesa-adventure\.venv exists."
+}
+
+# 1. Capture git metadata from the target repo (read-only)
+$gitSha = "unknown"
+$gitBranch = "unknown"
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $shaOut = & git -C $RepoPath rev-parse --short HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $shaOut) { $gitSha = ($shaOut | Select-Object -First 1).Trim() }
+    $brOut = & git -C $RepoPath rev-parse --abbrev-ref HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $brOut) { $gitBranch = ($brOut | Select-Object -First 1).Trim() }
+}
+$buildDate = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+
+Write-Host "[Mesa Build] Repo:   $RepoPath ($gitBranch @ $gitSha)" -ForegroundColor Cyan
+Write-Host "[Mesa Build] Output: $DistDir\$AppName\$AppName.exe" -ForegroundColor Cyan
+
+# 2. Create isolated .build-venv if missing
+if (-not (Test-Path $VenvPy)) {
+    $basePy = @(Find-BasePython -Repo $RepoPath)
+    Write-Host "[Mesa Build] Creating isolated build venv using: $($basePy -join ' ')" -ForegroundColor Yellow
+    if ($basePy.Count -eq 1) {
+        & $basePy[0] -m venv $VenvDir
+    } else {
+        & $basePy[0] $basePy[1] -m venv $VenvDir
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Failed to create build venv at $VenvDir" }
+}
+
+# 3. Install pinned game deps + PyInstaller into .build-venv (only when lockfile changes)
+$reqLock = Join-Path $RepoPath "requirements.lock"
+$lockHash = if (Test-Path $reqLock) { (Get-FileHash $reqLock -Algorithm SHA256).Hash } else { "no-lock" }
+$expectedMarker = "pyinstaller|$lockHash"
+$needInstall = $true
+if (Test-Path $DepsMarker) {
+    $currentMarker = (Get-Content $DepsMarker -Raw).Trim()
+    if ($currentMarker -eq $expectedMarker) { $needInstall = $false }
+}
+
+if ($needInstall) {
+    Write-Host "[Mesa Build] Installing pinned dependencies + PyInstaller into .build-venv..." -ForegroundColor Yellow
+    if (Test-Path $reqLock) {
+        & $VenvPy -m pip install --disable-pip-version-check -r $reqLock
+        if ($LASTEXITCODE -ne 0) { throw "pip install -r requirements.lock failed" }
+    } else {
+        & $VenvPy -m pip install --disable-pip-version-check ursina numpy
+        if ($LASTEXITCODE -ne 0) { throw "pip install ursina numpy failed" }
+    }
+    & $VenvPy -m pip install --disable-pip-version-check pyinstaller
+    if ($LASTEXITCODE -ne 0) { throw "pip install pyinstaller failed" }
+    Set-Content -Path $DepsMarker -Value $expectedMarker -Encoding UTF8
+}
+
+# 4. Generate _build_meta.py for cache versioning and standalone updater notice
+$metaPath = Join-Path $BuildRoot "_build_meta.py"
+$metaContent = @"
+# Auto-generated by build_exe.ps1 — do not edit manually.
+BUILD_SHA = "$gitSha"
+BUILD_BRANCH = "$gitBranch"
+BUILD_DATE = "$buildDate"
+"@
+Set-Content -Path $metaPath -Value $metaContent -Encoding UTF8
+
+# 5. Run PyInstaller
+$pyiArgs = @(
+    "-m", "PyInstaller",
+    "--onedir",
+    "--noconfirm",
+    "--name", $AppName,
+    "--paths", $RepoPath,
+    "--paths", $BuildRoot,
+    "--distpath", $DistDir,
+    "--workpath", $WorkDir,
+    "--specpath", $BuildRoot,
+    "--collect-all", "ursina",
+    "--collect-all", "panda3d",
+    "--collect-all", "panda3d_gltf",
+    "--collect-all", "simplepbr",
+    "--hidden-import", "main",
+    "--hidden-import", "assets.npcs.vendors",
+    "--hidden-import", "_build_meta"
+)
+if ($Console) {
+    $pyiArgs += "--console"
+} else {
+    $pyiArgs += "--windowed"
+}
+if ($Clean) {
+    $pyiArgs += "--clean"
+}
+$pyiArgs += $LauncherPy
+
+Write-Host "[Mesa Build] Running PyInstaller..." -ForegroundColor Yellow
+& $VenvPy @pyiArgs
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed with exit code $LASTEXITCODE" }
+
+$appDir = Join-Path $DistDir $AppName
+$exePath = Join-Path $appDir "$AppName.exe"
+if (-not (Test-Path $exePath)) {
+    throw "Expected executable not found at $exePath"
+}
+
+$sizeBytes = (Get-ChildItem $appDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+$sizeMB = [math]::Round($sizeBytes / 1MB, 1)
+
+Write-Host ""
+Write-Host "[Mesa Build] SUCCESS!" -ForegroundColor Green
+Write-Host "  Executable: $exePath" -ForegroundColor Green
+Write-Host "  Folder size: $sizeMB MB" -ForegroundColor Green
+Write-Host "  Commit:      $gitBranch @ $gitSha ($buildDate)" -ForegroundColor Green
+
+if ($Zip) {
+    $zipPath = Join-Path $DistDir "$AppName-$gitSha.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+    Write-Host "[Mesa Build] Creating archive: $zipPath" -ForegroundColor Yellow
+    Compress-Archive -Path $appDir -DestinationPath $zipPath -CompressionLevel Optimal
+    $zipMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+    Write-Host "  Archive:     $zipPath ($zipMB MB)" -ForegroundColor Green
+}
