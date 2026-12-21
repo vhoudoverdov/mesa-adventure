@@ -1392,7 +1392,7 @@ class BardMercenaryVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.52, 0.0))
         self._leg_meshes: list[Entity] = []
         for leg in (self.leg_l, self.leg_r):
-            self._leg_meshes.append(part((0.0, -0.21, 0.0), (0.19, 0.42, 0.20), hose, par=leg))
+            self._leg_meshes.append(part((0.0, -0.16, 0.0), (0.19, 0.52, 0.20), hose, par=leg))
             part((0.0, -0.43, 0.015), (0.21, 0.14, 0.25), leather, par=leg)
             part((0.0, -0.34, 0.015), (0.234, 0.045, 0.274), gold, par=leg)
 
@@ -1414,13 +1414,23 @@ class BardMercenaryVisual:
         part((0.0, 0.20, 0.0), (0.324, 0.05, 0.068), gold, par=self._back_lyre)
 
         # Expressive head, mischievous grin, curly hair & Forestman-style feathered cap
-        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.36, 0.0))
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.26, 0.0))
         part((0.0, 0.18, 0.0), (0.36, 0.36, 0.36), skin, par=self.head_pivot)
+        # Friendly face: bigger eyes with pupils/highlights, nose, ears, sideburns, blush and a closed smile.
+        # Layered in distinct z-planes (white .188 < iris .200 < pupil .206 < highlight .2105) - no Z-fighting.
         for sgn in (-1.0, 1.0):
-            part((sgn * 0.082, 0.21, 0.188), (0.068, 0.052, 0.014), (246, 244, 240), par=self.head_pivot)
-            part((sgn * 0.080, 0.21, 0.202), (0.038, 0.038, 0.012), (48, 126, 74), par=self.head_pivot)
-            part((sgn * 0.084, 0.258, 0.190), (0.082, 0.020, 0.014), hair, par=self.head_pivot)
-        part((0.01, 0.095, 0.188), (0.12, 0.022, 0.012), (148, 72, 62), par=self.head_pivot, rot=(0, 0, 6))
+            part((sgn * 0.0825, 0.21, 0.188), (0.075, 0.060, 0.014), (246, 244, 240), par=self.head_pivot)
+            part((sgn * 0.0825, 0.205, 0.200), (0.050, 0.048, 0.012), (48, 126, 74), par=self.head_pivot)
+            part((sgn * 0.0825, 0.200, 0.206), (0.026, 0.026, 0.010), (30, 42, 34), par=self.head_pivot)
+            part((sgn * 0.0825 + 0.012, 0.212, 0.2105), (0.012, 0.012, 0.008), (255, 255, 255), par=self.head_pivot)
+            part((sgn * 0.085, 0.265, 0.190), (0.085, 0.020, 0.014), hair, par=self.head_pivot, rot=(0, 0, sgn * 6))
+            part((sgn * 0.120, 0.130, 0.1885), (0.060, 0.030, 0.012), (232, 168, 152), par=self.head_pivot)
+            part((sgn * 0.195, 0.140, 0.0), (0.030, 0.100, 0.070), (210, 168, 132), par=self.head_pivot)
+            part((sgn * 0.1675, 0.2075, 0.170), (0.025, 0.125, 0.050), hair, par=self.head_pivot)
+            part((sgn * 0.065, 0.088, 0.188), (0.016, 0.016, 0.012), (148, 72, 62), par=self.head_pivot)
+        part((0.0, 0.1475, 0.190), (0.060, 0.075, 0.040), (207, 161, 124), par=self.head_pivot)
+        part((0.0, 0.1075, 0.192), (0.050, 0.015, 0.044), (185, 138, 102), par=self.head_pivot)
+        part((0.0, 0.080, 0.188), (0.120, 0.016, 0.012), (148, 72, 62), par=self.head_pivot)
         part((0.0, 0.20, -0.196), (0.38, 0.24, 0.036), hair, par=self.head_pivot)
         self._default_head_parts: list[Entity] = [
             part((0.0, 0.37, -0.01), (0.42, 0.10, 0.44), cap_green, par=self.head_pivot),

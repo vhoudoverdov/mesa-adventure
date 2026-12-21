@@ -94,6 +94,67 @@ class ExplorerNotesModalUI:
         self.root.enabled = False
 
 
+class FenceDoorFeeUI:
+    """Night-time door-fee prompt put to the player by the hooded thieves of the Greenwood Fence."""
+
+    def __init__(self, fee_copper: int, on_pay, on_refuse) -> None:
+        self.fee_copper = int(fee_copper)
+        self._on_pay = on_pay
+        self._on_refuse = on_refuse
+        self.is_open: bool = False
+        self.root = Entity(parent=camera.ui, enabled=False)
+
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(6, 8, 6, 170)), 132)
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(0.86, 0.42), color=color.rgba32(26, 24, 20, 248)), 134)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.175), scale=(0.86, 0.064), color=color.rgba32(62, 52, 34, 250)), 136)
+        _ui_layer(
+            Text(parent=self.root, text="THE GREENWOOD FENCE  —  HOODED THIEVES", origin=(0, 0), position=(0, 0.175),
+                 scale=0.72, color=color.rgb32(238, 224, 176), use_tags=False),
+            138,
+        )
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text=(
+                    '"Quiet now. We don\'t know you, and you don\'t know us.\n'
+                    f'{self.fee_copper}c for the door, and we\'ll show you what fell off the wagons tonight."'
+                ),
+                origin=(0, 0), position=(0, 0.06), scale=0.60, color=color.rgb32(228, 226, 214), use_tags=False,
+            ),
+            138,
+        )
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.055), scale=(0.76, 0.062), color=color.rgba32(62, 56, 36, 240)), 136)
+        _ui_layer(
+            Text(parent=self.root, text=f"[1]  Pay {self.fee_copper}c  (browse and barter until dawn)", origin=(0, 0),
+                 position=(0, -0.055), scale=0.60, color=color.rgb32(238, 226, 160), use_tags=False),
+            138,
+        )
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.135), scale=(0.76, 0.062), color=color.rgba32(60, 40, 36, 240)), 136)
+        _ui_layer(
+            Text(parent=self.root, text="[2]  Back away", origin=(0, 0), position=(0, -0.135), scale=0.60,
+                 color=color.rgb32(232, 196, 184), use_tags=False),
+            138,
+        )
+
+    def open(self) -> None:
+        self.is_open = True
+        self.root.enabled = True
+
+    def close(self) -> None:
+        self.is_open = False
+        self.root.enabled = False
+
+    def handle_input(self, key: str) -> None:
+        if not self.is_open:
+            return
+        if key == "1":
+            self.close()
+            self._on_pay()
+        elif key in ("2", "escape"):
+            self.close()
+            self._on_refuse()
+
+
 class ForestmanTollUI:
     """Dusk/Night 'Toll of the Greenwood' encounter modal triggered by Forestmen in Dark Forest."""
 

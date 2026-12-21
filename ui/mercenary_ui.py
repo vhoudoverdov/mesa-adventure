@@ -232,17 +232,6 @@ class MercenaryHireUI:
             ),
             75,
         )
-        self._active_txt = _ui_layer(
-            Text(
-                parent=self._root,
-                text="",
-                position=(0.655, 0.250),
-                origin=(0.5, 0),
-                scale=0.84,
-                color=color.rgb32(142, 232, 166),
-            ),
-            75,
-        )
         self._status_txt = _ui_layer(
             Text(
                 parent=self._root,
@@ -330,12 +319,10 @@ class MercenaryHireUI:
         self._clear_dynamic()
         cur = self._get_current_merc()
         self._purse_txt.text = f"Purse: {format_copper(self.currency.total_copper)}"
-        if cur is not None and cur.alive:
-            self._active_txt.text = f"Active Merc: {cur.name} ({cur.hp}/{cur.max_hp} HP)"
-        else:
-            self._active_txt.text = "Active Merc: None"
         self._status_txt.text = self._status_msg
         self._status_txt.color = self._status_color
+        # Cards end at y ~ -0.2: with the confirm bar showing, lift the status line and seat the bar below it (inside the frame).
+        self._status_txt.y = -0.246 if self._pending_replace_id is not None else -0.275
 
         specs = list(MERCENARY_CATALOG.values())
         n_specs = max(1, len(specs))
@@ -386,7 +373,7 @@ class MercenaryHireUI:
             r_entry = self._roster().get(str(spec["species_id"]))
             fallen = merc_roster.is_fallen(self._roster(), str(spec["species_id"]))
             card_lv = merc_roster.entry_level(r_entry, MERC_START_LEVEL)
-            stats_line = f"HP: {base_hp}  |  Lv {card_lv}\n{focus_txt}"
+            stats_line = f"Lv {card_lv}\nHP {base_hp}  {focus_txt}"
             _ui_layer(
                 Text(
                     parent=card,
@@ -487,7 +474,7 @@ class MercenaryHireUI:
         if self._pending_replace_id is not None:
             pspec = MERCENARY_CATALOG.get(self._pending_replace_id)
             if pspec is not None:
-                croot = Entity(parent=self._root, position=(0.0, -0.205))
+                croot = Entity(parent=self._root, position=(0.0, -0.306))
                 self._confirm_root = croot
                 yes_btn = _ui_layer(
                     Entity(

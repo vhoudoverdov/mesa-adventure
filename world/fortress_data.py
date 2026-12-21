@@ -11,6 +11,7 @@ FORTRESS_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -6.4, 0.0)
 FORTRESS_EXIT_POS: tuple[float, float] = (0.0, -8.3)
 FORTRESS_CHEST_POS: tuple[float, float] = (0.0, 5.8)
 FORTRESS_NOTES_BOARD_POS: tuple[float, float] = (-5.6, 1.8)
+FORTRESS_FENCE_POS: tuple[float, float] = (-3.9, 4.6)   # the Greenwood Fence's back corner (night only)
 
 
 class FortressWorldData:
@@ -22,9 +23,14 @@ class FortressWorldData:
         self.chest_pos: tuple[float, float] = FORTRESS_CHEST_POS
         self.notes_board_pos: tuple[float, float] = FORTRESS_NOTES_BOARD_POS
         self.chest_looted: bool = False
+        self.fence_pos: tuple[float, float] = FORTRESS_FENCE_POS
+        # Set each frame by `main.py` from the clock: the thieves are present only at night.
+        self.fence_open: bool = False
 
         # Solid AABBs: (min_x, max_x, min_z, max_z)
         self._aabbs: list[tuple[float, float, float, float]] = [
+            # Fence crate table in the north-west corner (the thieves stand in front of it)
+            (-5.5, -2.3, 5.5, 6.4),
             # North root dais + treasure chest
             (-1.45, 1.45, 5.05, 6.75),
             # East woodland planning table
@@ -84,6 +90,11 @@ class FortressWorldData:
     def is_near_chest(self, px: float, pz: float, radius: float = 2.65) -> bool:
         dx = px - self.chest_pos[0]
         dz = pz - self.chest_pos[1]
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def is_near_fence(self, px: float, pz: float, radius: float = 2.6) -> bool:
+        dx = px - self.fence_pos[0]
+        dz = pz - self.fence_pos[1]
         return (dx * dx + dz * dz) <= (radius * radius)
 
     def is_near_notes_board(self, px: float, pz: float, radius: float = 2.85) -> bool:

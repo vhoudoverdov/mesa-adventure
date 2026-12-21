@@ -642,8 +642,8 @@ class ExplorerTradeUI:
         s = self.session
         if s is None:
             return
-        self._title.text = f"Trade — {s.explorer_name}"
-        self._explorer_label.text = f"{s.explorer_name}'s Offer"
+        self._title.text = getattr(s, "title_text", None) or f"Trade — {s.explorer_name}"
+        self._explorer_label.text = getattr(s, "explorer_label_text", None) or f"{s.explorer_name}'s Offer"
         self._explorer_coin_text.text = format_copper(s.explorer_offer.copper) if s.explorer_offer.copper > 0 else ""
         self._player_coin_text.text = format_copper(s.player_offer.copper) if s.player_offer.copper > 0 else "0c"
         self._status_text.text = textwrap.fill(s.status_message, width=42) if s.status_message else ""
@@ -659,6 +659,9 @@ class ExplorerTradeUI:
             self._explorer_icons[i] = ic
             if int(getattr(item, "quantity", 1)) > 1:
                 self._explorer_qty_texts[i].text = str(item.quantity)
+            caption = getattr(s, "slot_caption", None)  # black-market asking price / "selected" bracket
+            if callable(caption):
+                self._explorer_qty_texts[i].text = caption(i)
 
         # Repaint Player offer icons
         self._clear_icons(self._player_icons)
@@ -796,6 +799,17 @@ class ExplorerTradeUI:
         if x0 <= lx <= x1 and y0 <= ly <= y1:
             self.close()
             return True
+
+        # Shelf pieces on the fence's side are pickable (black market only)
+        pick = getattr(self.session, "explorer_slot_clicked", None)
+        if callable(pick):
+            half_c = self._CELL * 0.5
+            for i in range(len(self.session.explorer_offer.items[:TRADE_GRID_SLOTS])):
+                sx, sy = self._explorer_slots_xy[i]
+                if abs(lx - sx) <= half_c and abs(ly - sy) <= half_c:
+                    pick(i)
+                    self.refresh()
+                    return True
 
         # Confirm button
         x0, x1, y0, y1 = self._confirm_bounds

@@ -429,6 +429,25 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 self.assertFalse(game.discard_modal.is_open)
                 self.assertIsNone(inv.get_slot(slot))
 
+            # 6c. Starting a Commission first shows a yes/no description; No does nothing, Yes places the order
+            apothecary = next(n for n in game.world_data.overworld_npcs if n.npc_id == "merchant_mireille")
+            game._active_merchant = apothecary
+            game.profile.currency.add(5000)
+            wo = game.profile.emergence.work_orders
+            wo.orders.clear()
+            game._handle_active_merchant_order()
+            self.assertTrue(game.side_job_modal.is_open)
+            self.assertEqual(len(wo.orders), 0)
+            game.update()
+            game.handle_input("n")
+            self.assertFalse(game.side_job_modal.is_open)
+            self.assertEqual(len(wo.orders), 0)
+            game._handle_active_merchant_order()
+            game.handle_input("y")
+            self.assertFalse(game.side_job_modal.is_open)  # items missing -> toast, but the dialog came first
+            wo.orders.clear()
+            game._active_merchant = None
+
             # 7. Exercise vendor bulk-purchase quantity UI (#146),
             #    animated /sit (auto-sheath) + /bow + /wave emotes (#161), and Pinecrest Inn / Temple interiors (#160, #162)
             mireille = next(n for n in game.world_data.overworld_npcs if n.npc_id == "merchant_mireille")

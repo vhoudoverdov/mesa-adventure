@@ -180,6 +180,8 @@ class InventoryItem:
     socketed_gems: list[str] = field(default_factory=list)
     set_id: str = ""
     stats: dict[str, str] = field(default_factory=dict)
+    # Black-market "hot goods": in-game-hour stamp (`core.black_market` clock) before which the Auction House refuses it.
+    hot_until: float = 0.0
 
     @property
     def open_sockets(self) -> int:
@@ -301,6 +303,8 @@ class InventoryItem:
             d["set_id"] = str(self.set_id)
         if self.stats:
             d["stats"] = dict(self.stats)
+        if self.hot_until > 0.0:
+            d["hot_until"] = round(float(self.hot_until), 2)
         return d
 
     @classmethod
@@ -338,6 +342,7 @@ class InventoryItem:
             socketed_gems=socketed_gems,
             set_id=str(data.get("set_id", "") or ""),
             stats=stats,
+            hot_until=max(0.0, float(data.get("hot_until", 0.0) or 0.0)),
         )
         if max_c > 0:
             item.sync_charge_stat()

@@ -97,6 +97,12 @@ class CaravanSim:
         self.caravan: ActiveDispatch | None = None
         self.completed_runs: int = 0
         self.completed_caravans: int = 0
+        # Cargo raiders made off with (drained hourly by `core.black_market.BlackMarketSim.collect_from_world`).
+        self.seized: list[dict[str, Any]] = []
+
+    def pop_seized(self) -> list[dict[str, Any]]:
+        out, self.seized = self.seized, []
+        return out
 
     def dispatch_supply_run(
         self,
@@ -222,30 +228,31 @@ class CaravanSim:
             return float(ecology.abundance("herb", route.biome))
         return float(ecology.abundance("fish", route.biome))
 
-    def _resolve_supply_run(self, disp: ActiveDispatch, *, ecology: Any | None) -> str:
+    def _cargo_item(self, route: CaravanRoute, qty: int, shiny: bool = False) -> InventoryItem:
+        """One stack of `route`'s trade good (ore / herb / fish from the route's biome)."""
         from assets.professions.fishing import FISH_CATALOG
         from assets.professions.herbalism import HERB_CATALOG
         from assets.professions.mining import MINERAL_CATALOG
 
+        sfx = "_shiny" if shiny else ""
+        if route.good == "ore":
+            pool = [m for m in MINERAL_CATALOG if m.biome == route.biome] or list(MINERAL_CATALOG)
+            iid = f"min_{self.rng.choice(pool).id}{sfx}"
+        elif route.good == "herbs":
+            pool = [h for h in HERB_CATALOG if h.biome == route.biome] or list(HERB_CATALOG)
+            iid = f"ing_{self.rng.choice(pool).id}{sfx}"
+        else:
+            pool = [f for f in FISH_CATALOG if f.biome == route.biome] or list(FISH_CATALOG)
+            iid = f"ing_{self.rng.choice(pool).id}{sfx}"
+        return make_inventory_item(iid, quantity=qty)
+
+    def _resolve_supply_run(self, disp: ActiveDispatch, *, ecology: Any | None) -> str:
         route = ROUTE_BY_ID.get(disp.route_id, CARAVAN_ROUTES[0])
         ab = self._eco_abundance(ecology, route)
         qty = max(2, min(7, int(round(3.5 * ab)) + (1 if disp.has_escort else 0)))
         shiny = self.rng.random() < (0.14 if disp.has_escort else 0.08)
 
-        if route.good == "ore":
-            pool = [m for m in MINERAL_CATALOG if m.biome == route.biome] or list(MINERAL_CATALOG)
-            picked = self.rng.choice(pool)
-            iid = f"min_{picked.id}{'_shiny' if shiny else ''}"
-        elif route.good == "herbs":
-            pool = [h for h in HERB_CATALOG if h.biome == route.biome] or list(HERB_CATALOG)
-            picked = self.rng.choice(pool)
-            iid = f"ing_{picked.id}{'_shiny' if shiny else ''}"
-        else:
-            pool = [f for f in FISH_CATALOG if f.biome == route.biome] or list(FISH_CATALOG)
-            picked = self.rng.choice(pool)
-            iid = f"ing_{picked.id}{'_shiny' if shiny else ''}"
-
-        item = make_inventory_item(iid, quantity=qty)
+        item = self._cargo_item(route, qty, shiny)
         if ecology is not None and hasattr(ecology, "note_npc_harvest"):
             ecology.note_npc_harvest(route.good, float(qty))
         disp.status = "ready"
@@ -282,6 +289,9 @@ class CaravanSim:
             payout = max(120, int(round(CARAVAN_STAKE * (0.65 if disp.has_escort else 0.50))))
             disp.summary = f"{route.name} hit trouble on the road — recovered {payout}c."
             notice = f"{route.name} ran into raiders/weather and salvaged {payout}c."
+            if len(self.seized) < 4:  # the raiders' haul: the fence picks it up (`black_market.collect_from_world`)
+                haul = self._cargo_item(route, self.rng.randint(2, 4))
+                self.seized.append({"item": haul.to_dict(), "route": route.name})
         else:
             payout = max(CARAVAN_STAKE + 40, int(round(route.base_payout * idx)))
             if route.good in goods:

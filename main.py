@@ -31,6 +31,7 @@ from ui.padlock_widget import close_click_recent
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal
+from ui.side_job_confirm_modal import SideJobConfirmModal
 from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
 from ui.explorer_menu_ui import ExplorerContextMenuUI, ExplorerTradeUI
@@ -56,7 +57,14 @@ from core.explorer_trade import (
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
 from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, MercenaryHealthBarUI, PlayerHealthBarUI, PlayerSpellAuraVisual, SummonBuffBarsUI
-from ui.fortress_ui import ExplorerNotesModalUI, ForestmanTollUI
+from ui.fortress_ui import ExplorerNotesModalUI, FenceDoorFeeUI, ForestmanTollUI
+from core.black_market import (
+    CLOSED_LINES as _FENCE_CLOSED_LINES,
+    FENCE_FEE_COPPER,
+    FENCE_NAME,
+    FenceStall,
+    FenceTradeSession,
+)
 from ui.auction_house_ui import AuctionHouseUI
 from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
@@ -377,6 +385,11 @@ class MesaUrsinaApp:
             on_pay=self._pay_forestman_toll,
             on_refuse=self._refuse_forestman_toll,
         )
+        self.fence_fee_ui = FenceDoorFeeUI(
+            FENCE_FEE_COPPER,
+            on_pay=self._pay_fence_fee,
+            on_refuse=self._refuse_fence_fee,
+        )
         self._last_toll_until: float = 0.0
         self._toll_demander_id: str | None = None
         self._was_campfire_resting: bool = False
@@ -562,6 +575,7 @@ class MesaUrsinaApp:
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
         self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
+        self.modals.register("fence_fee", self.fence_fee_ui, close_on_zone_change=True)
         self.npc_menu_ui = NpcContextMenuUI()
         self.modals.register("npc_menu", self.npc_menu_ui, close_on_zone_change=True)
         self.explorer_menu_ui = ExplorerContextMenuUI(
@@ -661,6 +675,8 @@ class MesaUrsinaApp:
             on_cancel=self._on_discard_cancel,
         )
         self.modals.register("discard_confirm", self.discard_modal, close_on_zone_change=True)
+        self.side_job_modal = SideJobConfirmModal()
+        self.modals.register("side_job_confirm", self.side_job_modal, close_on_zone_change=True)
         self.mercenary_inv_ui.on_drop_outside = self._on_merc_drop_outside
         self.inventory_ui.on_shift_click_slot = self._open_player_split_modal
         self.inventory_ui.on_split_cancel = self._cancel_pending_split
@@ -3377,6 +3393,10 @@ class MesaUrsinaApp:
             self.profile.currency,
         )
         sp.interact_hold_until = self.mmo.elapsed + 60.0
+        self._present_trade_session(session)
+
+    def _present_trade_session(self, session) -> None:
+        """Open the shared two-sided trade window (explorers and the Greenwood Fence) beside the pack."""
         self._inv_pre_trade_state = (
             self.inventory_ui.is_open,
             float(self.inventory_ui.root.x),
@@ -3392,6 +3412,12 @@ class MesaUrsinaApp:
         self.explorer_trade_ui.open(session)
 
     def _on_explorer_trade_outcome(self, sp, outcome: str, msg: str) -> None:
+        if isinstance(sp, FenceStall):
+            if outcome in ("completed", "declined"):
+                self.mmo.push_dialogue(FENCE_NAME, "Hollow Tree Fortress", msg, rgb=(226, 214, 168))
+            if outcome == "completed":
+                self.persist()
+            return
         if sp is not None and outcome in ("completed", "declined"):
             self.mmo.explorer_say(sp, msg, px=self.player.x, pz=self.player.z, duration=4.2)
 
@@ -3530,7 +3556,48 @@ class MesaUrsinaApp:
         good, _idx = bounty
         return f"Bounty: {good.title()}"
 
+    def _confirm_side_job(self, title: str, description: str, proceed) -> None:
+        """Describe a side job in a yes/no dialog first; `proceed()` (which checks items/coin) runs only on Yes."""
+        if self.side_job_modal.is_open:
+            return
+        self.side_job_modal.open(title, description, proceed)
+
     def _handle_active_merchant_order(self) -> None:
+        """Supply Run / Commission row: explain a NEW job first; collecting or in-progress jobs go straight through."""
+        npc = self._active_merchant
+        if npc is None:
+            return
+        em = self.profile.emergence
+        if npc.shop_id == "faire_mercenaries":
+            if em.caravans.supply_run is None:
+                from core.caravans import SUPPLY_RUN_FEE, SUPPLY_RUN_HOURS
+
+                self._confirm_side_job(
+                    "Supply Run",
+                    f"Send scouts to gather ore, herbs, or fish for you. It costs {format_copper(SUPPLY_RUN_FEE)} and takes "
+                    f"about {int(SUPPLY_RUN_HOURS)} hours; the haul depends on how plentiful the land is. "
+                    "Come back to collect it. Send a Supply Run?",
+                    self._do_active_merchant_order,
+                )
+                return
+        else:
+            spec = em.work_orders.spec_for(npc.shop_id)
+            if spec is not None and em.work_orders.order_for_shop(npc.shop_id) is None:
+                from core.work_orders import order_hours
+
+                goods = ", ".join(f"{q}x {g}" for g, q in spec.inputs)
+                what = "a batch of elixirs" if spec.output_kind == "elixirs" else "a one-of-a-kind crafted item"
+                self._confirm_side_job(
+                    "Commission",
+                    f"Hire {spec.vendor_name} to craft {what}. You supply {goods} from your pack plus a "
+                    f"{format_copper(spec.fee_copper)} fee. It takes about {order_hours(spec)} hours; "
+                    "come back to collect it. Place a Commission?",
+                    self._do_active_merchant_order,
+                )
+                return
+        self._do_active_merchant_order()
+
+    def _do_active_merchant_order(self) -> None:
         npc = self._active_merchant
         if npc is None:
             return
@@ -3599,6 +3666,39 @@ class MesaUrsinaApp:
             self.set_toast(msg, 3.2)
 
     def _handle_active_merchant_bounty(self) -> None:
+        """Caravan / Shortage Bounty row: explain a NEW job first; collecting or in-progress jobs go straight through."""
+        npc = self._active_merchant
+        if npc is None:
+            return
+        em = self.profile.emergence
+        if npc.shop_id == "faire_mercenaries":
+            if em.caravans.caravan is None:
+                from core.caravans import CARAVAN_HOURS, CARAVAN_STAKE
+
+                self._confirm_side_job(
+                    "Trade Caravan",
+                    f"Stake {format_copper(CARAVAN_STAKE)} on a wagon hauling regional goods to the Faire. It takes about "
+                    f"{int(CARAVAN_HOURS)} hours and pays back more when prices are high, but raiders or storms can "
+                    "ambush or delay it (a hired mercenary halves the risk). Send a Caravan?",
+                    self._do_active_merchant_bounty,
+                )
+                return
+        else:
+            bounty = em.work_orders.active_bounty(npc.shop_id, em.market)
+            if bounty is not None:
+                from core.work_orders import BOUNTY_QTY
+
+                good = str(bounty[0])
+                self._confirm_side_job(
+                    "Shortage Bounty",
+                    f"{npc.name} is short on {good}. Hand over {BOUNTY_QTY} units of {good} from your pack "
+                    "for coin and Guild Deed points, and the market shortage eases. Turn in the bounty?",
+                    self._do_active_merchant_bounty,
+                )
+                return
+        self._do_active_merchant_bounty()
+
+    def _do_active_merchant_bounty(self) -> None:
         npc = self._active_merchant
         if npc is None:
             return
@@ -3836,6 +3936,46 @@ class MesaUrsinaApp:
         )
         self.persist()
         self.set_toast(f"Paid {cost}c Toll — gained Greenwood Favor (+15% Speed, 5 min)!", 3.8)
+
+    def _approach_fence(self) -> None:
+        """[F] at the Greenwood Fence: thieves are there only at night; first visit of a night asks the door fee."""
+        bm = self.profile.emergence.black_market
+        if not bm.is_open(self.time_of_day):
+            self.mmo.push_dialogue("Woodsman", "Hollow Tree Fortress", random.choice(_FENCE_CLOSED_LINES), rgb=(190, 206, 176))
+            return
+        if bm.has_pass():
+            self._open_fence_trade()
+            return
+        if self.profile.currency.total_copper < FENCE_FEE_COPPER:
+            self.mmo.push_dialogue(
+                FENCE_NAME,
+                "Hollow Tree Fortress",
+                f"No coin, no looking. The door costs {FENCE_FEE_COPPER}c. Come back when your purse isn't empty.",
+                rgb=(226, 214, 168),
+            )
+            return
+        self.fence_fee_ui.open()
+
+    def _pay_fence_fee(self) -> None:
+        if not self.profile.currency.spend(FENCE_FEE_COPPER):
+            self._refuse_fence_fee()
+            return
+        self.inventory_ui.refresh_currency()
+        bm = self.profile.emergence.black_market
+        bm.pay_fee(self.time_of_day)
+        bm.purse.add(FENCE_FEE_COPPER)
+        self.persist()
+        self._open_fence_trade()
+
+    def _refuse_fence_fee(self) -> None:
+        self.mmo.push_dialogue(FENCE_NAME, "Hollow Tree Fortress", "Wise. Nobody saw you, and nobody saw us.", rgb=(226, 214, 168))
+
+    def _open_fence_trade(self) -> None:
+        bm = self.profile.emergence.black_market
+        stop = str(getattr(self.world_data, "jester_stop_label", "") or "")
+        self.mmo.push_dialogue(FENCE_NAME, "Hollow Tree Fortress", bm.remark(stop_label=stop), rgb=(226, 214, 168))
+        session = FenceTradeSession(bm, self.profile.inventory, self.profile.currency)
+        self._present_trade_session(session)
 
     def _refuse_forestman_toll(self) -> None:
         if self.combat.has_weapon_equipped and not self.combat.weapon_drawn:
@@ -4908,6 +5048,8 @@ class MesaUrsinaApp:
             self._open_fortress_chest()
         elif k == "fortress_notes":
             self._read_fortress_notes()
+        elif k == "fortress_fence":
+            self._approach_fence()
         elif k == "castle_npc":
             npc = ix.target
             delivered = self._try_deliver_quest_to_npc(npc, "Crownwatch Castle", rgb=(214, 228, 255))
@@ -5307,6 +5449,10 @@ class MesaUrsinaApp:
             self.discard_modal.handle_input(key)
             return
 
+        if self.side_job_modal.is_open:
+            self.side_job_modal.handle_input(key)
+            return
+
         if self.split_modal.is_open:
             self.split_modal.handle_input(key)
             return
@@ -5417,6 +5563,9 @@ class MesaUrsinaApp:
             return
         if self.forestman_toll_ui.is_open:
             self.forestman_toll_ui.handle_input(key)
+            return
+        if self.fence_fee_ui.is_open:
+            self.fence_fee_ui.handle_input(key)
             return
 
         if self.inn_lodging_ui.is_open:
@@ -6257,6 +6406,11 @@ class MesaUrsinaApp:
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.cleric_dialog_ui.is_open))
         elif self.current_zone == "fortress":
             self._apply_zone_static_lighting()
+            _fence_open = self.profile.emergence.black_market.is_open(self.time_of_day)
+            self.fortress_data.fence_open = _fence_open
+            _fs = self.fortress_scene
+            if _fs is not None:
+                _fs.set_fence_open(_fence_open)
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
         elif self.current_zone == "castle":
@@ -6520,6 +6674,7 @@ class MesaUrsinaApp:
             )
             self.split_modal.update(dt)
             self.discard_modal.update(dt)
+            self.side_job_modal.update(dt)
             self.inventory_ui.update(dt)
             self.cooking_ui.update(dt)
             self.mercenary_inv_ui.update(dt)

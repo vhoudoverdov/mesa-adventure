@@ -202,7 +202,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Sconce Crawlers sitting disguised as ordinary three-candle dishes on the flagstones of Forsaken Chapel",
         "a lone Hierophant dropping to both knees and begging for mercy inside Forsaken Chapel",
         "Acolytes weaving shadow wards around Censer Bearers beneath the cracked stained glass of Forsaken Chapel",
-        "the towering eight-hue Waxen Monolith dripping melted wax deep inside Forsaken Chapel",
         "Keep Sappers hurling lit-fuse bombs and ducking around corners in Shattered Keep",
         "Banner Shamans rallying armored Orcs under tattered siege standards in Shattered Keep",
         "Barnacled Hulks and Sea Hags wading through the sloshing tidewater caves of Smuggler's Grotto",
@@ -608,6 +607,14 @@ def build_emergence_context(
             if own_remark:
                 ctx["market_remark"] = own_remark
                 reactive.extend([own_remark, own_remark])
+
+    # Greenwood Fence (night-only black market): a whispered rumor, never an announcement.
+    fence = getattr(emergence, "black_market", None)
+    if fence is not None and (rng or random).random() < 0.35:
+        f_rumor = fence.rumor(rng=rng)
+        if f_rumor:
+            ctx["fence_rumor"] = f_rumor
+            reactive.append("Keep this quiet, but #fence_rumor#")
 
     # Item market / Treasure Ledger: collector fashions and top lots mentioned in passing.
     item_market = getattr(emergence, "item_market", None)

@@ -36,6 +36,50 @@ class FortressScene:
         batch_static_bucket(self._lit_root, emissive=False, apply_shader=False, double_sided=False, name="fortress_lit")
         batch_static_bucket(self._unlit_root, emissive=True, apply_shader=False, double_sided=False, name="fortress_unlit")
         self._build_dynamic_chest()
+        self._fence_root: Entity | None = None
+        self._build_fence_corner()
+
+    def _build_fence_corner(self) -> None:
+        """Night-only Greenwood Fence: a crate table and three hooded thieves (toggled by `set_fence_open`)."""
+        fx, fz = self.data.fence_pos
+        root = Entity(parent=self.root, enabled=False)
+        self._fence_root = root
+
+        def cube(pos, scale, rgb, *, emissive=False):
+            Entity(
+                parent=root,
+                model="cube",
+                position=pos,
+                scale=scale,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+
+        # Crate table with a few wrapped bundles and a shuttered lantern
+        cube((fx, 0.45, fz + 1.4), (3.0, 0.90, 0.9), (68, 46, 28))
+        cube((fx, 0.93, fz + 1.4), (3.1, 0.06, 1.0), (96, 68, 40))
+        for bx, bw in ((-0.9, 0.5), (-0.2, 0.42), (0.6, 0.56)):
+            cube((fx + bx, 1.12, fz + 1.4), (bw, 0.32, 0.44), (118, 98, 72))
+            cube((fx + bx, 1.12, fz + 1.4), (bw + 0.02, 0.05, 0.46), (60, 52, 46))
+        cube((fx + 1.1, 1.08, fz + 1.35), (0.22, 0.26, 0.22), (240, 190, 96), emissive=True)
+
+        # Three hooded thieves: boots, cloak, shoulders, head and a deep hood
+        cloaks = ((38, 52, 40), (54, 40, 44), (44, 46, 58))
+        for i, ox in enumerate((-1.0, 0.0, 1.0)):
+            x, z = fx + ox, fz + (0.0 if i == 1 else -0.35)
+            cloak = cloaks[i]
+            cube((x - 0.11, 0.30, z), (0.16, 0.60, 0.20), (30, 24, 20))
+            cube((x + 0.11, 0.30, z), (0.16, 0.60, 0.20), (30, 24, 20))
+            cube((x, 0.98, z), (0.50, 0.80, 0.30), cloak)
+            cube((x, 1.42, z), (0.62, 0.14, 0.34), cloak)
+            cube((x, 1.62, z), (0.30, 0.30, 0.28), (208, 170, 140))
+            cube((x, 1.70, z + 0.02), (0.38, 0.32, 0.36), (max(0, cloak[0] - 12), max(0, cloak[1] - 12), max(0, cloak[2] - 12)))
+            cube((x, 1.62, z - 0.16), (0.22, 0.12, 0.04), (16, 14, 14))  # shadowed face opening
+
+    def set_fence_open(self, is_open: bool) -> None:
+        if self._fence_root is not None and bool(self._fence_root.enabled) != bool(is_open):
+            self._fence_root.enabled = bool(is_open)
 
     def _box(
         self,
@@ -366,6 +410,7 @@ class FortressScene:
         self._dir = None
         self._chest_lid = None
         self._chest_gold_glow = None
+        self._fence_root = None
         if self.root is not None:
             destroy(self.root)
             self.root = None
