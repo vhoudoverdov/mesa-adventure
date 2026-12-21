@@ -44,9 +44,9 @@ SHOP_SITES: tuple[ShopSite, ...] = (
              _CW[0] + 8.5, _CW[1] - 9.5, -90.0, 3.0, 4.5, "tudor_cloth", "crownwatch_tailor", house_index=1),
     ShopSite("tanner", "Hobb's Tannery", "crown_tanner_hobb", "townhouse",
              _CW[0] - 8.2, _CW[1] + 10.5, 92.0, 3.0, 4.5, "tudor_leather", "crownwatch_tanner", house_index=3),
-    # Boreal Taiga: the existing Boreal Trapper's Cabin (TAIGA_CENTER - (7.5, 5.5), near (117, 10)) becomes the lodge.
+    # Boreal Taiga: the existing Boreal Trapper's Cabin (built with `_add_cabin(..., rot_deg=24.0)`, door on local -Z -> faces 204°).
     ShopSite("lodge", "Kask Trapper's Lodge", "taiga_trapper_ysolde", "lodge",
-             118.5, 12.5, 24.0, 2.3, 3.5, "lodge", "taiga_trapper_lodge", existing=True),
+             118.5, 12.5, 204.0, 2.3, 3.5, "lodge", "taiga_trapper_lodge", existing=True),
     # Dwarven Mountains: the Deepforge, on the flat shoulder east of the minehead.
     ShopSite("forge", "Brokk's Deepforge", "dwarven_forgemaster_brokk", "forge",
              -67.0, -68.0, -27.0, 2.6, 3.7, "forge", "dwarven_deepforge"),

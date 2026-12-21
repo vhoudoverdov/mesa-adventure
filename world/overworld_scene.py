@@ -1145,39 +1145,79 @@ class WorldScene:
         return piv
 
     def spawn_player_camp(self, cx: float, cy: float, cz: float, yaw_deg: float = 0.0) -> tuple[float, float, float]:
-        """Build a cozy interactive player-pitched Explorer Camp (A-frame tent, lantern, campfire, log).
+        """Build a cozy interactive player-pitched Explorer Camp (A-frame tent, lantern, campfire,
+        and compact Cooking kettle, Forgecraft travel anvil, and Alchemy field alembic stations).
 
+        Static camp meshes are merged into 2 batched GeomNodes (lit + emissive) under `piv`,
+        which are fully reclaimed when `remove_player_camp` destroys `piv`.
         Returns the world `(fx, fy, fz)` coordinates of the new campfire so AtmosphereController
         can attach a dynamic flickering PointLight.
         """
         piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=yaw_deg)
+        lit_b = Entity(parent=piv)
+        glow_b = Entity(parent=piv)
 
-        # Cozy A-frame canvas tent positioned slightly back inside the camp footprint (-Z local)
-        tent = Entity(parent=piv, position=(0.0, 0.0, -0.55))
-        # Ground tarp & rolled teal sleeping bedroll inside
-        self._box((0.0, 0.04, 0.0), (1.72, 0.08, 2.05), (92, 74, 58), parent=tent)
-        self._box((-0.24, 0.14, -0.05), (0.64, 0.14, 1.45), (56, 178, 194), parent=tent)
-        self._box((-0.24, 0.20, -0.64), (0.58, 0.16, 0.28), (236, 224, 196), parent=tent)
-
-        # Left & right sloped A-frame canvas panels meeting cleanly at the ridgepole!
-        self._box((-0.44, 0.68, 0.0), (0.09, 1.56, 2.04), (238, 222, 186), rot_z=34, parent=tent)
-        self._box((0.44, 0.68, 0.0), (0.09, 1.56, 2.04), (226, 208, 172), rot_z=-34, parent=tent)
-        # Back triangular-ish wall closure & wooden ridgepole + front poles
-        self._box((0.0, 0.56, -0.98), (1.16, 1.06, 0.08), (212, 122, 74), parent=tent)
-        self._box((0.0, 1.32, 0.0), (0.10, 0.10, 2.18), (124, 78, 48), parent=tent)
-        self._box((0.0, 0.66, 1.02), (0.08, 1.34, 0.08), (124, 78, 48), parent=tent)
-        # Warm glowing camp lantern hung under the front ridge!
-        self._box((0.0, 1.12, 0.92), (0.18, 0.24, 0.18), (255, 214, 88), parent=tent, emissive=True)
-
-        # Wooden supply crate + sitting log beside the fire
-        self._box((1.18, 0.24, -0.35), (0.52, 0.48, 0.52), (146, 94, 56), rot_y=16, parent=piv)
-        self._box((-1.10, 0.18, 0.72), (1.18, 0.30, 0.34), (118, 76, 48), rot_y=-24, parent=piv)
-
-        # Compute world position of campfire in front of tent (+1.10 local Z)
+        # Compute world position of campfire in front of tent (+1.12 local Z)
         rad = math.radians(yaw_deg)
         fx = cx + math.sin(rad) * 1.12
         fz = cz + math.cos(rad) * 1.12
         fy = float(sample_terrain_height(fx, fz))
+        dy_f = fy - cy
+
+        # Cozy A-frame canvas tent positioned slightly back inside the camp footprint (-Z local)
+        tent = Entity(parent=lit_b, position=(0.0, 0.0, -0.55))
+        # Ground tarp & rolled teal sleeping bedroll inside
+        self._box((0.0, 0.04, 0.0), (1.72, 0.08, 2.05), (92, 74, 58), parent=tent)
+        self._box((-0.24, 0.14, -0.05), (0.64, 0.14, 1.45), (56, 178, 194), parent=tent)
+        self._box((-0.24, 0.20, -0.62), (0.58, 0.16, 0.28), (236, 224, 196), parent=tent)
+
+        # Left & right sloped A-frame canvas panels meeting cleanly at the ridgepole!
+        self._box((-0.44, 0.68, 0.0), (0.09, 1.56, 2.04), (238, 222, 186), rot_z=34, parent=tent)
+        self._box((0.44, 0.68, 0.0), (0.09, 1.56, 2.04), (226, 208, 172), rot_z=-34, parent=tent)
+        # Wooden ridgepole + front pole
+        self._box((0.0, 1.32, 0.0), (0.10, 0.10, 2.18), (124, 78, 48), parent=tent)
+        self._box((0.0, 0.66, 1.02), (0.08, 1.34, 0.08), (124, 78, 48), parent=tent)
+        # Warm glowing camp lantern hung under the front ridge!
+        self._box((0.0, 1.12, 0.37), (0.18, 0.24, 0.18), (255, 214, 88), parent=glow_b, emissive=True)
+
+        # --- 1. COOKING: Hanging cast-iron camp kettle suspended over the campfire ---
+        iron = (44, 46, 54)
+        iron_dk = (30, 32, 38)
+        kettle = Entity(parent=lit_b, position=(0.0, dy_f, 1.12))
+        self._box((-0.68, 0.62, 0.0), (0.06, 1.28, 0.06), iron, rot_z=-10, parent=kettle)
+        self._box((0.68, 0.62, 0.0), (0.06, 1.28, 0.06), iron, rot_z=10, parent=kettle)
+        self._box((0.0, 1.20, 0.0), (1.26, 0.055, 0.055), iron, parent=kettle)
+        self._box((0.0, 1.04, 0.0), (0.032, 0.28, 0.032), iron_dk, parent=kettle)
+        self._box((0.0, 0.77, 0.0), (0.34, 0.24, 0.34), iron_dk, parent=kettle)
+        self._box((0.0, 0.89, 0.0), (0.38, 0.04, 0.38), iron, parent=kettle)
+        self._box((0.0, 0.918, 0.0), (0.30, 0.02, 0.30), (224, 152, 54), parent=kettle)
+
+        # --- 2. FORGECRAFT: Mini travel anvil & hammer on a chopping stump (right of fire) ---
+        anvil = Entity(parent=lit_b, position=(1.05, 0.0, 0.58), rotation_y=-24)
+        self._box((0.0, 0.16, 0.0), (0.38, 0.32, 0.38), (104, 68, 42), parent=anvil)
+        self._box((0.0, 0.33, 0.0), (0.34, 0.02, 0.34), (156, 114, 72), parent=anvil)
+        self._box((0.0, 0.37, 0.0), (0.30, 0.06, 0.20), (62, 66, 76), parent=anvil)
+        self._box((0.0, 0.44, 0.0), (0.18, 0.08, 0.14), (62, 66, 76), parent=anvil)
+        self._box((0.02, 0.525, 0.0), (0.34, 0.09, 0.18), (92, 98, 112), parent=anvil)
+        self._box((-0.22, 0.53, 0.0), (0.14, 0.06, 0.10), (92, 98, 112), parent=anvil)
+        self._box((0.04, 0.605, 0.02), (0.22, 0.032, 0.032), (128, 82, 46), parent=anvil)
+        self._box((-0.06, 0.605, 0.02), (0.06, 0.065, 0.09), iron, parent=anvil)
+
+        # --- 3. ALCHEMY: Compact field alembic & retort stand on a slate slab (left of fire) ---
+        alembic = Entity(parent=lit_b, position=(-1.05, 0.0, 0.58), rotation_y=24)
+        alembic_g = Entity(parent=glow_b, position=(-1.05, 0.0, 0.58), rotation_y=24)
+        self._box((0.0, 0.09, 0.0), (0.58, 0.18, 0.40), (82, 86, 96), parent=alembic)
+        self._box((-0.22, 0.42, 0.0), (0.04, 0.48, 0.04), (188, 146, 64), parent=alembic)
+        self._box((-0.14, 0.38, 0.0), (0.16, 0.032, 0.18), (188, 146, 64), parent=alembic)
+        self._box((-0.10, 0.476, 0.0), (0.16, 0.16, 0.16), (92, 238, 144), parent=alembic_g, emissive=True)
+        self._box((-0.10, 0.586, 0.0), (0.08, 0.06, 0.08), (188, 146, 64), parent=alembic)
+        self._box((0.04, 0.47, 0.0), (0.34, 0.034, 0.034), (176, 102, 58), rot_z=-36, parent=alembic)
+        self._box((0.18, 0.25, 0.0), (0.10, 0.14, 0.10), (176, 112, 248), parent=alembic_g, emissive=True)
+        self._box((0.18, 0.335, 0.0), (0.07, 0.03, 0.07), (128, 82, 46), parent=alembic)
+
+        _batch_static_bucket(lit_b, emissive=False)
+        _batch_static_bucket(glow_b, emissive=True)
+
         fire_piv = self._add_campfire(fx, fy, fz, phase=len(self._campfire_fx) * 1.7, with_log=False)
 
         # Register solid colliders so players & wanderers walk cleanly around the tent & fire
@@ -2658,16 +2698,28 @@ class WorldScene:
         for mcx, mcz, mrot, mrgb in minecart_spots:
             _add_minecart(mcx, mcz, mrot, mrgb)
 
-        # 7d. Craggy Granite Boulders & Mountain Rocks across the expansive 2x-sized region
+        # 7d. Stratified Granite Boulders & Craggy Mountain Rock Slabs across the expansive 2x-sized region
         def _add_dwarven_boulder(bx_d: float, bz_d: float, sc: float, rot_deg: float, add_col: bool = False) -> None:
             by_d = float(sample_terrain_height(bx_d, bz_d))
             bp = Entity(parent=self._static_parent(bx_d, bz_d, emissive=False), position=(bx_d, by_d, bz_d), rotation_y=rot_deg)
-            c_dark = (82, 86, 96)
-            c_mid = (106, 110, 120)
-            c_light = (132, 136, 146)
-            self._box((0.0, 0.42 * sc, 0.0), (1.35 * sc, 0.88 * sc, 1.18 * sc), c_mid, parent=bp)
-            self._box((0.32 * sc, 0.72 * sc, -0.18 * sc), (0.78 * sc, 0.64 * sc, 0.74 * sc), c_light, rot_y=28, parent=bp)
-            self._box((-0.38 * sc, 0.30 * sc, 0.28 * sc), (0.70 * sc, 0.56 * sc, 0.66 * sc), c_dark, rot_y=-22, parent=bp)
+            c_deep = (66, 70, 80)
+            c_dark = (84, 88, 98)
+            c_mid = (106, 110, 122)
+            c_light = (132, 136, 148)
+            c_vein = (154, 140, 118)
+            # Stepped stratified granite core & weathered shoulder ledges (every tier cleanly separated in X/Y/Z)
+            self._box((0.0, 0.38 * sc, 0.0), (1.36 * sc, 0.78 * sc, 1.18 * sc), c_deep, parent=bp)
+            self._box((0.0, 0.24 * sc, 0.0), (1.46 * sc, 0.42 * sc, 1.28 * sc), c_dark, parent=bp)
+            self._box((-0.08 * sc, 0.54 * sc, 0.04 * sc), (1.18 * sc, 0.34 * sc, 1.02 * sc), c_mid, parent=bp)
+            # Proud fractured side ribs & strata plates breaking up the flat rock flanks
+            self._box((0.06 * sc, 0.40 * sc, 0.62 * sc), (0.76 * sc, 0.48 * sc, 0.14 * sc), c_mid, parent=bp)
+            self._box((-0.24 * sc, 0.28 * sc, -0.62 * sc), (0.68 * sc, 0.44 * sc, 0.14 * sc), c_light, parent=bp)
+            self._box((0.72 * sc, 0.34 * sc, -0.10 * sc), (0.14 * sc, 0.46 * sc, 0.66 * sc), c_light, parent=bp)
+            self._box((-0.72 * sc, 0.44 * sc, 0.14 * sc), (0.14 * sc, 0.38 * sc, 0.58 * sc), c_mid, parent=bp)
+            # Angled craggy crown boulders + subtle warm ironstone/quartz vein accent
+            self._box((0.30 * sc, 0.78 * sc, -0.18 * sc), (0.76 * sc, 0.56 * sc, 0.72 * sc), c_light, rot_y=28, parent=bp)
+            self._box((-0.36 * sc, 0.32 * sc, 0.30 * sc), (0.68 * sc, 0.50 * sc, 0.64 * sc), c_dark, rot_y=-22, parent=bp)
+            self._box((-0.18 * sc, 0.79 * sc, 0.16 * sc), (0.56 * sc, 0.18 * sc, 0.48 * sc), c_vein, rot_y=-14, parent=bp)
             if add_col:
                 self.data.add_collider(bx_d, bz_d, 0.72 * sc)
 
@@ -2808,13 +2860,11 @@ class WorldScene:
         # 9. PETRIFIED BADLANDS (West: Fossilized Forest & Steaming Geyser Basin)
         # =====================================================================
         bad_x, bad_z = BADLANDS_CENTER
-        # Steaming turquoise mineral geyser pool rim & steam puffs
+        # Turquoise mineral geyser pool & limestone rim
         gx_b, gz_b = bad_x - 3.0, bad_z + 2.0
         gy_b = float(sample_terrain_height(gx_b, gz_b))
         self._box((gx_b, gy_b + 0.18, gz_b), (5.4, 0.36, 5.0), (214, 198, 166))
         self._box((gx_b, gy_b + 0.34, gz_b), (3.8, 0.18, 3.4), (72, 216, 224), emissive=True)
-        for si, (sx_o, sy_o, sz_o, ssc) in enumerate(((-0.6, 1.1, 0.3, 0.9), (0.4, 2.0, -0.4, 1.15), (0.0, 3.1, 0.1, 1.35))):
-            self._box((gx_b + sx_o, gy_b + sy_o, gz_b + sz_o), (ssc, ssc * 0.7, ssc), (226, 236, 242), rot_y=si * 32)
 
         # Fallen fossilized logs
         os_x, os_z = OSSUARY_EXTERIOR_CENTER
@@ -4474,9 +4524,9 @@ class WorldScene:
                     rot_x=-14.0,
                     parent=hpiv,
                 )
-        # Layered woodland canopy boughs crowning the hollow hideout trunk
+        # Layered woodland canopy boughs crowning the hollow hideout trunk (stepped in Y so top/bottom planes never co-plane)
         self._box((-1.2, 4.86, 1.35), (2.86, 0.64, 2.66), leaf_g, parent=hpiv)
-        self._box((-1.2, 4.90, 1.35), (2.60, 0.56, 2.42), (28, 118, 44), rot_y=36.0, parent=hpiv)
+        self._box((-1.2, 4.94, 1.35), (2.60, 0.54, 2.42), (28, 118, 44), rot_y=36.0, parent=hpiv)
         self._box((0.25, 5.56, 1.35), (2.42, 0.62, 2.42), leaf_b, parent=hpiv)
         # Runged wooden ladder + red pennant + archery target + dusk signal lanterns
         for lx_r in (1.42, 1.94):
@@ -6120,9 +6170,9 @@ class WorldScene:
         self._box((1.32, 3.16, -hx_t - 0.068), (0.56, 2.04, 0.056), bs_moss, parent=bs_piv)
         self._box((-hx_t - 0.068, 4.35, 1.15), (0.056, 1.64, 0.62), bs_moss, parent=bs_piv)
 
-        # Flooded dark-teal shadowed doorway facing the wooden boardwalk pier + dim amber hanging lantern
-        self._box((0.0, 1.82, -hx_b - 0.082), (1.84, 2.90, 0.072), (24, 44, 40), emissive=True, parent=bs_piv_u)
-        self._box((0.0, 1.74, -hx_b - 0.138), (1.24, 2.24, 0.028), (54, 108, 96), emissive=True, parent=bs_piv_u)
+        # Shadowed black-gray stone doorway facing the wooden boardwalk pier + dim amber hanging lantern
+        self._box((0.0, 1.82, -hx_b - 0.082), (1.84, 2.90, 0.072), (34, 36, 40), emissive=True, parent=bs_piv_u)
+        self._box((0.0, 1.74, -hx_b - 0.138), (1.24, 2.24, 0.028), (14, 15, 18), emissive=True, parent=bs_piv_u)
         self._box((1.35, 2.65, -hx_b - 0.26), (0.28, 0.36, 0.28), (236, 178, 72), emissive=True, parent=bs_piv_u)
 
     def _add_forsaken_chapel_exterior(self, cx: float, cz: float) -> None:
@@ -7188,9 +7238,10 @@ class WorldScene:
                     self._box((sx + side * 0.055, 1.84, hz1 + 0.52), (0.02, 0.38, 0.62), board_rgb[site.key], parent=piv)
                 self._shop_sign_glyph(piv, site.key, sx, 1.84, hz1 + 0.52, offset_x=0.085)
                 continue
-            # Stand-alone cabin (door on local +Z) with a standing signboard to the left of the stoop.
+            # Stand-alone cabin (`_add_cabin` puts its door on local -Z, so rotate +180° to face `site.rot_deg` +Z)
+            # with a standing signboard to the left of the stoop.
             if not site.existing:
-                self._add_cabin(x, z, rot_deg=site.rot_deg, snow_roof=(site.kind == "lodge"))
+                self._add_cabin(x, z, rot_deg=site.rot_deg + 180.0, snow_roof=(site.kind == "lodge"))
             wx, wz = self._local_to_world(x, z, site.rot_deg, -1.75, 1.9)
             wy = float(sample_terrain_height(wx, wz))
             sp = Entity(parent=self._static_parent(wx, wz), position=(wx, wy, wz), rotation_y=site.rot_deg + 90.0)
@@ -7955,11 +8006,15 @@ class WorldScene:
         cis_x, cis_z = CINDERSTEAD_CISTERN_CENTER
         out_x, out_z = CINDERSTEAD_OUTSKIRTS_CENTER
 
-        char_timber = (44, 34, 28)
+        char_timber = (48, 32, 22)
         soot_stone = (76, 78, 82)
         soot_dark = (54, 56, 60)
-        plaster = (164, 158, 144)
-        chimney_col = (94, 84, 78)
+        ruin_core = (60, 42, 30)
+        ruin_brown = (112, 80, 54)
+        plinth_core = (56, 46, 38)
+        plinth_stone = (88, 72, 58)
+        chimney_core = (58, 44, 34)
+        chimney_brick = (110, 74, 50)
         meteor_col = (38, 42, 40)
         wyrd_bright = (142, 255, 104)
         wyrd_core = (86, 224, 78)
@@ -8003,7 +8058,35 @@ class WorldScene:
             self._box((hx, hy, hz), (hsz, hsz * 0.78, hsz * 0.92), soot_stone, rot_x=18.0 * (k % 3 - 1), rot_y=k * 41.0, rot_z=-14.0 * (k % 2))
             self._box((hx, hy - hsz * 0.46, hz), (hsz * 0.52, 0.10, hsz * 0.52), wyrd_bright, emissive=True)
 
-        # 2. Six blast-tilted half-timbered Mordheim ruined houses ringing the crater square
+        # 1b. Smoldering impact fires scattered around the crater rim & blasted ruin rubble
+        smolder_spots = (
+            (-4.8, -4.2, 0.85),
+            (5.4, -3.5, 0.95),
+            (-5.6, 4.6, 0.80),
+            (4.2, 6.2, 0.90),
+            (-9.5, -5.8, 0.78),
+            (8.2, -7.8, 0.85),
+            (-8.8, 9.2, 0.82),
+        )
+        for s_idx, (sx_o, sz_o, s_sc) in enumerate(smolder_spots):
+            sfx, sfz = cin_x + sx_o, cin_z + sz_o
+            sfy = float(sample_terrain_height(sfx, sfz))
+            # Static charred debris + glowing coal bed (batched into chunk static meshes)
+            self._box((sfx, sfy + 0.05, sfz), (0.86 * s_sc, 0.10, 0.82 * s_sc), (34, 26, 22), rot_y=s_idx * 37.0)
+            self._box((sfx + 0.14 * s_sc, sfy + 0.11, sfz - 0.10 * s_sc), (0.58 * s_sc, 0.10, 0.14 * s_sc), char_timber, rot_y=26.0 + s_idx * 41.0)
+            self._box((sfx - 0.12 * s_sc, sfy + 0.11, sfz + 0.12 * s_sc), (0.52 * s_sc, 0.10, 0.13 * s_sc), (38, 28, 22), rot_y=-38.0 + s_idx * 29.0)
+            self._box((sfx, sfy + 0.12, sfz), (0.44 * s_sc, 0.07, 0.40 * s_sc), (232, 74, 22), rot_y=s_idx * 23.0, emissive=True)
+            # Animated low smoldering flames & rising sparks (distance-culled via _campfire_fx)
+            fpiv = Entity(parent=self.root, position=(sfx, sfy, sfz), scale=s_sc * 0.82)
+            outer_f = self._box((0, 0.34, 0), (0.40, 0.48, 0.40), (242, 92, 26), parent=fpiv, emissive=True)
+            inner_f = self._box((0, 0.56, 0), (0.24, 0.36, 0.24), (255, 194, 62), parent=fpiv, emissive=True)
+            embers = [
+                self._box((0, 0.85, 0), (0.09, 0.09, 0.09), (255, 152, 46), parent=fpiv, emissive=True)
+                for _ in range(3)
+            ]
+            self._campfire_fx.append((fpiv, outer_f, inner_f, embers, (sfx, sfy, sfz), 2.3 + s_idx * 1.4))
+
+        # 2. Six blast-tilted weathered-brown Mordheim ruined houses ringing the crater square
         ruin_specs = (
             (-13.5, -9.5, 42.0, 4.8, 4.0, 0),
             (11.5, -11.5, -38.0, 5.0, 4.2, 1),
@@ -8029,33 +8112,104 @@ class WorldScene:
                 position=(hx, hy, hz),
                 rotation=(tilt_x, yaw_deg, tilt_z),
             )
-            # Stone plinth foundation
-            self._box((0.0, 0.45, 0.0), (hw + 0.16, 1.0, hd + 0.16), soot_stone, parent=rpiv)
-            # Lower ruined plaster walls (front wall blasted open in the middle so interior rafters show)
+            seed_b = 700 + variant * 20
+            # Textured soot-brown stone plinth foundation (recessed core + staggered ashlar courses)
+            self._box((0.0, 0.45, 0.0), (hw + 0.16, 1.0, hd + 0.16), plinth_core, parent=rpiv)
+            for p_s in (-1.0, 1.0):
+                self._add_staggered_wall_panel(
+                    rpiv, axis="z", wall_plane=p_s * (hd * 0.5 + 0.08), out_s=p_s,
+                    u0=-(hw * 0.5 + 0.02), u1=(hw * 0.5 + 0.02), y0=0.06, y1=0.89,
+                    n_rows=2, n_cols=5, base_rgb=plinth_stone, seed_tag=seed_b + (0 if p_s < 0 else 1),
+                    gap_u=0.028, gap_y=0.026, d_out_std=0.020, d_out_boss=0.032, tone_spread=11,
+                )
+                self._add_staggered_wall_panel(
+                    rpiv, axis="x", wall_plane=p_s * (hw * 0.5 + 0.08), out_s=p_s,
+                    u0=-(hd * 0.5 + 0.02), u1=(hd * 0.5 + 0.02), y0=0.06, y1=0.89,
+                    n_rows=2, n_cols=4, base_rgb=plinth_stone, seed_tag=seed_b + (2 if p_s < 0 else 3),
+                    gap_u=0.028, gap_y=0.026, d_out_std=0.020, d_out_boss=0.032, tone_spread=11,
+                )
+            # Lower ruined weathered-brown timber/daub walls (recessed dark-brown core + staggered brown planking)
             wall_t = 0.28
-            self._box((0.0, 1.85, -hd * 0.5 + wall_t * 0.5), (hw, 1.9, wall_t), plaster, parent=rpiv)
-            self._box((-hw * 0.5 + wall_t * 0.5, 1.85, 0.0), (wall_t, 1.9, hd - 0.56), plaster, parent=rpiv)
-            self._box((hw * 0.5 - wall_t * 0.5, 1.65, -0.35), (wall_t, 1.5, hd * 0.68), plaster, parent=rpiv)
-            # Front wall broken into two flanking stubs
-            self._box((-hw * 0.34, 1.65, hd * 0.5 - wall_t * 0.5), (hw * 0.30, 1.5, wall_t), plaster, parent=rpiv)
-            self._box((hw * 0.36, 1.40, hd * 0.5 - wall_t * 0.5), (hw * 0.26, 1.0, wall_t), plaster, parent=rpiv)
-            # Charred oak corner timber posts & upper belt beam (proud of plaster to prevent Z-fighting)
+            self._box((0.0, 1.85, -hd * 0.5 + wall_t * 0.5), (hw, 1.9, wall_t), ruin_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="z", wall_plane=-hd * 0.5, out_s=-1.0,
+                u0=-hw * 0.5 + 0.12, u1=hw * 0.5 - 0.12, y0=0.99, y1=2.73,
+                n_rows=4, n_cols=5, base_rgb=ruin_brown, seed_tag=seed_b + 4,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.034, tone_spread=12,
+            )
+            self._add_staggered_wall_panel(
+                rpiv, axis="z", wall_plane=-hd * 0.5 + wall_t, out_s=1.0,
+                u0=-hw * 0.5 + 0.34, u1=hw * 0.5 - 0.34, y0=0.99, y1=2.73,
+                n_rows=4, n_cols=4, base_rgb=(96, 68, 46), seed_tag=seed_b + 5,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.020, d_out_boss=0.030, tone_spread=11,
+            )
+            self._box((-hw * 0.5 + wall_t * 0.5, 1.85, 0.0), (wall_t, 1.9, hd - 0.56), ruin_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="x", wall_plane=-hw * 0.5, out_s=-1.0,
+                u0=-(hd * 0.5 - 0.32), u1=(hd * 0.5 - 0.32), y0=0.99, y1=2.73,
+                n_rows=4, n_cols=4, base_rgb=ruin_brown, seed_tag=seed_b + 6,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.034, tone_spread=12,
+            )
+            self._box((hw * 0.5 - wall_t * 0.5, 1.65, -0.35), (wall_t, 1.5, hd * 0.68), ruin_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="x", wall_plane=hw * 0.5, out_s=1.0,
+                u0=-0.35 - hd * 0.34 + 0.06, u1=-0.35 + hd * 0.34 - 0.06, y0=0.99, y1=2.35,
+                n_rows=3, n_cols=3, base_rgb=ruin_brown, seed_tag=seed_b + 7,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.034, tone_spread=12,
+            )
+            # Front wall broken into two flanking textured brown stubs
+            self._box((-hw * 0.34, 1.65, hd * 0.5 - wall_t * 0.5), (hw * 0.30, 1.5, wall_t), ruin_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="z", wall_plane=hd * 0.5, out_s=1.0,
+                u0=-hw * 0.49 + 0.10, u1=-hw * 0.19 - 0.04, y0=0.99, y1=2.35,
+                n_rows=3, n_cols=2, base_rgb=ruin_brown, seed_tag=seed_b + 8,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.034, tone_spread=12,
+            )
+            self._box((hw * 0.36, 1.40, hd * 0.5 - wall_t * 0.5), (hw * 0.26, 1.0, wall_t), ruin_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="z", wall_plane=hd * 0.5, out_s=1.0,
+                u0=hw * 0.23 + 0.04, u1=hw * 0.49 - 0.10, y0=0.99, y1=1.85,
+                n_rows=2, n_cols=2, base_rgb=ruin_brown, seed_tag=seed_b + 9,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.034, tone_spread=12,
+            )
+            # Charred oak corner timber posts & upper belt beam (proud of staggered wall panels)
             for cx_s in (-1.0, 1.0):
                 for cz_s in (-1.0, 1.0):
                     post_h = 3.2 if (cz_s < 0 or (cx_s < 0 and variant % 2 == 0)) else 2.1
                     self._box((cx_s * (hw * 0.5 + 0.04), 0.95 + post_h * 0.5, cz_s * (hd * 0.5 + 0.04)), (0.22, post_h, 0.22), char_timber, parent=rpiv)
             self._box((0.0, 2.86, -hd * 0.5 - 0.04), (hw + 0.28, 0.18, 0.20), char_timber, parent=rpiv)
-            # Half-collapsed upper story gable & exposed charred rafters
-            self._box((-hw * 0.18, 3.45, -hd * 0.5 + wall_t * 0.5), (hw * 0.62, 1.1, wall_t), plaster, parent=rpiv)
+            # Half-collapsed upper story gable (weathered brown planking) & exposed charred rafters
+            self._box((-hw * 0.18, 3.45, -hd * 0.5 + wall_t * 0.5), (hw * 0.62, 1.1, wall_t), ruin_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="z", wall_plane=-hd * 0.5, out_s=-1.0,
+                u0=-hw * 0.49 + 0.10, u1=hw * 0.13 - 0.05, y0=2.98, y1=3.94,
+                n_rows=2, n_cols=3, base_rgb=(102, 74, 48), seed_tag=seed_b + 10,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.034, tone_spread=12,
+            )
             for r_i in range(4):
                 rx_beam = -hw * 0.38 + r_i * (hw * 0.25)
                 self._box((rx_beam, 3.35, -0.35), (0.14, 0.16, hd * 0.86), char_timber, rot_x=14.0, parent=rpiv)
-            # Leaning stone chimney stack on the side
+            # Leaning russet-brown brick chimney stack on the side (recessed core + staggered brickwork)
             ch_side = -1.0 if variant % 2 == 0 else 1.0
-            self._box((ch_side * (hw * 0.5 + 0.42), 2.45, -hd * 0.18), (0.72, 4.9, 0.72), chimney_col, parent=rpiv)
-            self._box((ch_side * (hw * 0.5 + 0.42), 5.02, -hd * 0.18), (0.86, 0.22, 0.86), soot_dark, parent=rpiv)
+            ch_x = ch_side * (hw * 0.5 + 0.50)
+            ch_z = -hd * 0.18
+            self._box((ch_x, 2.45, ch_z), (0.72, 4.9, 0.72), chimney_core, parent=rpiv)
+            self._add_staggered_wall_panel(
+                rpiv, axis="x", wall_plane=ch_x + ch_side * 0.36, out_s=ch_side,
+                u0=ch_z - 0.32, u1=ch_z + 0.32, y0=0.10, y1=4.82,
+                n_rows=8, n_cols=2, base_rgb=chimney_brick, seed_tag=seed_b + 11,
+                gap_u=0.024, gap_y=0.024, d_out_std=0.020, d_out_boss=0.030, tone_spread=12,
+            )
+            for cz_o in (-1.0, 1.0):
+                self._add_staggered_wall_panel(
+                    rpiv, axis="z", wall_plane=ch_z + cz_o * 0.36, out_s=cz_o,
+                    u0=ch_x - 0.32, u1=ch_x + 0.32, y0=0.10, y1=4.82,
+                    n_rows=8, n_cols=2, base_rgb=chimney_brick, seed_tag=seed_b + (12 if cz_o < 0 else 13),
+                    gap_u=0.024, gap_y=0.024, d_out_std=0.020, d_out_boss=0.030, tone_spread=12,
+                )
+            self._box((ch_x, 5.02, ch_z), (0.86, 0.22, 0.86), (48, 38, 32), parent=rpiv)
             # Scattered fallen rubble & glowing Wyrdstone crystal spur erupting from the corner
-            self._box((0.4, 0.22, hd * 0.5 + 0.85), (0.95, 0.44, 0.72), soot_dark, rot_y=24.0, parent=rpiv)
+            self._box((0.4, 0.22, hd * 0.5 + 0.85), (0.95, 0.44, 0.72), (62, 50, 42), rot_y=24.0, parent=rpiv)
             self._box((-ch_side * (hw * 0.45), 1.35, hd * 0.42), (0.34, 0.92, 0.34), wyrd_core, rot_x=12.0, rot_y=18.0, rot_z=-18.0, parent=rpiv_u, emissive=True)
 
         # 3. Shattered cobblestone lane leading East from the crater to the Quarantine Gate & green street lanterns
@@ -8118,22 +8272,73 @@ class WorldScene:
         for fx_o, fcol in ((-0.65, wyrd_bright), (-0.25, (238, 178, 62)), (0.20, wyrd_core), (0.62, (198, 244, 132))):
             self._box((ax_t + fx_o, ay_t + 1.11, az_t + 0.10), (0.18, 0.30, 0.18), fcol, emissive=True)
 
-        # Fence Corvus's Scavenger Wagon (out_x + 1.5, out_z + 4.4)
+        # Fence Corvus's Scavenger Wagon (out_x + 1.5, out_z + 4.4) — spoked wheels, planked sideboards, ribs & strapped crates
         wx_t, wz_t = out_x + 1.5, out_z + 4.4
         wy_t = float(sample_terrain_height(wx_t, wz_t))
         wpiv = Entity(parent=self._static_parent(wx_t, wz_t, emissive=False), position=(wx_t, wy_t, wz_t), rotation_y=-24.0)
         wpiv_u = Entity(parent=self._static_parent(wx_t, wz_t, emissive=True), position=(wx_t, wy_t, wz_t), rotation_y=-24.0)
-        self._box((0.0, 0.82, 0.0), (2.8, 0.22, 1.55), (92, 68, 46), parent=wpiv)
-        self._box((0.0, 1.22, -0.70), (2.8, 0.60, 0.12), (76, 54, 36), parent=wpiv)
-        self._box((0.0, 1.22, 0.70), (2.8, 0.60, 0.12), (76, 54, 36), parent=wpiv)
-        self._box((-1.34, 1.22, 0.0), (0.12, 0.60, 1.32), (76, 54, 36), parent=wpiv)
+        w_shadow = (46, 32, 22)
+        w_oak = (104, 74, 46)
+        w_trim = (70, 48, 30)
+        w_iron = (44, 46, 52)
+        w_brass = (176, 138, 56)
+        # Undercarriage reach beam & twin axles
+        self._box((0.0, 0.50, 0.0), (2.16, 0.10, 0.14), w_shadow, parent=wpiv)
         for ux in (-0.95, 0.95):
-            for uz in (-0.88, 0.88):
-                self._box((ux, 0.44, uz), (0.76, 0.76, 0.14), char_timber, parent=wpiv)
-        # Crates & a glowing wyrdstone curio box on the wagon bed
-        self._box((-0.55, 1.26, -0.10), (0.72, 0.64, 0.68), (118, 88, 56), parent=wpiv)
-        self._box((0.48, 1.20, 0.12), (0.64, 0.52, 0.62), (104, 78, 50), parent=wpiv)
-        self._box((0.48, 1.56, 0.12), (0.28, 0.28, 0.28), wyrd_bright, parent=wpiv_u, emissive=True)
+            self._box((ux, 0.48, 0.0), (0.14, 0.12, 1.72), w_trim, parent=wpiv)
+        # Four iron-rimmed spoked wheels with staggered wood felloes, oak spokes, hubs & brass caps
+        d_wh, wh_y = 0.78, 0.44
+        for ux in (-0.95, 0.95):
+            for uz_s in (-1.0, 1.0):
+                uz = uz_s * 0.88
+                for ang_r in (0.0, 45.0):
+                    self._box((ux, wh_y, uz), (d_wh, d_wh * 0.42, 0.10), w_iron, rot_z=ang_r, parent=wpiv)
+                    self._box((ux, wh_y, uz), (d_wh * 0.42, d_wh, 0.10), w_iron, rot_z=ang_r, parent=wpiv)
+                    self._box((ux, wh_y, uz + uz_s * 0.016), (d_wh * 0.88, d_wh * 0.36, 0.096), w_trim, rot_z=ang_r, parent=wpiv)
+                    self._box((ux, wh_y, uz + uz_s * 0.016), (d_wh * 0.36, d_wh * 0.88, 0.096), w_trim, rot_z=ang_r, parent=wpiv)
+                self._box((ux, wh_y, uz - uz_s * 0.004), (d_wh * 0.82, 0.060, 0.040), w_oak, parent=wpiv)
+                self._box((ux, wh_y, uz + uz_s * 0.014), (0.060, d_wh * 0.82, 0.040), w_oak, parent=wpiv)
+                self._box((ux, wh_y, uz + uz_s * 0.004), (d_wh * 0.80, 0.055, 0.036), w_oak, rot_z=45.0, parent=wpiv)
+                self._box((ux, wh_y, uz + uz_s * 0.022), (0.055, d_wh * 0.80, 0.036), w_oak, rot_z=45.0, parent=wpiv)
+                self._box((ux, wh_y, uz + uz_s * 0.018), (0.20, 0.20, 0.17), w_trim, parent=wpiv)
+                self._box((ux, wh_y, uz + uz_s * 0.105), (0.11, 0.11, 0.05), w_brass, parent=wpiv)
+        # Recessed wagon bed core + 5 staggered deck planks
+        self._box((0.0, 0.80, 0.0), (2.80, 0.16, 1.52), w_shadow, parent=wpiv)
+        plank_shades = ((96, 68, 42), (108, 78, 50), (88, 62, 38), (102, 72, 46), (94, 66, 40))
+        for p_i in range(5):
+            pz_d = -0.58 + p_i * 0.29
+            self._box((0.0, 0.90, pz_d), (2.74, 0.04, 0.255), plank_shades[p_i], parent=wpiv)
+        # Sideboards & rear headboard: recessed dark core + staggered weathered-brown planking + ribs & top rails
+        for sz_w in (-1.0, 1.0):
+            self._box((0.0, 1.22, sz_w * 0.70), (2.80, 0.60, 0.12), w_shadow, parent=wpiv)
+            self._add_staggered_wall_panel(
+                wpiv, axis="z", wall_plane=sz_w * 0.76, out_s=sz_w,
+                u0=-1.34, u1=1.34, y0=0.94, y1=1.50,
+                n_rows=3, n_cols=4, base_rgb=w_oak, seed_tag=840 + (0 if sz_w < 0 else 1),
+                gap_u=0.022, gap_y=0.020, d_out_std=0.020, d_out_boss=0.032, tone_spread=11,
+            )
+            for rx_rib in (-1.32, -0.44, 0.44, 1.32):
+                self._box((rx_rib, 1.22, sz_w * 0.804), (0.08, 0.62, 0.044), w_trim, parent=wpiv)
+            self._box((0.0, 1.545, sz_w * 0.73), (2.86, 0.05, 0.18), w_trim, parent=wpiv)
+        self._box((-1.34, 1.22, 0.0), (0.12, 0.60, 1.28), w_shadow, parent=wpiv)
+        self._add_staggered_wall_panel(
+            wpiv, axis="x", wall_plane=-1.40, out_s=-1.0,
+            u0=-0.60, u1=0.60, y0=0.94, y1=1.50,
+            n_rows=3, n_cols=2, base_rgb=w_oak, seed_tag=842,
+            gap_u=0.022, gap_y=0.020, d_out_std=0.020, d_out_boss=0.032, tone_spread=11,
+        )
+        self._box((-1.34, 1.545, 0.0), (0.18, 0.05, 1.28), w_trim, parent=wpiv)
+        # Front wooden draft shafts angled down toward the earth
+        for sz_sh in (-0.46, 0.46):
+            self._box((1.92, 0.64, sz_sh), (1.12, 0.08, 0.08), w_trim, rot_z=-12.0, parent=wpiv)
+        # Iron-strapped supply crates & a glowing wyrdstone curio box on the wagon bed
+        self._box((-0.55, 1.24, -0.10), (0.70, 0.64, 0.66), (116, 84, 52), parent=wpiv)
+        self._box((-0.55, 1.04, -0.10), (0.74, 0.06, 0.70), w_iron, parent=wpiv)
+        self._box((-0.55, 1.44, -0.10), (0.74, 0.06, 0.70), w_iron, parent=wpiv)
+        self._box((0.48, 1.18, 0.12), (0.62, 0.52, 0.60), (102, 74, 46), parent=wpiv)
+        self._box((0.48, 1.02, 0.12), (0.66, 0.055, 0.64), w_iron, parent=wpiv)
+        self._box((0.48, 1.34, 0.12), (0.66, 0.055, 0.64), w_iron, parent=wpiv)
+        self._box((0.48, 1.58, 0.12), (0.28, 0.28, 0.28), wyrd_bright, parent=wpiv_u, emissive=True)
 
     def set_npc_ui_enabled(self, enabled: bool) -> None:
         """Show or hide overworld stationary NPC nameplates & speech bubbles."""

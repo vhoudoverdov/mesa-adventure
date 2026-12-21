@@ -45,7 +45,10 @@ MIDNIGHT: RGB = (28, 40, 96)
 ERMINE: RGB = (238, 234, 222)
 SKIN: RGB = (224, 178, 140)
 SKIN_DARK: RGB = (196, 148, 112)
-EYE: RGB = (28, 24, 24)
+SCLERA: RGB = (242, 240, 236)
+EYE: RGB = (48, 36, 28)
+KING_EYE: RGB = (66, 106, 148)
+QUEEN_EYE: RGB = (54, 108, 66)
 BEARD: RGB = (196, 192, 186)
 VIOLET: RGB = (96, 54, 140)
 VIOLET_DARK: RGB = (68, 38, 104)
@@ -146,10 +149,15 @@ def build_king(span: Span, fy: float, cx: float = KING_THRONE_X) -> None:
     b(-0.67, -0.53, 2.85, 2.95, 13.58, 13.74, GOLD_DARK)
     b(-0.69, -0.51, 2.95, 3.13, 13.56, 13.76, GOLD)
     b(-0.63, -0.57, 3.13, 3.23, 13.62, 13.7, JEWEL_RED)
-    # Head: face, beard, hair and features
+    # Head: face, expressive sclera+iris eyes, brows, beard, hair and features
     b(-0.2, 0.2, 2.05, 2.45, 14.02, 14.38, SKIN)
-    b(-0.12, -0.06, 2.24, 2.29, 14.0, 14.02, EYE)
-    b(0.06, 0.12, 2.24, 2.29, 14.0, 14.02, EYE)
+    for s in (-1.0, 1.0):
+        lo, hi = sorted((s * 0.05, s * 0.13))
+        b(lo, hi, 2.23, 2.29, 14.0, 14.02, SCLERA)
+        lo, hi = sorted((s * 0.065, s * 0.11))
+        b(lo, hi, 2.24, 2.28, 13.98, 14.0, KING_EYE)
+        lo, hi = sorted((s * 0.045, s * 0.135))
+        b(lo, hi, 2.3, 2.33, 14.0, 14.02, BEARD)
     b(-0.025, 0.025, 2.2, 2.26, 13.97, 14.02, SKIN_DARK)
     b(-0.18, 0.18, 2.05, 2.15, 13.99, 14.04, BEARD)
     b(-0.14, 0.14, 2.15, 2.2, 13.97, 14.04, BEARD)
@@ -221,10 +229,13 @@ def build_queen(span: Span, fy: float, cx: float = QUEEN_THRONE_X) -> None:
         b(lo, hi, 1.46, 1.66, 13.78, 13.95, SILVER)
         lo, hi = sorted((s * 0.4, s * 0.5))
         b(lo, hi, 1.48, 1.62, 13.7, 13.78, SKIN)
-    # Head, long hair, features
+    # Head, long hair, expressive sclera+iris eyes and features
     b(-0.17, 0.17, 1.9, 2.28, 14.0, 14.3, SKIN)
-    b(-0.1, -0.06, 2.1, 2.15, 13.98, 14.0, EYE)
-    b(0.06, 0.1, 2.1, 2.15, 13.98, 14.0, EYE)
+    for s in (-1.0, 1.0):
+        lo, hi = sorted((s * 0.045, s * 0.115))
+        b(lo, hi, 2.09, 2.15, 13.98, 14.0, SCLERA)
+        lo, hi = sorted((s * 0.058, s * 0.098))
+        b(lo, hi, 2.1, 2.14, 13.96, 13.98, QUEEN_EYE)
     b(-0.04, 0.04, 1.97, 2.0, 13.98, 14.0, JEWEL_RED)
     b(-0.19, 0.19, 2.18, 2.32, 13.98, 14.33, HAIR_AUBURN)
     b(-0.2, 0.2, 1.3, 2.18, 14.3, 14.35, HAIR_AUBURN)
@@ -267,8 +278,10 @@ def build_guard(span: Span, fy: float, gx: float, gz: float, inward: float) -> N
     b(-0.2, 0.2, 1.5, 1.58, gz - 0.14, gz + 0.1, STEEL)  # gorget
     b(-0.17, 0.17, 1.58, 1.9, gz - 0.14, gz + 0.1, SKIN)  # face
     for s in (-1.0, 1.0):
-        lo, hi = sorted((s * 0.05, s * 0.1))
-        b(lo, hi, 1.64, 1.68, gz - 0.16, gz - 0.14, EYE)
+        lo, hi = sorted((s * 0.045, s * 0.115))
+        b(lo, hi, 1.635, 1.685, gz - 0.16, gz - 0.14, SCLERA)
+        lo, hi = sorted((s * 0.06, s * 0.1))
+        b(lo, hi, 1.645, 1.675, gz - 0.18, gz - 0.16, EYE)
         lo, hi = sorted((s * 0.17, s * 0.2))
         b(lo, hi, 1.58, 1.74, gz - 0.1, gz + 0.1, STEEL)  # cheek guard
     b(-0.2, 0.2, 1.74, 1.98, gz - 0.17, gz + 0.13, STEEL)  # helm

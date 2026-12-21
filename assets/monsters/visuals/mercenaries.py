@@ -151,11 +151,13 @@ class BarbarianMercenaryVisual:
         for sy_c in (1.16, 1.00, 0.84, 0.68):
             self._default_chest_parts.append(part((0.0, sy_c, -0.294), (0.52, 0.05, 0.022), tiger_stripe))
 
-        # Head, fiery braided beard & default horned northern iron helm
+        # Head, expressive eyes (white sclera, steel-blue iris, fiery brows), braided beard & horned northern helm
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.43, 0.0))
         part((0.0, 0.19, 0.0), (0.40, 0.38, 0.38), skin, par=self.head_pivot)
-        part((-0.09, 0.22, 0.206), (0.06, 0.055, 0.024), (28, 24, 22), par=self.head_pivot)
-        part((0.09, 0.22, 0.206), (0.06, 0.055, 0.024), (28, 24, 22), par=self.head_pivot)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.092, 0.22, 0.197), (0.078, 0.060, 0.018), (242, 240, 236), par=self.head_pivot)
+            part((sgn * 0.090, 0.22, 0.211), (0.044, 0.042, 0.014), (66, 106, 148), par=self.head_pivot)
+            part((sgn * 0.094, 0.275, 0.199), (0.092, 0.026, 0.018), beard, par=self.head_pivot)
         part((0.0, 0.04, 0.175), (0.32, 0.20, 0.12), beard, par=self.head_pivot)
         self._default_head_parts: list[Entity] = [
             part((0.0, 0.39, 0.0), (0.44, 0.16, 0.44), steel_dk, par=self.head_pivot),

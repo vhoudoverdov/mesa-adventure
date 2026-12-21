@@ -133,6 +133,7 @@ class TavernNPC:
     room_number: int | None = None
     waypoints: tuple[tuple[float, float], ...] = ()
     weapon_drawn: bool = False
+    eye_rgb: tuple[int, int, int] | None = None
     # Dynamic animation & chat state
     home_x: float = 0.0
     home_z: float = 0.0
