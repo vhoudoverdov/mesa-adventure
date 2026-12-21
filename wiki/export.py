@@ -998,7 +998,7 @@ def _extract_professions() -> list[dict[str, Any]]:
         n_tree, n_parts = _serialize_entity(n_root, set())
         s_tree, _ = _serialize_entity(s_root, set())
         dep_parts = [f"{qty}x {DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title()}" for d, qty in rec.deposits]
-        if rec.kind == "ammo":
+        if rec.kind in ("ammo", "gem"):
             m_label, m_unit = "Yield (Normal / Masterwork)", "pcs"
             m_min, m_max = int(rec.ammo_qty), int(rec.mw_ammo_qty)
         elif rec.kind == "crystal":
@@ -2105,8 +2105,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         wrap_leather = (96, 58, 36)
         brass = (222, 178, 68)
         shaft_w = (166, 124, 74)
-        steel = (216, 228, 244)
-        steel_hi = (242, 248, 255)
+        steel = tuple(getattr(item_obj, "projectile_rgb", (216, 228, 244)))
+        steel_hi = tuple(min(255, int(c * 1.15) + 14) for c in steel)
         fletch_c = (168, 48, 44)
         nock_c = (126, 136, 152)
         parts.extend([
@@ -2147,8 +2147,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         _add_chain([(-0.36, 1.84), (0.0, 1.50), (0.36, 1.84)], [0.04, 0.04], 0.04, [band_c, band_c], overlap=0.03)
     elif icon == "pellets":
         # Leather pouch heaped with round fired-clay slingshot pellets
-        clay = (198, 122, 86)
-        clay_hi = (232, 172, 134)
+        clay = tuple(getattr(item_obj, "projectile_rgb", (198, 122, 86)))
+        clay_hi = tuple(min(255, int(c * 1.18) + 18) for c in clay)
         parts.extend([
             _diorama_part("cube", (0.0, 0.78, 0.0), (0.74, 0.46, 0.46), (96, 58, 36)),
             _diorama_part("cube", (0.0, 1.00, 0.0), (0.78, 0.08, 0.50), (150, 100, 62)),
