@@ -83,7 +83,7 @@ class TestClock(unittest.TestCase):
         self.assertEqual(a, b)                  # seeded by serial + attempt, not by the RNG instance
         packs = len(a)
         self.assertGreater(packs, 2)
-        self.assertLess(packs, 20)              # a trickle (<= ~40 attempts at 22%), never a flood
+        self.assertLess(packs, 26)              # steady trickle (~50 attempts at 30%), never a flood
         self.assertTrue(all(1 <= len(r.species) <= 3 for r in a))
         self.assertTrue(all(s in dict(bm.SPECIES_WEIGHTS) for r in a for s in r.species))
         ids = {r.monster_id(i) for r in a for i in range(len(r.species))}

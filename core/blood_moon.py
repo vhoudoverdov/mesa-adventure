@@ -35,11 +35,11 @@ MIN_GAP_NIGHTS: int = 8
 MAX_GAP_NIGHTS: int = 14
 FIRST_GAP_NIGHTS: tuple[int, int] = (3, 9)
 
-ATTEMPT_HOURS: float = 0.25       # one spawn roll per quarter game-hour of moonlight (~17 s at LIVE speed)
-PROC_CHANCE: float = 0.22
+ATTEMPT_HOURS: float = 0.20       # one spawn roll per fifth game-hour of moonlight (~13.5 s at LIVE speed)
+PROC_CHANCE: float = 0.30
 MIN_SPAWN_INTENSITY: float = 0.5  # no spawns while the red is still fading in/out
-MAX_LIVE: int = 8                 # live blood-moon undead at once (memory cap)
-PACK_COUNTS: tuple[tuple[int, float], ...] = ((1, 0.60), (2, 0.28), (3, 0.12))
+MAX_LIVE: int = 12                # live blood-moon undead at once (memory cap)
+PACK_COUNTS: tuple[tuple[int, float], ...] = ((1, 0.48), (2, 0.34), (3, 0.18))
 SPECIES_WEIGHTS: tuple[tuple[str, float], ...] = (
     ("skeleton", 5.0), ("mummy", 2.0), ("ghost", 2.0), ("mage", 1.0),
 )
