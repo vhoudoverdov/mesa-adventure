@@ -593,6 +593,16 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 self.assertEqual(game.current_zone, int_zone)
                 self.assertTrue(game.zones.is_scene_loaded(int_zone))
                 game.update()
+                if int_zone == "tavern":
+                    tav_scene = game.zones.get_scene("tavern")
+                    vis_geoms = sum(
+                        1 for g in tav_scene.root.findAllMatches("**/+GeomNode") if not g.isHidden()
+                    )
+                    self.assertLess(vis_geoms, 300, f"Pinecrest Inn GeomNodes regressed: {vis_geoms}")
+                    self.assertEqual(
+                        sum(len(h.findAllMatches("**/+GeomNode")) for _, h in tav_scene._door_pivots),
+                        len(tav_scene._door_pivots),
+                    )
                 game.exit_interior()
                 self.assertFalse(game.zones.is_scene_loaded(int_zone))
 
