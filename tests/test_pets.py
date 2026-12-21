@@ -1,0 +1,161 @@
+"""Cosmetic familiars: charm items, headless follow AI, persistence and vendor shelves."""
+from __future__ import annotations
+
+import math
+import unittest
+
+from assets.items import ITEM_CATALOG, PET_CATALOG, PET_SPECS, make_inventory_item
+from assets.npcs.vendors import PROFILE_BY_SHOP, vendor_stock_items
+from core.inventory import equip_slot_key
+from core.pets import (
+    HOVER_MAX_ABOVE_GROUND,
+    SNAP_DISTANCE,
+    CosmeticPet,
+    PetManager,
+    owns_pet_item,
+)
+
+
+def _flat(_x: float, _z: float, _ref: float) -> tuple[float, bool]:
+    return 0.0, False
+
+
+class PetItemTests(unittest.TestCase):
+    def test_two_pet_charms_registered(self) -> None:
+        self.assertEqual(set(PET_CATALOG), {"truffle_piglet_figurine", "pocket_dragonling_scale"})
+        for iid in PET_CATALOG:
+            self.assertIn(iid, ITEM_CATALOG)
+
+    def test_pet_charm_is_never_equippable_rolled_or_socketed(self) -> None:
+        for iid in PET_CATALOG:
+            it = make_inventory_item(iid)
+            self.assertEqual((it.category, it.subtype), ("trinket", "pet"))
+            self.assertIsNone(equip_slot_key(it))
+            self.assertEqual(it.affixes, [])
+            self.assertEqual(it.sockets, 0)
+            self.assertFalse(it.equipped)
+
+    def test_sold_at_trinket_vendors(self) -> None:
+        ids = {str(it.id) for it in vendor_stock_items(PROFILE_BY_SHOP["faire_trinkets"], 0)}
+        self.assertTrue(set(PET_CATALOG).issubset(ids))
+
+    def test_pet_modules_stay_out_of_monster_systems(self) -> None:
+        import core.pets as pets_mod
+
+        src = open(pets_mod.__file__, encoding="utf-8").read()
+        self.assertNotIn("assets.monsters", src)
+        self.assertFalse(hasattr(CosmeticPet, "take_damage"))
+
+
+class PetFollowTests(unittest.TestCase):
+    def _walk(self, pet: CosmeticPet, seconds: float, speed: float = 4.5, start_x: float = 0.0) -> float:
+        px = start_x
+        dt = 1.0 / 60.0
+        for _ in range(int(seconds / dt)):
+            px += speed * dt
+            pet.update(dt, px, 0.0, 0.0, _flat)
+        return px
+
+    def test_follows_without_crowding_the_player(self) -> None:
+        for spec in PET_SPECS:
+            pet = CosmeticPet(spec)
+            pet.place_near(0.0, 0.0, 0.0, 90.0, _flat)
+            px = self._walk(pet, 6.0)
+            gap = math.hypot(pet.x - px, pet.z)
+            self.assertLess(gap, 3.5, spec.pet_id)
+            self.assertGreater(gap, 0.6, spec.pet_id)
+
+    def test_ground_pet_hugs_terrain_and_hover_pet_stays_below_shoulder(self) -> None:
+        def hilly(x: float, z: float, _r: float) -> tuple[float, bool]:
+            return 0.3 * math.sin(x * 0.4), False
+
+        for spec in PET_SPECS:
+            pet = CosmeticPet(spec)
+            pet.place_near(0.0, 0.0, 0.0, 90.0, hilly)
+            px, dt = 0.0, 1.0 / 60.0
+            for _ in range(600):
+                px += 3.0 * dt
+                pet.update(dt, px, 0.3 * math.sin(px * 0.4), 0.0, hilly)
+                gy = hilly(pet.x, pet.z, 0.0)[0]
+                if spec.locomotion == "ground":
+                    self.assertAlmostEqual(pet.y, gy, places=3)
+                else:
+                    self.assertLessEqual(pet.y - gy, HOVER_MAX_ABOVE_GROUND + 1e-6)
+                    self.assertGreater(pet.y - gy, 0.4)
+
+    def test_ground_pet_refuses_water(self) -> None:
+        def lake(x: float, _z: float, _r: float) -> tuple[float, bool]:
+            return 0.0, x > 4.0
+
+        spec = next(s for s in PET_SPECS if s.locomotion == "ground")
+        pet = CosmeticPet(spec)
+        pet.place_near(0.0, 0.0, 0.0, 90.0, lake)
+        for _ in range(900):
+            pet.update(1.0 / 60.0, 8.0, 0.0, 0.0, lake)  # player stands in/behind the lake
+        self.assertLessEqual(pet.x, 4.1)
+
+    def test_steps_aside_when_player_walks_into_it(self) -> None:
+        spec = PET_SPECS[0]
+        pet = CosmeticPet(spec)
+        pet.place_near(0.0, 0.0, 0.0, 0.0, _flat)
+        pet.x, pet.z = 0.3, 0.2
+        for _ in range(60):
+            pet.update(1.0 / 60.0, 0.0, 0.0, 0.0, _flat)
+        self.assertGreater(math.hypot(pet.x, pet.z), 0.9)
+
+    def test_far_gap_and_zone_change_snap_next_to_player(self) -> None:
+        mgr = PetManager()
+        self.assertTrue(mgr.summon("pocket_dragonling", 0.0, 0.0, 0.0, 0.0, _flat, zone_key="overworld"))
+        mgr.update(1.0 / 60.0, 500.0, 0.0, 0.0, 0.0, _flat, zone_key="overworld")
+        self.assertLess(math.hypot(mgr.pet.x - 500.0, mgr.pet.z), SNAP_DISTANCE)
+        mgr.update(1.0 / 60.0, -80.0, 0.0, 40.0, 0.0, _flat, zone_key="tavern")  # new zone
+        self.assertLess(math.hypot(mgr.pet.x + 80.0, mgr.pet.z - 40.0), 3.0)
+
+    def test_only_one_pet_and_toggle_dismisses(self) -> None:
+        mgr = PetManager()
+        args = (0.0, 0.0, 0.0, 0.0, _flat)
+        self.assertTrue(mgr.toggle("truffle_piglet", *args))
+        self.assertTrue(mgr.toggle("pocket_dragonling", *args))
+        self.assertEqual(mgr.active_pet_id, "pocket_dragonling")
+        self.assertFalse(mgr.toggle("pocket_dragonling", *args))
+        self.assertIsNone(mgr.pet)
+        self.assertFalse(mgr.summon("not_a_pet", *args))
+
+
+class PetPersistenceTests(unittest.TestCase):
+    def test_profile_round_trip_and_sanitising(self) -> None:
+        from assets.professions.core import PlayerProfile
+
+        prof = PlayerProfile()
+        prof.active_pet = "truffle_piglet"
+        prof.pets_discovered = {"truffle_piglet", "pocket_dragonling"}
+        data = prof.to_dict()
+        back = PlayerProfile.from_dict(data)
+        self.assertEqual(back.active_pet, "truffle_piglet")
+        self.assertEqual(back.pets_discovered, {"truffle_piglet", "pocket_dragonling"})
+        data["active_pet"] = "bogus"
+        data["pets_discovered"] = ["bogus", "pocket_dragonling"]
+        back2 = PlayerProfile.from_dict(data)
+        self.assertEqual(back2.active_pet, "")
+        self.assertEqual(back2.pets_discovered, {"pocket_dragonling"})
+
+    def test_owns_pet_item_scans_the_bags(self) -> None:
+        from core.inventory import Inventory
+
+        inv = Inventory()
+        self.assertFalse(owns_pet_item(inv, "truffle_piglet"))
+        inv.active_bag.slots[0] = make_inventory_item("truffle_piglet_figurine")
+        self.assertTrue(owns_pet_item(inv, "truffle_piglet"))
+
+
+class CatchBookTabTests(unittest.TestCase):
+    def test_every_catalog_tab_is_on_the_tab_bar(self) -> None:
+        from ui.catch_book import CatchBookUI
+
+        bar = {k for _cap, tabs in CatchBookUI._TAB_GROUPS for k, _n, _l in tabs}
+        self.assertEqual(bar, set(CatchBookUI._CATALOG_BY_PROFESSION))
+        self.assertIn("pets", bar)
+
+
+if __name__ == "__main__":
+    unittest.main()

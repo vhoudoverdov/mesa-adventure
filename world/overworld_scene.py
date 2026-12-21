@@ -849,7 +849,10 @@ class WorldScene:
 
         cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
         cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
-        wet = cell_min_y < cell_wy + 0.08
+        # Only cells whose lowest corner is genuinely under the surface get water. The old `+ 0.08` slack also meshed
+        # land up to 8 cm ABOVE the water, leaving a translucent quad ~1 cm under the grass that z-fought with the
+        # terrain (a "puddle" flickering in and out, e.g. at -86, 194). A cell with a >=3 cm dip still gets its quad.
+        wet = cell_min_y < cell_wy - 0.03
         wj, wi = np.where(wet)
         if len(wj) == 0:
             return None

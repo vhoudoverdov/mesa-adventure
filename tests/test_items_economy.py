@@ -471,7 +471,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 434)
+        self.assertEqual(len(wiki_data["items"]), 436)  # +2 cosmetic familiar charms (pet_catalog)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 198)
         for it in armor_wiki:
@@ -665,7 +665,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix.target, vespera)
 
         stock = get_merchant_pool("faire_trinkets")
-        self.assertEqual(len(stock), 34)
+        self.assertEqual(len(stock), 36)  # 20 common + 16 magic/renowned/sacred trinkets... +2 familiar charms
         self.assertTrue(set(TRINKET_CATALOG.keys()).issubset({it.item_id for it in stock}))
         _, _, tot_pages = paginate_merchant_stock(stock, 0)
         self.assertEqual(tot_pages, 2)
@@ -683,7 +683,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinket_wiki), 37)
+        self.assertEqual(len(trinket_wiki), 39)
         for it in trinket_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 

@@ -103,6 +103,15 @@ from assets.items.sword_catalog import (
     SwordVisual,
     get_sword_visual,
 )
+from assets.items.pet_catalog import (
+    PET_CATALOG,
+    PET_SPEC_BY_ID,
+    PET_SPEC_BY_ITEM_ID,
+    PET_SPECS,
+    PetCharmItem,
+    PetSpec,
+    pet_spec_for_item_id,
+)
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem, TrinketSpec
 from assets.items.catalog import (
     ITEM_CATALOG,
@@ -198,6 +207,13 @@ __all__ = [
     "CharmItem",
     "TrinketSpec",
     "CatalogTrinketItem",
+    "PET_CATALOG",
+    "PET_SPEC_BY_ID",
+    "PET_SPEC_BY_ITEM_ID",
+    "PET_SPECS",
+    "PetCharmItem",
+    "PetSpec",
+    "pet_spec_for_item_id",
     "TRINKET_SPECS",
     "TRINKET_CATALOG",
     "ProfessionItem",

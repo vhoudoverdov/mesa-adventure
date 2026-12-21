@@ -801,6 +801,28 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.034, 0.038), color=color.rgb32(198, 62, 128)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.022, 0.010), color=color.rgb32(242, 198, 72)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(252, 222, 92)), bin_base + 2)
+    elif icon_key == "trinket_pet_piglet":
+        # Pink piglet figurine with black ears, eye patch and hooves
+        pink = color.rgb32(244, 168, 184)
+        blk = color.rgb32(28, 24, 30)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.040, 0.022), color=pink), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, 0.0), scale=(0.016, 0.022), color=blk), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.022, 0.006), scale=(0.018, 0.020), color=pink), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.030, 0.003), scale=(0.008, 0.009), color=color.rgb32(226, 132, 156)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.018, 0.017), scale=(0.008, 0.010), color=blk), bin_base + 1)
+        for lx in (-0.014, 0.012):
+            _ui_layer(Entity(parent=root, model="quad", position=(lx, -0.017), scale=(0.008, 0.012), color=blk), bin_base)
+    elif icon_key == "trinket_pet_dragon":
+        # Scarlet dragonling with spread wings and a cream belly
+        red = color.rgb32(206, 40, 46)
+        wing = color.rgb32(150, 24, 36)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.020, 0.010), scale=(0.022, 0.016), rotation_z=24, color=wing), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.020, 0.010), scale=(0.022, 0.016), rotation_z=-24, color=wing), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.022, 0.030), color=red), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.012, 0.018), color=color.rgb32(246, 196, 112)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.020), scale=(0.018, 0.014), color=red), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, 0.022), scale=(0.004, 0.004), color=color.rgb32(255, 224, 70)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.004, 0.022), scale=(0.004, 0.004), color=color.rgb32(255, 224, 70)), bin_base + 2)
     elif icon_key == "trinket_instrument":
         # Golden bardic lyre silhouette (soundbox base, twin arms, crossbar, gleaming strings)
         wood = color.rgb32(188, 132, 62)
@@ -895,6 +917,7 @@ class InventoryUI:
         self._on_consume = on_consume
         self._on_use_charge = on_use_charge
         self.on_right_click_transfer: Callable[[int], bool] | None = None
+        self.on_use_pet: Callable[[int], bool] | None = None  # click-to-summon cosmetic familiar charms
         self.on_shift_click_slot: Callable[[int], bool] | None = None
         self.on_split_cancel: Callable[[], None] | None = None
         self.pending_split: PendingSplit | None = None
@@ -1632,6 +1655,15 @@ class InventoryUI:
                 self.refresh()
                 return
             item = self._visible_item(hov)
+            if (
+                item is not None
+                and (item.subtype or "") == "pet"
+                and self.on_use_pet is not None
+                and self.on_use_pet(hov)
+            ):
+                self.selected_slot = None
+                self.refresh()
+                return
             if item is not None and (
                 getattr(item, "has_usable_spell_charges", False)
                 or (getattr(item, "max_charges", 0) > 0 and bool(getattr(item, "spell_id", "")))
@@ -1905,6 +1937,9 @@ class InventoryUI:
                 self.refresh()
                 if ok and self._on_changed is not None:
                     self._on_changed()
+            return
+        if (item.subtype or "") == "pet" and self.on_use_pet is not None and self.on_use_pet(slot_idx):
+            self.refresh()
             return
         ok, msg = self.inventory.equip_slot(slot_idx)
         self.refresh()  # normalises: unequipped gear returns to the grid (equip_slot only flips the flag)

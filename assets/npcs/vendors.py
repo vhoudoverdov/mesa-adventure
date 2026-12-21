@@ -74,8 +74,9 @@ _PROFILES: tuple[VendorProfile, ...] = (
     ),
     VendorProfile(
         "merchant_vespera", "faire_trinkets", ("trinket",), stock_size=16, rotating=5,
+        always=("truffle_piglet_figurine", "pocket_dragonling_scale"),
         taste=(("charm", 1.2), ("renowned", 0.7)), markup=1.04, buy_bias=1.06, good="charms", guild="wayfarers",
-        blurb="amulets and pocket charms",
+        blurb="amulets, pocket charms and familiar figurines",
     ),
     VendorProfile(
         "merchant_orin", "faire_magic_weapons", ("weapon",), stock_size=16, rotating=5, subtypes=("staff",),
@@ -143,7 +144,7 @@ _PROFILES: tuple[VendorProfile, ...] = (
     ),
     VendorProfile(
         "wandering_jester_quill", "wandering_jester", ("trinket", "weapon", "consumable"), stock_size=12, rotating=12,
-        subtypes=("necklace", "charm", "staff"), reagents=True,
+        subtypes=("necklace", "charm", "pet", "staff"), reagents=True,
         taste=(("renowned", 1.6), ("magic", 1.4), ("charm", 1.2)), markup=1.18, buy_bias=1.12, good="charms",
         guild=None, blurb="curios gathered from far-off lands; the stock changes with every stop",
         display_name="Quill Marrowmere", estate=180_000,
