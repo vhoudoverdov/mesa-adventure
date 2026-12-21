@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 import textwrap
 
-import numpy as np
 from panda3d.core import Point2, Point3
 from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window

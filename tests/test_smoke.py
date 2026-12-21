@@ -634,26 +634,21 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.update()
 
 
-# Run companion offscreen smoke suites in the same single-boot session during pre-PR verification
-from tests.test_auction_house_smoke import TestAuctionHouseSmoke  # noqa: E402
-from tests.test_merc_errand_smoke import TestMercErrandSmoke  # noqa: E402
-from tests.test_vendors_smoke import TestVendorsSmoke  # noqa: E402
-
-
 def load_tests(
     loader: unittest.TestLoader,
     standard_tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
-    """Run `TestOffscreenStartupSmoke` first on the fresh boot before companion smoke suites."""
+    """Run `TestOffscreenStartupSmoke` first on the fresh boot, then auto-discover all `test_*_smoke.py` suites."""
+    import importlib
+    from pathlib import Path
+
     suite = unittest.TestSuite()
-    for cls in (
-        TestOffscreenStartupSmoke,
-        TestAuctionHouseSmoke,
-        TestMercErrandSmoke,
-        TestVendorsSmoke,
-    ):
-        suite.addTests(loader.loadTestsFromTestCase(cls))
+    suite.addTests(loader.loadTestsFromTestCase(TestOffscreenStartupSmoke))
+    tests_dir = Path(__file__).resolve().parent
+    for path in sorted(tests_dir.glob("test_*_smoke.py")):
+        mod = importlib.import_module(f"tests.{path.stem}")
+        suite.addTests(loader.loadTestsFromModule(mod))
     return suite
 
 

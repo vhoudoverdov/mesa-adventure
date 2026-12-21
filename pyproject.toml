@@ -25,3 +25,16 @@ py-modules = ["main"]
 
 [tool.setuptools.packages.find]
 include = ["assets*", "world*", "core*", "ui*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["F", "E711", "E712", "W605"]
+
+[tool.ruff.lint.per-file-ignores]
+"assets/items/catalog.py" = ["F401"]
+"tests/_mesa_base.py" = ["F401"]
+"tests/test_mesa.py" = ["F401"]
+"**/__init__.py" = ["F401"]

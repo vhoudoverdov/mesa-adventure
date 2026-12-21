@@ -24,7 +24,7 @@ from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
 from assets.weapons import weapon_from_inventory_item
 from assets.monsters import LootChest
-from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
+from assets.professions.fishing import FishingSession
 from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
 from ui.padlock_widget import close_click_recent
@@ -76,13 +76,12 @@ from core.history import WorldHistory
 from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interaction
 from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
-from core.quests import QuestLog
 from core import merc_roster
 from core.merc_errand import MercErrand, errand_fee, format_clock, is_outdoors
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
-from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
+from assets.professions.mining import MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
 from assets.npcs.mmo_visuals import MMOVisuals
@@ -90,7 +89,7 @@ from assets.npcs.townsfolk import AUCTIONEER_ID
 from core.player import CameraRig, ExplorerController, front_facing_cam_yaw
 from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
 from core.updater import ManualUpdater, spawn_restarted_game
-from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
+from world.tomb_dungeon import DIR_OPPOSITE, TombDungeon
 from world.tomb_scene import TombScene
 from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
 from world.tavern_scene import TavernScene
@@ -5527,7 +5526,7 @@ class MesaUrsinaApp:
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
                 p = self.save_screenshot()
-                print(f"Saved Catch Book screenshot: {p}")
+                self.set_toast(f"Saved screenshot: {p.name}")
             return
 
         if key in ("m", "tab"):

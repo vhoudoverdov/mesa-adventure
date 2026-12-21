@@ -1,0 +1,25 @@
+name: Headless Unit Tests
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install headless test dependency
+        run: pip install --quiet numpy
+
+      - name: Run headless unit & AST static-analysis suite
+        run: python -m unittest -q -b tests/test_mesa.py

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from assets.magic import ApprenticeMagicBolt, MagicAttack, MagicProjectile, SpellSlot
+from assets.magic import ApprenticeMagicBolt, MagicAttack, SpellSlot
 from assets.monsters.base import Fiend, _wrap_deg
 
 

@@ -18,12 +18,12 @@ from assets.items import (
     equipped_tool_tier,
     make_inventory_item,
 )
-from assets.items.rolls import is_socket_eligible, maybe_roll_sockets
+from assets.items.rolls import is_socket_eligible
 from assets.monsters import Skeleton
 from assets.professions import alchemy as alch
 from assets.professions import forgecraft as fc
 from assets.professions.core import PlayerProfile
-from assets.professions.fishing import FISH_CATALOG, roll_fish_catch
+from assets.professions.fishing import roll_fish_catch
 from assets.professions.herbalism import HERB_CATALOG, HerbNode, can_gather_herb
 from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MiningSession, OreDeposit
 from assets.weapons import InventoryRangedWeapon, weapon_from_inventory_item

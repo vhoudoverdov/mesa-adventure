@@ -15,7 +15,6 @@ import random
 
 from ui.world_plate import PlateGroup
 from ursina import AmbientLight, DirectionalLight, Entity, Vec4, camera, color, destroy
-from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.candle_props import FlameSpec, animate_candle_flames, spawn_candle_flames
@@ -30,7 +29,7 @@ from world.castle_data import (
 )
 from world.castle_royals import build_throne_room
 from world.door_props import emit_planked_door
-from world.mesh_utils import batch_static_bucket, destroy_scene_light, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, destroy_scene_light
 
 RGB = tuple[int, int, int]
 

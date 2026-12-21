@@ -17,7 +17,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
-from world.mesh_utils import batch_static_bucket, destroy_scene_light, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, destroy_scene_light
 
 
 class BellShrineScene:

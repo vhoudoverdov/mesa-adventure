@@ -6,7 +6,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.candle_props import add_votive_candle_cluster
 from world.door_props import emit_planked_door
-from world.mesh_utils import batch_static_bucket, destroy_scene_light, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket, destroy_scene_light
 from world.fortress_data import (
     FORTRESS_CEIL_Y,
     FORTRESS_CHEST_POS,

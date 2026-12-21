@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 from ursina import Entity, Texture, Vec3, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -25,7 +24,7 @@ from world.candle_props import (
 from world.statue_props import add_orthodox_statue
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.indoor_cutaway import WALL_KEYS, WALL_LOW_SCALE, classify_box, hidden_walls, occluding_pillars
-from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
+from world.mesh_utils import batch_static_bucket
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 from world.tomb_layouts import sample_floor_zones
 

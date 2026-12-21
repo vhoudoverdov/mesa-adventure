@@ -6,7 +6,6 @@ Shiny luminous variants, and skill-scaled gathering progression.
 """
 from __future__ import annotations
 
-import math
 import random
 from dataclasses import dataclass
 

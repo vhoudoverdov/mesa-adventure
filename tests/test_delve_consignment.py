@@ -13,7 +13,6 @@ from core.auction_house import (
 from core.economy import vendor_buy_unit_price
 from core.emergence import EmergenceManager
 from core.inventory import Inventory
-from core.living_dungeons import DUNGEON_SPECS
 
 
 class TestDelveConsignment(unittest.TestCase):

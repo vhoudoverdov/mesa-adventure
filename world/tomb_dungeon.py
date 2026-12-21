@@ -15,7 +15,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, LootChest, Monster, spawn_monster
+from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.mining import OreDeposit
 from world.indoor_cutaway import CUTAWAY_MARGIN
 from world.overworld_data import CircleCollider

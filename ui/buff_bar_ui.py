@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse, window
+from ursina import Entity, Text, camera, color, mouse, window
 from ursina.shaders import unlit_shader
 
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager

@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from assets.items.base import AmmoItem, BowItem, DaggerItem, ItemRarity
-from assets.items.rolls import StatRollSpec, apply_tattooed_affixes, compute_rolled_value_copper, roll_stat_specs
+from assets.items.rolls import StatRollSpec, compute_rolled_value_copper, roll_stat_specs
 
 
 # ---------------------------------------------------------------------------
