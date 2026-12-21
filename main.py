@@ -5868,6 +5868,14 @@ class MesaUrsinaApp:
                 self.catch_book.move_selection(-1)
             elif key in ("down arrow", "s"):
                 self.catch_book.move_selection(1)
+            elif key == "scroll up":
+                self.catch_book.scroll(-1)
+            elif key == "scroll down":
+                self.catch_book.scroll(1)
+            elif key == "a":
+                self.catch_book.step_selection(-1)
+            elif key == "d":
+                self.catch_book.step_selection(1)
             elif key == "1":
                 self.catch_book.set_tab("fishing")
             elif key == "2":
