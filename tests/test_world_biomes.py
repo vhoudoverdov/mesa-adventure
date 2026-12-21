@@ -83,6 +83,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             "caldera": CALDERA_CENTER,
             "dark_forest": (-64.0, 194.0),
             "crownwatch": (128.0, 194.0),
+            "cinderstead": (-188.0, -60.0),
         }
         self.assertEqual(set(centers.keys()), set(BIOME_IDS))
         for bid, (cx, cz) in centers.items():
@@ -433,8 +434,8 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             {lm.id for lm in cw_lms},
             {"crownwatch_library", "crownwatch_temple", "crownwatch_faire", "crownwatch_castle", "crownwatch_tailor", "crownwatch_tanner"},
         )
-        # All landmarks must strictly be enterable tombs/dungeons or buildings (22 total: +tailor, tanner, trapper lodge, Deepforge)
-        self.assertEqual(len(self.world.landmarks), 22)
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (24 total: +Cinderstead Crater & Outskirts)
+        self.assertEqual(len(self.world.landmarks), 24)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_campfire_accelerated_health_regeneration(self):

@@ -230,6 +230,18 @@ MONSTER_LORE: dict[str, str] = {
         "An armored royal-blue escort sworn to the Royal Forest Road wagon, "
         "peaceful toward wayfarers unless provoked or the royal horses are harmed."
     ),
+    "wyrd_hound": (
+        "A gaunt, ash-pelted stray hound of Cinderstead with jagged glowing green Wyrdstone "
+        "spines erupting along its ridge, prowling the ruined lanes in restless pairs."
+    ),
+    "cinder_flagellant": (
+        "A tattered, soot-daubed Cinderstead zealot driven mad by the falling comet, "
+        "swinging a glowing wyrdstone-crusted bell-censer through the shattered square."
+    ),
+    "plague_scavenger": (
+        "A beaked-mask warband raider picking over Cinderstead's crater for shards, "
+        "lobbing volatile green wyrd-flasks before darting back into the rubble."
+    ),
 
     # Mercenaries
     "merc_barbarian": (
@@ -309,6 +321,14 @@ MONSTER_LORE: dict[str, str] = {
     "church_mouse": (
         "A tiny, skittish mouse darting in small groups across the flagstones of the Forsaken Chapel, "
         "bolting at the slightest footstep or clash of steel."
+    ),
+    "wyrd_rat": (
+        "A skittish, soot-furred sewer rat of Cinderstead whose eyes glow sickly green "
+        "from nesting beside fallen Wyrdstone shards."
+    ),
+    "three_eyed_crow": (
+        "A ruffled charcoal crow perched among Cinderstead's broken rafters, watching passersby "
+        "with a faintly glowing green third eye."
     ),
     "loot_chest": (
         "A heavy iron-bound treasure chest tucked away in forgotten chambers, "

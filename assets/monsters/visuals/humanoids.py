@@ -2522,3 +2522,102 @@ class CongregationVisual:
         else:
             for ent in (self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
+
+
+class CinderFlagellantVisual(_CompactHumanoidVisual):
+    """Tattered ash-daubed Cinderstead zealot swinging a glowing wyrdstone-crusted bell-censer."""
+
+    _HP_Y = 2.02
+    _SHADOW_SZ = 0.72
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(176, 248, 142))
+        robe_dark = (52, 54, 52)
+        robe_ash = (92, 94, 88)
+        rope_col = (146, 128, 96)
+        skin_pale = (188, 182, 168)
+        iron = (62, 66, 70)
+        brass = (186, 148, 62)
+        wyrd_glow = (124, 246, 94)
+
+        self.leg_l.position = (-0.14, 0.46, 0.0)
+        self.leg_r.position = (0.14, 0.46, 0.0)
+        for lp in (self.leg_l, self.leg_r):
+            self._part((0.0, -0.18, 0.0), (0.15, 0.36, 0.15), robe_dark, par=lp)
+            self._part((0.0, -0.40, 0.02), (0.18, 0.12, 0.24), (42, 36, 32), par=lp)
+
+        # Tattered charcoal tunic + hemp rope sash
+        self._part((0.0, 0.76, 0.0), (0.48, 0.60, 0.30), robe_dark)
+        self._part((0.0, 0.54, 0.0), (0.52, 0.10, 0.34), rope_col)
+        self._part((0.0, 0.96, 0.0), (0.54, 0.14, 0.34), robe_ash)
+
+        # Left arm (cleanly outside torso/sash half-width 0.27)
+        self.arm_l.position = (-0.35, 0.96, 0.0)
+        self._part((0.0, -0.17, 0.0), (0.14, 0.34, 0.14), robe_dark, par=self.arm_l)
+        self._part((0.0, -0.39, 0.0), (0.11, 0.10, 0.11), skin_pale, par=self.arm_l)
+
+        # Right arm wielding a glowing Wyrd-Censer flail
+        self.arm_r.position = (0.35, 0.96, 0.0)
+        self._part((0.0, -0.17, 0.0), (0.14, 0.34, 0.14), robe_dark, par=self.arm_r)
+        self._part((0.0, -0.39, 0.0), (0.11, 0.10, 0.11), skin_pale, par=self.arm_r)
+        self._part((0.0, -0.46, 0.14), (0.045, 0.36, 0.045), iron, par=self.arm_r, rot=(24, 0, 0))
+        self._part((0.0, -0.66, 0.22), (0.18, 0.18, 0.18), brass, par=self.arm_r)
+        self._part((0.0, -0.66, 0.22), (0.11, 0.22, 0.11), wyrd_glow, par=self.arm_r, emissive=True)
+
+        # Hooded ash-daubed head with feverish glowing green eyes
+        self.head_pivot.position = (0.0, 1.08, 0.0)
+        self._part((0.0, 0.17, 0.0), (0.30, 0.30, 0.30), skin_pale, par=self.head_pivot)
+        self._part((0.0, 0.19, -0.04), (0.36, 0.36, 0.32), robe_ash, par=self.head_pivot)
+        self._part((-0.075, 0.19, 0.168), (0.052, 0.042, 0.03), wyrd_glow, par=self.head_pivot, emissive=True)
+        self._part((0.075, 0.19, 0.168), (0.052, 0.042, 0.03), wyrd_glow, par=self.head_pivot, emissive=True)
+
+
+class PlagueScavengerVisual(_CompactHumanoidVisual):
+    """Beaked plague-mask Cinderstead raider in an oilcloth coat clutching a glowing Wyrd-flask bomb."""
+
+    _HP_Y = 2.08
+    _SHADOW_SZ = 0.72
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(176, 248, 142))
+        coat_dark = (38, 42, 40)
+        coat_trim = (68, 76, 66)
+        leather = (74, 54, 38)
+        brass = (196, 158, 62)
+        mask_bone = (224, 218, 198)
+        wyrd_glow = (128, 252, 96)
+
+        self.leg_l.position = (-0.14, 0.46, 0.0)
+        self.leg_r.position = (0.14, 0.46, 0.0)
+        for lp in (self.leg_l, self.leg_r):
+            self._part((0.0, -0.17, 0.0), (0.15, 0.34, 0.15), coat_dark, par=lp)
+            self._part((0.0, -0.39, 0.02), (0.18, 0.14, 0.24), leather, par=lp)
+
+        # Dark oilcloth trenchcoat + satchel belt + brass buckle
+        self._part((0.0, 0.76, 0.0), (0.50, 0.64, 0.32), coat_dark)
+        self._part((0.0, 0.56, 0.0), (0.54, 0.09, 0.36), leather)
+        self._part((0.0, 0.56, 0.198), (0.12, 0.11, 0.04), brass)
+        self._part((0.0, 0.98, 0.0), (0.56, 0.12, 0.36), coat_trim)
+
+        # Left arm
+        self.arm_l.position = (-0.36, 0.96, 0.0)
+        self._part((0.0, -0.17, 0.0), (0.14, 0.34, 0.14), coat_dark, par=self.arm_l)
+        self._part((0.0, -0.39, 0.0), (0.11, 0.10, 0.11), leather, par=self.arm_l)
+
+        # Right arm clutching a glowing green Wyrd-flask bomb
+        self.arm_r.position = (0.36, 0.96, 0.0)
+        self._part((0.0, -0.17, 0.0), (0.14, 0.34, 0.14), coat_dark, par=self.arm_r)
+        self._part((0.0, -0.39, 0.0), (0.11, 0.10, 0.11), leather, par=self.arm_r)
+        self._part((0.0, -0.46, 0.14), (0.16, 0.18, 0.16), wyrd_glow, par=self.arm_r, emissive=True)
+        self._part((0.0, -0.34, 0.14), (0.07, 0.06, 0.07), leather, par=self.arm_r)
+
+        # Iconic beaked plague mask + glowing green lenses + wide-brimmed slouch hat
+        self.head_pivot.position = (0.0, 1.10, 0.0)
+        self._part((0.0, 0.16, 0.0), (0.32, 0.32, 0.32), coat_dark, par=self.head_pivot)
+        self._part((0.0, 0.16, 0.185), (0.26, 0.24, 0.05), mask_bone, par=self.head_pivot)
+        self._part((0.0, 0.12, 0.30), (0.10, 0.09, 0.20), mask_bone, par=self.head_pivot, rot=(10, 0, 0))
+        self._part((-0.075, 0.20, 0.222), (0.068, 0.058, 0.028), wyrd_glow, par=self.head_pivot, emissive=True)
+        self._part((0.075, 0.20, 0.222), (0.068, 0.058, 0.028), wyrd_glow, par=self.head_pivot, emissive=True)
+        self._part((0.0, 0.345, 0.0), (0.56, 0.05, 0.56), coat_trim, par=self.head_pivot)
+        self._part((0.0, 0.46, 0.0), (0.34, 0.18, 0.34), coat_dark, par=self.head_pivot)
+

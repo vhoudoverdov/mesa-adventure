@@ -74,6 +74,7 @@ from assets.monsters.visuals.beasts import (
     YetiVisual,
     YetiPatriarchVisual,
     SnowWolfVisual,
+    WyrdHoundVisual,
 )
 from assets.monsters.visuals import humanoids as _mod_humanoids
 from assets.monsters.visuals.humanoids import (
@@ -94,6 +95,8 @@ from assets.monsters.visuals.humanoids import (
     BannerShamanVisual,
     PetrifiedGolemVisual,
     RuneforgeSentinelVisual,
+    CinderFlagellantVisual,
+    PlagueScavengerVisual,
 )
 from assets.monsters.visuals import fiends as _mod_fiends
 from assets.monsters.visuals.fiends import (
@@ -132,6 +135,8 @@ from assets.monsters.visuals.critters import (
     SaraVisual,
     ChurchMouseVisual,
     LanternTurtleVisual,
+    WyrdRatVisual,
+    ThreeEyedCrowVisual,
 )
 
 MONSTER_VISUAL_BUILDERS = {
@@ -209,6 +214,11 @@ MONSTER_VISUAL_BUILDERS = {
     "snake": SnakeVisual,
     "sara": SaraVisual,
     "church_mouse": ChurchMouseVisual,
+    "wyrd_hound": WyrdHoundVisual,
+    "cinder_flagellant": CinderFlagellantVisual,
+    "plague_scavenger": PlagueScavengerVisual,
+    "wyrd_rat": WyrdRatVisual,
+    "three_eyed_crow": ThreeEyedCrowVisual,
     "loot_chest": LootChestVisual,
 }
 

@@ -6523,7 +6523,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--biome",
-        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch"),
+        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch", "cinderstead"),
         default="valley",
     )
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")

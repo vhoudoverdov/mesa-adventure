@@ -25,6 +25,7 @@ from world.overworld_data import (
     BADLANDS_CENTER,
     BIOME_DISPLAY_NAMES,
     CALDERA_CENTER,
+    CINDERSTEAD_CENTER,
     COAST_CENTER,
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
@@ -204,6 +205,7 @@ _CX, _CZ = COAST_CENTER
 _HX, _HZ = HOLLOW_CENTER
 _BX, _BZ = BADLANDS_CENTER
 _KLX, _KLZ = CALDERA_CENTER
+_CSX, _CSZ = CINDERSTEAD_CENTER
 _DFX, _DFZ = DARK_FOREST_CENTER
 _CWX, _CWZ = CROWNWATCH_CENTER
 _FX, _FZ = FAIRE_CENTER
@@ -661,6 +663,25 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         outfit_style="cloak",
         pack_style="bedroll_pack",
     ),
+    # --- Cinderstead (shard-hunting scavenger) ---
+    WandererProfile(
+        handle="wyrd_gideon",
+        home_biome="cinderstead",
+        fishing_level=5,
+        cloak_rgb=(54, 60, 56),
+        scarf_rgb=(112, 232, 92),
+        pack_rgb=(78, 66, 52),
+        hat_rgb=(44, 46, 44),
+        role="roamer",
+        waypoints=((_CSX + 20.0, _CSZ + 4.0), (_CSX + 13.0, _CSZ - 2.0), (_CSX + 16.0, _CSZ + 10.0), (_CSX + 24.0, _CSZ + 2.0)),
+        personality="chill",
+        gender="male",
+        hair_rgb=(72, 68, 62),
+        pants_rgb=(46, 44, 42),
+        hat_style="hood",
+        outfit_style="tunic",
+        pack_style="mining_pack",
+    ),
 )
 
 WANDERER_ROSTER: tuple[WandererProfile, ...] = tuple(
@@ -795,6 +816,14 @@ _IDLE_LINES = {
         "basalt ore veins out here chip nicely if you don't let an Orc patrol sneak up on you",
         "Lyra at The Pinecrest Inn wrote a whole tavern ballad about the siege camps at Shattered Keep",
         "hiring a Barbarian mercenary from Captain Vane made clearing the outer caldera ridge way smoother",
+    ],
+    "cinderstead": [
+        "folks in Crownwatch still whisper about the night the green comet split Cinderstead's square",
+        "Apothecary Morwen Grim at the Outskirts camp brews Wyrd-Tincture you can't buy anywhere east of the mountains",
+        "watch the alleys past the quarantine gate—Plague-Mask Scavengers lob volatile green flasks and bolt",
+        "pried a chunk of Raw Wyrdstone right off the crater rim—Silas Knell pays fair coin for salvage",
+        "saw stones hovering above the Cinderstead crater with no wind at all... gave me chills",
+        "Glass-Eye Carp and Wyrd-Fin Loach are biting in the cracked cistern on the northwest edge of the ruins",
     ],
 }
 

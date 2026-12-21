@@ -130,6 +130,20 @@ _PROFILES: tuple[VendorProfile, ...] = (
         guild=None, blurb="curios gathered from far-off lands; the stock changes with every stop",
         display_name="Quill Marrowmere", estate=180_000,
     ),
+    VendorProfile(
+        "cinderstead_apothecary_morwen", "cinderstead_apothecary", ("consumable",), stock_size=12, rotating=3, reagents=True,
+        always=("rg_wyrd_dust", "pot_wyrd_tincture_t", "pot_ash_salve_d", "pot_comet_elixir_e", "rg_empty_vial"),
+        markup=1.08, buy_bias=1.06, good="tonics", guild=None,
+        blurb="Cinderstead comet-tinctures, ash-salves and wyrdstone dust",
+        display_name="Apothecary Morwen Grim", estate=165_000,
+    ),
+    VendorProfile(
+        "cinderstead_fence_silas", "cinderstead_fence", ("weapon", "trinket", "profession", "gem"), stock_size=18, rotating=6,
+        always=("pickaxe", "herbalist_sickle", "fishing_rod", "rg_wyrd_dust"),
+        taste=(("magic", 1.3), ("dagger", 1.4), ("charm", 1.2)), markup=1.12, buy_bias=1.10, good="charms", guild=None,
+        blurb="scavenged Cinderstead relics, field tools and shard-touched curios",
+        display_name="Silas Knell", estate=175_000,
+    ),
 )
 VENDOR_PROFILES: dict[str, VendorProfile] = {p.vendor_id: p for p in _PROFILES}
 PROFILE_BY_SHOP: dict[str, VendorProfile] = {p.shop_id: p for p in _PROFILES}
@@ -140,6 +154,8 @@ SHOP_NOUNS: dict[str, str] = {
     "faire_magic_weapons": "Staves", "alpine_hermit": "Supplies", "crown_tailor": "Garments",
     "crown_tanner": "Leathers", "taiga_lodge": "Furs & Tools", "dwarven_forge": "Forgings",
     "wandering_jester": "Curios",
+    "cinderstead_apothecary": "Comet Brews",
+    "cinderstead_fence": "Scavenged Goods",
 }
 
 # Consignments: pieces a vendor won at the Crownwatch auction, offered as one-off extras on their shelf.

@@ -433,6 +433,12 @@ _BIOME_META: dict[str, dict[str, Any]] = {
         "tagline": "Cobblestone medieval village of half-timbered Tudor townhouses, tall stone chimneys, market square, and red-and-blue heraldic pennants.",
         "palette": [(158, 164, 172), (212, 198, 168), (206, 44, 44), (34, 96, 198)],
     },
+    "cinderstead": {
+        "climate": "Comet-Struck Ruined Frontier Town",
+        "region": "Far West (Elevated Shelf North of Obsidian Caldera)",
+        "tagline": "Shattered half-timbered trade town blasted by a green Wyrdstone comet, with hovering crater rubble, blighted gardens, and rival scavengers.",
+        "palette": [(76, 78, 82), (164, 158, 144), (44, 34, 28), (118, 246, 94)],
+    },
 }
 
 
@@ -735,6 +741,22 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.96, 0.70, -0.58), (0.24, 0.64, 0.24), (54, 40, 74)))
         parts.append(_diorama_part("cone", (0.84, 0.60, 0.78), (0.18, 0.36, 0.18), (194, 114, 248), unlit=True))
         parts.append(_diorama_part("cube", (-1.02, 0.50, 0.48), (0.24, 0.20, 0.24), (248, 202, 74), unlit=True))
+    elif biome_id == "cinderstead":
+        # Charred ash-slate ground, sunken impact crater, leaning Wyrdstone comet spire, hovering rubble & ruined gable
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (54, 56, 60)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (76, 78, 82)))
+        # Leaning dark meteorite spire + glowing green Wyrdstone veins
+        parts.append(_diorama_part("cube", (0.10, 0.86, 0.05), (0.48, 1.05, 0.44), (38, 42, 40), rot=(12, 18, -10)))
+        parts.append(_diorama_part("cube", (0.14, 1.48, 0.06), (0.20, 0.48, 0.20), (142, 255, 104), rot=(12, 18, -10), unlit=True))
+        parts.append(_diorama_part("cube", (-0.18, 0.72, 0.28), (0.18, 0.42, 0.18), (86, 224, 78), rot=(-14, 12, 16), unlit=True))
+        # Blast-tilted half-timbered ruined house shell
+        parts.append(_diorama_part("cube", (-0.82, 0.68, -0.52), (0.78, 0.58, 0.76), (76, 78, 82), rot=(0, 12, 4)))
+        parts.append(_diorama_part("cube", (-0.84, 1.18, -0.52), (0.72, 0.48, 0.70), (164, 158, 144), rot=(0, 12, 4)))
+        parts.append(_diorama_part("cube", (-0.58, 1.38, -0.68), (0.18, 0.82, 0.18), (94, 84, 78), rot=(0, 12, 4)))
+        # Hovering rubble chunk & green lantern post
+        parts.append(_diorama_part("cube", (0.86, 1.24, -0.42), (0.24, 0.20, 0.22), (86, 88, 92), rot=(18, 28, -14)))
+        parts.append(_diorama_part("cube", (0.84, 0.78, 0.64), (0.06, 0.78, 0.06), (44, 34, 28)))
+        parts.append(_diorama_part("cube", (0.84, 1.24, 0.64), (0.16, 0.18, 0.16), (142, 255, 104), unlit=True))
 
     else:
         # Generic fallback diorama for any future biome added to FAST_TRAVEL_SPOTS

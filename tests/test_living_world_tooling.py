@@ -633,8 +633,9 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         handles = {p.handle for p in WANDERER_ROSTER}
         self.assertEqual(set(EXPLORER_LOADOUTS), handles)
         buckets = [EXPLORER_LOADOUTS[h].bucket for h in sorted(handles)]
-        for b in ("caster", "leather", "fighter"):
-            self.assertEqual(buckets.count(b), 8, b)
+        expected_buckets = {"caster": 8, "leather": 9, "fighter": 8}
+        for b, want in expected_buckets.items():
+            self.assertEqual(buckets.count(b), want, b)
 
         weapon_ok = {
             "caster": {"staff", "slingshot"},
@@ -742,7 +743,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         self.assertEqual(em2.pair_tuples, em.pair_tuples)
 
         # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all 24 explorers
-        self.assertEqual(len(WANDERER_ROSTER), 24)
+        self.assertEqual(len(WANDERER_ROSTER), 25)
         skins_used = {p.skin_rgb for p in WANDERER_ROSTER}
         eyes_used = {p.eye_rgb for p in WANDERER_ROSTER}
         self.assertEqual(skins_used, set(NATURAL_SKIN_TONES))

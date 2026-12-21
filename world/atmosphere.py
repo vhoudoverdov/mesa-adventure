@@ -209,6 +209,14 @@ _BIOME_MODS = {
         "fog": (0.92, 0.95, 1.00),
         "fog_range": (42.0, 138.0),
     },
+    # Cinderstead: clear neutral atmosphere (no green haze or heavy custom fog)
+    "cinderstead": {
+        "sky": (0.94, 0.95, 0.97),
+        "sun": (0.98, 0.96, 0.93),
+        "amb": (0.92, 0.93, 0.95),
+        "fog": (0.90, 0.91, 0.94),
+        "fog_range": (44.0, 144.0),
+    },
 }
 
 

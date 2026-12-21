@@ -17,6 +17,7 @@ from world.overworld_data import (
     BADLANDS_CENTER,
     BIOME_DISPLAY_NAMES,
     CALDERA_CENTER,
+    CINDERSTEAD_CENTER,
     COAST_CENTER,
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
@@ -937,6 +938,7 @@ class FullMapOverlay:
             ("CORAL COVE", COAST_CENTER, (84, 212, 218), (0.12, 0.10)),
             ("MUSHROOM HOLLOW", HOLLOW_CENTER, (186, 128, 242), (0.12, 0.10)),
             ("OBSIDIAN CALDERA", CALDERA_CENTER, (238, 108, 62), (0.12, 0.10)),
+            ("CINDERSTEAD", CINDERSTEAD_CENTER, (124, 214, 108), (0.12, 0.09)),
             ("DARK FOREST", DARK_FOREST_CENTER, (46, 138, 62), (0.24, 0.08)),
             ("CROWNWATCH", CROWNWATCH_CENTER, (148, 166, 194), (0.14, 0.08)),
         ):
@@ -1016,7 +1018,7 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
 
     h = sample_terrain_height(gx, gz)
     w = sample_water_level(gx, gz)
-    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw = biome_weights(gx, gz)
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw, wcin = biome_weights(gx, gz)
 
     # Rich, readable biome map colors with subtle elevation relief shading
     shade = np.clip(0.84 + h * 0.028, 0.72, 1.20)
@@ -1028,9 +1030,9 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
     tai_r = np.where(tai_patch, 64.0, 210.0)
     tai_g = np.where(tai_patch, 124.0, 224.0)
     tai_b = np.where(tai_patch, 80.0, 234.0)
-    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0 + wd * 124.0 + wfen * 66.0 + wbad * 192.0 + wcoa * 224.0 + whol * 96.0 + wcal * 54.0 + wdf * 36.0 + wcw * 126.0) * shade
-    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0 + wd * 126.0 + wfen * 108.0 + wbad * 170.0 + wcoa * 204.0 + whol * 102.0 + wcal * 44.0 + wdf * 94.0 + wcw * 144.0) * shade
-    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0 + wd * 136.0 + wfen * 72.0 + wbad * 136.0 + wcoa * 148.0 + whol * 146.0 + wcal * 58.0 + wdf * 44.0 + wcw * 96.0) * shade
+    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0 + wd * 124.0 + wfen * 66.0 + wbad * 192.0 + wcoa * 224.0 + whol * 96.0 + wcal * 54.0 + wdf * 36.0 + wcw * 126.0 + wcin * 88.0) * shade
+    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0 + wd * 126.0 + wfen * 108.0 + wbad * 170.0 + wcoa * 204.0 + whol * 102.0 + wcal * 44.0 + wdf * 94.0 + wcw * 144.0 + wcin * 94.0) * shade
+    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0 + wd * 136.0 + wfen * 72.0 + wbad * 136.0 + wcoa * 148.0 + whol * 146.0 + wcal * 58.0 + wdf * 44.0 + wcw * 96.0 + wcin * 86.0) * shade
 
     # Crisp shoreline sand rim & bright turquoise rivers/lakes
     in_water = h < (w - 0.04)

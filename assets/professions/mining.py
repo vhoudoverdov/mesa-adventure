@@ -87,6 +87,16 @@ DEPOSIT_TYPES: dict[str, DepositTypeInfo] = {
         emissive_vein=True,
         required_tool_tier=4,
     ),
+    "wyrdstone": DepositTypeInfo(
+        key="wyrdstone",
+        label="Wyrdstone Vein",
+        rock_rgb=(58, 62, 60),
+        vein_rgb=(112, 242, 92),
+        glow_rgb=(156, 255, 118),
+        crystal_style="spire",
+        emissive_vein=True,
+        required_tool_tier=2,
+    ),
 }
 
 
@@ -477,6 +487,37 @@ MINERAL_CATALOG: tuple[MineralSpec, ...] = (
         shiny_rgb=(78, 242, 236),
         shiny_accent_rgb=(246, 118, 146),
         lore="Geometric stepped hopper crystals gleaming with iridescent oxide hues.",
+    ),
+    # --- Cinderstead ---
+    MineralSpec(
+        id="raw_wyrdstone",
+        name="Raw Wyrdstone",
+        biome="cinderstead",
+        deposit_type="wyrdstone",
+        rarity="uncommon",
+        min_ct=18.0,
+        max_ct=56.0,
+        shape="prism",
+        base_rgb=(46, 54, 48),
+        vein_rgb=(112, 242, 92),
+        shiny_rgb=(176, 255, 134),
+        shiny_accent_rgb=(232, 255, 186),
+        lore="Warm, softly humming emerald-green meteoric crystal pried from Cinderstead's crater seams.",
+    ),
+    MineralSpec(
+        id="comet_glass",
+        name="Comet-Glass Shard",
+        biome="cinderstead",
+        deposit_type="wyrdstone",
+        rarity="rare",
+        min_ct=24.0,
+        max_ct=68.0,
+        shape="prism",
+        base_rgb=(64, 76, 66),
+        vein_rgb=(146, 255, 116),
+        shiny_rgb=(196, 255, 162),
+        shiny_accent_rgb=(255, 244, 168),
+        lore="Fused slag-glass vitrified on the night the green star split Cinderstead's market square.",
     ),
 )
 

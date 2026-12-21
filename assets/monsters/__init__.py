@@ -64,6 +64,11 @@ from assets.monsters.seer import Seer
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
 from assets.monsters.snow_wolf import SnowWolf
+from assets.monsters.wyrd_hound import WyrdHound
+from assets.monsters.cinder_flagellant import CinderFlagellant
+from assets.monsters.plague_scavenger import PlagueScavenger
+from assets.monsters.wyrd_rat import WyrdRat
+from assets.monsters.three_eyed_crow import ThreeEyedCrow
 from assets.monsters.soot_imp import SootImp
 from assets.monsters.squirrel import Squirrel
 from assets.monsters.stoat import Stoat
@@ -126,6 +131,9 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "yeti": Yeti,
     "yeti_patriarch": YetiPatriarch,
     "snow_wolf": SnowWolf,
+    "wyrd_hound": WyrdHound,
+    "cinder_flagellant": CinderFlagellant,
+    "plague_scavenger": PlagueScavenger,
     "brown_horse": BrownHorse,
     "chapel_guardian": ChapelGuardian,
     "dwarven_miner": DwarvenMiner,
@@ -171,6 +179,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "snake": Snake,
     "sara": Sara,
     "church_mouse": ChurchMouse,
+    "wyrd_rat": WyrdRat,
+    "three_eyed_crow": ThreeEyedCrow,
     "loot_chest": LootChest,
 }
 
@@ -291,6 +301,11 @@ __all__ = [
     "Snake",
     "Sara",
     "ChurchMouse",
+    "WyrdHound",
+    "CinderFlagellant",
+    "PlagueScavenger",
+    "WyrdRat",
+    "ThreeEyedCrow",
     "LootChest",
     "LootDropItem",
     "ChestTrap",
