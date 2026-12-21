@@ -13,6 +13,7 @@ from assets.monsters.visuals.equipment import (
     _classify_merc_weapon_mode,
     _merc_equip_snapshot,
     build_hand_foot_overlays,
+    build_head_armor_overlays,
     animate_staff_tip_fx,
     build_held_shield_parts,
     build_held_weapon_parts,
@@ -236,12 +237,13 @@ class BarbarianMercenaryVisual:
         eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
         eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
 
-        def overlay(pos, sc, rgb, parent=None) -> Entity:
+        def overlay(pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0)) -> Entity:
             ent = Entity(
                 parent=parent or self.body_pivot,
                 model="cube",
                 position=pos,
                 scale=sc,
+                rotation=rot,
                 color=color.rgb32(*rgb),
                 shader=lit_with_shadows_shader,
             )
@@ -313,18 +315,7 @@ class BarbarianMercenaryVisual:
         for hp in self._default_head_parts:
             hp.enabled = eq_head is None
         if eq_head is not None:
-            h_rgb, _, h_acc, h_style = resolve_armor_visual_palette(eq_head, "robe")
-            if h_style == "plate":
-                overlay((0.0, 0.295, 0.0), (0.45, 0.29, 0.45), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.225, 0.242), (0.34, 0.055, 0.024), (24, 28, 36), parent=self.head_pivot)
-                overlay((0.0, 0.47, 0.0), (0.10, 0.09, 0.38), h_acc, parent=self.head_pivot)
-            elif h_style == "robe":
-                overlay((0.0, 0.39, 0.0), (0.46, 0.14, 0.46), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.22, -0.22), (0.44, 0.32, 0.08), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.35, 0.246), (0.42, 0.06, 0.024), h_acc, parent=self.head_pivot)
-            else:
-                overlay((0.0, 0.38, 0.0), (0.45, 0.16, 0.45), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.32, 0.0), (0.47, 0.06, 0.47), h_acc, parent=self.head_pivot)
+            build_head_armor_overlays(overlay, eq_head, self.head_pivot, "barbarian")
 
         # 4. Leg Armor
         if eq_legs is None:
@@ -622,12 +613,13 @@ class RogueMercenaryVisual:
         eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
         eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
 
-        def overlay(pos, sc, rgb, parent=None) -> Entity:
+        def overlay(pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0)) -> Entity:
             ent = Entity(
                 parent=parent or self.body_pivot,
                 model="cube",
                 position=pos,
                 scale=sc,
+                rotation=rot,
                 color=color.rgb32(*rgb),
                 shader=lit_with_shadows_shader,
             )
@@ -699,18 +691,7 @@ class RogueMercenaryVisual:
         for hp in self._default_head_parts:
             hp.enabled = eq_head is None
         if eq_head is not None:
-            h_rgb, _, h_acc, h_style = resolve_armor_visual_palette(eq_head, "robe")
-            if h_style == "plate":
-                overlay((0.0, 0.36, 0.0), (0.47, 0.22, 0.47), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.275, 0.254), (0.38, 0.055, 0.024), (24, 28, 36), parent=self.head_pivot)
-                overlay((0.0, 0.50, 0.0), (0.10, 0.09, 0.40), h_acc, parent=self.head_pivot)
-            elif h_style == "robe":
-                overlay((0.0, 0.40, 0.0), (0.48, 0.14, 0.48), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.23, -0.23), (0.44, 0.32, 0.08), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.35, 0.256), (0.44, 0.06, 0.024), h_acc, parent=self.head_pivot)
-            else:
-                overlay((0.0, 0.39, 0.0), (0.47, 0.16, 0.47), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.33, 0.0), (0.49, 0.06, 0.49), h_acc, parent=self.head_pivot)
+            build_head_armor_overlays(overlay, eq_head, self.head_pivot, "rogue")
 
         # 4. Leg Armor
         if eq_legs is None:
@@ -1108,12 +1089,13 @@ class HedgeMageMercenaryVisual:
         eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
         eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
 
-        def overlay(pos, sc, rgb, parent=None) -> Entity:
+        def overlay(pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0)) -> Entity:
             ent = Entity(
                 parent=parent or self.body_pivot,
                 model="cube",
                 position=pos,
                 scale=sc,
+                rotation=rot,
                 color=color.rgb32(*rgb),
                 shader=lit_with_shadows_shader,
             )
@@ -1185,18 +1167,7 @@ class HedgeMageMercenaryVisual:
         for hp in self._default_head_parts:
             hp.enabled = eq_head is None
         if eq_head is not None:
-            h_rgb, _, h_acc, h_style = resolve_armor_visual_palette(eq_head, "robe")
-            if h_style == "plate":
-                overlay((0.0, 0.36, 0.0), (0.47, 0.22, 0.47), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.275, 0.254), (0.38, 0.055, 0.024), (24, 28, 36), parent=self.head_pivot)
-                overlay((0.0, 0.50, 0.0), (0.10, 0.09, 0.40), h_acc, parent=self.head_pivot)
-            elif h_style == "robe":
-                overlay((0.0, 0.40, 0.0), (0.48, 0.14, 0.48), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.23, -0.23), (0.44, 0.32, 0.08), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.35, 0.256), (0.44, 0.06, 0.024), h_acc, parent=self.head_pivot)
-            else:
-                overlay((0.0, 0.39, 0.0), (0.47, 0.16, 0.47), h_rgb, parent=self.head_pivot)
-                overlay((0.0, 0.33, 0.0), (0.49, 0.06, 0.49), h_acc, parent=self.head_pivot)
+            build_head_armor_overlays(overlay, eq_head, self.head_pivot, "mage")
 
         # 4. Leg Armor
         if eq_legs is None:

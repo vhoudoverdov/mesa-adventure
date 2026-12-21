@@ -2452,6 +2452,92 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
 
+    def test_equipped_armor_variety_has_no_coplanar_faces_across_all_rigs(self) -> None:
+        """Every armor visual_shape silhouette (head/chest/hands/feet) has zero coplanar Z-fighting on player, explorers & mercs."""
+        import types
+        from dataclasses import replace
+        from unittest.mock import patch
+
+        import assets.monsters.visuals.equipment as equip_vis
+        import assets.monsters.visuals.mercenaries as merc_vis
+        import assets.npcs.mmo_sim as mmo_sim
+        import assets.npcs.mmo_visuals as mmo_vis
+        import core.player as player_mod
+        from assets.items import ITEM_CATALOG
+        from assets.monsters.mercenary import BarbarianMercenary, HedgeMageMercenary, RogueMercenary
+        from wiki.export import _ShimColor, _ShimEntity, _ShimText, _serialize_entity
+
+        class _TextShim(_ShimText):
+            def __init__(self, *a, **kw) -> None:
+                super().__init__(*a, **kw)
+                self.__dict__.update(width=0.1, height=0.02)
+
+        special_ids = set(equip_vis.WIZARD_HAT_IDS) | set(equip_vis.WINGED_HELM_IDS) | {"crown_of_the_undying_bastion"}
+        by_slot: dict[str, dict[tuple[str, str, str], object]] = {"head": {}, "chest": {}, "hands": {}, "feet": {}}
+        for iid, it in ITEM_CATALOG.items():
+            if getattr(it, "category", "") == "armor":
+                sl = getattr(it, "armor_slot", "")
+                if sl in by_slot:
+                    key = (getattr(it, "armor_class", ""), getattr(it, "visual_shape", ""), iid if iid in special_ids else "")
+                    by_slot[sl][key] = it
+
+        def _fake(it):
+            return types.SimpleNamespace(item_id=it.id, subtype=it.subtype)
+
+        violations: list[str] = []
+
+        # 1. Player rig across all unique head, chest, hands, feet shapes
+        fake_world = types.SimpleNamespace(sample_ground=lambda x, z: (0.0, False))
+        with patch.multiple(player_mod, Entity=_ShimEntity, color=_ShimColor), \
+                patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
+            player = player_mod.ExplorerController(fake_world)
+            for sl in ("head", "chest", "hands", "feet"):
+                for k, it in by_slot[sl].items():
+                    kw = {"head_item": None, "armor_item": None, "hands_item": None, "feet_item": None}
+                    kw["armor_item" if sl == "chest" else f"{sl}_item"] = _fake(it)
+                    player.set_equipped_armor(**kw)
+                    node, _ = _serialize_entity(player.root, set())
+                    violations += _coplanar_violations(f"player:{sl}:{k}", node)
+
+        # 2. Explorer rig (male & female) across all unique head, hands, feet shapes
+        prof = mmo_sim.WANDERER_ROSTER[0]
+        with patch.multiple(mmo_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor), \
+                patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
+            for gender in ("male", "female"):
+                for sl in ("head", "hands", "feet"):
+                    for k, it in by_slot[sl].items():
+                        gear = types.SimpleNamespace(
+                            revision=1, char_level=5,
+                            equipped=lambda s, _sl=sl, _it=it: _fake(_it) if s == _sl else None,
+                        )
+                        sp = types.SimpleNamespace(profile=replace(prof, gender=gender), gear=gear)
+                        vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
+                        node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
+                        violations += _coplanar_violations(f"explorer_{gender}:{sl}:{k}", node)
+
+        # 3. Mercenary rigs (Torvald, Vex, Fennick) across all unique head, hands, feet shapes
+        with patch.multiple(merc_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor), \
+                patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
+            for m_cls, v_cls, tag in (
+                (BarbarianMercenary, merc_vis.BarbarianMercenaryVisual, "barbarian"),
+                (RogueMercenary, merc_vis.RogueMercenaryVisual, "rogue"),
+                (HedgeMageMercenary, merc_vis.HedgeMageMercenaryVisual, "mage"),
+            ):
+                for sl in ("head", "hands", "feet"):
+                    for k, it in by_slot[sl].items():
+                        m = m_cls(0.0, 0.0, 0.0)
+                        m.inventory = types.SimpleNamespace(
+                            get_equipped=lambda cat, sub=None, _sl=sl, _it=it: _fake(_it) if cat == "armor" and sub == _sl else None
+                        )
+                        vis = v_cls(m, _ShimEntity(name="w"), _ShimEntity(name="u"))
+                        node, _ = _serialize_entity(
+                            vis.root,
+                            {id(vis.shadow), id(vis.hp_bg), id(vis.hp_fill), id(vis.label_text), id(vis.bubble_bg), id(vis.bubble_text)},
+                        )
+                        violations += _coplanar_violations(f"{tag}:{sl}:{k}", node)
+
+        self.assertEqual(violations, [], f"Equipped armor coplanar Z-fighting detected: {violations[:10]}")
+
     def test_monster_level_taxonomy_and_scaling(self) -> None:
         from assets.monsters import MONSTER_TYPES, Monster, spawn_monster
         from core.leveling import (

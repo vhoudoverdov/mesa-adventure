@@ -609,6 +609,7 @@ def build_held_weapon_parts(
         cat_cs = get_item(weapon_id)
         is_2h = bool(getattr(cat_cs, "is_two_handed", False))
         blade_c, trim_c, grip_c = vis.blade_rgb, vis.trim_rgb, vis.grip_rgb
+        pommel_c = vis.pommel_rgb if vis.pommel_rgb is not None else trim_c
         blade_hi = tuple(min(255, int(c * 1.12 + 14)) for c in blade_c)
         grip_len = 0.50 if is_2h else 0.36
         gz = -0.10 + grip_len + 0.05           # guard centre z (grip spans -0.10 .. gz)
@@ -617,15 +618,15 @@ def build_held_weapon_parts(
         part((0.0, 0.0, -0.10 + grip_len * 0.5), (0.074, 0.074, grip_len), grip_c)
         # Pommel
         if vis.pommel == "disc":
-            part((0.0, 0.0, -0.13), (0.15, 0.15, 0.06), trim_c)
+            part((0.0, 0.0, -0.13), (0.15, 0.15, 0.06), pommel_c)
         elif vis.pommel == "wheel":
-            part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), trim_c)
-            part((0.0, 0.0, -0.13), (0.15, 0.15, 0.06), trim_c, rot=(0.0, 0.0, 45.0))
+            part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), pommel_c)
+            part((0.0, 0.0, -0.13), (0.15, 0.15, 0.06), pommel_c, rot=(0.0, 0.0, 45.0))
         elif vis.pommel == "spike":
-            part((0.0, 0.0, -0.13), (0.11, 0.11, 0.10), trim_c)
-            part((0.0, 0.0, -0.20), (0.05, 0.05, 0.10), trim_c)
+            part((0.0, 0.0, -0.13), (0.11, 0.11, 0.10), pommel_c)
+            part((0.0, 0.0, -0.20), (0.05, 0.05, 0.10), pommel_c)
         else:
-            part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), trim_c)
+            part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), pommel_c)
         # Guard
         if vis.guard == "short":
             part((0.0, 0.0, gz), (0.20, 0.092, 0.06), trim_c)
@@ -795,11 +796,11 @@ def build_held_shield_parts(
     return created
 
 
-def resolve_armor_visual_palette(
+def resolve_armor_visual_spec(
     item,
     fallback_style: str = "robe",
-) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str]:
-    """Resolve `(torso_rgb, sleeve_rgb, trim_rgb, style)` for any equipped `Armor` `InventoryItem`."""
+) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str, str, str]:
+    """Resolve `(primary_rgb, sleeve_rgb, accent_rgb, style, visual_shape, item_id)` for any equipped armor item."""
     from assets.items import get_item
     from core.player import ARMOR_VISUAL_STYLES
 
@@ -811,29 +812,316 @@ def resolve_armor_visual_palette(
         sl = tuple(max(12, int(c * 0.84)) for c in pr)
         acls = getattr(cat_it, "armor_class", "caster")
         st = "robe" if acls == "caster" else ("plate" if acls == "fighter" else "tunic")
-        return pr, sl, ar, st
+        shape = str(getattr(cat_it, "visual_shape", "") or "")
+        return pr, sl, ar, st, shape, iid
     sub = str(getattr(item, "subtype", "") or "").lower()
-    return ARMOR_VISUAL_STYLES.get(iid, ARMOR_VISUAL_STYLES.get(sub, ARMOR_VISUAL_STYLES[fallback_style]))
+    pr, sl, ar, st = ARMOR_VISUAL_STYLES.get(iid, ARMOR_VISUAL_STYLES.get(sub, ARMOR_VISUAL_STYLES[fallback_style]))
+    return pr, sl, ar, st, "", iid
+
+
+def resolve_armor_visual_palette(
+    item,
+    fallback_style: str = "robe",
+) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str]:
+    """Resolve `(torso_rgb, sleeve_rgb, trim_rgb, style)` for any equipped `Armor` `InventoryItem`."""
+    pr, sl, ar, st, _, _ = resolve_armor_visual_spec(item, fallback_style)
+    return pr, sl, ar, st
+
+
+def _hi(rgb, f: float = 1.15) -> tuple[int, int, int]:
+    return tuple(min(255, int(c * f + 10)) for c in rgb)  # type: ignore[return-value]
+
+
+#: Per-rig head geometry envelope: `(cy, top_y, cap_w, cap_d, full_w, full_d, full_bot_y)` in the head parent's frame.
+#: Sized >= 0.015u proud of head, eyes, beard, bandana, neck scarf and hair boxes so every helmet silhouette stays Z-fight free.
+HEAD_RIG_SPECS: dict[str, tuple[float, float, float, float, float, float, float]] = {
+    "player":    (1.345, 1.525, 0.46, 0.46, 0.46, 0.46, 1.20),
+    "explorer":  (1.340, 1.520, 0.46, 0.50, 0.46, 0.50, 1.195),
+    "barbarian": (0.190, 0.380, 0.48, 0.48, 0.48, 0.52, 0.045),
+    "rogue":     (0.210, 0.400, 0.50, 0.50, 0.50, 0.52, 0.065),
+    "mage":      (0.210, 0.436, 0.50, 0.52, 0.58, 0.56, 0.065),
+}
+
+#: Caster headgear that wears a Fennick-style bent pointed wizard hat.
+WIZARD_HAT_SHAPES: frozenset[str] = frozenset({"chaperon"})
+WIZARD_HAT_IDS: frozenset[str] = frozenset({"vesper_chant_hood"})
+
+#: Fighter helms that sport swept heraldic side wings.
+WINGED_HELM_SHAPES: frozenset[str] = frozenset({"armet"})
+WINGED_HELM_IDS: frozenset[str] = frozenset({
+    "tournament_close_helm",
+    "storm_crested_sallet",
+    "gilded_oath_bascinet",
+    "rune_etched_barbute",
+})
+
+
+def head_hides_side_hair(eq_head) -> bool:
+    """True when the equipped head piece has cheek guards or a full enclose that should hide explorer side-hair."""
+    if eq_head is None:
+        return False
+    _, _, _, style, shape, iid = resolve_armor_visual_spec(eq_head, "robe")
+    if style == "plate":
+        return True
+    if shape in ("leather_coif", "studded_coif", "leather_cowl", "cowl", "buff_hood", "wimple"):
+        return True
+    return iid in WIZARD_HAT_IDS
+
+
+def build_head_armor_overlays(
+    overlay,
+    eq_head,
+    head_parent,
+    rig: str,
+) -> str:
+    """Build distinct blocky 3D headwear overlays from an equipped armor item's `visual_shape` & palette.
+
+    `overlay(pos, scale, rgb, parent=None, rot=(0, 0, 0))` is the rig's own overlay factory.
+    Returns the resolved armor style (`"plate"`, `"robe"`, or `"tunic"`), or `"none"` when `eq_head` is `None`.
+    """
+    if eq_head is None:
+        return "none"
+    pr, _, acc, style, shape, iid = resolve_armor_visual_spec(eq_head, "robe")
+    p_dk = _dim(pr, 0.80)
+    p_hi = _hi(pr, 1.14)
+    acc_hi = _hi(acc, 1.12)
+    cy, top_y, w, d, fw, fd, full_bot = HEAD_RIG_SPECS[rig]
+    cap_y = top_y + 0.005     # h=0.13 -> [top_y - 0.06, top_y + 0.07] (clear of mage side-hair & explorer back-hair)
+    cap_top = cap_y + 0.065
+    visor_dark = (24, 28, 36)
+
+    def box(pos, sc, rgb, rot=(0.0, 0.0, 0.0)) -> None:
+        overlay(pos, sc, rgb, head_parent, rot)
+
+    if style == "plate":
+        full_h = (cap_top - full_bot)
+        full_cy = full_bot + full_h * 0.5
+        has_wings = (shape in WINGED_HELM_SHAPES) or (iid in WINGED_HELM_IDS)
+
+        if shape == "great_helm":
+            # Flat-topped barrel great helm with eye slit and staggered cruciform reinforcement cross
+            box((0.0, full_cy, 0.0), (fw, full_h, fd), pr)
+            box((0.0, cap_top + 0.025, 0.0), (fw - 0.04, 0.05, fd - 0.04), p_hi)
+            box((0.0, cy + 0.045, fd * 0.5 + 0.015), (fw * 0.74, 0.055, 0.03), visor_dark)
+            box((0.0, full_cy, fd * 0.5 + 0.038), (0.065, full_h * 0.84, 0.028), acc)
+            box((0.0, cy + 0.005, fd * 0.5 + 0.055), (fw * 0.78, 0.055, 0.024), acc_hi)
+        elif shape == "kettle_hat":
+            # Wide-brimmed infantry kettle hat with domed crown and accent hatband
+            box((0.0, cap_y + 0.03, 0.0), (w, 0.17, d), pr)
+            box((0.0, top_y - 0.015, 0.0), (w + 0.28, 0.055, d + 0.28), p_dk)
+            box((0.0, top_y + 0.038, 0.0), (w + 0.06, 0.048, d + 0.06), acc)
+            box((0.0, cap_y + 0.145, 0.0), (w * 0.62, 0.065, d * 0.62), p_hi)
+        elif shape == "sallet":
+            # Sleek gothic sallet with stepped front visor, swept lobster-tail neck guard, and crest/wings
+            box((0.0, cap_y + 0.01, 0.01), (w, 0.16, d + 0.04), pr)
+            box((0.0, top_y - 0.055, d * 0.5 + 0.045), (w * 0.88, 0.11, 0.07), p_hi)
+            box((0.0, top_y - 0.055, d * 0.5 + 0.088), (w * 0.72, 0.042, 0.024), visor_dark)
+            box((0.0, cy - 0.01, -(d * 0.5 + 0.10)), (w * 0.90, 0.075, 0.24), p_dk, rot=(26.0, 0.0, 0.0))
+            box((0.0, cap_y + 0.13, 0.0), (0.07, 0.09, d * 0.78), acc)
+        elif shape in ("armet", "close_helm"):
+            # Closed knightly armet / close helm with pointed visor, eye slit, and tall crest (or crown spikes)
+            box((0.0, full_cy, 0.0), (fw, full_h, fd), pr)
+            box((0.0, cy + 0.02, fd * 0.5 + 0.038), (fw * 0.78, 0.18, 0.076), p_hi)
+            box((0.0, cy + 0.055, fd * 0.5 + 0.084), (fw * 0.64, 0.044, 0.024), visor_dark)
+            if iid == "crown_of_the_undying_bastion":
+                # Regal crowned bastion crest: gleaming diadem band + 3 tall crown spikes + plume
+                box((0.0, cap_top - 0.01, 0.0), (fw + 0.04, 0.055, fd + 0.04), acc)
+                for sx_sp in (-fw * 0.34, 0.0, fw * 0.34):
+                    h_sp = 0.13 if sx_sp == 0.0 else 0.095
+                    box((sx_sp, cap_top + h_sp * 0.5 + 0.018, fd * 0.5 + 0.025), (0.065, h_sp, 0.045), acc_hi)
+                box((0.0, cap_top + 0.085, -0.04), (0.085, 0.12, fd * 0.72), acc)
+            else:
+                box((0.0, cap_top + 0.055, 0.0), (0.085, 0.11, fd * 0.80), acc)
+        elif shape == "bascinet":
+            # Pointed steeple-top bascinet with browband and cheek plates
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.16, d), pr)
+            box((0.0, cap_y + 0.125, 0.0), (w * 0.66, 0.09, d * 0.66), p_hi)
+            box((0.0, cap_y + 0.195, 0.0), (w * 0.34, 0.07, d * 0.34), p_hi)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.052, d + 0.06), acc)
+            if rig != "mage":
+                for sx_c in (-1.0, 1.0):
+                    box((sx_c * (w * 0.5 - 0.01), cy - 0.01, 0.02), (0.065, 0.20, 0.24), p_dk)
+        elif shape == "barbute":
+            # T-faced barbute with sculpted cheek plates and nasal ridge
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.16, d), pr)
+            box((0.0, cap_y + 0.11, 0.0), (0.075, 0.07, d * 0.74), acc)
+            box((0.0, cy + 0.01, d * 0.5 + 0.018), (0.055, 0.19, 0.036), p_hi)
+            if rig != "mage":
+                for sx_c in (-1.0, 1.0):
+                    box((sx_c * (w * 0.5 - 0.01), cy - 0.02, 0.06), (0.075, 0.22, 0.22), pr)
+            box((0.0, cy - 0.02, -(d * 0.5 + 0.02)), (w * 0.94, 0.22, 0.07), p_dk)
+        elif shape == "spangenhelm":
+            # Domed iron cap with staggered crossed accent bands and top boss
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.15, d), pr)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.050, d + 0.06), acc)
+            box((0.0, cap_y + 0.030, 0.0), (w + 0.028, 0.135, 0.065), acc)
+            box((0.0, cap_y + 0.048, 0.0), (0.065, 0.145, d + 0.028), acc_hi)
+            box((0.0, cap_y + 0.145, 0.0), (0.10, 0.055, 0.10), acc_hi)
+        elif shape == "nasal_helm":
+            # Domed iron helm with accent rim and bold vertical nasal bar
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.15, d), pr)
+            box((0.0, cap_y + 0.11, 0.0), (w * 0.68, 0.06, d * 0.68), p_hi)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.050, d + 0.06), acc)
+            box((0.0, cy + 0.015, d * 0.5 + 0.022), (0.06, 0.20, 0.04), p_hi)
+        else:
+            # Cervelliere / fallback close-fitting iron skullcap
+            box((0.0, cap_y + 0.005, 0.0), (w, 0.15, d), pr)
+            box((0.0, cap_y + 0.105, 0.0), (w * 0.70, 0.06, d * 0.70), p_hi)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.046, d + 0.06), acc)
+
+        if has_wings:
+            # Swept heraldic side wings angled cleanly outside the helm walls
+            wing_w = fw if shape in ("armet", "close_helm") else w
+            for side in (-1.0, 1.0):
+                wx = side * (wing_w * 0.5 + 0.065)
+                box((wx, cap_y + 0.07, -0.03), (0.045, 0.24, 0.16), acc_hi, rot=(-16.0, 0.0, side * -26.0))
+                box((wx + side * 0.045, cap_y + 0.18, -0.08), (0.035, 0.16, 0.10), acc, rot=(-22.0, 0.0, side * -34.0))
+
+    elif style == "robe":
+        if shape in WIZARD_HAT_SHAPES or iid in WIZARD_HAT_IDS:
+            # Fennick-style bent pointed wizard hat: wide brim, buckled band, and 3 jaunty tilted spire tiers!
+            box((0.0, top_y + 0.015, 0.0), (w + 0.22, 0.055, d + 0.22), p_dk)
+            box((0.0, top_y + 0.068, 0.0), (w + 0.015, 0.055, d + 0.015), acc)
+            box((0.0, top_y + 0.068, (d + 0.015) * 0.5 + 0.016), (0.11, 0.085, 0.032), acc_hi)
+            box((0.0, top_y + 0.14, 0.0), (w * 0.86, 0.14, d * 0.86), pr)
+            box((0.015, top_y + 0.27, -0.02), (w * 0.64, 0.15, d * 0.64), pr, rot=(0.0, 0.0, 7.0))
+            box((0.055, top_y + 0.40, -0.04), (w * 0.44, 0.15, d * 0.44), pr, rot=(0.0, 0.0, -13.0))
+            box((0.11, top_y + 0.51, -0.06), (0.12, 0.16, 0.12), pr, rot=(0.0, 0.0, -29.0))
+        elif shape in ("circlet", "chaplet", "tiara"):
+            # Open gleaming browband / filigree diadem (leaves hair/crown visible!)
+            bw, bd = w + 0.06, d + 0.06
+            band_y = top_y - 0.042
+            fz = bd * 0.5 - 0.022
+            box((0.0, band_y, fz), (bw, 0.054, 0.044), pr)
+            box((0.0, band_y, -fz), (bw, 0.054, 0.044), pr)
+            box((-(bw * 0.5 - 0.022), band_y, 0.0), (0.044, 0.054, bd - 0.10), pr)
+            box((bw * 0.5 - 0.022, band_y, 0.0), (0.044, 0.054, bd - 0.10), pr)
+            # Central arched crest + bright jewel (stepped proud in Z so no face co-planes with the browband)
+            box((0.0, band_y + 0.062, fz + 0.018), (0.16, 0.095, 0.044), p_hi)
+            box((0.0, band_y + 0.062, fz + 0.052), (0.068, 0.068, 0.028), acc_hi)
+            if shape in ("tiara", "chaplet"):
+                for sx_t in (-0.14, 0.14):
+                    box((sx_t, band_y + 0.060, fz + 0.014), (0.055, 0.066, 0.032), p_hi)
+                box((0.0, band_y + 0.135, fz + 0.014), (0.062, 0.054, 0.032), p_hi)
+        elif shape == "mitre":
+            # Tall twin-peaked ceremonial mitre with embroidered front band & twin trailing back lappets
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.14, d), pr)
+            box((0.0, cap_y + 0.16, 0.09), (w * 0.88, 0.22, 0.14), pr)
+            box((0.0, cap_y + 0.31, 0.09), (w * 0.48, 0.11, 0.11), p_hi)
+            box((0.0, cap_y + 0.16, -0.09), (w * 0.88, 0.22, 0.14), p_dk)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.052, d + 0.06), acc)
+            box((0.0, cap_y + 0.16, 0.176), (0.075, 0.24, 0.032), acc_hi)
+            for sx_l in (-0.14, 0.14):
+                box((sx_l, cy - 0.04, -(d * 0.5 + 0.018)), (0.068, 0.24, 0.032), acc)
+        elif shape == "coronet":
+            # Plush velvet cap encircled by a scalloped gold/bronze coronet rim with front peaks
+            box((0.0, cap_y + 0.025, 0.0), (w - 0.02, 0.18, d - 0.02), pr)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.056, d + 0.06), acc)
+            for sx_c, ch in ((-0.16, 0.07), (0.0, 0.10), (0.16, 0.07)):
+                box((sx_c, top_y + 0.015 + ch * 0.5, (d + 0.06) * 0.5 + 0.016), (0.068, ch, 0.032), acc_hi)
+        else:
+            # Draped cloth hood / headscarf / cloth_coif / wimple
+            drape_h = 0.25 if rig == "mage" else 0.34
+            drape_y = (cy + 0.03) if rig == "mage" else (cy - 0.01)
+            box((0.0, cap_y + 0.01, -0.01), (w + 0.01, 0.14, d + 0.02), pr)
+            box((0.0, drape_y, -(d * 0.5 + 0.02)), (w * 0.94, drape_h, 0.10), p_dk)
+            box((0.0, top_y - 0.015, (d + 0.02) * 0.5 + 0.014), (w * 0.90, 0.055, 0.032), acc)
+            if shape == "hood":
+                box((0.0, cap_y + 0.03, -(d * 0.5 + 0.11)), (w * 0.56, 0.16, 0.18), p_dk, rot=(20.0, 0.0, 0.0))
+            elif shape == "wimple" and rig != "mage":
+                for sx_w in (-1.0, 1.0):
+                    box((sx_w * (w * 0.5 + 0.01), cy - 0.02, -0.02), (0.055, 0.24, 0.24), p_hi)
+
+    else:
+        # Leather headwear (huntsman_cap, cowl/hood, coif/studded_coif, banded/brigandine, skullcap)
+        if shape == "huntsman_cap":
+            # Wide-brimmed ranger/huntsman hat with a tall jaunty accent feather
+            box((0.0, top_y + 0.01, 0.02), (w + 0.20, 0.055, d + 0.22), p_dk)
+            box((0.0, top_y + 0.110, -0.02), (w * 0.84, 0.13, d * 0.84), pr)
+            box((0.0, top_y + 0.052, -0.02), (w * 0.90, 0.044, d * 0.90), acc)
+            box((w * 0.48, top_y + 0.21, -0.04), (0.045, 0.24, 0.09), acc_hi, rot=(0.0, 0.0, -14.0))
+        elif shape in ("leather_cowl", "cowl", "buff_hood"):
+            # Deep ranger hood/cowl with peaked brow and trailing back tail
+            drape_h = 0.24 if rig == "mage" else 0.30
+            drape_y = (cy + 0.03) if rig == "mage" else (cy - 0.01)
+            box((0.0, cap_y + 0.015, -0.01), (w + 0.02, 0.15, d + 0.04), pr)
+            box((0.0, cap_y + 0.05, -(d * 0.5 + 0.10)), (w * 0.58, 0.16, 0.18), p_dk, rot=(22.0, 0.0, 0.0))
+            box((0.0, drape_y, -(d * 0.5 + 0.02)), (w * 0.94, drape_h, 0.09), p_dk)
+            box((0.0, top_y - 0.052, -0.01), (w + 0.06, 0.048, d + 0.09), acc)
+        elif shape in ("banded_cap", "brigandine_cap"):
+            # Reinforced cap with crossed bands or brow rivets
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.16, d), pr)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.050, d + 0.06), acc)
+            if shape == "banded_cap":
+                box((0.0, cap_y + 0.030, 0.0), (w + 0.028, 0.135, 0.065), acc)
+                box((0.0, cap_y + 0.048, 0.0), (0.065, 0.145, d + 0.028), acc_hi)
+            else:
+                for rx in (-0.13, 0.0, 0.13):
+                    box((rx, cap_y + 0.02, d * 0.5 + 0.016), (0.052, 0.052, 0.03), acc_hi)
+        elif shape in ("leather_coif", "studded_coif"):
+            # Fitted coif with cheek flaps (+ proud brass brow studs on studded_coif)
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.15, d), pr)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.048, d + 0.06), acc)
+            if rig != "mage":
+                for sx_c in (-1.0, 1.0):
+                    box((sx_c * (w * 0.5 - 0.01), cy - 0.02, -0.01), (0.065, 0.24, 0.24), p_dk)
+            if shape == "studded_coif":
+                for rx in (-0.13, 0.0, 0.13):
+                    box((rx, cap_y + 0.02, d * 0.5 + 0.016), (0.052, 0.052, 0.03), acc_hi)
+        else:
+            # Snug leather skullcap / arming_cap / boiled_cap
+            box((0.0, cap_y + 0.01, 0.0), (w, 0.16, d), pr)
+            box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.052, d + 0.06), acc)
+            if shape == "boiled_cap":
+                box((0.0, cap_y + 0.11, 0.0), (w * 0.64, 0.06, d * 0.64), p_hi)
+
+    return style
+
+
+#: Caster footwear that gets upturned pointed elfin/wizard toes.
+POINTED_SHOE_SHAPES: frozenset[str] = frozenset({
+    "soft_shoes", "velvet_slippers", "hush_slippers", "saint_slippers", "firmament_treads",
+})
+#: Leather footwear with taller turned-down riding/hunter cuffs.
+TALL_BOOT_SHAPES: frozenset[str] = frozenset({
+    "riding_boots", "laced_boots", "trail_boots", "league_boots", "eclipse_striders",
+})
+#: Fighter footwear with pointed armored sabaton toes and ankle guards.
+POINTED_SABATON_SHAPES: frozenset[str] = frozenset({
+    "articulated_sabatons", "march_sabatons", "citadel_sabatons", "ironstride_sabatons",
+})
+#: Caster gloves with a wide flared bell cuff.
+FLARED_CUFF_GLOVE_SHAPES: frozenset[str] = frozenset({
+    "velvet_gloves", "silk_gloves", "cantor_gloves", "litany_gloves", "astral_handwraps",
+})
+#: Leather gloves with proud brass/accent knuckle studs.
+STUDDED_GLOVE_SHAPES: frozenset[str] = frozenset({
+    "studded_gloves", "briar_gloves", "nightlock_gloves", "phantom_grips",
+})
+#: Fighter gauntlets with flared gothic wrist cuffs.
+FLARED_GAUNTLET_SHAPES: frozenset[str] = frozenset({
+    "gothic_gauntlets", "oath_gauntlets", "vigil_gauntlets", "sunforged_gauntlets",
+})
 
 
 #: `(local_pos, scale)` of the mitten / boot cube overlaid on each hand / foot pivot, per rig. Every box is >= 0.02 proud
 #: of the baked default hand/boot geometry on all four sides (and ends flush with the ground) so nothing Z-fights.
 HAND_FOOT_BOXES: dict[str, dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]]] = {
     "barbarian": {
-        "hand": ((0.0, -0.46, 0.0), (0.27, 0.17, 0.30)),
+        "hand": ((0.0, -0.475, 0.015), (0.27, 0.16, 0.30)),
         "foot": ((0.0, -0.435, 0.03), (0.31, 0.21, 0.36)),
     },
     "rogue": {
-        "hand": ((0.0, -0.46, 0.03), (0.24, 0.17, 0.32)),
+        "hand": ((0.0, -0.518, 0.0), (0.24, 0.145, 0.28)),
         "foot": ((0.0, -0.45, 0.03), (0.26, 0.22, 0.34)),
     },
     "mage": {
-        "hand": ((0.0, -0.46, 0.03), (0.24, 0.17, 0.32)),
-        "foot": ((0.0, -0.45, 0.03), (0.26, 0.22, 0.34)),
+        "hand": ((0.0, -0.440, 0.03), (0.24, 0.160, 0.32)),
+        "foot": ((0.0, -0.45, 0.022), (0.26, 0.22, 0.33)),
     },
     "explorer": {
         "hand": ((0.0, -0.37, 0.0), (0.21, 0.16, 0.25)),
-        "foot": ((0.0, -0.42, 0.03), (0.26, 0.16, 0.32)),
+        "foot": ((0.0, -0.42, 0.03), (0.26, 0.16, 0.34)),
     },
 }
 
@@ -846,37 +1134,85 @@ def build_hand_foot_overlays(
     leg_pivots,
     rig: str,
 ) -> None:
-    """Add simple mitten (hands) and boot (feet) cubes to each arm / leg pivot from the equipped item's RGB pair.
+    """Add varied hand (glove/gauntlet) and foot (slipper/boot/sabaton) overlays from the item's `visual_shape` & RGB pair.
 
-    `overlay(pos, scale, rgb, parent)` is the rig's own overlay factory (it tracks the entity for cleanup). Caster
-    pieces get a bright cuff / ankle band, leather pieces a dark sole, fighter ("plate") pieces a knuckle / toe plate.
+    `overlay(pos, scale, rgb, parent=None, rot=(0, 0, 0))` is the rig's own overlay factory (it tracks the entity for
+    cleanup). Caster slippers can sport pointed upturned tips, leather boots tall cuffs or toe-caps, fighter sabatons
+    pointed armored toes, and gloves/gauntlets flared cuffs or knuckle studs.
     """
     boxes = HAND_FOOT_BOXES[rig]
+
+    def _emit(pos, sc, rgb, piv, rot=(0.0, 0.0, 0.0)) -> None:
+        if rot == (0.0, 0.0, 0.0):
+            overlay(pos, sc, rgb, piv)
+        else:
+            try:
+                overlay(pos, sc, rgb, piv, rot)
+            except TypeError:
+                overlay(pos, sc, rgb, piv)
+
     for item, pivots, key, is_foot in ((eq_hands, arm_pivots, "hand", False), (eq_feet, leg_pivots, "foot", True)):
         if item is None:
             continue
-        rgb, _, acc, style = resolve_armor_visual_palette(item, "tunic")
+        rgb, _, acc, style, shape, _ = resolve_armor_visual_spec(item, "tunic")
+        acc_hi = _hi(acc, 1.12)
         (px, py, pz), (sx, sy, sz) = boxes[key]
         for piv in pivots:
             if is_foot:
-                # Boot body starts 0.02u above the ground; the sole is 0.02u wider on every side and flush with it
-                overlay((px, py + 0.01, pz), (sx, sy - 0.02, sz), rgb, piv)
-                overlay((px, py - sy / 2.0 + 0.02, pz), (sx + 0.04, 0.04, sz + 0.04), _dim(acc, 0.72), piv)
+                # Boot body starts 0.032u above the ground (clear of baked merc boots at +0.02); sole sits flush at ground
+                _emit((px, py + 0.016, pz), (sx, sy - 0.032, sz), rgb, piv)
+                _emit((px, py - sy / 2.0 + 0.018, pz), (sx + 0.04, 0.036, sz + 0.04), _dim(acc, 0.72), piv)
             else:
-                overlay((px, py, pz), (sx, sy, sz), rgb, piv)
+                _emit((px, py, pz), (sx, sy, sz), rgb, piv)
+
             if style == "robe":
                 top = py + sy / 2.0 - 0.005
-                overlay((px, top, pz), (sx + 0.03, 0.04, sz + 0.03), acc, piv)  # cuff / ankle band
+                _emit((px, top, pz), (sx + 0.03, 0.04, sz + 0.03), acc, piv)  # cuff / ankle band
+                if is_foot:
+                    if shape in POINTED_SHOE_SHAPES:
+                        # Pointed elfin/wizard toe + upturned accent curl (strictly above sole top +0.04)
+                        toe_y = py - sy / 2.0 + 0.082
+                        _emit((px, toe_y, pz + sz / 2.0 + 0.045), (sx * 0.54, 0.056, 0.11), rgb, piv)
+                        _emit(
+                            (px, toe_y + 0.028, pz + sz / 2.0 + 0.105),
+                            (sx * 0.30, 0.044, 0.075),
+                            acc_hi,
+                            piv,
+                            rot=(-24.0, 0.0, 0.0),
+                        )
+                    elif shape in ("rope_sandals", "star_sandals"):
+                        # Instep cross-strap accent band (cleanly proud of leg +Z)
+                        _emit((px, py + 0.025, pz + 0.065), (sx + 0.026, 0.034, 0.08), acc_hi, piv)
+                elif shape in FLARED_CUFF_GLOVE_SHAPES:
+                    # Wide flared bell cuff above the wrist band
+                    _emit((px, top + 0.052, pz), (sx + 0.045, 0.032, sz + 0.035), acc_hi, piv)
             elif style == "plate":
                 front = pz + sz / 2.0 + 0.01
                 if is_foot:
-                    overlay((px, py - 0.02, front), (sx * 0.55, 0.07, 0.04), acc, piv)  # toe plate
+                    if shape in POINTED_SABATON_SHAPES:
+                        # Pointed articulated sabaton toe + flared ankle guard
+                        toe_y = py - sy / 2.0 + 0.084
+                        _emit((px, toe_y, pz + sz / 2.0 + 0.042), (sx * 0.58, 0.062, 0.10), acc, piv)
+                        _emit((px, py + sy / 2.0 + 0.006, pz), (sx + 0.035, 0.042, sz + 0.026), acc_hi, piv)
+                    else:
+                        _emit((px, py + 0.008, front), (sx * 0.55, 0.056, 0.04), acc, piv)  # toe plate
                 else:
-                    overlay((px, py + 0.01, front), (sx * 0.6, 0.05, 0.04), acc, piv)  # knuckle plate
+                    _emit((px, py + 0.01, front), (sx * 0.6, 0.05, 0.04), acc, piv)  # knuckle plate
+                    if shape in FLARED_GAUNTLET_SHAPES:
+                        _emit((px, py + sy / 2.0 - 0.004, pz), (sx + 0.045, 0.044, sz + 0.035), acc_hi, piv)
             elif is_foot:
-                overlay((px, py + sy / 2.0 - 0.01, pz), (sx + 0.03, 0.05, sz + 0.03), acc, piv)  # boot cuff
+                if shape in TALL_BOOT_SHAPES:
+                    # Taller turned-down riding/hunter cuff + front buckle
+                    _emit((px, py + sy / 2.0 + 0.018, pz), (sx + 0.035, 0.058, sz + 0.026), acc, piv)
+                    _emit((px, py + sy / 2.0 + 0.018, pz + sz / 2.0 + 0.026), (0.065, 0.044, 0.036), acc_hi, piv)
+                else:
+                    _emit((px, py + sy / 2.0 + 0.005, pz), (sx + 0.03, 0.040, sz + 0.03), acc, piv)  # boot cuff
+                    if shape in ("studded_boots", "walking_boots"):
+                        _emit((px, py - sy / 2.0 + 0.082, pz + sz / 2.0 + 0.012), (sx * 0.58, 0.055, 0.035), acc, piv)
             else:
-                overlay((px, py + sy / 2.0 - 0.005, pz), (sx + 0.03, 0.04, sz + 0.03), acc, piv)  # wrist strap
+                _emit((px, py + sy / 2.0 - 0.005, pz), (sx + 0.03, 0.04, sz + 0.03), acc, piv)  # wrist strap
+                if shape in STUDDED_GLOVE_SHAPES:
+                    _emit((px, py + 0.005, pz + sz / 2.0 + 0.014), (sx * 0.54, 0.042, 0.028), acc_hi, piv)
 
 
 def _dim(rgb, f: float) -> tuple[int, int, int]:
