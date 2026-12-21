@@ -11,7 +11,7 @@ FORTRESS_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -6.4, 0.0)
 FORTRESS_EXIT_POS: tuple[float, float] = (0.0, -8.3)
 FORTRESS_CHEST_POS: tuple[float, float] = (0.0, 5.8)
 FORTRESS_NOTES_BOARD_POS: tuple[float, float] = (-5.6, 1.8)
-FORTRESS_FENCE_POS: tuple[float, float] = (-3.9, 4.6)   # the Greenwood Fence's back corner (night only)
+FORTRESS_FENCE_POS: tuple[float, float] = (0.0, 1.8)    # the Greenwood Fence, mid-room on the rug between the door and the chest (night only)
 
 
 class FortressWorldData:

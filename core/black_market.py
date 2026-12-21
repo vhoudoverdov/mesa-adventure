@@ -2,7 +2,7 @@
 
 Zero-GPU and engine-agnostic. Owned by `EmergenceManager` (`em.black_market`, saved under ``"black_market"``).
 
-* **Who / where:** three thieves (`THIEVES`) work a back corner of the fortress. They are present only at night
+* **Who / where:** three thieves (`THIEVES`) work the middle of the fortress floor, between the door and the chest. They are present only at night
   (`is_night`: the same 18:00-06:00 window as the Forestmen's Toll of the Greenwood). The first approach each night
   costs a door fee (`FENCE_FEE_COPPER`); paying grants a pass until dawn (`pass_until`).
 * **What:** a *small* shelf (4 to `SHELF_SIZE` pieces) whose random fill turns over every `SHELF_HOURS` in-game
