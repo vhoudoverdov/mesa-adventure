@@ -1966,6 +1966,67 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         self.assertTrue({"smite_cross", "smite_glow"}.issubset(fx_names(by_id["archmage_smite"])))
         self.assertEqual(by_id["archmage_smite"]["stats"]["ko_chance"], 50)
 
+    def test_wiki_spell_known_casters_match_actual_monsters_and_omit_targets(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.magic import MagicAttack, SPELL_CATALOG, SpellSlot
+        from assets.monsters import MONSTER_TYPES
+        from assets.monsters.mercenary import HEDGE_MAGE_SPELL_IDS
+
+        root = Path(__file__).resolve().parent.parent
+        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {s["id"]: s for s in data["spells"]}
+
+        actual_casters: dict[str, set[str]] = {sid: set() for sid in SPELL_CATALOG}
+        for mid, cls in MONSTER_TYPES.items():
+            try:
+                inst = cls(monster_id=f"test_{mid}", x=0.0, z=0.0, y=0.0, temperament="passive", facing_deg=0.0, seed=42)
+            except TypeError:
+                inst = cls(monster_id=f"test_{mid}", x=0.0, z=0.0, y=0.0)
+            for val in vars(inst).values():
+                if isinstance(val, SpellSlot) and hasattr(val, "attack"):
+                    sid = getattr(val.attack, "id", "")
+                    if sid in actual_casters:
+                        actual_casters[sid].add(mid)
+                elif isinstance(val, (list, tuple)):
+                    for item in val:
+                        if isinstance(item, SpellSlot) and hasattr(item, "attack"):
+                            sid = getattr(item.attack, "id", "")
+                            if sid in actual_casters:
+                                actual_casters[sid].add(mid)
+                elif isinstance(val, dict):
+                    for item in val.values():
+                        if isinstance(item, SpellSlot) and hasattr(item, "attack"):
+                            sid = getattr(item.attack, "id", "")
+                            if sid in actual_casters:
+                                actual_casters[sid].add(mid)
+                elif isinstance(val, MagicAttack):
+                    sid = getattr(val, "id", "")
+                    if sid in actual_casters:
+                        actual_casters[sid].add(mid)
+
+        for sid, sp in SPELL_CATALOG.items():
+            self.assertIn(sid, by_id)
+            entry = by_id[sid]
+            self.assertNotIn("targets", entry, f"{sid} should not export targets")
+            expected = set(sp.casters)
+            if sid in HEDGE_MAGE_SPELL_IDS:
+                expected.add("merc_hedge_mage")
+            self.assertEqual(
+                actual_casters[sid],
+                expected,
+                f"SPELL_CATALOG[{sid!r}].casters out of sync with monster instances",
+            )
+            exported_ids = {c["id"] for c in entry["casters"]}
+            self.assertEqual(exported_ids, expected, f"wiki/data.json casters mismatch for {sid}")
+            self.assertIsInstance(entry.get("callout"), dict, f"{sid} missing callout")
+            self.assertTrue(entry["callout"].get("value"), f"{sid} empty callout value")
+            display_stats = entry.get("display_stats", [])
+            self.assertTrue(display_stats, f"{sid} missing display_stats")
+            for row in display_stats:
+                self.assertNotIn(row["label"], {"Cast Bars", "Aura Animation", "Bolt Speed"}, sid)
+                self.assertNotIn(row["val"], {"+0", "1x", "1.0x"}, f"{sid} filler stat {row}")
+
 
 class TestMonsterPartyTargeting(MesaWorldTestCase):
     """Hostile ranged attacks aim at any party member (merc/companion/summon), not only the player."""

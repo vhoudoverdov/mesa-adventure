@@ -295,6 +295,21 @@ class MagicAttack(ABC):
         return ()
 
     @property
+    def wiki_showcase_mode(self) -> str:
+        """How the wiki 3D viewer frames this spell: 'caster' | 'target' | 'summon' | 'lock'."""
+        if self.target_type == "lock":
+            return "lock"
+        if self.effect_type == "summon" and getattr(self, "summon_species", ""):
+            return "summon"
+        if (
+            self.target_type in ("allies", "all_allies", "self_or_allies", "any")
+            or self.effect_type == "unwind"
+            or bool(self.target_monsters)
+        ):
+            return "target"
+        return "caster"
+
+    @property
     def description(self) -> str:
         return ""
 
@@ -491,7 +506,7 @@ class ApprenticeTidalBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("seaweed",)
+        return ("seaweed", "sea_hag")
 
     @property
     def description(self) -> str:
@@ -547,7 +562,7 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage", "acolyte", "tesseract")
+        return ("ogre_mage", "acolyte", "tesseract", "arch_tesseract", "banner_shaman", "candelabra_wraith")
 
     @property
     def description(self) -> str:
@@ -602,6 +617,10 @@ class HolyBolt(MagicBolt):
     @property
     def core_rgb(self) -> tuple[int, int, int]:
         return (255, 255, 250)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ()
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
@@ -1563,7 +1582,7 @@ class ArchmageWardShadow(WardSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("tesseract",)
+        return ("tesseract", "arch_tesseract")
 
     @property
     def description(self) -> str:
@@ -1880,7 +1899,7 @@ class AdeptSlow(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ozone",)
+        return ("ozone", "sea_hag")
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
