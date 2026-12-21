@@ -110,7 +110,7 @@ from world.shop_hall_scene import ShopHallScene
 from world.shop_sites import SHOP_SITES, SITE_BY_ZONE
 
 from assets.npcs.vendors import week_of as _week_of
-from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
+from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_PORTAL_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
 from world.bell_shrine_data import (
     BELL_SHRINE_ENTRY_SPAWN,
@@ -720,6 +720,7 @@ class MesaUrsinaApp:
         self.repo_dir: Path = Path(__file__).resolve().parent
         self.updater = ManualUpdater(self.repo_dir)
         self._pending_restart_timer: float | None = None
+        self._portal_pending: float | None = None
 
         # 5. Crisp native Ursina HUD (camera.ui)
         self._hud_refresh_accum: float = 0.0
@@ -2217,8 +2218,11 @@ class MesaUrsinaApp:
             self._sync_mercenary_to_active_zone()
             self.set_toast("Awakened inside Crownwatch Temple before Brother Aldric.", 3.4)
 
-    def enter_interior(self, zone_id: str) -> None:
-        """Unified entry transition for any registered peaceful interior building."""
+    def enter_interior(self, zone_id: str, spawn_override: tuple[float, float, float] | None = None) -> None:
+        """Unified entry transition for any registered peaceful interior building.
+
+        `spawn_override` (x, z, facing_deg) replaces the zone's door spawn (Wizard's Portal lands mid-temple).
+        """
         spec = self.zones.get(zone_id)
         if spec is None or spec.entry_spawn is None:
             return
@@ -2246,7 +2250,7 @@ class MesaUrsinaApp:
         self.atmo.set_outdoor_enabled(False)
 
         self.player.world = spec.data
-        sx, sz, sf = spec.entry_spawn
+        sx, sz, sf = spawn_override if spawn_override is not None else spec.entry_spawn
         self.player.teleport(sx, sz, sf)
         self.cam_rig.snap_to(self.player, yaw_deg=sf)
         self._sync_mercenary_to_active_zone()
@@ -3001,7 +3005,7 @@ class MesaUrsinaApp:
             return
         is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
-        if is_weapon and eff_type not in ("healing", "buff", "regen", "summon", "unwind"):
+        if is_weapon and eff_type not in ("healing", "buff", "regen", "summon", "unwind", "portal"):
             self.set_toast(f"Equip {item.name} and hold Ctrl + Left-Click a target to cast {spell.name}!", 3.2)
             return
         if item.charges <= 0:
@@ -3038,6 +3042,21 @@ class MesaUrsinaApp:
             self.persist()
             self.mmo.push_combat(msg, rgb=(152, 226, 255))
             self.set_toast(msg, 3.2)
+            return
+        if eff_type == "portal":
+            reason = self.portal_blocked_reason()
+            if reason is not None:
+                self.set_toast(f"Wizard's Portal fizzles — {reason}", 3.4)
+                return
+            if not item.consume_charge():
+                return
+            self.combat_vis.spawn_portal_swirl(self.player.x, self.player.y, self.player.z)
+            self._begin_portal_teleport()
+            msg = f"Invoked {spell.name}! Blue force gathers around your party ({item.charges}/{item.max_charges} left)!"
+            self.inventory_ui.refresh()
+            self.persist()
+            self.mmo.push_combat(msg, rgb=(152, 226, 255))
+            self.set_toast(msg, 3.0)
             return
         if not item.consume_charge():
             return
@@ -4200,6 +4219,52 @@ class MesaUrsinaApp:
         else:
             self._schedule_zone_remark(merc_dialogue_key_for_biome(biome_key), chance=0.42)
 
+    # Seconds between the blue swirl starting and the party arriving in the temple (swirl lasts ~1.6s).
+    PORTAL_TELEPORT_DELAY: float = 1.25
+
+    def portal_blocked_reason(self) -> str | None:
+        """Why Wizard's Portal cannot open here (it honors the fast-travel gates; no overrides yet)."""
+        if getattr(self, "_portal_pending", None) is not None:
+            return "Wizard's Portal is already unfolding!"
+        if self.current_zone == "temple":
+            return "You are already standing in Crownwatch Temple."
+        return self.fast_travel_blocked_reason()
+
+    def _equipped_staff_spell_id(self) -> str:
+        getter = getattr(self.combat.weapon, "get_active_spell", None)
+        spell = getter() if callable(getter) else None
+        return str(getattr(spell, "id", "") or "")
+
+    def _begin_portal_teleport(self) -> None:
+        """Start the post-swirl countdown; the party is moved once it elapses."""
+        self._portal_pending = self.PORTAL_TELEPORT_DELAY
+
+    def _update_portal_teleport(self, dt: float) -> None:
+        if self._portal_pending is None:
+            return
+        if self.combat.is_ko:
+            self._portal_pending = None
+            return
+        self._portal_pending -= dt
+        if self._portal_pending <= 0.0:
+            self._portal_pending = None
+            self._teleport_party_to_temple()
+
+    def _teleport_party_to_temple(self) -> None:
+        """Wizard's Portal: unwind the current zone, then land the party mid-aisle inside Crownwatch Temple."""
+        self._close_all_windows()
+        self.fishing.cancel()
+        self.mining.cancel()
+        self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat_vis.clear_projectiles()
+        if self.current_zone == "tomb":
+            self.exit_tomb()
+        if self.current_zone != "overworld" and self.zones.get(self.current_zone) is not None:
+            self.exit_interior(self.current_zone)
+        self.enter_interior("temple", spawn_override=TEMPLE_PORTAL_SPAWN)
+        self.world_history.record("You stepped through Wizard's Portal into Crownwatch Temple.", category="travel")
+        self.set_toast("Wizard's Portal carries your party into Crownwatch Temple.", 3.2)
+
     def _on_tomb_minimap_closed(self) -> None:
         """Close button on the Tomb minimap: stay hidden until [M] is pressed again."""
         self.tomb_minimap_closed = True
@@ -4603,6 +4668,12 @@ class MesaUrsinaApp:
         if self.mining.is_active:
             self.mining.cancel()
 
+        if self._equipped_staff_spell_id() == "wizard_portal":
+            reason = self.portal_blocked_reason()
+            if reason is not None:
+                self.set_toast(f"Wizard's Portal fizzles — {reason}", 3.4)
+                return
+
         self.player.clear_emote()
         target = self._pick_staff_spell_target()
         cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
@@ -4632,9 +4703,11 @@ class MesaUrsinaApp:
             self._apply_unwind_result(uw_res)
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "debuff", "summon", "smite") and ev.message:
+            if ev.kind == "portal":
+                self._begin_portal_teleport()
+            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "portal", "debuff", "summon", "smite") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
-                if ev.kind in ("unwind", "summon", "smite") or (ev.kind == "cast" and " door " in ev.message):
+                if ev.kind in ("unwind", "portal", "summon", "smite") or (ev.kind == "cast" and " door " in ev.message):
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 self.player_aura_vis.update(
@@ -5991,6 +6064,7 @@ class MesaUrsinaApp:
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
         self._update_auction_events(dt)
+        self._update_portal_teleport(dt)
         self._update_world_event(dt)
         self._drain_blood_moon_notices()
 

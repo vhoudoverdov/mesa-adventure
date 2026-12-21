@@ -138,7 +138,7 @@ SPELL_ELEMENT_OVERRIDES: dict[str, str] = {
     "apprentice_regen": "nature",
     "adept_enrage": "fire", "archmage_enrage": "fire",
     "apprentice_haste": "time", "archmage_haste": "time", "adept_slow": "time",
-    "archmage_stop": "time", "wizard_unwind": "time",
+    "archmage_stop": "time", "wizard_unwind": "time", "wizard_portal": "arcane",
     "apprentice_summon_skeleton": "shadow", "apprentice_summon_zombie": "shadow",
     "archmage_summon_fiend": "shadow", "adept_summon_werebear": "nature",
     "wizard_summon_undead_cleric": "holy",
@@ -229,7 +229,7 @@ class MagicAttack(ABC):
     @property
     def is_restorative(self) -> bool:
         """True for healing, regeneration, and allied blessing/buff spells (never hostile debuffs or unwind)."""
-        if not getattr(self, "is_beneficial", True) or self.effect_type in ("debuff", "unwind"):
+        if not getattr(self, "is_beneficial", True) or self.effect_type in ("debuff", "unwind", "portal"):
             return False
         return self.school in ("restorative", "buff") or self.effect_type in ("healing", "regen", "buff")
 
@@ -303,7 +303,7 @@ class MagicAttack(ABC):
             return "summon"
         if (
             self.target_type in ("allies", "all_allies", "self_or_allies", "any")
-            or self.effect_type == "unwind"
+            or self.effect_type in ("unwind", "portal")
             or bool(self.target_monsters)
         ):
             return "target"
@@ -3041,6 +3041,91 @@ class ArchmageStop(MagicAttack):
         return []
 
 
+class WizardPortal(MagicAttack):
+    """Wizard-rank instant teleport that whisks the whole party to Crownwatch Temple (a swirl of blue plays first)."""
+
+    @property
+    def id(self) -> str:
+        return "wizard_portal"
+
+    @property
+    def name(self) -> str:
+        return "Wizard's Portal"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.WIZARD
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "portal"
+
+    @property
+    def target_type(self) -> str:
+        return "self"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 4.0
+
+    @property
+    def cooldown(self) -> float:
+        return 4.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def max_uses(self) -> int:
+        return 2
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    aura_style: str = "portal_swirl"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (40, 132, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (190, 240, 255)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A tower of blue force spirals up around your party and folds the road away, setting everyone down "
+            "in Crownwatch Temple among the pews. Will not open in the Sunken Undercroft, the Desecrated Fane "
+            "or the Crownwatch Catacombs."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 class WizardUnwind(MagicAttack):
     """Wizard-rank temporal incantation that rewinds the party to the previous dungeon chamber and resets the unwound room."""
 
@@ -4191,6 +4276,7 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "archmage_haste": ArchmageHaste(),
     "archmage_stop": ArchmageStop(),
     "wizard_unwind": WizardUnwind(),
+    "wizard_portal": WizardPortal(),
     "apprentice_envenom": ApprenticeEnvenom(),
     "archmage_venom_mist": ArchmageVenomMist(),
     "adept_hex_of_frailty": AdeptHexOfFrailty(),

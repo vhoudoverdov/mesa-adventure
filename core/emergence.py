@@ -1367,7 +1367,7 @@ class EmergenceManager:
             "watch_garrick",
             "Torn Greenwood Ledger",
             "Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots."
-            " After dark, hooded folk keep a back corner here. Pay their door fee, ask no names, and mind that whatever you buy is hot.",
+            " After dark, hooded folk set up shop in the middle of the floor here. Pay their door fee, ask no names, and mind that whatever you buy is hot.",
         ))
         return notes
 

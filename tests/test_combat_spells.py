@@ -1066,6 +1066,61 @@ class TestCombatAndSpells(MesaWorldTestCase):
         coil_grp = next(ch for ch in uw_children if ch.get("fx") == "unwind_coil")
         self.assertGreaterEqual(len(coil_grp.get("ch", ())), 40)
 
+    def test_wizard_portal_spell_cast_event_pools_and_wiki(self) -> None:
+        import json
+        import os
+        from assets.combat.controller import CombatController
+        from assets.items.rolls import NON_WEAPON_CHARGE_SPELL_POOL
+        from assets.magic import SPELL_CATALOG, SpellRank, WizardPortal
+        from assets.weapons.base import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from core.player_effects import PlayerEffectManager
+        from world.temple_data import TEMPLE_PORTAL_SPAWN, TempleWorldData
+
+        portal = SPELL_CATALOG["wizard_portal"]
+        self.assertIsInstance(portal, WizardPortal)
+        self.assertEqual(portal.name, "Wizard's Portal")
+        self.assertEqual(portal.rank, SpellRank.WIZARD)
+        self.assertEqual(portal.effect_type, "portal")
+        self.assertEqual(portal.target_type, "self")
+        self.assertFalse(portal.is_restorative)
+        self.assertEqual(portal.aura_style, "portal_swirl")
+        self.assertEqual(portal.wiki_showcase_mode, "target")
+        self.assertNotIn("wizard_portal", {e.spell_id for e in NON_WEAPON_CHARGE_SPELL_POOL})
+        from assets.items import MAGIC_ITEM_CATALOG
+
+        iv_pool = {e.spell_id for e in MAGIC_ITEM_CATALOG["ivory_stave_of_dying_stars"]._spec.spell_pool}
+        self.assertIn("wizard_portal", iv_pool)
+
+        # The landing spot is walkable: inside the hall, clear of every pew/altar/statue box, and far from Aldric.
+        temple = TempleWorldData()
+        px, pz, _ = TEMPLE_PORTAL_SPAWN
+        self.assertEqual(temple.resolve_collisions(px, pz), (px, pz))
+        ax, az = temple.altar_pos
+        self.assertGreater(((px - ax) ** 2 + (pz - az) ** 2) ** 0.5, 8.0)
+
+        # Casting from an equipped staff spends one charge and emits a single `portal` event (no projectile).
+        item = InventoryItem(
+            item_id="test_portal_staff", name="Waystone Stave", category="weapon", subtype="staff",
+            rarity="sacred", icon_key="staff", spell_id="wizard_portal", max_charges=2, charges=2,
+        )
+        cc = CombatController()
+        cc.equip(weapon_from_inventory_item(item))
+        cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
+        evs = cc.try_cast_staff_spell(1.0, 0.0, 2.0, 0.0, [], target="player", player_effects=PlayerEffectManager())
+        self.assertEqual(item.charges, 1)
+        self.assertEqual([e.kind for e in evs], ["portal"])
+        self.assertEqual(len(cc.projectiles), 0)
+
+        wiki_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "wiki", "data.json")
+        with open(wiki_path, "r", encoding="utf-8") as fh:
+            w_spells = {s["id"]: s for s in json.load(fh)["spells"]}
+        kids = w_spells["wizard_portal"]["model"].get("ch", ())
+        swirl = next(ch for ch in kids if ch.get("fx") == "portal_swirl")
+        self.assertFalse(any(ch.get("fx") == "aura" for ch in kids))
+        self.assertGreaterEqual(len(swirl.get("ch", ())), 100)
+
     def test_summon_staff_charge_log_tomb_room_sync_and_materialize_scale(self) -> None:
         """Verify summoning staff charge text (#134), tomb room/zone ally syncing (#150), and reverse-Tesseract summon materialization (#157)."""
         from assets.combat import CombatController

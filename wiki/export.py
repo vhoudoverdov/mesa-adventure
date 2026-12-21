@@ -1439,6 +1439,35 @@ def _fx_unwind_coil(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> in
     return len(coil_children)
 
 
+def _fx_portal_swirl(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    """Wizard's Portal: three interleaved, wider/taller coil strands (`wiki/app.js` animates `portal_swirl`)."""
+    import math as _m
+
+    n_steps, strands, turns = 22, 3, 3.5 * _m.tau
+    kids: list[dict[str, Any]] = []
+    for strand in range(strands):
+        phase = strand * (_m.tau / strands)
+        for c_idx in range(n_steps):
+            s0 = c_idx / float(n_steps)
+            s1 = min(1.02, (c_idx + 1) / float(n_steps))
+            r0, r1 = 1.15 * (1.0 - 0.78 * s0), 1.15 * (1.0 - 0.78 * min(1.0, s1))
+            y0, y1 = 0.05 + s0 * 2.7, 0.05 + s1 * 2.7
+            a0, a1 = s0 * turns + phase, s1 * turns + phase
+            x0, z0, x1, z1 = _m.cos(a0) * r0, _m.sin(a0) * r0, _m.cos(a1) * r1, _m.sin(a1) * r1
+            mx, my, mz = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
+            dx_c, dy_c, dz_c = x1 - x0, y1 - y0, z1 - z0
+            seg_len = max(0.05, _m.sqrt(dx_c * dx_c + dy_c * dy_c + dz_c * dz_c))
+            yaw_d = _m.degrees(_m.atan2(dx_c, dz_c))
+            pitch_d = -_m.degrees(_m.atan2(dy_c, max(1e-4, _m.hypot(dx_c, dz_c))))
+            th = 0.115 * (1.0 - 0.45 * s0)
+            pos = [round(mx, 4), round(my, 4), round(mz, 4)]
+            rot = [round(pitch_d, 2), round(yaw_d, 2), 0.0]
+            kids.append({"m": "cube", "p": pos, "r": rot, "s": [round(th, 4), round(th * 0.78, 4), round(seg_len * 1.18, 4)], "c": [ctx.cr, ctx.cg, ctx.cb, 0.92], "u": True})
+            kids.append({"m": "cube", "p": pos, "r": rot, "s": [round(th * 0.46, 4), round(th * 0.40, 4), round(seg_len * 1.14, 4)], "c": [ctx.kr, ctx.kg, ctx.kb, 0.99], "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0, 0, 0], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "portal_swirl", "ch": kids})
+    return len(kids)
+
+
 def _fx_song_notes(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
     """Two staggered floating eighth-notes drifting gently upward around the Bard (matches PlayerSpellAuraVisual)."""
     total = 0
@@ -1517,6 +1546,7 @@ _SPELL_FX_BUILDERS: dict[str, Any] = {
     "chain_lightning": _fx_chain_lightning,
     "rising_rings": _fx_rising_rings,
     "unwind_coil": _fx_unwind_coil,
+    "portal_swirl": _fx_portal_swirl,
     "song": _fx_song_notes,
     **{st: _fx_status_overlay for st in _STATUS_WIKI_TARGET_STYLES},
 }
@@ -1526,6 +1556,7 @@ _SHOWCASE_BADGE_BY_STYLE: dict[str, str] = {
     "overhead_cross": "Target: Inspired {name}",
     "rising_rings": "Preview on {name}",
     "unwind_coil": "Preview on {name}",
+    "portal_swirl": "Preview on {name}",
 }
 
 _SPELL_TARGET_LABELS: dict[str, str] = {
@@ -1548,6 +1579,7 @@ _SPELL_EFFECT_SUMMARIES: dict[str, tuple[str, str]] = {
     "overhead_cross": ("Effect", "Courage (Fear Immunity)"),
     "overhead_clock": ("Effect", "Freezes Target in Time"),
     "unwind_coil": ("Effect", "Rewinds Recent Time"),
+    "portal_swirl": ("Effect", "Teleports Party to Crownwatch Temple"),
     "venom_bolt": ("Bonus Effect", "Poisons Target"),
     "unlock": ("Effect", "Opens Locked Chests & Doors"),
 }
@@ -1627,6 +1659,8 @@ def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> t
         callout = {"label": "EFFECT", "value": "UNLOCK"}
     elif sp.effect_type == "unwind":
         callout = {"label": "EFFECT", "value": "REWIND"}
+    elif sp.effect_type == "portal":
+        callout = {"label": "EFFECT", "value": "TELEPORT"}
     elif sp.effect_type == "dispel":
         callout = {"label": "EFFECT", "value": "DISPEL"}
     elif ko_chance > 0:

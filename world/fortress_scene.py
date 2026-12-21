@@ -4,6 +4,7 @@ from __future__ import annotations
 from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
+from assets.npcs.townsfolk import EYE_SCLERA_RGB
 from world.candle_props import add_votive_candle_cluster
 from world.door_props import emit_planked_door
 from world.mesh_utils import batch_static_bucket, destroy_scene_light
@@ -14,6 +15,24 @@ from world.fortress_data import (
     FORTRESS_HALF_Z,
     FORTRESS_NOTES_BOARD_POS,
     FortressWorldData,
+)
+
+
+# The Greenwood Fence crew (see `core.black_market.THIEVES`): Vex's dark leather, cowl and eyes-only facemask, recoloured
+# per thief. `dx`/`dz` offset from `fence_pos`; `prop` picks the gear that matches each thief's shelf.
+_FENCE_THIEVES: tuple[dict, ...] = (
+    {  # Sallow Wren, the cutpurse: Vex's own red-trimmed black, gaunt and a head shorter, daggers drawn
+        "dx": -1.0, "dz": -0.35, "scale": 0.94, "prop": "daggers", "hood_peak": False, "arms_tucked": False,
+        "leather": (30, 32, 38), "leather_dk": (20, 22, 28), "bandana": (24, 26, 34), "trim": (78, 30, 38), "eye": (126, 84, 42),
+    },
+    {  # Bristle Tamsin, the magpie: plum leathers, gold-trimmed scarf, swag satchel
+        "dx": 0.0, "dz": 0.0, "scale": 1.0, "prop": "gems", "hood_peak": False, "arms_tucked": False,
+        "leather": (40, 30, 46), "leather_dk": (28, 20, 34), "bandana": (34, 24, 42), "trim": (150, 112, 44), "eye": (88, 112, 150),
+    },
+    {  # Hush, the quiet one: moss-black leathers, drawn hood, hands tucked, bandolier of unlabeled bottles
+        "dx": 1.0, "dz": -0.35, "scale": 1.04, "prop": "bottles", "hood_peak": True, "arms_tucked": True,
+        "leather": (28, 40, 36), "leather_dk": (18, 28, 26), "bandana": (22, 32, 30), "trim": (40, 92, 78), "eye": (76, 128, 88),
+    },
 )
 
 
@@ -40,7 +59,7 @@ class FortressScene:
         self._build_fence_corner()
 
     def _build_fence_corner(self) -> None:
-        """Night-only Greenwood Fence: a crate table and three hooded thieves (toggled by `set_fence_open`)."""
+        """Night-only Greenwood Fence: a crate table and three Vex-style cowled thieves (toggled by `set_fence_open`)."""
         fx, fz = self.data.fence_pos
         root = Entity(parent=self.root, enabled=False)
         self._fence_root = root
@@ -64,18 +83,98 @@ class FortressScene:
             cube((fx + bx, 1.12, fz + 1.4), (bw + 0.02, 0.05, 0.46), (60, 52, 46))
         cube((fx + 1.1, 1.08, fz + 1.35), (0.22, 0.26, 0.22), (240, 190, 96), emissive=True)
 
-        # Three hooded thieves: boots, cloak, shoulders, head and a deep hood
-        cloaks = ((38, 52, 40), (54, 40, 44), (44, 46, 58))
-        for i, ox in enumerate((-1.0, 0.0, 1.0)):
-            x, z = fx + ox, fz + (0.0 if i == 1 else -0.35)
-            cloak = cloaks[i]
-            cube((x - 0.11, 0.30, z), (0.16, 0.60, 0.20), (30, 24, 20))
-            cube((x + 0.11, 0.30, z), (0.16, 0.60, 0.20), (30, 24, 20))
-            cube((x, 0.98, z), (0.50, 0.80, 0.30), cloak)
-            cube((x, 1.42, z), (0.62, 0.14, 0.34), cloak)
-            cube((x, 1.62, z), (0.30, 0.30, 0.28), (208, 170, 140))
-            cube((x, 1.70, z + 0.02), (0.38, 0.32, 0.36), (max(0, cloak[0] - 12), max(0, cloak[1] - 12), max(0, cloak[2] - 12)))
-            cube((x, 1.62, z - 0.16), (0.22, 0.12, 0.04), (16, 14, 14))  # shadowed face opening
+        # Three cowled cutpurses cut from Vex's Shadow-Rogue model (`RogueMercenaryVisual`): dark leather jerkin, cross-chest
+        # strap, belt pouches, shoulder capelet, ninja cowl with a bandana facemask leaving only the eyes visible, and trailing
+        # scarf tails. Each takes the gear of the `core.black_market` thief who works that shelf. They face -Z (the door).
+        for thief in _FENCE_THIEVES:
+            self._build_fence_thief(root, fx + thief["dx"], fz + thief["dz"], thief)
+
+    @staticmethod
+    def _build_fence_thief(root: Entity, x: float, z: float, spec: dict) -> None:
+        """One Vex-style cowled rogue. Authored in Vex's +Z-forward frame, then mirrored so the thief faces -Z."""
+        pivot = Entity(parent=root, position=(x, 0.0, z), scale=spec["scale"])
+        black, dark, brown = spec["leather"], spec["leather_dk"], (58, 46, 38)
+        bandana, trim, skin = spec["bandana"], spec["trim"], (224, 186, 154)
+        buckle = (146, 154, 168)
+
+        def part(pos, scl, rgb, *, par=None, rot=(0.0, 0.0, 0.0), emissive=False) -> Entity:
+            return Entity(
+                parent=par if par is not None else pivot,
+                model="cube",
+                position=(pos[0], pos[1], -pos[2]),
+                scale=scl,
+                rotation=(-rot[0], -rot[1], rot[2]),
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+
+        # Legs, shin-wrapped stealth boots
+        for sx in (-0.15, 0.15):
+            part((sx, 0.32, 0.0), (0.19, 0.46, 0.21), dark)
+            part((sx, 0.10, 0.02), (0.215, 0.16, 0.27), brown)
+            part((sx, 0.22, 0.0), (0.22, 0.07, 0.24), brown)
+
+        # Jerkin, scarf collar, belt, buckle, belt pouches, cross-chest strap and back panel
+        part((0.0, 0.94, 0.0), (0.56, 0.68, 0.34), black)
+        part((0.0, 1.24, 0.0), (0.60, 0.12, 0.38), trim)
+        part((0.0, 0.68, 0.0), (0.59, 0.12, 0.375), brown)
+        part((0.0, 0.68, 0.205), (0.13, 0.10, 0.04), buckle)
+        part((-0.25, 0.68, 0.195), (0.12, 0.14, 0.08), dark)
+        part((0.25, 0.68, 0.195), (0.12, 0.14, 0.08), dark)
+        part((0.0, 0.96, 0.188), (0.10, 0.62, 0.03), brown, rot=(0, 0, -28))
+        part((0.0, 0.90, -0.215), (0.48, 0.58, 0.07), dark)
+        # Shoulder capelet (the "cloaked" read from Vex's silhouette)
+        part((0.0, 1.30, -0.02), (0.74, 0.10, 0.44), black)
+        part((0.0, 1.07, -0.24), (0.62, 0.52, 0.05), black, rot=(8, 0, 0))
+
+        # Head: cowl, eyes-only facemask, brow band, scarf tails
+        head = Entity(parent=pivot, position=(0.0, 1.32, 0.0))
+        part((0.0, 0.21, 0.0), (0.42, 0.38, 0.40), black, par=head)
+        part((0.0, 0.245, 0.204), (0.34, 0.10, 0.024), skin, par=head)
+        # Eyes as on the upgraded merchants: white sclera, natural iris, dark pupil + catchlight, heavy lid line (each layer
+        # stacked a distinct depth forward so nothing is coplanar)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.092, 0.245, 0.224), (0.082, 0.058, 0.016), EYE_SCLERA_RGB, par=head)
+            part((sgn * 0.090, 0.245, 0.237), (0.046, 0.046, 0.014), spec["eye"], par=head)
+            part((sgn * 0.090, 0.245, 0.247), (0.022, 0.022, 0.012), (14, 14, 18), par=head)
+            part((sgn * 0.099, 0.253, 0.256), (0.010, 0.010, 0.010), (255, 255, 255), par=head)
+            part((sgn * 0.092, 0.281, 0.228), (0.092, 0.020, 0.024), (18, 16, 20), par=head)
+        part((0.0, 0.09, 0.10), (0.445, 0.20, 0.27), bandana, par=head)
+        part((0.0, 0.185, 0.242), (0.47, 0.034, 0.022), trim, par=head)
+        part((-0.07, 0.16, -0.25), (0.07, 0.26, 0.05), trim, par=head, rot=(18, 0, 12))
+        part((0.07, 0.14, -0.25), (0.07, 0.22, 0.05), bandana, par=head, rot=(22, 0, -14))
+        part((0.0, 0.365, 0.01), (0.46, 0.12, 0.46), dark, par=head)
+        part((0.0, 0.45, -0.02), (0.38, 0.08, 0.38), black, par=head)
+        if spec["hood_peak"]:  # Hush: a drawn-up cloth hood over the cowl
+            part((0.0, 0.50, -0.06), (0.44, 0.16, 0.46), black, par=head)
+            part((0.0, 0.34, 0.20), (0.46, 0.06, 0.06), dark, par=head)
+
+        # Arms with leather bracers; the held prop tells you which shelf the thief minds
+        for sx, rx in ((-0.40, -20.0), (0.40, -22.0)):
+            arm = Entity(parent=pivot, position=(sx, 1.15, 0.0), rotation=(-rx * (0.4 if spec["arms_tucked"] else 1.0), 0, 0))
+            part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), black, par=arm)
+            part((0.0, -0.38, 0.0), (0.20, 0.14, 0.22), brown, par=arm)
+            part((0.0, -0.46, 0.0), (0.15, 0.13, 0.15), dark, par=arm)
+            if spec["prop"] == "daggers":
+                part((0.0, -0.50, 0.19), (0.045, 0.045, 0.34), (190, 198, 210), par=arm)  # blade out of the fist
+                part((0.0, -0.50, 0.09), (0.17, 0.03, 0.04), buckle, par=arm)  # crossguard
+
+        if spec["prop"] == "daggers":  # sheathed spares across the small of the back
+            part((-0.18, 0.80, -0.27), (0.05, 0.36, 0.05), (190, 198, 210), rot=(0, 0, 38))
+            part((0.18, 0.80, -0.27), (0.05, 0.36, 0.05), (190, 198, 210), rot=(0, 0, -38))
+        elif spec["prop"] == "gems":  # swag satchel with glints spilling out
+            # Satchel top (0.67) sits below the belt pouch top (0.75) and its front (0.27) clears the pouch front (0.235)
+            part((0.36, 0.56, 0.12), (0.18, 0.22, 0.30), brown)
+            part((0.36, 0.66, 0.12), (0.20, 0.03, 0.32), dark)  # flap
+            for gx, gy, rgb in ((0.33, 0.70, (255, 120, 150)), (0.39, 0.71, (120, 220, 255)), (0.36, 0.73, (255, 214, 96))):
+                part((gx, gy, 0.20), (0.05, 0.05, 0.05), rgb, rot=(0, 45, 0), emissive=True)
+            # stolen chain draped on the collar, proud of both collar (z .19) and bandana (z .235) faces
+            part((0.0, 1.21, 0.215), (0.24, 0.04, 0.05), (255, 214, 96), emissive=True)
+        elif spec["prop"] == "bottles":  # bandolier of unlabeled glass
+            for bx, rgb in ((-0.20, (96, 220, 170)), (0.0, (170, 120, 230)), (0.20, (120, 200, 255))):
+                part((bx, 0.64, 0.215), (0.08, 0.18, 0.08), rgb, emissive=True)
+                part((bx, 0.76, 0.215), (0.04, 0.05, 0.04), brown)
 
     def set_fence_open(self, is_open: bool) -> None:
         if self._fence_root is not None and bool(self._fence_root.enabled) != bool(is_open):
@@ -170,7 +269,7 @@ class FortressScene:
 
         bark_shades = (bark, (98, 60, 36), (72, 42, 24), (80, 50, 28))
         stone_shades = (stone, (132, 136, 142), (102, 106, 114), (86, 112, 82))
-        floor_shades = (floor_plank, (118, 82, 50), (90, 62, 38), (112, 76, 46))
+        floor_shades = bark_shades  # floor planks share the walls' dark bark browns
 
         # 1. Recessed dark sub-floor joists, running-bond staggered oak floor planks & woven Sherwood runner rug
         self._box((0.0, -0.20, 0.0), (hx * 2.0 + 0.6, 0.36, hz * 2.0 + 0.6), (48, 30, 18))
