@@ -570,6 +570,7 @@ def make_fen_residents(
             hair_style="shoulder",
             skin_rgb=(208, 174, 138),
             held_item="staff",
+            shop_id="fen_witch",
             purse=Currency(total_copper=90 * COPPER_PER_SILVER * NPC_PURSE_SCALE),  # alchemist: joins the elixir market
             dialogue_lines=(
                 "Heh-heh! Mind the steam, sprout — one pinch of spotted redcap toadstool and two drops of fen-dew keeps the marsh chill out of your bones.",

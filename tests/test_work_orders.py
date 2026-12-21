@@ -96,7 +96,7 @@ class TestWorkOrdersAndBounties(unittest.TestCase):
         restored = em2.work_orders.order_for_shop("taiga_lodge")
         self.assertIsNotNone(restored)
         self.assertEqual(restored.shop_id, "taiga_lodge")
-        self.assertEqual(len(WORK_ORDER_SPECS), 8)
+        self.assertEqual(len(WORK_ORDER_SPECS), 9)
 
 
 if __name__ == "__main__":

@@ -119,7 +119,7 @@ def _vendor_patrons() -> tuple[Patron, ...]:
     out = []
     for vp in iter_profiles():
         if vp.estate > 0:
-            taste = tuple(c for c in vp.categories if c in ("weapon", "armor", "shield", "trinket"))
+            taste = vp.collects or tuple(c for c in vp.categories if c in ("weapon", "armor", "shield", "trinket"))
             out.append(Patron(vp.vendor_id, vp.display_name or vp.vendor_id, vp.estate, taste))
     return tuple(out)
 

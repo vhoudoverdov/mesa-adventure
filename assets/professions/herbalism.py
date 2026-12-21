@@ -347,6 +347,22 @@ HERB_CATALOG: tuple[HerbSpec, ...] = (
         shiny_accent_rgb=(82, 246, 238),
         lore="Shadowy marsh herb bearing star-shaped violet blooms and jet-black berries.",
     ),
+    HerbSpec(
+        id="redcap_toadstool",
+        name="Redcap Toadstool",
+        species="Amanita muscaria",
+        biome="fen",
+        rarity="uncommon",
+        min_g=18.0,
+        max_g=46.0,
+        shape="herb",
+        stem_rgb=(222, 214, 190),
+        petal_rgb=(190, 44, 40),
+        accent_rgb=(246, 240, 224),
+        shiny_petal_rgb=(255, 96, 118),
+        shiny_accent_rgb=(120, 255, 230),
+        lore="Spotted crimson caps ringing the cauldron clearing; Bog-Witch Maren swears by them in every broth.",
+    ),
     # --- Petrified Badlands ---
     HerbSpec(
         id="western_thistle",

@@ -361,6 +361,8 @@ class MesaUrsinaApp:
             on_bounty=self._handle_active_merchant_bounty,
             order_label_fn=self._merchant_order_label,
             bounty_label_fn=self._merchant_bounty_label,
+            on_service=self._handle_active_merchant_service,
+            service_labels_fn=self._merchant_service_labels,
         )
         self.merchant_shop_ui = MerchantShopUI(
             self.profile.inventory,
@@ -3486,7 +3488,9 @@ class MesaUrsinaApp:
             return site.name
         if getattr(self._active_merchant, "role", "") == "jester":
             return f"the Jester's pitch ({getattr(self.world_data, 'jester_stop_label', 'on the road')})"
-        return "Grand Merchant Faire"
+        from assets.npcs.vendors import home_place_label
+
+        return home_place_label(getattr(self._active_merchant, "npc_id", "")) or "Grand Merchant Faire"
 
     def _talk_to_active_merchant(self) -> None:
         npc = self._active_merchant
@@ -3562,6 +3566,37 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
             self.persist()
         self.set_toast(msg, 3.0)
+
+    def _merchant_service_labels(self, shop_id: str) -> list[tuple[str, str]]:
+        """Counter services (`VendorProfile.services`) offered at `shop_id`, as `(service_id, label)` rows."""
+        from core import vendor_services as vs
+
+        rows: list[tuple[str, str]] = []
+        for sid in vs.services_for_shop(shop_id):
+            if sid == vs.POTION_AGING:
+                rows.append((sid, vs.aging_label(self.profile.inventory)))
+        return rows
+
+    def _handle_active_merchant_service(self, service_id: str) -> None:
+        from core import vendor_services as vs
+
+        npc = self._active_merchant
+        if npc is None or service_id not in vs.services_for_shop(getattr(npc, "shop_id", "")):
+            return
+        if service_id == vs.POTION_AGING:
+            ok, msg = vs.age_potion(
+                self.profile.inventory,
+                self.profile.currency,
+                market=self.profile.emergence.market,
+                merchant_purse=npc.purse,
+                vendor_name=npc.name,
+            )
+            if ok:
+                self.profile.npc_purses[npc.npc_id] = npc.purse.total_copper
+                self.inventory_ui.refresh()
+                self.inventory_ui.refresh_currency()
+                self.persist()
+            self.set_toast(msg, 3.2)
 
     def _handle_active_merchant_bounty(self) -> None:
         npc = self._active_merchant

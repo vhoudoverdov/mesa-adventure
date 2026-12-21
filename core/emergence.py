@@ -943,6 +943,15 @@ class EmergenceManager:
         r = rng or self.rng
         return r.choice(self.active_pulses).rumor
 
+    def _home_herb_shortage_author(self) -> str | None:
+        """Short name of a vendor whose home herb pool is depleted (drives a Notice Board plea), else None."""
+        from assets.npcs.vendors import iter_profiles
+
+        for p in iter_profiles():
+            if p.home_biome and self.ecology.abundance("herb", p.home_biome) < 0.55:
+                return (p.display_name or p.vendor_id).replace("Bog-Witch ", "")
+        return None
+
     def _make_notice(
         self,
         kind: str,
@@ -961,6 +970,13 @@ class EmergenceManager:
                 ("Apothecary Bundle", "Maren", f"Collect {qty} {noun} from the wilds for tonight's hearth tonics."),
                 ("Hearth Seasoning Run", "Tomas", f"Bring back {qty} {noun} for Tomas's spiced tavern broth."),
             ])
+            fen_short = self._home_herb_shortage_author()
+            if fen_short is not None:
+                # A home vendor's herb pool is over-harvested: her plea replaces the cosy postings and pays extra.
+                qty = max(qty, 4)
+                noun = "wild herbs"
+                title, author = "Fen Herb Shortage", fen_short
+                desc = f"The herb patches near my cauldron are picked bare. Gather {qty} {noun}; I will pay over the odds."
             return Quest(
                 quest_id=f"notice_herb_{seq}_{qty}",
                 template_id="notice_herb",
@@ -974,7 +990,7 @@ class EmergenceManager:
                 turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
                 repeatable=True,
                 status="available",
-                reward_copper=scale_income(15 + qty * 12),
+                reward_copper=scale_income(int((15 + qty * 12) * (1.5 if fen_short is not None else 1.0))),
                 xp_reward=25 + qty * 15,
                 objectives=[
                     QuestObjective(
@@ -1589,6 +1605,11 @@ class EmergenceManager:
         for line in self.ecology.tick_hours(dt_game_hours, season=season):
             if self.history is not None:
                 self.history.record(line, category="world")
+                from assets.npcs.vendors import supply_chronicle_line
+
+                vendor_line = supply_chronicle_line(line)
+                if vendor_line:
+                    self.history.record(vendor_line, category="world")
 
         # 8a2. Astral Tides & Leylines (nudge collector affix heat; rare conjunctions go to chronicle only).
         for line in self.astral.tick_hours(dt_game_hours, calendar=cal, item_market=self.item_market):

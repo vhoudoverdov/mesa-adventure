@@ -267,6 +267,22 @@ function animate() {
       const pulse = 0.85 + 0.25 * Math.sin(t * 14.0);
       obj.scale.setScalar(pulse * (1.0 - Math.max(0, cycle - 0.8) * 3.5));
       obj.rotation.z = t * 4.2;
+    } else if (fx === "song_note") {
+      // Passive floating eighth-note drifting gently upward around the Bard/listener
+      const [bx, by, bz] = obj.userData.basePos || [0.48, 1.50, 0.18];
+      const ph = Number(obj.userData.phase || 0);
+      const period = 3.2;
+      const visDur = 2.1;
+      const cyc = (t + ph * period) % period;
+      const vis = cyc < visDur;
+      obj.visible = vis;
+      if (vis) {
+        const u = cyc / visDur;
+        const fade = u < 0.20 ? (u / 0.20) : (u > 0.70 ? Math.max(0, (1.0 - u) / 0.30) : 1.0);
+        obj.position.set(bx + Math.sin(u * Math.PI * 1.8 + ph * 3.0) * 0.12, by + u * 0.72, bz);
+        obj.rotation.y = (bx >= 0 ? 0.48 : -0.48) + Math.sin(u * Math.PI) * 0.32;
+        obj.scale.setScalar(0.85 + 0.15 * fade);
+      }
     } else if (fx === "aura") {
       obj.rotation.y = t * 1.65;
       obj.position.y = Math.sin(t * 3.2) * 0.14;
