@@ -21,7 +21,7 @@ from assets.weapons import InventoryMaceWeapon, InventoryStaffWeapon, RangedWeap
 from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core import threat as _threat
-from core.elements import apply_elemental_hit
+from core.elements import apply_elemental_hit, scale_incoming_elemental
 from core import status_effects as _status
 from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
@@ -715,7 +715,7 @@ class CombatController:
                 if not m.alive or m.removed or m is chest or getattr(m, "is_locked", False):
                     continue
                 if math.hypot(m.x - cx, m.z - cz) <= nova_r + float(getattr(m, "collision_radius", 0.42)):
-                    actual, killed = m.take_damage(dmg, cx, cz, knockback=3.2)
+                    actual, killed = m.take_damage(self._scale_hit_on(m, dmg, dmg_type, cx, cz, events), cx, cz, knockback=3.2)
                     if getattr(m, "last_hit_phased", False):
                         events.append(
                             CombatEvent(
@@ -2580,6 +2580,12 @@ class CombatController:
             )
         return hit.damage
 
+    def _scale_hit_on(self, victim, dmg: int, damage_type: str | None, from_x: float, from_z: float, events: list) -> int:
+        """Elemental scaling for a hit on any monster: party allies use incoming affinity + Song resist, hostiles the full hook."""
+        if getattr(victim, "is_player_ally", False):
+            return scale_incoming_elemental(victim, dmg, damage_type)
+        return self._elemental_scale(victim, dmg, damage_type, from_x, from_z, events)
+
     def _apply_player_damage(
         self,
         dmg_in: int,
@@ -2729,6 +2735,7 @@ class CombatController:
         """
         if damage <= 0 or not ally.alive or ally.removed:
             return
+        damage = scale_incoming_elemental(ally, damage, damage_type)  # species affinity + Bardic Song resist
         actual, _ = ally.take_damage(damage, src_x, src_z, knockback=0.6)
         if isinstance(src, str) and hostiles:
             src = next((h for h in hostiles if h.id == src), None)
@@ -2808,6 +2815,7 @@ class CombatController:
             return True
         if caster is None or not caster.alive or caster.removed:
             return True
+        dmg = self._scale_hit_on(caster, dmg, damage_type, victim.x, victim.z, events)
         actual, killed = caster.take_damage(dmg, victim.x, victim.z, knockback=1.6)
         if killed:
             if getattr(caster, "is_player_ally", False):
@@ -3345,7 +3353,7 @@ class CombatController:
                                 + dex_b
                                 + int(getattr(ally, "bless_damage_bonus", 0))
                                 + int(getattr(ally, "enrage_damage_bonus", 0))
-                                + int(getattr(ally, "song_damage_bonus", 0)),
+                                + ally.song_damage_for("ranged"),
                             )
                             f_rad = math.radians(ally.facing_deg)
                             ox = ally.x + math.sin(f_rad) * 0.55
@@ -3440,7 +3448,7 @@ class CombatController:
                     if hasattr(ally, "tick_arcane") and ally._rng.random() < 0.25:
                         ally._queue_speech("melee_fallback")
                         self._flush_hedge_mage_speech(ally, events)
-                    dmg = max(1, int(getattr(ally, "attack_damage", 2)))
+                    dmg = max(1, int(getattr(ally, "attack_damage", 2)) + ally.song_damage_for("melee"))
                     actual, killed = best_enemy.take_damage(dmg, ally.x, ally.z, knockback=1.8)
                     _threat.note_damage(best_enemy, ally.id, actual, ally)
                     if killed:
@@ -3752,7 +3760,7 @@ class CombatController:
             (int(getattr(gear_st, "spell_damage_bonus", 0)) if gear_st is not None else 0)
             + int(getattr(ally, "bless_damage_bonus", 0))
             + int(getattr(ally, "enrage_damage_bonus", 0))
-            + int(getattr(ally, "song_damage_bonus", 0))
+            + ally.song_damage_for("spell")
         )
         dmg_type = str(getattr(atk, "damage_type", "magic"))
         if not show_flavor:
@@ -4037,7 +4045,7 @@ class CombatController:
             + spell_b
             + int(getattr(ally, "bless_damage_bonus", 0))
             + int(getattr(ally, "enrage_damage_bonus", 0))
-            + int(getattr(ally, "song_damage_bonus", 0)),
+            + ally.song_damage_for("spell"),
         )
         if damage_override is not None:
             dmg = max(1, int(damage_override))
@@ -5113,7 +5121,8 @@ class CombatController:
                         player_effects=player_effects,
                     ):
                         continue
-                    actual_a, _ = hit_ally.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=1.0)
+                    ally_bolt_dmg = bolt.damage if self._is_physical_projectile(bolt) else scale_incoming_elemental(hit_ally, bolt.damage, bolt.damage_type)
+                    actual_a, _ = hit_ally.take_damage(ally_bolt_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=1.0)
                     if getattr(hit_ally, "last_hit_phased", False):
                         events.append(
                             CombatEvent(
@@ -5286,7 +5295,9 @@ class CombatController:
                             math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
                             and abs(m.y - hz.y) <= 1.8
                         ):
-                            actual, killed = m.take_damage(hz.damage, hz.x, hz.z, knockback=0.5)
+                            actual, killed = m.take_damage(
+                                self._scale_hit_on(m, hz.damage, hz.damage_type, hz.x, hz.z, events), hz.x, hz.z, knockback=0.5
+                            )
                             if killed:
                                 if getattr(m, "is_player_ally", False):
                                     self._finalize_dead_ally(m, events)
