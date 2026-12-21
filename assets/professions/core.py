@@ -195,6 +195,8 @@ class PlayerProfile:
     mercenary_data: dict[str, Any] | None = None
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
     merc_roster: dict[str, dict[str, Any]] = field(default_factory=dict)  # `core.merc_roster` (levels/gear/fallen)
+    active_pet: str = ""  # `core.pets` cosmetic familiar currently following the player ("" = none)
+    pets_discovered: set[str] = field(default_factory=set)  # pet ids ever summoned (Catch Book Menagerie tab)
     level: int = MIN_LEVEL
     xp: int = 0
     unspent_stat_points: int = 0
@@ -329,6 +331,8 @@ class PlayerProfile:
             "mercenary_data": self.mercenary_data,
             "merc_errand": self.merc_errand,
             "merc_roster": self.merc_roster,
+            "active_pet": str(self.active_pet or ""),
+            "pets_discovered": sorted(self.pets_discovered),
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
             "xp": max(0, int(self.xp)),
             "unspent_stat_points": max(0, int(self.unspent_stat_points)),
@@ -413,6 +417,14 @@ class PlayerProfile:
             sid = str(prof.mercenary_data.get("species_id", "") or "")
             if sid and sid not in prof.merc_roster:
                 prof.merc_roster[sid] = {**prof.mercenary_data, "fallen": False}
+        from assets.items.pet_catalog import PET_SPEC_BY_ID
+
+        raw_pets = data.get("pets_discovered", [])
+        prof.pets_discovered = {str(p) for p in raw_pets if str(p) in PET_SPEC_BY_ID} if isinstance(raw_pets, list) else set()
+        raw_active = str(data.get("active_pet", "") or "")
+        prof.active_pet = raw_active if raw_active in PET_SPEC_BY_ID else ""
+        if prof.active_pet:
+            prof.pets_discovered.add(prof.active_pet)
         raw_errand = data.get("merc_errand")
         prof.merc_errand = dict(raw_errand) if isinstance(raw_errand, dict) and prof.mercenary_data else None
         if "level" not in data:

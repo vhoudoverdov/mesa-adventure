@@ -22,6 +22,9 @@ from ui.catch_book import CatchBookUI
 from ui.cooking_ui import CookingUI
 from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
+from assets.items.pet_catalog import PET_SPEC_BY_ID, pet_spec_for_item_id
+from assets.pets.visuals import PetVisual
+from core.pets import PetManager, owns_pet_item
 from assets.weapons import weapon_from_inventory_item
 from assets.monsters import LootChest
 from assets.professions.fishing import FishingSession
@@ -338,6 +341,12 @@ class MesaUrsinaApp:
         self.auction_ui = AuctionHouseUI()
         self._auction_event_timer: float = 0.0
         self.inventory_ui.on_open_chronicle = self._open_chronicle_from_inventory
+        self.inventory_ui.on_use_pet = self._on_use_pet_item
+        # Cosmetic familiar (never a monster/companion; see core/pets.py). Restored lazily in `_update_pet`.
+        self.pets = PetManager()
+        self._pet_vis: PetVisual | None = None
+        self._pet_restored: bool = False
+        self._pet_check_timer: float = 0.0
         self.player_effects = PlayerEffectManager()
         from assets.professions.core import set_shiny_bonus_provider
 
@@ -3384,6 +3393,88 @@ class MesaUrsinaApp:
             return True
         return False
 
+    # ------------------------------------------------------------------ cosmetic familiar (pet)
+    def _pet_ground(self, x: float, z: float, ref_y: float) -> tuple[float, bool]:
+        w = self.active_world
+        if w is None:
+            return ref_y, False
+        if hasattr(w, "sample_ground_3d"):
+            return w.sample_ground_3d(x, z, ref_y)
+        return w.sample_ground(x, z)
+
+    def _pet_collide(self, x: float, z: float, y: float) -> tuple[float, float]:
+        w = self.active_world
+        if w is None:
+            return x, z
+        if hasattr(w, "resolve_collisions_3d"):
+            return w.resolve_collisions_3d(x, z, y)
+        return w.resolve_collisions(x, z)
+
+    def _rebuild_pet_visual(self) -> None:
+        if self._pet_vis is not None:
+            self._pet_vis.destroy()
+            self._pet_vis = None
+        if self.pets.pet is not None:
+            self._pet_vis = PetVisual(self.pets.pet)
+
+    def _set_active_pet(self, pet_id: str, *, announce: bool) -> bool:
+        """Summon/dismiss via the pet manager; keeps profile state + visual in sync. Returns True if a pet is active."""
+        p = self.player
+        active = self.pets.toggle(pet_id, p.x, p.y, p.z, p.facing_deg, self._pet_ground, zone_key=self.current_zone)
+        self.profile.active_pet = self.pets.active_pet_id
+        if active:
+            self.profile.pets_discovered.add(pet_id)
+        self._rebuild_pet_visual()
+        if announce:
+            spec = PET_SPEC_BY_ID[pet_id]
+            label = spec.name.replace(" Figurine", "").replace(" Scale", "")
+            if not active:
+                verb = "curls back up in its charm."
+            else:
+                verb = "trots to your side." if spec.locomotion == "ground" else "flutters to your side."
+            self.mmo.push_system(f"{label} {verb}", rgb=(255, 196, 214))
+        self.persist()
+        return active
+
+    def _on_use_pet_item(self, slot_idx: int) -> bool:
+        """Double/right-click on a pet charm in the pack: call or dismiss that pet. True if the item was a pet charm."""
+        item = self.profile.inventory.get_slot(slot_idx)
+        spec = pet_spec_for_item_id(getattr(item, "item_id", None)) if item is not None else None
+        if spec is None:
+            return False
+        self._set_active_pet(spec.pet_id, announce=True)
+        return True
+
+    def _update_pet(self, dt: float) -> None:
+        if not self._pet_restored:
+            self._pet_restored = True
+            pid = self.profile.active_pet
+            if pid and owns_pet_item(self.profile.inventory, pid):
+                p = self.player
+                self.pets.summon(pid, p.x, p.y, p.z, p.facing_deg, self._pet_ground, zone_key=self.current_zone)
+                self._rebuild_pet_visual()
+            elif pid:
+                self.profile.active_pet = ""
+        pet = self.pets.pet
+        if pet is None:
+            return
+        # Sold/dropped/stashed the charm -> the pet quietly goes home (checked ~1x/s, not per frame).
+        self._pet_check_timer += dt
+        if self._pet_check_timer >= 1.0:
+            self._pet_check_timer = 0.0
+            if not owns_pet_item(self.profile.inventory, pet.spec.pet_id):
+                self.pets.dismiss()
+                self.profile.active_pet = ""
+                self._rebuild_pet_visual()
+                self.persist()
+                return
+        p = self.player
+        self.pets.update(
+            dt, p.x, p.y, p.z, p.facing_deg, self._pet_ground, self._pet_collide, zone_key=self.current_zone
+        )
+        if self._pet_vis is not None:
+            self._pet_vis.update(dt, self.elapsed, visible=True)
+
     def _on_explorer_menu_closed(self) -> None:
         pass
 
@@ -4372,6 +4463,16 @@ class MesaUrsinaApp:
             self.combat_vis.set_world_visible(True)
             self.combat_vis.set_ui_visible(self.show_hud)
         else:
+            # The book is full-screen: close the pack / mercenary bag / modals and hide the camera.ui buff strips
+            # (their `update` is skipped while the book is open, so they would otherwise bleed through).
+            self._close_all_windows()
+            if self.show_fast_travel:
+                self.show_fast_travel = False
+                self.fast_travel_root.enabled = False
+            self.buff_bar_ui.root.enabled = False
+            self.summon_buff_bars_ui.update((), show_hud=False, anchor_x=0.0, anchor_y=0.0)
+            if self._pet_vis is not None:
+                self._pet_vis.update(0.0, 0.0, visible=False)  # the studio stage shows only the Catch Book specimen
             self.hud_root.enabled = False
             self.mmo_vis.set_visible(False)
             self.combat_vis.set_world_visible(False)
@@ -5779,6 +5880,8 @@ class MesaUrsinaApp:
                 self.catch_book.set_tab("alchemy")
             elif key == "6":
                 self.catch_book.set_tab("forging")
+            elif key == "7":
+                self.catch_book.set_tab("pets")
             elif key == "tab":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
@@ -6209,6 +6312,7 @@ class MesaUrsinaApp:
                 frozen=player_stopped,
             )
             self.cam_rig.update(dt, self.player, self.active_world, allow_input=(not typing_chat))
+            self._update_pet(dt)
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 

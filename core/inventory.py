@@ -117,6 +117,8 @@ def equip_slot_key(item: InventoryItem) -> str | None:
             return "armor:legs"
         return "armor:chest"
     if cat == "trinket":
+        if sub == "pet":
+            return None  # cosmetic familiar charms are click-to-summon, never worn
         slot_txt = str(item.stats.get("Slot", "")).lower()
         if "charm" in sub or "instrument" in sub or "charm" in slot_txt or "instrument" in slot_txt:
             return "trinket:charm"

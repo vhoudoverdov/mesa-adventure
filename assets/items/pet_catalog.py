@@ -1,0 +1,121 @@
+"""Cosmetic Familiar charms: click-to-summon pets that purely follow the player.
+
+A *pet* is **not** a `Monster`, companion or mercenary: it has no HP, cannot be targeted or hit, never receives
+buffs/spells/auras, never joins combat and is never saved in `WorldData`. The only persisted state is the active
+pet id and the set of discovered pets on `PlayerProfile`. The item itself is a `trinket` with subtype `"pet"`;
+`core.inventory.equip_slot_key` returns `None` for it, so it never occupies a charm slot. Double-click (or
+right-click) it in the pack to summon it; only one pet may follow you at a time.
+
+Movement/behaviour data lives on `PetSpec` (`core/pets.py` reads it); the 3D rigs live in `assets/pets/visuals.py`.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from assets.items.base import ItemRarity, TrinketItem
+
+PET_SUBTYPE: str = "pet"
+
+
+@dataclass(frozen=True)
+class PetSpec:
+    """Compact specification for one cosmetic familiar (item + movement profile)."""
+
+    pet_id: str
+    item_id: str
+    name: str
+    locomotion: str                 # "ground" (always on terrain) | "hover" (floats at/below shoulder height)
+    value_copper: int
+    trait: str
+    origin_lore: str
+    description: str
+    primary_rgb: tuple[int, int, int]
+    accent_rgb: tuple[int, int, int]
+    visual_shape: str
+    follow_dist: float = 1.7        # how far behind the player it likes to trail
+    side_offset: float = 0.7        # lateral offset (positive = player's right) so it stays out of the way
+    walk_speed: float = 4.2         # cruising speed (units/s); it sprints up to ~2x to catch up
+    hover_base: float = 0.0         # hover only: centre height above ground
+    hover_amp: float = 0.0          # hover only: bob amplitude
+
+
+PET_SPECS: tuple[PetSpec, ...] = (
+    PetSpec(
+        "truffle_piglet", "truffle_piglet_figurine", "Truffle Piglet Figurine", "ground",
+        60, "Summons a Truffle Piglet", "Greenwood Farmstead",
+        "Boxwood piglet figurine, painted pink with inked black spots. Double-click it and a real, snuffling "
+        "Truffle Piglet trots out to follow you around.",
+        (244, 168, 184), (28, 24, 30), "pet_piglet",
+        follow_dist=1.6, side_offset=-0.75, walk_speed=4.0,
+    ),
+    PetSpec(
+        "pocket_dragonling", "pocket_dragonling_scale", "Pocket Dragonling Scale", "hover",
+        220, "Summons a Pocket Dragonling", "Ember-Hoard Lore",
+        "Palm-sized scarlet scale warm to the touch. Double-click it and a tiny red dragonling flutters out, "
+        "bobbing along at your shoulder.",
+        (206, 40, 46), (246, 176, 72), "pet_dragon",
+        follow_dist=1.3, side_offset=0.85, walk_speed=4.6, hover_base=1.02, hover_amp=0.09,
+    ),
+)
+
+PET_SPEC_BY_ID: dict[str, PetSpec] = {sp.pet_id: sp for sp in PET_SPECS}
+PET_SPEC_BY_ITEM_ID: dict[str, PetSpec] = {sp.item_id: sp for sp in PET_SPECS}
+
+
+def pet_spec_for_item_id(item_id: str | None) -> PetSpec | None:
+    """The `PetSpec` summoned by inventory item `item_id`, or None when the item is not a pet charm."""
+    return PET_SPEC_BY_ITEM_ID.get(str(item_id or ""))
+
+
+class PetCharmItem(TrinketItem):
+    """Common-rarity trinket that summons a cosmetic follower (never equipped, never rolled, never socketed)."""
+
+    cosmetic = True
+
+    def __init__(self, spec: PetSpec) -> None:
+        self._spec = spec
+        self.subtype = PET_SUBTYPE
+        self.trinket_slot = PET_SUBTYPE
+        self.visual_shape = spec.visual_shape
+        self.primary_rgb = spec.primary_rgb
+        self.accent_rgb = spec.accent_rgb
+
+    @property
+    def pet_id(self) -> str:
+        return self._spec.pet_id
+
+    @property
+    def id(self) -> str:
+        return self._spec.item_id
+
+    @property
+    def name(self) -> str:
+        return self._spec.name
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return self._spec.value_copper
+
+    @property
+    def icon_key(self) -> str:
+        return f"trinket_{self._spec.visual_shape}"
+
+    @property
+    def description(self) -> str:
+        return self._spec.description
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Slot": "Pet (Click to Summon)",
+            "Trait": self._spec.trait,
+            "Tradition": self._spec.origin_lore,
+            "Use": "Double-click or right-click to call or dismiss. Purely cosmetic.",
+        }
+
+
+PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS}

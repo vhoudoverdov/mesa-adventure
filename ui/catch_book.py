@@ -7,6 +7,9 @@ Supports tabbed browsing across modular professions:
   [4] COOKING (50 campfire seafood-stew dishes, each with a Masterwork version)
   [5] ALCHEMY (43 brewed potions, each with a Quintessence version)
   [6] FORGING (12 campfire forgecraft recipes, each with a Masterwork version)
+  [7] PETS    (Menagerie of cosmetic familiars, logged the first time each is summoned)
+
+The tab bar is data-driven (`_TAB_GROUPS`): one row of buttons per group (Gathering / Crafting / Collection).
 """
 from __future__ import annotations
 
@@ -15,6 +18,8 @@ import math
 from ursina import Button, Entity, Text, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import unlit_shader
 
+from assets.items.pet_catalog import PET_SPECS, PetSpec
+from assets.pets.visuals import PetRig, build_pet_rig
 from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name, masterwork_chance
 from assets.professions.cooking_visuals import create_dish_entity
 from assets.professions.alchemy import POTION_CATALOG, PotionSpec, quintessence_chance
@@ -48,8 +53,29 @@ _ZONE_SHORT = {
 }
 
 
+def _silhouette(ent: Entity) -> None:
+    """Flatten a built rig to a dark unlit silhouette (undiscovered specimen look)."""
+    for ch in ent.children:
+        if getattr(ch, "model", None) is not None:
+            ch.color = color.rgb32(22, 26, 38)
+            ch.shader = unlit_shader
+            ch.unlit = True
+        _silhouette(ch)
+
+
 class CatchBookUI:
-    """Interactive Catch Book with Fishing & Mining tabs and live 3D showcase stage."""
+    """Interactive Catch Book (Fishing, Mining, Herbs, Cooking, Brewing, Forging, Pets) with a live 3D showcase stage."""
+
+    # (group caption, ((tab key, hotkey number, short label), ...)) -> one row of tab buttons per group
+    _TAB_GROUPS: tuple[tuple[str, tuple[tuple[str, int, str], ...]], ...] = (
+        ("Gathering", (("fishing", 1, "Fish"), ("mining", 2, "Mine"), ("herbalism", 3, "Herb"))),
+        ("Crafting", (("cooking", 4, "Cook"), ("alchemy", 5, "Brew"), ("forging", 6, "Forge"))),
+        ("Collection", (("pets", 7, "Pets"),)),
+    )
+    _TAB_ROW_Y0: float = 0.394
+    _TAB_ROW_STEP: float = 0.044
+    _TAB_COL_X: tuple[float, ...] = (-0.76, -0.57, -0.38)
+    _ROWS_Y0: float = 0.254
 
     def __init__(self, profile: PlayerProfile) -> None:
         self.profile = profile
@@ -84,6 +110,7 @@ class CatchBookUI:
         self._specimen_root: Entity | None = None
         self._fish_tail: Entity | None = None
         self._shiny_parts: list[Entity] = []
+        self._pet_rig: PetRig | None = None  # Menagerie tab: animated rig of the selected familiar
         self._sparkles = [
             Entity(
                 parent=self.board_pivot,
@@ -119,16 +146,13 @@ class CatchBookUI:
         # Left sidebar backdrop
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(-0.57, -0.01), scale=(0.60, 0.84), color=color.rgba32(16, 20, 32, 232)), 10)
 
-        # Two-row grouped tab bar: Gathering (Fish | Mine | Herb) and Crafting (Cook | Brew | Forge)
+        # Grouped tab bar, one row per `_TAB_GROUPS` entry (Gathering | Crafting | Collection)
         self._tab_buttons: dict[str, Button] = {}
-        tab_layout: tuple[tuple[str, int, str, float, float], ...] = (
-            ("fishing", 1, "Fish", -0.76, 0.394),
-            ("mining", 2, "Mine", -0.57, 0.394),
-            ("herbalism", 3, "Herb", -0.38, 0.394),
-            ("cooking", 4, "Cook", -0.76, 0.350),
-            ("alchemy", 5, "Brew", -0.57, 0.350),
-            ("forging", 6, "Forge", -0.38, 0.350),
-        )
+        tab_layout: list[tuple[str, int, str, float, float]] = []
+        for row_i, (_caption, tabs) in enumerate(self._TAB_GROUPS):
+            ty_row = self._TAB_ROW_Y0 - row_i * self._TAB_ROW_STEP
+            for col_i, (k_, n_, lbl_) in enumerate(tabs):
+                tab_layout.append((k_, n_, lbl_, self._TAB_COL_X[col_i], ty_row))
         for tab_key, num, short_lbl, tx, ty in tab_layout:
             tbtn = ui_layer(
                 Button(
@@ -151,7 +175,7 @@ class CatchBookUI:
 
         # 12 reusable specimen entry rows (sliding window over all entries per tab)
         self._row_buttons: list[Button] = []
-        y_cur = 0.298
+        y_cur = self._ROWS_Y0
         for idx in range(12):
             btn = ui_layer(
                 Button(
@@ -185,7 +209,7 @@ class CatchBookUI:
         ui_layer(
             Text(
                 parent=self.ui_root,
-                text="[1-6] Fish/Mine/Herb/Cook/Brew/Forge  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny/Masterwork/Quintessence  |  [C / Esc] Back",
+                text="[1-7] Fish/Mine/Herb/Cook/Brew/Forge/Pets  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny/Masterwork/Quintessence  |  [C / Esc] Back",
                 position=(-0.86, -0.455),
                 scale=0.72,
                 color=color.rgb32(176, 188, 206),
@@ -201,14 +225,15 @@ class CatchBookUI:
         "cooking": DISH_CATALOG,
         "alchemy": POTION_CATALOG,
         "forging": FORGE_RECIPES,
+        "pets": PET_SPECS,
     }
 
     @property
-    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...] | tuple[PotionSpec, ...] | tuple[ForgeRecipe, ...]:
+    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...] | tuple[PotionSpec, ...] | tuple[ForgeRecipe, ...] | tuple[PetSpec, ...]:
         return self._CATALOG_BY_PROFESSION.get(self.active_tab, HERB_CATALOG)
 
     @property
-    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec | PotionSpec | ForgeRecipe:
+    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec | PotionSpec | ForgeRecipe | PetSpec:
         cat = self._active_catalog
         return cat[self.selected_idx % len(cat)]
 
@@ -242,6 +267,7 @@ class CatchBookUI:
             self._specimen_root = None
             self._fish_tail = None
             self._shiny_parts = []
+        self._pet_rig = None
 
     def select(self, idx: int) -> None:
         self.selected_idx = idx % len(self._active_catalog)
@@ -261,6 +287,22 @@ class CatchBookUI:
             self._specimen_root = None
             self._fish_tail = None
             self._shiny_parts = []
+        self._pet_rig = None
+
+        if self.active_tab == "pets":
+            pet_spec = self.selected_entry
+            assert isinstance(pet_spec, PetSpec)
+            known = pet_spec.pet_id in self.profile.pets_discovered
+            is_hover = pet_spec.locomotion == "hover"
+            rig = build_pet_rig(pet_spec, self.board_pivot, scale=2.3 if is_hover else 2.5)
+            rig.root.position = Vec3(0.0, 0.0 if is_hover else -0.62, 0.0)
+            if not known:
+                _silhouette(rig.root)
+            self._pet_rig = rig
+            self._specimen_root = rig.root
+            for spk in self._sparkles:
+                spk.enabled = False
+            return
 
         entry = self.selected_entry
         rec = self.profile.get_record(entry.id)
@@ -315,6 +357,10 @@ class CatchBookUI:
             else:
                 tbtn.color = color.rgba32(26, 32, 48, 220)
                 tbtn.text_color = color.rgb32(156, 170, 196)
+
+        if self.active_tab == "pets":
+            self._refresh_pets()
+            return
 
         cat = self._active_catalog
         odds_lbl = "SHINY ODDS"
@@ -519,6 +565,49 @@ class CatchBookUI:
 
         self._rebuild_3d_specimen()
 
+    def _refresh_pets(self) -> None:
+        """Menagerie tab: header, rows and info card for the cosmetic familiars (no XP / shiny variants)."""
+        cat = PET_SPECS
+        known = self.profile.pets_discovered
+        active = self.profile.active_pet
+        self.header_text.text = (
+            f"CATCH BOOK  |  MENAGERIE  |  FAMILIARS MET: {sum(1 for s in cat if s.pet_id in known)}/{len(cat)}  "
+            f"|  FOLLOWING YOU: {next((s.name.replace(' Figurine', '').replace(' Scale', '') for s in cat if s.pet_id == active), 'none')}"
+        )
+        n_rows = len(self._row_buttons)
+        self._scroll_offset = max(0, min(self._scroll_offset, max(0, len(cat) - n_rows)))
+        for row_i, btn in enumerate(self._row_buttons):
+            idx = self._scroll_offset + row_i
+            if idx >= len(cat):
+                btn.enabled = False
+                continue
+            btn.enabled = True
+            sp = cat[idx]
+            seen = sp.pet_id in known
+            mark = "*" if sp.pet_id == active else ("+" if seen else ".")
+            label = sp.name.replace(" Figurine", "").replace(" Scale", "") if seen else "???  (Familiar)"
+            btn.text = f" [{mark}] {label}"
+            if idx == self.selected_idx:
+                btn.color = color.rgba32(58, 74, 110, 245)
+                btn.text_color = color.white
+            else:
+                btn.color = color.rgba32(24, 30, 46, 200)
+                btn.text_color = color.rgb32(*(sp.primary_rgb if seen else (106, 118, 138)))
+        sp = cat[self.selected_idx % len(cat)]
+        seen = sp.pet_id in known
+        self.card_title.color = color.rgb32(*(sp.primary_rgb if seen else (166, 180, 204)))
+        move = "Always on the ground" if sp.locomotion == "ground" else "Floats at shoulder height"
+        if seen:
+            nick = sp.name.replace(" Figurine", "").replace(" Scale", "")
+            self.card_title.text = nick + ("  [FOLLOWING]" if sp.pet_id == active else "")
+            self.card_meta.text = f"Cosmetic familiar  |  {move}  |  Never fights, never buffed  |  Charm: {sp.name}"
+            self.card_lore.text = f'"{sp.description}"'
+        else:
+            self.card_title.text = "???  (Undiscovered Familiar)"
+            self.card_meta.text = "Cosmetic familiar  |  Sold at trinket vendors"
+            self.card_lore.text = "Buy a familiar charm, then double-click it in your pack to call it out and log it here."
+        self._rebuild_3d_specimen()
+
     def update(self, dt: float, time_s: float) -> None:
         if not self.is_open:
             return
@@ -545,6 +634,13 @@ class CatchBookUI:
 
         if self._fish_tail is not None:
             self._fish_tail.rotation_y = math.sin(time_s * 5.2) * 14.0
+
+        if self.active_tab == "pets":
+            if self._pet_rig is not None:
+                self._pet_rig.animate(time_s, moving=False)
+                if self._pet_rig.spec.locomotion == "hover":
+                    self._pet_rig.root.y = math.sin(time_s * 2.6) * 0.07  # same lazy bob as in the world
+            return
 
         entry = self.selected_entry
         rec = self.profile.get_record(entry.id)

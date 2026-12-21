@@ -48,6 +48,7 @@ from assets.items.shield_catalog import (
     CatalogShieldItem,
 )
 from assets.items.sword_catalog import SWORD_CATALOG, VENDOR_SWORD_IDS, CatalogSwordItem
+from assets.items.pet_catalog import PET_CATALOG
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
     AmmoItem,
@@ -1312,6 +1313,7 @@ ITEM_CATALOG: dict[str, Item] = {
     **MACE_CATALOG,
     **SWORD_CATALOG,
     **TRINKET_CATALOG,
+    **PET_CATALOG,
     **MAGIC_ITEM_CATALOG,
     **HANDFOOT_CATALOG,
     **RANGED_DAGGER_CATALOG,
