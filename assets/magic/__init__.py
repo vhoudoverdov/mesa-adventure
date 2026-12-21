@@ -65,6 +65,12 @@ from assets.magic.spells import (
     AdeptFiddle,
     WizardDisengage,
     LockSpell,
+    SongSpell,
+    ApprenticeSongVigor,
+    AdeptSongHarmony,
+    ArchmageSongPeace,
+    WizardSongTriumph,
+    SONG_SPELL_IDS,
 )
 
 __all__ = [
@@ -130,6 +136,12 @@ __all__ = [
     "AdeptFiddle",
     "WizardDisengage",
     "LockSpell",
+    "SongSpell",
+    "ApprenticeSongVigor",
+    "AdeptSongHarmony",
+    "ArchmageSongPeace",
+    "WizardSongTriumph",
+    "SONG_SPELL_IDS",
     "SpellSlot",
     "SPELL_CATALOG",
     "MAGIC_CATALOG",

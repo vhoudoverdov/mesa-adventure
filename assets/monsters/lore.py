@@ -256,6 +256,10 @@ MONSTER_LORE: dict[str, str] = {
         "A self-taught wanderer with grand arcane instincts and ragged discipline—prone to "
         "botched incantations, yet capable of flashes of uncanny brilliance when the party needs it most."
     ),
+    "merc_bard": (
+        "A fast-talking, feathered-cap merry-man who keeps a loaded crossbow on one hip and a tuned "
+        "instrument on the other, weaving persistent protective ballads for every companion in earshot."
+    ),
 
     # Oozes
     "ozone": (

@@ -343,6 +343,11 @@ def _pick(p: VendorProfile, items: list[Any], n: int, epoch: int, taste: dict[st
     leftovers: list[Any] = []
     for g in sorted(groups):
         members = sorted(groups[g], key=lambda it: _score(p, it, epoch, taste))
+        if g == "trinket:instrument":
+            # Musical instruments appear sparingly at trinket vendors (at most 1 per rotation)
+            quota = 1
+            chosen.extend(members[:quota])
+            continue
         quota = max(1, int(round(n * len(members) / total)))
         chosen.extend(members[:quota])
         leftovers.extend(members[quota:])
@@ -367,7 +372,8 @@ def vendor_stock_items(p: VendorProfile, epoch: int | None = None) -> list[Any]:
     slots = max(0, p.stock_size - len(always))
     rot = min(max(0, p.rotating), slots)
     core_n = slots - rot
-    core = _pick(p, rest, core_n, 0, taste) if core_n > 0 else []
+    core_pool = [it for it in rest if _group_key(it) != "trinket:instrument"] if rot > 0 else rest
+    core = _pick(p, core_pool, core_n, 0, taste) if core_n > 0 else []
     core_ids = {id(it) for it in core}
     remaining = [it for it in rest if id(it) not in core_ids]
     fresh = _pick(p, remaining, rot, ep, taste) if rot > 0 else []

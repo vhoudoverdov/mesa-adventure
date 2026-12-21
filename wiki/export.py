@@ -1591,7 +1591,10 @@ def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> t
 
     # Headline callout shown in the top-right badge of the spell card
     callout: dict[str, str] | None = None
-    if sp.effect_type == "healing" and heal_max > 0:
+    if getattr(sp, "is_song", False):
+        res_pct = int(round(float(getattr(sp, "song_resist_bonus", 0.0) or 0.0) * 100))
+        callout = {"label": "SONG AURA", "value": f"+{res_pct}% Resist" if res_pct > 0 else "Party Buff"}
+    elif sp.effect_type == "healing" and heal_max > 0:
         callout = {"label": "HEALS", "value": f"+{_fmt_range(heal_min, heal_max)} HP"}
     elif sp.effect_type == "regen" and regen_hp > 0:
         callout = {"label": "REGEN", "value": f"+{regen_hp} HP / {_fmt_num(regen_iv)}s"}
@@ -1647,7 +1650,19 @@ def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> t
     if ko_chance > 0:
         rows.append({"label": "Banish Chance", "val": f"{ko_chance}%", "pct": min(100, ko_chance)})
 
-    if sp.effect_type == "healing" and heal_max > 0:
+    if getattr(sp, "is_song", False):
+        res_pct = int(round(float(getattr(sp, "song_resist_bonus", 0.0) or 0.0) * 100))
+        if res_pct > 0:
+            rows.append({"label": "Elemental Resist", "val": f"+{res_pct}%", "pct": min(100, res_pct * 2)})
+        s_deltas = getattr(sp, "song_stat_deltas", {}) or {}
+        if s_deltas:
+            stat_txt = ", ".join(f"+{v} {k[:3].upper()}" for k, v in s_deltas.items())
+            rows.append({"label": "Party Stats", "val": stat_txt, "pct": 75})
+        imm = getattr(sp, "song_immunities", ()) or ()
+        if imm:
+            rows.append({"label": "Immunities", "val": ", ".join(s.capitalize() for s in imm), "pct": 90})
+        rows.append({"label": "Duration", "val": "Persistent (while Bard lives)", "pct": 100})
+    elif sp.effect_type == "healing" and heal_max > 0:
         rows.append({"label": "Healing", "val": f"+{_fmt_range(heal_min, heal_max)} HP", "pct": min(100, round((heal_max / 10.0) * 100))})
 
     if sp.effect_type == "regen" and regen_hp > 0:
@@ -2822,8 +2837,44 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         _diorama_part("cube", (0.0, 0.50, 0.10), (0.11, 0.11, 0.04), (24, 28, 38) if shape in ("nazar", "hag_stone") else p_hi),
                     ])
         else:
-            # Pocket Charms (horseshoe, clover, sachet, scroll, lead roll, lodestone, knot cord, bowl shard)
-            if shape == "horseshoe":
+            # Musical Instruments (lyre, panpipes, lute, cittern, harp) & Pocket Charms
+            if shape == "lyre":
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.34, 0.0), (0.62, 0.34, 0.16), p_rgb),
+                    _diorama_part("cube", (-0.24, 0.78, 0.0), (0.10, 0.64, 0.11), p_dark),
+                    _diorama_part("cube", (0.24, 0.78, 0.0), (0.10, 0.64, 0.11), p_dark),
+                    _diorama_part("cube", (0.0, 1.06, 0.0), (0.64, 0.11, 0.14), a_rgb),
+                    _diorama_part("cube", (-0.10, 0.72, 0.0), (0.03, 0.62, 0.03), a_rgb),
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.03, 0.62, 0.03), a_rgb),
+                    _diorama_part("cube", (0.10, 0.72, 0.0), (0.03, 0.62, 0.03), a_rgb),
+                ])
+            elif shape == "panpipes":
+                for idx, h in enumerate((0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.44)):
+                    px = -0.30 + idx * 0.10
+                    parts.append(_diorama_part("cube", (px, 0.30 + h * 0.5, 0.0), (0.095, h, 0.10), p_rgb if idx % 2 == 0 else p_hi))
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.64, 0.0), (0.76, 0.10, 0.14), a_rgb),
+                    _diorama_part("cube", (0.0, 0.44, 0.0), (0.76, 0.08, 0.14), a_rgb),
+                ])
+            elif shape in ("lute", "cittern"):
+                parts.extend([
+                    _diorama_part("sphere", (0.0, 0.44, 0.0), (0.56, 0.62, 0.28 if shape == "lute" else 0.18), p_rgb),
+                    _diorama_part("cube", (0.0, 0.46, 0.12), (0.18, 0.18, 0.04), (36, 26, 20)),
+                    _diorama_part("cube", (0.0, 0.94, 0.0), (0.12, 0.54, 0.09), p_dark),
+                    _diorama_part("cube", (0.0, 1.22, -0.02), (0.16, 0.16, 0.10), a_rgb),
+                    _diorama_part("cube", (0.0, 0.74, 0.09), (0.07, 0.72, 0.03), a_rgb),
+                ])
+            elif shape == "harp":
+                parts.extend([
+                    _diorama_part("cube", (-0.24, 0.66, 0.0), (0.11, 0.96, 0.14), p_rgb),
+                    _diorama_part("cube", (0.0, 0.24, 0.0), (0.64, 0.14, 0.18), p_dark),
+                    _diorama_part("cube", (0.06, 0.62, 0.0), (0.14, 0.86, 0.18), p_rgb, rot=(0, 0, -26)),
+                    _diorama_part("cube", (0.0, 1.06, 0.0), (0.56, 0.12, 0.12), p_hi, rot=(0, 0, -14)),
+                    _diorama_part("cube", (-0.12, 0.66, 0.0), (0.03, 0.78, 0.03), a_rgb),
+                    _diorama_part("cube", (-0.02, 0.62, 0.0), (0.03, 0.68, 0.03), a_rgb),
+                    _diorama_part("cube", (0.08, 0.56, 0.0), (0.03, 0.56, 0.03), a_rgb),
+                ])
+            elif shape == "horseshoe":
                 _add_chain(
                     [(-0.26, 1.06), (-0.30, 0.62), (-0.16, 0.36), (0.16, 0.36), (0.30, 0.62), (0.26, 1.06)],
                     [0.13] * 5,

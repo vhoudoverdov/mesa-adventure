@@ -117,7 +117,8 @@ def equip_slot_key(item: InventoryItem) -> str | None:
             return "armor:legs"
         return "armor:chest"
     if cat == "trinket":
-        if "charm" in sub or "charm" in str(item.stats.get("Slot", "")).lower():
+        slot_txt = str(item.stats.get("Slot", "")).lower()
+        if "charm" in sub or "instrument" in sub or "charm" in slot_txt or "instrument" in slot_txt:
             return "trinket:charm"
         return "trinket:necklace"
     if cat == "profession":
@@ -304,11 +305,6 @@ class InventoryItem:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
-        if str(data.get("item_id", "")) == "healing_potion":
-            from assets.items import make_inventory_item
-
-            qty = max(1, min(MAX_STACK_SIZE, int(data.get("quantity", 1))))
-            return make_inventory_item("pot_minor_healing_d", quantity=qty)
         raw_stats = data.get("stats", {})
         stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
         raw_affixes = data.get("affixes", [])
@@ -545,6 +541,8 @@ class Inventory:
         # Owner hook returning `(character_level, allocated_stats)`; when set, `equip_slot` enforces item
         # level/stat requirements (see `core/item_requirements.py`). Bare inventories enforce nothing.
         self.requirement_provider: Callable[[], tuple[int, dict[str, int]]] | None = None
+        # Only Bard characters (e.g. Lirael) may equip musical instrument trinkets.
+        self.can_equip_instruments: bool = False
 
     def owner_level_and_stats(self, ignoring: tuple[InventoryItem, ...] = ()) -> tuple[int, dict[str, int]] | None:
         """Owner's `(level, stat totals)` for requirement checks: baseline + allocated points + equipped gear.
@@ -570,6 +568,8 @@ class Inventory:
 
     def unmet_requirements(self, item: InventoryItem, ignoring: tuple[InventoryItem, ...] = ()) -> list[str]:
         """Shortfalls preventing the owner from equipping `item` right now (empty list if allowed)."""
+        if (item.subtype or "").strip().lower() == "instrument" and not self.can_equip_instruments:
+            return ["Bard class (only a Bard can equip musical instruments)"]
         from core.item_requirements import get_item_requirements, unmet_requirements
 
         owner = self.owner_level_and_stats(ignoring)
@@ -650,6 +650,12 @@ class Inventory:
             target_key = f"armor:{sub}"
         elif cat == "armor" and not sub:
             target_key = "armor:chest"
+        elif cat == "trinket" and sub == "instrument":
+            for bag in self.bags:
+                for item in bag.slots:
+                    if item is not None and item.equipped and (item.subtype or "").strip().lower() == "instrument":
+                        return item
+            return None
         elif cat == "trinket" and sub in ("necklace", "charm"):
             target_key = f"trinket:{sub}"
         elif cat in ("shield", "offhand") or sub == "shield":

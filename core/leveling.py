@@ -337,6 +337,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "merc_rogue": _spec(5, 5, 99, role="skirmisher", rank="ambient"),
     "merc_barbarian": _spec(5, 5, 99, role="brute", rank="ambient"),
     "merc_hedge_mage": _spec(5, 5, 99, role="caster", rank="ambient"),
+    "merc_bard": _spec(5, 5, 99, role="caster", rank="ambient"),
     "butterfly": _spec(1, role="critter", rank="ambient"),
     "church_mouse": _spec(1, role="critter", rank="ambient"),
     "wyrd_rat": _spec(1, role="critter", rank="ambient"),

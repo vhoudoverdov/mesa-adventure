@@ -306,6 +306,7 @@ class MagicTrinketSpec:
     req_level: int = 0
     req_stats: tuple[tuple[str, int], ...] = ()
     vendor_sold: bool = True
+    spell_pool: tuple[SpellPoolEntry, ...] = ()
 
 
 class MagicTrinketItem(TrinketItem):
@@ -314,11 +315,19 @@ class MagicTrinketItem(TrinketItem):
     def __init__(self, spec: MagicTrinketSpec) -> None:
         self._spec = spec
         self.subtype = spec.subtype
-        self.trinket_slot = spec.subtype
+        self.trinket_slot = "charm" if spec.subtype == "instrument" else spec.subtype
         self.visual_shape = spec.visual_shape
         self.primary_rgb = spec.primary_rgb
         self.accent_rgb = spec.accent_rgb
         self.vendor_sold = spec.vendor_sold
+
+    @property
+    def spell_id(self) -> str | None:
+        return self._spec.spell_pool[0].spell_id if self._spec.spell_pool else None
+
+    @property
+    def spell_pool(self) -> tuple[SpellPoolEntry, ...]:
+        return self._spec.spell_pool
 
     @property
     def requirements(self) -> tuple[int, dict[str, int]] | None:
@@ -352,12 +361,24 @@ class MagicTrinketItem(TrinketItem):
 
     @property
     def stats(self) -> dict[str, str]:
-        slot_lbl = "Necklace (Amulet)" if self._spec.subtype == "necklace" else "Charm (Pocket)"
+        if self._spec.subtype == "instrument":
+            slot_lbl = "Musical Instrument (Charm Slot)"
+        elif self._spec.subtype == "necklace":
+            slot_lbl = "Necklace (Amulet)"
+        else:
+            slot_lbl = "Charm (Pocket)"
         out: dict[str, str] = {
             "Slot": slot_lbl,
             "Trait": self._spec.trait,
             "Tradition": self._spec.origin_lore,
         }
+        if self._spec.subtype == "instrument":
+            out["Class"] = "Bard Only"
+        if self._spec.spell_pool:
+            from assets.magic.spells import SPELL_CATALOG
+            sp_names = [SPELL_CATALOG[e.spell_id].name for e in self._spec.spell_pool if e.spell_id in SPELL_CATALOG]
+            if sp_names:
+                out["Song"] = " / ".join(sp_names)
         for sp in self._spec.bonus_rolls:
             out[sp.label] = f"{sp.fmt.format(v=sp.min_val)} to {sp.fmt.format(v=sp.max_val)}"
         return out
@@ -368,6 +389,14 @@ class MagicTrinketItem(TrinketItem):
         rolled_bonuses, avg_q, extra_c = roll_stat_specs(self._spec.bonus_rolls, rng=r)
         for k, v in rolled_bonuses.items():
             inv_item.stats[k] = v
+        if self._spec.spell_pool:
+            from assets.magic.spells import SPELL_CATALOG
+            picked = pick_weighted_spell(self._spec.spell_pool, rng=r)
+            inv_item.spell_id = picked.spell_id
+            sp_obj = SPELL_CATALOG.get(picked.spell_id)
+            if sp_obj is not None:
+                inv_item.stats["Song"] = sp_obj.name
+            extra_c += int(picked.value_bonus_copper)
         inv_item.roll_quality = avg_q
         inv_item.value_copper = compute_rolled_value_copper(
             self._spec.base_copper,
@@ -576,6 +605,41 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
     ),
 
     # --- FIGHTER HELMS (4 Magic + 1 Renowned) ---
+    # --- BARD-THEMED LEATHER GEAR (3 Magic + 1 Renowned; wearable by anyone meeting stats) ---
+    MagicArmorSpec(
+        "feathered_minstrel_cap", "Feathered Minstrel Cap", ItemRarity.MAGIC, "leather", "head", "leather_helm", "huntsman_cap",
+        115, (5, 7), "Featherlight", "Jaunty Plume",
+        "Forest-green suede cap pinned with a bright gilded feather, favored by quick-witted minstrels and woodland scouts alike.",
+        (48, 118, 62), (236, 196, 74),
+        (StatRollSpec("Swiftness", 3, 7, "+{v}%", 6), StatRollSpec("Coin Find", 4, 10, "+{v}%", 5)),
+    ),
+    MagicArmorSpec(
+        "troubadours_brigandine", "Troubadour's Brigandine", ItemRarity.MAGIC, "leather", "chest", "leather_chest", "tunic",
+        140, (6, 9), "Light", "Velvet-Lined Scales",
+        "Supple woodland-leather tunic trimmed in crimson and brass lacing, hiding thin flexible lames beneath a performer's cut.",
+        (56, 112, 64), (178, 52, 58),
+        (StatRollSpec("Max HP", 3, 6, "+{v}", 12), StatRollSpec("Stride", 1, 3, "+{v}%", 8), StatRollSpec("All Wards", 1, 2, "+{v}", 12)),
+    ),
+    MagicArmorSpec(
+        "merry_outlaws_hose", "Merry Outlaw's Hose", ItemRarity.MAGIC, "leather", "legs", "leather_legs", "leggings",
+        120, (5, 7), "Featherlight", "Nimble Footwork",
+        "Tailored soft-leather breeches reinforced at the knee with stitched suede panels for vaulting tavern railings and forest boughs.",
+        (62, 104, 58), (186, 146, 86),
+        (StatRollSpec("Stride", 2, 3, "+{v}%", 8), StatRollSpec("Swiftness", 3, 7, "+{v}%", 6)),
+    ),
+    MagicArmorSpec(
+        "silver_tongued_doublet", "Silver-Tongued Doublet", ItemRarity.RENOWNED, "leather", "chest", "leather_chest", "doublet",
+        340, (9, 12), "Light", "Courtly Swagger",
+        "Emerald-dyed calfskin doublet piped with spun silver thread and concealed mail gussets, worn by celebrated wandering bards.",
+        (36, 128, 84), (232, 212, 112),
+        (
+            StatRollSpec("Max HP", 5, 10, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 3, "+{v}", 16),
+            StatRollSpec("Swiftness", 5, 10, "+{v}%", 8),
+            StatRollSpec("Coin Find", 8, 16, "+{v}%", 6),
+        ),
+        req_level=14,
+    ),
     MagicArmorSpec(
         "rune_etched_barbute", "Rune-Etched Barbute", ItemRarity.MAGIC, "fighter", "head", "fighter_helm", "barbute",
         180, (10, 13), "Medium-Heavy", "Inscribed Cheekplates",
@@ -1417,6 +1481,76 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
             StatRollSpec("Stride", 2, 4, "+{v}%", 8),
         ),
         req_level=78, vendor_sold=False,
+    ),
+    # --- MUSICAL INSTRUMENTS (5 Bard-only Trinkets occupying the Charm slot; roll Song spells only) ---
+    MagicTrinketSpec(
+        "travelers_lyre", "Traveler's Lyre", ItemRarity.MAGIC, "instrument", "lyre",
+        120, "Clear Woodland Chord", "Wandering Minstrel",
+        "Compact bent-ash lyre strung with bright bronze wire, easily slung beside a crossbow for trailside ballads.",
+        (182, 126, 62), (238, 198, 84),
+        (StatRollSpec("Max HP", 2, 4, "+{v}", 10), StatRollSpec("Stride", 1, 2, "+{v}%", 8)),
+        vendor_sold=True,
+        spell_pool=(
+            SpellPoolEntry("apprentice_song_vigor", 3.0, 20),
+            SpellPoolEntry("adept_song_harmony", 1.5, 45),
+        ),
+    ),
+    MagicTrinketSpec(
+        "woodland_panpipes", "Woodland Panpipes", ItemRarity.MAGIC, "instrument", "panpipes",
+        145, "Breezy Reed Melody", "Forestmen Craft",
+        "Nine graduated river-reed pipes bound in waxed green twine, tuned to carry clear notes through dense canopy.",
+        (196, 168, 102), (58, 134, 68),
+        (StatRollSpec("Swiftness", 3, 8, "+{v}%", 6), StatRollSpec("All Wards", 1, 2, "+{v}", 12)),
+        vendor_sold=True,
+        spell_pool=(
+            SpellPoolEntry("apprentice_song_vigor", 1.5, 20),
+            SpellPoolEntry("adept_song_harmony", 3.0, 45),
+        ),
+    ),
+    MagicTrinketSpec(
+        "minstrels_lute", "Minstrel's Lute", ItemRarity.MAGIC, "instrument", "lute",
+        175, "Warm Tavern Resonance", "Guild Balladeer",
+        "Pear-shaped walnut lute with a carved sound-rose and inlaid ivory frets, prized by fast-talking tavern singers.",
+        (158, 92, 46), (236, 214, 152),
+        (StatRollSpec("Spell Focus", 4, 10, "+{v}%", 6), StatRollSpec("Coin Find", 5, 14, "+{v}%", 5)),
+        vendor_sold=True,
+        spell_pool=(
+            SpellPoolEntry("adept_song_harmony", 3.0, 45),
+            SpellPoolEntry("archmage_song_peace", 1.2, 85),
+        ),
+    ),
+    MagicTrinketSpec(
+        "silver_strung_cittern", "Silver-Strung Cittern", ItemRarity.RENOWNED, "instrument", "cittern",
+        360, "Bell-Bright Harmonics", "High Minstrelsy",
+        "Flat-backed cherrywood cittern strung with spun-silver courses whose crystalline chords steady nerves in the deepest tombs.",
+        (146, 52, 46), (218, 226, 238),
+        (
+            StatRollSpec("Max HP", 4, 8, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 3, "+{v}", 16),
+            StatRollSpec("Swiftness", 5, 10, "+{v}%", 8),
+        ),
+        req_level=16, vendor_sold=True,
+        spell_pool=(
+            SpellPoolEntry("adept_song_harmony", 1.5, 45),
+            SpellPoolEntry("archmage_song_peace", 3.0, 85),
+        ),
+    ),
+    MagicTrinketSpec(
+        "gilded_court_harp", "Gilded Court Harp", ItemRarity.RENOWNED, "instrument", "harp",
+        640, "Sovereign Anthem", "Crownwatch Conservatory",
+        "Ornate lap-harp carved from pale maple and leafed in burnished gold, capable of sustaining mythic wardsong across an entire party.",
+        (238, 196, 72), (248, 242, 224),
+        (
+            StatRollSpec("Max HP", 6, 12, "+{v}", 14),
+            StatRollSpec("All Wards", 2, 4, "+{v}", 16),
+            StatRollSpec("Spell Focus", 8, 16, "+{v}%", 8),
+            StatRollSpec("Coin Find", 10, 20, "+{v}%", 6),
+        ),
+        req_level=32, vendor_sold=True,
+        spell_pool=(
+            SpellPoolEntry("archmage_song_peace", 2.5, 85),
+            SpellPoolEntry("wizard_song_triumph", 2.0, 140),
+        ),
     ),
 )
 

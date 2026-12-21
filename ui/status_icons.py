@@ -282,6 +282,18 @@ ICONS: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[str, ..
         "..........",
     )),
     # --- fallbacks -----------------------------------------------------------------------------
+    "song": ((34, 88, 56), (238, 196, 74), (
+        "....YYYYYY",
+        "....YYYYYY",
+        "....YY..YY",
+        "....YY..YY",
+        "....YY..YY",
+        "..YYYY..YY",
+        ".YYYYY.YYY",
+        ".YYYY..YYY",
+        "..YY....Y.",
+        "..........",
+    )),
     "generic_buff": ((240, 255, 240), (36, 124, 62), (
         "....GG....",
         "...GLLG...",
@@ -328,6 +340,7 @@ _NAME_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("haste",), "haste"),
     (("enrage",), "enrage"),
     (("fervor",), "fervor"),
+    (("song",), "song"),
     (("slow",), "slow"),
 )
 

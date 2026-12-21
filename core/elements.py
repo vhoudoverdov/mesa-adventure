@@ -154,7 +154,11 @@ def elemental_multiplier(monster, damage_type: str | None) -> float:
     el = element_of(damage_type)
     if el is None or monster is None:
         return 1.0
-    return _frail_peel(monster, float(monster_affinity(monster).get(el, 1.0)))
+    mult = float(monster_affinity(monster).get(el, 1.0))
+    song_res = float(getattr(monster, "song_resist_bonus", 0.0) or 0.0)
+    if song_res > 0.0:
+        mult = max(0.25, mult * (1.0 - min(0.75, song_res)))
+    return _frail_peel(monster, mult)
 
 
 # --- Elemental edges on weapons ------------------------------------------------------------------------------------

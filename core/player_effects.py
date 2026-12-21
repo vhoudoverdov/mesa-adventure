@@ -51,6 +51,10 @@ class ActiveSpellEffect:
     vulnerability: float = 0.0       # Frailty: extra fraction of every hit taken
     silenced: bool = False           # Silence: staves/maces/trinket spells cannot be cast
     wakes_on_damage: bool = False    # Lullaby: the first hit ends the effect
+    # --- Persistent Bardic Song extras ---
+    is_persistent: bool = False      # Never expires on timer (active while source Bard is alive & present)
+    is_song: bool = False            # Only one Bardic Song can be active at a time
+    immune_statuses: tuple[str, ...] = ()  # Status kinds blocked while active (e.g. "charm", "dread", "sleep")
 
     @property
     def can_cancel_by_click(self) -> bool:
@@ -58,6 +62,8 @@ class ActiveSpellEffect:
         return (not self.is_debuff) and self.dispellable
 
     def format_remaining(self) -> str:
+        if self.is_persistent:
+            return "Song" if self.is_song else "Active"
         secs = max(0, int(round(self.remaining_s)))
         if secs >= 60:
             return f"{secs // 60}:{secs % 60:02d}"
@@ -123,6 +129,66 @@ class PlayerEffectManager:
         )
         self.active[spell.id] = eff
         return eff
+
+    def apply_song(self, spell: MagicAttack, caster_name: str = "Lirael") -> ActiveSpellEffect:
+        """Activate a persistent Bardic Song on the player, replacing any other active Song."""
+        for sid in [k for k, e in self.active.items() if e.is_song and k != spell.id]:
+            del self.active[sid]
+        resist_val = float(getattr(spell, "song_resist_bonus", 0.0) or 0.0)
+        resist_mods = (
+            {el: resist_val for el in ("fire", "water", "shadow", "nature", "lightning")}
+            if resist_val > 0.0 else None
+        )
+        stat_deltas = dict(getattr(spell, "song_stat_deltas", {}) or {}) or None
+        immunities = tuple(str(k).lower() for k in (getattr(spell, "song_immunities", ()) or ()))
+        eff = ActiveSpellEffect(
+            spell_id=spell.id,
+            name=spell.name,
+            effect_type="buff",
+            remaining_s=9999.0,
+            duration_s=9999.0,
+            dispellable=False,
+            is_debuff=False,
+            damage_bonus=int(getattr(spell, "song_damage_bonus", 0) or 0),
+            color_rgb=spell.color_rgb,
+            core_rgb=spell.core_rgb,
+            icon_style="song",
+            aura_style="song",
+            caster_name=caster_name,
+            stat_deltas=stat_deltas,
+            resist_mods=resist_mods,
+            is_persistent=True,
+            is_song=True,
+            immune_statuses=immunities,
+        )
+        self.active[spell.id] = eff
+        # Immediately cleanse any debuffs this song grants immunity to
+        if immunities:
+            from core.status_effects import SPELL_STATUS_KIND
+            for sid in list(self.active.keys()):
+                if SPELL_STATUS_KIND.get(sid, "") in immunities:
+                    del self.active[sid]
+        return eff
+
+    def clear_songs(self) -> list[str]:
+        """Remove any active persistent Bardic Song (e.g. Bard died, dismissed, or unequipped instrument)."""
+        removed: list[str] = []
+        for sid in [k for k, e in self.active.items() if e.is_song]:
+            removed.append(self.active[sid].name)
+            del self.active[sid]
+        return removed
+
+    def active_song(self) -> ActiveSpellEffect | None:
+        for e in self.active.values():
+            if e.is_song:
+                return e
+        return None
+
+    def is_immune_to(self, status_kind_name: str) -> bool:
+        k = (status_kind_name or "").strip().lower()
+        if not k:
+            return False
+        return any(k in e.immune_statuses for e in self.active.values())
 
     def cancel_buff(self, spell_id: str) -> ActiveSpellEffect | None:
         """Player-initiated right-click cancellation of a buff icon. Never removes debuffs."""
@@ -325,6 +391,8 @@ class PlayerEffectManager:
         expired: list[str] = []
         for sid in list(self.active.keys()):
             eff = self.active[sid]
+            if eff.is_persistent:
+                continue
             eff.remaining_s = max(0.0, eff.remaining_s - dt)
             if eff.regen_tick_hp > 0 and eff.remaining_s > 0.0:
                 eff._regen_accum += dt

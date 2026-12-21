@@ -3881,7 +3881,296 @@ class ApprenticeDispel(MagicAttack):
         return []
 
 
+# =============================================================================
+# Bardic Song Spells (Persistent party-wide buffs cast via musical instruments)
+# =============================================================================
+class SongSpell(MagicAttack):
+    """Base class for persistent Bardic Song spells cast through Musical Instrument trinkets.
+
+    Unlike timed Wards, a Song has no finite duration: once performed by a Bard mercenary it
+    remains active across the entire party (player + all friendly companions/summons) for as long
+    as the Bard is alive, present, and has the instrument equipped. Only one Song can be active
+    at a time.
+    """
+
+    is_song: bool = True
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "allies"
+
+    @property
+    def is_beneficial(self) -> bool:
+        return True
+
+    @property
+    def aura_style(self) -> str:
+        return "song"
+
+    @property
+    def icon_style(self) -> str:
+        return "song"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def cast_range(self) -> float:
+        return 18.0
+
+    @property
+    def cooldown(self) -> float:
+        return 4.0
+
+    @property
+    def max_uses(self) -> int:
+        return 99
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return 10.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 0.0  # Persistent while the Bard is alive & present
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def song_stat_deltas(self) -> dict[str, int]:
+        return {}
+
+    @property
+    def song_resist_bonus(self) -> float:
+        return 0.0
+
+    @property
+    def song_immunities(self) -> tuple[str, ...]:
+        return ()
+
+    @property
+    def song_damage_bonus(self) -> int:
+        return 0
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("merc_bard",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("merc_bard",)
+
+    def can_cast_on(self, caster_faction: str, target_faction: str, *, is_manual_player: bool = False) -> bool:
+        return caster_faction == target_faction
+
+    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
+        return []
+
+
+class ApprenticeSongVigor(SongSpell):
+    @property
+    def id(self) -> str:
+        return "apprentice_song_vigor"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Song of Vigor"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def song_stat_deltas(self) -> dict[str, int]:
+        return {"strength": 2, "dexterity": 2}
+
+    @property
+    def song_resist_bonus(self) -> float:
+        return 0.10
+
+    @property
+    def song_damage_bonus(self) -> int:
+        return 1
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (118, 224, 148)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (242, 255, 224)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A lively woodland marching tune that steadies every companion's hand "
+            "(+2 STR, +2 DEX, +10% elemental resist, +1 attack damage) while the Bard performs."
+        )
+
+
+class AdeptSongHarmony(SongSpell):
+    @property
+    def id(self) -> str:
+        return "adept_song_harmony"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Song of Harmony"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def song_stat_deltas(self) -> dict[str, int]:
+        return {"strength": 2, "dexterity": 2, "magic": 2, "vitality": 2}
+
+    @property
+    def song_resist_bonus(self) -> float:
+        return 0.20
+
+    @property
+    def song_immunities(self) -> tuple[str, ...]:
+        return ("sleep",)
+
+    @property
+    def song_damage_bonus(self) -> int:
+        return 1
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (112, 206, 248)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (244, 252, 255)
+
+    @property
+    def description(self) -> str:
+        return (
+            "An uplifting chordal ballad weaving the whole party into unison "
+            "(+2 all stats, +20% elemental resist, Sleep immunity) while the Bard performs."
+        )
+
+
+class ArchmageSongPeace(SongSpell):
+    @property
+    def id(self) -> str:
+        return "archmage_song_peace"
+
+    @property
+    def name(self) -> str:
+        return "Archwizard's Song of Peace"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def song_stat_deltas(self) -> dict[str, int]:
+        return {"magic": 3, "vitality": 3}
+
+    @property
+    def song_resist_bonus(self) -> float:
+        return 0.30
+
+    @property
+    def song_immunities(self) -> tuple[str, ...]:
+        return ("charm", "dread", "sleep")
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (248, 214, 108)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 252, 232)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A serene, resonant melody that calms minds and wards every companion against "
+            "manipulation (+3 MAG, +3 VIT, +30% elemental resist, Charm/Dread/Sleep immunity) while the Bard performs."
+        )
+
+
+class WizardSongTriumph(SongSpell):
+    @property
+    def id(self) -> str:
+        return "wizard_song_triumph"
+
+    @property
+    def name(self) -> str:
+        return "Wizard's Song of Triumph"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.WIZARD
+
+    @property
+    def song_stat_deltas(self) -> dict[str, int]:
+        return {"strength": 4, "dexterity": 4, "magic": 4, "vitality": 4}
+
+    @property
+    def song_resist_bonus(self) -> float:
+        return 0.35
+
+    @property
+    def song_immunities(self) -> tuple[str, ...]:
+        return ("charm", "dread", "sleep", "poison")
+
+    @property
+    def song_damage_bonus(self) -> int:
+        return 2
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (246, 178, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 248, 214)
+
+    @property
+    def description(self) -> str:
+        return (
+            "A soaring mythic anthem that elevates every ally in the party "
+            "(+4 all stats, +35% elemental resist, +2 attack damage, Charm/Dread/Sleep/Poison immunity) while the Bard performs."
+        )
+
+
+SONG_SPELL_IDS: tuple[str, ...] = (
+    "apprentice_song_vigor",
+    "adept_song_harmony",
+    "archmage_song_peace",
+    "wizard_song_triumph",
+)
+
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
+    "apprentice_song_vigor": ApprenticeSongVigor(),
+    "adept_song_harmony": AdeptSongHarmony(),
+    "archmage_song_peace": ArchmageSongPeace(),
+    "wizard_song_triumph": WizardSongTriumph(),
     "adept_fiddle": AdeptFiddle(),
     "wizard_disengage": WizardDisengage(),
     "apprentice_magic_bolt": ApprenticeMagicBolt(),

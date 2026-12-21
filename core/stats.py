@@ -250,7 +250,7 @@ def _effect_stat_deltas(effect) -> dict[str, int]:
     """Map an `ActiveSpellEffect` (buff or debuff) onto the 4 core character stats."""
     sid = str(getattr(effect, "spell_id", "") or "").lower()
     deltas: dict[str, int] = {}
-    if getattr(effect, "is_potion", False):  # Alchemy potions state their own offsets (never inferred from the id)
+    if getattr(effect, "is_potion", False) or getattr(effect, "stat_deltas", None):
         return {k: int(v) for k, v in (getattr(effect, "stat_deltas", None) or {}).items()}
     if "archmage_enrage" in sid:
         deltas["strength"] = 5
