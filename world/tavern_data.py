@@ -1234,7 +1234,7 @@ class TavernWorldData:
             # If the room is occupied, have the guest inside greet/react!
             for npc in self.npcs:
                 if npc.room_number == door.room_number:
-                    em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+                    em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng, in_tavern=True)
                     reaction = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
                     npc.chat_text = reaction
                     npc.chat_until = sim_time + 5.5
@@ -1309,7 +1309,7 @@ class TavernWorldData:
             hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
             line = f"Busy night! Every room upstairs is taken—check back in about {hrs}h!"
         else:
-            em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+            em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng, in_tavern=True)
             if npc.role == "visitor":
                 em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
             line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
@@ -1430,7 +1430,7 @@ class TavernWorldData:
                         door = next((d for d in self.doors if d.room_number == npc.room_number), None)
                         if door is None or not door.is_open:
                             continue
-                    em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+                    em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng, in_tavern=True)
                     if npc.role == "visitor":
                         em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
                     if self._someone_has_weapon_drawn(player_weapon_drawn, player_floor) and self.rng.random() < 0.32:

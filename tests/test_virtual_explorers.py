@@ -128,10 +128,11 @@ class TestVirtualExplorers(unittest.TestCase):
             self.assertEqual(a.purse_copper, b.purse_copper)
         self.assertEqual(em2.notice_ages, em.notice_ages)
 
-    def test_crowd_rumor_grammar_and_rate_limited_virtual_chat(self) -> None:
+    def test_crowd_rumor_pruned_and_rate_limited_virtual_chat(self) -> None:
         em = EmergenceManager(seed=88)
         em_ctx, tpls = build_emergence_context(em, "prairie_wren", rng=random.Random(2))
-        self.assertIn("crowd_rumor", em_ctx)
+        self.assertNotIn("crowd_rumor", em_ctx)
+        self.assertNotIn("guild_rumor", em_ctx)
         ctx = {**build_biome_context("prairie", phase_name="DAY"), **em_ctx}
         for s in range(25):
             line = generate_dialogue("overworld_idle", rng=random.Random(s), context=ctx, extra_templates=tpls)
@@ -220,7 +221,6 @@ class TestVirtualExplorers(unittest.TestCase):
             )
         )
         mmo._virtual_chat_cooldown = 0.0
-        mmo._pending_virtual_reply = None
         mmo.update(0.05, 0.0, 0.0, "DAY", suppress_virtual_chat=False)
 
         # Verify tab filtering and dark-green color

@@ -21,7 +21,6 @@ from core.astral import AstralTidesSim
 from core.currency import Currency, format_copper
 from core.economy import scale_income
 from core.ecology import EcologySim
-from core.explorer_roster import WANDERER_HANDLES
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
 from core.caravans import CaravanSim
@@ -51,36 +50,6 @@ NOTICE_BOARD_TURN_IN_LABEL = "The Pinecrest Inn Notice Board"
 
 MAX_WORLD_EVENTS = 25
 MAX_NPC_MEMORIES = 4
-MAX_PAIR_TUPLES = 16
-
-DEFAULT_PAIR_TUPLES: tuple[tuple[str, str, str, str], ...] = (
-    ("trout_wizard", "shiny_hunter99", "compared catches with", "Emerald Valley"),
-    ("prairie_wren", "sunset_sam", "swapped trail maps with", "Golden Prairie"),
-    ("cactus_jack", "mesa_milo", "shared a campfire with", "Red-Rock Mesa"),
-    ("dock_gremlin", "frost_pip", "spotted penguins with", "Alpine Peaks"),
-    ("iron_bram", "caldera_nora", "traded ore notes with", "Dwarven Mountains"),
-    ("fen_fiona", "spore_sylvie", "gathered glowing herbs with", "Lantern Fen"),
-    ("forest_rowan", "briar_wren", "scouted the Forsaken Chapel trail with", "Dark Forest"),
-    ("badlands_kade", "scribe_elara", "examined amber-veined Ossuary rubbings with", "Petrified Badlands"),
-    ("taiga_astrid", "pine_lofi", "brewed pine-needle tea with", "Boreal Taiga"),
-    ("coral_claire", "prairie_finn", "watched the lighthouse sunset with", "Coral Cove"),
-)
-
-_BIOME_PRETTY_NAMES: dict[str, str] = {
-    "mesa": "Red-Rock Mesa",
-    "prairie": "Golden Prairie",
-    "valley": "Emerald Valley",
-    "alpine": "Alpine Peaks",
-    "taiga": "Boreal Taiga",
-    "dwarven": "Dwarven Mountains",
-    "fen": "Lantern Fen",
-    "badlands": "Petrified Badlands",
-    "coast": "Coral Cove",
-    "hollow": "Mushroom Hollow",
-    "caldera": "Obsidian Caldera",
-    "dark_forest": "Dark Forest",
-    "crownwatch": "Crownwatch Village",
-}
 
 
 @dataclass(frozen=True)
@@ -764,54 +733,10 @@ VISITING_EXPLORER_POOL: tuple[str, ...] = (
 TavernNotice = Quest
 
 
-_OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
-    "coral_claire landed a 72 cm catch off the Coral Cove pier",
-    "trout_wizard spotted a shimmering carp beneath Emerald Valley bridge",
-    "iron_bram struck a bright vein of silver near Ironpeak Minehead",
-    "Bog-Witch Maren bottled a batch of Hush Draughts in her Lantern Fen clearing",
-    "caldera_nora drank an Emberward Draught before wading past the Caldera vents",
-    "prairie_wren traded a basket of Black-eyed Susans to Mireille for a Healing Draught",
-    "taiga_astrid sipped a Quickcast Tonic and recharged her stave twice as fast outside Boreal Taiga",
-    "Old Halvar brewed a Tincture of Tideward for a frost-bitten traveler on Alpine Peaks",
-    "forest_rowan slipped past a Forestmen toll line under a Hush Draught",
-    "fen_fiona counted a dozen fireflies dancing over Lantern Fen boardwalk",
-    "spore_sylvie sketched the purple Astral Realm fog gate shimmering in Mushroom Hollow",
-    "Maren spotted two towering Ogres patrolling outside Shattered Keep",
-    "Doran won a lively hand of Poker Dice down by the Pinecrest hearth",
-    "frost_pip warmed up by Old Halvar's stove after dodging a pack of Snow Wolves on Alpine Peaks",
-    "dock_gremlin watched Astrid align her brass telescope at The Star Sanctum",
-    "badlands_kade glimpsed a Petrified Golem marching outside The Ossuary in Petrified Badlands",
-    "caldera_nora ducked behind a basalt ridge while Keep Sappers tested fuse-bombs near Shattered Keep",
-    "forest_rowan and briar_wren pinned a fresh warning about Forsaken Chapel inside Hollow Tree Fortress",
-    "fen_fiona rode the twenty-second granite shaft elevator beneath Sunken Bell-Shrine",
-    "Old Wick relit all the marsh oil-lanterns along the Lantern Fen planks before nightfall",
-    "Bog-Witch Maren brewed a fresh pot of spotted redcap broth in her Lantern Fen clearing",
-    "scribe_elara delivered three pages of Astral Realm notes to Archivist Aldous in Crownwatch Library",
-    "watch_garrick received a ten-minute Apprentice's Bless from Brother Aldric at Crownwatch Temple",
-    "smith_toren compared forged plate cuirasses with Toren the Armorer at the Grand Merchant Faire",
-    "baker_marta traded warm sage tarts for two Minor Healing Draughts at Mireille's Faire pavilion",
-    "prairie_finn had his fortune read in Madame Sybil's glowing crystal ball at the Grand Merchant Faire",
-    "taiga_astrid recharged her travel stave with Cantor Orin at the Grand Merchant Faire",
-    "Captain Vane signed a seasoned Barbarian mercenary onto a tomb expedition at the Faire",
-    "coral_claire spotted a Barnacled Hulk and a Sea Hag lurking inside the mouth of Smuggler's Grotto",
-    "mesa_milo watched sun-basking lizards dart past the sandstone steps of Sunken Sun Tomb",
-    "pine_lofi saw a curious Taiga Bear wander up to sniff a dying campfire near Frostpine Creek",
-    "taiga_tor tracked a white stoat across the snowy evergreens of Boreal Taiga",
-    "prairie_wren counted five colorful butterflies circling the wagon at Pioneer's Rest",
-    "shiny_hunter99 nearly hooked a mythic catch in the mist south of Emerald Valley",
-    "cactus_jack brewed campfire coffee while canyon thermals rose off Red-Rock Mesa",
-    "sunset_sam shared honeyed oatcakes with passing travelers at Pioneer's Rest",
-    "a lone Hierophant inside Forsaken Chapel reportedly dropped to its knees and begged a delver for mercy",
-    "delvers warned that Sconce Crawlers in Forsaken Chapel sit disguised as three-candle votive dishes",
-    "travelers returning from Desecrated Fane described inverted bronze bells floating above flooded flagstones",
-    "a caravan guard saw Forestmen step onto the Dark Forest road at dusk to collect the Greenwood toll",
-)
-
-
-# Cadence timers persisted so save/load does not restart every beat (pulses, arcs, visitor, chronicle...).
+# Cadence timers persisted so save/load does not restart every beat (pulses, arcs, visitor, tavern...).
 _SAVED_ACCUMS: tuple[str, ...] = (
-    "_offscreen_hours_accum", "_record_hours_accum", "_arc_hours_accum", "_pulse_hours_accum",
-    "_visitor_hours_accum", "_chronicle_hours_accum", "_tavern_game_accum",
+    "_record_hours_accum", "_arc_hours_accum", "_pulse_hours_accum",
+    "_visitor_hours_accum", "_tavern_game_accum",
 )
 
 
@@ -876,7 +801,6 @@ class EmergenceManager:
             for nid, nm, ttl, stgs in DEFAULT_MINI_ARCS
         }
         self.active_pulses: list[WorldPulseCondition] = []
-        self.pair_tuples: list[tuple[str, str, str, str]] = list(DEFAULT_PAIR_TUPLES)
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
         self.notices: list[Quest] = []
@@ -884,12 +808,10 @@ class EmergenceManager:
         self._notice_seq: int = 0
         self.last_claimed_xp: int = 0
 
-        self._offscreen_hours_accum: float = 0.0
         self._record_hours_accum: float = 0.0
         self._arc_hours_accum: float = 0.0
         self._pulse_hours_accum: float = 0.0
         self._visitor_hours_accum: float = 0.0
-        self._chronicle_hours_accum: float = 0.0
         self._npc_tick_accum: float = 0.0
         self._eco_tick_accum: float = 0.0
         self._eco_sync_accum: float = 0.0
@@ -897,24 +819,6 @@ class EmergenceManager:
         self._roll_world_pulses()
         self._rotate_visiting_explorer(initial=True)
         self.ensure_notices()
-
-    def record_pair_tuple(self, actor_a: str, actor_b: str, verb: str, place: str) -> None:
-        """Record a relational `(actor_a, actor_b, verb, place)` emergence tuple for dialogue."""
-        if not actor_a or not actor_b or actor_a == actor_b:
-            return
-        entry = (str(actor_a), str(actor_b), str(verb), str(place))
-        if self.pair_tuples and self.pair_tuples[-1] == entry:
-            return
-        self.pair_tuples.append(entry)
-        if len(self.pair_tuples) > MAX_PAIR_TUPLES:
-            self.pair_tuples.pop(0)
-
-    def sample_pair_tuple(self, rng: random.Random | None = None) -> str | None:
-        if not self.pair_tuples:
-            return None
-        r = rng or self.rng
-        a, b, verb, place = r.choice(self.pair_tuples)
-        return f"{a} {verb} {b} out in {place}"
 
     def sample_notice_rumor(self, rng: random.Random | None = None) -> str | None:
         """Summarize an available Tavern Notice Board quest for passing explorer chatter."""
@@ -1421,20 +1325,13 @@ class EmergenceManager:
                 "Royal Tax Wagon is camped on the East forest road with two bay horses. Leave the horses be unless you want steel from the Crownwatch Escorts.",
             ))
 
-        # Note 2: Dynamic relational pair tuple or regional World Pulse condition
+        # Note 2: Regional World Pulse condition or Forager's fallback note
         if self.active_pulses:
             p = self.active_pulses[0]
             notes.append((
                 "Maren",
                 f"Scout Report: {p.biome_name}",
                 f"{p.title} — {p.rumor} If you're heading out from the Hollow Tree, pack extra provisions and watch for Brown Bears hunting in pairs.",
-            ))
-        elif self.pair_tuples:
-            a, b, verb, place = self.pair_tuples[-1]
-            notes.append((
-                a,
-                f"Chalk Mark from {place}",
-                f"Met up with {b} ({a} {verb} {b} in {place}). Left spare copper in the hollow chest for whichever traveler finds this hideout next.",
             ))
         else:
             notes.append((
@@ -1444,14 +1341,10 @@ class EmergenceManager:
             ))
 
         # Note 3: Rotating explorer tip / secret Greenwood lore
-        pair_hint = ""
-        if self.pair_tuples:
-            a, b, verb, place = self.pair_tuples[0]
-            pair_hint = f" P.S. Heard {a} {verb} {b} over in {place}."
         notes.append((
             "watch_garrick",
             "Torn Greenwood Ledger",
-            f"Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots.{pair_hint}",
+            "Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots.",
         ))
         return notes
 
@@ -1595,8 +1488,6 @@ class EmergenceManager:
             self._patron_streaks[l_id] = 0
             streak = self._patron_streaks[w_id]
 
-            self.record_pair_tuple(w_name, l_name, f"beat at {game} ({wager}c) with", "The Pinecrest Inn")
-
             # Check TavernRecords (tail-weighted Darts distribution + per-game Poker Dice streaks
             # so records climb organically across seasons instead of saturating in week 1)
             if game == "Tavern Darts":
@@ -1656,32 +1547,7 @@ class EmergenceManager:
             self.record_event(alert)
             new_events.append(alert)
 
-        # 2. Periodic off-screen world rumor + relational pair tuple (every ~3.5 in-game hours)
-        self._offscreen_hours_accum += dt_game_hours
-        if self._offscreen_hours_accum >= 3.5:
-            self._offscreen_hours_accum = 0.0
-            ev = self.rng.choice(_OFFSCREEN_EVENT_TEMPLATES)
-            self.record_event(ev)
-            new_events.append(ev)
-            all_handles = WANDERER_HANDLES
-            ea, eb = self.rng.sample(all_handles, 2)
-            verb = self.rng.choice((
-                "traded supplies with",
-                "shared trail notes with",
-                "split a campfire with",
-                "compared catches with",
-                "walked the ridge with",
-                "browsed Grand Merchant Faire stalls with",
-                "swapped dungeon maps with",
-                "waited out a passing squall with",
-                "checked the Sunken Bell-Shrine lanterns with",
-                "admired the constellations with",
-                "shared honeyed oatcakes with",
-            ))
-            place = self.rng.choice(tuple(_BIOME_PRETTY_NAMES.values()))
-            self.record_pair_tuple(ea, eb, verb, place)
-
-        # 3. Off-screen Tavern Patron Darts / Poker Dice matches & social reactions (every ~4.5 in-game hours)
+        # 2. Off-screen Tavern Patron Darts / Poker Dice matches & social reactions (every ~4.5 in-game hours)
         for ev in self._tick_tavern_patron_games(dt_game_hours):
             self.record_event(ev, category="inn")
             new_events.append(ev)
@@ -1716,15 +1582,7 @@ class EmergenceManager:
                 self.record_event(ev, category="travel")
                 new_events.append(ev)
 
-        # 7. Background emergent explorer chronicle beat every ~1.4 in-game hours
-        self._chronicle_hours_accum += dt_game_hours
-        if self._chronicle_hours_accum >= 1.4:
-            self._chronicle_hours_accum = 0.0
-            if self.history is not None:
-                ev_cat, ev_text = self._roll_emergent_chronicle_beat()
-                self.history.record(ev_text, category=ev_cat)
-
-        # 8a. Weather fronts & Ecology first (so rain soak feeds herb pools, and virtual explorers & market see both).
+        # 7a. Weather fronts & Ecology first (so rain soak feeds herb pools, and virtual explorers & market see both).
         cal = getattr(self.history, "calendar", None)
         season = getattr(cal, "season", None)
         self.weather_fronts.tick_hours(dt_game_hours, season=season, ecology=self.ecology)
@@ -1803,69 +1661,6 @@ class EmergenceManager:
                 self.history.record(line, category=cat)
 
         return new_events
-
-    def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
-        """Generate a concise emergent world-history action consistent with living explorers & inn state."""
-        explorers = (
-            ("prairie_wren", "Golden Prairie"),
-            ("fen_fiona", "Lantern Fen"),
-            ("coral_claire", "Coral Cove"),
-            ("iron_bram", "Dwarven Mountains"),
-            ("forest_rowan", "Dark Forest"),
-            ("briar_wren", "Dark Forest"),
-            ("trout_wizard", "Emerald Valley"),
-            ("frost_pip", "Alpine Peaks"),
-            ("taiga_astrid", "Boreal Taiga"),
-            ("spore_sylvie", "Mushroom Hollow"),
-            ("badlands_kade", "Petrified Badlands"),
-            ("caldera_nora", "Obsidian Caldera"),
-            ("scribe_elara", "Crownwatch Village"),
-            ("watch_garrick", "Crownwatch Village"),
-        )
-        handle, home = self.rng.choice(explorers)
-        kind = self.rng.choice(("trade", "travel_inn", "travel_zone", "inn_game", "notice"))
-        if kind == "trade":
-            qty = self.rng.randint(1, 3)
-            goods = self.rng.choice(("herbs", "fresh fish", "ore samples"))
-            coins = qty * self.rng.randint(6, 12)
-            # Ripple background explorer trades into Pinecrest Inn pantry & NPC memory!
-            if goods == "herbs":
-                self.pantry.herbs = min(100.0, self.pantry.herbs + qty * 2.5)
-            elif goods == "fresh fish":
-                self.pantry.fish = min(100.0, self.pantry.fish + qty * 2.5)
-            self.get_npc_state(handle).remember(f"traded {goods} at The Pinecrest Inn", mood_delta=0.10)
-            return "inn", f"{handle} traded {qty} {goods} at The Pinecrest Inn for {coins}c."
-        if kind == "travel_inn":
-            act = self.rng.choice(("rented a room for the night", "warmed up by the hearth", "checked the Notice Board"))
-            return "travel", f"{handle} traveled to The Pinecrest Inn from {home} and {act}."
-        if kind == "travel_zone":
-            dest = self.rng.choice((
-                "Crownwatch Village",
-                "Grand Merchant Faire",
-                "Emerald Valley",
-                "Red-Rock Mesa",
-                "Golden Prairie",
-                "Alpine Peaks",
-                "The Star Sanctum",
-                "Boreal Taiga",
-                "Dwarven Mountains",
-                "Lantern Fen",
-                "Sunken Bell-Shrine",
-                "Petrified Badlands",
-                "Coral Cove",
-                "Mushroom Hollow",
-                "Obsidian Caldera",
-                "Dark Forest",
-            ))
-            if dest == home:
-                dest = "Crownwatch Library"
-            return "travel", f"{handle} hiked from {home} toward {dest}."
-        if kind == "inn_game":
-            rival = self.rng.choice(("Doran", "Lyra", "Tomas", "Maren"))
-            game = self.rng.choice(("Poker Dice", "Tavern Darts"))
-            return "inn", f"{handle} won a friendly match of {game} against {rival} at The Pinecrest Inn."
-        reward = self.rng.choice((25, 30, 35, 40))
-        return "inn", f"{handle} completed a Tavern Notice Board errand for {reward}c."
 
     def tick_npc_needs(self, dt_real: float, time_of_day: float) -> None:
         """Throttled (~0.33 Hz) gentle mood/fatigue drift for tracked NPCs."""
@@ -2030,7 +1825,6 @@ class EmergenceManager:
             "fish_records": {k: dict(v) for k, v in self.fish_records.items()},
             "arc_stages": {k: a.stage_idx for k, a in self.mini_arcs.items()},
             "active_pulse_ids": [p.pulse_id for p in self.active_pulses],
-            "pair_tuples": [list(t) for t in self.pair_tuples[-MAX_PAIR_TUPLES:]],
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
             "notice_ages": {str(k): round(max(0.0, float(v)), 2) for k, v in self.notice_ages.items()},
@@ -2089,16 +1883,6 @@ class EmergenceManager:
             restored_p = [by_id[pid] for pid in raw_pulses if pid in by_id]
             if restored_p:
                 self.active_pulses = restored_p[:2]
-
-        raw_pairs = data.get("pair_tuples")
-        if isinstance(raw_pairs, list) and raw_pairs:
-            parsed = [
-                (str(t[0]), str(t[1]), str(t[2]), str(t[3]))
-                for t in raw_pairs
-                if isinstance(t, (list, tuple)) and len(t) == 4
-            ]
-            if parsed:
-                self.pair_tuples = parsed[-MAX_PAIR_TUPLES:]
 
         if "visiting_explorer_handle" in data:
             vh = data.get("visiting_explorer_handle")

@@ -550,40 +550,30 @@ def build_emergence_context(
     npc_id: str | None = None,
     rng: random.Random | None = None,
     biome_id: str | None = None,
+    in_tavern: bool = False,
 ) -> tuple[dict[str, str], list[str]]:
-    """Extract live rumor, tuple-based pair stories, cross-zone weather, pantry status, & NPC mood/memory."""
+    """Extract live rumor, cross-zone weather, pantry status, & NPC mood/memory."""
     if emergence is None:
         return {}, []
 
+    is_tavern = in_tavern or (bool(npc_id) and npc_id.startswith("tavern_"))
     ctx: dict[str, str] = {}
     reactive: list[str] = []
 
     pantry = getattr(emergence, "pantry", None)
-    if pantry is not None:
+    if pantry is not None and is_tavern:
         ctx["daily_special"] = pantry.daily_special
         reactive.append("Bramwell's serving #daily_special# tonight—smells incredible!")
-        reactive.append("Might hike to The Pinecrest Inn later—heard #daily_special# is on the menu.")
 
     pantry_tuple_fn = getattr(emergence, "pantry_status_tuple", None)
     if callable(pantry_tuple_fn):
         _ptag, p_phrase = pantry_tuple_fn()
-        ctx["pantry_status"] = p_phrase
-        reactive.append("Word from the kitchen: #pantry_status#.")
-
-    pair_fn = getattr(emergence, "sample_pair_tuple", None)
-    if callable(pair_fn):
-        pair_story = pair_fn(rng=rng)
-        if pair_story:
-            ctx["pair_story"] = pair_story
-            reactive.append("Heard #pair_story#.")
-
-    vis_handle = getattr(emergence, "visiting_explorer_handle", None)
-    if vis_handle:
-        ctx["visiting_explorer"] = str(vis_handle)
-        reactive.append("Spotted #visiting_explorer# taking a breather over at The Pinecrest Inn.")
+        if _ptag in ("low_fish", "low_herbs"):
+            ctx["pantry_status"] = p_phrase
+            reactive.append("Word from the kitchen: #pantry_status#.")
 
     records = getattr(emergence, "records", None)
-    if records is not None:
+    if records is not None and is_tavern:
         ctx["darts_champ"] = f"{records.darts_holder} ({records.darts_best_score} pts)"
         ctx["dice_champ"] = f"{records.dice_holder} ({records.dice_best_streak}-win streak)"
         reactive.append("Heard #darts_champ# holds the Pinecrest Darts record right now!")
@@ -655,14 +645,6 @@ def build_emergence_context(
             reactive.append("The foragers say #ecology_rumor#.")
             reactive.append("Out on the trails, #ecology_rumor#.")
 
-    # Unified virtual explorer pool (LOD 2+): subtle crowd-movement rumor.
-    ve = getattr(emergence, "virtual_explorers", None)
-    if ve is not None:
-        c_rumor = ve.sample_crowd_rumor(rng=rng)
-        if c_rumor:
-            ctx["crowd_rumor"] = c_rumor
-            reactive.append("#cap:crowd_rumor#.")
-
     # Living Dungeons: off-screen delves, brimming tombs, and lost Treasure Ledger relics.
     ld = getattr(emergence, "living_dungeons", None)
     if ld is not None:
@@ -671,15 +653,6 @@ def build_emergence_context(
             ctx["delve_rumor"] = d_rumor
             reactive.append("Word from the delves: #delve_rumor#.")
             reactive.append("Delvers at the hearth say #delve_rumor#.")
-
-    # Guilds, Moots and the Realm Leaders: who is winning the current Moot, who tops the board.
-    gu = getattr(emergence, "guilds", None)
-    if gu is not None:
-        g_rumor = gu.sample_rumor(rng=rng)
-        if g_rumor:
-            ctx["guild_rumor"] = g_rumor
-            reactive.append("Down at the guild halls they say #guild_rumor#.")
-            reactive.append("On the Moot board: #guild_rumor#.")
 
     # Astral Tides & Leylines: lunar phases and elemental tides.
     ast = getattr(emergence, "astral", None)
@@ -705,14 +678,14 @@ def build_emergence_context(
             ctx["recent_rumor"] = rumor
             reactive.append("Did you hear? #recent_rumor#")
 
-    # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships)
-    gossip_fn = getattr(emergence, "sample_relationship_gossip", None)
-    if callable(gossip_fn):
-        gossip = gossip_fn(rng=rng)
-        if gossip:
-            ctx["social_gossip"] = gossip
-            reactive.append("Between us, #social_gossip#.")
-            reactive.append("Ha—heard #social_gossip#!")
+    # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships — tavern-only)
+    if is_tavern:
+        gossip_fn = getattr(emergence, "sample_relationship_gossip", None)
+        if callable(gossip_fn):
+            gossip = gossip_fn(rng=rng)
+            if gossip:
+                ctx["social_gossip"] = gossip
+                reactive.append("Between us, #social_gossip#.")
 
     # 2. Active Regional World Pulse conditions (actionable tips!)
     pulse_fn = getattr(emergence, "sample_world_pulse_rumor", None)
