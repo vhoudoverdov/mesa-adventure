@@ -96,16 +96,18 @@ class TavernNPCVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         part((0, -0.24, 0), (0.20, 0.50, 0.22), (52, 46, 44), par=self.leg_r)
 
+        # Rigid torso/head/hair/hat sub-parts batched into 1 draw call per NPC
+        torso_b = Entity(parent=self.body_pivot)
         # Torso / tunic (gender-aware silhouette + hair)
         is_female = getattr(npc, "gender", "male") == "female"
         torso_w = 0.50 if is_female else 0.56
-        part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), npc.cloak_rgb)
+        part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), npc.cloak_rgb, par=torso_b)
         if is_female:
             skirt_rgb = (max(0, npc.cloak_rgb[0] - 14), max(0, npc.cloak_rgb[1] - 14), max(0, npc.cloak_rgb[2] - 14))
-            part((0.0, 0.48, 0.0), (0.58, 0.24, 0.40), skirt_rgb)
+            part((0.0, 0.48, 0.0), (0.58, 0.24, 0.40), skirt_rgb, par=torso_b)
         if npc.role == "innkeeper":
             # Cozy cream apron on front of torso
-            part((0.0, 0.66, 0.19), (0.42, 0.58, 0.04), (238, 230, 212))
+            part((0.0, 0.66, 0.19), (0.42, 0.58, 0.04), (238, 230, 212), par=torso_b)
 
         arm_rgb = (
             max(0, npc.cloak_rgb[0] - 18),
@@ -120,34 +122,35 @@ class TavernNPCVisual:
         part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
 
         # Scarf/collar + head + eyes + hair/hat (scarf proud of head in X and Z to prevent chin/neck Z-fighting)
-        part((0.0, 1.085, 0.0), (0.47, 0.14, 0.42), npc.scarf_rgb)
-        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), npc.skin_rgb)
-        part((-0.09, 1.35, 0.198), (0.06, 0.06, 0.02), (32, 30, 34))
-        part((0.09, 1.35, 0.198), (0.06, 0.06, 0.02), (32, 30, 34))
+        part((0.0, 1.085, 0.0), (0.47, 0.14, 0.42), npc.scarf_rgb, par=torso_b)
+        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), npc.skin_rgb, par=torso_b)
+        part((-0.09, 1.35, 0.198), (0.06, 0.06, 0.02), (32, 30, 34), par=torso_b)
+        part((0.09, 1.35, 0.198), (0.06, 0.06, 0.02), (32, 30, 34), par=torso_b)
         if is_female:
             hair_rgb = getattr(npc, "hair_rgb", (128, 72, 46))
-            part((0.0, 1.32, -0.165), (0.435, 0.44, 0.13), hair_rgb)
-            part((-0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
-            part((0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
-            part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
+            part((0.0, 1.32, -0.165), (0.435, 0.44, 0.13), hair_rgb, par=torso_b)
+            part((-0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb, par=torso_b)
+            part((0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb, par=torso_b)
+            part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb, par=torso_b)
             if npc.role != "innkeeper":
-                part((0.0, 1.46, -0.005), (0.465, 0.07, 0.465), npc.scarf_rgb)
+                part((0.0, 1.46, -0.005), (0.465, 0.07, 0.465), npc.scarf_rgb, par=torso_b)
 
         if npc.role == "innkeeper":
             # Warm hair cap instead of wide travel hat
-            part((0.0, 1.52, -0.015), (0.455, 0.12, 0.455), npc.hat_rgb)
+            part((0.0, 1.52, -0.015), (0.455, 0.12, 0.455), npc.hat_rgb, par=torso_b)
         elif is_female:
             # Styled brimmed cap/hair crown showing off flowing hair
-            part((0.0, 1.545, 0.0), (0.48, 0.10, 0.48), npc.hat_rgb)
-            part((0.0, 1.625, 0.0), (0.28, 0.12, 0.28), npc.scarf_rgb)
+            part((0.0, 1.545, 0.0), (0.48, 0.10, 0.48), npc.hat_rgb, par=torso_b)
+            part((0.0, 1.625, 0.0), (0.28, 0.12, 0.28), npc.scarf_rgb, par=torso_b)
         else:
-            part((0.0, 1.53, 0.0), (0.60, 0.09, 0.60), npc.hat_rgb)
+            part((0.0, 1.53, 0.0), (0.60, 0.09, 0.60), npc.hat_rgb, par=torso_b)
             hat_top = (
                 max(0, npc.hat_rgb[0] - 16),
                 max(0, npc.hat_rgb[1] - 16),
                 max(0, npc.hat_rgb[2] - 16),
             )
-            part((0.0, 1.63, 0.0), (0.34, 0.16, 0.34), hat_top)
+            part((0.0, 1.63, 0.0), (0.34, 0.16, 0.34), hat_top, par=torso_b)
+        batch_static_bucket(torso_b, emissive=False, name="tavern_npc_body_batch")
 
         self.shadow = Entity(
             parent=world_root,
@@ -220,6 +223,7 @@ class TavernNPCVisual:
             self.bubble_text.enabled = False
 
     def destroy_all(self) -> None:
+        release_static_mesh_buffers(self.root)
         destroy(self.root)
         destroy(self.shadow)
         destroy(self.plate)
@@ -324,19 +328,18 @@ class TavernWindowVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self.stars: list[tuple[Entity, float]] = []
-        for idx, (sx, sy) in enumerate(((-0.62, 0.40), (-0.24, 0.44), (0.08, 0.34), (0.44, 0.42), (0.68, 0.28))):
-            st = Entity(
-                parent=self.root,
+        self._stars_bucket = Entity(parent=self.root, enabled=False)
+        for sx, sy in ((-0.62, 0.40), (-0.24, 0.44), (0.08, 0.34), (0.44, 0.42), (0.68, 0.28)):
+            Entity(
+                parent=self._stars_bucket,
                 model="cube",
                 position=(sx, sy, 0.080),
                 scale=(0.032, 0.032, 0.02),
                 color=color.rgb32(236, 244, 255),
                 shader=unlit_shader,
                 unlit=True,
-                enabled=False,
             )
-            self.stars.append((st, idx * 1.4 + self._phase))
+        batch_static_bucket(self._stars_bucket, emissive=True, name="tavern_win_stars_batch")
 
         # 3. Drifting puffy clouds (varied count, altitudes & speeds per room)
         self.clouds: list[tuple[Entity, float, float, float]] = []
@@ -358,15 +361,16 @@ class TavernWindowVisual:
                 parent=cl, model="cube", position=(cw * 0.14, 0.040, 0.002), scale=(cw * 0.62, 0.052, 0.02),
                 color=color.rgb32(250, 252, 255), shader=unlit_shader, unlit=True,
             )
+            batch_static_bucket(cl, emissive=True, name="tavern_win_cloud_batch")
             self.clouds.append((cl, spd, off + self._phase * 0.25, cy))
 
         # 4. Six distinct room-specific landscapes & landmarks (Rooms 101-106)
-        self._landscape_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._landscape_bucket = Entity(parent=self.root)
         self._emissive_fx: list[tuple[str, Entity, float, float, float]] = []
 
         def _add_scenery(pos, scl, rgb):
-            e = Entity(
-                parent=self.root,
+            return Entity(
+                parent=self._landscape_bucket,
                 model="cube",
                 position=pos,
                 scale=scl,
@@ -374,8 +378,6 @@ class TavernWindowVisual:
                 shader=unlit_shader,
                 unlit=True,
             )
-            self._landscape_parts.append((e, rgb))
-            return e
 
         def _add_glow(kind: str, pos, scl, rgb, phase: float = 0.0):
             e = Entity(
@@ -469,6 +471,7 @@ class TavernWindowVisual:
             _add_scenery((0.0, -0.49, 0.119), (1.78, 0.09, 0.02), (56, 124, 128))
             for tx in (-0.64, -0.22, 0.12):
                 _add_scenery((tx, -0.26, 0.120), (0.08, 0.17, 0.02), (40, 82, 56))
+        batch_static_bucket(self._landscape_bucket, emissive=True, name="tavern_win_landscape_batch")
 
         # 5. Simulated outside activity: birds, night fireflies & room-specific strolling figure/critter
         self.bird = Entity(
@@ -528,25 +531,28 @@ class TavernWindowVisual:
                 parent=self.walker, model="cube", position=(0.0, 0.068, 0.0), scale=(0.044, 0.044, 0.02),
                 color=color.rgb32(242, 206, 168), shader=unlit_shader, unlit=True,
             )
+        batch_static_bucket(self.walker, emissive=True, name="tavern_win_walker_batch")
 
-        # 6. Window timber frame + sill + cross-mullions (lit, cleanly framing the recessed vista)
+        # 6. Window timber frame + sill + cross-mullions + curtain rod (batched into 1 lit draw call)
+        frame_b = Entity(parent=self.root)
         frame_c = color.rgb32(84, 52, 32)
         sill_c = color.rgb32(106, 68, 42)
         # Outer casing
-        Entity(parent=self.root, model="cube", position=(0.0, 0.60, 0.145), scale=(1.98, 0.10, 0.12), color=frame_c, shader=lit_with_shadows_shader)
-        Entity(parent=self.root, model="cube", position=(0.0, -0.60, 0.165), scale=(2.06, 0.11, 0.18), color=sill_c, shader=lit_with_shadows_shader)
-        Entity(parent=self.root, model="cube", position=(-0.94, 0.0, 0.145), scale=(0.10, 1.24, 0.12), color=frame_c, shader=lit_with_shadows_shader)
-        Entity(parent=self.root, model="cube", position=(0.94, 0.0, 0.145), scale=(0.10, 1.24, 0.12), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(0.0, 0.60, 0.145), scale=(1.98, 0.10, 0.12), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(0.0, -0.60, 0.165), scale=(2.06, 0.11, 0.18), color=sill_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(-0.94, 0.0, 0.145), scale=(0.10, 1.24, 0.12), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(0.94, 0.0, 0.145), scale=(0.10, 1.24, 0.12), color=frame_c, shader=lit_with_shadows_shader)
         # Thin cross-mullions
-        Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.148), scale=(0.045, 1.16, 0.05), color=frame_c, shader=lit_with_shadows_shader)
-        Entity(parent=self.root, model="cube", position=(0.0, 0.02, 0.148), scale=(1.82, 0.045, 0.05), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(0.0, 0.0, 0.148), scale=(0.045, 1.16, 0.05), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(0.0, 0.02, 0.148), scale=(1.82, 0.045, 0.05), color=frame_c, shader=lit_with_shadows_shader)
 
         # 7. Adjustable sliding curtains on iron rod with brass finials (cleanly in front of sill)
         rod_c = color.rgb32(52, 46, 44)
         brass_c = color.rgb32(224, 184, 72)
-        Entity(parent=self.root, model="cube", position=(0.0, 0.70, 0.265), scale=(2.22, 0.048, 0.048), color=rod_c, shader=lit_with_shadows_shader)
-        Entity(parent=self.root, model="cube", position=(-1.13, 0.70, 0.265), scale=(0.075, 0.075, 0.075), color=brass_c, shader=lit_with_shadows_shader)
-        Entity(parent=self.root, model="cube", position=(1.13, 0.70, 0.265), scale=(0.075, 0.075, 0.075), color=brass_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(0.0, 0.70, 0.265), scale=(2.22, 0.048, 0.048), color=rod_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(-1.13, 0.70, 0.265), scale=(0.075, 0.075, 0.075), color=brass_c, shader=lit_with_shadows_shader)
+        Entity(parent=frame_b, model="cube", position=(1.13, 0.70, 0.265), scale=(0.075, 0.075, 0.075), color=brass_c, shader=lit_with_shadows_shader)
+        batch_static_bucket(frame_b, emissive=False, name="tavern_win_frame_batch")
 
         cr, cg, cb = win.curtain_rgb
         cloth_c = color.rgb32(max(24, int(cr * 0.84)), max(24, int(cg * 0.84)), max(24, int(cb * 0.84)))
@@ -613,20 +619,11 @@ class TavernWindowVisual:
         if is_day:
             self.sky_top.color = color.rgb32(62, 134, 218)
             self.sky_horizon.color = color.rgb32(184, 220, 246)
-            day_mul = 1.0
-            blue_boost = 0
+            self._landscape_bucket.color = color.white
         else:
             self.sky_top.color = color.rgb32(16, 24, 52)
             self.sky_horizon.color = color.rgb32(34, 48, 86)
-            day_mul = 0.36
-            blue_boost = 18
-
-        for ent, (br, bg, bb) in self._landscape_parts:
-            ent.color = color.rgb32(
-                max(14, int(br * day_mul)),
-                max(16, int(bg * day_mul)),
-                min(255, max(24, int(bb * day_mul) + blue_boost)),
-            )
+            self._landscape_bucket.color = color.rgb32(92, 96, 128)
 
         # 3. Sun (05:00-18:00) / Moon (18:00-05:00) disc arcing across the window pane
         if is_day:
@@ -640,12 +637,11 @@ class TavernWindowVisual:
         self.celestial.y = 0.06 + 0.36 * math.sin(arc_t * math.pi)
 
         # Twinkling stars at night (18:00-05:00)
-        for st, sph in self.stars:
-            st.enabled = is_night
-            if is_night:
-                tw = 0.65 + 0.35 * math.sin(time_s * 3.4 + sph)
-                v = max(60, min(255, int(248 * tw)))
-                st.color = color.rgb32(v, v, min(255, v + 12))
+        self._stars_bucket.enabled = is_night
+        if is_night:
+            tw = 0.72 + 0.28 * math.sin(time_s * 3.4 + self._phase)
+            v = max(60, min(255, int(248 * tw)))
+            self._stars_bucket.color = color.rgb32(v, v, min(255, v + 12))
 
         # 4. Gently drifting clouds
         c_col = color.rgb32(248, 250, 254) if is_day else color.rgb32(72, 86, 122)
@@ -653,8 +649,7 @@ class TavernWindowVisual:
             cx = ((time_s * spd + off) % 1.48) - 0.74
             cl.x = cx
             cl.y = cy + math.sin(time_s * 0.6 + off) * 0.012
-            for child in cl.children:
-                child.color = c_col
+            cl.color = c_col
 
         # 5. Simulated outside life: room-specific animated landmarks + birds/fireflies + subject
         for kind, ent, bx, by, fph in self._emissive_fx:
@@ -1677,6 +1672,7 @@ class TavernScene:
                 color=color.rgb32(*brass),
                 shader=lit_with_shadows_shader,
             )
+            batch_static_bucket(hinge, emissive=False, name="tavern_door_batch")
             self._door_pivots.append((door, hinge))
 
     def _build_dynamic_windows(self) -> None:
@@ -1788,6 +1784,7 @@ class TavernScene:
             destroy(self.ui_root)
             self.ui_root = None
         if self.root is not None:
+            release_static_mesh_buffers(self.root)
             destroy(self.root)
             self.root = None
 
