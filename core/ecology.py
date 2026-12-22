@@ -129,7 +129,7 @@ MONSTER_POOL: dict[str, str] = {
     "frog": "small_game", "squirrel": "small_game", "lizard": "small_game", "stoat": "small_game",
     "brown_horse": "grazers",
     "badger": "predators", "hedgehog": "predators", "bear": "predators", "brown_bear": "predators", "snow_wolf": "predators",
-    "red_salamander": "predators", "snake": "predators", "yeti": "predators",
+    "red_salamander": "predators", "snake": "predators", "rattlesnake": "predators", "yeti": "predators",
     "goblin": "raiders", "orc": "raiders", "ogre": "raiders", "ogre_mage": "raiders",
     "crab": "shorelife", "penguin": "shorelife", "lantern_turtle": "shorelife", "pirate": "shorelife",
 }
@@ -139,7 +139,7 @@ MONSTER_BODY: dict[str, float] = {
 }
 # Hibernators / seasonal species: spawn-table weight per season (spring, summer, autumn, winter).
 SPAWN_SEASON: dict[str, tuple[float, float, float, float]] = {
-    "frog": (1.4, 1.1, 0.6, 0.0), "lizard": (0.9, 1.3, 0.7, 0.0), "snake": (0.8, 1.3, 0.6, 0.0),
+    "frog": (1.4, 1.1, 0.6, 0.0), "lizard": (0.9, 1.3, 0.7, 0.0), "snake": (0.8, 1.3, 0.6, 0.0), "rattlesnake": (0.9, 1.3, 0.7, 0.0),
     "butterfly": (1.2, 1.5, 0.5, 0.0), "firefly": (0.6, 1.6, 0.9, 0.0), "glow_moth": (0.6, 1.2, 1.0, 0.2),
     "red_salamander": (1.0, 1.2, 0.8, 0.3), "squirrel": (1.2, 1.0, 1.3, 0.5),
     "snow_wolf": (0.8, 0.6, 1.1, 1.5), "yeti": (0.5, 0.3, 0.9, 1.6), "penguin": (0.8, 0.7, 1.0, 1.4),

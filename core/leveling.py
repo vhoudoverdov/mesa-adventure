@@ -349,6 +349,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "frog": _spec(1, role="critter", rank="ambient"),
     "lizard": _spec(1, role="critter", rank="ambient"),
     "snake": _spec(1, role="critter", rank="ambient"),
+    "rattlesnake": _spec(1, role="critter", rank="ambient"),
     "squirrel": _spec(1, role="critter", rank="ambient"),
     "stoat": _spec(1, role="critter", rank="ambient"),
     "penguin": _spec(1, role="critter", rank="ambient"),

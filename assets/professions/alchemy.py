@@ -157,7 +157,7 @@ VENDOR_REAGENT_IDS: tuple[str, ...] = tuple(r.id for r in REAGENT_CATALOG if r.v
 
 # species id -> (reagent id, drop chance): fallen venomous and restless monsters sometimes leave alchemy reagents behind.
 MONSTER_REAGENT_DROPS: dict[str, tuple[str, float]] = {
-    "spider": ("rg_spider_venom", 0.30), "giant_spider": ("rg_spider_venom", 0.30), "snake": ("rg_spider_venom", 0.18),
+    "spider": ("rg_spider_venom", 0.30), "giant_spider": ("rg_spider_venom", 0.30), "snake": ("rg_spider_venom", 0.18), "rattlesnake": ("rg_spider_venom", 0.18),
     "mushroom": ("rg_spider_venom", 0.22), "embalmed": ("rg_spider_venom", 0.22), "gravestepper": ("rg_spider_venom", 0.25),
     "ghost": ("rg_ectoplasm", 0.25), "echo_shade": ("rg_ectoplasm", 0.25), "candelabra_wraith": ("rg_ectoplasm", 0.30),
     "zombie": ("rg_ectoplasm", 0.10), "rotten": ("rg_ectoplasm", 0.15), "lich": ("rg_ectoplasm", 0.50), "revenant": ("rg_ectoplasm", 0.35), "zombie_dwarf": ("rg_ectoplasm", 0.10), "dread_skull": ("rg_ectoplasm", 0.15),

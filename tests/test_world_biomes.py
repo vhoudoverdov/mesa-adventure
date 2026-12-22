@@ -20,6 +20,7 @@ from tests._mesa_base import (
     GlowMoth,
     HOLLOW_CENTER,
     Lizard,
+    Rattlesnake,
     LootChest,
     MAGIC_CATALOG,
     MESA_CENTER,
@@ -345,6 +346,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             ("frog", Frog, "fen"),
             ("snake", Snake, "fen"),
             ("lizard", Lizard, "badlands"),
+            ("rattlesnake", Rattlesnake, "mesa"),
             ("crab", Crab, "coast"),
             ("glow_moth", GlowMoth, "hollow"),
         ):

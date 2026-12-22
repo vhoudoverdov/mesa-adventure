@@ -661,6 +661,74 @@ class SnakeVisual:
             seg.rotation_y = math.cos(ph - (idx + 1) * 0.85) * 18.0
 
 
+class RattlesnakeVisual:
+    """Tan diamondback with a wedge head, dark diamonds and a raised rattle that buzzes at close range."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z), scale=1.3)
+        tan = (176, 140, 92)
+        dark = (92, 62, 40)
+        pale = (226, 208, 166)
+
+        def cube(parent: Entity, pos, scale, rgb) -> Entity:
+            return Entity(parent=parent, model="cube", position=pos, scale=scale, color=color.rgb32(*rgb), shader=lit_with_shadows_shader)
+
+        self.head = Entity(parent=self.root, position=(0.0, 0.10, 0.38))
+        cube(self.head, (0.0, 0.0, -0.02), (0.22, 0.11, 0.16), tan)
+        cube(self.head, (0.0, -0.004, 0.11), (0.13, 0.09, 0.10), tan)
+        cube(self.head, (0.0, 0.062, -0.01), (0.07, 0.016, 0.14), dark)
+        for s in (-1, 1):
+            cube(self.head, (s * 0.075, 0.062, 0.03), (0.036, 0.024, 0.036), (30, 22, 16))
+        cube(self.head, (0.0, -0.02, 0.19), (0.03, 0.016, 0.08), (150, 40, 40))
+
+        self.segments: list[Entity] = []
+        seg_specs = (
+            (0.20, 0.140, 0.100),
+            (0.02, 0.170, 0.116),
+            (-0.16, 0.160, 0.108),
+            (-0.34, 0.130, 0.090),
+            (-0.50, 0.095, 0.070),
+        )
+        for sz, w, h in seg_specs:
+            seg = Entity(parent=self.root, position=(0.0, 0.070, sz))
+            cube(seg, (0.0, 0.0, 0.0), (w, h, 0.21), tan)
+            cube(seg, (0.0, h * 0.5 + 0.004, 0.0), (w * 0.58, 0.016, w * 0.58), dark).rotation_y = 45.0
+            cube(seg, (0.0, h * 0.5 + 0.015, 0.0), (w * 0.24, 0.008, w * 0.24), pale).rotation_y = 45.0
+            self.segments.append(seg)
+
+        self.rattle = Entity(parent=self.root, position=(0.0, 0.085, -0.62), rotation_x=38.0)
+        cube(self.rattle, (0.0, 0.0, -0.04), (0.056, 0.052, 0.09), dark)
+        for i, size in enumerate((0.074, 0.062, 0.050)):
+            cube(self.rattle, (0.0, 0.0, -0.11 - i * 0.052), (size, size, 0.040), pale)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+        dist_sq = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist_sq <= (44.0 * 44.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        spd = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        amp = 0.03 + 0.10 * spd
+        ph = m.walk_phase * 1.4 if spd > 0.05 else time_s * 1.6 + m.home_x
+        self.head.x = math.sin(ph) * amp * 0.4
+        for idx, seg in enumerate(self.segments):
+            seg.x = math.sin(ph - (idx + 1) * 0.85) * amp
+            seg.rotation_y = math.cos(ph - (idx + 1) * 0.85) * 16.0
+        self.rattle.x = self.segments[-1].x
+        warning = dist_sq <= (4.5 * 4.5)
+        self.rattle.rotation_y = math.sin(time_s * 55.0) * 22.0 if warning else 0.0
+
+
 class FireflyVisual:
     """Minimalist tiny glowing yellow firefly speck that blinks on and off above Lantern Fen."""
 

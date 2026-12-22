@@ -1491,6 +1491,13 @@ class WorldData:
         # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
         overworld_monsters = [
             # Red-Rock Mesa: no outdoor skeletons or skeleton mages (undead remain inside the Sunken Sun Tomb)
+            # Rattlesnakes (Red-Rock Mesa only), spread across the flats between the cacti
+            ("rattlesnake", "mesa_rattlesnake_1", 13.5, -22.7, "passive", 40.0, 1301),
+            ("rattlesnake", "mesa_rattlesnake_2", -22.8, 3.2, "passive", -95.0, 1302),
+            ("rattlesnake", "mesa_rattlesnake_3", 20.9, -3.4, "passive", 165.0, 1303),
+            ("rattlesnake", "mesa_rattlesnake_4", -26.4, 24.8, "passive", -20.0, 1304),
+            ("rattlesnake", "mesa_rattlesnake_5", 4.5, 28.9, "passive", 110.0, 1305),
+            ("rattlesnake", "mesa_rattlesnake_6", -8.0, -12.4, "passive", -150.0, 1306),
             # Grassy Emerald Valley (outdoors-only Badgers patrolling the outer woodland wilderness away from the inn)
             ("badger", "valley_badger_passive", vx - 20.0, vz - 14.0, "passive", 155.0, 404),
             ("badger", "valley_badger_guard", vx + 22.0, vz - 14.0, "aggressive", 25.0, 405),

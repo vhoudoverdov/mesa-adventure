@@ -331,6 +331,9 @@ MONSTER_LORE: dict[str, str] = {
     "firefly": (
         "A tiny golden Lantern Fen firefly bobbing above the reeds, winking its lantern on and off."
     ),
+    "rattlesnake": (
+        "A diamond-backed snake sunning itself among the Red-Rock Mesa cacti, buzzing its rattle at anyone who strays too near."
+    ),
     "snake": (
         "A slender crimson marsh snake gliding quietly along the mossy banks of Lantern Fen."
     ),
