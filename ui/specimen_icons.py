@@ -24,6 +24,7 @@ _VIEW_YAW_DEG, _VIEW_PITCH_DEG = -32.0, 20.0
 _LIGHT = np.array([-0.35, 0.75, 0.55])
 _LIGHT = _LIGHT / np.linalg.norm(_LIGHT)
 SILHOUETTE_RGB = (58, 44, 32)    # undiscovered specimens: flat dark cut-out
+STAR_RGB, STAR_OUTLINE_RGB = (240, 172, 20), (104, 60, 8)  # "variant obtained" tile badge: deep gold, dark rim
 
 _CUBE = np.array(list(product((-0.5, 0.5), repeat=3)), dtype=float)  # index = 4*xb + 2*yb + zb
 # (outward normal, 4 corner indices in loop order)
@@ -98,6 +99,21 @@ def collect_boxes(container: Any) -> list[Box]:
     for child in list(getattr(container, "children", ())):
         walk(child, np.eye(4))
     return out
+
+
+def render_star(size: int = 64) -> Image.Image:
+    """Outlined five-pointed gold star on a transparent `size` x `size` sprite."""
+    big = size * _SS
+    mid, outer = big / 2.0, big * 0.48
+    pts = [
+        (mid + math.cos(a) * r, mid * 1.05 + math.sin(a) * r)  # nudged down: a star's points sit high in its circle
+        for a, r in ((-math.pi / 2 + i * math.pi / 5, outer if i % 2 == 0 else outer * 0.48) for i in range(10))
+    ]
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.polygon(pts, fill=(*STAR_RGB, 255))
+    draw.line(pts + pts[:2], fill=(*STAR_OUTLINE_RGB, 255), width=max(1, big // 14), joint="curve")
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def render_icon(

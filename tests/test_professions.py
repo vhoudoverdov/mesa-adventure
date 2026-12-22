@@ -1,6 +1,7 @@
 """Discovery professions (Fishing, Mining, Herbalism, Cooking), shiny variants, records, and Wiki parity."""
 from __future__ import annotations
 
+from core.ecology import active_ecology, set_active_ecology
 from tests._mesa_base import (
     MesaWorldTestCase,
     BIOME_IDS,
@@ -31,6 +32,12 @@ from tests._mesa_base import (
 
 
 class TestProfessions(MesaWorldTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # A booted game (smoke tests) leaves its ecology installed, which stretches node regrowth: start neutral.
+        self.addCleanup(set_active_ecology, active_ecology())
+        set_active_ecology(None)
+
     def test_professions_and_save_roundtrip(self) -> None:
         prof = PlayerProfile()
         fish = prof.get_profession("fishing")
