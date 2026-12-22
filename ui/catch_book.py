@@ -410,7 +410,7 @@ class CatchBookUI:
     @staticmethod
     def _short_name(e) -> str:
         if isinstance(e, PetSpec):
-            return e.name.replace(" Figurine", "").replace(" Scale", "")
+            return e.nickname
         return e.name
 
     @staticmethod
@@ -1025,7 +1025,7 @@ class CatchBookUI:
         active = self.profile.active_pet
         self.header_text.text = (
             f"CATCH BOOK  |  MENAGERIE  |  FAMILIARS MET: {sum(1 for s in cat if s.pet_id in known)}/{len(cat)}  "
-            f"|  FOLLOWING YOU: {next((s.name.replace(' Figurine', '').replace(' Scale', '') for s in cat if s.pet_id == active), 'none')}"
+            f"|  FOLLOWING YOU: {next((s.nickname for s in cat if s.pet_id == active), 'none')}"
         )
         self._refresh_tiles()
         sp = cat[self.selected_idx % len(cat)]
@@ -1033,7 +1033,7 @@ class CatchBookUI:
         self.card_title.color = color.rgb32(*(sp.primary_rgb if seen else (166, 180, 204)))
         move = "Always on the ground" if sp.locomotion == "ground" else "Floats at shoulder height"
         if seen:
-            nick = sp.name.replace(" Figurine", "").replace(" Scale", "")
+            nick = sp.nickname
             self.card_title.text = nick + ("  [FOLLOWING]" if sp.pet_id == active else "")
             self.card_meta.text = f"Cosmetic familiar  |  {move}  |  Never fights, never buffed  |  Charm: {sp.name}"
             self.card_lore.text = f'"{sp.description}"'

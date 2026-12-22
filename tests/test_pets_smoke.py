@@ -55,7 +55,7 @@ class TestPetsSmoke(unittest.TestCase):
             self.assertFalse(game.buff_bar_ui.root.enabled)
             game.catch_book.set_tab("pets")
             game.catch_book.update(0.016, 1.0)
-            self.assertEqual(len(game.catch_book._active_catalog), 3)
+            self.assertEqual(len(game.catch_book._active_catalog), 6)
             game.catch_book.move_selection(1)
             game.catch_book.update(0.016, 2.0)
             self.assertIsNotNone(game.catch_book._pet_rig)

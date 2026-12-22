@@ -830,6 +830,29 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
             for sx in (-1.0, 1.0):
                 _ui_layer(Entity(parent=root, model="quad", position=(sx * 0.007, 0.030), scale=(0.004, 0.009), rotation_z=sx * 18, color=belly), bin_base + 2)
                 _ui_layer(Entity(parent=root, model="quad", position=(sx * 0.030, 0.016), scale=(0.007, 0.007), rotation_z=45, color=belly), bin_base + 1)
+    elif icon_key == "trinket_pet_chick":
+        # Brass bell on a scarlet ribbon
+        gold = color.rgb32(240, 196, 70)
+        red = color.rgb32(214, 48, 56)
+        for sx in (-1.0, 1.0):
+            _ui_layer(Entity(parent=root, model="quad", position=(sx * 0.010, 0.022), scale=(0.022, 0.008), rotation_z=sx * 28, color=red), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.016), scale=(0.010, 0.010), color=red), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.002), scale=(0.024, 0.022), color=gold), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.011), scale=(0.038, 0.009), color=gold), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.020), scale=(0.010, 0.010), rotation_z=45, color=color.rgb32(176, 132, 40)), bin_base)
+    elif icon_key == "trinket_pet_owlet":
+        # Midnight quill with a parchment shaft and ink-black tip
+        for i, (w, c) in enumerate(((0.020, (48, 56, 112)), (0.024, (62, 72, 138)), (0.018, (48, 56, 112)))):
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.008 + i * 0.011, -0.004 + i * 0.011), scale=(w, w), rotation_z=45, color=color.rgb32(*c)), bin_base + i)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.001), scale=(0.004, 0.058), rotation_z=45, color=color.rgb32(232, 218, 182)), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.021), scale=(0.008, 0.008), rotation_z=45, color=color.rgb32(18, 18, 30)), bin_base + 4)
+    elif icon_key == "trinket_pet_wyrdling":
+        # Glowing green wyrdstone shard with orbiting pebbles
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.010), scale=(0.022, 0.022), rotation_z=45, color=color.rgb32(196, 255, 140)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.022, 0.030), color=color.rgb32(64, 196, 112)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.019), scale=(0.015, 0.015), rotation_z=45, color=color.rgb32(26, 96, 76)), bin_base)
+        for x, y in ((-0.024, 0.008), (0.024, -0.006), (0.018, 0.022)):
+            _ui_layer(Entity(parent=root, model="quad", position=(x, y), scale=(0.009, 0.009), rotation_z=30, color=color.rgb32(120, 110, 136)), bin_base + 1)
     elif icon_key == "trinket_instrument":
         # Golden bardic lyre silhouette (soundbox base, twin arms, crossbar, gleaming strings)
         wood = color.rgb32(188, 132, 62)

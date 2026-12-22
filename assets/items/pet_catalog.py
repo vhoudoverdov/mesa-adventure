@@ -10,6 +10,10 @@ right-click) it in the pack to summon it; only one pet may follow you at a time.
 (`core.pets.roll_familiar_drop`) or from an Auction House listing. They are deliberately kept out of `ITEM_CATALOG`
 (like other lazy items), so no vendor shelf, chest or ledger roll can ever produce one; `get_item` still resolves them.
 
+**Rare vendor familiars** (`PetSpec.vendor_odds > 0`: Snowbell Chick, Inkfeather Owlet, Comet Wyrdling) are also kept
+out of `ITEM_CATALOG`. They only appear when a familiar-dealing vendor's weekly roll hits (1 in `vendor_odds`; see
+`VendorProfile.familiar_pool` in `assets/npcs/vendors.py`), taking the place of one rotating shelf line.
+
 Movement/behaviour data lives on `PetSpec` (`core/pets.py` reads it); the 3D rigs live in `assets/pets/visuals.py`.
 """
 from __future__ import annotations
@@ -43,6 +47,12 @@ class PetSpec:
     hover_amp: float = 0.0          # hover only: bob amplitude
     rarity: ItemRarity = ItemRarity.COMMON
     drop_only: bool = False         # never sold by merchants: rare monster drop or Auction House only
+    vendor_odds: int = 0            # >0: a familiar vendor has it in roughly 1 stock week in this many
+
+    @property
+    def nickname(self) -> str:
+        """The creature's own name ("Summons a Snowbell Chick" -> "Snowbell Chick")."""
+        return self.trait.split(" ", 2)[2]
 
 
 PET_SPECS: tuple[PetSpec, ...] = (
@@ -70,6 +80,31 @@ PET_SPECS: tuple[PetSpec, ...] = (
         (44, 104, 214), (206, 216, 232), "pet_whelp",
         follow_dist=1.3, side_offset=0.85, walk_speed=4.6, hover_base=1.02, hover_amp=0.09,
         rarity=ItemRarity.SACRED, drop_only=True,
+    ),
+    PetSpec(
+        "snowbell_chick", "snowbell_charm", "Snowbell Charm", "ground",
+        90, "Summons a Snowbell Chick", "Alpine Hearth Custom",
+        "Little brass bell on a scarlet ribbon. Double-click it and a fluffy grey penguin chick in a red scarf "
+        "waddles out after the sound.",
+        (150, 160, 176), (214, 48, 56), "pet_chick",
+        follow_dist=1.5, side_offset=-0.75, walk_speed=4.0, vendor_odds=8,
+    ),
+    PetSpec(
+        "inkfeather_owlet", "inkfeather_quill", "Inkfeather Quill", "hover",
+        650, "Summons an Inkfeather Owlet", "Crownwatch Library",
+        "Midnight-blue quill that never needs dipping. Double-click it and an ink-dark owlet with wide amber eyes "
+        "drifts out to read over your shoulder.",
+        (48, 56, 112), (232, 218, 182), "pet_owlet",
+        follow_dist=1.3, side_offset=0.85, walk_speed=4.6, hover_base=1.02, hover_amp=0.06, vendor_odds=10,
+    ),
+    PetSpec(
+        "comet_wyrdling", "wyrdstone_sliver", "Wyrdstone Sliver", "hover",
+        25_000, "Summons a Comet Wyrdling", "Cinderstead Comet-Fall",
+        "Green sliver from the comet crater, humming faintly. Double-click it and a one-eyed shard of living "
+        "wyrdstone rises, three small rocks circling it.",
+        (64, 196, 112), (196, 255, 140), "pet_wyrdling",
+        follow_dist=1.3, side_offset=0.85, walk_speed=4.6, hover_base=1.00, hover_amp=0.12, vendor_odds=25,
+        rarity=ItemRarity.SACRED,
     ),
 )
 
@@ -145,5 +180,8 @@ class PetCharmItem(TrinketItem):
         }
 
 
-PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS if not sp.drop_only}
+PET_CATALOG: dict[str, PetCharmItem] = {
+    sp.item_id: PetCharmItem(sp) for sp in PET_SPECS if not sp.drop_only and not sp.vendor_odds
+}
+RARE_PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS if sp.vendor_odds}
 DROP_ONLY_PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS if sp.drop_only}

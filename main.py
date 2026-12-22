@@ -3505,7 +3505,7 @@ class MesaUrsinaApp:
         self._rebuild_pet_visual()
         if announce:
             spec = PET_SPEC_BY_ID[pet_id]
-            label = spec.name.replace(" Figurine", "").replace(" Scale", "")
+            label = spec.nickname
             if not active:
                 verb = "curls back up in its charm."
             else:
