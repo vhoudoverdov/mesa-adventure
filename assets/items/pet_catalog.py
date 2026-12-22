@@ -6,6 +6,10 @@ pet id and the set of discovered pets on `PlayerProfile`. The item itself is a `
 `core.inventory.equip_slot_key` returns `None` for it, so it never occupies a charm slot. Double-click (or
 right-click) it in the pack to summon it; only one pet may follow you at a time.
 
+**Drop-only familiars** (`PetSpec.drop_only`, the Azure Whelp) can only be had as a very rare monster drop
+(`core.pets.roll_familiar_drop`) or from an Auction House listing. They are deliberately kept out of `ITEM_CATALOG`
+(like other lazy items), so no vendor shelf, chest or ledger roll can ever produce one; `get_item` still resolves them.
+
 Movement/behaviour data lives on `PetSpec` (`core/pets.py` reads it); the 3D rigs live in `assets/pets/visuals.py`.
 """
 from __future__ import annotations
@@ -37,6 +41,8 @@ class PetSpec:
     walk_speed: float = 4.2         # cruising speed (units/s); it sprints up to ~2x to catch up
     hover_base: float = 0.0         # hover only: centre height above ground
     hover_amp: float = 0.0          # hover only: bob amplitude
+    rarity: ItemRarity = ItemRarity.COMMON
+    drop_only: bool = False         # never sold by merchants: rare monster drop or Auction House only
 
 
 PET_SPECS: tuple[PetSpec, ...] = (
@@ -56,6 +62,15 @@ PET_SPECS: tuple[PetSpec, ...] = (
         (206, 40, 46), (246, 176, 72), "pet_dragon",
         follow_dist=1.3, side_offset=0.85, walk_speed=4.6, hover_base=1.02, hover_amp=0.09,
     ),
+    PetSpec(
+        "azure_whelp", "azure_whelp_scale", "Azure Whelp Scale", "hover",
+        25_000, "Summons an Azure Whelp", "Frost-Silver Legend",
+        "Deep blue scale rimmed in silver, cool as a winter morning. Double-click it and a tiny blue whelp with "
+        "silver horns flutters out to drift at your shoulder. Few collectors have ever held one.",
+        (44, 104, 214), (206, 216, 232), "pet_whelp",
+        follow_dist=1.3, side_offset=0.85, walk_speed=4.6, hover_base=1.02, hover_amp=0.09,
+        rarity=ItemRarity.SACRED, drop_only=True,
+    ),
 )
 
 PET_SPEC_BY_ID: dict[str, PetSpec] = {sp.pet_id: sp for sp in PET_SPECS}
@@ -68,7 +83,7 @@ def pet_spec_for_item_id(item_id: str | None) -> PetSpec | None:
 
 
 class PetCharmItem(TrinketItem):
-    """Common-rarity trinket that summons a cosmetic follower (never equipped, never rolled, never socketed)."""
+    """Trinket that summons a cosmetic follower (never equipped, never rolled, never socketed)."""
 
     cosmetic = True
 
@@ -94,7 +109,7 @@ class PetCharmItem(TrinketItem):
 
     @property
     def rarity(self) -> ItemRarity:
-        return ItemRarity.COMMON
+        return self._spec.rarity
 
     @property
     def value_copper(self) -> int:
@@ -108,6 +123,18 @@ class PetCharmItem(TrinketItem):
     def description(self) -> str:
         return self._spec.description
 
+    def to_inventory_item(self, quantity: int = 1, rng=None):
+        if self.rarity == ItemRarity.COMMON:
+            return super().to_inventory_item(quantity=quantity, rng=rng)
+        # A rare familiar's rarity is prestige only: skip the Magic+ affix and socket rolls.
+        from core.inventory import InventoryItem
+
+        return InventoryItem(
+            item_id=self.id, name=self.name, category=self.category, subtype=self.subtype, rarity=self.rarity.id,
+            value_copper=self.value_copper, icon_key=self.icon_key, description=self.description,
+            quantity=1, stackable=False, stats=dict(self.stats),
+        )
+
     @property
     def stats(self) -> dict[str, str]:
         return {
@@ -118,4 +145,5 @@ class PetCharmItem(TrinketItem):
         }
 
 
-PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS}
+PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS if not sp.drop_only}
+DROP_ONLY_PET_CATALOG: dict[str, PetCharmItem] = {sp.item_id: PetCharmItem(sp) for sp in PET_SPECS if sp.drop_only}

@@ -3,16 +3,20 @@ from __future__ import annotations
 
 import math
 import unittest
+from unittest import mock
 
 from assets.items import ITEM_CATALOG, PET_CATALOG, PET_SPECS, make_inventory_item
 from assets.npcs.vendors import PROFILE_BY_SHOP, vendor_stock_items
 from core.inventory import equip_slot_key
+from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG
 from core.pets import (
+    FAMILIAR_DROP_ODDS,
     HOVER_MAX_ABOVE_GROUND,
     SNAP_DISTANCE,
     CosmeticPet,
     PetManager,
     owns_pet_item,
+    roll_familiar_drop,
 )
 
 
@@ -21,7 +25,7 @@ def _flat(_x: float, _z: float, _ref: float) -> tuple[float, bool]:
 
 
 class PetItemTests(unittest.TestCase):
-    def test_two_pet_charms_registered(self) -> None:
+    def test_two_vendor_pet_charms_registered(self) -> None:
         self.assertEqual(set(PET_CATALOG), {"truffle_piglet_figurine", "pocket_dragonling_scale"})
         for iid in PET_CATALOG:
             self.assertIn(iid, ITEM_CATALOG)
@@ -45,6 +49,65 @@ class PetItemTests(unittest.TestCase):
         src = open(pets_mod.__file__, encoding="utf-8").read()
         self.assertNotIn("assets.monsters", src)
         self.assertFalse(hasattr(CosmeticPet, "take_damage"))
+
+
+class AzureWhelpTests(unittest.TestCase):
+    """The drop-only familiar: a lucky kill or an Auction House listing, and nowhere else."""
+
+    ITEM = "azure_whelp_scale"
+
+    @staticmethod
+    def _listed_house():
+        from core.item_market import ItemMarket
+
+        market = ItemMarket()
+        with mock.patch("core.auction_house.FAMILIAR_LIST_ODDS", 1):
+            market.auction._maybe_list_familiar()
+            market.auction._maybe_list_familiar()  # one on the block at a time
+        return market
+
+    def test_never_stocked_but_still_resolves(self) -> None:
+        self.assertEqual(set(DROP_ONLY_PET_CATALOG), {self.ITEM})
+        self.assertNotIn(self.ITEM, ITEM_CATALOG)
+        for profile in PROFILE_BY_SHOP.values():
+            self.assertNotIn(self.ITEM, {str(it.id) for it in vendor_stock_items(profile, 0)})
+        it = make_inventory_item(self.ITEM)
+        self.assertEqual((it.rarity, it.affixes, it.sockets), ("sacred", [], 0))
+        self.assertIsNone(equip_slot_key(it))
+
+    def test_drop_is_very_rare_and_only_from_real_foes(self) -> None:
+        lucky = mock.Mock(randrange=lambda _n: 0)
+        unlucky = mock.Mock(randrange=lambda n: n - 1)
+        self.assertEqual(roll_familiar_drop("skeleton", 10, lucky), self.ITEM)
+        self.assertIsNone(roll_familiar_drop("skeleton", 10, unlucky))
+        self.assertIsNone(roll_familiar_drop("frog", 0, lucky))
+        self.assertIsNone(roll_familiar_drop("loot_chest", 10, lucky))
+        self.assertGreaterEqual(FAMILIAR_DROP_ODDS, 1000)
+
+    def test_auction_house_lists_one_and_it_can_be_bought(self) -> None:
+        ah = self._listed_house().auction
+        ours = [l for l in ah.listings if l.item["item_id"] == self.ITEM]
+        self.assertEqual(len(ours), 1)
+        ok, _msg, cost = ah.buyout(ours[0].uid, 10**9)
+        self.assertTrue(ok)
+        self.assertEqual(cost, ours[0].buyout)
+        got: list = []
+        ah.collect(lambda inv: got.append(inv) or True)
+        self.assertEqual([i.item_id for i in got], [self.ITEM])
+
+    def test_unsold_or_vendor_won_whelp_never_leaks_to_other_sellers(self) -> None:
+        from assets.npcs.vendors import VENDOR_PROFILES
+
+        market = self._listed_house()
+        ah = market.auction
+        ah._close(ah.listings[-1])  # nobody bid
+        self.assertEqual(ah.pop_unsold(), [])
+        ah = self._listed_house().auction
+        listing = ah.listings[-1]
+        listing.current_bid, listing.bidder_id, listing.bidder = 20_000, next(iter(VENDOR_PROFILES)), "A Vendor"
+        ah._close(listing)
+        self.assertEqual(ah.vendor_finds, {})
+        self.assertIsNone(market.adopt_item(make_inventory_item(self.ITEM), holder=None))
 
 
 class PetFollowTests(unittest.TestCase):

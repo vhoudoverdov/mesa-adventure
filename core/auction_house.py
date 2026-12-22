@@ -29,6 +29,7 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG
 from core.item_market import (
     LOT_MAX_MULT,
     LOT_MIN_MULT,
@@ -69,6 +70,9 @@ FALLBACK_EXPLORER_PURSE = 9_000
 HISTORY_KEEP = 14
 EVENT_KEEP = 40
 BID_LOG_KEEP = 6
+FAMILIAR_LIST_ODDS = 400                        # hourly 1-in-N a patron puts up a drop-only familiar
+FAMILIAR_START_FRAC = 0.6
+FAMILIAR_BUYOUT_FRAC = 1.5
 PLAYER = "player"
 TOASTED_EVENTS = frozenset({"won", "lost", "sold"})
 
@@ -562,6 +566,28 @@ class AuctionHouse:
         ))
         return True
 
+    def _maybe_list_familiar(self) -> None:
+        """Now and then a patron parts with a drop-only familiar: the only way to buy one anywhere.
+
+        Not a ledger lot (`lot_uid=0`), so it can never be lost in a dungeon, robbed, fenced or shelved by a vendor.
+        """
+        for item_id, charm in DROP_ONLY_PET_CATALOG.items():
+            if any(str(l.item.get("item_id", "")) == item_id for l in self.listings):
+                continue
+            seed = _crc(f"ah-familiar:{item_id}:{self.hours}:{self.market.total_trades}:{self._next_uid}")
+            if seed % FAMILIAR_LIST_ODDS:
+                continue
+            rng = random.Random(seed)
+            inv = charm.to_inventory_item()
+            fair = int(inv.value_copper)
+            hours = DURATIONS[-1]
+            self.listings.append(Listing(
+                uid=self._take_uid(), seller=rng.choice(PATRONS).patron_id, item=inv.to_dict(), name=inv.name,
+                rarity=str(inv.rarity), category=inv.category, subtype=inv.subtype, fair=fair,
+                start_bid=int(fair * FAMILIAR_START_FRAC), buyout=int(fair * FAMILIAR_BUYOUT_FRAC),
+                hours_left=hours, duration=hours, ceiling=fair * rng.uniform(0.9, 1.3),
+            ))
+
     def _take_uid(self) -> int:
         uid = self._next_uid
         self._next_uid += 1
@@ -741,6 +767,7 @@ class AuctionHouse:
                     rem["quantity"] = s.qty
                     self._claim_item(rem, f"Expired consignment: {s.qty}x {s.name}")
                     self.events.append({"kind": "expired", "name": f"{s.qty}x {s.name}"})
+        self._maybe_list_familiar()
 
     def _lot_of(self, L: Listing) -> Any:
         if not L.lot_uid:
@@ -815,7 +842,8 @@ class AuctionHouse:
                 self.events.append({"kind": "expired", "name": L.name})
             elif lot is not None:
                 lot.buzz = max(-0.3, lot.buzz - 0.03)     # nobody wanted it at the asking price
-            if not L.is_player_listing and isinstance(L.item, dict):
+            if (not L.is_player_listing and isinstance(L.item, dict)
+                    and L.item.get("item_id") not in DROP_ONLY_PET_CATALOG):    # never reaches the Fence
                 self._unsold.append({"uid": L.uid, "lot_uid": lot.uid if lot is not None else None, "name": L.name,
                                      "rarity": L.rarity, "item": dict(L.item)})
                 del self._unsold[:-4]
@@ -857,7 +885,7 @@ class AuctionHouse:
         vid = str(L.bidder_id or "")
         prof = VENDOR_PROFILES.get(vid)
         iid = str((L.item or {}).get("item_id", "")) if isinstance(L.item, dict) else ""
-        if prof is None or not iid or iid in vendor_item_ids(prof):
+        if prof is None or not iid or iid in vendor_item_ids(prof) or iid in DROP_ONLY_PET_CATALOG:
             return
         finds = self.vendor_finds.setdefault(vid, [])
         if iid not in finds:

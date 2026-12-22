@@ -470,8 +470,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         # 3. Wiki data.json exports all 182 items with valid humanoid 3D armor & shield models
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 436)  # +2 cosmetic familiar charms (pet_catalog)
+        from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG
+
+        self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG) + len(DROP_ONLY_PET_CATALOG))
+        self.assertEqual(len(wiki_data["items"]), 437)  # +3 cosmetic familiar charms (pet_catalog)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 198)
         for it in armor_wiki:
@@ -683,7 +685,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinket_wiki), 39)
+        self.assertEqual(len(trinket_wiki), 40)
         for it in trinket_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 

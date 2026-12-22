@@ -1039,8 +1039,12 @@ class CatchBookUI:
             self.card_lore.text = f'"{sp.description}"'
         else:
             self.card_title.text = "???  (Undiscovered Familiar)"
-            self.card_meta.text = "Cosmetic familiar  |  Sold at trinket vendors"
-            self.card_lore.text = "Buy a familiar charm, then double-click it in your pack to call it out and log it here."
+            if sp.drop_only:
+                self.card_meta.text = "Cosmetic familiar  |  Very rare: a lucky kill or the Auction House"
+                self.card_lore.text = "No merchant stocks this one. Should its charm come your way, double-click it to log it here."
+            else:
+                self.card_meta.text = "Cosmetic familiar  |  Sold at trinket vendors"
+                self.card_lore.text = "Buy a familiar charm, then double-click it in your pack to call it out and log it here."
         self._style_card()
         self._rebuild_3d_specimen()
 

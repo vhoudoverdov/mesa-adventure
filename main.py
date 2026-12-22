@@ -24,7 +24,7 @@ from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
 from assets.items.pet_catalog import PET_SPEC_BY_ID, pet_spec_for_item_id
 from assets.pets.visuals import PetVisual
-from core.pets import PetManager, owns_pet_item
+from core.pets import PetManager, owns_pet_item, roll_familiar_drop
 from assets.weapons import weapon_from_inventory_item
 from assets.monsters import LootChest
 from assets.professions.fishing import FishingSession
@@ -2634,7 +2634,27 @@ class MesaUrsinaApp:
             self.profile.level,
         )
         self._award_mercenary_kill_xp(ev)
+        self._maybe_drop_familiar(ev)
         return self._award_experience(amt)
+
+    def _maybe_drop_familiar(self, ev) -> None:
+        """Very rarely a slain foe leaves a drop-only familiar charm: into the pack, or at its feet if full."""
+        item_id = roll_familiar_drop(getattr(ev, "monster_species_id", None), getattr(ev, "monster_xp_reward", 0))
+        if item_id is None:
+            return
+        from assets.items import make_inventory_item, parse_item_rarity
+
+        item = make_inventory_item(item_id)
+        if self.profile.inventory.add_item(item) is None:
+            gy, _water = self._pet_ground(ev.x, ev.z, ev.y)
+            self.combat.spawn_ground_item(item, ev.x, gy, ev.z)
+            where = "Your pack is full: it lies where the foe fell."
+        else:
+            where = "It is in your pack."
+        msg = f"A stroke of luck! {ev.target_name} dropped an {item.name}. {where}"
+        self.mmo.push_system(msg, rgb=parse_item_rarity(item.rarity).color_rgb)
+        self.set_toast(msg, 6.0)
+        self.persist()
 
     def _award_mercenary_kill_xp(self, ev) -> None:
         """Give the hired mercenary its own level-scaled share of a kill; it spends its own stat points."""

@@ -3165,6 +3165,7 @@ def _item_stats_with_requirements(it) -> dict[str, str]:
 def _extract_items() -> list[dict[str, Any]]:
     """Auto-discover all registered items from `assets.items.ITEM_CATALOG`."""
     from assets.items import ITEM_CATALOG
+    from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG
     from core.currency import format_copper
     from core.economy import catalog_display_value
 
@@ -3193,7 +3194,7 @@ def _extract_items() -> list[dict[str, Any]]:
         return {}
 
     items: list[dict[str, Any]] = []
-    for item_id, it in ITEM_CATALOG.items():
+    for item_id, it in {**ITEM_CATALOG, **DROP_ONLY_PET_CATALOG}.items():
         model_tree, part_count = _build_item_3d_model(it)
         items.append({
             "filters": _filter_facets(it),
