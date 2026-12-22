@@ -1193,12 +1193,11 @@ class MesaUrsinaApp:
             return
         if not is_outdoors(self.current_zone):
             return
-        today = merc_wages.day_number(self.world_history.calendar)
-        due = self.profile.merc_wage_due_day
-        if due is not None and today < due:
+        left = self.profile.merc_wage_hours_left
+        if left is not None and left > 0.0:
             return
         wage = self._mercenary_wage(merc)
-        status, self.profile.merc_wage_due_day = merc_wages.settle(due, today, wage, self.profile.currency)
+        status, self.profile.merc_wage_hours_left = merc_wages.settle(left, wage, self.profile.currency)
         first = merc.name.split()[0]
         if status == "paid":
             note = f"Paid {first} a week's wages ({format_copper(wage)})."
@@ -1259,7 +1258,7 @@ class MesaUrsinaApp:
             self.combat.spawn_ground_item(ov_item, self.player.x, self.player.y, self.player.z)
         self.active_mercenary = new_merc
         # The hire fee covers the first week.
-        self.profile.merc_wage_due_day = merc_wages.day_number(self.world_history.calendar) + merc_wages.WAGE_PERIOD_DAYS
+        self.profile.merc_wage_hours_left = merc_wages.WAGE_PERIOD_HOURS
         self._sync_mercenary_to_active_zone()
         self.inventory_ui.refresh()
         self.inventory_ui.refresh_currency()
@@ -6285,6 +6284,7 @@ class MesaUrsinaApp:
             dt_game_hours = dt * rate
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
             self.world_history.advance_hours(dt_game_hours)
+            self.profile.merc_wage_hours_left = merc_wages.tick(self.profile.merc_wage_hours_left, dt_game_hours)
             self.profile.emergence.tick_game_hours(dt_game_hours, inn_stash=self.profile.inn_stash)
             new_packs = self.profile.emergence.blood_moon.update(self.time_of_day, dt_game_hours)
             if new_packs:
