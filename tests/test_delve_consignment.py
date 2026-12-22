@@ -62,6 +62,11 @@ class TestDelveConsignment(unittest.TestCase):
         )
         self.assertGreater(em.living_dungeons.total_supplied_delves, 0)
         self.assertGreater(ah.pending_claims(), before_claims)
+        # The sale toast (`main._update_auction_events`) reads both the gross price and the net payout.
+        sold = [e for e in ah.pop_events() if e["kind"] == "sold"]
+        self.assertTrue(sold)
+        for event in sold:
+            self.assertEqual(event["net"], event["price"] - int(event["price"] * SUPPLY_SALE_CUT))
 
         inv = Inventory()
         copper, _names = ah.collect(lambda it: inv.add_item(it) is not None)

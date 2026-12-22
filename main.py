@@ -1839,7 +1839,7 @@ class MesaUrsinaApp:
             elif kind == "lost":
                 self.set_toast(f"Auction lost: {ev['name']} sold to {ev['to']} for {_fc(int(ev['price']))}. Collect your refund at the auction house.", 4.6)
             else:
-                self.set_toast(f"Auction sold: {ev['name']} for {_fc(int(ev['price']))} (you receive {_fc(int(ev['net']))}). Collect at the auction house.", 4.6)
+                self.set_toast(f"Auction sold: {ev['name']} for {_fc(int(ev['price']))} (you receive {_fc(int(ev.get('net', ev['price'])))}). Collect at the auction house.", 4.6)
 
     def _drain_blood_moon_notices(self) -> None:
         """Chronicle + chat lines queued by the Blood Moon clock (`core/blood_moon.py`); never a popup beyond dusk/dawn."""
