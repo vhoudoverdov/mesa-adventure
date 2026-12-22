@@ -1,6 +1,8 @@
 """Inventory, stack split, currency, Grand Merchant Faire shops, armor, trinkets, rolls, and 4-stat sheet."""
 from __future__ import annotations
 
+from unittest import mock
+
 from tests._mesa_base import (
     MesaWorldTestCase,
     Butterfly,
@@ -1990,7 +1992,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         # Staff recharge: a full refill is a small fraction of the stave's value, never free
         self.assertEqual(eco.staff_recharge_cost_per_charge(0, 5), eco.STAFF_RECHARGE_MIN_PER_CHARGE)
-        self.assertEqual(eco.staff_recharge_cost_per_charge(4000, 10), 20)
+        # Pin the sky: a game booted by an earlier test leaves its live astral sim installed, and the moon reprices this.
+        for mult, price in ((None, 20), (0.85, 17), (1.10, 22)):
+            sky = None if mult is None else mock.Mock(recharge_cost_mult=lambda m=mult: m)
+            with mock.patch("core.astral.active_astral", return_value=sky):
+                self.assertEqual(eco.staff_recharge_cost_per_charge(4000, 10), price)
 
     def test_legacy_save_reprices_gear_and_scales_merchant_purses_once(self) -> None:
         from assets.items import get_item, make_inventory_item
