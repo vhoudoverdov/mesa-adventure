@@ -441,7 +441,8 @@ class AuctionHouse:
             self.events.append({
                 "kind": "sold",
                 "name": f"{want}x {lot.name}",
-                "price": net,
+                "price": gross,
+                "net": net,
                 "to": leader,
             })
             self.history.append({
