@@ -858,7 +858,7 @@ class EmergenceManager:
     def pantry_status_tuple(self) -> tuple[str, str]:
         """Return a live `(status_tag, rumor_phrase)` tuple summarizing The Pinecrest Inn's pantry."""
         if self.pantry.fish < 30.0:
-            return ("low_fish", "Bramwell is paying top copper for fresh fish right now")
+            return ("low_fish", "Bramwell's larder is running low on fish, and he's paying extra to restock it")
         if self.pantry.herbs < 30.0:
             return ("low_herbs", "Bramwell is running low on dried herbs for his evening tea")
         if self.pantry.fish >= 80.0 and self.pantry.herbs >= 80.0:

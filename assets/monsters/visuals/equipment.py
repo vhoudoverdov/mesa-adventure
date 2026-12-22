@@ -267,6 +267,12 @@ def build_held_weapon_parts(
     created: list[tuple[Entity, tuple[int, int, int], bool]] = []
     setattr(parent, "_staff_tip_fx", None)
 
+    # Curved blades are authored bending toward +X, then rolled 90° about the blade (+Z) axis so the belly faces
+    # the ground and the point sweeps skyward. Curved-sword parts only ever yaw, so the roll stays per-part
+    # (no extra pivot node to leak): yaw becomes pitch.
+    sword_vis = get_sword_visual(weapon_id)
+    upturned = weapon_id in ("falchion", "tulwar", "shamshir") or (sword_vis is not None and sword_vis.curve > 0.0)
+
     def part(
         pos,
         sc,
@@ -276,6 +282,10 @@ def build_held_weapon_parts(
         model: str = "cube",
         alpha: int | None = None,
     ) -> Entity:
+        if upturned:
+            pos = (-pos[1], pos[0], pos[2])
+            sc = (sc[1], sc[0], sc[2])
+            rot = (-rot[1], 0.0, 0.0)
         kwargs = {
             "parent": parent,
             "model": model,
@@ -400,7 +410,7 @@ def build_held_weapon_parts(
         part((0.0, 0.0, -0.08), (0.15, 0.14, 0.05), gold)
         part((0.0, 0.0, 0.23), (0.34, 0.08, 0.07), gold)
         chain_xz(
-            [(0.15, 0.23), (0.17, 0.08), (0.12, -0.06)],
+            [(-0.15, 0.23), (-0.17, 0.08), (-0.12, -0.06)],  # knuckle-bow sits under the grip, edge side
             widths=[0.04, 0.04],
             thickness=0.045,
             colors=[gold, gold],
