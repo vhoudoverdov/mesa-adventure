@@ -396,7 +396,7 @@ class MagicBolt(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("mage", "brimstone_imp")
+        return ("mage", "brimstone_imp", "lich")
 
     @property
     def description(self) -> str:
@@ -562,7 +562,7 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage", "acolyte", "tesseract", "arch_tesseract", "banner_shaman", "candelabra_wraith")
+        return ("ogre_mage", "acolyte", "tesseract", "arch_tesseract", "banner_shaman", "candelabra_wraith", "revenant")
 
     @property
     def description(self) -> str:
@@ -571,7 +571,7 @@ class AdeptMagicBolt(MagicBolt):
 
 #: Small undead that `ArchmageSmite` can strike down (never big undead such as Dread Skulls or wraiths).
 SMITE_TARGET_SPECIES: frozenset[str] = frozenset(
-    {"skeleton", "zombie", "zombie_dwarf", "mummy", "drowned_deckhand", "mage", "ghost"}
+    {"skeleton", "zombie", "rotten", "zombie_dwarf", "mummy", "drowned_deckhand", "mage", "ghost"}
 )
 
 
@@ -2008,7 +2008,7 @@ class AdeptVoid(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ink_blot",)
+        return ("ink_blot", "revenant")
 
     @property
     def description(self) -> str:
@@ -2692,6 +2692,8 @@ class SummonSpell(MagicAttack, ABC):
     alt_summon_species: tuple[tuple[str, float], ...] = ()
     hostile_chance: float = 0.0
     summon_duration_s: float = 90.0
+    # How many are raised per cast (monster casters only; see `Lich.try_cast_summon`).
+    summon_count: int = 1
     damage_type: str = "magic"
 
     @property
@@ -2923,6 +2925,84 @@ class WizardSummonUndeadCleric(SummonSpell):
             "Calls an allied Undead Cleric into your service, lending grim litanies of mending "
             "and blessing while wading into battle."
         )
+
+
+class AdeptBoneStir(SummonSpell):
+    """Lich signature: raises a whole rank of Skeletons at once (monster-only, not in any gear pool)."""
+
+    rank: SpellRank = SpellRank.ADEPT
+    summon_species: str = "skeleton"
+    summon_count: int = 5
+    summon_duration_s: float = 90.0
+    color_rgb: tuple[int, int, int] = (238, 134, 40)
+    core_rgb: tuple[int, int, int] = (255, 214, 104)
+
+    @property
+    def id(self) -> str:
+        return "adept_bone_stir"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Bone Stir"
+
+    @property
+    def description(self) -> str:
+        return "Stirs the bones underfoot, raising five Skeletons at once. 5 charges, 15 second cooldown."
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("lich",)
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def cooldown(self) -> float:
+        return 15.0
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+
+class ArchmageShamblingWake(SummonSpell):
+    """Revenant signature: wakes a shambling pack of Rotten (monster-only, not in any gear pool)."""
+
+    rank: SpellRank = SpellRank.ARCHMAGE
+    summon_species: str = "rotten"
+    summon_count: int = 5
+    summon_duration_s: float = 90.0
+    color_rgb: tuple[int, int, int] = (132, 70, 190)
+    core_rgb: tuple[int, int, int] = (240, 198, 88)
+
+    @property
+    def id(self) -> str:
+        return "archmage_shambling_wake"
+
+    @property
+    def name(self) -> str:
+        return "Archwizard's Shambling Wake"
+
+    @property
+    def description(self) -> str:
+        return "Holds a wake the dead attend in person: five Rotten rise at once. 5 charges, 20 second cooldown."
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("revenant",)
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def cooldown(self) -> float:
+        return 20.0
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
 
 
 class ArchmageStop(MagicAttack):
@@ -4252,6 +4332,8 @@ SONG_SPELL_IDS: tuple[str, ...] = (
 
 
 SPELL_CATALOG: dict[str, MagicAttack] = {
+    "adept_bone_stir": AdeptBoneStir(),
+    "archmage_shambling_wake": ArchmageShamblingWake(),
     "apprentice_song_vigor": ApprenticeSongVigor(),
     "adept_song_harmony": AdeptSongHarmony(),
     "archmage_song_peace": ArchmageSongPeace(),
@@ -4316,6 +4398,9 @@ MAGIC_CATALOG: dict[str, MagicAttack] = {
 
 # Minimum seconds between any two spell casts by the same hostile monster (shared across its slots).
 MONSTER_GCD_SECONDS: float = 1.2
+
+# Signature spells no explorer, mercenary or piece of gear can ever learn.
+MONSTER_ONLY_SPELL_IDS: frozenset[str] = frozenset({"adept_bone_stir", "archmage_shambling_wake"})
 
 
 class SpellSlot:

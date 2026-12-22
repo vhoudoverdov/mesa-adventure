@@ -49,7 +49,7 @@ class Ghost(Undead):
 
     @property
     def max_hp(self) -> int:
-        return 10
+        return 16
 
     @property
     def move_speed(self) -> float:

@@ -21,7 +21,7 @@ class Zombie(Undead):
 
     @property
     def max_hp(self) -> int:
-        return 10
+        return 18
 
     @property
     def move_speed(self) -> float:

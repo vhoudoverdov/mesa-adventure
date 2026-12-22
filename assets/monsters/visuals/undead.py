@@ -575,6 +575,179 @@ class DwellerVisual(ZombieVisual):
         part((0.0, 0.60, -0.16), (0.44, 0.16, 0.02), shirt_edge)
 
 
+class RottenVisual(ZombieVisual):
+    """Mid-level Rotten: a bloated, moss-and-bile corpse, bigger than a Zombie and smaller than a Dweller,
+    with bared ribs, weeping boils and a bone spur jutting from one shoulder."""
+
+    PALETTE = {
+        "skin": (134, 132, 82),
+        "skin_bruised": (104, 88, 74),
+        "rot_patch": (92, 104, 46),
+        "wound": (116, 44, 40),
+        "rag_dark": (58, 42, 30),
+        "rag_torn": (88, 66, 42),
+        "socket_dark": (24, 20, 18),
+        "tooth": (198, 182, 128),
+    }
+    BODY_SCALE = 1.16
+    SHADOW_SCALE = 0.96
+    PLATE_Y = 2.32
+    EYE_ANGRY = (255, 150, 30)
+    EYE_CALM = (224, 190, 60)
+
+    def _build_extras(self, part) -> None:
+        bone = (206, 196, 164)
+        boil = (182, 190, 74)
+        # Bared ribs over the left flank and swollen boils (each stands proud of the torso faces)
+        for i in range(3):
+            part((-0.16, 0.90 - i * 0.07, 0.19), (0.17, 0.032, 0.03), bone)
+        part((0.14, 0.70, 0.17), (0.13, 0.12, 0.06), boil)
+        part((0.19, 1.00, 0.17), (0.07, 0.07, 0.05), boil)
+        part((-0.08, 1.00, -0.19), (0.14, 0.13, 0.06), boil)
+        part((-0.22, 1.27, 0.0), (0.07, 0.18, 0.07), bone, rot=(0, 0, -24))
+        part((-0.14, 1.22, -0.06), (0.05, 0.10, 0.05), bone, rot=(-18, 0, -8))
+
+
+class LichVisual(_CompactHumanoidVisual):
+    """Hovering Lich: a legless, crowned sorcerer-corpse in tiered, billowing robes with a gold-trimmed
+    mantle, a glowing phylactery and bone shards circling it. `RevenantVisual` recolours this rig."""
+
+    ROBE = (232, 116, 26)
+    ROBE_DEEP = (170, 70, 18)
+    ROBE_LINING = (66, 30, 16)
+    GOLD = (240, 192, 62)
+    GLOW = (255, 206, 80)
+    BONE = (228, 220, 196)
+    HOVER = 0.78
+    _HP_Y = 3.25
+    _SHADOW_SZ = 0.74
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(255, 226, 168))
+        robe, deep, lining = self.ROBE, self.ROBE_DEEP, self.ROBE_LINING
+        gold, glow, bone = self.GOLD, self.GLOW, self.BONE
+        part = self._part
+        self._flow: list[tuple[Entity, float, float]] = []
+
+        # Floating skirt: three widening tiers that trail backward, with gold hems and loose tatters.
+        # No legs or feet at all, which is what sets the silhouette apart from the walking skeletons.
+        for depth_y, width, deep_z, rgb, amp in (
+            (0.90, 0.46, 0.30, robe, 2.0),
+            (0.62, 0.60, 0.40, deep, 4.5),
+            (0.36, 0.74, 0.50, robe, 7.5),
+        ):
+            piv = Entity(parent=self.body_pivot, position=(0.0, depth_y, 0.0))
+            self._flow.append((piv, amp, depth_y * 4.0))
+            part((0.0, -0.15, 0.0), (width, 0.30, deep_z), rgb, par=piv)
+            part((0.0, -0.263, 0.0), (width + 0.03, 0.045, deep_z + 0.03), gold, par=piv)
+            part((0.0, -0.12, deep_z * 0.5 + 0.012), (0.10, 0.22, 0.018), lining, par=piv)
+        hem = self._flow[-1][0]
+        for i, (tx, tz, length) in enumerate((
+            (-0.30, 0.17, 0.22), (-0.10, 0.20, 0.30), (0.12, 0.18, 0.18), (0.30, 0.16, 0.27),
+            (-0.22, -0.18, 0.34), (0.06, -0.20, 0.24), (0.27, -0.17, 0.32),
+        )):
+            piv = Entity(parent=hem, position=(tx, -0.29, tz))
+            self._flow.append((piv, 13.0, i * 1.3))
+            part((0.0, -length * 0.5, 0.0), (0.12, length, 0.05), deep if i % 2 else robe, par=piv)
+
+        # Billowing back cape, hinged at the shoulders
+        self.cape = Entity(parent=self.body_pivot, position=(0.0, 1.42, -0.19))
+        part((0.0, -0.36, -0.03), (0.62, 0.72, 0.045), deep, par=self.cape)
+        part((0.0, -0.74, -0.03), (0.70, 0.06, 0.062), gold, par=self.cape)
+
+        # Torso: robe over a bare ribcage, gold sash and collar, glowing phylactery on the chest
+        part((0.0, 1.17, 0.0), (0.46, 0.54, 0.27), robe)
+        part((0.0, 0.93, 0.0), (0.50, 0.085, 0.33), gold)
+        part((0.0, 1.20, 0.142), (0.20, 0.36, 0.018), lining)
+        for i in range(3):
+            part((0.0, 1.30 - i * 0.075, 0.158), (0.17, 0.028, 0.016), bone)
+        part((-0.13, 1.19, 0.146), (0.045, 0.46, 0.032), gold)
+        part((0.13, 1.19, 0.146), (0.045, 0.46, 0.032), gold)
+        part((0.0, 1.06, 0.180), (0.09, 0.09, 0.040), gold, rot=(0, 0, 45))
+        part((0.0, 1.06, 0.208), (0.05, 0.05, 0.020), glow, rot=(0, 0, 45), emissive=True)
+        for side in (-1.0, 1.0):  # wide gilded pauldrons and a tall standing collar
+            part((side * 0.30, 1.44, 0.0), (0.24, 0.11, 0.36), deep)
+            part((side * 0.31, 1.51, 0.0), (0.20, 0.045, 0.30), gold)
+            part((side * 0.19, 1.62, -0.15), (0.07, 0.34, 0.06), deep, rot=(0, 0, side * 16))
+            part((side * 0.245, 1.81, -0.15), (0.05, 0.08, 0.05), gold, rot=(0, 0, side * 16))
+
+        # Head: bare skull under a tall gold crown, burning eyes, slack jaw
+        self.head_pivot.position = (0.0, 1.46, 0.02)
+        part((0.0, 0.22, 0.0), (0.33, 0.31, 0.31), bone, par=self.head_pivot, emissive=True)
+        part((0.0, 0.035, 0.03), (0.23, 0.09, 0.23), bone, par=self.head_pivot, emissive=True)
+        part((0.0, 0.052, 0.150), (0.17, 0.028, 0.018), lining, par=self.head_pivot)
+        for ex in (-0.075, 0.075):
+            part((ex, 0.23, 0.158), (0.095, 0.085, 0.018), lining, par=self.head_pivot)
+            part((ex, 0.23, 0.174), (0.048, 0.042, 0.018), glow, par=self.head_pivot, emissive=True)
+        part((0.0, 0.14, 0.160), (0.038, 0.05, 0.018), lining, par=self.head_pivot)
+        part((0.0, 0.40, 0.0), (0.37, 0.07, 0.35), gold, par=self.head_pivot)
+        for cx, cz, tall in ((0.0, 0.14, 0.24), (-0.15, 0.10, 0.17), (0.15, 0.10, 0.17),
+                             (-0.15, -0.11, 0.13), (0.15, -0.11, 0.13)):
+            part((cx, 0.43 + tall * 0.5, cz), (0.05, tall, 0.05), gold, par=self.head_pivot)
+        part((0.0, 0.41, 0.190), (0.07, 0.055, 0.022), glow, par=self.head_pivot, emissive=True)
+
+        # Arms: deep bell sleeves over bony wrists and clawed hands
+        for side, arm in ((-1.0, self.arm_l), (1.0, self.arm_r)):
+            arm.position = (side * 0.36, 1.36, 0.0)
+            part((0.0, -0.14, 0.0), (0.16, 0.30, 0.18), robe, par=arm)
+            part((0.0, -0.36, 0.0), (0.21, 0.18, 0.23), deep, par=arm)
+            part((0.0, -0.455, 0.0), (0.23, 0.04, 0.25), gold, par=arm)
+            part((0.0, -0.53, 0.0), (0.065, 0.12, 0.065), bone, par=arm)
+            for fx in (-0.045, 0.0, 0.045):
+                part((fx, -0.62, 0.012), (0.026, 0.09, 0.03), bone, par=arm)
+
+        # Bone shards circling the phylactery
+        self.orbit = Entity(parent=self.body_pivot, position=(0.0, 1.02, 0.0))
+        self._shards: list[Entity] = []
+        for i in range(4):
+            ang = i * math.pi * 0.5
+            shard = Entity(parent=self.orbit, position=(math.cos(ang) * 0.66, 0.0, math.sin(ang) * 0.66))
+            part((0.0, 0.0, 0.0), (0.05, 0.17, 0.05), bone, par=shard, rot=(0, 0, 24))
+            part((0.0, 0.115, 0.0), (0.075, 0.055, 0.075), glow, par=shard, emissive=True)
+            self._shards.append(shard)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        super().update(time_s, px, pz, show_ui=show_ui)
+        m = self.monster
+        if m.removed:
+            return
+        if not m.alive:
+            # The hover gives out: the empty robes drop to the floor as the body pitches over
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.y = self.HOVER * (1.0 - fall)
+            _set_enabled(self.orbit, False)
+            return
+        _set_enabled(self.orbit, True)
+        self.body_pivot.y = self.HOVER + math.sin(time_s * 1.9 + self._phase) * 0.09
+        self.body_pivot.rotation_x = 7.0 * m.speed_ratio
+        self.body_pivot.rotation_z = math.sin(time_s * 1.1 + self._phase) * 2.2
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        m = self.monster
+        drag = m.speed_ratio * 16.0  # robes stream behind when gliding
+        for piv, amp, offset in self._flow:
+            piv.rotation_x = math.sin(time_s * 2.4 + self._phase + offset) * amp + drag * (amp / 13.0)
+            piv.rotation_z = math.sin(time_s * 1.7 + self._phase + offset * 1.7) * amp * 0.6
+        self.cape.rotation_x = 9.0 + drag + math.sin(time_s * 2.0 + self._phase) * 6.0
+        self.orbit.rotation_y = (time_s * (110.0 if getattr(m, "cast_anim_timer", 0.0) > 0.0 else 34.0)) % 360.0
+        for i, shard in enumerate(self._shards):
+            shard.y = math.sin(time_s * 2.6 + i * 1.6) * 0.09
+        if getattr(m, "cast_anim_timer", 0.0) <= 0.0 and m.attack_swing_timer <= 0.0:
+            self.arm_l.rotation_x = -26.0 + math.sin(time_s * 1.8 + self._phase) * 6.0
+            self.arm_r.rotation_x = -26.0 - math.sin(time_s * 1.8 + self._phase) * 6.0
+        self.arm_l.rotation_z = 16.0
+        self.arm_r.rotation_z = -16.0
+
+
+class RevenantVisual(LichVisual):
+    """The Lich rig in royal purple and gold, with violet witch-light in the sockets."""
+
+    ROBE = (112, 54, 170)
+    ROBE_DEEP = (74, 32, 120)
+    ROBE_LINING = (32, 16, 50)
+    GLOW = (206, 140, 255)
+
+
 class GravestepperVisual(ZombieVisual):
     """End-game Gravestepper: a lean, hooded undead ninja (Vex-style silhouette) with decaying blue-green skin,
     glowing yellow eyes, a dark wrapped outfit and poison-tipped throwing stars. Reuses the Zombie rig's

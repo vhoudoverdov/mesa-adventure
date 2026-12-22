@@ -973,6 +973,7 @@ class CombatController:
             "congregation",
             "mummy",
             "runeforge_sentinel",
+            "lich",
         }
         m_lvl = int(getattr(monster, "level", 1) or 1)
 

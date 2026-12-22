@@ -1553,16 +1553,17 @@ class HedgeMageMercenary(Mercenary):
             inventory=inventory,
         )
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
-        from assets.magic.spells import SPELL_CATALOG, SpellRank, SpellSlot
+        from assets.magic.spells import MONSTER_ONLY_SPELL_IDS, SPELL_CATALOG, SpellRank, SpellSlot
 
         self.spell_slots: dict[str, SpellSlot] = {}
         for sid, atk in SPELL_CATALOG.items():
             if (
                 atk.rank in (SpellRank.WIZARD, SpellRank.ARCHMAGE)
                 or sid in MACE_ONLY_SPELL_IDS
+                or sid in MONSTER_ONLY_SPELL_IDS
                 or getattr(atk, "is_song", False)
             ):
-                continue  # Archmage/Wizard-rank, mace-only holy, and Bardic Song spells are not in his grimoire
+                continue  # Archmage/Wizard-rank, mace-only holy, monster-only, and Bardic Song spells are not in his grimoire
             base_recharge = atk.recharge_seconds
             # He is slow to refill his pools: 60% longer than a regular caster.
             recharge = float(base_recharge) * 1.6 if base_recharge else 16.0

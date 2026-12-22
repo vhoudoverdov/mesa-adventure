@@ -365,6 +365,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "mushroom": _spec(3, 2, 5, role="caster"),
     "brimstone_imp": _spec(4, 3, 5, role="caster"),
     "zombie": _spec(5, 4, 6, role="standard"),
+    "lich": _spec(8, 7, 10, role="caster", rank="boss"),  # Sunken Sun Tomb sanctum pair
     # --- Tier II: Wilds (Levels 6–14) — Overworld fauna, oozes & early dungeon denizens ---
     "badger": _spec(6, 5, 8, role="skirmisher"),
     "red_salamander": _spec(6, 5, 8, role="standard"),
@@ -413,7 +414,9 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "yeti": _spec(32, 30, 35, role="brute", rank="elite"),
     "petrified_golem": _spec(34, 32, 37, role="brute", rank="elite"),
     "arch_tesseract": _spec(36, 35, 38, role="boss", rank="boss"),
-    # --- Tiers V–VII (Levels 39–89): Reserved for future Veteran, Champion & Abyssal content ---
+    # --- Tiers V–VII (Levels 39–89): mid-level Desecrated Fane undead ---
+    "revenant": _spec(48, 45, 52, role="caster"),
+    "rotten": _spec(48, 45, 52, role="brute"),
     # --- Tier VIII: Apex / Crownwatch Catacombs (Levels 90–99) ---
     "gravestepper": _spec(90, 90, 94, role="skirmisher"),
     "embalmed": _spec(91, 90, 95, role="standard"),

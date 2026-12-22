@@ -1614,6 +1614,83 @@ class TombDungeon:
                             )
                         )
 
+            # Sunken Sun Tomb density: usually one more dead in each ordinary chamber, again with their own
+            # RNG so the base roster and room layouts above stay as they were.
+            if theme == "sun_tomb" and rid > 0 and archetype != "sun_sanctum":
+                crowd_rng = random.Random(seed * 197 + rid)
+                wanted = len(rm_monsters) + (1 if crowd_rng.random() < 0.90 else 0)
+                candidates = [
+                    *spawn_slots,
+                    (-4.6, 3.6), (4.6, 3.6), (-4.6, -3.6), (4.6, -3.6),
+                    (0.0, 3.4), (0.0, -3.4), (-3.4, 0.0), (3.4, 0.0),
+                ]
+                for mx, mz in candidates:
+                    if len(rm_monsters) >= wanted:
+                        break
+                    if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                        continue
+                    if any(math.hypot(mx - m.x, mz - m.z) < 2.2 for m in rm_monsters):
+                        continue
+                    if any(math.hypot(mx - px, mz - pz) < 1.6 for px, pz in pillars):
+                        continue
+                    sp_id = crowd_rng.choices(
+                        ["mummy", "ghost", "skeleton", "zombie", "mage"],
+                        weights=[0.23, 0.18, 0.28, 0.21, 0.10],
+                        k=1,
+                    )[0]
+                    slot_i = len(rm_monsters)
+                    rm_monsters.append(
+                        spawn_monster(
+                            species_id=sp_id,
+                            monster_id=f"{theme}_r{rid:02d}_{sp_id}_x{slot_i}",
+                            x=round(mx, 2),
+                            z=round(mz, 2),
+                            y=0.0,
+                            temperament="aggressive",
+                            facing_deg=round(crowd_rng.uniform(-180.0, 180.0), 1),
+                            seed=seed + rid * 71 + slot_i,
+                        )
+                    )
+
+            # Lich-kin spawns are placed after the theme roster with their own RNG, so no layout roll shifts.
+            # Sunken Sun Tomb: a pair of Liches holds the Sanctum beside its guards.
+            # Desecrated Fane: Revenants drift through ordinary rooms, and one always attends the Sanctum.
+            lich_species, lich_count = "", 0
+            if theme == "sun_tomb" and archetype == "sun_sanctum":
+                lich_species, lich_count = "lich", 2
+            elif theme == "desecrated_fane" and rid > 0:
+                if archetype == "sun_sanctum" or random.Random(seed * 131 + rid).random() < 0.30:
+                    lich_species, lich_count = "revenant", 1
+            if lich_count:
+                candidates = [
+                    *spawn_slots,
+                    (-4.6, 3.6), (4.6, 3.6), (-4.6, -3.6), (4.6, -3.6),
+                    (0.0, 3.4), (0.0, -3.4), (-3.4, 0.0), (3.4, 0.0),
+                ]
+                placed = 0
+                for mx, mz in candidates:
+                    if placed >= lich_count:
+                        break
+                    if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                        continue
+                    if any(math.hypot(mx - m.x, mz - m.z) < 2.4 for m in rm_monsters):
+                        continue
+                    if any(math.hypot(mx - px, mz - pz) < 1.6 for px, pz in pillars):
+                        continue
+                    rm_monsters.append(
+                        spawn_monster(
+                            species_id=lich_species,
+                            monster_id=f"{theme}_r{rid:02d}_{lich_species}_{placed}",
+                            x=round(mx, 2),
+                            z=round(mz, 2),
+                            y=0.0,
+                            temperament="aggressive",
+                            facing_deg=0.0,
+                            seed=seed + rid * 67 + placed,
+                        )
+                    )
+                    placed += 1
+
             # Final Room (Sanctum of the Sun Idol): spawn a breakable Metal Loot Chest + Return Portal to Room 0!
             return_portal_pos: tuple[float, float] | None = None
             if archetype == "sun_sanctum":
