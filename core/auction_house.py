@@ -50,7 +50,7 @@ SNIPE_CHANCE = 0.60                             # ... in the last `SNIPE_HOURS`
 SNIPE_HOURS = 2
 BUYOUT_SNAP_CHANCE = 0.15                       # a bidder whose ceiling covers the buyout may just take it
 INCREMENT = 0.05                                # minimum raise: 5% of the standing bid (at least 1 copper)
-DEPOSIT_RATE = 0.04                             # non-refundable listing fee, share of the piece's appraisal
+DEPOSIT_RATE = 0.04                             # non-refundable listing fee per DURATIONS[0] hours, share of the piece's appraisal
 DEPOSIT_MIN = 5
 COURIER_ROBBERY_PERMILLE = 15                   # chance (per 1000) a sold NPC lot never reaches its buyer (-> the fence)
 SALE_CUT = 0.08                                 # the House keeps this share of a player's sale
@@ -91,11 +91,12 @@ def min_raise(current: int) -> int:
     return max(1, int(math.ceil(max(0, current) * INCREMENT)))
 
 
-def deposit_for(fair_copper: int) -> int:
-    return max(DEPOSIT_MIN, int(round(max(0, int(fair_copper)) * DEPOSIT_RATE)))
+def deposit_for(fair_copper: int, hours: int = DURATIONS[0]) -> int:
+    base = max(DEPOSIT_MIN, int(round(max(0, int(fair_copper)) * DEPOSIT_RATE)))
+    return int(round(base * int(hours) / DURATIONS[0]))   # proportional to the time on the block
 
 
-CONSIGNABLE_CATEGORIES: frozenset[str] = frozenset({"consumable", "ammo", "ingredient"})
+CONSIGNABLE_CATEGORIES: frozenset[str] = frozenset({"consumable", "ammo", "ingredient", "gem"})
 MAX_SUPPLY_LOTS: int = 12
 SUPPLY_SALE_CUT: float = 0.05           # 5% House cut on consigned delve supplies
 SUPPLY_PRICE_CAP_MULT: float = 1.05     # <= 1.05x fair value, scaled down while the market index is below 1.0
@@ -154,7 +155,7 @@ def supply_price_cap(item_or_fair: Any, index: float = 1.0) -> int:
 
 @dataclass
 class SupplyLot:
-    """A player-consigned stack of crafted consumables, ammo, or materials for virtual delve crews."""
+    """A player-consigned stack of crafted consumables, ammo, materials, or gems for virtual delve crews."""
 
     uid: int
     item: dict[str, Any]
@@ -343,7 +344,7 @@ class AuctionHouse:
         if hot_goods_hours(item) > 0.0:
             return None, _hot_message(item)
         if not is_consignable(item):
-            return None, "Only unequipped stackable consumables, ammo, or materials can be consigned."
+            return None, "Only unequipped stackable consumables, ammo, materials, or gems can be consigned."
         if len(self.supply_lots) >= MAX_SUPPLY_LOTS:
             return None, f"You already have {MAX_SUPPLY_LOTS} supply lots on the board."
         qty = max(1, min(int(qty), int(getattr(item, "quantity", 1))))
@@ -616,7 +617,7 @@ class AuctionHouse:
         )
         L.item["equipped"] = False
         self.listings.append(L)
-        return L, "Listed.", deposit_for(fair)
+        return L, "Listed.", deposit_for(fair, hours)
 
     # --- player actions -------------------------------------------------------------------------------------
     def place_bid(self, uid: int, amount: int, wallet: int) -> tuple[bool, str, int]:

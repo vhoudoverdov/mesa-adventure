@@ -708,8 +708,11 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.44, 0.40, 0.34), (0.22, 0.05, 1.18), (248, 92, 28), rot=(0, 32, 0), unlit=True))
         parts.append(_diorama_part("cube", (0.44, 0.42, 0.34), (0.10, 0.04, 0.98), (255, 206, 68), rot=(0, 32, 0), unlit=True))
         parts.append(_diorama_part("cube", (-0.64, 0.40, 0.72), (0.88, 0.05, 0.18), (248, 92, 28), rot=(0, -18, 0), unlit=True))
-        # Jagged obsidian crystal spires + high-tier Amethyst & Gold veins
-        parts.append(_diorama_part("cube", (0.82, 0.92, -0.74), (0.34, 1.08, 0.34), (34, 28, 46), rot=(0, 22, 0)))
+        # Orc-held lava crag: stepped basalt peak with a molten crater and a lava spill
+        for w, y, h, rgb in ((0.72, 0.53, 0.30, (46, 36, 38)), (0.52, 0.83, 0.30, (60, 46, 44)), (0.34, 1.13, 0.30, (74, 54, 46))):
+            parts.append(_diorama_part("cube", (0.82, y, -0.74), (w, h, w), rgb))
+            parts.append(_diorama_part("cube", (0.82, y, -0.74 + w * 0.5 + 0.02), (0.08, h, 0.03), (248, 92, 28), unlit=True))
+        parts.append(_diorama_part("cube", (0.82, 1.31, -0.74), (0.20, 0.06, 0.20), (255, 160, 48), unlit=True))
     elif biome_id == "dark_forest":
         # Deep forest-green mossy base + thick brown hollow tree keep + blue roof + crimson flag + campfire
         parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (28, 84, 36)))
