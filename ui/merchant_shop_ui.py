@@ -1459,10 +1459,10 @@ class MerchantShopUI:
                         self._close_confirm()
                         return True
                 return True
-            if key in ("y", "enter"):
+            if key in ("y", "1", "enter"):
                 self._execute_confirm_purchase()
                 return True
-            if key in ("n", "escape"):
+            if key in ("n", "2", "escape"):
                 self._close_confirm()
                 return True
             return True

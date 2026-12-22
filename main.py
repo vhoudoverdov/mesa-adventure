@@ -2151,7 +2151,7 @@ class MesaUrsinaApp:
         self._refresh_tomb_card()
 
         if announce_entry:
-            self.set_toast(f"Entered {self.tomb_dungeon.display_name} — {len(self.tomb_dungeon.rooms)} Chambers to Explore!", 3.4)
+            self.set_toast(f"Entered {self.tomb_dungeon.display_name}", 3.4)
 
     def _refresh_tomb_card(self) -> None:
         self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
@@ -2991,7 +2991,6 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.persist()
         self.mmo.push_combat(msg, rgb=rgb)
-        self.set_toast(msg, 3.0)
 
     def _handle_mace_right_click_spell(self) -> None:
         """Invoke the equipped charged mace's beneficial spell on an in-world Right-Click tap."""
@@ -3068,7 +3067,8 @@ class MesaUrsinaApp:
                 (255, 246, 196) if ev.kind in ("cast", "smite") else (255, 214, 120)
             )
             self.mmo.push_combat(ev.message, rgb=rgb)
-            self.set_toast(ev.message, 2.8)
+            if ev.kind == "alert":  # refusals (out of charges) stay visible; casts are chat only
+                self.set_toast(ev.message, 2.8)
 
     def _on_inventory_use_charge(self, slot_idx: int) -> None:
         """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
@@ -3128,7 +3128,6 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
             self.persist()
             self.mmo.push_combat(msg, rgb=(152, 226, 255))
-            self.set_toast(msg, 3.2)
             return
         if eff_type == "portal":
             reason = self.portal_blocked_reason()
@@ -3143,7 +3142,6 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
             self.persist()
             self.mmo.push_combat(msg, rgb=(152, 226, 255))
-            self.set_toast(msg, 3.0)
             return
         if not item.consume_charge():
             return
@@ -3209,14 +3207,16 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.persist()
         self.mmo.push_combat(msg, rgb=(152, 226, 255))
-        self.set_toast(msg, 3.0)
 
     def _on_inventory_equip(self, _slot_idx: int, msg: str) -> None:
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
         self._sync_equipped_gear()
-        self.set_toast(msg, 2.4)
+        if msg.startswith(("Equipped ", "Unequipped ")):
+            self.mmo.push_combat(msg, rgb=(226, 214, 178))  # chat only, no toast
+        else:
+            self.set_toast(msg, 2.4)  # refusals (requirements, full pack) stay visible
 
     def _on_inventory_consume(self, slot_idx: int) -> None:
         if self.player_effects.is_stopped:
@@ -4886,7 +4886,7 @@ class MesaUrsinaApp:
                 self._begin_portal_teleport()
             if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "portal", "debuff", "summon", "smite") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
-                if ev.kind in ("unwind", "portal", "summon", "smite") or (ev.kind == "cast" and " door " in ev.message):
+                if "fizzles" in ev.message:  # a failed cast stays visible; successful casts are chat only
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 self.player_aura_vis.update(
@@ -5129,8 +5129,7 @@ class MesaUrsinaApp:
                 rar = parse_item_rarity(getattr(near_drop.item, "rarity", "common"))
                 self.inventory_ui.refresh()
                 self.persist()
-                self.mmo.push_combat(msg, rgb=rar.color_rgb)
-                self.set_toast(msg, 3.0)
+                self.mmo.push_combat(msg, rgb=rar.color_rgb)  # chat only, no toast
             else:
                 self.set_toast(msg, 2.8)
             return
@@ -5439,7 +5438,6 @@ class MesaUrsinaApp:
         self.mmo.notify_local_player_camp(cx, cz)
         b_lbl = BIOME_DISPLAY_NAMES.get(dominant_biome(cx, cz), "the wilds").title()
         self.world_history.record(f"You pitched an Explorer Camp in {b_lbl}.", category="travel")
-        self.set_toast("Explorer Camp pitched!", 2.8)
         return True
 
     def _check_landmarks(self) -> None:
@@ -5760,6 +5758,8 @@ class MesaUrsinaApp:
             if key == "escape":
                 self.explorer_menu_ui.close()
                 return
+            if len(key) == 1 and key.isdigit() and self.explorer_menu_ui.handle_input(key):
+                return
             if key == "left mouse down":
                 if self.explorer_menu_ui.handle_click():
                     return
@@ -5808,6 +5808,8 @@ class MesaUrsinaApp:
         if self.mercenary_hire_ui.visible:
             if key == "escape":
                 self.mercenary_hire_ui.hide()
+            else:
+                self.mercenary_hire_ui.handle_key(key)
             return
         if self.fortress_notes_ui.is_open:
             if key in ("escape", "f"):

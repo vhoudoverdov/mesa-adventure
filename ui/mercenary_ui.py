@@ -262,6 +262,22 @@ class MercenaryHireUI:
         if self._on_close is not None:
             self._on_close()
 
+    def handle_key(self, key: str) -> bool:
+        """Number-key aliases: 1..N picks a contract card; with the replace bar up, 1 confirms and 2 cancels."""
+        if not self.visible or len(key) != 1 or not key.isdigit():
+            return False
+        num = int(key)
+        if self._pending_replace_id is not None:
+            if num == 1:
+                self._execute_hire(self._pending_replace_id)
+            elif num == 2:
+                self._cancel_replace()
+            return True
+        specs = list(MERCENARY_CATALOG.values())
+        if 1 <= num <= len(specs):
+            self._on_pick_merc(str(specs[num - 1]["species_id"]))
+        return True
+
     def _clear_dynamic(self) -> None:
         for ent in self._cards:
             destroy(ent)

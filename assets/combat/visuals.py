@@ -11,6 +11,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.combat.controller import CombatController, CombatEvent
 from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
+from ui.theme import ThemedText
 from ui.spell_fx_shapes import (
     build_arrow_glyph,
     build_fervor_cross,
@@ -1508,17 +1509,18 @@ class _GroundItemCalloutOverlay:
             45,
         )
         self.title = _layer(
-            Text(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.088), scale=0.62, color=color.white, use_tags=False),
+            ThemedText(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.088), scale=0.68, color=color.white, use_tags=False),
             46,
         )
         self.cat = _layer(
-            Text(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.062), scale=0.46, color=color.rgb32(166, 180, 206), use_tags=False),
+            ThemedText(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.062), scale=0.52, color=color.rgb32(166, 180, 206), use_tags=False),
             46,
         )
         self.body = _layer(
-            Text(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.034), scale=0.47, color=color.rgb32(216, 224, 238), use_tags=False),
+            ThemedText(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.034), scale=0.54, color=color.rgb32(216, 224, 238), use_tags=False),
             46,
         )
+        self._pane_w: float = self._PANE_W
         self._pane_h: float = 0.21
         self._last_key: str = ""
         self._last_drop_ident: tuple[Any, int] | None = None
@@ -1540,15 +1542,16 @@ class _GroundItemCalloutOverlay:
             from assets.items import parse_item_rarity
             from assets.items.rolls import format_affix_label
             from core.currency import format_copper
+            from ui.inventory_ui import compute_tooltip_width, wrap_tooltip_line
 
             rar = parse_item_rarity(getattr(item, "rarity", "common"))
             lines: list[str] = []
             for k, v in (getattr(item, "stats", None) or {}).items():
-                lines.append(f"{k}: {v}")
+                lines.extend(wrap_tooltip_line(f"{k}: {v}"))
             for afx in getattr(item, "affixes", ()) or ():
                 lbl = format_affix_label(afx)
                 if lbl:
-                    lines.append(lbl)
+                    lines.extend(wrap_tooltip_line(lbl))
             if getattr(item, "value_copper", 0) > 0:
                 lines.append(f"Value: {format_copper(item.value_copper)}")
             desc = getattr(item, "description", "") or ""
@@ -1583,20 +1586,21 @@ class _GroundItemCalloutOverlay:
                 self.cat.text = cat_s
                 self.body.text = body_s
                 n_lines = max(3, len(lines))
-                self._pane_h = max(0.16, 0.088 + n_lines * 0.0225)
-                self.border.scale = (self._PANE_W + 0.010, self._pane_h + 0.010)
-                self.bg.scale = (self._PANE_W, self._pane_h)
-                self.title.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.018)
-                self.cat.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.044)
-                self.body.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.070)
+                self._pane_h = max(0.16, 0.088 + n_lines * 0.024)
+                self._pane_w = compute_tooltip_width(self.title, self.cat, self.body, min_w=self._PANE_W)
+                self.border.scale = (self._pane_w + 0.010, self._pane_h + 0.010)
+                self.bg.scale = (self._pane_w, self._pane_h)
+                self.title.position = (-self._pane_w * 0.5 + 0.018, self._pane_h * 0.5 - 0.018)
+                self.cat.position = (-self._pane_w * 0.5 + 0.018, self._pane_h * 0.5 - 0.044)
+                self.body.position = (-self._pane_w * 0.5 + 0.018, self._pane_h * 0.5 - 0.072)
 
         ix, iy = float(p2d[0]), float(p2d[1])
         from ursina import window
 
         half_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
         # Suspend the floating stat pane above & slightly to the right (or left near screen edge)
-        off_x = 0.14 if ix < half_w - self._PANE_W - 0.18 else -0.14
-        px_u = max(-half_w + self._PANE_W * 0.5 + 0.02, min(half_w - self._PANE_W * 0.5 - 0.02, ix + off_x))
+        off_x = 0.14 if ix < half_w - self._pane_w - 0.18 else -0.14
+        px_u = max(-half_w + self._pane_w * 0.5 + 0.02, min(half_w - self._pane_w * 0.5 - 0.02, ix + off_x))
         py_u = max(-0.46 + self._pane_h * 0.5, min(0.46 - self._pane_h * 0.5, iy + self._pane_h * 0.5 + 0.11))
         self.pane_root.position = (px_u, py_u)
 
