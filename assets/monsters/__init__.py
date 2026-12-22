@@ -36,6 +36,7 @@ from assets.monsters.congregation import Congregation
 from assets.monsters.horse import BrownHorse, Horse
 from assets.monsters.ink_blot import InkBlot
 from assets.monsters.lizard import Lizard
+from assets.monsters.rattlesnake import Rattlesnake
 from assets.monsters.loot_chest import (
     DEFAULT_LOCKED_CHEST_TRAP,
     ChestTrap,
@@ -183,6 +184,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "frog": Frog,
     "lantern_turtle": LanternTurtle,
     "lizard": Lizard,
+    "rattlesnake": Rattlesnake,
     "crab": Crab,
     "glow_moth": GlowMoth,
     "firefly": Firefly,
@@ -310,6 +312,7 @@ __all__ = [
     "Frog",
     "LanternTurtle",
     "Lizard",
+    "Rattlesnake",
     "Crab",
     "GlowMoth",
     "Firefly",

@@ -1618,7 +1618,7 @@ class _GroundItemCalloutOverlay:
 
 
 _TINY_CRITTERS: frozenset[str] = frozenset(
-    ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth", "church_mouse")
+    ("firefly", "butterfly", "frog", "snake", "rattlesnake", "lizard", "crab", "squirrel", "stoat", "glow_moth", "church_mouse")
 )
 
 

@@ -985,6 +985,49 @@ class WorldScene:
             self._box((cx, by + 1.89 * sc, cz), (0.10 * sc, 0.07 * sc, 0.10 * sc), (255, 236, 112), rot_y=rot_deg + 45.0, parent=piv_u, emissive=True)
         self.data.add_collider(cx, cz, 0.28 * sc)
 
+    def _bone_beam(
+        self, parent: Entity, start: tuple[float, float, float], yaw: float, tilt: float,
+        length: float, thick: float, rgb: tuple[int, int, int],
+    ) -> tuple[float, float, float]:
+        """Square beam from `start`, tilted from vertical toward `yaw`; returns its far end in `parent` space."""
+        heading = Entity(parent=parent, position=start, rotation_y=yaw)
+        lean = Entity(parent=heading, rotation_x=tilt)
+        self._box((0, length / 2, 0), (thick, length + thick * 0.4, thick), rgb, parent=lean)
+        end = parent.getRelativePoint(lean, Vec3(0, length, 0))
+        return (end[0], end[1], end[2])
+
+    def _add_longhorn_skull(self, sx: float, sz: float, rot_deg: float, with_ribs: bool, sc: float = 1.1) -> None:
+        """Sun-bleached longhorn skull (optionally with a half-buried ribcage); walk-over scenery, no collider."""
+        parent = self._static_parent(sx, sz, emissive=False)
+        if getattr(parent, "_is_skip_static", False):
+            return
+        bone, bone_d, tip, hole = (220, 208, 178), (178, 164, 134), (232, 224, 204), (58, 40, 32)
+        piv = Entity(parent=parent, position=(sx, float(sample_terrain_height(sx, sz)), sz), rotation_y=rot_deg, scale=sc)
+        head = Entity(parent=piv, rotation_x=-4)
+        self._box((0, 0.22, -0.05), (0.42, 0.26, 0.34), bone, parent=head)     # cranium
+        self._box((0, 0.36, -0.08), (0.34, 0.07, 0.24), bone_d, parent=head)   # brow ridge
+        self._box((0, 0.17, 0.24), (0.28, 0.18, 0.28), bone, parent=head)      # muzzle
+        self._box((0, 0.13, 0.47), (0.18, 0.12, 0.22), bone, parent=head)
+        self._box((0, 0.12, 0.60), (0.14, 0.08, 0.06), bone_d, parent=head)
+        for s in (-1, 1):
+            self._box((s * 0.13, 0.35, 0.09), (0.12, 0.05, 0.12), hole, parent=head)   # eye sockets
+            self._box((s * 0.05, 0.20, 0.56), (0.04, 0.03, 0.09), hole, parent=head)   # nostrils
+            a = self._bone_beam(head, (s * 0.18, 0.28, -0.08), s * 90, 86, 0.36, 0.13, bone_d)
+            b = self._bone_beam(head, a, s * 74, 60, 0.28, 0.10, bone)
+            self._bone_beam(head, b, s * 30, 36, 0.24, 0.065, tip)
+        if not with_ribs:
+            return
+        for i in range(4):
+            z = -0.52 - i * 0.23
+            k = 1.0 - i * 0.12
+            self._box((0, 0.34 * k, z), (0.13, 0.11, 0.20), bone_d, parent=piv)  # vertebra
+            for s in (-1, 1):
+                if i == 2 and s == 1:
+                    continue  # one rib has broken off
+                a = self._bone_beam(piv, (s * 0.05, 0.34 * k, z), s * 90, 84, 0.26 * k, 0.075, bone)
+                b = self._bone_beam(piv, a, s * 90, 142, 0.24 * k, 0.065, bone)
+                self._bone_beam(piv, b, s * 90, 182, 0.18 * k, 0.055, bone)
+
     def _add_wildflowers(self, fx: float, fz: float, sc: float, variant: int) -> None:
         """Delicate clusters of meadow wildflowers or alpine frost-berries (no collision)."""
         fy = float(sample_terrain_height(fx, fz))
@@ -1995,6 +2038,14 @@ class WorldScene:
             sc = float(rng.uniform(0.55, 1.65))
             bi = int(rng.integers(0, 3)) if rng.random() < 0.38 else -1
             self._add_cactus(cx, cz, sc=sc, rot_deg=float(rng.uniform(-60, 60)), palette_idx=k, bloom_idx=bi)
+
+        # Longhorn skulls bleaching among the cacti: hand-spaced (>= 18u apart), some with ribcages
+        for sx, sz, rot_d, ribs in (
+            (10.0, -10.0, 150.0, True), (-22.0, -3.7, 215.0, False), (29.9, -17.8, 95.0, False),
+            (-19.6, 31.7, 185.0, True), (-32.7, 13.3, 250.0, False), (27.6, 11.3, 130.0, True),
+            (-26.7, -23.7, 20.0, False),
+        ):
+            self._add_longhorn_skull(sx, sz, rot_deg=rot_d, with_ribs=ribs)
 
         # =====================================================================
         # 2. SCENIC TRANSITIONAL BORDERLANDS (Mixed Foothill Trees)

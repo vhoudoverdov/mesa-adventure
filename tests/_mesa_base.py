@@ -24,6 +24,7 @@ from assets.monsters import (
     GlowMoth,
     Humanoid,
     Lizard,
+    Rattlesnake,
     LootChest,
     Mage,
     Monster,

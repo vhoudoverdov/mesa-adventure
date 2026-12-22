@@ -906,15 +906,6 @@ _WAVE_REPLY_LINES = [
     "yo! good to see another adventurer!",
 ]
 
-_CAMP_REACT_LINES = [
-    "cozy camp spot!",
-    "mind if i warm up by your fire?",
-    "nice tent setup!",
-    "looks super peaceful here!",
-    "smart pitching camp before the temperature drops!",
-    "careful if we're near Boreal Taiga—bears love sniffing warm campfires!",
-]
-
 
 def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
@@ -1948,7 +1939,7 @@ class MMOSimulator:
                 cheered += 1
 
     def notify_local_player_camp(self, cx: float, cz: float) -> None:
-        """Announce a newly pitched player camp and let nearby wanderers react."""
+        """Announce a newly pitched player camp."""
         b_name = BIOME_DISPLAY_NAMES[dominant_biome(cx, cz)].title()
         self.push_chat(
             ChatMessage(
@@ -1959,11 +1950,6 @@ class MMOSimulator:
                 is_system=True,
             )
         )
-        reacted = 0
-        for sp in self.players:
-            if math.hypot(sp.x - cx, sp.z - cz) < 16.0 and reacted < 2:
-                self._say(sp, self.rng.choice(_CAMP_REACT_LINES), duration=4.2, to_log=True)
-                reacted += 1
 
     def notify_local_player_mine(
         self,
