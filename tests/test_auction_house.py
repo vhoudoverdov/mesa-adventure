@@ -86,6 +86,17 @@ class TestAuctionHouse(unittest.TestCase):
         self.assertFalse(ok4)
         self.assertEqual(d4, 0)
 
+    def test_bid_limit_is_coin_in_hand_plus_own_escrow(self) -> None:
+        im = _im()
+        L = _rich_listing(im)
+        ah = im.auction
+        L.buyout = 0
+        need = L.min_next_bid()
+        self.assertEqual(ah.bid_limit(L, need), need)
+        self.assertFalse(ah.place_bid(L.uid, need + 1, wallet=need)[0])
+        self.assertTrue(ah.place_bid(L.uid, need, wallet=need)[0])
+        self.assertEqual(ah.bid_limit(L, 7), need + 7)
+
     def test_player_wins_at_close_and_gets_the_exact_piece_via_claims(self) -> None:
         im = _im()
         L = _rich_listing(im)
@@ -228,6 +239,52 @@ class TestAuctionHouse(unittest.TestCase):
         holders = {l.holder for l in im.lots}
         handles = {e.handle for e in em.virtual_explorers.explorers}
         self.assertTrue(holders & handles, "no virtual explorer ever won a lot")
+
+    def test_explorer_bids_and_fees_come_out_of_their_savings(self) -> None:
+        em = EmergenceManager(seed=11)
+        im, ah = em.item_market, em.item_market.auction
+        L = _rich_listing(im)
+        L.buyout = 0
+        a, b = em.virtual_explorers.explorers[:2]
+        a.savings_copper = b.savings_copper = 10 ** 9
+        ah._take_top(L, a.handle, a.handle, 1000)
+        self.assertEqual(a.savings_copper, 10 ** 9 - 1000)
+        ah._take_top(L, b.handle, b.handle, 1100)                      # outbid: refunded
+        self.assertEqual((a.savings_copper, b.savings_copper), (10 ** 9, 10 ** 9 - 1100))
+        self.assertTrue(ah.place_bid(L.uid, 1200, wallet=10 ** 9)[0])  # the player outbids: refunded
+        self.assertEqual(b.savings_copper, 10 ** 9)
+        for e in em.virtual_explorers.explorers:
+            e.savings_copper = 0
+        self.assertTrue(all(ah._pick_bidder(L, 100, random.Random(i))[0] != a.handle for i in range(50)))
+
+        lot = next(l for l in im.lots if l.uid not in ah.lot_uids() and not l.lost_in)
+        lot.holder = a.handle
+        self.assertFalse(ah.list_lot(lot, random.Random(1)))           # cannot cover the fee
+        a.savings_copper = 10 ** 9
+        self.assertTrue(ah.list_lot(lot, random.Random(1)))
+        mine = ah.listings[-1]
+        fee = deposit_for(mine.fair, mine.duration)
+        self.assertEqual(a.savings_copper, 10 ** 9 - fee)
+        ah._take_top(mine, "merchant_garrick", "Master Garrick", 2000)
+        ah._close(mine)                                                # sold: proceeds less the cut
+        self.assertEqual(a.savings_copper, 10 ** 9 - fee + 2000 - int(round(2000 * SALE_CUT)))
+
+    def test_broke_delve_leader_gets_no_free_supplies(self) -> None:
+        em = EmergenceManager(seed=21)
+        ah = em.item_market.auction
+        garnet = make_inventory_item("gem_blood_garnet", quantity=2)
+        ah.consign_supply(garnet, 2, garnet.value_copper, hours=48)
+        leader = em.virtual_explorers.explorers[0]
+        leader.purse_copper = leader.savings_copper = 0
+        self.assertEqual(ah.purchase_delve_supplies([leader], None, random.Random(1))[0], 0)
+        self.assertEqual(ah.pending_claims(), 0)
+
+    def test_explorer_savings_persist(self) -> None:
+        sim = EmergenceManager(seed=11).virtual_explorers
+        sim.explorers[0].savings_copper = 1234
+        other = EmergenceManager(seed=11).virtual_explorers
+        other.load_dict(sim.to_dict())
+        self.assertEqual(other.explorers[0].savings_copper, 1234)
 
     # --- balance / exploit guards --------------------------------------------------------------------------
     def test_npc_listings_never_open_below_sixty_percent_of_fair_value(self) -> None:

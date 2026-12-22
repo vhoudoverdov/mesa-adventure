@@ -516,10 +516,16 @@ class AuctionHouseUI:
             return
         self._b_watch.show(True)
         self._b_watch.label("Unwatch" if r.uid in self._ah.watched else "Watch")
-        self._bid = max(self._bid, r.min_next_bid()) if r.bidder_id != PLAYER else max(self._bid, r.current_bid + 1)
-        self._bid_lbl.text = f"Your bid: {format_copper(self._bid)}"
+        floor = r.min_next_bid() if r.bidder_id != PLAYER else r.current_bid + 1
+        limit = self._ah.bid_limit(r, self._cur.total_copper)
+        affordable = limit >= floor
+        self._bid = max(floor, min(self._bid, limit))
+        if affordable:
+            self._bid_lbl.text = f"Your bid: {format_copper(self._bid)}" + ("  (all you have)" if self._bid >= limit else "")
+        else:
+            self._bid_lbl.text = f"Not enough coin to bid ({format_copper(floor)} needed)"
         for b in (self._b_min, self._b_dec, self._b_inc, self._b_inc2, self._b_bid):
-            b.show(True)
+            b.show(affordable)
         self._b_bid.label("Raise Bid" if r.bidder_id == PLAYER else "Place Bid")
         self._b_buy.show(bool(r.buyout))
         if r.buyout:
@@ -579,7 +585,7 @@ class AuctionHouseUI:
             self._bid = self._bid + max(1, min_raise(self._bid))
         else:
             self._bid = self._bid + max(1, int(self._bid * 0.25))
-        self._paint_detail()
+        self._paint_detail()                        # clamps to what the purse can cover
 
     def _do_bid(self) -> None:
         r = self._selected()
