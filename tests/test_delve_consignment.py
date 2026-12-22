@@ -40,6 +40,14 @@ class TestDelveConsignment(unittest.TestCase):
         self.assertEqual(len(em2.item_market.auction.supply_lots), 1)
         self.assertEqual(em2.item_market.auction.supply_lots[0].qty, 4)
 
+    def test_cheap_index_lowers_supply_cap_below_vendor_price(self) -> None:
+        bolts = make_inventory_item("bolts", quantity=5)
+        for index in (0.6, 0.8, 0.95, 1.0, 1.5):
+            cap = supply_price_cap(bolts, index)
+            net = cap - int(cap * SUPPLY_SALE_CUT)
+            self.assertLess(net, vendor_buy_unit_price(bolts) * index, index)
+        self.assertEqual(supply_price_cap(bolts, 1.5), supply_price_cap(bolts))
+
     def test_delve_crew_buys_consigned_supplies_and_pays_claims(self) -> None:
         em = EmergenceManager(seed=21)
         ah = em.item_market.auction

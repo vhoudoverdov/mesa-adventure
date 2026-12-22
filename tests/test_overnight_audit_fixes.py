@@ -86,12 +86,15 @@ class TestOvernightAuditFixes(unittest.TestCase):
 
     def test_inn_stations_refine_and_age_when_stash_is_full(self) -> None:
         from assets.items import make_inventory_item
+        from assets.items.cooking_items import add_ingredient_to_inventory
         from assets.professions.core import PlayerProfile
+        from assets.professions.herbalism import HERB_CATALOG
 
         prof = PlayerProfile()
-        for _ in range(24):
+        for _ in range(23):
             prof.inn_stash.add_item(make_inventory_item("longsword", 1))
         prof.inn_stash.add_item(make_inventory_item("pot_minor_healing_d", 1))
+        add_ingredient_to_inventory(prof.inn_stash, HERB_CATALOG[0].id, 2)  # the cask's ingredients
         self.assertEqual(prof.inn_stash.used_slots, 25)
 
         prof.emergence.inn_stations.unlocked.add("aging_cask")

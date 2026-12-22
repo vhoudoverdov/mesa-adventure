@@ -17,7 +17,7 @@ from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
-from core import merc_roster
+from core import merc_roster, merc_wages
 from assets.monsters.mercenary import (
     MERC_START_LEVEL,
     MERC_STAT_FOCUS,
@@ -408,6 +408,20 @@ class MercenaryHireUI:
                 ),
                 76,
             )
+
+            if not fallen:
+                wage = merc_wages.weekly_wage(cost_c, card_lv - MERC_START_LEVEL)
+                _ui_layer(
+                    Text(
+                        parent=card,
+                        text=f"Wage {format_copper(wage)} / week",
+                        position=(0.0, -0.102),  # between the description and the Hire button
+                        origin=(0, 0),
+                        scale=0.54,
+                        color=color.rgb32(216, 208, 186),
+                    ),
+                    77,
+                )
 
             if is_current:
                 # Already hired: no option to hire the same mercenary again.

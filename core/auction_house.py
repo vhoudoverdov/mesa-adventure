@@ -94,7 +94,7 @@ def deposit_for(fair_copper: int) -> int:
 CONSIGNABLE_CATEGORIES: frozenset[str] = frozenset({"consumable", "ammo", "ingredient"})
 MAX_SUPPLY_LOTS: int = 12
 SUPPLY_SALE_CUT: float = 0.05           # 5% House cut on consigned delve supplies
-SUPPLY_PRICE_CAP_MULT: float = 1.05     # <= 1.05x fair value (strictly below vendor 1.10x commodity buy markup)
+SUPPLY_PRICE_CAP_MULT: float = 1.05     # <= 1.05x fair value, scaled down while the market index is below 1.0
 
 
 def hot_goods_hours(item: Any) -> float:
@@ -141,10 +141,11 @@ def is_consignable(item: Any) -> bool:
         return False
 
 
-def supply_price_cap(item_or_fair: Any) -> int:
+def supply_price_cap(item_or_fair: Any, index: float = 1.0) -> int:
     """Max allowed unit price for consigned supplies (keeps vendor commodities non-flippable)."""
     fair = int(item_or_fair) if isinstance(item_or_fair, (int, float)) else max(1, int(getattr(item_or_fair, "value_copper", 1)))
-    return max(1, int(fair * SUPPLY_PRICE_CAP_MULT))
+    # A vendor charges 1.10x fair * index, so a cap that ignored a cheap index would allow buy-and-consign flips.
+    return max(1, int(fair * SUPPLY_PRICE_CAP_MULT * min(1.0, float(index))))
 
 
 @dataclass
@@ -345,7 +346,7 @@ class AuctionHouse:
         if hours not in DURATIONS:
             return None, "Choose a 12, 24 or 48 hour consignment."
         fair = max(1, int(getattr(item, "value_copper", 1)))
-        cap = supply_price_cap(fair)
+        cap = supply_price_cap(fair, self.market.price_multiplier_for_item(item))
         unit_price = max(1, min(int(unit_price), cap))
         item_dict = item.to_dict()
         item_dict["quantity"] = qty

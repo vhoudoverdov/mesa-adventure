@@ -432,7 +432,7 @@ class AuctionHouseUI:
         elif isinstance(r, tuple):
             it = r[2]
             if self._tab == "supplies":
-                self._start = max(1, min(int(it.value_copper), supply_price_cap(it)))
+                self._start = max(1, min(int(it.value_copper), supply_price_cap(it, self._market.price_multiplier_for_item(it))))
                 self._buyout = 0
             else:
                 appraised = max(1, int(it.value_copper * self._market.price_multiplier_for_item(it)))
@@ -526,7 +526,7 @@ class AuctionHouseUI:
             self._b_buy.label("Buyout")
 
     def _paint_consign(self, item: Any) -> None:
-        cap = supply_price_cap(item)
+        cap = supply_price_cap(item, self._market.price_multiplier_for_item(item))
         self._start = max(1, min(self._start, cap))
         self._d_name.text = f"{item.name} x{item.quantity}"
         self._d_name.color = color.rgb32(*_RARITY_RGB.get(str(item.rarity), (52, 36, 24)))

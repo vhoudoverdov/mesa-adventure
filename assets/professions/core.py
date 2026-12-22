@@ -194,6 +194,7 @@ class PlayerProfile:
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
+    merc_wage_due_day: int | None = None  # realm day the next weekly wage falls due (`core.merc_wages`)
     merc_roster: dict[str, dict[str, Any]] = field(default_factory=dict)  # `core.merc_roster` (levels/gear/fallen)
     active_pet: str = ""  # `core.pets` cosmetic familiar currently following the player ("" = none)
     pets_discovered: set[str] = field(default_factory=set)  # pet ids ever summoned (Catch Book Menagerie tab)
@@ -330,6 +331,7 @@ class PlayerProfile:
             "economy_version": ECONOMY_VERSION,
             "mercenary_data": self.mercenary_data,
             "merc_errand": self.merc_errand,
+            "merc_wage_due_day": self.merc_wage_due_day,
             "merc_roster": self.merc_roster,
             "active_pet": str(self.active_pet or ""),
             "pets_discovered": sorted(self.pets_discovered),
@@ -425,6 +427,8 @@ class PlayerProfile:
         prof.active_pet = raw_active if raw_active in PET_SPEC_BY_ID else ""
         if prof.active_pet:
             prof.pets_discovered.add(prof.active_pet)
+        raw_due = data.get("merc_wage_due_day")
+        prof.merc_wage_due_day = int(raw_due) if isinstance(raw_due, (int, float)) and not isinstance(raw_due, bool) else None
         raw_errand = data.get("merc_errand")
         prof.merc_errand = dict(raw_errand) if isinstance(raw_errand, dict) and prof.mercenary_data else None
         if "level" not in data:

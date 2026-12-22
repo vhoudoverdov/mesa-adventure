@@ -3,7 +3,8 @@
 Owned by `EmergenceManager.inn_stations` and ticked hourly against `profile.inn_stash`
 once the player owns the permanent room at The Pinecrest Inn (25,000c):
 - **Herb Drying Rack** (1,500c + 5x herbs): every 12h, cures 2 normal herbs in the stash -> 1 Shiny herb.
-- **Elixir Aging Cask** (2,500c + 5x herbs): every 18h, ages 1 Draught (`_d`) -> Tincture (`_t`) or Tincture (`_t`) -> Elixir (`_e`).
+- **Elixir Aging Cask** (2,500c + 5x herbs): every 18h, ages 1 Draught (`_d`) -> Tincture (`_t`) or Tincture (`_t`) -> Elixir (`_e`),
+  using up the same stashed herbs / catalyst as the vendor service (`core.vendor_services.AGING_STEPS`), with no fee.
 - **Smelting Crucible** (3,000c + 5x ore): every 16h, refines 3 normal mined ores in the stash -> 1 Shiny mineral.
 """
 from __future__ import annotations
@@ -43,7 +44,7 @@ INN_STATIONS: tuple[InnStationSpec, ...] = (
         raw_good="herbs",
         raw_qty=5,
         interval_hours=18.0,
-        blurb="Ages 1 stashed Draught->Tincture or Tincture->Elixir every 18h.",
+        blurb="Every 18h ages 1 potion: Draught->Tincture (2 herbs) or Tincture->Elixir (4 herbs + Fen Dew).",
     ),
     InnStationSpec(
         "smelting_crucible",
@@ -194,6 +195,9 @@ class InnStationsSim:
         return None
 
     def _age_potion(self, stash: Any) -> str | None:
+        """Mature the first potion whose ingredients are also stashed (vendor recipe, minus the coin fee)."""
+        from core.vendor_services import AGING_STEPS, _catalyst_count, _consume_catalyst, _tier_of
+
         for bag in getattr(stash, "bags", ()):
             for idx, it in enumerate(bag.slots):
                 if it is None or getattr(it, "equipped", False):
@@ -203,6 +207,11 @@ class InnStationsSim:
                     continue
                 out_id = aged_potion_id(iid)
                 if out_id is None or get_item(out_id) is None:
+                    continue
+                step = AGING_STEPS.get(_tier_of(iid))
+                if step is None or _count_raw_in_inventory(stash).get("herbs", 0) < step.herbs:
+                    continue
+                if step.catalyst_id is not None and _catalyst_count(stash, step.catalyst_id) < 1:
                     continue
                 out_item = make_inventory_item(out_id, quantity=1)
                 in_name = it.name
@@ -215,6 +224,9 @@ class InnStationsSim:
                     if stash.add_item(out_item) is None:
                         return None
                     it.quantity -= 1
+                _consume_raw_from_inventory(stash, "herbs", step.herbs)
+                if step.catalyst_id is not None:
+                    _consume_catalyst(stash, step.catalyst_id, 1)
                 return f"Elixir Aging Cask matured {in_name} into {out_item.name}."
         return None
 

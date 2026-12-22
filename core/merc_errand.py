@@ -62,6 +62,12 @@ class MercErrand:
     quest_count: int = 0
     state: str = LEAVING
     fade_t: float = 0.0  # seconds elapsed within the current leaving/returning fade
+    departing: bool = False  # unpaid wages: fade out for good (never persisted as an errand)
+
+    @classmethod
+    def depart(cls, merc: Any) -> "MercErrand":
+        """A one-way fade-out (`core.merc_wages`): the caller drops the errand on the ``"gone"`` event."""
+        return cls(merc=merc, total_s=0.0, remaining_s=0.0, departing=True)
 
     @classmethod
     def start(cls, merc: Any, quest_count: int, fee: int) -> "MercErrand":
