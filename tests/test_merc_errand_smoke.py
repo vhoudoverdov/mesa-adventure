@@ -136,17 +136,19 @@ class TestMercErrandSmoke(unittest.TestCase):
         game.active_mercenary = merc
         game.world_data.monsters.append(merc)
         purse = game.profile.currency.total_copper
-        today = merc_wages.day_number(game.world_history.calendar)
         wage = game._mercenary_wage(merc)
 
         game.profile.currency.total_copper = wage
-        game.profile.merc_wage_due_day = today
+        game.profile.merc_wage_hours_left = 0.0
         game._update_merc_wages()
         self.assertIs(game.active_mercenary, merc)
         self.assertEqual(game.profile.currency.total_copper, 0)
-        self.assertEqual(game.profile.merc_wage_due_day, today + merc_wages.WAGE_PERIOD_DAYS)
+        self.assertEqual(game.profile.merc_wage_hours_left, merc_wages.WAGE_PERIOD_HOURS)
 
-        game.profile.merc_wage_due_day = today
+        game.update()  # the world clock runs the countdown down
+        self.assertLess(game.profile.merc_wage_hours_left, merc_wages.WAGE_PERIOD_HOURS)
+
+        game.profile.merc_wage_hours_left = 0.0
         game._update_merc_wages()
         self.assertTrue(game._errand.departing)
         self.assertEqual(merc.speech_text, merc_wages.DEPARTURE_LINES["merc_rogue"])
@@ -160,7 +162,7 @@ class TestMercErrandSmoke(unittest.TestCase):
 
         game.combat_vis._evict_monster_visual(merc.id)
         game.profile.merc_roster.pop("merc_rogue", None)
-        game.profile.merc_wage_due_day = None
+        game.profile.merc_wage_hours_left = None
         game.profile.currency.total_copper = purse
 
 

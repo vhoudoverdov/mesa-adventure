@@ -4,6 +4,9 @@ The hire fee covers the first week. Every `WAGE_PERIOD_DAYS` in-game days after 
 player's purse; if they cannot cover it the mercenary says so, fades out and goes back to Captain Vane, keeping
 level, gear and bag in `core.merc_roster` until re-hired (no back pay, the normal hire fee applies).
 
+The week is tracked as in-game hours left (`PlayerProfile.merc_wage_hours_left`), never as a calendar date:
+`WorldCalendar` restarts at day 0 each session, so only a countdown survives a save/reload.
+
 Pure logic (no Ursina). `main.py` settles wages only while the player is outdoors and the mercenary is present
 (not away on an errand), and owns the fade-out (`core.merc_errand.MercErrand.depart`).
 """
@@ -12,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 WAGE_PERIOD_DAYS: int = 7
+WAGE_PERIOD_HOURS: float = WAGE_PERIOD_DAYS * 24.0
 WAGE_HIRE_FRACTION: float = 0.10  # weekly wage at starting level, as a share of the hire fee
 WAGE_LEVEL_STEP: float = 0.05     # +5% of that base per level above the starting level
 
@@ -29,20 +33,22 @@ def weekly_wage(hire_cost_copper: int, levels_gained: int = 0) -> int:
     return int(round(base * (1.0 + WAGE_LEVEL_STEP * max(0, int(levels_gained)))))
 
 
-def day_number(calendar: Any) -> int:
-    """Absolute realm day (100-day years)."""
-    return int(calendar.year) * 100 + int(calendar.day)
+def tick(hours_left: float | None, game_hours: float) -> float | None:
+    """Run the countdown down by elapsed world time (``None`` = no week started)."""
+    if hours_left is None:
+        return None
+    return max(0.0, hours_left - max(0.0, game_hours))
 
 
-def settle(due_day: int | None, today: int, wage: int, currency: Any) -> tuple[str, int]:
-    """Returns `(status, next_due_day)`; status is ``"not_due"``, ``"paid"`` or ``"unpaid"``.
+def settle(hours_left: float | None, wage: int, currency: Any) -> tuple[str, float]:
+    """Returns `(status, hours_left)`; status is ``"not_due"``, ``"paid"`` or ``"unpaid"``.
 
-    A missing `due_day` (a save from before wages existed) starts a full free week. A long gap charges one wage.
+    A missing countdown (a save from before wages existed) starts a full free week. A long gap charges one wage.
     """
-    if due_day is None:
-        return "not_due", today + WAGE_PERIOD_DAYS
-    if today < due_day:
-        return "not_due", due_day
+    if hours_left is None:
+        return "not_due", WAGE_PERIOD_HOURS
+    if hours_left > 0.0:
+        return "not_due", hours_left
     if not currency.spend(wage):
-        return "unpaid", due_day
-    return "paid", today + WAGE_PERIOD_DAYS
+        return "unpaid", 0.0
+    return "paid", WAGE_PERIOD_HOURS
