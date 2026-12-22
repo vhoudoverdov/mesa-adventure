@@ -565,6 +565,60 @@ FORGE_RECIPES: tuple[ForgeRecipe, ...] = (
         requires_catalyst="lapidary_flux",
         color_rgb=(118, 246, 94),
     ),
+    # --- Essence-Bound Treatments (mined minerals + one essence from disenchanting, per batch) ---
+    ForgeRecipe(
+        id="forge_mote_whetstone",
+        name="Mote-Honed Whetstone",
+        kind="whetstone",
+        rarity="uncommon",
+        min_level=3,
+        deposits=(("silver", 2),),
+        value_copper=90,
+        description="A silvered stone quickened with a Faded Mote; the edge it leaves hums softly.",
+        duration_s=240.0,
+        damage_bonus=9,
+        mw_damage_bonus=12,
+        requires_catalyst="faded_mote",
+        color_rgb=(96, 178, 255),
+    ),
+    ForgeRecipe(
+        id="forge_storied_plates",
+        name="Storied Temper Plates",
+        kind="plating",
+        rarity="rare",
+        min_level=5,
+        deposits=(("gold", 1), ("quartz", 1)),
+        value_copper=220,
+        description="Gilt temper plates set with a Storied Shard, warding as their first owner once did.",
+        duration_s=300.0,
+        stat_deltas=(("vitality", 4),),
+        mw_stat_deltas=(("vitality", 5),),
+        resist_mods=(("water", 0.25), ("nature", 0.25), ("arcane", 0.25)),
+        mw_resist_mods=(("water", 0.35), ("nature", 0.35), ("arcane", 0.35)),
+        requires_catalyst="storied_shard",
+        color_rgb=(186, 112, 255),
+    ),
+    ForgeRecipe(
+        id="forge_hallowed_lens",
+        name="Hallowed Focusing Lens",
+        kind="crystal",
+        rarity="mythic",
+        min_level=8,
+        deposits=(("amethyst", 2),),
+        value_copper=320,
+        description="Amethyst ground around a Hallowed Ember, pouring its light back into a spent stave.",
+        duration_s=300.0,
+        staff_recharge=18,
+        mw_staff_recharge=24,
+        stat_deltas=(("magic", 3),),
+        mw_stat_deltas=(("magic", 4),),
+        spell_focus_pct=30.0,
+        mw_spell_focus_pct=40.0,
+        spell_cd_mult=0.85,
+        mw_spell_cd_mult=0.80,
+        requires_catalyst="hallowed_ember",
+        color_rgb=(255, 204, 72),
+    ),
 )
 
 FORGE_RECIPE_BY_ID: dict[str, ForgeRecipe] = {r.id: r for r in FORGE_RECIPES}
@@ -583,15 +637,31 @@ def mineral_id_from_item_id(item_id: str) -> tuple[str, bool] | None:
     return rest, shiny
 
 
+# Essences double as Forge catalysts: rarity of the disenchanted item -> essence item id.
+ESSENCE_BY_RARITY: dict[str, str] = {"magic": "rg_faded_mote", "renowned": "rg_storied_shard", "sacred": "rg_hallowed_ember"}
+ESSENCE_CATALYSTS: frozenset[str] = frozenset(i[3:] for i in ESSENCE_BY_RARITY.values())
+
+
+def catalyst_item_id(slug: str) -> str:
+    """A pack item id that satisfies the catalyst `slug`."""
+    return f"rg_{slug}" if slug in ESSENCE_CATALYSTS else f"pot_{slug}_d"
+
+
+def catalyst_label(slug: str) -> str:
+    return slug.replace("_", " ").title()
+
+
 def catalyst_slug_from_item_id(item_id: str) -> tuple[str, bool] | None:
-    """Return `(catalyst_slug, is_quintessence)` if `item_id` is an Alchemy forge catalyst (e.g. Lapidary Flux)."""
+    """Return `(catalyst_slug, is_quintessence)` if `item_id` is a forge catalyst (Lapidary Flux or an essence)."""
+    if isinstance(item_id, str) and item_id.startswith("rg_") and item_id[3:] in ESSENCE_CATALYSTS:
+        return item_id[3:], False
     if not isinstance(item_id, str) or not item_id.startswith("pot_lapidary_flux_"):
         return None
     return "lapidary_flux", item_id.endswith("_q")
 
 
 def is_forge_input(item_id: str) -> bool:
-    """True when `item_id` is accepted by the Forge tray (mined mineral or Alchemy Lapidary Flux)."""
+    """True when `item_id` is accepted by the Forge tray (mined mineral, Alchemy Lapidary Flux or an essence)."""
     return mineral_id_from_item_id(item_id) is not None or catalyst_slug_from_item_id(item_id) is not None
 
 
@@ -617,7 +687,7 @@ def deposit_counts_from_items(item_counts: dict[str, int]) -> tuple[dict[str, in
 
 
 def catalyst_counts_from_items(item_counts: dict[str, int]) -> dict[str, int]:
-    """Count Alchemy catalyst vials (e.g. `lapidary_flux`) placed in the Forge tray."""
+    """Count catalysts (`lapidary_flux` vials, essences) placed in the Forge tray."""
     cats: dict[str, int] = {}
     for item_id, qty in item_counts.items():
         if qty <= 0:
@@ -773,11 +843,35 @@ SALVAGEABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "shield",
 _SALVAGE_XP: dict[str, int] = {"common": 6, "magic": 14, "renowned": 30, "sacred": 60}
 
 
+HIGH_ROLL_QUALITY: float = 0.75      # Renowned/Sacred gear rolled this well yields a second essence
+
+
 def is_salvageable(item: object) -> bool:
     """True when an `InventoryItem` is unequipped non-stackable gear that can be smelted/salvaged."""
     if item is None or bool(getattr(item, "equipped", False)) or bool(getattr(item, "stackable", False)):
         return False
+    if str(getattr(item, "subtype", "") or "").lower() == "pet":  # familiar charms are never broken down
+        return False
     return str(getattr(item, "category", "") or "").lower() in SALVAGEABLE_CATEGORIES
+
+
+def is_disenchantable(item: object) -> bool:
+    """True for Magic-or-better salvageable gear, which also yields an essence."""
+    return is_salvageable(item) and str(getattr(item, "rarity", "") or "").lower() in ESSENCE_BY_RARITY
+
+
+def needs_salvage_confirm(item: object) -> bool:
+    """Gear that must never be destroyed on a single click: Magic-or-better, or socketed."""
+    return is_disenchantable(item) or int(getattr(item, "sockets", 0) or 0) > 0 or bool(getattr(item, "socketed_gems", None))
+
+
+def essence_yield(item: object) -> tuple[str, int] | None:
+    rarity = str(getattr(item, "rarity", "") or "").lower()
+    essence = ESSENCE_BY_RARITY.get(rarity)
+    if essence is None:
+        return None
+    high = rarity != "magic" and float(getattr(item, "roll_quality", -1.0)) >= HIGH_ROLL_QUALITY
+    return essence, 2 if high else 1
 
 
 def _first_mineral_of(deposit_type: str) -> str:
@@ -812,6 +906,7 @@ def salvage_preview(items: list[object]) -> str:
     n = len(items)
     if n == 0:
         return ""
+    verb = "Disenchant" if any(is_disenchantable(it) for it in items) else "Salvage"
     kinds: set[str] = set()
     for it in items:
         cat = str(getattr(it, "category", "") or "").lower()
@@ -823,25 +918,16 @@ def salvage_preview(items: list[object]) -> str:
             kinds.add("ore & herbs")
         else:
             kinds.add("smelted ore")
-    return f"Salvage {n} gear -> " + ", ".join(sorted(kinds))
+    if verb == "Disenchant":
+        kinds.add("essences")
+    return f"{verb} {n} gear -> " + ", ".join(sorted(kinds))
 
 
-def salvage_gear(
-    profile: PlayerProfile,
-    items: list[object],
-    rng: random.Random | None = None,
-) -> SalvageResult:
-    """Break down unequipped gear into mined minerals, herbs, and arcane catalysts; awards Mining XP.
-
-    Yields are tuned strictly below vendor gear buy prices so buying gear to salvage is never profitable.
-    """
+def salvage_outputs(mining_level: int, items: list[object], rng: random.Random) -> dict[str, int]:
+    """What breaking down `items` returns, without awarding XP. Socketed gems always come back intact."""
     from assets.professions.herbalism import HERB_CATALOG
 
-    rng = rng or random.Random()
-    prof = profile.get_profession("mining")
     out_counts: dict[str, int] = {}
-    xp = 0
-    salvaged = 0
 
     copper_id = _first_mineral_of("copper")
     silver_id = _first_mineral_of("silver")
@@ -854,14 +940,17 @@ def salvage_gear(
     for it in items:
         if not is_salvageable(it):
             continue
-        salvaged += 1
+        for gem_id in getattr(it, "socketed_gems", None) or ():
+            out_counts[gem_id] = out_counts.get(gem_id, 0) + 1
+        essence = essence_yield(it)
+        if essence is not None:
+            out_counts[essence[0]] = out_counts.get(essence[0], 0) + essence[1]
         rarity = str(getattr(it, "rarity", "common") or "common").lower()
         cat = str(getattr(it, "category", "") or "").lower()
         sub = str(getattr(it, "subtype", "") or "").lower()
         ac = _gear_class_of(it)
-        xp += _SALVAGE_XP.get(rarity, 6)
 
-        shiny_p = min(0.30, 0.04 + 0.02 * prof.level) if rarity in ("magic", "renowned", "sacred") else 0.0
+        shiny_p = min(0.30, 0.04 + 0.02 * mining_level) if rarity in ("magic", "renowned", "sacred") else 0.0
         shiny_suffix = "_shiny" if (shiny_p > 0.0 and rng.random() < shiny_p) else ""
 
         if cat == "trinket" or ac == "caster" or sub == "staff":
@@ -891,6 +980,23 @@ def salvage_gear(
             out_counts[iid] = out_counts.get(iid, 0) + qty
             if rarity in ("renowned", "sacred"):
                 out_counts["rg_silver_filings"] = out_counts.get("rg_silver_filings", 0) + 1
+    return out_counts
+
+
+def salvage_gear(
+    profile: PlayerProfile,
+    items: list[object],
+    rng: random.Random | None = None,
+) -> SalvageResult:
+    """Break down unequipped gear into minerals, herbs, catalysts, essences and gems; awards Mining XP.
+
+    Yields are tuned strictly below vendor gear buy prices so buying gear to salvage is never profitable.
+    """
+    prof = profile.get_profession("mining")
+    gear = [it for it in items if is_salvageable(it)]
+    out_counts = salvage_outputs(prof.level, gear, rng or random.Random())
+    salvaged = len(gear)
+    xp = sum(_SALVAGE_XP.get(str(getattr(it, "rarity", "common") or "common").lower(), 6) for it in gear)
 
     leveled_up = False
     if xp > 0:

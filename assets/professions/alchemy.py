@@ -141,6 +141,13 @@ REAGENT_CATALOG: tuple[ReagentSpec, ...] = (
                 lore="Glowing green powder scraped from Cinderstead's comet spire; sold exclusively by the Outskirts apothecary."),
     ReagentSpec("rg_fen_dew", "Fen-Dew", "catalyst", (("tide", 1), ("calm", 1)), price_copper=38, vendor=False, rgb=(150, 226, 196),
                 lore="Cold dew skimmed from fen lily pads at dawn; sold only by Bog-Witch Maren."),
+    # Magic essences: recovered only by disenchanting Magic-or-better gear at the Forge (never sold or dropped).
+    ReagentSpec("rg_faded_mote", "Faded Mote", "catalyst", (("arcane", 2),), price_copper=24, vendor=False, rgb=(96, 178, 255),
+                lore="A dim spark drawn out of a Magic item as it comes apart."),
+    ReagentSpec("rg_storied_shard", "Storied Shard", "catalyst", (("arcane", 2), ("clarity", 2)), price_copper=70, vendor=False, rgb=(186, 112, 255),
+                lore="A violet sliver that still remembers the deeds of the Renowned item it came from."),
+    ReagentSpec("rg_hallowed_ember", "Hallowed Ember", "catalyst", (("radiance", 2), ("arcane", 2)), price_copper=180, vendor=False, rgb=(255, 204, 72),
+                lore="The warm golden heart of a Sacred relic. It never quite goes out."),
     ReagentSpec(SLUDGE_ID, "Murky Sludge", "sludge", price_copper=2, vendor=False, rgb=(86, 80, 60),
                 lore="What a failed brew leaves behind. Worthless, but you could throw it at something."),
 )

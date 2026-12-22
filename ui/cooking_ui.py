@@ -13,6 +13,8 @@ Pure game logic lives in `assets/professions/cooking.py`; this module only owns 
 """
 from __future__ import annotations
 
+import random
+import textwrap
 from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
@@ -66,7 +68,8 @@ class CookingUI:
         self._icons: list[Entity | None] = [None] * MAX_COOK_SLOTS
         self.last_result_text: str = ""
         self._hover: int | None = None
-        self.mode: str = "cooking"  # "cooking" | "alchemy"
+        self.mode: str = "cooking"  # "cooking" | "alchemy" | "forge"
+        self.confirm_modal = None  # `DisenchantConfirmModal`, wired by the app; guards Magic+ and socketed gear
         self.brew_bonus_getter: Callable[[], float] | None = None  # world-pulse Quintessence bonus at the player's biome
 
         self.root = Entity(parent=camera.ui, position=self._PANEL_POS, enabled=False)
@@ -121,7 +124,7 @@ class CookingUI:
         self._recipe_line = _ui_layer(Text(parent=self.root, text="", origin=(0, 0), position=(0.0, -0.040), scale=0.78, color=color.rgb32(255, 232, 160), use_tags=False), 140)
         self._chance_line = _ui_layer(Text(parent=self.root, text="", origin=(0, 0), position=(0.0, -0.090), scale=0.70, color=color.rgb32(176, 214, 176), use_tags=False), 140)
         self._level_line = _ui_layer(Text(parent=self.root, text="", origin=(0, 0), position=(0.0, -0.140), scale=0.66, color=color.rgb32(176, 186, 206), use_tags=False), 140)
-        self._result_line = _ui_layer(Text(parent=self.root, text="", origin=(0, 0), position=(0.0, -0.185), scale=0.72, color=color.rgb32(255, 244, 196), use_tags=False), 140)
+        self._result_line = _ui_layer(Text(parent=self.root, text="", origin=(0, 0), position=(0.0, -0.176), scale=0.58, color=color.rgb32(255, 244, 196), use_tags=False), 140)
 
         self._btn_cook_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(-self._BTN_DX, self._BTN_Y), scale=(self._BTN_W, self._BTN_H), color=color.rgb32(170, 84, 36)), 112)
         self._cook_btn_text = _ui_layer(Text(parent=self.root, text="COOK", origin=(0, 0), position=(-self._BTN_DX, self._BTN_Y), scale=0.95, color=color.rgb32(255, 244, 214), use_tags=False), 150)
@@ -291,6 +294,8 @@ class CookingUI:
 
     def close(self) -> None:
         """Return every placed ingredient to the pack and hide the window."""
+        if self.confirm_modal is not None and self.confirm_modal.is_open:
+            self.confirm_modal.close()
         if not self.is_open and not any(s is not None for s in self.slots):
             return
         self.return_all()
@@ -324,7 +329,7 @@ class CookingUI:
             is_min = fc.is_forge_input(item.item_id)
             is_gear = fc.is_salvageable(item)
             if not is_min and not is_gear:
-                self._say("Forge takes mined ores/gems, Lapidary Flux, or unequipped gear to salvage.")
+                self._say("Forge takes mined ores/gems, Lapidary Flux, essences, or unequipped gear.")
                 return False
             if is_gear and self.forge_contents():
                 self._say("Clear minerals first before salvaging gear.")
@@ -476,31 +481,72 @@ class CookingUI:
     def do_forge(self) -> None:
         gear = self.salvage_items()
         if gear:
-            res = fc.salvage_gear(self.profile, gear)
-            self.slots = [None] * MAX_COOK_SLOTS
-            from assets.items import make_inventory_item
+            risky = [it for it in gear if fc.needs_salvage_confirm(it)]
+            if risky and self.confirm_modal is not None:
+                self.confirm_modal.ask(self.inventory, risky, lambda: self._salvage_if_unchanged(gear))
+            else:
+                self._salvage(gear)
+            return
+        self._forge_minerals()
 
-            lost = 0
-            made_names: list[str] = []
-            for item_id, n in res.outputs:
-                if n > 0:
-                    inv_it = make_inventory_item(item_id, quantity=n)
-                    made_names.append(f"{n}x {inv_it.name}")
-                    if self.inventory.add_item(inv_it) is None:
-                        lost += n
-            self.last_result_text = (
-                "Salvaged: " + ", ".join(made_names) + f"  (+{res.xp_gained} Mining XP)"
-                if made_names
-                else "Nothing recovered from salvage."
-            )
-            if lost:
-                self.last_result_text += f"  [{lost} lost - pack full]"
-            if res.leveled_up:
-                self.last_result_text += f"  LEVEL UP! Mining Lv.{res.new_level}"
+    def _salvage_if_unchanged(self, approved: list[InventoryItem]) -> None:
+        """Run a confirmed break-down only if the tray still holds exactly what the player approved."""
+        now = self.salvage_items()
+        if self.is_open and self.mode == "forge" and len(now) == len(approved) and all(a is b for a, b in zip(now, approved)):
+            self._salvage(now)
+
+    def _outputs_fit(self, outputs: dict[str, int]) -> bool:
+        """True when every recovered stack fits in the pack, so a returned gem or essence is never lost."""
+        from assets.items import make_inventory_item
+
+        trial = Inventory.from_dict(self.inventory.to_dict(), ensure_starters=False)
+
+        def held(item_id: str) -> int:
+            return sum(int(it.quantity) for bag in trial.bags for it in bag.slots if it is not None and it.item_id == item_id)
+
+        for item_id, n in outputs.items():
+            before = held(item_id)
+            trial.add_item(make_inventory_item(item_id, quantity=n))
+            if held(item_id) - before < n:
+                return False
+        return True
+
+    def _salvage(self, gear: list[InventoryItem]) -> None:
+        seed = random.getrandbits(32)  # same seed for the dry run and the real break-down
+        level = self.profile.get_profession("mining").level
+        if not self._outputs_fit(fc.salvage_outputs(level, gear, random.Random(seed))):
+            self.last_result_text = "Make room in your pack first."
             self._say(self.last_result_text)
-            self._changed()
             self.refresh()
             return
+        res = fc.salvage_gear(self.profile, gear, rng=random.Random(seed))
+        self.slots = [None] * MAX_COOK_SLOTS
+        from assets.items import make_inventory_item
+
+        lost = 0
+        made_names: list[str] = []
+        for item_id, n in res.outputs:
+            if n > 0:
+                inv_it = make_inventory_item(item_id, quantity=n)
+                made_names.append(f"{n}x {inv_it.name}")
+                if self.inventory.add_item(inv_it) is None:
+                    lost += n
+        self.last_result_text = (
+            ("Disenchanted: " if any(fc.is_disenchantable(it) for it in gear) else "Salvaged: ") + ", ".join(made_names) + f"  (+{res.xp_gained} Mining XP)"
+            if made_names
+            else "Nothing recovered from salvage."
+        )
+        if lost:
+            self.last_result_text += f"  [{lost} lost - pack full]"
+        if res.leveled_up:
+            self.last_result_text += f"  LEVEL UP! Mining Lv.{res.new_level}"
+        self._say(self.last_result_text)
+        self._changed()
+        self.refresh()
+
+    def _forge_minerals(self) -> None:
+        from assets.items import make_inventory_item
+
         items = self.forge_contents()
         if not items:
             self.last_result_text = "Place mined ores or gemstones first."
@@ -645,11 +691,11 @@ class CookingUI:
         prof = self.profile.get_profession("mining")
         gear = self.salvage_items()
         if gear:
-            self._cook_btn_text.text = "SALVAGE"
+            self._cook_btn_text.text = "DISENCHANT" if any(fc.is_disenchantable(it) for it in gear) else "SALVAGE"
             self._level_line.text = f"Mining Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
-            self._recipe_line.text = fc.salvage_preview(gear)
-            self._chance_line.text = "Breaks down gear into ore, crystals, herbs & reagents"
-            self._result_line.text = self.last_result_text
+            self._recipe_line.text = textwrap.fill(fc.salvage_preview(gear), 48)
+            self._chance_line.text = "Breaks down gear into ore, reagents & essences"
+            self._result_line.text = textwrap.fill(self.last_result_text, 56)
             self._name_line.text = ""
             return
         items = self.forge_contents()
@@ -670,7 +716,7 @@ class CookingUI:
                 succ = fc.forge_success_chance(lv, recipe) * 100.0
                 mw = fc.forge_masterwork_chance(lv, recipe, has_shiny=shiny) * 100.0
                 self._chance_line.text = f"Success {succ:.0f}%   Masterwork {mw:.0f}%   (Lv.{recipe.min_level}+)"
-        self._result_line.text = self.last_result_text
+        self._result_line.text = textwrap.fill(self.last_result_text, 56)
         self._name_line.text = ""
 
     def _refresh_alchemy(self) -> None:

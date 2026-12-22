@@ -153,7 +153,34 @@ def _ichor(root, rgb, b):
         _q(root, b + 3, sx, sy, 0.005, 0.005, (170, 90, 230), rot=45)
 
 
+def _mote(root, rgb, b):
+    """A dim spark: soft halo around a bright pinpoint."""
+    _q(root, b, 0.0, 0.0, 0.040, 0.040, _shade(rgb, 0.45), model="circle")
+    _q(root, b + 1, 0.0, 0.0, 0.024, 0.024, rgb, model="circle")
+    _q(root, b + 2, 0.0, 0.0, 0.010, 0.010, (236, 246, 255), model="circle")
+    for sx, sy in ((-0.022, 0.014), (0.020, -0.018), (0.016, 0.022)):
+        _q(root, b + 3, sx, sy, 0.005, 0.005, _shade(rgb, 1.3), rot=45)
+
+
+def _shard(root, rgb, b):
+    """Faceted violet splinter."""
+    _q(root, b, 0.0, 0.0, 0.024, 0.052, _shade(rgb, 0.55), rot=22)
+    _q(root, b + 1, 0.0, 0.0, 0.017, 0.044, rgb, rot=22)
+    _q(root, b + 2, -0.003, 0.002, 0.005, 0.034, _shade(rgb, 1.45), rot=22)
+    _q(root, b + 1, 0.017, -0.014, 0.010, 0.022, _shade(rgb, 0.8), rot=-30)
+
+
+def _ember(root, rgb, b):
+    """Golden coal with a flame tongue."""
+    _q(root, b, 0.0, -0.008, 0.040, 0.034, _shade(rgb, 0.6), model="circle")
+    _q(root, b + 1, 0.0, -0.008, 0.030, 0.025, rgb, model="circle")
+    _q(root, b + 1, 0.0, 0.012, 0.018, 0.018, rgb, rot=45)
+    _q(root, b + 2, 0.0, -0.008, 0.014, 0.013, (255, 244, 200), model="circle")
+    _q(root, b + 3, 0.0, 0.030, 0.006, 0.006, (255, 232, 140), rot=45)
+
+
 _MOTIFS = {
+    "faded_mote": _mote, "storied_shard": _shard, "hallowed_ember": _ember,
     "spring_water": _spring_water, "distilled_spirit": _spirit, "honeycomb": _honeycomb, "copper_filings": _filings,
     "cinnabar_dust": _dust, "brine_salt": _salt, "silver_filings": _filings, "moonstone_dust": _moonstone,
     "verdigris_powder": _verdigris, "amber_resin": _amber, "spider_venom": _venom, "ectoplasm": _ectoplasm,
