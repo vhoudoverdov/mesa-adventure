@@ -691,6 +691,8 @@ def load_tests(
 
     suite = unittest.TestSuite()
     suite.addTests(loader.loadTestsFromTestCase(TestOffscreenStartupSmoke))
+    if pattern is not None:  # `unittest discover` already collects the other smoke modules itself
+        return suite
     tests_dir = Path(__file__).resolve().parent
     for path in sorted(tests_dir.glob("test_*_smoke.py")):
         mod = importlib.import_module(f"tests.{path.stem}")

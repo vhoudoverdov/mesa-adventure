@@ -17,6 +17,9 @@ class TestWorldEventsSmoke(unittest.TestCase):
         _app, game = get_shared_offscreen_game()
         em = game.profile.emergence
         sim = em.world_event_sim
+        # The shared game may already have rotated to another world boss: this test stages the Ogre Warlord.
+        prior_spec_id, prior_specs = sim.state.spec_id, dict(sim.specs)
+        sim.state.spec_id = "ogre_warlord"
         spec = sim.spec
         wd = game.world_data
         orig = (game.player.x, game.player.z, game.player.facing_deg)
@@ -27,7 +30,7 @@ class TestWorldEventsSmoke(unittest.TestCase):
         ):
             try:
                 game.update()
-                self.assertFalse(any(m.id == spec.boss_id for m in wd.monsters))
+                self.assertFalse(any(m.id == spec.boss_id and not m.removed for m in wd.monsters))  # retired corpses stay listed
 
                 # Announce: the boss appears in the overworld list and the chat gets a system line.
                 sim.state.spawn_countdown = 0.5
@@ -38,7 +41,7 @@ class TestWorldEventsSmoke(unittest.TestCase):
                 self.assertEqual(sim.phase, "recruiting")
                 game._world_event_timer = 9.0
                 game.update()
-                boss = next(m for m in wd.monsters if m.id == spec.boss_id)
+                boss = next(m for m in wd.monsters if m.id == spec.boss_id and not m.removed)
                 self.assertTrue(boss.alive)
                 self.assertEqual(boss.species_id, "ogre_warlord")
                 self.assertTrue(any("Ogre Warlord" in msg.text for msg in game.mmo.chat_log))
@@ -99,6 +102,7 @@ class TestWorldEventsSmoke(unittest.TestCase):
                 sim.state.boss_alive = False
                 sim.abort_live_fight()
                 game.mmo.apply_event_party(set(), {})
+                sim.specs, sim.state.spec_id = prior_specs, prior_spec_id
                 game.update()
 
 

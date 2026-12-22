@@ -189,7 +189,7 @@ def staff_recharge_cost_per_charge(staff_value_copper: int, max_charges: int) ->
     mult = ast.recharge_cost_mult() if ast is not None else 1.0
     return max(
         STAFF_RECHARGE_MIN_PER_CHARGE,
-        int(math.ceil(max(0, int(staff_value_copper)) * STAFF_RECHARGE_FRACTION * mult / charges)),
+        int(math.ceil(round(max(0, int(staff_value_copper)) * STAFF_RECHARGE_FRACTION * mult / charges, 6))),  # no float-noise +1c
     )
 
 

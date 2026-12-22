@@ -52,7 +52,12 @@ def load_tests(
     standard_tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
-    """Auto-discover every headless `tests/test_*.py` suite (skipping `*smoke.py` and self)."""
+    """Auto-discover every headless `tests/test_*.py` suite (skipping `*smoke.py` and self).
+
+    `unittest discover` passes a `pattern` and already collects each module itself, so add nothing then.
+    """
+    if pattern is not None:
+        return unittest.TestSuite()
     tests_dir = Path(__file__).resolve().parent
     suite = unittest.TestSuite()
     for py_path in sorted(tests_dir.glob("test_*.py")):
