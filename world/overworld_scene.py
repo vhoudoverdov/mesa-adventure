@@ -62,6 +62,7 @@ from world.overworld_data import (
     CINDERSTEAD_CENTER,
     CINDERSTEAD_CISTERN_CENTER,
     CINDERSTEAD_OUTSKIRTS_CENTER,
+    CINDERSTEAD_RUIN_SPECS,
     CAVERNS_EXTERIOR_CENTER,
     CAVERNS_EXTERIOR_ROT,
     CASTLE_EXTERIOR_CENTER,
@@ -8061,19 +8062,25 @@ class WorldScene:
             self._box((hx, hy, hz), (hsz, hsz * 0.78, hsz * 0.92), soot_stone, rot_x=18.0 * (k % 3 - 1), rot_y=k * 41.0, rot_z=-14.0 * (k % 2))
             self._box((hx, hy - hsz * 0.46, hz), (hsz * 0.52, 0.10, hsz * 0.52), wyrd_bright, emissive=True)
 
-        # 1b. Smoldering impact fires scattered around the crater rim & blasted ruin rubble
-        smolder_spots = (
-            (-4.8, -4.2, 0.85),
-            (5.4, -3.5, 0.95),
-            (-5.6, 4.6, 0.80),
-            (4.2, 6.2, 0.90),
-            (-9.5, -5.8, 0.78),
-            (8.2, -7.8, 0.85),
-            (-8.8, 9.2, 0.82),
-        )
-        for s_idx, (sx_o, sz_o, s_sc) in enumerate(smolder_spots):
-            sfx, sfz = cin_x + sx_o, cin_z + sz_o
-            sfy = float(sample_terrain_height(sfx, sfz))
+        # 1b. Smoldering impact fires on the crater rim & inside the burning ruins
+        smolder_spots = [
+            (cin_x - 4.8, None, cin_z - 4.2, 0.85),
+            (cin_x + 5.4, None, cin_z - 3.5, 0.95),
+            (cin_x + 4.2, None, cin_z + 6.2, 0.90),
+        ]
+        # Larger fires standing on the floor of the burning ruins (local x/z rotated by each house's yaw)
+        for rx_o, rz_o, yaw_deg, hw, hd, _variant, burning in CINDERSTEAD_RUIN_SPECS:
+            if not burning:
+                continue
+            hx, hz = cin_x + rx_o, cin_z + rz_o
+            floor_y = float(sample_terrain_height(hx, hz)) + 0.98
+            yr = math.radians(yaw_deg)
+            for lx, lz, sc in ((-hw * 0.20, -hd * 0.12, 1.45), (hw * 0.22, hd * 0.14, 1.05)):
+                sfx = hx + lx * math.cos(yr) + lz * math.sin(yr)
+                sfz = hz - lx * math.sin(yr) + lz * math.cos(yr)
+                smolder_spots.append((sfx, floor_y, sfz, sc))
+        for s_idx, (sfx, floor_y, sfz, s_sc) in enumerate(smolder_spots):
+            sfy = floor_y if floor_y is not None else float(sample_terrain_height(sfx, sfz))
             # Static charred debris + glowing coal bed (batched into chunk static meshes)
             self._box((sfx, sfy + 0.05, sfz), (0.86 * s_sc, 0.10, 0.82 * s_sc), (34, 26, 22), rot_y=s_idx * 37.0)
             self._box((sfx + 0.14 * s_sc, sfy + 0.11, sfz - 0.10 * s_sc), (0.58 * s_sc, 0.10, 0.14 * s_sc), char_timber, rot_y=26.0 + s_idx * 41.0)
@@ -8089,16 +8096,8 @@ class WorldScene:
             ]
             self._campfire_fx.append((fpiv, outer_f, inner_f, embers, (sfx, sfy, sfz), 2.3 + s_idx * 1.4))
 
-        # 2. Six blast-tilted weathered-brown Mordheim ruined houses ringing the crater square
-        ruin_specs = (
-            (-13.5, -9.5, 42.0, 4.8, 4.0, 0),
-            (11.5, -11.5, -38.0, 5.0, 4.2, 1),
-            (-14.5, 6.5, 112.0, 4.6, 3.8, 2),
-            (12.0, 10.5, -128.0, 5.0, 4.0, 3),
-            (-2.0, -15.5, 8.0, 5.2, 4.2, 4),
-            (-3.5, 14.5, 174.0, 4.8, 4.0, 5),
-        )
-        for rx_o, rz_o, yaw_deg, hw, hd, variant in ruin_specs:
+        # 2. Six blast-tilted weathered-brown Mordheim ruined houses scattered around the crater
+        for rx_o, rz_o, yaw_deg, hw, hd, variant, _burning in CINDERSTEAD_RUIN_SPECS:
             hx, hz = cin_x + rx_o, cin_z + rz_o
             hy = float(sample_terrain_height(hx, hz))
             # Tilt ~3.5 degrees away from the blast center

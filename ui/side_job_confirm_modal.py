@@ -157,8 +157,8 @@ class SideJobConfirmModal:
             return False
         if key in ("left mouse down", "double click"):
             self.click_at(float(mouse.x), float(mouse.y))
-        elif key in ("y", "enter", "return"):
+        elif key in ("y", "1", "enter", "return"):
             self.confirm()
-        elif key in ("n", "escape"):
+        elif key in ("n", "2", "escape"):
             self.cancel()
         return True

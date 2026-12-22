@@ -57,6 +57,16 @@ CALDERA_CENTER = (-164.0, -158.0)
 CINDERSTEAD_CENTER = (-188.0, -60.0)
 CINDERSTEAD_CISTERN_CENTER = (CINDERSTEAD_CENTER[0] - 18.0, CINDERSTEAD_CENTER[1] + 15.0)
 CINDERSTEAD_OUTSKIRTS_CENTER = (CINDERSTEAD_CENTER[0] + 32.0, CINDERSTEAD_CENTER[1] + 8.0)
+# Blast-tilted ruined houses, unevenly scattered around the crater (shared by colliders and 3D build):
+# (x offset, z offset, yaw_deg, width, depth, variant, burning)
+CINDERSTEAD_RUIN_SPECS: tuple[tuple[float, float, float, float, float, int, bool], ...] = (
+    (-17.0, -11.0, 42.0, 4.8, 4.0, 0, True),
+    (19.0, -15.0, -58.0, 5.0, 4.2, 1, True),
+    (-25.0, 0.0, 112.0, 4.6, 3.8, 2, False),
+    (13.0, 15.0, -128.0, 5.0, 4.0, 3, True),
+    (-1.0, -24.0, 17.0, 5.2, 4.2, 4, False),
+    (-1.0, 24.0, 158.0, 4.8, 4.0, 5, True),
+)
 # Small fishing ponds so zones with catch-book fish always have visible, castable water.
 PRAIRIE_POND_CENTER = (PRAIRIE_CENTER[0] - 25.0, PRAIRIE_CENTER[1] + 3.0)
 HOLLOW_POND_CENTER = (HOLLOW_CENTER[0] - 16.0, HOLLOW_CENTER[1] + 12.0)
@@ -66,6 +76,7 @@ CHAPEL_EXTERIOR_CENTER = (DARK_FOREST_CENTER[0] - 72.0, DARK_FOREST_CENTER[1] - 
 CHAPEL_RETURN_SPAWN = (CHAPEL_EXTERIOR_CENTER[0] + 5.6, CHAPEL_EXTERIOR_CENTER[1], 90.0)
 CROWNWATCH_CENTER = (128.0, 194.0)
 FAIRE_CENTER = (62.0, 195.0)
+CROWNWATCH_CAMPFIRE = (157.0, 179.0)  # among the trees south-east of the village
 LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
 TEMPLE_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0] - 9.2, CROWNWATCH_CENTER[1] + 0.5)
 CASTLE_EXTERIOR_CENTER = (158.0, 200.0)
@@ -1249,9 +1260,9 @@ class WorldData:
             self.add_box_collider(cw_x + side_x, cw_z - 12.8, 0.14, 5.5, 0.0)
         for px_o, pz_o in ((-3.8, -19.5), (3.8, -19.5), (-4.6, -2.5), (4.6, -2.5)):
             self.colliders.append(CircleCollider(cw_x + px_o, cw_z + pz_o, 0.22))
-        cw_fy = float(sample_terrain_height(cw_x + 5.2, cw_z - 3.5))
-        self.campfires.append((cw_x + 5.2, cw_fy, cw_z - 3.5))
-        self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
+        cwf_x, cwf_z = CROWNWATCH_CAMPFIRE
+        self.campfires.append((cwf_x, float(sample_terrain_height(cwf_x, cwf_z)), cwf_z))
+        self.colliders.append(CircleCollider(cwf_x, cwf_z, 0.55))
         self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5, kind="building"))
         self.landmarks.append(Landmark("crownwatch_temple", "Crownwatch Temple", "crownwatch", cw_x - 6.8, cw_z + 0.5, 5.0, kind="building"))
 
@@ -1307,16 +1318,9 @@ class WorldData:
         out_x, out_z = CINDERSTEAD_OUTSKIRTS_CENTER
         # Central Wyrdstone Comet Spire in the impact crater
         self.colliders.append(CircleCollider(cin_x, cin_z, 2.4))
-        # Six blast-tilted half-timbered ruined buildings ringing the crater square
-        for rx_o, rz_o, rad in (
-            (-13.5, -9.5, 2.8),
-            (11.5, -11.5, 2.8),
-            (-14.5, 6.5, 2.7),
-            (12.0, 10.5, 2.8),
-            (-2.0, -15.5, 2.9),
-            (-3.5, 14.5, 2.8),
-        ):
-            self.colliders.append(CircleCollider(cin_x + rx_o, cin_z + rz_o, rad))
+        # Six blast-tilted half-timbered ruined buildings scattered around the crater
+        for rx_o, rz_o, _yaw, hw, _hd, _variant, _burning in CINDERSTEAD_RUIN_SPECS:
+            self.colliders.append(CircleCollider(cin_x + rx_o, cin_z + rz_o, hw * 0.56))
         # Quarantine palisade gate piers & Outskirts Camp (Apothecary table, Fence wagon, campfire)
         self.colliders.append(CircleCollider(out_x - 4.5, out_z - 3.0, 0.75))
         self.colliders.append(CircleCollider(out_x - 4.5, out_z + 3.0, 0.75))
