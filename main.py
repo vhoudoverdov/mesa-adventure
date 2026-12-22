@@ -40,7 +40,7 @@ from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tic
 from ui.padlock_widget import close_click_recent
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
-from ui.discard_confirm_modal import DiscardConfirmModal
+from ui.discard_confirm_modal import DiscardConfirmModal, DisenchantConfirmModal
 from ui.side_job_confirm_modal import SideJobConfirmModal
 from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
@@ -694,6 +694,9 @@ class MesaUrsinaApp:
             on_cancel=self._on_discard_cancel,
         )
         self.modals.register("discard_confirm", self.discard_modal, close_on_zone_change=True)
+        self.disenchant_modal = DisenchantConfirmModal()
+        self.modals.register("disenchant_confirm", self.disenchant_modal, close_on_zone_change=True)
+        self.cooking_ui.confirm_modal = self.disenchant_modal
         self.side_job_modal = SideJobConfirmModal()
         self.modals.register("side_job_confirm", self.side_job_modal, close_on_zone_change=True)
         self.mercenary_inv_ui.on_drop_outside = self._on_merc_drop_outside
@@ -5752,6 +5755,10 @@ class MesaUrsinaApp:
             self.discard_modal.handle_input(key)
             return
 
+        if self.disenchant_modal.is_open:
+            self.disenchant_modal.handle_input(key)
+            return
+
         if self.side_job_modal.is_open:
             self.side_job_modal.handle_input(key)
             return
@@ -6996,6 +7003,7 @@ class MesaUrsinaApp:
             self.split_modal.update(dt)
             self.discard_modal.update(dt)
             self.side_job_modal.update(dt)
+            self.disenchant_modal.update(dt)
             self.inventory_ui.update(dt)
             self.cooking_ui.update(dt)
             self.mercenary_inv_ui.update(dt)

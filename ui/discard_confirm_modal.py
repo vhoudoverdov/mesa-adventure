@@ -51,7 +51,7 @@ class DiscardConfirmModal:
             Entity(parent=self.root, model="quad", scale=(self._PANEL_W, self._PANEL_H), color=color.rgba32(18, 20, 28, 248)),
             82,
         )
-        _ui_layer(
+        self._title_txt = _ui_layer(
             Text(
                 parent=self.root,
                 text="THROW AWAY?",
@@ -210,4 +210,35 @@ class DiscardConfirmModal:
             self.confirm()
         elif key in ("n", "2", "escape"):
             self.cancel()
+        return True
+
+
+class DisenchantConfirmModal(DiscardConfirmModal):
+    """Same dialog, asked before the Forge destroys Magic-or-better or socketed gear."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._on_yes: Callable[[], None] | None = None
+        self._title_txt.text = "BREAK DOWN?"
+
+    def ask(self, inv: Inventory, items: list[InventoryItem], on_yes: Callable[[], None]) -> None:
+        """Show the most valuable of `items`; `on_yes` runs only if the player confirms."""
+        best = max(items, key=lambda it: int(getattr(it, "value_copper", 0)))
+        self.open(inv, -1, best)
+        self._on_yes = on_yes
+        if len(items) > 1:
+            self._item_name_txt.text = f"{best.name}  (+{len(items) - 1} more)"
+        gems = sum(len(it.socketed_gems) for it in items)
+        self._prompt_txt.text = "Gear is destroyed for good." + (f"\nSocketed gems return ({gems})." if gems else "")
+
+    def close(self) -> None:
+        super().close()
+        self._on_yes = None
+
+    def confirm(self) -> bool:
+        if not self.is_open or self._on_yes is None:
+            return False
+        on_yes = self._on_yes
+        self.close()
+        on_yes()
         return True

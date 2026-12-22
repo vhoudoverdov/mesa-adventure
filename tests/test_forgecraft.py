@@ -47,7 +47,7 @@ class TestForgecraft(unittest.TestCase):
                 self.assertIn(dep, by_dep)
             inputs = {mineral_item_id(by_dep[dep]): qty for dep, qty in recipe.deposits}
             if recipe.requires_catalyst:
-                inputs[f"pot_{recipe.requires_catalyst}_d"] = 1
+                inputs[fc.catalyst_item_id(recipe.requires_catalyst)] = 1
             matched = fc.match_forge_recipe(inputs)
             self.assertIsNotNone(matched, f"Recipe {recipe.id} did not match its own inputs")
             m_rec, batches, shiny = matched

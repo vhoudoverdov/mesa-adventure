@@ -1016,7 +1016,7 @@ def _extract_professions() -> list[dict[str, Any]]:
             "shiny_model": s_tree,
         })
 
-    from assets.professions.forgecraft import FORGE_RECIPES
+    from assets.professions.forgecraft import FORGE_RECIPES, catalyst_label
     from assets.professions.forgecraft_visuals import create_forge_entity
 
     for rec in FORGE_RECIPES:
@@ -1025,6 +1025,8 @@ def _extract_professions() -> list[dict[str, Any]]:
         n_tree, n_parts = _serialize_entity(n_root, set())
         s_tree, _ = _serialize_entity(s_root, set())
         dep_parts = [f"{qty}x {DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title()}" for d, qty in rec.deposits]
+        if rec.requires_catalyst:
+            dep_parts.append(f"1x {catalyst_label(rec.requires_catalyst)}")
         if rec.kind in ("ammo", "gem"):
             m_label, m_unit = "Yield (Normal / Masterwork)", "pcs"
             m_min, m_max = int(rec.ammo_qty), int(rec.mw_ammo_qty)
@@ -1048,7 +1050,8 @@ def _extract_professions() -> list[dict[str, Any]]:
             "max_measure": m_max,
             "shape": rec.kind,
             "recipe": " + ".join(dep_parts),
-            "ingredients": [{"id": d, "name": DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title(), "count": qty} for d, qty in rec.deposits],
+            "ingredients": [{"id": d, "name": DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title(), "count": qty} for d, qty in rec.deposits]
+            + ([{"id": rec.requires_catalyst, "name": catalyst_label(rec.requires_catalyst), "count": 1}] if rec.requires_catalyst else []),
             "min_level": rec.min_level,
             "has_shiny": True,
             "palette": _extract_model_palette(n_tree),

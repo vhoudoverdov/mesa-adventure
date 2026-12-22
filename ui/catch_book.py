@@ -27,7 +27,7 @@ from assets.professions.alchemy import POTION_CATALOG, PotionSpec, quintessence_
 from assets.professions.alchemy_visuals import create_potion_entity
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
 from assets.professions.fishing_visuals import create_fish_entity
-from assets.professions.forgecraft import FORGE_RECIPES, ForgeRecipe, forge_masterwork_chance
+from assets.professions.forgecraft import FORGE_RECIPES, ForgeRecipe, catalyst_label, forge_masterwork_chance
 from assets.professions.forgecraft_visuals import create_forge_entity
 from assets.professions.herbalism import HERB_CATALOG, HerbSpec, herbalism_stats_for_level
 from assets.professions.herbalism_visuals import create_herb_entity
@@ -1000,6 +1000,8 @@ class CatchBookUI:
             dep_str = " + ".join(
                 f"{qty}x {DEPOSIT_TYPES[d].label if d in DEPOSIT_TYPES else d.title()}" for d, qty in entry.deposits
             )
+            if entry.requires_catalyst:
+                dep_str += f" + 1x {catalyst_label(entry.requires_catalyst)}"
             if rec.discovered:
                 shown_name = f"Masterwork {entry.name}" if (rec.has_shiny and self.show_shiny_variant) else entry.name
                 self.card_title.text = f"{shown_name}"
