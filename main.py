@@ -87,7 +87,7 @@ from core.history import WorldHistory
 from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interaction
 from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
-from core import merc_roster
+from core import merc_roster, merc_wages
 from core.merc_errand import MercErrand, errand_fee, format_clock, is_outdoors
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
@@ -1045,7 +1045,7 @@ class MesaUrsinaApp:
         merc = self.active_mercenary
         merc_ok = merc is not None and merc.alive and not merc.removed
         errand = self._errand
-        if not merc_ok and errand is None:
+        if (not merc_ok and errand is None) or (errand is not None and errand.departing):
             return False, False, ""
         ready = self.quest_log.ready_to_turn_in()
         if not ready:
@@ -1148,6 +1148,8 @@ class MesaUrsinaApp:
             self._detach_mercenary_from_world(merc)
             if self.active_mercenary is merc:
                 self.active_mercenary = None
+            if errand.departing:
+                self._errand = None  # unpaid: gone until re-hired from Captain Vane
             self.persist()
             self._sync_errand_button()
         elif event == "return":
@@ -1172,6 +1174,55 @@ class MesaUrsinaApp:
             self._errand = None
             self.persist()
             self._sync_errand_button()
+
+    # ------------------------------------------------------------------------------------------
+    # Weekly mercenary wages (core/merc_wages.py)
+    # ------------------------------------------------------------------------------------------
+    def _mercenary_wage(self, merc) -> int:
+        from assets.monsters.mercenary import MERC_START_LEVEL, MERCENARY_CATALOG
+
+        spec = MERCENARY_CATALOG.get(merc.species_id)
+        if spec is None:
+            return 0
+        return merc_wages.weekly_wage(spec["cost_copper"], merc.char_level - MERC_START_LEVEL)
+
+    def _update_merc_wages(self) -> None:
+        """Collect a due wage; an unpaid mercenary fades out and returns to Captain Vane."""
+        merc = self.active_mercenary
+        if self._errand is not None or merc is None or not merc.alive or merc.removed:
+            return
+        if not is_outdoors(self.current_zone):
+            return
+        today = merc_wages.day_number(self.world_history.calendar)
+        due = self.profile.merc_wage_due_day
+        if due is not None and today < due:
+            return
+        wage = self._mercenary_wage(merc)
+        status, self.profile.merc_wage_due_day = merc_wages.settle(due, today, wage, self.profile.currency)
+        first = merc.name.split()[0]
+        if status == "paid":
+            note = f"Paid {first} a week's wages ({format_copper(wage)})."
+            self.mmo.push_combat(note, rgb=(246, 206, 108))
+            self.set_toast(note, 3.6)
+            self.inventory_ui.refresh_currency()
+            self.persist()
+        elif status == "unpaid":
+            self._depart_unpaid_mercenary(merc, wage)
+
+    def _depart_unpaid_mercenary(self, merc, wage: int) -> None:
+        if self.mercenary_inv_ui.visible:
+            self.toggle_mercenary_inventory()
+        line = merc_wages.DEPARTURE_LINES.get(merc.species_id, merc_wages.DEFAULT_DEPARTURE_LINE)
+        merc.speech_text = line
+        merc.speech_until = self.elapsed + 4.0
+        self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), line, rgb=self._merc_chat_rgb())
+        first = merc.name.split()[0]
+        note = f"You couldn't pay {first}'s wages ({format_copper(wage)}). They return to Captain Vane."
+        self.mmo.push_combat(note, rgb=(246, 118, 108))
+        self.set_toast(note, 4.5)
+        self._errand = MercErrand.depart(merc)
+        self.persist()
+        self._sync_errand_button()
 
     @staticmethod
     def _merc_chat_rgb() -> tuple[int, int, int]:
@@ -1207,6 +1258,8 @@ class MesaUrsinaApp:
         for ov_item in overflow:
             self.combat.spawn_ground_item(ov_item, self.player.x, self.player.y, self.player.z)
         self.active_mercenary = new_merc
+        # The hire fee covers the first week.
+        self.profile.merc_wage_due_day = merc_wages.day_number(self.world_history.calendar) + merc_wages.WAGE_PERIOD_DAYS
         self._sync_mercenary_to_active_zone()
         self.inventory_ui.refresh()
         self.inventory_ui.refresh_currency()
@@ -1645,7 +1698,13 @@ class MesaUrsinaApp:
     def persist(self) -> None:
         self._capture_hud_positions()
         errand = getattr(self, "_errand", None)
-        if errand is not None and errand.merc is not None and errand.merc.alive:
+        if errand is not None and errand.departing:
+            # Leaving over unpaid wages: keep level/gear/bag in the roster, no longer on contract.
+            if errand.merc is not None and errand.merc.alive:
+                merc_roster.store(self.profile.merc_roster, errand.merc)
+            self.profile.mercenary_data = None
+            self.profile.merc_errand = None
+        elif errand is not None and errand.merc is not None and errand.merc.alive:
             self.profile.mercenary_data = errand.merc.to_save_dict()
             merc_roster.store(self.profile.merc_roster, errand.merc)
             self.profile.merc_errand = errand.to_dict()
@@ -6326,6 +6385,7 @@ class MesaUrsinaApp:
 
             self._update_zone_remark()
             self._update_merc_errand(dt)
+            self._update_merc_wages()
             cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else (self.active_dungeon_theme if self.current_zone == "tomb" else self.current_zone)
             if self.current_zone == "overworld" and cur_biome_upd != self._last_merc_biome:
                 self._last_merc_biome = cur_biome_upd

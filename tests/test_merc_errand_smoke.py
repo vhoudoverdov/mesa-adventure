@@ -125,6 +125,44 @@ class TestMercErrandSmoke(unittest.TestCase):
             game.profile.merc_errand = None
             game.merc_health_bar_ui.update_mercenary(None, show_hud=True)
 
+    def test_unpaid_wages_send_the_mercenary_back_to_vane(self) -> None:
+        from assets.monsters.mercenary import create_mercenary
+        from core import merc_wages
+        from tests.test_smoke import get_shared_offscreen_game
+
+        _app, game = get_shared_offscreen_game()
+        game.update()
+        merc = create_mercenary("merc_rogue", game.player.x - 1.4, game.player.y, game.player.z - 1.2)
+        game.active_mercenary = merc
+        game.world_data.monsters.append(merc)
+        purse = game.profile.currency.total_copper
+        today = merc_wages.day_number(game.world_history.calendar)
+        wage = game._mercenary_wage(merc)
+
+        game.profile.currency.total_copper = wage
+        game.profile.merc_wage_due_day = today
+        game._update_merc_wages()
+        self.assertIs(game.active_mercenary, merc)
+        self.assertEqual(game.profile.currency.total_copper, 0)
+        self.assertEqual(game.profile.merc_wage_due_day, today + merc_wages.WAGE_PERIOD_DAYS)
+
+        game.profile.merc_wage_due_day = today
+        game._update_merc_wages()
+        self.assertTrue(game._errand.departing)
+        self.assertEqual(merc.speech_text, merc_wages.DEPARTURE_LINES["merc_rogue"])
+        self.assertIsNone(game.profile.mercenary_data)  # a save mid-fade must not bring them back
+        for _ in range(40):
+            game._update_merc_errand(0.1)
+        self.assertIsNone(game._errand)
+        self.assertIsNone(game.active_mercenary)
+        self.assertNotIn(merc, game.world_data.monsters)
+        self.assertIn("merc_rogue", game.profile.merc_roster)
+
+        game.combat_vis._evict_monster_visual(merc.id)
+        game.profile.merc_roster.pop("merc_rogue", None)
+        game.profile.merc_wage_due_day = None
+        game.profile.currency.total_copper = purse
+
 
 if __name__ == "__main__":
     unittest.main()

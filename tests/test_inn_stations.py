@@ -30,7 +30,7 @@ class TestInnStations(unittest.TestCase):
         self.assertIsNone(em.inn_stations.next_locked())
 
         # Populate inn_stash with raw herbs, a Draught potion, and raw ores
-        add_ingredient_to_inventory(stash, HERB_CATALOG[0].id, 2)
+        add_ingredient_to_inventory(stash, HERB_CATALOG[0].id, 4)  # 2 for the rack, 2 for the cask
         stash.add_item(make_inventory_item("pot_minor_healing_d", quantity=1))
         add_mineral_to_inventory(stash, MINERAL_CATALOG[0].id, 3)
 
@@ -43,6 +43,20 @@ class TestInnStations(unittest.TestCase):
         self.assertIn(f"ing_{HERB_CATALOG[0].id}_shiny", ids_in_stash)
         self.assertIn("pot_minor_healing_t", ids_in_stash)
         self.assertIn(f"min_{MINERAL_CATALOG[0].id}_shiny", ids_in_stash)
+
+    def test_cask_needs_ingredients_and_uses_them_up(self) -> None:
+        em = EmergenceManager(seed=79)
+        stations = em.inn_stations
+        stations.unlocked.add("aging_cask")
+        stash = Inventory()
+        stash.add_item(make_inventory_item("pot_minor_healing_t", quantity=1))
+        add_ingredient_to_inventory(stash, HERB_CATALOG[0].id, 4)
+        self.assertEqual(stations.tick_hours(18.0, stash), [])  # Elixir step also needs Fen Dew
+
+        stash.add_item(make_inventory_item("rg_fen_dew", quantity=1))
+        self.assertEqual(len(stations.tick_hours(18.0, stash)), 1)
+        ids = [it.item_id for it in stash.active_bag.slots if it is not None]
+        self.assertEqual(ids, ["pot_minor_healing_e"])
 
     def test_persistence_roundtrip(self) -> None:
         em = EmergenceManager(seed=88)

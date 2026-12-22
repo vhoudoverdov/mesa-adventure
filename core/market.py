@@ -66,6 +66,10 @@ GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "elixirs": 1.8, "meals": 3.4, "a
 # Raw gathering verb per good, used in explorer remarks.
 _GATHER_VERB: dict[str, str] = {"ore": "swinging a pick", "herbs": "filling a basket", "fish": "working a line"}
 
+# Stock delivered per unit of raw gathering. Tuned so ore / herbs / fish average ~1.0x fair over many seeds
+# (`tools/sim_economy.py`); purses and ecology draw are unaffected.
+RAW_YIELD: dict[str, float] = {"ore": 1.1, "herbs": 1.32, "fish": 1.06}
+
 INDEX_MIN = 0.6
 INDEX_MAX = 1.9
 INDEX_NOTABLE = 0.08        # |index - 1| worth mentioning in passing
@@ -98,8 +102,8 @@ class Crafter:
 
 
 CRAFTERS: tuple[Crafter, ...] = (
-    Crafter("smith_toren", "smith_toren", (("ore", 2.6),), "steel", 1.8),
-    Crafter("tavern_patron_doran", "Doran", (("ore", 1.0),), "steel", 0.7),
+    Crafter("smith_toren", "smith_toren", (("ore", 3.04),), "steel", 2.1),
+    Crafter("tavern_patron_doran", "Doran", (("ore", 1.17),), "steel", 0.82),
     Crafter("merchant_garrick", "Master Garrick", (("steel", 1.3),), "arms", 1.1),
     Crafter("merchant_toren", "Toren", (("steel", 1.3),), "armor", 1.0),
     Crafter("merchant_vespera", "Vespera", (("ore", 0.8),), "charms", 0.65),
@@ -335,7 +339,7 @@ class MarketSim:
         if eco is not None:
             out *= eco.supply_mult(good)
             eco.note_npc_harvest(good, out, biome=biome)
-        st.stock = min(GOOD_TARGET[good] * 4.0, st.stock + out)
+        st.stock = min(GOOD_TARGET[good] * 4.0, st.stock + out * RAW_YIELD.get(good, 1.0))
         if good in self._virtual_gather_received:
             self._virtual_gather_received[good] += out
         return out
@@ -361,7 +365,7 @@ class MarketSim:
             if eco is not None:
                 out *= eco.supply_mult(good)
                 eco.note_npc_harvest(good, out)
-            g[good].stock += out
+            g[good].stock += out * RAW_YIELD.get(good, 1.0)
             self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - 7.0 * share)
             self._recover(handle)
         self._virtual_gather_received = {"ore": 0.0, "herbs": 0.0, "fish": 0.0}
