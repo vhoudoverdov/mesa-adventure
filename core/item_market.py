@@ -718,6 +718,7 @@ class ItemMarket:
         if bid < lot.value * RESERVE:
             lot.buzz = max(-0.3, lot.buzz - 0.03)          # no takers at the asking price
             return
+        self.auction.pay_explorer(lot.holder, int(bid))
         self.record_sale(lot, buyer.patron_id, bid)
 
     def record_sale(self, lot: Lot, buyer_id: str, bid: float) -> None:

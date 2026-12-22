@@ -10,8 +10,9 @@ ledger. Two kinds of listing share one board:
 * **Player listings** - the player lists a gear piece (deposit up front, a cut of the final price on a sale).
   Patrons and virtual explorers bid on it with the same demand model (`ItemMarket.price_multiplier_for_item`).
 
-Bidders: the named `PATRONS` (estate-capped) and the virtual explorers (purse-capped; a fallback pool built from
-the named wanderer handles is used when no sim is bound). Each listing has a hidden `ceiling` (what the piece is
+Bidders: the named `PATRONS` (estate-capped) and the virtual explorers, who spend their own `savings_copper`:
+a top bid is debited at once and refunded when outbid, listing fees come out of it, and sale proceeds go back in
+(a fallback pool built from the named wanderer handles, with no balances, is used when no sim is bound). Each listing has a hidden `ceiling` (what the piece is
 worth to the room right now); a bidder's own ceiling is that times noise, so overpriced pieces sit and good ones
 bubble. Late bidders ("snipers") show up in the last two hours. Everything is seeded per listing and hour with
 `crc32`, so reloading a save cannot re-roll an outcome.
@@ -61,11 +62,7 @@ CHRONICLE_MIN_RANK = 2                          # renowned and above are worth a
 CHRONICLE_KEEP = 12
 NPC_BUYOUT_FRAC = 1.5
 NPC_BUYOUT_CHANCE = 0.4
-EXPLORER_PURSE_SHARE = 0.9                      # an explorer will commit at most this share of their estate
-# A virtual explorer's `purse_copper` is gathering working capital (a few hundred copper), not their savings:
-# their auction estate is that times this multiplier and their skill (~10-20k, i.e. most catalog gear but not
-# the realm's top treasures, which only the named patrons can afford).
-EXPLORER_ESTATE_MULT = 30.0
+EXPLORER_PURSE_SHARE = 0.9                      # an explorer will commit at most this share of their savings
 FALLBACK_EXPLORER_PURSE = 9_000
 HISTORY_KEEP = 14
 EVENT_KEEP = 40
@@ -233,6 +230,7 @@ class Listing:
     bidder: str = ""
     bids: int = 0
     escrow: int = 0                   # copper the player has locked in this listing's top bid
+    held: int = 0                     # copper debited from the explorer holding the top bid
     player_bid: bool = False          # the player has bid here (so a loss is toasted)
     log: list[list[Any]] = field(default_factory=list)   # [[name, amount], ...] newest last
 
@@ -249,7 +247,7 @@ class Listing:
             "category": self.category, "subtype": self.subtype, "fair": self.fair, "start": self.start_bid,
             "buyout": self.buyout, "left": self.hours_left, "dur": self.duration, "ceil": round(self.ceiling, 1),
             "lot": self.lot_uid, "bid": self.current_bid, "bidder_id": self.bidder_id, "bidder": self.bidder,
-            "bids": self.bids, "escrow": self.escrow, "pb": 1 if self.player_bid else 0, "log": self.log[-BID_LOG_KEEP:],
+            "bids": self.bids, "escrow": self.escrow, "held": self.held, "pb": 1 if self.player_bid else 0, "log": self.log[-BID_LOG_KEEP:],
         }
 
     @staticmethod
@@ -267,6 +265,7 @@ class Listing:
                 lot_uid=max(0, int(d.get("lot", 0))), current_bid=max(0, int(d.get("bid", 0))),
                 bidder_id=str(d.get("bidder_id", ""))[:40], bidder=str(d.get("bidder", ""))[:40],
                 bids=max(0, int(d.get("bids", 0))), escrow=max(0, int(d.get("escrow", 0))),
+                held=max(0, int(d.get("held", 0))),
                 player_bid=bool(d.get("pb", 0)),
                 log=[[str(r[0])[:40], int(r[1])] for r in (d.get("log") or [])[-BID_LOG_KEEP:]
                      if isinstance(r, (list, tuple)) and len(r) == 2],
@@ -427,11 +426,14 @@ class AuctionHouse:
             gross = want * lot.unit_price
             if crew and hasattr(crew[0], "purse_copper"):
                 purse = int(getattr(crew[0], "purse_copper", 0))
-                if purse >= lot.unit_price:
-                    afford = min(want, purse // lot.unit_price)
-                    want = max(1, afford)
-                    gross = want * lot.unit_price
-                    crew[0].purse_copper = max(0, purse - gross)
+                savings = int(getattr(crew[0], "savings_copper", 0))
+                want = min(want, (purse + savings) // lot.unit_price)
+                if want <= 0:
+                    continue                                  # the leader cannot cover even one
+                gross = want * lot.unit_price
+                crew[0].purse_copper = max(0, purse - gross)   # pocket coin first, then savings
+                if gross > purse:
+                    crew[0].savings_copper = savings - (gross - purse)
             cut = int(gross * SUPPLY_SALE_CUT)
             net = max(1, gross - cut)
             lot.qty -= want
@@ -512,14 +514,31 @@ class AuctionHouse:
         return rng.choice(choices)
 
     # --- explorers ------------------------------------------------------------------------------------------
+    def _explorer(self, handle: str) -> Any:
+        """The live explorer behind `handle` (None for patrons, vendors, the player or when no sim is bound)."""
+        sim = self.explorer_source() if self.explorer_source is not None else None
+        for e in getattr(sim, "explorers", None) or ():
+            if e.handle == handle:
+                return e
+        return None
+
+    def pay_explorer(self, handle: str, amount: int) -> None:
+        """Credit sale proceeds or a refund to an explorer's savings (no-op for anyone else)."""
+        ex = self._explorer(handle)
+        if ex is not None:
+            ex.savings_copper += max(0, int(amount))
+
+    def _release_held(self, L: Listing) -> None:
+        """Return the top bidder's debited coin (they were outbid, or the lot was withdrawn)."""
+        if L.held:
+            self.pay_explorer(L.bidder_id, L.held)
+            L.held = 0
+
     def _explorer_pool(self) -> list[tuple[str, int]]:
         sim = self.explorer_source() if self.explorer_source is not None else None
         exs = getattr(sim, "explorers", None) if sim is not None else None
         if exs:
-            return [
-                (str(e.handle), int(getattr(e, "purse_copper", 0) * EXPLORER_ESTATE_MULT * float(getattr(e, "skill", 1.0))))
-                for e in exs
-            ]
+            return [(str(e.handle), int(getattr(e, "savings_copper", 0))) for e in exs]
         try:
             from core.explorer_roster import WANDERER_HANDLES
 
@@ -529,7 +548,9 @@ class AuctionHouse:
 
     def _pick_bidder(self, L: Listing, need: int, rng: random.Random) -> tuple[str, str, float] | None:
         patrons = [p for p in PATRONS if p.patron_id != L.seller and p.wealth >= need]
-        pool = [(h, p) for h, p in self._explorer_pool() if h != L.seller and p * EXPLORER_PURSE_SHARE >= need]
+        # The current top explorer may raise: the coin already locked here counts toward their new bid.
+        funds = ((h, p + (L.held if h == L.bidder_id else 0)) for h, p in self._explorer_pool())
+        pool = [(h, p) for h, p in funds if h != L.seller and p * EXPLORER_PURSE_SHARE >= need]
         if not patrons and not pool:
             return None
         if patrons and (not pool or rng.random() < 0.4):
@@ -560,11 +581,18 @@ class AuctionHouse:
         lot.value = _clamp(lot.value, fair * LOT_MIN_MULT, fair * LOT_MAX_MULT)
         value = lot.value
         buyout = int(round(value * NPC_BUYOUT_FRAC)) if rng.random() < NPC_BUYOUT_CHANCE else 0
+        hours = rng.choice(DURATIONS)
+        seller = self._explorer(lot.holder)
+        if seller is not None:                    # an explorer pays the listing fee like the player does
+            fee = deposit_for(fair, hours)
+            if seller.savings_copper < fee:
+                return False
+            seller.savings_copper -= fee
         self.listings.append(Listing(
             uid=self._take_uid(), seller=lot.holder, item=inv.to_dict(), name=lot.name, rarity=lot.rarity,
             category=lot.category, subtype=lot.subtype, fair=fair,
             start_bid=max(1, int(round(max(value * NPC_START_FRAC, fair * NPC_START_FLOOR_FAIR)))), buyout=buyout,
-            hours_left=(d := rng.choice(DURATIONS)), duration=d, ceiling=value, lot_uid=lot.uid,
+            hours_left=hours, duration=hours, ceiling=value, lot_uid=lot.uid,
         ))
         return True
 
@@ -620,6 +648,10 @@ class AuctionHouse:
         return L, "Listed.", deposit_for(fair, hours)
 
     # --- player actions -------------------------------------------------------------------------------------
+    def bid_limit(self, L: Listing, wallet: int) -> int:
+        """The most the player can bid on `L`: coin in hand plus what is already locked in their top bid."""
+        return max(0, int(wallet)) + (L.escrow if L.bidder_id == PLAYER else 0)
+
     def place_bid(self, uid: int, amount: int, wallet: int) -> tuple[bool, str, int]:
         """Bid `amount` copper. Returns `(ok, message, copper_to_charge)`."""
         L = self.get(uid)
@@ -637,8 +669,9 @@ class AuctionHouse:
             return False, f"The minimum bid is {L.min_next_bid()} copper.", 0
         held = L.escrow if L.bidder_id == PLAYER else 0
         delta = amount - held
-        if delta > int(wallet):
+        if amount > self.bid_limit(L, wallet):
             return False, "You cannot afford that bid.", 0
+        self._release_held(L)
         L.current_bid, L.bidder_id, L.bidder, L.escrow = amount, PLAYER, "You", amount
         L.bids += 1
         L.player_bid = True
@@ -658,6 +691,7 @@ class AuctionHouse:
         if delta > int(wallet):
             return False, "You cannot afford the buyout.", 0
         L.player_bid = True
+        self._release_held(L)
         L.current_bid, L.bidder_id, L.bidder, L.escrow = L.buyout, PLAYER, "You", L.buyout
         self._close(L)
         return True, "Bought.", delta
@@ -749,6 +783,7 @@ class AuctionHouse:
                 self.listings.remove(L)                    # the lot vanished (trimmed) or was lost in a dungeon
                 if L.bidder_id == PLAYER:                  # never keep the player's locked bid
                     self._claim_copper(L.escrow, f"Refund: {L.name} was withdrawn")
+                self._release_held(L)
                 continue
             rng = random.Random(_crc(f"ah:{L.uid}:{L.hours_left}:{self.hours}"))
             sniping = L.hours_left <= SNIPE_HOURS
@@ -806,6 +841,11 @@ class AuctionHouse:
             self._claim_copper(L.escrow, f"Refund: outbid on {L.name}")
             self.events.append({"kind": "outbid", "name": L.name, "price": int(amount), "by": who_name})
             L.escrow = 0
+        self._release_held(L)
+        buyer = self._explorer(who_id)
+        if buyer is not None:
+            L.held = min(int(amount), buyer.savings_copper)
+            buyer.savings_copper -= L.held
         L.current_bid, L.bidder_id, L.bidder = int(amount), who_id, who_name
         L.bids += 1
         L.log = (L.log + [[who_name, int(amount)]])[-BID_LOG_KEEP:]
@@ -819,7 +859,10 @@ class AuctionHouse:
         sold = L.current_bid > 0 and bool(L.bidder_id)
         price = int(L.current_bid)
         lot = self._lot_of(L)
+        L.held = 0                                         # the winner's coin is now spent
         if sold:
+            if not L.is_player_listing:                    # an explorer seller is paid, less the House cut
+                self.pay_explorer(L.seller, price - int(round(price * SALE_CUT)))
             if L.bidder_id == PLAYER:
                 self._claim_item(L.item, L.name)
                 self.events.append({"kind": "won", "name": L.name, "price": price})

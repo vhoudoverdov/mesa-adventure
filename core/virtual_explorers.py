@@ -17,6 +17,11 @@ from core.weather_fronts import active_weather_fronts
 
 SLOTS_PER_HOUR: int = 60
 DEFAULT_POOL_SIZE: int = 300
+# Explorer savings (auction funds), in copper.
+SAVINGS_START_MIN = 1_500
+SAVINGS_START_SPAN = 6_000
+SAVINGS_PER_HOUR = 25           # x skill, while gathering or trading
+SAVINGS_CAP = 20_000            # wages stop here; auction sales may carry an explorer past it
 DEFAULT_CHAT_ELIGIBLE: int = 100
 MAX_SLOTS_PER_TICK: int = 72 * SLOTS_PER_HOUR
 MAX_PENDING_CHATS: int = 12
@@ -175,6 +180,8 @@ class VirtualExplorer:
     # earned by it that `core.guilds` consumes on its next scoring hour.
     away_hours: float = 0.0
     bonus_deeds: float = 0.0
+    # Banked coin: the real balance behind auction bids, buyouts, listing fees and sales (`core.auction_house`).
+    savings_copper: int = 0
 
 
 @dataclass(slots=True)
@@ -261,6 +268,8 @@ def _generate_roster(
                 activity=activity,
                 skill=skill,
                 purse_copper=purse,
+                # Derived from the handle (not `rng`) so existing rosters stay identical.
+                savings_copper=int((SAVINGS_START_MIN + hash_stable(f"savings:{handle}") % SAVINGS_START_SPAN) * skill),
                 chat_cooldown_hours=rng.uniform(0.0, 3.0),
             )
         )
@@ -434,6 +443,9 @@ class VirtualExplorerSim:
             ex.away_hours = max(0.0, ex.away_hours - 1.0)
             return
         good = ACTIVITY_TO_GOOD.get(ex.activity)
+        # Working hours are banked toward auction funds (hauls sold, odd jobs); idle hours save nothing.
+        if ex.activity != "idle" and ex.savings_copper < SAVINGS_CAP:
+            ex.savings_copper = min(SAVINGS_CAP, ex.savings_copper + int(round(SAVINGS_PER_HOUR * ex.skill)))
         # 1. Gather / trade contribution
         if good is not None and market is not None:
             rhythm = 1.0 if hod is None else rhythm_factor(hod, ex.phase_slot)
@@ -635,6 +647,7 @@ class VirtualExplorerSim:
             "slot": self._current_slot,
             "acc": round(self._slot_accum, 4),
             "last_mig": self._last_migration_biome,
+            "sv": [int(ex.savings_copper) for ex in self.explorers],
             "st": [
                 (
                     [
@@ -676,6 +689,12 @@ class VirtualExplorerSim:
         self._slot_accum = max(0.0, float(data.get("acc", 0.0)))
         self._last_migration_biome = str(data.get("last_mig", "") or "")
         self.pending_chats.clear()
+
+        raw_sv = data.get("sv")                  # absent in older saves: keep the seeded starting savings
+        if isinstance(raw_sv, list):
+            for ex, v in zip(self.explorers, raw_sv):
+                if isinstance(v, (int, float)):
+                    ex.savings_copper = max(0, int(v))
 
         raw_st = data.get("st")
         if isinstance(raw_st, list):

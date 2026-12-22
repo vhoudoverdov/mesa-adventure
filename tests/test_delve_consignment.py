@@ -80,6 +80,8 @@ class TestDelveConsignment(unittest.TestCase):
         lot, msg = ah.consign_supply(garnet, 2, garnet.value_copper, hours=48)
         self.assertIsNotNone(lot, msg)
 
+        for explorer in em.virtual_explorers.explorers:
+            explorer.savings_copper = 50_000     # gems are dear: a broke leader would pass
         em.living_dungeons._run_offscreen_delve(
             item_market=em.item_market,
             virtual_explorers=em.virtual_explorers,
