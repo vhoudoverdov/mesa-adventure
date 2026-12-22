@@ -17,12 +17,15 @@ so a new vendor automatically has a purse, a trade role, a collector's estate an
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import zlib
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
 WEEK_DAYS: int = 7
+
+RARE_FAMILIAR_IDS: tuple[str, ...] = ("snowbell_charm", "inkfeather_quill", "wyrdstone_sliver")
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,7 @@ class VendorProfile:
     craft_inputs: tuple[tuple[str, float], ...] = ()   # core.market inputs consumed per craft (newcomers)
     craft_rate: float = 0.0              # core.market output units/hour at index 1.0 (0 = does not craft)
     home_biome: str = ""                 # biome whose herb pool supplies the vendor (thins the shelf, lifts herb pay)
+    familiar_pool: tuple[str, ...] = ()  # rare familiar charms: each rolls weekly (`PetSpec.vendor_odds`)
     pool_ids: tuple[str, ...] = ()       # extra lazy (non-`ITEM_CATALOG`) item ids eligible for the rotating shelf
     collects: tuple[str, ...] = ()       # auction categories the vendor bids on (default: gear categories they sell)
     services: tuple[str, ...] = ()       # crafter services offered at the counter (see `core/vendor_services.py`)
@@ -76,7 +80,7 @@ _PROFILES: tuple[VendorProfile, ...] = (
         "merchant_vespera", "faire_trinkets", ("trinket",), stock_size=16, rotating=5,
         always=("truffle_piglet_figurine", "pocket_dragonling_scale"),
         taste=(("charm", 1.2), ("renowned", 0.7)), markup=1.04, buy_bias=1.06, good="charms", guild="wayfarers",
-        blurb="amulets, pocket charms and familiar figurines",
+        blurb="amulets, pocket charms and familiar figurines", familiar_pool=RARE_FAMILIAR_IDS,
     ),
     VendorProfile(
         "merchant_orin", "faire_magic_weapons", ("weapon",), stock_size=16, rotating=5, subtypes=("staff",),
@@ -147,6 +151,7 @@ _PROFILES: tuple[VendorProfile, ...] = (
         subtypes=("necklace", "charm", "pet", "staff"), reagents=True,
         taste=(("renowned", 1.6), ("magic", 1.4), ("charm", 1.2)), markup=1.18, buy_bias=1.12, good="charms",
         guild=None, blurb="curios gathered from far-off lands; the stock changes with every stop",
+        familiar_pool=RARE_FAMILIAR_IDS,
         display_name="Quill Marrowmere", estate=180_000,
     ),
     VendorProfile(
@@ -445,13 +450,33 @@ def _supplied_stock_size(p: VendorProfile) -> int:
     return max(floor, int(round(p.stock_size * max(0.5, ab))))
 
 
+def rare_familiars_in_stock(p: VendorProfile, epoch: int) -> list[Any]:
+    """Rare familiar charms `p` happens to carry this stock week (usually none)."""
+    if not p.familiar_pool:
+        return []
+    from assets.items import get_item
+    from assets.items.pet_catalog import pet_spec_for_item_id
+
+    out: list[Any] = []
+    for iid in p.familiar_pool:
+        spec = pet_spec_for_item_id(iid)
+        if spec is None or spec.vendor_odds <= 0:
+            continue
+        # sha256, not crc32: crc32 is linear, so consecutive weeks would not roll independently.
+        digest = hashlib.sha256(f"familiar|{p.vendor_id}|{iid}|{epoch}".encode("utf-8")).digest()
+        if int.from_bytes(digest[:8], "big") % spec.vendor_odds == 0:
+            out.append(get_item(iid))
+    return out
+
+
 def vendor_stock_items(p: VendorProfile, epoch: int | None = None) -> list[Any]:
     """Catalog items on `p`'s shelf for stock `epoch` (default: the live realm week), in catalog order."""
     ep = stock_epoch() if epoch is None else int(epoch)
     pool = _pool(p)
     size = _supplied_stock_size(p)
+    rare = rare_familiars_in_stock(p, ep)
     if size <= 0 or len(pool) <= size:
-        return pool
+        return pool + rare
     taste = p.taste_map
     always = [it for it in pool if str(it.id) in p.always]
     rest = [it for it in pool if str(it.id) not in p.always]
@@ -463,8 +488,10 @@ def vendor_stock_items(p: VendorProfile, epoch: int | None = None) -> list[Any]:
     core_ids = {id(it) for it in core}
     remaining = [it for it in rest if id(it) not in core_ids]
     fresh = _pick(p, remaining, rot, ep, taste) if rot > 0 else []
+    if rare:  # a lucky familiar takes the place of a rotating line, so the shelf stays the same size
+        fresh = fresh[: max(0, len(fresh) - len(rare))]
     picked = {id(it) for it in always} | core_ids | {id(it) for it in fresh}
-    return [it for it in pool if id(it) in picked]
+    return [it for it in pool if id(it) in picked] + rare
 
 
 def build_vendor_stock(p: VendorProfile, rng: Any = None, epoch: int | None = None) -> list[Any]:

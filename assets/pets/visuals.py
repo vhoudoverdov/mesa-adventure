@@ -1,4 +1,4 @@
-"""Blocky 3D rigs for cosmetic familiars (Truffle Piglet, Pocket Dragonling, Azure Whelp).
+"""Blocky 3D rigs for cosmetic familiars (piglet, dragonling, whelp, penguin chick, owlet, wyrdling).
 
 `build_pet_rig(spec, parent)` returns a `PetRig` (root entity + `animate`). `PetVisual` drives a rig from a
 `core.pets.CosmeticPet` in the overworld/interiors; the Catch Book Menagerie tab reuses `build_pet_rig` directly.
@@ -53,8 +53,16 @@ class PetRig:
         self.tail_parts: list[Entity] = []
         self.head: Entity | None = None
         self.ears: list[Entity] = []
+        self.orbit: Entity | None = None
+        self._orbit_t = 0.0
         if spec.visual_shape == "pet_piglet":
             self._build_piglet()
+        elif spec.visual_shape == "pet_chick":
+            self._build_chick()
+        elif spec.visual_shape == "pet_owlet":
+            self._build_owlet()
+        elif spec.visual_shape == "pet_wyrdling":
+            self._build_wyrdling()
         else:
             self._build_dragon(DRAGON_PALETTES[spec.visual_shape])
             if spec.visual_shape == "pet_whelp":
@@ -147,6 +155,85 @@ class PetRig:
         for sx in (-1.0, 1.0):
             _cube(self.body, (sx * 0.07, -0.145, 0.133), (0.04, 0.025, 0.022), silver, emissive=True)
 
+    # ------------------------------------------------------------------ penguin chick (ground)
+    def _build_chick(self) -> None:
+        down, dark, white = (150, 160, 176), (52, 56, 70), (238, 240, 244)
+        orange, red, gold = (240, 146, 40), (214, 48, 56), (240, 196, 70)
+        b = self.body
+        _cube(b, (0.0, 0.215, 0.0), (0.28, 0.29, 0.23), down)
+        _cube(b, (0.0, 0.19, 0.118), (0.19, 0.20, 0.02), white)                  # belly
+        _cube(b, (0.0, 0.372, 0.01), (0.248, 0.055, 0.225), red)                  # scarf
+        _cube(b, (0.08, 0.305, 0.132), (0.055, 0.11, 0.022), red)                 # scarf end
+        _cube(b, (-0.025, 0.318, 0.135), (0.055, 0.055, 0.04), gold, emissive=True)   # brass bell
+        self.head = Entity(parent=b, position=(0.0, 0.39, 0.02))
+        _cube(self.head, (0.0, 0.09, 0.0), (0.23, 0.18, 0.20), down)
+        _cube(self.head, (0.0, 0.185, -0.005), (0.19, 0.03, 0.18), dark)          # cap
+        _cube(self.head, (0.0, 0.08, 0.102), (0.18, 0.13, 0.015), white)          # face
+        for sx in (-1.0, 1.0):
+            _cube(self.head, (sx * 0.048, 0.105, 0.114), (0.032, 0.038, 0.014), dark)
+        _cube(self.head, (0.0, 0.06, 0.135), (0.06, 0.038, 0.06), orange)         # beak
+        for sx in (-1.0, 1.0):                                                    # flippers
+            w = Entity(parent=b, position=(sx * 0.15, 0.31, 0.0))
+            _cube(w, (sx * 0.015, -0.08, 0.0), (0.035, 0.17, 0.10), dark)
+            self.wings.append(w)
+        for sx in (-1.0, 1.0):
+            hip = Entity(parent=b, position=(sx * 0.07, 0.075, 0.02))
+            _cube(hip, (0.0, -0.035, 0.0), (0.05, 0.05, 0.05), orange)
+            _cube(hip, (0.0, -0.062, 0.035), (0.085, 0.026, 0.12), orange)        # webbed foot
+            self.legs.append(hip)
+        tail = Entity(parent=b, position=(0.0, 0.11, -0.115))
+        _cube(tail, (0.0, 0.0, -0.025), (0.08, 0.05, 0.07), dark)
+        self.tail_parts.append(tail)
+
+    # ------------------------------------------------------------------ owlet (floating)
+    def _build_owlet(self) -> None:
+        navy, ink, parchment = (48, 56, 112), (18, 18, 30), (232, 218, 182)
+        amber, gold = (255, 176, 36), (222, 156, 52)
+        b = self.body
+        _cube(b, (0.0, -0.04, 0.0), (0.22, 0.22, 0.19), navy)
+        _cube(b, (0.0, -0.055, 0.098), (0.15, 0.15, 0.02), parchment)             # breast
+        for x, y in ((-0.035, -0.03), (0.035, -0.03), (0.0, -0.085)):
+            _cube(b, (x, y, 0.112), (0.022, 0.016, 0.012), navy)                  # breast flecks
+        self.head = Entity(parent=b, position=(0.0, 0.07, 0.01))
+        _cube(self.head, (0.0, 0.085, 0.0), (0.27, 0.20, 0.21), navy)
+        _cube(self.head, (0.0, 0.078, 0.108), (0.225, 0.14, 0.018), parchment)    # face disc
+        for sx in (-1.0, 1.0):
+            _cube(self.head, (sx * 0.056, 0.09, 0.122), (0.076, 0.076, 0.014), amber, emissive=True)
+            _cube(self.head, (sx * 0.05, 0.09, 0.134), (0.034, 0.042, 0.012), ink)
+            ear = Entity(parent=self.head, position=(sx * 0.10, 0.19, 0.0))
+            _cube(ear, (sx * 0.008, 0.018, 0.0), (0.05, 0.08, 0.05), ink, rot=(0, 0, sx * 26.0))
+            self.ears.append(ear)
+        _cube(self.head, (0.0, 0.042, 0.133), (0.032, 0.048, 0.035), gold)        # beak
+        for sx in (-1.0, 1.0):
+            w = Entity(parent=b, position=(sx * 0.11, 0.035, -0.01))
+            _cube(w, (sx * 0.11, 0.0, 0.0), (0.20, 0.035, 0.16), navy)
+            _cube(w, (sx * 0.25, 0.0, -0.01), (0.09, 0.028, 0.12), ink)           # ink-dipped tips
+            self.wings.append(w)
+            _cube(b, (sx * 0.055, -0.168, 0.04), (0.04, 0.04, 0.055), gold)       # talons
+        tail = Entity(parent=b, position=(0.0, -0.10, -0.10))
+        _cube(tail, (0.0, -0.01, -0.035), (0.13, 0.035, 0.11), ink, rot=(-18, 0, 0))
+        self.tail_parts.append(tail)
+
+    # ------------------------------------------------------------------ comet wyrdling (floating shard)
+    def _build_wyrdling(self) -> None:
+        core, shade, glow = (64, 196, 112), (26, 96, 76), (196, 255, 140)
+        rock, ink = (74, 68, 84), (12, 24, 20)
+        b = self.body
+        _cube(b, (0.0, 0.0, 0.0), (0.20, 0.24, 0.17), core, emissive=True)
+        _cube(b, (0.0, 0.13, -0.01), (0.12, 0.12, 0.11), shade, rot=(0, 0, 45))   # upper point
+        _cube(b, (0.0, -0.13, -0.01), (0.12, 0.12, 0.11), shade, rot=(0, 0, 45))  # lower point
+        _cube(b, (-0.105, 0.03, -0.02), (0.07, 0.11, 0.09), shade, rot=(0, 0, 24))
+        _cube(b, (0.108, -0.035, -0.015), (0.07, 0.10, 0.08), shade, rot=(0, 0, 24))
+        self.head = Entity(parent=b, position=(0.0, 0.01, 0.087))                 # the single eye
+        _cube(self.head, (0.0, 0.0, 0.006), (0.12, 0.10, 0.016), glow, emissive=True)
+        _cube(self.head, (0.0, 0.0, 0.019), (0.038, 0.07, 0.012), ink)
+        self.orbit = Entity(parent=b)
+        for i, size in enumerate((0.085, 0.065, 0.05)):
+            a = math.tau * i / 3.0
+            stone = Entity(parent=self.orbit, position=(math.cos(a) * 0.27, (i - 1) * 0.06, math.sin(a) * 0.27))
+            _cube(stone, (0.0, 0.0, 0.0), (size, size, size), rock, rot=(30, 45, 0))
+            _cube(stone, (0.0, size * 0.62, 0.0), (size * 0.34, size * 0.34, size * 0.34), glow, emissive=True)
+
     # ------------------------------------------------------------------ animation
     def animate(self, t: float, moving: bool, speed: float = 0.0, sitting: bool = False) -> None:
         if self.spec.visual_shape in DRAGON_PALETTES:
@@ -159,6 +246,27 @@ class PetRig:
             self.body.rotation_x = (-8.0 if moving else 0.0) + math.sin(t * 2.6) * 2.5
             if self.head is not None:
                 self.head.rotation_x = math.sin(t * 2.1) * 4.0
+            return
+        if self.spec.visual_shape == "pet_chick":
+            self._animate_chick(t, moving, speed, sitting)
+            return
+        if self.spec.visual_shape == "pet_owlet":
+            beat = math.sin(t * (7.0 if moving else 4.0)) * (30.0 if moving else 16.0)    # slow owl wingbeat
+            for i, w in enumerate(self.wings):
+                w.rotation_z = beat if i == 1 else -beat
+            tilt = max(0.0, math.sin(t * 0.7) - 0.72) / 0.28                             # the odd curious head tilt
+            self.head.rotation_z = tilt * 28.0
+            self.head.rotation_y = math.sin(t * 0.45) * 12.0
+            self.body.rotation_x = 8.0 if moving else 0.0
+            return
+        if self.spec.visual_shape == "pet_wyrdling":
+            dt = max(0.0, min(0.1, t - self._orbit_t))
+            self._orbit_t = t
+            self.orbit.rotation_y += dt * (260.0 if moving else 70.0)
+            want = 1.0 if moving else 0.78                                               # rocks draw in at rest
+            k = self.orbit.scale_x + (want - self.orbit.scale_x) * min(1.0, dt * 4.0)
+            self.orbit.scale = (k, k, k)
+            self.body.rotation_z = math.sin(t * 1.9) * 6.0
             return
         # piglet
         if sitting:
@@ -179,6 +287,23 @@ class PetRig:
             t1.rotation_z = math.sin(t * (10.0 if moving else 3.0)) * 12.0
         for i, ear in enumerate(self.ears):
             ear.rotation_z = math.sin(t * 7.0 + i * 1.6) * (7.0 if moving else 3.0)
+
+    def _animate_chick(self, t: float, moving: bool, speed: float, sitting: bool) -> None:
+        hurrying = speed > self.spec.walk_speed * 1.15
+        if sitting:  # flop onto its belly
+            self.body.rotation_x, self.body.rotation_z, self.body.y = 72.0, 0.0, 0.11
+        else:
+            self.body.rotation_x = 0.0
+            self.body.rotation_z = math.sin(t * 8.0) * 11.0 if moving else 0.0           # side-to-side waddle
+            self.body.y = 0.025 if moving else 0.0
+        for i, hip in enumerate(self.legs):
+            hip.rotation_x = math.sin(t * 8.0 + i * math.pi) * 28.0 if moving else 0.0
+        flap = 30.0 + math.sin(t * 16.0) * 30.0 if hurrying else (8.0 if moving else 3.0 + math.sin(t * 2.0) * 3.0)
+        for i, w in enumerate(self.wings):
+            w.rotation_z = -flap if i == 1 else flap
+        self.head.rotation_x = -55.0 if sitting else math.sin(t * 1.6) * 4.0             # keeps its chin up
+        for tail in self.tail_parts:
+            tail.rotation_y = math.sin(t * 8.0) * (14.0 if moving else 4.0)
 
     def set_enabled(self, enabled: bool) -> None:
         self.root.enabled = enabled

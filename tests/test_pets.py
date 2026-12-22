@@ -6,9 +6,9 @@ import unittest
 from unittest import mock
 
 from assets.items import ITEM_CATALOG, PET_CATALOG, PET_SPECS, make_inventory_item
-from assets.npcs.vendors import PROFILE_BY_SHOP, vendor_stock_items
+from assets.npcs.vendors import PROFILE_BY_SHOP, RARE_FAMILIAR_IDS, vendor_stock_items
 from core.inventory import equip_slot_key
-from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG
+from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG, RARE_PET_CATALOG, pet_spec_for_item_id
 from core.pets import (
     FAMILIAR_DROP_ODDS,
     HOVER_MAX_ABOVE_GROUND,
@@ -108,6 +108,38 @@ class AzureWhelpTests(unittest.TestCase):
         ah._close(listing)
         self.assertEqual(ah.vendor_finds, {})
         self.assertIsNone(market.adopt_item(make_inventory_item(self.ITEM), holder=None))
+
+
+class RareVendorFamiliarTests(unittest.TestCase):
+    """Chick, owlet and wyrdling: only on a familiar dealer's shelf in the odd lucky week."""
+
+    DEALERS = ("faire_trinkets", "wandering_jester")
+    WEEKS = 600
+
+    def test_kept_out_of_the_general_catalog(self) -> None:
+        self.assertEqual(set(RARE_PET_CATALOG), set(RARE_FAMILIAR_IDS))
+        for iid in RARE_FAMILIAR_IDS:
+            self.assertNotIn(iid, ITEM_CATALOG)
+            it = make_inventory_item(iid)
+            self.assertEqual((it.subtype, it.affixes, it.sockets), ("pet", [], 0))
+
+    def test_only_familiar_dealers_and_only_some_weeks(self) -> None:
+        for shop, profile in PROFILE_BY_SHOP.items():
+            seen = {iid: 0 for iid in RARE_FAMILIAR_IDS}
+            for week in range(self.WEEKS if shop in self.DEALERS else 40):
+                for iid in {str(it.id) for it in vendor_stock_items(profile, week)} & set(seen):
+                    seen[iid] += 1
+            if shop not in self.DEALERS:
+                self.assertEqual(sum(seen.values()), 0, shop)
+                continue
+            for iid, n in seen.items():
+                odds = pet_spec_for_item_id(iid).vendor_odds
+                self.assertAlmostEqual(n / self.WEEKS, 1.0 / odds, delta=0.04, msg=f"{shop} {iid}")
+
+    def test_takes_a_rotating_line_rather_than_growing_the_shelf(self) -> None:
+        profile = PROFILE_BY_SHOP["faire_trinkets"]
+        sizes = {len(vendor_stock_items(profile, week)) for week in range(60)}
+        self.assertEqual(sizes, {profile.stock_size})
 
 
 class PetFollowTests(unittest.TestCase):
