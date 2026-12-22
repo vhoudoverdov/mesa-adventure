@@ -3299,6 +3299,18 @@ class LichKinTests(MesaWorldTestCase):
                 self.assertEqual(m.summoner_id, caster.id)
             self.assertEqual(caster.summon_slot.uses_remaining, 4)
 
+    def test_lich_and_revenant_carry_affliction_spells(self) -> None:
+        expected = {
+            "lich": ["adept_hex_of_frailty"],
+            "revenant": ["adept_dread", "adept_hex_of_frailty"],
+        }
+        for species, spell_ids in expected.items():
+            caster = spawn_monster(species, f"t_{species}", 0.0, 0.0)
+            self.assertEqual([s.attack.id for s in caster.status_slots], spell_ids)
+            caster.engaged = True
+            cast = caster.try_cast_status(0.05, 5.0, 0.0, True)
+            self.assertEqual([s.id for s in cast], spell_ids[:1])
+
     def test_summon_waits_out_cooldown_and_stops_after_five_charges(self) -> None:
         lich = spawn_monster("lich", "t_lich_cd", 0.0, 0.0, seed=4)
         lich.engaged = True

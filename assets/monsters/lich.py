@@ -13,8 +13,8 @@ from assets.monsters.mage import Mage
 class Lich(Undead):
     """Crowned, legless sorcerer-corpse in flowing orange and gold robes that floats above the floor.
 
-    Casts Adept's Bone Stir (five Skeletons at once, 5 charges, 15s cooldown) and Apprentice's Magic Bolt,
-    then rakes with bony claws once every charge is spent.
+    Casts Adept's Bone Stir (five Skeletons at once, 5 charges, 15s cooldown), Apprentice's Magic Bolt and
+    Adept's Hex of Frailty, then rakes with bony claws once every charge is spent.
     """
 
     native_biomes: tuple[str, ...] = ("mesa",)
@@ -28,6 +28,7 @@ class Lich(Undead):
     combat_role: str = "caster"
     overhead_fx_height: float = 3.3
     SUMMON_SPELL_ID: str = "adept_bone_stir"
+    AFFLICTIONS: tuple[tuple[str, int], ...] = (("adept_hex_of_frailty", 4),)
 
     def __init__(
         self,
@@ -50,6 +51,9 @@ class Lich(Undead):
         )
         self.summon_slot: SpellSlot = SpellSlot(SPELL_CATALOG[self.SUMMON_SPELL_ID])
         self.spell_slot: SpellSlot = self._make_bolt_slot()
+        self.status_slots = [
+            SpellSlot(SPELL_CATALOG[sid], max_uses=uses, recharge_seconds=None) for sid, uses in self.AFFLICTIONS
+        ]
         self.cast_anim_timer: float = 0.0
 
     def _make_bolt_slot(self) -> SpellSlot:

@@ -8,14 +8,15 @@ from assets.monsters.lich import Lich
 class Revenant(Lich):
     """Greater lich in flowing purple and gold robes, a regular (if dangerous) denizen of the Desecrated Fane.
 
-    Casts Archwizard's Shambling Wake (five Rotten at once, 5 charges, 20s cooldown), Adept's Magic Bolt
-    and Adept's Void.
+    Casts Archwizard's Shambling Wake (five Rotten at once, 5 charges, 20s cooldown), Adept's Magic Bolt,
+    Adept's Void, Adept's Dread and Adept's Hex of Frailty.
     """
 
     native_biomes: tuple[str, ...] = ()
     melee_fallback_damage: int = 9
     monster_rank: str = "standard"
     SUMMON_SPELL_ID: str = "archmage_shambling_wake"
+    AFFLICTIONS: tuple[tuple[str, int], ...] = (("adept_dread", 3), ("adept_hex_of_frailty", 4))
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
