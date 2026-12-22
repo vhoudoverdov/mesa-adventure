@@ -146,7 +146,9 @@ class TestAuctionHouse(unittest.TestCase):
         sword = make_inventory_item("sunfall_greatsword", rng=random.Random(2))
         ok_item, msg, dep = ah.list_item(sword, start_bid=100, buyout=0, hours=DURATIONS[0])
         self.assertIsNotNone(ok_item, msg)
-        self.assertEqual(dep, deposit_for(sword.value_copper))
+        self.assertEqual(dep, deposit_for(sword.value_copper, DURATIONS[0]))
+        for hours in DURATIONS:
+            self.assertEqual(deposit_for(1000, hours), 40 * hours // DURATIONS[0])
         # Forced sale: a patron holds the top bid at close.
         ok_item.current_bid, ok_item.bidder_id, ok_item.bidder, ok_item.bids = 1000, "merchant_garrick", "Master Garrick", 1
         ah._close(ok_item)

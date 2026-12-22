@@ -466,7 +466,7 @@ class AuctionHouseUI:
                 self._d_lines[0].text = "Only unequipped weapons, armor, shields"
                 self._d_lines[1].text = "and trinkets can go on the block."
             elif self._tab == "supplies":
-                self._d_lines[0].text = "Consign potions, stews, whetstones, or ammo"
+                self._d_lines[0].text = "Consign potions, stews, gems, or ammo"
                 self._d_lines[1].text = "for virtual delve crews to buy before raids."
             return
         if isinstance(r, SupplyLot):
@@ -556,7 +556,7 @@ class AuctionHouseUI:
             t.text = s
         self._s_start.text = f"Start bid: {format_copper(self._start)}"
         self._s_buy.text = f"Buyout: {format_copper(self._buyout) if self._buyout else 'none'}"
-        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h  Deposit: {format_copper(deposit_for(int(item.value_copper)))}"
+        self._s_dur.text = f"Duration: {DURATIONS[self._dur_i]}h  Deposit: {format_copper(deposit_for(int(item.value_copper), DURATIONS[self._dur_i]))}"
         for b in self._sb:
             b.show(True)
         self._b_list.show(True)
@@ -654,7 +654,7 @@ class AuctionHouseUI:
             self._persist()
             self.refresh()
             return
-        dep = deposit_for(int(item.value_copper))
+        dep = deposit_for(int(item.value_copper), DURATIONS[self._dur_i])
         if not self._cur.can_afford(dep):
             self._msg.text = f"You need {format_copper(dep)} for the listing deposit."
             self._paint_detail()

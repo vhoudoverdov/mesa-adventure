@@ -72,6 +72,21 @@ class TestDelveConsignment(unittest.TestCase):
         copper, _names = ah.collect(lambda it: inv.add_item(it) is not None)
         self.assertGreater(copper, 0)
 
+    def test_delve_crew_buys_consigned_gem_as_prep(self) -> None:
+        em = EmergenceManager(seed=21)
+        ah = em.item_market.auction
+        garnet = make_inventory_item("gem_blood_garnet", quantity=2)
+        self.assertTrue(is_consignable(garnet))
+        lot, msg = ah.consign_supply(garnet, 2, garnet.value_copper, hours=48)
+        self.assertIsNotNone(lot, msg)
+
+        em.living_dungeons._run_offscreen_delve(
+            item_market=em.item_market,
+            virtual_explorers=em.virtual_explorers,
+        )
+        self.assertGreater(em.living_dungeons.total_supplied_delves, 0)
+        self.assertGreater(ah.pending_claims(), 0)
+
     def test_expiry_and_cancel_return_unsold_items_via_claims(self) -> None:
         em = EmergenceManager(seed=31)
         ah = em.item_market.auction

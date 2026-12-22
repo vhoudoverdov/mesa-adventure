@@ -3409,8 +3409,9 @@ class WorldScene:
         for rx_o, rz_o, rh in ((-2.8, -1.8, 1.3), (2.9, -1.5, 1.6), (-2.4, 2.2, 1.1), (2.5, 2.1, 1.4)):
             self._box((mx_p + rx_o, my_p + rh * 0.5, mz_p + rz_o), (1.15, rh, 1.05), (44, 38, 54), rot_y=rx_o * 19)
 
-        # Columnar volcanic purple-obsidian crystal spires & faceted basalt clusters
-        col_pal = ((36, 26, 52), (54, 38, 78), (72, 50, 102), (92, 64, 128))
+        # Smoking lava crags: stepped basalt peaks with molten craters; every third one is claimed by the Orcs
+        spot = FAST_TRAVEL_SPOTS["caldera"]
+        rock_pal = ((46, 36, 38), (60, 46, 44), (74, 54, 46), (54, 42, 46))
         for k in range(28):
             ox_c = cal_x + float(rng.uniform(-38.0, 36.0))
             oz_c = cal_z + float(rng.uniform(-38.0, 36.0))
@@ -3424,47 +3425,51 @@ class WorldScene:
             oy_c = float(sample_terrain_height(ox_c, oz_c))
             sc = float(rng.uniform(0.9, 2.2))
             yaw_c = float(rng.uniform(0, 180))
+            if math.hypot(ox_c - spot.x, oz_c - spot.z) < 6.0:
+                continue  # keep the fast-travel landing clear (checked after the draws so later props don't shift)
             cpiv = Entity(parent=self._static_parent(ox_c, oz_c, emissive=False), position=(ox_c, oy_c, oz_c), rotation_y=yaw_c)
             cpiv_u = Entity(parent=self._static_parent(ox_c, oz_c, emissive=True), position=(ox_c, oy_c, oz_c), rotation_y=yaw_c)
-            # Primary octagonal-fluted columnar purple-obsidian spire with horizontal jointing cleavage tiers & beveled crystal apex
-            h_main = 2.85 * sc
-            self._box((0.0, 0.24 * sc, 0.0), (1.16 * sc, 0.52 * sc, 1.16 * sc), (32, 24, 44), rot_y=22.0, parent=cpiv)
-            for tier_c, (yf0, yf1, wf) in enumerate(((0.08, 0.46, 0.86), (0.44, 0.78, 0.74), (0.76, 1.00, 0.60))):
-                yc_t = 0.5 * (yf0 + yf1) * h_main
-                ht_t = (yf1 - yf0) * h_main
-                w_t = wf * sc
-                self._box((0.0, yc_t, 0.0), (w_t, ht_t, w_t * 0.46), col_pal[(k + tier_c) % 4], parent=cpiv)
-                self._box((0.0, yc_t, 0.0), (w_t * 0.46, ht_t - 0.02 * sc, w_t), col_pal[(k + tier_c + 1) % 4], parent=cpiv)
-                self._box((0.0, yc_t, 0.0), (w_t * 0.96, ht_t - 0.04 * sc, w_t * 0.44), col_pal[(k + tier_c + 2) % 4], rot_y=45.0, parent=cpiv)
-                self._box((0.0, yc_t, 0.0), (w_t * 0.44, ht_t - 0.06 * sc, w_t * 0.96), col_pal[(k + tier_c + 3) % 4], rot_y=45.0, parent=cpiv)
-            # Sheared crystalline facet tip + glowing amethyst/ember fracture vein
-            self._box((0.0, h_main + 0.14 * sc, 0.0), (0.36 * sc, 0.42 * sc, 0.36 * sc), (108, 76, 148), rot_x=18.0, rot_z=-16.0, parent=cpiv)
-            if k % 2 == 0:
-                vein_col = (182, 96, 248) if k % 4 == 0 else (252, 122, 42)
-                self._box((0.0, h_main * 0.45, 0.0), (0.78 * sc, 0.055 * sc, 0.36 * sc), vein_col, rot_z=14.0, parent=cpiv_u, emissive=True)
-            # Flanking secondary & tertiary angled columnar basalt-crystal prisms clustering around the base
-            for sx_o, sz_o, sh_f, sw_f, lean_x, lean_z, c_off in (
-                (0.46, -0.28, 1.68, 0.54, 8.0, -11.0, 1),
-                (-0.42, 0.34, 1.24, 0.46, -9.0, 10.0, 2),
-                (0.18, 0.48, 0.86, 0.38, -12.0, -6.0, 3),
+
+            # Tapering rock tiers as (width, bottom, top); the first is sunk to sit on sloped ground
+            tiers = ((2.30, -0.30, 0.55), (1.72, 0.55, 1.15), (1.22, 1.15, 1.75), (0.80, 1.75, 2.30))
+            for ti, (w, y0, y1) in enumerate(tiers):
+                self._box((0.0, 0.5 * (y0 + y1) * sc, 0.0), (w * sc, (y1 - y0) * sc, w * 0.9 * sc), rock_pal[(k + ti) % 4], parent=cpiv)
+            # Jagged buttress boulders break up the square silhouette
+            for bx_o, bz_o, bh, bw, by_r in (
+                (-1.10, -0.80, 0.95, 0.80, 24.0),
+                (1.12, -0.55, 0.70, 0.72, -31.0),
+                (-1.15, 0.62, 0.55, 0.66, 40.0),
+                (-0.55, -0.55, 1.55, 0.56, 45.0),
             ):
-                self._box(
-                    (sx_o * sc, sh_f * 0.48 * sc, sz_o * sc),
-                    (sw_f * sc, sh_f * sc, sw_f * 0.92 * sc),
-                    col_pal[(k + c_off) % 4],
-                    rot_x=lean_x,
-                    rot_z=lean_z,
-                    parent=cpiv,
-                )
-                self._box(
-                    (sx_o * sc, sh_f * 0.48 * sc, sz_o * sc),
-                    (sw_f * 0.86 * sc, (sh_f - 0.04) * sc, sw_f * 0.84 * sc),
-                    col_pal[(k + c_off + 1) % 4],
-                    rot_x=lean_x,
-                    rot_y=45.0,
-                    rot_z=lean_z,
-                    parent=cpiv,
-                )
+                self._box((bx_o * sc, bh * 0.45 * sc, bz_o * sc), (bw * sc, bh * sc, bw * sc), rock_pal[(k + 2) % 4], rot_y=by_r, parent=cpiv)
+
+            if k % 3 == 0:
+                # Orc lookout: spiked timber stockade, horned skull and crimson war-banner on the summit
+                for px_o, pz_o in ((-0.32, -0.28), (0.32, -0.28), (-0.32, 0.28), (0.32, 0.28)):
+                    self._box((px_o * sc, 2.52 * sc, pz_o * sc), (0.11 * sc, 0.55 * sc, 0.11 * sc), (94, 64, 40), parent=cpiv)
+                    self._box((px_o * sc, 2.85 * sc, pz_o * sc), (0.07 * sc, 0.14 * sc, 0.07 * sc), (168, 162, 156), parent=cpiv)
+                self._box((0.0, 2.50 * sc, 0.30 * sc), (0.74 * sc, 0.09 * sc, 0.07 * sc), (78, 52, 34), parent=cpiv)
+                self._box((0.0, 2.66 * sc, 0.34 * sc), (0.24 * sc, 0.22 * sc, 0.16 * sc), (224, 214, 188), parent=cpiv)  # Skull
+                for side in (-1.0, 1.0):
+                    self._box((side * 0.19 * sc, 2.76 * sc, 0.34 * sc), (0.18 * sc, 0.06 * sc, 0.07 * sc), (196, 180, 148), rot_z=-32.0 * side, parent=cpiv)
+                self._box((0.0, 3.00 * sc, -0.05 * sc), (0.08 * sc, 1.40 * sc, 0.08 * sc), (66, 48, 34), parent=cpiv)
+                self._box((0.27 * sc, 3.38 * sc, -0.05 * sc), (0.46 * sc, 0.52 * sc, 0.04 * sc), (168, 34, 28), parent=cpiv)
+            else:
+                # Glowing crater ringed by broken rim rocks
+                self._box((0.0, 2.33 * sc, 0.0), (0.52 * sc, 0.08 * sc, 0.46 * sc), (255, 112, 30), parent=cpiv_u, emissive=True)
+                self._box((0.0, 2.39 * sc, 0.0), (0.26 * sc, 0.05 * sc, 0.22 * sc), (255, 208, 72), parent=cpiv_u, emissive=True)
+                for rx_o, rz_o, rh in ((-0.32, 0.0, 0.34), (0.32, 0.04, 0.22), (0.02, -0.29, 0.28)):
+                    self._box((rx_o * sc, (2.30 + rh * 0.5) * sc, rz_o * sc), (0.18 * sc, rh * sc, 0.20 * sc), rock_pal[k % 4], parent=cpiv)
+
+            # Lava spilling down the front face, ledge by ledge
+            if k % 2 == 0 or k % 3 != 0:
+                front = [w * 0.45 for w, _, _ in tiers]
+                lava_x = (0.10, -0.12, 0.08, -0.04)
+                for ti, (w, y0, y1) in enumerate(tiers):
+                    y_lo = max(y0, 0.0)
+                    self._box((lava_x[ti] * sc, 0.5 * (y_lo + y1) * sc, (front[ti] + 0.025) * sc), (0.17 * sc, (y1 - y_lo) * sc, 0.05 * sc), (248, 92, 28), parent=cpiv_u, emissive=True)
+                    z_in = front[ti + 1] if ti + 1 < len(tiers) else 0.23
+                    self._box((lava_x[ti] * sc, (y1 + 0.025) * sc, 0.5 * (front[ti] + z_in) * sc), (0.24 * sc, 0.05 * sc, (front[ti] - z_in + 0.05) * sc), (255, 150, 42), parent=cpiv_u, emissive=True)
 
         # Glowing molten magma cracks / fissures embedded in the basalt floor!
         for k in range(22):
