@@ -131,14 +131,10 @@ class TestPetsSmoke(unittest.TestCase):
             cb._on_chip("missing")
             self.assertEqual(cb._filter, "all")
 
-            # Zone chip cycles through biome groups then back to All; "All" resets everything.
-            zones = list(cb._zones)
-            self.assertGreater(len(zones), 1)
-            cb._on_chip("zone")
-            self.assertEqual(cb._zone, zones[0])
-            self.assertTrue(all(cb._group_of(cb._active_catalog[i]) == zones[0] for i in cb._display))
-            cb._on_chip("all")
-            self.assertIsNone(cb._zone)
+            # The page itself carries the profession level and XP.
+            prof = cb.profile.get_profession("fishing")
+            self.assertEqual(cb.level_text.text, f"Level {prof.level}")
+            self.assertEqual(cb.xp_text.text, f"{prof.xp} / {prof.next_level_xp} XP")
 
             # Tiles carry a real 2D sprite (not a flat colour); undiscovered ones are cached separately as silhouettes.
             shown = [t for t in cb._tiles if t["btn"].enabled]

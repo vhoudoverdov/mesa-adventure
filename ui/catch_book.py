@@ -21,17 +21,17 @@ from ursina.shaders import unlit_shader
 
 from assets.items.pet_catalog import PET_SPECS, PetSpec
 from assets.pets.visuals import PetRig, build_pet_rig
-from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name, masterwork_chance
+from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name
 from assets.professions.cooking_visuals import create_dish_entity
-from assets.professions.alchemy import POTION_CATALOG, PotionSpec, quintessence_chance
+from assets.professions.alchemy import POTION_CATALOG, PotionSpec
 from assets.professions.alchemy_visuals import create_potion_entity
-from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
+from assets.professions.fishing import FISH_CATALOG, FishSpecies
 from assets.professions.fishing_visuals import create_fish_entity
-from assets.professions.forgecraft import FORGE_RECIPES, ForgeRecipe, catalyst_label, forge_masterwork_chance
+from assets.professions.forgecraft import FORGE_RECIPES, ForgeRecipe, catalyst_label
 from assets.professions.forgecraft_visuals import create_forge_entity
-from assets.professions.herbalism import HERB_CATALOG, HerbSpec, herbalism_stats_for_level
+from assets.professions.herbalism import HERB_CATALOG, HerbSpec
 from assets.professions.herbalism_visuals import create_herb_entity
-from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec, mining_stats_for_level
+from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec
 from assets.professions.mining_visuals import create_mineral_entity
 from assets.professions.core import (
     PROFESSION_REGISTRY,
@@ -40,12 +40,11 @@ from assets.professions.core import (
     RARITY_RGB,
     PlayerProfile,
 )
-from ui.specimen_icons import collect_boxes, render_icon
+from ui.specimen_icons import collect_boxes, render_icon, render_star
 from ui.theme import (
     INK,
     LEATHER_DEEP,
     PARCHMENT,
-    SLOT_BG,
     TRIM_BRONZE,
     TRIM_GOLD,
     ThemedText as Text,
@@ -65,14 +64,6 @@ CHIP_ON = (62, 34, 24)             # active filter chip (gold text)
 TILE_FACE = (247, 238, 215)        # discovered specimen tile
 TILE_HOVER = (255, 247, 226)
 TILE_UNKNOWN = (214, 199, 164)     # undiscovered ("???") tile
-
-_ZONE_SHORT = {
-    "mesa": "MESA",
-    "valley": "VALLEY",
-    "alpine": "ALPINE",
-    "tomb": "TOMB",
-}
-
 
 def _silhouette(ent: Entity) -> None:
     """Flatten a built rig to a dark unlit silhouette (undiscovered specimen look)."""
@@ -102,6 +93,7 @@ class CatchBookUI:
     _GRID_X0, _GRID_W = -0.763, 5 * 0.150 + 4 * 0.014
     _GRID_TOP, _GRID_BOTTOM, _HDR_H, _CHIP_Y = 0.245, -0.385, 0.040, 0.290
     _POOL_TILES, _POOL_HDRS, _CARD_WRAP = 20, 5, 46
+    _XP_W = 0.220  # profession XP bar on the left page
     _SB_X, _SB_W, _SB_TOP, _SB_BOT = 0.068, 0.018, 0.220, -0.350   # scrollbar track (camera.ui units)
     _RIB_X, _RIB_W, _RIB_H, _RIB_STEP, _RIB_Y0, _RIB_GROUP_GAP = 0.836, 0.082, 0.085, 0.092, 0.350, 0.018
 
@@ -112,8 +104,6 @@ class CatchBookUI:
         self.selected_idx: int = 0
         self._layout_scroll: int = 0  # first visible row of the grouped tile layout
         self._filter: str = "all"  # "all" | "missing" | "variants"
-        self._zone: str | None = None  # group-heading filter (biome / family / type)
-        self._zones: list[str] = []
         self._layout: list[tuple[str, object]] = []
         self._display: list[int] = []
         self._follow_selection: bool = True  # next tile refresh scrolls the selected tile into view
@@ -177,20 +167,6 @@ class CatchBookUI:
         def _quad(x: float, y: float, w: float, h: float, rgb_: tuple[int, int, int], layer: int, a: int = 255) -> Entity:
             return ui_layer(Entity(parent=self.ui_root, model="quad", position=(x, y), scale=(w, h), color=rgba(rgb_, a)), layer)
 
-        # Top header bar (progress summary stays on the dark bar above the book)
-        ui_layer(Entity(parent=self.ui_root, model="quad", position=(0, 0.468), scale=(2.0, 0.065), color=color.rgba32(14, 18, 28, 240)), 10)
-        self.header_text = ui_layer(
-            Text(
-                parent=self.ui_root,
-                text="",
-                position=(-0.86, 0.482),
-                scale=0.84,
-                color=color.rgb32(246, 216, 138),
-                use_tags=False,
-            ),
-            30,
-        )
-
         # --- The book: leather cover, gold trim, two parchment pages split by a spine -------------------
         px0, px1 = self._PAGE_X0, self._PAGE_X1
         spx = self._SPINE_X
@@ -222,11 +198,17 @@ class CatchBookUI:
             _quad(fx, fy, fw, fh, TRIM_BRONZE, 12)
         _quad(spx, 0.0, 0.006, 0.80, TRIM_BRONZE, 12)  # spine
 
-        # Left page: title, progress line, filter chips
+        # Left page: title, progress line, profession level + XP bar (top right), filter chips
         self.page_title = ui_layer(Text(parent=self.ui_root, text="", position=(self._GRID_X0, 0.392), scale=1.5, color=rgb(INK), use_tags=False), 30)
         self.page_sub = ui_layer(Text(parent=self.ui_root, text="", position=(self._GRID_X0, 0.343), scale=0.8, color=rgb(TRIM_BRONZE), use_tags=False), 30)
+        right = self._GRID_X0 + self._GRID_W
+        self.level_text = ui_layer(Text(parent=self.ui_root, text="", origin=(0.5, 0.5), position=(right, 0.392), scale=0.95, color=rgb(INK), use_tags=False), 30)
+        self._xp_track = _quad(right - self._XP_W / 2.0, 0.357, self._XP_W, 0.010, PARCHMENT_DEEP, 12)
+        self._xp_fill = _quad(right - self._XP_W, 0.357, self._XP_W, 0.010, TRIM_GOLD, 13)
+        self._xp_fill.origin_x = -0.5  # grows rightwards from the track's left end
+        self.xp_text = ui_layer(Text(parent=self.ui_root, text="", origin=(0.5, 0.5), position=(right, 0.343), scale=0.7, color=rgb(TRIM_BRONZE), use_tags=False), 30)
         self._chip_buttons: dict[str, Button] = {}
-        for key, w_ in (("all", 0.066), ("missing", 0.106), ("variants", 0.112), ("zone", 0.250)):
+        for key, w_ in (("all", 0.066), ("missing", 0.106), ("variants", 0.112)):
             chip = ui_layer(
                 Button(
                     parent=self.ui_root,
@@ -249,6 +231,7 @@ class CatchBookUI:
 
         # Specimen tiles (sliding window over grouped layout rows) + biome/type group headings
         self._tiles: list[dict] = []
+        star_tex = Texture(render_star())
         for t_i in range(self._POOL_TILES):
             btn = ui_layer(
                 Button(
@@ -266,10 +249,9 @@ class CatchBookUI:
             outline = ui_layer(Entity(parent=btn, model="quad", scale=(1.09, 1.10), color=rgba(TRIM_GOLD), enabled=False), 19)
             swatch_bd = ui_layer(Entity(parent=btn, model="quad", position=(0.0, 0.14), scale=(0.80, 0.54), color=rgba((232, 218, 184))), 21)
             swatch = ui_layer(Entity(parent=btn, model="quad", position=(0.0, 0.14), scale=(0.78, 0.50), color=color.white), 22)
-            bar = ui_layer(Entity(parent=btn, model="quad", position=(0.0, -0.455), scale=(0.94, 0.07), color=rgba(SLOT_BG)), 22)
-            star = ui_layer(Entity(parent=btn, model="quad", position=(0.385, 0.40), scale=(0.15, 0.17), rotation_z=45, color=rgba((255, 224, 96)), enabled=False), 24)
+            star = ui_layer(Entity(parent=btn, model="quad", position=(0.36, 0.35), scale=(0.25, 0.25 * self._TILE_W / self._TILE_H), texture=star_tex, color=color.white, enabled=False), 24)
             name = ui_layer(Text(parent=self.ui_root, text="", origin=(0, 0), position=(0.0, 0.0), scale=0.58, color=rgb(INK), use_tags=False), 32)
-            self._tiles.append({"btn": btn, "outline": outline, "swatch": swatch, "swatch_bd": swatch_bd, "bar": bar, "star": star, "name": name, "idx": -1})
+            self._tiles.append({"btn": btn, "outline": outline, "swatch": swatch, "swatch_bd": swatch_bd, "star": star, "name": name, "idx": -1})
         self._hdrs: list[dict] = []
         for _h in range(self._POOL_HDRS):
             txt = ui_layer(Text(parent=self.ui_root, text="", position=(0.0, 0.0), scale=0.78, color=rgb(TRIM_BRONZE), use_tags=False), 30)
@@ -411,12 +393,6 @@ class CatchBookUI:
         return (140, 120, 90)
 
     @staticmethod
-    def _bar_rgb(e) -> tuple[int, int, int]:
-        if isinstance(e, PetSpec):
-            return tuple(e.accent_rgb)
-        return tuple(RARITY_RGB[e.rarity])
-
-    @staticmethod
     def _short_name(e) -> str:
         if isinstance(e, PetSpec):
             return e.nickname
@@ -435,16 +411,11 @@ class CatchBookUI:
         """Group the active tab's entries (respecting the filter chips) into heading rows and tile rows of `_COLS`."""
         cat = self._active_catalog
         groups: dict[str, list[int]] = {}
-        self._zones = []
         for i, e in enumerate(cat):
             g = self._group_of(e)
-            if g not in self._zones:
-                self._zones.append(g)
             if self._filter == "missing" and self._discovered(e):
                 continue
             if self._filter == "variants" and not self._has_variant(e):
-                continue
-            if self._zone is not None and g != self._zone:
                 continue
             groups.setdefault(g, []).append(i)
         self._layout: list[tuple[str, object]] = []
@@ -462,13 +433,7 @@ class CatchBookUI:
             self._follow_selection = True
 
     def _on_chip(self, key: str) -> None:
-        if key == "zone":
-            order = [None, *self._zones]
-            self._zone = order[(order.index(self._zone) + 1) % len(order)] if self._zone in order else None
-        elif key == "all":
-            self._filter, self._zone = "all", None
-        else:
-            self._filter = "all" if key == self._filter else key
+        self._filter = "all" if key == self._filter else key
         self._layout_scroll = 0
         self._follow_selection = True
         self.manual_yaw_deg = 0.0
@@ -513,19 +478,16 @@ class CatchBookUI:
 
         # chips (left to right; the variant / zone chips are hidden when they would do nothing)
         x = self._GRID_X0
-        show = {"all": True, "missing": True, "variants": bool(var_name), "zone": len(self._zones) > 1}
+        show = {"all": True, "missing": True, "variants": bool(var_name)}
         for key, chip in self._chip_buttons.items():
             chip.enabled = show[key]
             if not show[key]:
                 continue
-            on = (self._filter == key) if key != "zone" else (self._zone is not None)
-            if key == "all":
-                on = self._filter == "all" and self._zone is None
+            on = self._filter == key
             label = {
                 "all": "All",
                 "missing": "Missing",
                 "variants": var_name.title() if var_name else "",
-                "zone": f"{self._ZONE_WORD.get(self.active_tab, 'Zone')}: {self._fit(self._zone or 'All', 14)}",
             }[key]
             w = 0.028 + 0.0119 * len(label)  # chips hug their label (monospace button font)
             chip.scale_x = w
@@ -589,11 +551,10 @@ class CatchBookUI:
                 btn.color = rgba(TILE_FACE if known else TILE_UNKNOWN)
                 t["outline"].enabled = sel
                 t["swatch"].texture = self._icon_texture(e, known)
-                t["bar"].color = rgba(self._bar_rgb(e) if known else (150, 130, 100))
                 t["star"].enabled = known and self._has_variant(e)
                 nm = t["name"]
                 nm.enabled = True
-                nm.position = (cx, cy - self._TILE_H * 0.30)
+                nm.position = (cx, cy - self._TILE_H * 0.32)
                 nm.text = self._fit(self._short_name(e), 12) if known else "???"
                 nm.color = rgb(INK if known else (140, 120, 90))
         self._refresh_scrollbar()
@@ -692,6 +653,20 @@ class CatchBookUI:
         self._sb_thumb.scale_y = thumb_h
         self._sb_thumb.y = self._SB_TOP - thumb_h / 2.0 - frac * (track - thumb_h)
 
+    def _show_level(self, profession: str | None) -> None:
+        """Profession level and XP bar on the left page; hidden for tabs that do not level (`None`)."""
+        for w in (self.level_text, self.xp_text, self._xp_track, self._xp_fill):
+            w.enabled = profession is not None
+        if profession is None:
+            return
+        prof = self.profile.get_profession(profession)
+        label = "Mining Level" if self.active_tab == "forging" else "Level"
+        self.level_text.text = f"{label} {prof.level}"
+        self.xp_text.text = f"{prof.xp} / {prof.next_level_xp} XP"
+        frac = max(0.0, min(1.0, prof.xp / max(1, prof.next_level_xp)))
+        self._xp_fill.scale_x = self._XP_W * frac
+        self._xp_fill.enabled = frac > 0.0
+
     def _refresh_tabs(self) -> None:
         for k, rb in self._tab_buttons.items():
             d, n = self._tab_progress(k)
@@ -723,7 +698,6 @@ class CatchBookUI:
         "forging": "Forging",
         "pets": "Menagerie",
     }
-    _ZONE_WORD = {"alchemy": "Family", "forging": "Type"}
 
     def _style_card(self) -> None:
         """Re-flow the info card for the narrow right page: one fact per line, wrapped lore, ink-on-parchment colours."""
@@ -747,7 +721,6 @@ class CatchBookUI:
             self.selected_idx = 0
             self._layout_scroll = 0
             self._filter = "all"
-            self._zone = None
             self._follow_selection = True
             self.manual_yaw_deg = 0.0
         self.refresh()
@@ -759,7 +732,6 @@ class CatchBookUI:
             self.selected_idx = 0
             self._layout_scroll = 0
             self._filter = "all"
-            self._zone = None
         self._follow_selection = True
         self.is_open = True
         self.stage.enabled = True
@@ -871,7 +843,7 @@ class CatchBookUI:
             spk.enabled = discovered and display_shiny
 
     def refresh(self) -> None:
-        """Refresh UI tabs, header stats, roster rows, info card, and 3D mounted specimen."""
+        """Refresh UI tabs, level and XP, roster rows, info card, and 3D mounted specimen."""
         if not self._built:
             return
         self._refresh_tabs()
@@ -881,52 +853,8 @@ class CatchBookUI:
             self._refresh_pets()
             return
 
-        cat = self._active_catalog
-        odds_lbl = "SHINY ODDS"
-        if self.active_tab == "fishing":
-            prof = self.profile.get_profession("fishing")
-            stats = fishing_stats_for_level(prof.level)
-            prof_lbl = "FISHING"
-            var_lbl = "SHINIES"
-        elif self.active_tab == "cooking":
-            prof = self.profile.get_profession("cooking")
-            stats = {"shiny_chance": masterwork_chance(prof.level, self.selected_entry)}
-            prof_lbl = "COOKING"
-            var_lbl = "MASTERWORKS"
-            odds_lbl = "MASTERWORK ODDS"
-        elif self.active_tab == "alchemy":
-            prof = self.profile.get_profession("alchemy")
-            stats = {"shiny_chance": quintessence_chance(prof.level, self.selected_entry)}
-            prof_lbl = "ALCHEMY"
-            var_lbl = "QUINTESSENCES"
-            odds_lbl = "QUINTESSENCE ODDS"
-        elif self.active_tab == "forging":
-            prof = self.profile.get_profession("mining")
-            stats = {"shiny_chance": forge_masterwork_chance(prof.level, self.selected_entry)}
-            prof_lbl = "FORGING (MINING)"
-            var_lbl = "MASTERWORKS"
-            odds_lbl = "MASTERWORK ODDS"
-        elif self.active_tab == "mining":
-            prof = self.profile.get_profession("mining")
-            stats = mining_stats_for_level(prof.level)
-            prof_lbl = "MINING"
-            var_lbl = "PRISTINE"
-        else:
-            prof = self.profile.get_profession("herbalism")
-            stats = herbalism_stats_for_level(prof.level)
-            prof_lbl = "HERBALISM"
-            var_lbl = "SHINIES"
-
-        disc_n = sum(1 for item in cat if self.profile.get_record(item.id).discovered)
-        shiny_n = sum(1 for item in cat if self.profile.get_record(item.id).has_shiny)
-        xp_fill = int(round(min(1.0, prof.xp / max(1, prof.next_level_xp)) * 10))
-        xp_bar = "#" * xp_fill + "-" * (10 - xp_fill)
-        self.header_text.text = (
-            f"CATCH BOOK  |  {prof_lbl} LV.{prof.level} [{xp_bar}] {prof.xp}/{prof.next_level_xp} XP  "
-            f"|  LOGGED: {disc_n}/{len(cat)}  |  {var_lbl}: {shiny_n}/{len(cat)}  "
-            f"|  {odds_lbl}: {stats['shiny_chance'] * 100:.1f}%"
-        )
-
+        # forging levels with Mining
+        self._show_level("mining" if self.active_tab == "forging" else self.active_tab)
         self._refresh_tiles()
 
         entry = self.selected_entry
@@ -1033,14 +961,11 @@ class CatchBookUI:
         self._rebuild_3d_specimen()
 
     def _refresh_pets(self) -> None:
-        """Menagerie tab: header, rows and info card for the cosmetic familiars (no XP / shiny variants)."""
+        """Menagerie tab: rows and info card for the cosmetic familiars (no XP / shiny variants)."""
         cat = PET_SPECS
         known = self.profile.pets_discovered
         active = self.profile.active_pet
-        self.header_text.text = (
-            f"CATCH BOOK  |  MENAGERIE  |  FAMILIARS MET: {sum(1 for s in cat if s.pet_id in known)}/{len(cat)}  "
-            f"|  FOLLOWING YOU: {next((s.nickname for s in cat if s.pet_id == active), 'none')}"
-        )
+        self._show_level(None)
         self._refresh_tiles()
         sp = cat[self.selected_idx % len(cat)]
         seen = sp.pet_id in known
