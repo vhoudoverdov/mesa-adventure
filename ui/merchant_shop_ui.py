@@ -493,9 +493,20 @@ class MerchantShopUI:
         self._was_mouse_left: bool = False
         self._last_info_str: str = ""
         self._last_tip_key: str = ""
+        self._built: bool = False
 
         px, py = self._PANEL_POS
         self.root = Entity(parent=camera.ui, position=(px, py), enabled=False)
+
+    def _ensure_built(self) -> None:
+        """Lazily construct the MerchantShopUI 2D grid, tooltips, and confirm dialog on first open."""
+        if self._built:
+            return
+        self._built = True
+        from ursina import Entity, camera, color
+        from ui.theme import ThemedText as Text
+
+        px, py = self._PANEL_POS
 
         # Subtle backdrop dim behind both side-by-side panels (InventoryUI sits at bin 48+)
         _ui_layer(
@@ -917,6 +928,7 @@ class MerchantShopUI:
     ) -> None:
         from ursina import mouse
 
+        self._ensure_built()
         self.merchant_name = merchant_name
         self.shop_id = shop_id
         self.merchant_purse = merchant_purse if merchant_purse is not None else Currency()
@@ -1043,6 +1055,8 @@ class MerchantShopUI:
         return abs(mx - center[0]) <= size[0] * 0.5 and abs(my - center[1]) <= size[1] * 0.5
 
     def refresh(self) -> None:
+        if not self._built:
+            return
         from ursina import color, destroy
         from ui.inventory_ui import _build_item_icon, item_has_unmet_requirements
 
@@ -1087,6 +1101,8 @@ class MerchantShopUI:
         self._refresh_highlights()
 
     def refresh_currency(self) -> None:
+        if not self._built:
+            return
         self._currency_texts["platinum"].text = f"{self.merchant_purse.platinum}p"
         self._currency_texts["gold"].text = f"{self.merchant_purse.gold}g"
         self._currency_texts["silver"].text = f"{self.merchant_purse.silver}s"

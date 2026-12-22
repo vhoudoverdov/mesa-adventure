@@ -122,11 +122,25 @@ class CatchBookUI:
         self.show_shiny_variant: bool = True
         self.spin_angle: float = 0.0
         self.manual_yaw_deg: float = 0.0
+        self._built: bool = False
+        self._specimen_root: Entity | None = None
+        self._fish_tail: Entity | None = None
+        self._shiny_parts: list[Entity] = []
+        self._pet_rig: PetRig | None = None  # Menagerie tab: animated rig of the selected familiar
+
+        # Lightweight roots created up front; studio props and 2D album widgets build lazily on first open.
+        self.stage = Entity(position=STUDIO_ORIGIN, enabled=False)
+        self.ui_root = Entity(parent=camera.ui, enabled=False)
+
+    def _ensure_built(self) -> None:
+        """Lazily build the 3D studio stage and 2D Catch Book album on first open."""
+        if self._built:
+            return
+        self._built = True
 
         # ---------------------------------------------------------------------
         # 1. Dedicated 3D Studio Stage (far below terrain so world never clips in)
         # ---------------------------------------------------------------------
-        self.stage = Entity(position=STUDIO_ORIGIN, enabled=False)
         Entity(
             parent=self.stage,
             model="cube",
@@ -143,10 +157,6 @@ class CatchBookUI:
         # Rotating specimen pivot
         self.board_pivot = Entity(parent=self.stage, position=(1.14, 0.62, 0.0), scale=0.50)  # centred in the right page's plate window
 
-        self._specimen_root: Entity | None = None
-        self._fish_tail: Entity | None = None
-        self._shiny_parts: list[Entity] = []
-        self._pet_rig: PetRig | None = None  # Menagerie tab: animated rig of the selected familiar
         self._sparkles = [
             Entity(
                 parent=self.board_pivot,
@@ -163,7 +173,6 @@ class CatchBookUI:
         # ---------------------------------------------------------------------
         # 2. Razor-Sharp Native Ursina UI Overlay (camera.ui)
         # ---------------------------------------------------------------------
-        self.ui_root = Entity(parent=camera.ui, enabled=False)
 
         def _quad(x: float, y: float, w: float, h: float, rgb_: tuple[int, int, int], layer: int, a: int = 255) -> Entity:
             return ui_layer(Entity(parent=self.ui_root, model="quad", position=(x, y), scale=(w, h), color=rgba(rgb_, a)), layer)
@@ -744,6 +753,7 @@ class CatchBookUI:
         self.refresh()
 
     def open_book(self, tab: str | None = None) -> None:
+        self._ensure_built()
         if tab is not None and tab in self._CATALOG_BY_PROFESSION:
             self.active_tab = tab
             self.selected_idx = 0
@@ -862,6 +872,8 @@ class CatchBookUI:
 
     def refresh(self) -> None:
         """Refresh UI tabs, header stats, roster rows, info card, and 3D mounted specimen."""
+        if not self._built:
+            return
         self._refresh_tabs()
         self._sanitize_selection()
 

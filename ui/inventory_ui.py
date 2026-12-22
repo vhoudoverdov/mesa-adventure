@@ -971,9 +971,55 @@ class InventoryUI:
         self.panel_locked: bool = True
         self._dragging_panel: bool = False
         self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
+        self.on_open_chronicle: Callable[[], None] | None = None
+        self._tab: str = "inventory"
+        self.quest_log = None  # core.quests.QuestLog (assigned by the game)
+        self._player_effects = None
+        self._last_stats_args: tuple | None = None
+        self._quest_errand_cb: Callable[[], None] | None = None
+        self._quest_errand_state: tuple[bool, bool, str] | None = None
+        self._built: bool = False
 
         px, py = self._PANEL_POS
         self.root = Entity(parent=camera.ui, position=(px, py), enabled=False)
+
+    @property
+    def equipment_page(self) -> EquipmentPage:
+        self._ensure_built()
+        return self._equipment_page
+
+    @property
+    def stats_page(self) -> StatsPage:
+        self._ensure_built()
+        return self._stats_page
+
+    @property
+    def quest_page(self) -> QuestLogPage:
+        self._ensure_built()
+        return self._quest_page
+
+    @property
+    def tab_strip(self) -> CharacterTabStrip:
+        self._ensure_built()
+        return self._tab_strip
+
+    def set_quest_errand_callback(self, cb: Callable[[], None] | None) -> None:
+        """Register the mercenary errand button callback without eagerly building the UI."""
+        self._quest_errand_cb = cb
+        if self._built:
+            self._quest_page.on_errand = cb
+
+    def set_quest_errand_state(self, *, visible: bool, enabled: bool, label: str) -> None:
+        """Update the mercenary errand button state without forcing eager UI construction."""
+        self._quest_errand_state = (visible, enabled, label)
+        if self._built:
+            self._quest_page.set_errand(visible=visible, enabled=enabled, label=label)
+
+    def _ensure_built(self) -> None:
+        """Lazily construct the Inventory/Equipment/Stats/Quest UI tree on first open."""
+        if self._built:
+            return
+        self._built = True
 
         # Glowing gold unlock border (visible only when Move: ON) + bronze frame + dark RPG slate backing
         self._unlock_frame = _ui_layer(
@@ -1021,22 +1067,23 @@ class InventoryUI:
             base_order=54,
             locked=True,
         )
-        # Set by the game: the World Chronicle tab-strip button calls this (opens the Chronicle of World History)
-        self.on_open_chronicle: Callable[[], None] | None = None
-
         # Character-management pages (tabs): Inventory (this grid), Equipment, Character Stats, Quest Log
-        self._tab: str = "inventory"
         self._inv_page = Entity(parent=self.root)
-        self.equipment_page = EquipmentPage(self.root)
-        self.stats_page = StatsPage(self.root)
-        self.quest_page = QuestLogPage(self.root)
-        self.quest_log = None  # core.quests.QuestLog (assigned by the game)
-        self.tab_strip = CharacterTabStrip(self.root, self._PANEL_W, self._PANEL_H)
+        self._equipment_page = EquipmentPage(self.root)
+        self._stats_page = StatsPage(self.root)
+        self._stats_page.effects = self._player_effects
+        self._quest_page = QuestLogPage(self.root)
+        if self._quest_errand_cb is not None:
+            self._quest_page.on_errand = self._quest_errand_cb
+        if self._quest_errand_state is not None:
+            vis, ok, lbl = self._quest_errand_state
+            self._quest_page.set_errand(visible=vis, enabled=ok, label=lbl)
+        self._tab_strip = CharacterTabStrip(self.root, self._PANEL_W, self._PANEL_H)
         self._pages: dict[str, Entity] = {
             "inventory": self._inv_page,
-            "equipment": self.equipment_page.root,
-            "stats": self.stats_page.root,
-            "quests": self.quest_page.root,
+            "equipment": self._equipment_page.root,
+            "stats": self._stats_page.root,
+            "quests": self._quest_page.root,
         }
 
         # 5x5 slot grid
@@ -1246,8 +1293,13 @@ class InventoryUI:
             76,
         )
         self._last_cmp_key: str = ""
+        if self._tabs_locked:
+            self._tab_strip.set_visible(False)
+        if self._last_stats_args is not None:
+            self._stats_page.refresh_stats(*self._last_stats_args)
 
     def open(self) -> None:
+        self._ensure_built()
         self.is_open = True
         self.root.enabled = True
         self.selected_slot = None
@@ -1264,6 +1316,8 @@ class InventoryUI:
         self.selected_slot = None
         self._drag_src = None
         self._drag_started = False
+        if not self._built:
+            return
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
         if self.pending_split is not None and self.on_split_cancel is not None:
@@ -1294,13 +1348,15 @@ class InventoryUI:
 
     def set_tab(self, name: str) -> bool:
         """Switch to `inventory` | `equipment` | `stats` | `quests`. Returns False if unknown or tabs are locked."""
-        if name not in self._pages:
+        if name not in ("inventory", "equipment", "stats", "quests"):
             return False
         if self._tabs_locked and name != "inventory":
             return False
         if name == self._tab:
             return True
         self._tab = name
+        if not self._built:
+            return True
         self.selected_slot = None
         self._drag_src = None
         self._drag_started = False
@@ -1316,6 +1372,10 @@ class InventoryUI:
     def set_tabs_locked(self, locked: bool) -> None:
         """Hide the tab strip and force the Inventory page (used for side-by-side shop / mercenary trading)."""
         self._tabs_locked = bool(locked)
+        if not self._built:
+            if self._tabs_locked:
+                self._tab = "inventory"
+            return
         self.tab_strip.set_visible(not self._tabs_locked)
         if self._tabs_locked and self._tab != "inventory":
             self.set_tab("inventory")
@@ -1403,20 +1463,23 @@ class InventoryUI:
         """Show or clear a split stack currently held on the cursor awaiting placement."""
         self.pending_split = pending
         if pending is not None:
+            self._ensure_built()
             self.selected_slot = None
             self._drag_src = None
             self._drag_started = False
             self._last_click_slot = None
             self._set_ghost(pending.icon_key, qty=pending.amount)
             self._ghost_root.position = (float(mouse.x), float(mouse.y))
-        elif not self._drag_started:
+        elif self._built and not self._drag_started:
             self._clear_ghost()
-        if self.is_open:
+        if self.is_open and self._built:
             self._refresh_highlights()
 
     def refresh(self) -> None:
         """Rebuild slot icons, quantities, and header count from `self.inventory`."""
         self.inventory.normalize_equipment()
+        if not self._built:
+            return
         if self._tab == "inventory":
             self._title.text = f"INVENTORY  ({self.inventory.used_slots}/{self.inventory.visible_capacity})"
         else:
@@ -1450,6 +1513,8 @@ class InventoryUI:
 
     def refresh_currency(self) -> None:
         """Update the Platinum / Gold / Silver / Copper pouch readout."""
+        if not self._built:
+            return
         self._currency_texts["platinum"].text = f"{self.currency.platinum}p"
         self._currency_texts["gold"].text = f"{self.currency.gold}g"
         self._currency_texts["silver"].text = f"{self.currency.silver}s"
@@ -1457,15 +1522,20 @@ class InventoryUI:
 
     def refresh_stats(self, char_stats, profile=None) -> None:
         """Update the Character page level/XP bar, attribute / combat readouts, and stat buttons."""
-        self.stats_page.refresh_stats(char_stats, profile)
+        self._last_stats_args = (char_stats, profile)
+        if not self._built:
+            return
+        self._stats_page.refresh_stats(char_stats, profile)
 
     @property
     def player_effects(self):
-        return self.stats_page.effects
+        return self._stats_page.effects if self._built else self._player_effects
 
     @player_effects.setter
     def player_effects(self, effects) -> None:
-        self.stats_page.effects = effects
+        self._player_effects = effects
+        if self._built:
+            self._stats_page.effects = effects
 
     def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
         """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""
@@ -1731,6 +1801,7 @@ class InventoryUI:
 
     def toggle_lock(self) -> bool:
         """Toggle whether the inventory window is locked in place or unlocked for dragging."""
+        self._ensure_built()
         self.panel_locked = not self.panel_locked
         self._dragging_panel = False
         self.selected_slot = None

@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import math
 from pathlib import Path
+import shutil
 import zlib
 
 import numpy as np
@@ -213,7 +214,9 @@ _ART_DISK_TAG: str | None = None
 def _art_cache_dir() -> Path | None:
     global _ART_DISK_TAG
     try:
-        if _ART_DISK_TAG is None:
+        base_cache = Path.home() / ".mesa-adventure" / "cache"
+        first_init = _ART_DISK_TAG is None
+        if first_init:
             wdir = Path(__file__).resolve().parent
             h = hashlib.sha256(b"art_v1")
             for fn in ("painted_art.py", "cross_stitch_art.py"):
@@ -221,8 +224,12 @@ def _art_cache_dir() -> Path | None:
                 if p.is_file():
                     h.update(p.read_bytes())
             _ART_DISK_TAG = h.hexdigest()[:14]
-        d = Path.home() / ".mesa-adventure" / "cache" / f"art_{_ART_DISK_TAG}"
+        d = base_cache / f"art_{_ART_DISK_TAG}"
         d.mkdir(parents=True, exist_ok=True)
+        if first_init:
+            for sib in base_cache.glob("art_*"):
+                if sib.name != d.name and sib.is_dir():
+                    shutil.rmtree(sib, ignore_errors=True)
         return d
     except Exception:
         return None

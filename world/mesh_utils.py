@@ -839,12 +839,12 @@ def release_static_mesh_buffers(mesh: Any) -> None:
 
 
 def destroy_scene_light(light: Any) -> None:
-    """Detach an Ursina AmbientLight/DirectionalLight from Panda3D `render` & `scene` before destroying."""
+    """Detach an Ursina AmbientLight/DirectionalLight from Panda3D `render` & `scene` and prune its sequences."""
     if light is None:
         return
     try:
         import builtins
-        from ursina import scene as _u_scene
+        from ursina import application as _u_app, scene as _u_scene
 
         _p3d_render = getattr(builtins, "render", None)
         light_nodes = list(light.getChildren())
@@ -855,5 +855,97 @@ def destroy_scene_light(light: Any) -> None:
             _u_scene.clearLight(child)
             if _p3d_render is not None:
                 _p3d_render.clearLight(child)
+        seqs = getattr(_u_app, "sequences", None)
+        if seqs:
+            seqs[:] = [
+                s
+                for s in seqs
+                if not any(
+                    light in (getattr(f, "args", ()) or ())
+                    or light is getattr(getattr(f, "func", None), "__self__", None)
+                    for f in (getattr(s, "funcs", ()) or ())
+                )
+            ]
     except Exception:
         pass
+
+
+_TEXT_FONT_FIX_INSTALLED: bool = False
+
+
+def install_text_font_cache_fix() -> None:
+    """Stop Ursina's `Text.font` setter from wiping Panda3D's shared DynamicTextFont atlas on every `Text()`.
+
+    Stock Ursina calls `self._font.clear()` unconditionally inside `Text.font = ...` even though
+    `loader.loadFont()` returns the shared `FontPool` singleton. Every new `Text` (HUD, nameplate,
+    interior sign, UI label) therefore orphans the previous 256x256 `DynamicTextPage` textures still
+    referenced by live `TextNode`s and forces FreeType to re-rasterize glyphs onto fresh atlas pages
+    (~0.6-1.1 MB leaked per zone visit). Only clear/reconfigure when `pixels_per_unit` actually changes.
+    """
+    global _TEXT_FONT_FIX_INSTALLED
+    if _TEXT_FONT_FIX_INSTALLED:
+        return
+    try:
+        import builtins
+        from ursina import Text
+
+        if not hasattr(Text, "font") or not isinstance(Text.font, property):
+            return
+
+        def _get_font(self):
+            return self._font
+
+        def _set_font(self, value):
+            font = builtins.loader.loadFont(value)
+            if not font:
+                return
+            self._font = font
+            target_res = float(getattr(Text, "default_resolution", 54.0))
+            if hasattr(font, "getPixelsPerUnit") and hasattr(font, "setPixelsPerUnit"):
+                cur_res = float(font.getPixelsPerUnit())
+                if abs(cur_res - target_res) > 1e-3:
+                    font.clear()
+                    font.setPixelsPerUnit(target_res)
+            target_lh = float(getattr(self, "line_height", 1.0))
+            if hasattr(font, "getLineHeight") and hasattr(font, "setLineHeight"):
+                if abs(float(font.getLineHeight()) - target_lh) > 1e-4:
+                    font.setLineHeight(target_lh)
+            if getattr(self, "text", ""):
+                self.text = self.raw_text
+
+        def _get_res(self):
+            return self._font.getPixelsPerUnit()
+
+        def _set_res(self, value):
+            font = getattr(self, "_font", None)
+            if font is None or not hasattr(font, "setPixelsPerUnit"):
+                return
+            target = float(value)
+            if abs(float(font.getPixelsPerUnit()) - target) > 1e-3:
+                font.clear()
+                font.setPixelsPerUnit(target)
+
+        Text.font = property(_get_font, _set_font)
+        Text.resolution = property(_get_res, _set_res)
+        _TEXT_FONT_FIX_INSTALLED = True
+    except Exception:
+        pass
+
+
+def flush_panda_state_caches(*, flush_geom_cache: bool = False) -> tuple[int, int]:
+    """Reclaim dead Panda3D C++ RenderState/TransformState pool entries (and optional GeomCache).
+
+    Building and tearing down interiors, dungeons, or streamed chunks creates thousands of short-lived
+    leaf entities before static batching destroys them; Panda3D's incremental state GC lags behind and
+    retains dead C++ states until `garbageCollect()` runs.
+    """
+    try:
+        from panda3d.core import GeomCacheManager, RenderState, TransformState
+
+        rs = int(RenderState.garbageCollect())
+        ts = int(TransformState.garbageCollect())
+        if flush_geom_cache:
+            GeomCacheManager.getGlobalPtr().flush()
+        return rs, ts
+    except Exception:
+        return 0, 0
