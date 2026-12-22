@@ -739,6 +739,7 @@ _IDLE_LINES = {
         "the Pinecrest Notice Board pays well for fish whenever the larder runs low.",
         "river fish go to Bramwell fresh or not at all—they spoil by the next day.",
         "watch out for the Badgers along the valley trail—their iron-rimmed shields block frontal swings!",
+        "that Hedgehog Pikeman rolls into a ball the moment you swing at it. Bring a bow, or a little patience.",
     ],
     "alpine": [
         "Halvar trades smoked char for tonics—a fair swap when the passes are snowed in.",

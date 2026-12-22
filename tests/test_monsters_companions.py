@@ -305,6 +305,38 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
             self.assertNotIn("badger", tomb_species)
 
+    def test_hedgehog_curls_against_melee_only(self) -> None:
+        hog = spawn_monster("hedgehog", "test_hog", 0.0, 0.0, temperament="passive", seed=7)
+        self.assertIn("hedgehog", MONSTER_TYPES)
+        self.assertEqual(hog.native_biomes, ("valley", "prairie"))
+
+        # Ranged and spell hits go straight to take_damage and never make it curl
+        self.assertEqual(hog.take_damage(2, 0.0, 2.0)[0], 2)
+        self.assertFalse(hog.is_curled)
+
+        # The first melee blow lands in full, then it curls and blades only scratch it
+        self.assertEqual(hog.soften_melee(3), 3)
+        self.assertTrue(hog.is_curled)
+        self.assertEqual(hog.soften_melee(5), 1)
+        self.assertEqual(hog.take_damage(3, 0.0, 2.0)[0], 3)
+        self.assertTrue(hog.pop_notice())
+
+        # Curled: no movement or attacks; it uncurls and stays open for a while
+        for _ in range(75):
+            self.assertEqual(hog.update_ai(0.05, 0.0, 1.0, self.world), 0)
+        self.assertTrue(hog.is_curled)
+        for _ in range(10):
+            hog.update_ai(0.05, 0.0, 1.0, self.world)
+        self.assertFalse(hog.is_curled)
+        self.assertEqual(hog.soften_melee(3), 3)
+        self.assertFalse(hog.is_curled)
+
+        spawned = [m for m in self.world.monsters if m.species_id == "hedgehog"]
+        self.assertGreaterEqual(len(spawned), 1)
+        for m in spawned:
+            self.assertFalse(self.world.sample_ground(m.x, m.z)[1], f"{m.id} spawned in water")
+            self.assertIn(dominant_biome(m.x, m.z), hog.native_biomes)
+
     def test_taiga_biome_and_passive_bears(self) -> None:
         self.assertIn("taiga", FAST_TRAVEL_SPOTS)
         self.assertIn("bear", MONSTER_TYPES)

@@ -1494,6 +1494,10 @@ class WorldData:
             # Grassy Emerald Valley (outdoors-only Badgers patrolling the outer woodland wilderness away from the inn)
             ("badger", "valley_badger_passive", vx - 20.0, vz - 14.0, "passive", 155.0, 404),
             ("badger", "valley_badger_guard", vx + 22.0, vz - 14.0, "aggressive", 25.0, 405),
+            ("hedgehog", "valley_hedgehog_passive", vx - 23.0, vz - 11.0, "passive", 140.0, 406),
+            ("hedgehog", "valley_hedgehog_guard", vx + 25.0, vz - 11.0, "aggressive", 40.0, 407),
+            ("hedgehog", "prairie_hedgehog_passive", 15.0, 83.0, "passive", 200.0, 408),
+            ("hedgehog", "prairie_hedgehog_guard", 19.0, 87.0, "aggressive", 250.0, 409),
             # Boreal Taiga (two passive Bears spread out in the outer pine ridges away from the fast-travel clearing)
             ("bear", "taiga_bear_1", tx - 24.5, tz - 12.0, "passive", 120.0, 501),
             ("bear", "taiga_bear_2", tx + 23.0, tz - 11.5, "passive", -60.0, 502),

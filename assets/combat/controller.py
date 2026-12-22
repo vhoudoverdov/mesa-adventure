@@ -2469,7 +2469,7 @@ class CombatController:
                     for edge_el, edge_dmg in roll_edges(rng=rng):
                         dmg += self._elemental_scale(m, edge_dmg, edge_el.value, px, pz, events, rng=rng)
                 kb = self.weapon.knockback * self.player_stats.knockback_multiplier
-                actual, killed = m.take_damage(dmg, px, pz, knockback=kb)
+                actual, killed = m.take_damage(m.soften_melee(dmg), px, pz, knockback=kb)
                 _threat.note_damage(m, _threat.PLAYER_ID, actual)
                 if killed:
                     is_chest = m.species_id == "loot_chest"
@@ -3144,7 +3144,7 @@ class CombatController:
                 ww_hits = ally.try_whirlwind(dt, hostiles)
                 if ww_hits:
                     for victim, ww_dmg in ww_hits:
-                        actual, killed = victim.take_damage(ww_dmg, ally.x, ally.z, knockback=2.5)
+                        actual, killed = victim.take_damage(victim.soften_melee(ww_dmg), ally.x, ally.z, knockback=2.5)
                         _threat.note_damage(victim, ally.id, actual, ally)
                         if killed:
                             self._handle_ally_kill(ally, victim, actual, "slashing", events, verb="whirlwind-cleaved")
@@ -3471,7 +3471,7 @@ class CombatController:
                         ally._queue_speech("melee_fallback")
                         self._flush_hedge_mage_speech(ally, events)
                     dmg = max(1, int(getattr(ally, "attack_damage", 2)) + ally.song_damage_for("melee"))
-                    actual, killed = best_enemy.take_damage(dmg, ally.x, ally.z, knockback=1.8)
+                    actual, killed = best_enemy.take_damage(best_enemy.soften_melee(dmg), ally.x, ally.z, knockback=1.8)
                     _threat.note_damage(best_enemy, ally.id, actual, ally)
                     if killed:
                         self._handle_ally_kill(ally, best_enemy, actual, "physical", events)

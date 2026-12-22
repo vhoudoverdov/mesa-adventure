@@ -368,6 +368,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "lich": _spec(8, 7, 10, role="caster", rank="boss"),  # Sunken Sun Tomb sanctum pair
     # --- Tier II: Wilds (Levels 6–14) — Overworld fauna, oozes & early dungeon denizens ---
     "badger": _spec(6, 5, 8, role="skirmisher"),
+    "hedgehog": _spec(6, 5, 8, role="standard"),
     "red_salamander": _spec(6, 5, 8, role="standard"),
     "snow_wolf": _spec(7, 6, 9, role="skirmisher"),
     "ink_blot": _spec(7, 6, 9, role="caster"),

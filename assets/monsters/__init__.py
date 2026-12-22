@@ -29,6 +29,7 @@ from assets.monsters.forestman import Forestman
 from assets.monsters.frog import Frog
 from assets.monsters.ghost import Ghost
 from assets.monsters.glow_moth import GlowMoth
+from assets.monsters.hedgehog import Hedgehog
 from assets.monsters.goblin import Goblin
 from assets.monsters.hierophant import Hierophant
 from assets.monsters.congregation import Congregation
@@ -133,6 +134,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "machine_elf": MachineElf,
     "echo_shade": EchoShade,
     "badger": Badger,
+    "hedgehog": Hedgehog,
     "bear": Bear,
     "brown_bear": BrownBear,
     "yeti": Yeti,
@@ -258,6 +260,7 @@ __all__ = [
     "MachineElf",
     "EchoShade",
     "Badger",
+    "Hedgehog",
     "Bear",
     "BrownBear",
     "Yeti",

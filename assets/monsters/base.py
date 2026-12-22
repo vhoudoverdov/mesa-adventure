@@ -945,6 +945,10 @@ class Monster(ABC):
             self.vz = (dz / dist) * knockback
         return actual, killed
 
+    def soften_melee(self, amount: int) -> int:
+        """Damage a physical melee blow is reduced to before `take_damage` (ranged and spell hits skip this)."""
+        return amount
+
     def trigger_flee(self, from_x: float, from_z: float, duration: float = 4.5) -> None:
         """Cause this monster to bolt away from `(from_x, from_z)` for `duration` seconds."""
         if not self.alive:
