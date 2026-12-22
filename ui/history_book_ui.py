@@ -70,10 +70,17 @@ class HistoryBookUI:
         self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
         self._wrapped_lines: list[tuple[str, tuple[int, int, int]]] = []
         self._vis: int = self._VISIBLE_LINES
+        self._built: bool = False
 
         self.root = Entity(parent=camera.ui, enabled=False)
         # The backdrop lives outside `root` so dragging the book never moves the dimmed screen cover.
         self._backdrop_root = Entity(parent=camera.ui, enabled=False)
+
+    def _ensure_built(self) -> None:
+        """Lazily construct the Chronicle's 2D widgets on first open to cut boot time & idle UI nodes."""
+        if self._built:
+            return
+        self._built = True
 
         # Dimmed backdrop (blocks clicks behind modal)
         _ui_layer(
@@ -397,6 +404,7 @@ class HistoryBookUI:
         )
 
     def open(self, history: WorldHistory, item_market=None, guilds=None) -> None:
+        self._ensure_built()
         self._history = history
         self._item_market = item_market
         self._guilds = guilds
@@ -436,6 +444,7 @@ class HistoryBookUI:
 
     def toggle_lock(self) -> bool:
         """Toggle whether the window is locked in place or draggable."""
+        self._ensure_built()
         self.panel_locked = not self.panel_locked
         self._unlock_frame.enabled = not self.panel_locked
         if self.panel_locked:
@@ -578,6 +587,8 @@ class HistoryBookUI:
         return False
 
     def refresh(self, scroll_to_bottom: bool = False) -> None:
+        if not self._built:
+            return
         if self._history is None:
             return
         self.date_text.text = f"{self._history.calendar.format_full()}  |  Crownwatch Library"

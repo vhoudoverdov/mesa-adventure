@@ -34,6 +34,7 @@ from world.mesh_utils import (
     _bulk_destroy_subtree_entities,
     batch_static_bucket,
     extract_bucket_packed_buffer,
+    flush_panda_state_caches,
     make_packed_geom_node,
     pack_vertex_arrays,
     prune_scene_entities,
@@ -553,6 +554,7 @@ class WorldScene:
         prune_scene_entities(dead_ids)
         self._prop_chunks.clear()
         self._ground_buckets.clear()
+        flush_panda_state_caches(flush_geom_cache=True)
         gc.collect()
 
     def _load_prop_chunk(self, key: tuple[int, int]) -> None:
@@ -585,11 +587,15 @@ class WorldScene:
         """Load nearby baked prop chunks and destroy distant ones with hysteresis."""
         load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
         unload_r2 = PROP_UNLOAD_RADIUS * PROP_UNLOAD_RADIUS
+        unloaded = False
         for key in list(self._loaded_prop_chunks.keys()):
             chunk_root, cx, cz = self._loaded_prop_chunks[key]
             if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
                 destroy(chunk_root)
                 del self._loaded_prop_chunks[key]
+                unloaded = True
+        if unloaded:
+            flush_panda_state_caches()
         missing: list[tuple[float, tuple[int, int]]] = []
         for key, (cx, cz, _, _, _, _) in self._prop_chunk_meta.items():
             if key in self._loaded_prop_chunks:
@@ -608,16 +614,21 @@ class WorldScene:
         load_r2 = TERRAIN_LOAD_RADIUS * TERRAIN_LOAD_RADIUS
         unload_r2 = TERRAIN_UNLOAD_RADIUS * TERRAIN_UNLOAD_RADIUS
 
+        unloaded = False
         for key in list(self._terrain_chunks.keys()):
             ent, cx, cz = self._terrain_chunks[key]
             if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
                 destroy(ent)
                 del self._terrain_chunks[key]
+                unloaded = True
         for key in list(self._water_chunks.keys()):
             ent, cx, cz = self._water_chunks[key]
             if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
                 destroy(ent)
                 del self._water_chunks[key]
+                unloaded = True
+        if unloaded:
+            flush_panda_state_caches()
 
         missing_t: list[tuple[float, int, int]] = []
         missing_w: list[tuple[float, int, int]] = []

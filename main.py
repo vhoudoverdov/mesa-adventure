@@ -8,16 +8,23 @@ Usage examples:
 """
 from __future__ import annotations
 
+import os
+
+# Prevent OpenBLAS from reserving ~480 MB of per-core committed thread buffers for tiny geometry arrays.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import argparse
 import datetime
 import math
 import random
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, mouse, scene, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
+from world.mesh_utils import install_text_font_cache_fix
 from ui.catch_book import CatchBookUI
 from ui.cooking_ui import CookingUI
 from assets.combat import CombatController
@@ -101,36 +108,38 @@ from core.player import CameraRig, ExplorerController, front_facing_cam_yaw
 from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
 from core.updater import ManualUpdater, spawn_restarted_game
 from world.tomb_dungeon import DIR_OPPOSITE, TombDungeon
-from world.tomb_scene import TombScene
 from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
-from world.tavern_scene import TavernScene
 from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
-from world.library_scene import LibraryScene
 from world.auction_hall_data import HALL_ENTRY_SPAWN, AuctionHallWorldData
-from world.auction_hall_scene import AuctionHallScene
 from world.shop_hall_data import HALL_ENTRY_SPAWN as SHOP_ENTRY_SPAWN, ShopHallWorldData
-from world.shop_hall_scene import ShopHallScene
 from world.shop_sites import SHOP_SITES, SITE_BY_ZONE
 
 from assets.npcs.vendors import week_of as _week_of
 from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_PORTAL_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
-from world.temple_scene import TempleScene
 from world.bell_shrine_data import (
     BELL_SHRINE_ENTRY_SPAWN,
     BELL_SHRINE_FANE_RETURN_SPAWN,
     BellShrineWorldData,
 )
-from world.bell_shrine_scene import BellShrineScene
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
-from world.fortress_scene import FortressScene
 from world.castle_data import CASTLE_ENTRY_SPAWN, CATACOMBS_RETURN_SPAWN, CastleWorldData
-from world.castle_scene import CastleScene
 from assets.tavern_bar import TavernBarSession
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
-from world.tavern_bar_visuals import TavernBarVisuals
-from world.tavern_dice_visuals import OPPONENT_SEAT_POS, TavernDiceVisuals
-from world.tavern_darts_visuals import TavernDartsVisuals
+
+if TYPE_CHECKING:
+    from world.tomb_scene import TombScene
+    from world.tavern_scene import TavernScene
+    from world.library_scene import LibraryScene
+    from world.auction_hall_scene import AuctionHallScene
+    from world.shop_hall_scene import ShopHallScene
+    from world.temple_scene import TempleScene
+    from world.bell_shrine_scene import BellShrineScene
+    from world.fortress_scene import FortressScene
+    from world.castle_scene import CastleScene
+    from world.tavern_bar_visuals import TavernBarVisuals
+    from world.tavern_dice_visuals import TavernDiceVisuals
+    from world.tavern_darts_visuals import TavernDartsVisuals
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
     CAVERNS_RETURN_SPAWN,
@@ -211,6 +220,7 @@ class MesaUrsinaApp:
         install_fixed_lit_shader()
         Text.default_font = "VeraMono.ttf"
         Text.default_resolution = 1080 * Text.size * 2
+        install_text_font_cache_fix()
 
         self.args = args
         self.save_path: Path | None = None if args.no_save else DEFAULT_SAVE_PATH
@@ -356,7 +366,7 @@ class MesaUrsinaApp:
         self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
-        self.inventory_ui.quest_page.on_errand = self._start_merc_errand
+        self.inventory_ui.set_quest_errand_callback(self._start_merc_errand)
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
         self._pending_spell_target: PendingSpellTarget | None = None
@@ -440,7 +450,7 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "library",
                 self.library_data,
-                scene_factory=lambda: LibraryScene(self.library_data),
+                scene_factory=self._build_library_scene,
                 unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=LIBRARY_ENTRY_SPAWN,
@@ -459,7 +469,7 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "auction_hall",
                 self.auction_hall_data,
-                scene_factory=lambda: AuctionHallScene(self.auction_hall_data),
+                scene_factory=self._build_auction_hall_scene,
                 unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=HALL_ENTRY_SPAWN,
@@ -478,7 +488,7 @@ class MesaUrsinaApp:
                 ZoneSpec(
                     _site.zone_id,
                     self.shop_hall_data[_site.zone_id],
-                    scene_factory=(lambda zid=_site.zone_id: ShopHallScene(self.shop_hall_data[zid])),
+                    scene_factory=(lambda zid=_site.zone_id: self._build_shop_hall_scene(zid)),
                     unload_on_exit=True,
                     is_safe_zone=True,
                     entry_spawn=SHOP_ENTRY_SPAWN,
@@ -496,7 +506,7 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "temple",
                 self.temple_data,
-                scene_factory=lambda: TempleScene(self.temple_data),
+                scene_factory=self._build_temple_scene,
                 unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=TEMPLE_ENTRY_SPAWN,
@@ -514,7 +524,7 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "fortress",
                 self.fortress_data,
-                scene_factory=lambda: FortressScene(self.fortress_data),
+                scene_factory=self._build_fortress_scene,
                 unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=FORTRESS_ENTRY_SPAWN,
@@ -533,7 +543,7 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "bell_shrine",
                 self.bell_shrine_data,
-                scene_factory=lambda: BellShrineScene(self.bell_shrine_data),
+                scene_factory=self._build_bell_shrine_scene,
                 unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=BELL_SHRINE_ENTRY_SPAWN,
@@ -551,7 +561,7 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "castle",
                 self.castle_data,
-                scene_factory=lambda: CastleScene(self.castle_data),
+                scene_factory=self._build_castle_scene,
                 unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=CASTLE_ENTRY_SPAWN,
@@ -786,17 +796,59 @@ class MesaUrsinaApp:
         return dng
 
     def _build_tomb_scene(self) -> TombScene:
+        from world.tomb_scene import TombScene
+
         if self.tomb_dungeon is None:
             self.tomb_dungeon = self._get_dungeon(self.active_dungeon_theme)
         self._tomb_scene = TombScene(self.tomb_dungeon, load_initial=False)
         return self._tomb_scene
 
     def _build_tavern_scene(self) -> TavernScene:
+        from world.tavern_scene import TavernScene
+        from world.tavern_bar_visuals import TavernBarVisuals
+        from world.tavern_dice_visuals import TavernDiceVisuals
+        from world.tavern_darts_visuals import TavernDartsVisuals
+
         sc = TavernScene(self.tavern_data)
         self.tavern_dice_vis = TavernDiceVisuals(sc.root)
         self.tavern_darts_vis = TavernDartsVisuals(sc.root)
         self.tavern_bar_vis = TavernBarVisuals(sc.root)
         return sc
+
+    def _build_library_scene(self) -> LibraryScene:
+        from world.library_scene import LibraryScene
+
+        return LibraryScene(self.library_data)
+
+    def _build_auction_hall_scene(self) -> AuctionHallScene:
+        from world.auction_hall_scene import AuctionHallScene
+
+        return AuctionHallScene(self.auction_hall_data)
+
+    def _build_shop_hall_scene(self, zid: str) -> ShopHallScene:
+        from world.shop_hall_scene import ShopHallScene
+
+        return ShopHallScene(self.shop_hall_data[zid])
+
+    def _build_temple_scene(self) -> TempleScene:
+        from world.temple_scene import TempleScene
+
+        return TempleScene(self.temple_data)
+
+    def _build_fortress_scene(self) -> FortressScene:
+        from world.fortress_scene import FortressScene
+
+        return FortressScene(self.fortress_data)
+
+    def _build_bell_shrine_scene(self) -> BellShrineScene:
+        from world.bell_shrine_scene import BellShrineScene
+
+        return BellShrineScene(self.bell_shrine_data)
+
+    def _build_castle_scene(self) -> CastleScene:
+        from world.castle_scene import CastleScene
+
+        return CastleScene(self.castle_data)
 
     def _on_unload_tavern(self) -> None:
         if self.tavern_dice_vis is not None:
@@ -1063,9 +1115,8 @@ class MesaUrsinaApp:
         return True, True, f"Send {nm} to turn in {n} quest{'s' if n != 1 else ''} - {format_copper(fee)}"
 
     def _sync_errand_button(self) -> None:
-        page = self.inventory_ui.quest_page
         vis, ok, label = self._errand_button_state()
-        page.set_errand(visible=vis, enabled=ok, label=label)
+        self.inventory_ui.set_quest_errand_state(visible=vis, enabled=ok, label=label)
 
     def _start_merc_errand(self) -> None:
         """Pay the fee, have the mercenary turn in every completed quest, then fade out for a while."""
@@ -4244,6 +4295,8 @@ class MesaUrsinaApp:
         if self.current_zone != "tavern" or self.tavern_dice.is_active:
             return
         opp = opponent if opponent is not None else self.tavern_data.pick_dice_opponent(self.player.x, self.player.z)
+        from world.tavern_dice_visuals import OPPONENT_SEAT_POS
+
         self.tavern_data.seat_npc_at_dice_table(opp, seat_pos=OPPONENT_SEAT_POS)
         self.tavern_dice.start(opp.name, opp.npc_id, self.profile.currency)
         self.tavern_dice_vis.set_active(True)

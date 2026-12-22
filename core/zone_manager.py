@@ -79,6 +79,9 @@ class ZoneRegistry:
             sc.set_active(False)
         elif hasattr(sc, "root"):
             sc.root.enabled = False
+        from world.mesh_utils import flush_panda_state_caches
+
+        flush_panda_state_caches(flush_geom_cache=True)
         return True
 
     def is_safe_zone(self, zone_id: str) -> bool:

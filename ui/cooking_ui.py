@@ -73,6 +73,16 @@ class CookingUI:
         self.panel_locked: bool = True
         self._dragging_panel: bool = False
         self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
+        self._built: bool = False
+        self._slot_centers: list[tuple[float, float]] = []
+        self._slot_bgs: list[Entity] = []
+        self._slot_qty: list[Text] = []
+
+    def _ensure_built(self) -> None:
+        """Lazily construct the Cooking/Alchemy/Forgecraft window on first open."""
+        if self._built:
+            return
+        self._built = True
         self._unlock_frame = _ui_layer(
             Entity(parent=self.root, model="quad", scale=(self._PANEL_W + 0.024, self._PANEL_H + 0.024), color=color.rgba32(252, 206, 76, 235), enabled=False),
             98,
@@ -138,6 +148,7 @@ class CookingUI:
 
     def toggle_lock(self) -> bool:
         """Toggle whether the window is locked in place or draggable."""
+        self._ensure_built()
         self.panel_locked = not self.panel_locked
         self._unlock_frame.enabled = not self.panel_locked
         if self.panel_locked:
@@ -272,6 +283,7 @@ class CookingUI:
 
     # ------------------------------------------------------------------ open / close
     def open(self) -> None:
+        self._ensure_built()
         self.is_open = True
         self.last_result_text = ""
         self.root.enabled = True
@@ -572,6 +584,8 @@ class CookingUI:
 
     # ------------------------------------------------------------------ view
     def refresh(self) -> None:
+        if not self._built:
+            return
         for i in range(MAX_COOK_SLOTS):
             if self._icons[i] is not None:
                 destroy(self._icons[i])
