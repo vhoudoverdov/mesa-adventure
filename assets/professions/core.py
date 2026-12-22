@@ -12,6 +12,8 @@ from core.currency import Currency
 from core.economy import ECONOMY_VERSION, NPC_PURSE_SCALE, migrate_legacy_inventory
 from core.emergence import EmergenceManager
 from core.quests import QuestLog
+from core.action_bar import ActionBar
+from core.spellbook import Spellbook
 from core.inventory import Inventory, default_starter_inventory
 from core.leveling import (
     LEGACY_SAVE_START_LEVEL,
@@ -194,6 +196,8 @@ class PlayerProfile:
     world_history: dict[str, Any] = field(default_factory=dict)  # `core.history.WorldHistory.to_dict()`
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
+    spellbook: Spellbook = field(default_factory=Spellbook)  # learned spells (`core.spellbook`)
+    action_bar: ActionBar = field(default_factory=ActionBar)
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
     merc_wage_hours_left: float | None = None  # in-game hours until the next weekly wage (`core.merc_wages`)
     merc_roster: dict[str, dict[str, Any]] = field(default_factory=dict)  # `core.merc_roster` (levels/gear/fallen)
@@ -336,6 +340,8 @@ class PlayerProfile:
             "merc_wage_hours_left": self.merc_wage_hours_left,
             "merc_roster": self.merc_roster,
             "active_pet": str(self.active_pet or ""),
+            "spellbook": self.spellbook.to_dict(),
+            "action_bar": self.action_bar.to_dict(),
             "pets_discovered": sorted(self.pets_discovered),
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
             "xp": max(0, int(self.xp)),
@@ -413,6 +419,8 @@ class PlayerProfile:
             migrate_legacy_inventory(prof.inventory, get_item)
             migrate_legacy_inventory(prof.inn_stash, get_item)
             prof.npc_purses = {k: v * NPC_PURSE_SCALE for k, v in prof.npc_purses.items()}
+        prof.spellbook.load_dict(data.get("spellbook"))
+        prof.action_bar.load_dict(data.get("action_bar"))
         raw_merc = data.get("mercenary_data")
         prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
         from core.merc_roster import sanitize as _sanitize_roster

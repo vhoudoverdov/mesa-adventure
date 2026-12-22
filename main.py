@@ -77,6 +77,10 @@ from core.black_market import (
 )
 from ui.auction_house_ui import AuctionHouseUI
 from ui.history_book_ui import HistoryBookUI
+from core.action_bar import SPELL, spell_key
+from core.spellbook import spell_id_from_page
+from ui.spell_bar_ui import SpellBarUI
+from ui.spellbook_ui import SpellbookUI
 from ui.modal_manager import ModalManager
 from ui.game_cursor import GameCursorController
 from ui.thought_bubble import ProfessionThoughtBubble
@@ -183,6 +187,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
+  L  /  1 - 5            Open Spellbook / use an action bar spell or item
   G                      Cycle Chat (Compact -> Expanded -> Off)
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
@@ -588,6 +593,10 @@ class MesaUrsinaApp:
         self.modals.register("stash", self.stash_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("notice_board", self.notice_board_ui, close_on_zone_change=True)
         self.modals.register("history_book", self.history_book_ui, close_on_zone_change=True)
+        self.spellbook_ui = SpellbookUI(
+            on_changed=self.persist, on_drag=lambda sid: self.spell_bar_ui.begin_drag(sid)
+        )
+        self.modals.register("spellbook", self.spellbook_ui, close_on_zone_change=True)
         self.modals.register("auction_house", self.auction_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
@@ -1377,6 +1386,11 @@ class MesaUrsinaApp:
         self.health_bar_ui = PlayerHealthBarUI(parent=self.hud_root)
         # Independent Draggable Orange Mercenary Health Bar (shown only while a hired merc is alive!)
         self.merc_health_bar_ui = MercenaryHealthBarUI(parent=self.hud_root)
+        self.spell_bar_ui = SpellBarUI(
+            parent=self.hud_root,
+            on_cast=lambda slot: self._use_action_slot(slot, clicked=True),
+            on_changed=self.persist,
+        )
         self.summon_buff_bars_ui = SummonBuffBarsUI()
 
         # Center-top Toast / Active Fishing / Active Mining Banner
@@ -1726,6 +1740,8 @@ class MesaUrsinaApp:
             hx, hy = pos["health_bar"]
             self.health_bar_ui.root.x = hx
             self.health_bar_ui.root.y = hy
+        if "spell_bar" in pos and hasattr(self, "spell_bar_ui"):
+            self.spell_bar_ui.root.x, self.spell_bar_ui.root.y = pos["spell_bar"]
         if "merc_health_bar" in pos and hasattr(self, "merc_health_bar_ui"):
             mhx, mhy = pos["merc_health_bar"]
             self.merc_health_bar_ui.root.x = mhx
@@ -1742,6 +1758,8 @@ class MesaUrsinaApp:
             "health_bar": (round(float(self.health_bar_ui.root.x), 3), round(float(self.health_bar_ui.root.y), 3)),
             "merc_health_bar": (round(float(self.merc_health_bar_ui.root.x), 3), round(float(self.merc_health_bar_ui.root.y), 3)),
         }
+        if hasattr(self, "spell_bar_ui"):
+            current["spell_bar"] = (round(float(self.spell_bar_ui.root.x), 3), round(float(self.spell_bar_ui.root.y), 3))
         if self.mmo_vis._custom_pos_set:
             current["chat"] = (round(float(self.mmo_vis._compact_pos[0]), 3), round(float(self.mmo_vis._compact_pos[1]), 3))
         changed = False
@@ -1750,9 +1768,11 @@ class MesaUrsinaApp:
             if prev is None:
                 # Only persist non-zero/non-default positions unless already tracked
                 mdef = MercenaryHealthBarUI.DEFAULT_POS
+                bdef = SpellBarUI.DEFAULT_POS
                 if (
                     k == "chat"
                     or (k == "health_bar" and (abs(xy[0]) > 0.002 or abs(xy[1] - (-0.452)) > 0.002))
+                    or (k == "spell_bar" and (abs(xy[0] - bdef[0]) > 0.002 or abs(xy[1] - bdef[1]) > 0.002))
                     or (k == "merc_health_bar" and (abs(xy[0] - mdef[0]) > 0.002 or abs(xy[1] - mdef[1]) > 0.002))
                     or (k in ("overworld_minimap", "tomb_minimap", "inventory") and (abs(xy[0]) > 0.002 or abs(xy[1]) > 0.002))
                 ):
@@ -2852,6 +2872,7 @@ class MesaUrsinaApp:
             or self.overworld_minimap.is_pointer_over()
             or self.tomb_minimap.is_pointer_over()
             or self.buff_bar_ui.is_pointer_over()
+            or self.spell_bar_ui.is_pointer_over()
         ):
             return None
 
@@ -2930,6 +2951,7 @@ class MesaUrsinaApp:
             or self.overworld_minimap.is_pointer_over()
             or self.tomb_minimap.is_pointer_over()
             or self.buff_bar_ui.is_pointer_over()
+            or self.spell_bar_ui.is_pointer_over()
         ):
             return None
 
@@ -3299,6 +3321,9 @@ class MesaUrsinaApp:
 
         peek = self.profile.inventory.get_slot(slot_idx)
         peek_item = get_item(peek.item_id) if peek is not None else None
+        if peek is not None and spell_id_from_page(peek.item_id) is not None:
+            self._read_spell_page(slot_idx, spell_id_from_page(peek.item_id))
+            return
         cd_info = getattr(peek_item, "potion_cooldown", None)
         if cd_info is not None:  # potions share per-group use cooldowns (no sickness)
             left = self.player_effects.cooldown_remaining(cd_info[0])
@@ -3369,6 +3394,8 @@ class MesaUrsinaApp:
         self.set_toast(toast_msg, 2.4)
 
     def _on_inventory_drop_outside(self, slot_idx: int, pos: tuple[float, float]) -> bool:
+        if self.spell_bar_ui.is_pointer_over():  # assign to the bar; the item stays in the pack
+            return self.spell_bar_ui.drop_item(self.profile.inventory.get_slot(slot_idx))
         if self.explorer_trade_ui.is_open and self.explorer_trade_ui.is_pointer_over(pos):
             return self.explorer_trade_ui.receive_from_player_slot(slot_idx)
         if self.cooking_ui.is_open and self.cooking_ui.is_pointer_over():
@@ -3389,6 +3416,7 @@ class MesaUrsinaApp:
             self.inventory_ui.is_pointer_over()
             or self.mercenary_inv_ui.is_pointer_over()
             or self.modals.is_pointer_over_item_window()
+            or self.spell_bar_ui.is_pointer_over()
         )
 
     def _on_merc_drop_outside(self, slot_idx: int, _pos: tuple[float, float]) -> bool:
@@ -4398,6 +4426,7 @@ class MesaUrsinaApp:
             return
         # Instant MMO-style rest: full HP restore and Well-Rested buff without skipping world time.
         self.combat.hp = self.combat.max_hp
+        self.profile.spellbook.restore_all()
         self.well_rested_until = self.elapsed + 600.0  # 10 minutes of Well-Rested!
         self.persist()
         self.set_toast(
@@ -4948,6 +4977,110 @@ class MesaUrsinaApp:
         )
         self._process_player_combat_events(events)
         self._sync_staff_charge_cursor()
+
+    def _read_spell_page(self, slot_idx: int, spell_id: str) -> None:
+        book = self.profile.spellbook
+        if book.knows(spell_id):  # refuse before the page is used up
+            self.set_toast("You already know this spell - sell the spare page.", 2.6)
+            return
+        ok, _msg, consumed = self.profile.inventory.consume_slot(slot_idx)
+        if not ok or consumed is None:
+            return
+        learned, msg = book.learn(spell_id)
+        if learned:
+            self.profile.action_bar.add_first_empty(spell_key(spell_id))
+        self.set_toast(f"{msg} Open your spellbook with L.", 3.4)
+        self.mmo.push_combat(msg, rgb=(152, 226, 255))
+        self.inventory_ui.refresh()
+        self.persist()
+
+    def _use_action_slot(self, slot: int, *, clicked: bool = False) -> None:
+        """Use whatever sits in action bar `slot`; an empty slot or a used-up item does nothing."""
+        key = self.profile.action_bar.slots[slot]
+        if not key or self.combat.is_ko or self.modals.blocks_movement():
+            return
+        if key.startswith(SPELL):
+            self._cast_learned(key[len(SPELL):], clicked=clicked)
+            return
+        item_id = key.partition(":")[2]
+        for idx, item in enumerate(self.profile.inventory.active_bag.slots):
+            if item is not None and item.item_id == item_id:
+                self._on_inventory_consume(idx)
+                return
+
+    def _cast_learned(self, spell_id: str, *, clicked: bool = False) -> None:
+        """Cast a spell from the action bar at whatever is under the pointer.
+
+        A `clicked` slot has no target under the pointer: helpful spells land on the player and
+        hostile ones pick the nearest foe in front.
+        """
+        entry = self.profile.spellbook.entry(spell_id)
+        if entry is None:
+            return
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return
+        from assets.magic import SPELL_CATALOG
+
+        spell = SPELL_CATALOG[entry.spell_id]
+        if spell.effect_type == "summon" and self.is_indoor_safe_zone:
+            self.set_toast("Cannot summon creatures inside a peaceful sanctuary!", 2.6)
+            return
+        if self.fishing.is_active:
+            self.fishing.cancel()
+        if self.mining.is_active:
+            self.mining.cancel()
+        self.player.clear_emote()
+
+        if spell.target_type in ("self", "all_allies") or (clicked and spell.target_type != "enemy"):
+            target = "player"
+        elif clicked:
+            target = self._nearest_foe_for(spell)
+        else:
+            target = self._pick_staff_spell_target()
+            if target is None and spell.is_restorative:
+                target = "player"
+        cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+        events = self.combat.cast_learned_spell(
+            entry,
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.player.facing_deg,
+            self.active_monsters,
+            target=target,
+            biome_id=cur_biome,
+            player_effects=self.player_effects,
+            world=self.active_world,
+            inventory=self.profile.inventory,
+            tavern_data=(self.tavern_data if self.current_zone == "tavern" else None),
+        )
+        for ev in events:
+            if ev.kind == "alert" and ev.message:
+                self.set_toast(ev.message, 2.6)
+        self._process_player_combat_events(events)
+        self.persist()
+
+    def _nearest_foe_for(self, spell) -> object | None:
+        from core.spell_targeting import is_valid_staff_spell_target
+
+        pos = (self.player.x, self.player.y, self.player.z)
+        foes = sorted(
+            (m for m in self.active_monsters if m.alive and not m.removed and not getattr(m, "is_player_ally", False)),
+            key=lambda m: (m.x - self.player.x) ** 2 + (m.z - self.player.z) ** 2,
+        )
+        for foe in foes:
+            if is_valid_staff_spell_target(spell, foe, player_pos=pos, facing_deg=self.player.facing_deg)[0]:
+                return foe
+        return None
+
+    def toggle_spellbook(self) -> None:
+        if self.spellbook_ui.is_open:
+            self.spellbook_ui.close()
+            return
+        self._close_all_windows()
+        self.profile.action_bar.hidden = False  # opening the book brings a closed action bar back
+        self.spellbook_ui.open(self.profile.spellbook, self.player_stats.magic, self.profile.action_bar)
 
     def _process_player_combat_events(self, events) -> None:
         """Dispatch visual effects, logs, toasts, XP, quests, and UI sync for player combat/cast events."""
@@ -5857,6 +5990,10 @@ class MesaUrsinaApp:
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return
+        if self.spellbook_ui.is_open:
+            if not (key == "left mouse down" and self.spell_bar_ui.press()):
+                self.spellbook_ui.handle_input(key)
+            return
         if self.cleric_dialog_ui.is_open:
             if self.cleric_dialog_ui.handle_input(key):
                 return
@@ -6084,6 +6221,10 @@ class MesaUrsinaApp:
             self.toggle_mercenary_inventory()
             return
 
+        if key == "l":
+            self.toggle_spellbook()
+            return
+
         if key == "right mouse down":
             if self.explorer_trade_ui.is_open and self.explorer_trade_ui.handle_right_click():
                 return
@@ -6151,6 +6292,8 @@ class MesaUrsinaApp:
                 self.start_tavern_dice(opponent=near_npc)
             elif self.tavern_data.is_near_dice_table(self.player.x, self.player.y, self.player.z):
                 self.start_tavern_dice()
+        elif key == "left mouse down" and self.spell_bar_ui.press():
+            return
         elif key in ("j", "left mouse down"):
             if key == "left mouse down" and self._is_staff_charge_targeting_active():
                 if (
@@ -6160,6 +6303,7 @@ class MesaUrsinaApp:
                     or self.overworld_minimap.is_pointer_over()
                     or self.tomb_minimap.is_pointer_over()
                     or self.buff_bar_ui.is_pointer_over()
+                    or self.spell_bar_ui.is_pointer_over()
                     or close_click_recent()
                 ):
                     return
@@ -6175,12 +6319,15 @@ class MesaUrsinaApp:
                 or self.merc_health_bar_ui.is_pointer_over()
                 or self.summon_buff_bars_ui.is_pointer_over()
                 or self.buff_bar_ui.is_pointer_over()
+                or self.spell_bar_ui.is_pointer_over()
                 or close_click_recent()
             ):
                 return
             self._handle_attack_button()
         elif key == "b":
             self.try_pitch_camp()
+        elif key in ("1", "2", "3", "4", "5"):
+            self._use_action_slot(int(key) - 1)
         elif key in ("z", "space") and self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
         elif key == "z":
@@ -6331,6 +6478,7 @@ class MesaUrsinaApp:
         dt = max(1e-4, min(0.05, utime.dt))
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
+        self.spellbook_ui.update()  # hover description
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
         self._update_auction_events(dt)
@@ -6627,6 +6775,8 @@ class MesaUrsinaApp:
         refreshed_staves = self.profile.inventory.tick_staff_charges(charge_dt)
         if refreshed_staves and self.inventory_ui.is_open:
             self.inventory_ui.refresh()
+        if self.profile.spellbook.tick(charge_dt) and self.spellbook_ui.is_open:
+            self.spellbook_ui.refresh()
         self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
         self.atmo.blood_moon = self.profile.emergence.blood_moon.intensity
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
@@ -6890,8 +7040,22 @@ class MesaUrsinaApp:
             and not self.catch_book.is_open
             and not self.full_map.is_open
             and not self.history_book_ui.is_open
+            and not self.spellbook_ui.is_open
         )
         bx_a, by_a = self.health_bar_ui.buff_anchor
+        bar = self.spell_bar_ui
+        bar.update(
+            self.profile.action_bar,
+            self.profile.spellbook,
+            self.player_stats.magic,
+            inventory=self.profile.inventory,
+            cooldown_left=self.player_effects.cooldown_remaining,
+            show_hud=(self.show_hud and not self.show_help and not self.catch_book.is_open
+                      and not self.full_map.is_open and not self.history_book_ui.is_open),
+        )
+        # buffs sit above the action bar while it is in their usual spot over the health bar
+        if bar.visible and abs(bar.root.x - bx_a) < 0.3 and abs(bar.root.y - by_a) < 0.06:
+            by_a = bar.top + 0.03
         self.buff_bar_ui.update(self.player_effects, show_hud=show_buff_hud, anchor_x=bx_a, anchor_y=by_a)
         self.player_aura_vis.update(
             self.player_effects,

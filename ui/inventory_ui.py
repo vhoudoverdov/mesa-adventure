@@ -449,6 +449,11 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
     from core.icon_variants import split_icon_tint, split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
 
+    if icon_key.startswith("spell_page:"):
+        from ui.spell_art import page_texture
+
+        _ui_layer(Entity(parent=root, model="quad", scale=(0.064, 0.064), texture=page_texture(icon_key.partition(":")[2])), bin_base + 1)
+        return outer
     if icon_key.startswith("alch_"):
         from ui.alchemy_icons import build_alchemy_icon
 

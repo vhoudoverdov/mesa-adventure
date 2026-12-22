@@ -30,6 +30,7 @@ from assets.professions.cooking import (
     species_id_from_item_id,
 )
 from core.inventory import Inventory, InventoryItem
+from core.spellbook import eligible_page_spells, page_item_id
 from ui.inventory_ui import _build_item_icon, _ui_layer
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
@@ -483,7 +484,8 @@ class CookingUI:
         if gear:
             risky = [it for it in gear if fc.needs_salvage_confirm(it)]
             if risky and self.confirm_modal is not None:
-                self.confirm_modal.ask(self.inventory, risky, lambda: self._salvage_if_unchanged(gear))
+                odds = fc.page_odds_preview(gear, self.profile.spellbook)
+                self.confirm_modal.ask(self.inventory, risky, lambda: self._salvage_if_unchanged(gear), note=odds)
             else:
                 self._salvage(gear)
             return
@@ -514,7 +516,11 @@ class CookingUI:
     def _salvage(self, gear: list[InventoryItem]) -> None:
         seed = random.getrandbits(32)  # same seed for the dry run and the real break-down
         level = self.profile.get_profession("mining").level
-        if not self._outputs_fit(fc.salvage_outputs(level, gear, random.Random(seed))):
+        book = self.profile.spellbook
+        preview = fc.salvage_outputs(level, gear, random.Random(seed), book=book)
+        for sid in eligible_page_spells(gear, book):
+            preview[page_item_id(sid)] = 1  # hold room for every possible page, so a full pack can't reroll one
+        if not self._outputs_fit(preview):
             self.last_result_text = "Make room in your pack first."
             self._say(self.last_result_text)
             self.refresh()
@@ -691,10 +697,12 @@ class CookingUI:
         prof = self.profile.get_profession("mining")
         gear = self.salvage_items()
         if gear:
+            prof_book = self.profile.spellbook
             self._cook_btn_text.text = "DISENCHANT" if any(fc.is_disenchantable(it) for it in gear) else "SALVAGE"
             self._level_line.text = f"Mining Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
             self._recipe_line.text = textwrap.fill(fc.salvage_preview(gear), 48)
-            self._chance_line.text = "Breaks down gear into ore, reagents & essences"
+            odds = fc.page_odds_preview(gear, prof_book)
+            self._chance_line.text = odds or "Breaks down gear into ore, reagents & essences"
             self._result_line.text = textwrap.fill(self.last_result_text, 56)
             self._name_line.text = ""
             return

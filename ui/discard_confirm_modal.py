@@ -221,7 +221,7 @@ class DisenchantConfirmModal(DiscardConfirmModal):
         self._on_yes: Callable[[], None] | None = None
         self._title_txt.text = "BREAK DOWN?"
 
-    def ask(self, inv: Inventory, items: list[InventoryItem], on_yes: Callable[[], None]) -> None:
+    def ask(self, inv: Inventory, items: list[InventoryItem], on_yes: Callable[[], None], *, note: str = "") -> None:
         """Show the most valuable of `items`; `on_yes` runs only if the player confirms."""
         best = max(items, key=lambda it: int(getattr(it, "value_copper", 0)))
         self.open(inv, -1, best)
@@ -229,7 +229,8 @@ class DisenchantConfirmModal(DiscardConfirmModal):
         if len(items) > 1:
             self._item_name_txt.text = f"{best.name}  (+{len(items) - 1} more)"
         gems = sum(len(it.socketed_gems) for it in items)
-        self._prompt_txt.text = "Gear is destroyed for good." + (f"\nSocketed gems return ({gems})." if gems else "")
+        lines = ["Gear is destroyed for good."] + ([f"Socketed gems return ({gems})."] if gems else [])
+        self._prompt_txt.text = "\n".join(lines + note.split("\n")[:2] if note else lines)
 
     def close(self) -> None:
         super().close()
