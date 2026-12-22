@@ -1332,11 +1332,13 @@ def all_items_catalog() -> dict[str, Item]:
         from assets.items.alchemy_items import alchemy_item_catalog
         from assets.items.cooking_items import cooking_item_catalog
         from assets.items.forgecraft_items import forgecraft_item_catalog
+        from assets.items.spell_pages import spell_page_catalog
 
         _ALL_ITEMS_CACHE = {
             **cooking_item_catalog(),
             **alchemy_item_catalog(),
             **forgecraft_item_catalog(),
+            **spell_page_catalog(),
             **DROP_ONLY_PET_CATALOG,
             **RARE_PET_CATALOG,
             **ITEM_CATALOG,

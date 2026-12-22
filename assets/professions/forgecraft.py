@@ -12,8 +12,10 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
+from assets.magic import SPELL_CATALOG
 from assets.professions.core import RARITY_XP, PlayerProfile
 from assets.professions.mining import DEPOSIT_TYPES, MINERAL_BY_ID
+from core.spellbook import Spellbook, eligible_page_spells, page_chance, page_item_id, roll_pages
 
 MAX_FORGE_BATCH: int = 5
 SHINY_MASTERWORK_BONUS: float = 0.35
@@ -901,6 +903,17 @@ def _gear_class_of(it: object) -> str:
     return ""
 
 
+def page_odds_preview(items: list[object], book: Spellbook) -> str:
+    """One line per spell these items could teach, with this break-down's first-roll page chance."""
+    lines = [
+        f"Page of {SPELL_CATALOG[sid].name}: {page_chance(sid, book.page_misses.get(sid, 0)) * 100:.0f}%"
+        for sid in eligible_page_spells(items, book)
+    ]
+    if len(lines) > 2:
+        lines = [lines[0], f"and {len(lines) - 1} more possible pages"]
+    return "\n".join(lines)
+
+
 def salvage_preview(items: list[object]) -> str:
     """Short preview string for the Forge UI when salvageable gear is placed."""
     n = len(items)
@@ -923,8 +936,11 @@ def salvage_preview(items: list[object]) -> str:
     return f"{verb} {n} gear -> " + ", ".join(sorted(kinds))
 
 
-def salvage_outputs(mining_level: int, items: list[object], rng: random.Random) -> dict[str, int]:
-    """What breaking down `items` returns, without awarding XP. Socketed gems always come back intact."""
+def salvage_outputs(mining_level: int, items: list[object], rng: random.Random, book: Spellbook | None = None) -> dict[str, int]:
+    """What breaking down `items` returns, without awarding XP. Socketed gems always come back intact.
+
+    With a `book`, spell-bearing gear may also drop Spell Pages; the book is read, never changed.
+    """
     from assets.professions.herbalism import HERB_CATALOG
 
     out_counts: dict[str, int] = {}
@@ -980,6 +996,9 @@ def salvage_outputs(mining_level: int, items: list[object], rng: random.Random) 
             out_counts[iid] = out_counts.get(iid, 0) + qty
             if rarity in ("renowned", "sacred"):
                 out_counts["rg_silver_filings"] = out_counts.get("rg_silver_filings", 0) + 1
+    if book is not None:  # rolled last, so pages never shift the material rolls above
+        for sid in roll_pages([it for it in items if is_salvageable(it)], book, rng)[0]:
+            out_counts[page_item_id(sid)] = 1
     return out_counts
 
 
@@ -988,13 +1007,18 @@ def salvage_gear(
     items: list[object],
     rng: random.Random | None = None,
 ) -> SalvageResult:
-    """Break down unequipped gear into minerals, herbs, catalysts, essences and gems; awards Mining XP.
+    """Break down unequipped gear into minerals, herbs, catalysts, essences, gems and Spell Pages; awards Mining XP.
 
     Yields are tuned strictly below vendor gear buy prices so buying gear to salvage is never profitable.
     """
     prof = profile.get_profession("mining")
     gear = [it for it in items if is_salvageable(it)]
-    out_counts = salvage_outputs(prof.level, gear, rng or random.Random())
+    rng = rng or random.Random()
+    book = profile.spellbook
+    out_counts = salvage_outputs(prof.level, gear, rng)
+    dropped, book.page_misses = roll_pages(gear, book, rng)
+    for sid in dropped:
+        out_counts[page_item_id(sid)] = 1
     salvaged = len(gear)
     xp = sum(_SALVAGE_XP.get(str(getattr(it, "rarity", "common") or "common").lower(), 6) for it in gear)
 

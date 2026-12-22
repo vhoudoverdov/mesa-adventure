@@ -2234,6 +2234,43 @@ class CombatController:
         )
         return events
 
+    def cast_learned_spell(
+        self,
+        entry,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+        monsters: list[Monster],
+        target=None,
+        **staff_kwargs,
+    ) -> list[CombatEvent]:
+        """Cast a spellbook `entry` (see `core.spellbook`) with no staff, through the staff-cast rules.
+
+        The entry stands in as the bound spell for this one call; the equipped weapon, its sheath state
+        and its swing animation are left exactly as they were.
+        """
+        from core.spellbook import magic_required
+
+        spell = _SPELL_CATALOG.get(entry.spell_id)
+        if spell is None:
+            return []
+        need = magic_required(entry.spell_id)
+        problem = ""
+        if self.player_stats.magic < need:
+            problem = f"{spell.name} needs {need} Magic (you have {self.player_stats.magic})."
+        elif entry.charges <= 0:
+            problem = f"{spell.name} is spent — it refills slowly, or rest at an inn."
+        if problem:
+            return [CombatEvent(kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name, message=problem)]
+
+        held, drawn, swing = self.weapon, self.weapon_drawn, self.swing_timer
+        self.weapon = InventoryStaffWeapon("spellbook", "your Spellbook", source_item=entry)
+        try:
+            return self.try_cast_staff_spell(px, py, pz, facing_deg, monsters, target=target, **staff_kwargs)
+        finally:
+            self.weapon, self.weapon_drawn, self.swing_timer = held, drawn, swing
+
     def try_attack(
         self,
         px: float,
