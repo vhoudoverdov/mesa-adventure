@@ -618,6 +618,7 @@ class LichVisual(_CompactHumanoidVisual):
     GOLD = (240, 192, 62)
     GLOW = (255, 206, 80)
     BONE = (228, 220, 196)
+    TOOTH = (255, 252, 238)
     HOVER = 0.78
     _HP_Y = 3.25
     _SHADOW_SZ = 0.74
@@ -675,7 +676,14 @@ class LichVisual(_CompactHumanoidVisual):
         self.head_pivot.position = (0.0, 1.46, 0.02)
         part((0.0, 0.22, 0.0), (0.33, 0.31, 0.31), bone, par=self.head_pivot, emissive=True)
         part((0.0, 0.035, 0.03), (0.23, 0.09, 0.23), bone, par=self.head_pivot, emissive=True)
-        part((0.0, 0.052, 0.150), (0.17, 0.028, 0.018), lining, par=self.head_pivot)
+        # Evil grin: a straight dark gape, fangs at the sides and small teeth between
+        part((0.0, 0.070, 0.160), (0.15, 0.050, 0.016), lining, par=self.head_pivot)
+        for side in (-1.0, 1.0):
+            part((side * 0.051, 0.072, 0.170), (0.022, 0.030, 0.014), self.TOOTH, par=self.head_pivot, emissive=True)
+        for tx in (-0.017, 0.017):
+            part((tx, 0.078, 0.170), (0.022, 0.018, 0.014), self.TOOTH, par=self.head_pivot, emissive=True)
+        for tx in (-0.030, 0.0, 0.030):
+            part((tx, 0.058, 0.170), (0.014, 0.012, 0.014), self.TOOTH, par=self.head_pivot, emissive=True)
         for ex in (-0.075, 0.075):
             part((ex, 0.23, 0.158), (0.095, 0.085, 0.018), lining, par=self.head_pivot)
             part((ex, 0.23, 0.174), (0.048, 0.042, 0.018), glow, par=self.head_pivot, emissive=True)

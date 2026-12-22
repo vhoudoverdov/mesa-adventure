@@ -3726,7 +3726,7 @@ class AdeptHexOfFrailty(_AfflictionSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("sea_hag",)
+        return ("sea_hag", "lich", "revenant")
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
@@ -3885,7 +3885,7 @@ class AdeptDread(_AfflictionSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("acolyte",)
+        return ("acolyte", "revenant")
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
