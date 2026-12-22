@@ -150,6 +150,10 @@ MONSTER_LORE: dict[str, str] = {
         "A squat, fearless woodland badger patrolling grassy meadows with a sharp trident "
         "and an iron-rimmed shield."
     ),
+    "hedgehog": (
+        "A stout meadow soldier with a long pike. Struck up close, it curls into a spiny ball that blades "
+        "can barely scratch; wait for it to uncurl or pepper it from range."
+    ),
     "bear": (
         "A broad-shouldered Boreal Taiga bear that roams the snowy pines in peace, "
         "yet answers any threat with thunderous paw swipes."

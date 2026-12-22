@@ -66,6 +66,7 @@ from assets.monsters.visuals.undead import (
 from assets.monsters.visuals import beasts as _mod_beasts
 from assets.monsters.visuals.beasts import (
     BadgerVisual,
+    HedgehogVisual,
     BearVisual,
     MushroomVisual,
     RedSalamanderVisual,
@@ -176,6 +177,7 @@ MONSTER_VISUAL_BUILDERS = {
     "cosmic_tear": CosmicTearVisual,
     "seaweed": SeaweedVisual,
     "badger": BadgerVisual,
+    "hedgehog": HedgehogVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,
     "yeti": YetiVisual,

@@ -126,6 +126,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "floating Dread Skulls",
         "Red Salamanders",
         "shield-bearing Badgers",
+        "pike-toting Hedgehogs",
         "spore-slinging Mushroom Folk",
         "Snow Wolves",
         "a stalking Yeti",

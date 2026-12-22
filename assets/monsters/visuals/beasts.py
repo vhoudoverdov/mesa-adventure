@@ -117,6 +117,11 @@ class BadgerVisual:
         part((0.20, 1.16, 0.0), (0.055, 0.38, 0.045), steel, par=self.trident_root, rot=(0, 0, -8))
         part((0.22, 1.36, 0.0), (0.035, 0.10, 0.035), steel_tip, par=self.trident_root, rot=(0, 0, -8))
 
+        self._build_overlays(world_root, ui_root, fur_gray, stripe_white)
+
+    def _build_overlays(self, world_root: Entity, ui_root: Entity, bit_a, bit_b) -> None:
+        """Ground shadow, death-pop bits and nameplate (shared with `HedgehogVisual`)."""
+        monster = self.monster
         self.shadow = Entity(
             parent=world_root,
             model="cube",
@@ -131,7 +136,7 @@ class BadgerVisual:
                 parent=self.root,
                 model="cube",
                 scale=(0.14, 0.10, 0.10),
-                color=color.rgb32(*(fur_gray if i % 2 == 0 else stripe_white)),
+                color=color.rgb32(*(bit_a if i % 2 == 0 else bit_b)),
                 shader=lit_with_shadows_shader,
                 enabled=False,
             )
@@ -290,6 +295,123 @@ class BadgerVisual:
             self.label_text.text = new_lbl
         self.label_text.color = color.rgb32(255, 196, 178) if angry_eyes else color.rgb32(236, 236, 224)
         self.label_text.position = (ux, uy + 0.024)
+
+
+class HedgehogVisual(BadgerVisual):
+    """Low-poly Hedgehog Pikeman: thimble helmet and long pike, swapping to a spiny ball while curled."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self.stand = Entity(parent=self.body_pivot)
+        self.ball = Entity(parent=self.body_pivot, position=(0.0, 0.42, 0.0), enabled=False)
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        spine = (126, 86, 54)
+        spine_tip = (226, 202, 158)
+        face = (196, 148, 102)
+        dark = (46, 34, 30)
+        steel = (216, 228, 242)
+        wood = (118, 76, 44)
+        hat_orange = (232, 122, 36)
+        cream = (246, 228, 196)
+        blush = (218, 138, 120)
+        leather = (112, 68, 40)
+        brass = (224, 178, 66)
+
+        def part(pos, sc, rgb=spine, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.stand,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive and rgb != dark:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Stubby legs
+        self.leg_l = Entity(parent=self.stand, position=(-0.16, 0.26, 0.02))
+        self.leg_r = Entity(parent=self.stand, position=(0.16, 0.26, 0.02))
+        for leg in (self.leg_l, self.leg_r):
+            part((0.0, -0.13, 0.0), (0.14, 0.22, 0.17), face, par=leg)
+            part((0.0, -0.23, 0.07), (0.16, 0.07, 0.24), dark, par=leg)
+
+        # Round body: tan belly in front, brown spine coat behind, bristles sticking out the back and top
+        part((0.0, 0.52, -0.04), (0.56, 0.52, 0.46), spine)
+        part((0.0, 0.48, 0.20), (0.40, 0.40, 0.07), face)
+        for row, y in enumerate((0.38, 0.54, 0.70)):
+            for x in ((-0.18, 0.0, 0.18) if row % 2 == 0 else (-0.09, 0.09)):
+                part((x, y, -0.32), (0.075, 0.075, 0.17), spine, rot=(20, 0, 0))
+                part((x, y + 0.04, -0.43), (0.045, 0.045, 0.09), spine_tip, rot=(20, 0, 0))
+
+        # Chest bib, leather belt with brass buckle, and a shoulder strap
+        part((0.0, 0.52, 0.240), (0.26, 0.24, 0.024), cream)
+        part((0.0, 0.36, 0.0), (0.60, 0.07, 0.50), leather)
+        part((0.0, 0.36, 0.258), (0.09, 0.09, 0.020), brass)
+        part((0.0, 0.53, 0.262), (0.055, 0.30, 0.016), leather, rot=(0, 0, 38))
+
+        # Pointed face under a thimble helmet
+        self.head_pivot = Entity(parent=self.stand, position=(0.0, 0.78, 0.12))
+        part((0.0, 0.10, 0.02), (0.38, 0.30, 0.34), face, par=self.head_pivot)
+        part((0.0, 0.05, 0.25), (0.18, 0.15, 0.18), face, par=self.head_pivot)
+        part((0.0, 0.095, 0.36), (0.09, 0.08, 0.07), dark, par=self.head_pivot)
+        part((0.0, 0.28, 0.01), (0.44, 0.08, 0.40), hat_orange, par=self.head_pivot)
+        part((0.0, 0.38, 0.01), (0.32, 0.15, 0.28), hat_orange, par=self.head_pivot)
+        part((0.0, 0.48, 0.01), (0.20, 0.07, 0.18), hat_orange, par=self.head_pivot)
+        # Cream muzzle and mouth, brows, rosy cheeks and round ears
+        part((0.0, 0.015, 0.275), (0.20, 0.10, 0.17), cream, par=self.head_pivot)
+        part((0.0, 0.0, 0.368), (0.08, 0.018, 0.012), dark, par=self.head_pivot)
+        for side in (-1, 1):
+            part((side * 0.10, 0.205, 0.198), (0.085, 0.025, 0.030), dark, par=self.head_pivot)
+            part((side * 0.137, 0.075, 0.195), (0.06, 0.04, 0.025), blush, par=self.head_pivot)
+            part((side * 0.215, 0.165, -0.02), (0.07, 0.10, 0.08), spine, par=self.head_pivot)
+            part((side * 0.255, 0.165, -0.02), (0.014, 0.055, 0.045), blush, par=self.head_pivot)
+        eye_rgb = (255, 72, 48) if monster.temperament == "aggressive" else (255, 206, 82)
+        self.eye_l = part((-0.10, 0.15, 0.20), (0.055, 0.055, 0.03), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.15, 0.20), (0.055, 0.055, 0.03), eye_rgb, par=self.head_pivot, emissive=True)
+
+        for x in (-0.088, 0.112):  # white glint in each eye
+            part((x, 0.159, 0.215), (0.018, 0.018, 0.012), (255, 255, 255), par=self.head_pivot, emissive=True)
+
+        # Free left paw, pike in the right
+        self.arm_l = Entity(parent=self.stand, position=(-0.36, 0.56, 0.12))
+        part((0.0, -0.06, 0.06), (0.13, 0.13, 0.24), face, par=self.arm_l)
+        self.arm_r = Entity(parent=self.stand, position=(0.36, 0.56, 0.12))
+        part((0.0, -0.06, 0.08), (0.13, 0.13, 0.26), face, par=self.arm_r)
+        pike = Entity(parent=self.arm_r, position=(0.05, 0.02, 0.20), rotation=(-12, 0, 0))
+        part((0.0, 0.44, 0.0), (0.06, 1.62, 0.06), wood, par=pike)
+        part((0.0, 1.28, 0.0), (0.13, 0.07, 0.09), dark, par=pike)
+        part((0.0, 1.44, 0.0), (0.10, 0.26, 0.045), steel, par=pike)
+        part((0.0, 1.61, 0.0), (0.05, 0.10, 0.030), steel, par=pike)
+
+        # Curled ball: stacked core plus pale-tipped spines in every direction
+        part((0.0, 0.0, 0.0), (0.62, 0.62, 0.62), spine, par=self.ball)
+        part((0.0, 0.0, 0.0), (0.76, 0.42, 0.42), spine, par=self.ball)
+        part((0.0, 0.0, 0.0), (0.44, 0.74, 0.44), spine, par=self.ball)
+        part((0.0, 0.0, 0.0), (0.40, 0.40, 0.78), spine, par=self.ball)
+        for pitch in (-45, 0, 45):
+            for yaw in range(0, 360, 45):
+                aim = Entity(parent=self.ball, rotation=(pitch, yaw + (22 if pitch else 0), 0))
+                part((0.0, 0.0, 0.43), (0.07, 0.07, 0.16), spine, par=aim)
+                part((0.0, 0.0, 0.54), (0.04, 0.04, 0.08), spine_tip, par=aim)
+        part((0.0, 0.47, 0.0), (0.07, 0.20, 0.07), spine_tip, par=self.ball)
+
+        self._build_overlays(world_root, ui_root, spine, spine_tip)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        super().update(time_s, px, pz, show_ui)
+        m = self.monster
+        curled = m.is_curled
+        _set_enabled(self.ball, curled)
+        _set_enabled(self.stand, not curled)
+        if curled:
+            self.body_pivot.rotation_z = math.sin(time_s * 14.0) * 3.0
 
 
 class BearVisual:

@@ -128,7 +128,7 @@ MONSTER_POOL: dict[str, str] = {
     "butterfly": "pollinators", "firefly": "pollinators", "glow_moth": "pollinators",
     "frog": "small_game", "squirrel": "small_game", "lizard": "small_game", "stoat": "small_game",
     "brown_horse": "grazers",
-    "badger": "predators", "bear": "predators", "brown_bear": "predators", "snow_wolf": "predators",
+    "badger": "predators", "hedgehog": "predators", "bear": "predators", "brown_bear": "predators", "snow_wolf": "predators",
     "red_salamander": "predators", "snake": "predators", "yeti": "predators",
     "goblin": "raiders", "orc": "raiders", "ogre": "raiders", "ogre_mage": "raiders",
     "crab": "shorelife", "penguin": "shorelife", "lantern_turtle": "shorelife", "pirate": "shorelife",
