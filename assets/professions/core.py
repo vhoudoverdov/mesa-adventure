@@ -191,6 +191,7 @@ class PlayerProfile:
     no_vacancy_hours_remaining: float = 0.0
     emergence: EmergenceManager = field(default_factory=EmergenceManager)
     quest_log: QuestLog = field(default_factory=QuestLog)
+    world_history: dict[str, Any] = field(default_factory=dict)  # `core.history.WorldHistory.to_dict()`
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
@@ -327,6 +328,7 @@ class PlayerProfile:
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
             "emergence": self.emergence.to_dict(),
             "quest_log": self.quest_log.to_dict(),
+            "world_history": dict(self.world_history),
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
             "economy_version": ECONOMY_VERSION,
             "mercenary_data": self.mercenary_data,
@@ -396,6 +398,8 @@ class PlayerProfile:
         prof.no_vacancy_hours_remaining = max(0.0, float(data.get("no_vacancy_hours_remaining", 0.0)))
         prof.quest_log.load_dict(data.get("quest_log"))
         prof.emergence.load_dict(data.get("emergence"))
+        raw_history = data.get("world_history")
+        prof.world_history = dict(raw_history) if isinstance(raw_history, dict) else {}
         prof.emergence.ensure_notices(prof.quest_log)
         raw_purses = data.get("npc_purses", {})
         if isinstance(raw_purses, dict):

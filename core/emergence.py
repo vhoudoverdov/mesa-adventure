@@ -20,7 +20,7 @@ from typing import Any, Sequence
 from core.astral import AstralTidesSim
 from core.currency import Currency, format_copper
 from core.economy import scale_income
-from core.ecology import EcologySim
+from core.ecology import SEASON_LINES, EcologySim
 from core.item_market import ItemMarket
 from core.guilds import GuildSim
 from core.black_market import BlackMarketSim, set_clock_provider as _set_fence_clock
@@ -1611,7 +1611,7 @@ class EmergenceManager:
         self.weather_fronts.tick_hours(dt_game_hours, season=season, ecology=self.ecology)
         for line in self.ecology.tick_hours(dt_game_hours, season=season):
             if self.history is not None:
-                self.history.record(line, category="world")
+                self.history.record(line, category="world", importance=2 if line in SEASON_LINES.values() else 0)
                 from assets.npcs.vendors import supply_chronicle_line
 
                 vendor_line = supply_chronicle_line(line)
@@ -1621,7 +1621,7 @@ class EmergenceManager:
         # 8a2. Astral Tides & Leylines (nudge collector affix heat; rare conjunctions go to chronicle only).
         for line in self.astral.tick_hours(dt_game_hours, calendar=cal, item_market=self.item_market):
             if self.history is not None:
-                self.history.record(line, category="world")
+                self.history.record(line, category="world", importance=2)
 
         # 8a3. Living Dungeons & Off-Screen Delving (updates saturation/infestation & lost relics in ItemMarket).
         for cat, line in self.living_dungeons.tick_hours(
@@ -1647,7 +1647,8 @@ class EmergenceManager:
         # 8b2. Guild scoring over the same explorers (Moots, lead changes, Realm Leaders): Chronicle only.
         for cat, line in self.guilds.tick_hours(dt_game_hours, calendar=cal):
             if self.history is not None:
-                self.history.record(line, category=cat)
+                major = " Moot" in line and " won " in line or "edged out" in line
+                self.history.record(line, category=cat, importance=3 if major else 0)
 
         # 8c. Background NPC market (gather -> craft -> trade). Shocks go to the chronicle only: never toasted,
         # never pushed into the 25-event rumor ring (NPCs mention prices in passing via `sample_market_rumor`).
@@ -1681,7 +1682,7 @@ class EmergenceManager:
             weather_fronts=self.weather_fronts,
         ):
             if self.history is not None:
-                self.history.record(notice, category="economy")
+                self.history.record(notice, category="economy", importance=2)
 
         # 8g2. Greenwood Fence: clock for hot goods, purse refill and a fresh shelf every two days (silent).
         self.black_market.collect_from_world(
@@ -1693,7 +1694,7 @@ class EmergenceManager:
         # 8h. World events (weekly world boss): Chronicle lines now; chat lines are drained by `main.py`.
         for cat, line in self.world_event_sim.tick_hours(dt_game_hours):
             if self.history is not None:
-                self.history.record(line, category=cat)
+                self.history.record(line, category=cat, importance=3)
 
         return new_events
 

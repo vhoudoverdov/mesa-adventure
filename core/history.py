@@ -1,4 +1,4 @@
-"""Session World Calendar (Year 0, Day 0; 100 days/year; 24 hours/day) and World History Chronicle.
+"""World Calendar (saved across restarts; Year 0, Day 0; 100 days/year; 24 hours/day) and World History Chronicle.
 
 Catalogs emergent actions across the realm — explorer travel, inn stays & games,
 gathering milestones, trades, quests, and regional world shifts — so players can
@@ -11,6 +11,8 @@ from dataclasses import dataclass
 DAYS_PER_YEAR: int = 100
 HOURS_PER_DAY: float = 24.0
 MAX_HISTORY_ENTRIES: int = 300
+# Major entries (importance > 0) are also kept here so routine inn/travel lines cannot push them out.
+MAX_MAJOR_ENTRIES: int = 120
 
 HISTORY_CATEGORIES: tuple[str, ...] = ("all", "travel", "inn", "gathering", "world", "economy")
 
@@ -69,6 +71,11 @@ class WorldCalendar:
             self.day = total_days % DAYS_PER_YEAR
             self.year += years_passed
 
+    @property
+    def total_hours(self) -> float:
+        """Game hours since Year 0, Day 0, 00:00."""
+        return (self.year * DAYS_PER_YEAR + self.day) * HOURS_PER_DAY + self.hour
+
     def sync_hour(self, new_hour: float) -> None:
         """Snap the current time-of-day hour without altering year/day (e.g. manual clock jump)."""
         self.hour = float(new_hour) % HOURS_PER_DAY
@@ -92,6 +99,11 @@ class HistoryEntry:
     hour: float
     category: str  # "travel" | "inn" | "gathering" | "world"
     text: str
+    importance: int = 0  # 0 = routine; above 0 survives the ring buffer
+
+    @property
+    def total_hours(self) -> float:
+        return (self.year * DAYS_PER_YEAR + self.day) * HOURS_PER_DAY + self.hour
 
     @property
     def timestamp_short(self) -> str:
@@ -107,6 +119,7 @@ class WorldHistory:
     def __init__(self, start_hour: float = 17.5) -> None:
         self.calendar = WorldCalendar(year=0, day=0, hour=float(start_hour) % HOURS_PER_DAY)
         self.entries: list[HistoryEntry] = []
+        self.major: list[HistoryEntry] = []
         self.price_series: dict[str, list[float]] = {g: [] for g in PRICE_GROUPS}
         self._price_accum: float = PRICE_SAMPLE_HOURS  # sample on the first market tick
         self.record("The Chronicle of the Realm was opened at Crownwatch Library.", category="world")
@@ -114,7 +127,7 @@ class WorldHistory:
     def advance_hours(self, dt_hours: float) -> None:
         self.calendar.advance_hours(dt_hours)
 
-    def record(self, text: str, category: str = "world") -> HistoryEntry | None:
+    def record(self, text: str, category: str = "world", importance: int = 0) -> HistoryEntry | None:
         clean = " ".join(str(text).strip().split())
         if not clean:
             return None
@@ -130,7 +143,11 @@ class WorldHistory:
             hour=self.calendar.hour,
             category=cat,
             text=clean,
+            importance=max(0, int(importance)),
         )
+        if entry.importance > 0:
+            self.major.append(entry)
+            del self.major[:-MAX_MAJOR_ENTRIES]
         self.entries.append(entry)
         if len(self.entries) > MAX_HISTORY_ENTRIES:
             self.entries = self.entries[-MAX_HISTORY_ENTRIES:]
@@ -150,6 +167,34 @@ class WorldHistory:
                 del series[0]
 
     def filtered(self, category: str = "all") -> list[HistoryEntry]:
+        out = list(self.entries)
+        if self.major:  # major entries the ring buffer already dropped stay listed, oldest first
+            kept = set(out)
+            lost = [e for e in self.major if e not in kept]
+            if lost:
+                out = sorted(lost + out, key=lambda e: e.total_hours)
         if category == "all" or category not in HISTORY_CATEGORIES:
-            return list(self.entries)
-        return [e for e in self.entries if e.category == category]
+            return out
+        return [e for e in out if e.category == category]
+
+    # --- persistence ---------------------------------------------------------------------------------------
+    def to_dict(self) -> dict:
+        """Only the calendar carries across restarts; the Chronicle and price charts belong to the session."""
+        cal = self.calendar
+        return {"calendar": [cal.year, cal.day, round(cal.hour, 3)]}
+
+    def load_dict(self, data: object) -> bool:
+        """Continue a saved date; returns False (leaving the fresh one) for old or malformed saves."""
+        if not isinstance(data, dict):
+            return False
+        try:
+            year, day, hour = data["calendar"]
+            calendar = WorldCalendar(max(0, int(year)), int(day) % DAYS_PER_YEAR, float(hour) % HOURS_PER_DAY)
+        except (KeyError, TypeError, ValueError):
+            return False
+        self.calendar = calendar
+        opened = self.entries
+        self.entries = []
+        for entry in opened:  # re-stamp the opening line with the restored date
+            self.record(entry.text, entry.category)
+        return True
