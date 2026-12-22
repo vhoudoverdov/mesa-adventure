@@ -69,6 +69,9 @@ FAMILY_AFFINITY: dict[str, dict[Element, float]] = {
 SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     # --- Undead ---
     "zombie": {Element.FIRE: WEAK},
+    "rotten": {Element.FIRE: WEAK},
+    "lich": {Element.NATURE: RESIST},
+    "revenant": {Element.NATURE: RESIST},
     "zombie_dwarf": {Element.FIRE: WEAK},
     "mummy": {Element.FIRE: VERY_WEAK},  # dry linen wrappings
     "embalmed": {Element.FIRE: WEAK, Element.NATURE: RESIST},  # reagent-soaked wrappings, steeped in its own acids

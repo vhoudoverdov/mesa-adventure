@@ -49,7 +49,7 @@ class Mage(Undead):
 
     @property
     def max_hp(self) -> int:
-        return 5
+        return 8
 
     @property
     def move_speed(self) -> float:

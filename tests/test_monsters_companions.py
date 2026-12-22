@@ -173,8 +173,8 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         mg_always = spawn_monster("mage", "test_mg_always", 12.0, -4.0, temperament="passive", seed=2)
         uc_always = spawn_monster("undead_cleric", "test_uc_always", 12.0, -4.0, temperament="passive", seed=3)
         self.assertIsInstance(sk_always, Skeleton)
-        self.assertEqual(sk_always.max_hp, 5)
-        self.assertEqual(sk_always.hp, 5)
+        self.assertEqual(sk_always.max_hp, 8)
+        self.assertEqual(sk_always.hp, 8)
         self.assertEqual(sk_always.temperament, "aggressive")
         self.assertEqual(mg_always.temperament, "aggressive")
         self.assertEqual(uc_always.temperament, "aggressive")
@@ -1722,6 +1722,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
             "sara", "petrified_golem", "dweller", "embalmed", "gravestepper", "congregation",
+            "rotten", "lich", "revenant",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars
@@ -2620,7 +2621,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         # 3. Exact identity at base_level & smooth anchor-relative scaling via spawn_monster / set_level
         self.assertEqual(level_scale_factors(2, 2), (1.0, 1.0))
         skel_base = spawn_monster("skeleton", "sk_base", 0.0, 0.0)
-        self.assertEqual((skel_base.level, skel_base.max_hp, skel_base.attack_damage, skel_base.xp_reward), (2, 5, 1, 10))
+        self.assertEqual((skel_base.level, skel_base.max_hp, skel_base.attack_damage, skel_base.xp_reward), (2, 8, 1, 10))
         skel_vet = spawn_monster("skeleton", "sk_vet", 0.0, 0.0, level=45)
         self.assertEqual(skel_vet.level, 45)
         self.assertEqual(skel_vet.level_tier.id, "veteran")
@@ -2630,7 +2631,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertGreater(skel_vet.xp_reward, skel_base.xp_reward * 10)
         # Restoring base_level returns exact anchor stats
         skel_vet.set_level(2)
-        self.assertEqual((skel_vet.max_hp, skel_vet.attack_damage, skel_vet.xp_reward), (5, 1, 10))
+        self.assertEqual((skel_vet.max_hp, skel_vet.attack_damage, skel_vet.xp_reward), (8, 1, 10))
 
         # Non-attacking monsters stay at 0 attack_damage even when scaled
         cong = spawn_monster("congregation", "cg_hi", 0.0, 0.0, level=98)
@@ -2794,12 +2795,14 @@ class TestHedgeMageFennick(MesaWorldTestCase):
 
         # Knows every spell except Wizard-rank ones and the mace-only holy spells, each with its own charge pool
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
+        from assets.magic import MONSTER_ONLY_SPELL_IDS
 
         non_wizard = {
             sid
             for sid, sp in SPELL_CATALOG.items()
             if sp.rank not in (SpellRank.WIZARD, SpellRank.ARCHMAGE)
             and sid not in MACE_ONLY_SPELL_IDS
+            and sid not in MONSTER_ONLY_SPELL_IDS
             and not getattr(sp, "is_song", False)
         }
         self.assertEqual(set(mage.spell_slots), non_wizard)
@@ -3260,6 +3263,73 @@ class TestTorvaldScrounge(unittest.TestCase):
         self.assertEqual(legacy.char_level, 5)
         self.assertEqual(sum(legacy.progress.allocated_stats.values()), 4)
         self.assertGreater(legacy.progress.allocated_stats["strength"], 0)
+
+
+class LichKinTests(MesaWorldTestCase):
+    def _run_until_raised(self, caster, minion_species: str) -> list:
+        cc = CombatController(max_hp=100000)
+        monsters = [caster]
+        for _ in range(200):
+            cc.update(0.05, caster.x + 7.0, 0.0, caster.z, monsters, self.world)
+            raised = [m for m in monsters if m.species_id == minion_species]
+            if raised:
+                return raised
+        self.fail(f"{caster.name} never raised {minion_species}")
+
+    def test_lich_and_revenant_raise_five_hostile_minions_per_charge(self) -> None:
+        from assets.magic import SPELL_CATALOG, SpellRank
+
+        cases = (
+            ("lich", "skeleton", "adept_bone_stir", SpellRank.ADEPT, "Adept's Bone Stir", 15.0),
+            ("revenant", "rotten", "archmage_shambling_wake", SpellRank.ARCHMAGE, "Archwizard's Shambling Wake", 20.0),
+        )
+        for species, minion_species, spell_id, rank, spell_name, cooldown in cases:
+            spell = SPELL_CATALOG[spell_id]
+            self.assertEqual((spell.rank, spell.name, spell.cooldown), (rank, spell_name, cooldown))
+            self.assertEqual((spell.summon_count, spell.max_uses, spell.recharge_seconds), (5, 5, None))
+
+            caster = spawn_monster(species, f"t_{species}", 0.0, 0.0, seed=4)
+            self.assertTrue(caster.floats)
+            raised = self._run_until_raised(caster, minion_species)
+            self.assertEqual(len(raised), 5, species)
+            self.assertEqual(len({m.id for m in raised}), 5)
+            for m in raised:
+                self.assertFalse(m.is_player_ally)
+                self.assertTrue(m.is_summoned)
+                self.assertEqual(m.summoner_id, caster.id)
+            self.assertEqual(caster.summon_slot.uses_remaining, 4)
+
+    def test_summon_waits_out_cooldown_and_stops_after_five_charges(self) -> None:
+        lich = spawn_monster("lich", "t_lich_cd", 0.0, 0.0, seed=4)
+        lich.engaged = True
+        self.assertEqual(len(lich.try_cast_summon(0.05, self.world, [lich])), 5)
+        for _ in range(int(14.8 / 0.05)):
+            self.assertEqual(lich.try_cast_summon(0.05, self.world, [lich]), [])
+        total = 1
+        for _ in range(int(120.0 / 0.05)):
+            if lich.try_cast_summon(0.05, self.world, [lich]):
+                total += 1
+        self.assertEqual(total, 5)
+        self.assertEqual(lich.summon_slot.uses_remaining, 0)
+
+    def test_rotten_sits_between_zombie_and_dweller(self) -> None:
+        zombie, rotten, dweller = (spawn_monster(s, f"t_{s}", 0.0, 0.0) for s in ("zombie", "rotten", "dweller"))
+        for attr in ("level", "max_hp", "attack_damage", "collision_radius"):
+            self.assertLess(getattr(zombie, attr), getattr(rotten, attr), attr)
+            self.assertLess(getattr(rotten, attr), getattr(dweller, attr), attr)
+
+    def test_lich_pair_in_tomb_sanctum_and_revenants_throughout_fane(self) -> None:
+        from world.tomb_dungeon import TombDungeon
+
+        for seed in (1, 7, 108):
+            tomb = TombDungeon.generate(num_rooms=25, seed=seed, theme="sun_tomb")
+            for room in tomb.rooms:
+                n = sum(m.species_id == "lich" for m in room.monsters)
+                self.assertEqual(n, 2 if room.archetype == "sun_sanctum" else 0, (seed, room.room_id))
+            fane = TombDungeon.generate(num_rooms=25, seed=seed, theme="desecrated_fane")
+            haunted = [r for r in fane.rooms if any(m.species_id == "revenant" for m in r.monsters)]
+            self.assertGreaterEqual(len(haunted), 3, seed)
+            self.assertNotIn(0, [r.room_id for r in haunted])
 
 
 if __name__ == "__main__":

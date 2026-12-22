@@ -59,6 +59,8 @@ from assets.magic.spells import (
     SpellSlot,
     SporeBolt,
     SummonSpell,
+    AdeptBoneStir,
+    ArchmageShamblingWake,
     WardSpell,
     WizardSummonUndeadCleric,
     WizardUnwind,
@@ -72,6 +74,7 @@ from assets.magic.spells import (
     ArchmageSongPeace,
     WizardSongTriumph,
     SONG_SPELL_IDS,
+    MONSTER_ONLY_SPELL_IDS,
 )
 
 __all__ = [
@@ -126,6 +129,8 @@ __all__ = [
     "ArchmageWardShadow",
     "SporeBolt",
     "SummonSpell",
+    "AdeptBoneStir",
+    "ArchmageShamblingWake",
     "ApprenticeSummonSkeleton",
     "ApprenticeSummonZombie",
     "AdeptSummonWerebear",
@@ -144,6 +149,7 @@ __all__ = [
     "ArchmageSongPeace",
     "WizardSongTriumph",
     "SONG_SPELL_IDS",
+    "MONSTER_ONLY_SPELL_IDS",
     "SpellSlot",
     "SPELL_CATALOG",
     "MAGIC_CATALOG",

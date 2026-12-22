@@ -954,9 +954,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from ui.merchant_shop_ui import get_merchant_pool
 
         from assets.items.rolls import MACE_ONLY_SPELL_IDS
-        from assets.magic import SONG_SPELL_IDS
+        from assets.magic import MONSTER_ONLY_SPELL_IDS, SONG_SPELL_IDS
 
-        wand_spells = set(SPELL_CATALOG) - MACE_ONLY_SPELL_IDS - set(SONG_SPELL_IDS)  # holy bolts/smite are mace-only; songs are instrument-only
+        # holy bolts/smite are mace-only; songs are instrument-only; lich-kin summons are monster-only
+        wand_spells = set(SPELL_CATALOG) - MACE_ONLY_SPELL_IDS - set(SONG_SPELL_IDS) - MONSTER_ONLY_SPELL_IDS
         self.assertEqual(set(FULL_SPELL_LIBRARY), wand_spells)
         self.assertEqual(len(ARCANE_FOCUS_SPECS), 25)
         self.assertEqual({s.base_weapon for s in ARCANE_FOCUS_SPECS}, {"Wand", "Distaff", "Divining Rod", "Blasting Rod"})

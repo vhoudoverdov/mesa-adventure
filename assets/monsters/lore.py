@@ -36,6 +36,18 @@ MONSTER_LORE: dict[str, str] = {
         "A luminescent green apparition haunting the Crownwatch Catacombs, shifting between "
         "a drifting mist that blades slip through and a dense core that turns aside sorcery."
     ),
+    "rotten": (
+        "A swollen, mouldering corpse too far gone to be called a zombie, heavier in the arm "
+        "and far harder to put down."
+    ),
+    "lich": (
+        "A crowned sorcerer who refused the grave, drifting above the flagstones of the Sunken Tomb "
+        "in orange and gold while the bones around it get to their feet."
+    ),
+    "revenant": (
+        "A greater lich wrapped in purple and gold, gliding through the Desecrated Fane and calling "
+        "its rotting congregation up in fives."
+    ),
     "mummy": (
         "An ancient, linen-wrapped guardian of the Sunken Tomb whose ember-red eyes "
         "glow beneath centuries of desert dust."
