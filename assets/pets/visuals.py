@@ -1,4 +1,4 @@
-"""Blocky 3D rigs for cosmetic familiars (Truffle Piglet, Pocket Dragonling).
+"""Blocky 3D rigs for cosmetic familiars (Truffle Piglet, Pocket Dragonling, Azure Whelp).
 
 `build_pet_rig(spec, parent)` returns a `PetRig` (root entity + `animate`). `PetVisual` drives a rig from a
 `core.pets.CosmeticPet` in the overworld/interiors; the Catch Book Menagerie tab reuses `build_pet_rig` directly.
@@ -14,6 +14,18 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.items.pet_catalog import PetSpec
 
 RGB = tuple[int, int, int]
+
+# The two winged familiars share one rig; `trim` covers belly, spikes, horns and tail tip.
+DRAGON_PALETTES: dict[str, dict] = {
+    "pet_dragon": {
+        "body": (206, 40, 46), "shade": (150, 24, 36), "wing": (178, 30, 44), "trim": (246, 196, 112),
+        "nostril": (24, 12, 14), "eye": (255, 224, 70),
+    },
+    "pet_whelp": {
+        "body": (44, 104, 214), "shade": (26, 60, 142), "wing": (34, 82, 178), "trim": (184, 198, 220), "sheen": True,
+        "nostril": (10, 16, 32), "eye": (168, 244, 255),
+    },
+}
 
 
 def _cube(parent: Entity, pos, sc, rgb: RGB, rot=(0, 0, 0), emissive: bool = False) -> Entity:
@@ -41,10 +53,12 @@ class PetRig:
         self.tail_parts: list[Entity] = []
         self.head: Entity | None = None
         self.ears: list[Entity] = []
-        if spec.visual_shape == "pet_dragon":
-            self._build_dragon()
-        else:
+        if spec.visual_shape == "pet_piglet":
             self._build_piglet()
+        else:
+            self._build_dragon(DRAGON_PALETTES[spec.visual_shape])
+            if spec.visual_shape == "pet_whelp":
+                self._add_silver_trim(DRAGON_PALETTES[spec.visual_shape]["trim"])
         # Merge the static (non-animated) cubes under each pivot into one GeomNode per pivot: ~25 draw calls -> ~10.
         # Animated pivots (legs, wings, tail, head, ears, body) are referenced on `self`, so they are left intact.
         # No-op in headless mode (wiki export / geometry audits still see the original primitives).
@@ -87,47 +101,55 @@ class PetRig:
         _cube(t1, (0.0, 0.035, -0.055), (0.045, 0.045, 0.045), pink_d)
         self.tail_parts.append(t1)
 
-    # ------------------------------------------------------------------ dragonling (red, floating)
-    def _build_dragon(self) -> None:
-        red = (206, 40, 46)
-        red_d = (150, 24, 36)
-        wing_c = (178, 30, 44)
-        cream = (246, 196, 112)
+    # ------------------------------------------------------------------ dragonling / whelp (floating)
+    def _build_dragon(self, palette: dict) -> None:
+        body, shade, wing_c, trim = (palette[k] for k in ("body", "shade", "wing", "trim"))
+        sheen = bool(palette.get("sheen"))           # silver keeps its own colour; warm light would turn it beige
         b = self.body
-        _cube(b, (0.0, 0.0, 0.0), (0.22, 0.22, 0.36), red)
-        _cube(b, (0.0, -0.085, 0.02), (0.17, 0.08, 0.30), cream)              # belly plates
+        _cube(b, (0.0, 0.0, 0.0), (0.22, 0.22, 0.36), body)
+        _cube(b, (0.0, -0.085, 0.02), (0.17, 0.08, 0.30), trim, emissive=sheen)              # belly plates
         for z in (-0.10, 0.0, 0.10):
-            _cube(b, (0.0, 0.125, z), (0.04, 0.05, 0.05), cream)               # dorsal spikes
+            _cube(b, (0.0, 0.125, z), (0.04, 0.05, 0.05), trim, emissive=sheen)               # dorsal spikes
         self.head = Entity(parent=b, position=(0.0, 0.07, 0.17))
-        _cube(self.head, (0.0, 0.0, 0.09), (0.20, 0.18, 0.20), red)
-        _cube(self.head, (0.0, -0.03, 0.215), (0.12, 0.09, 0.10), red_d)      # snout
-        _cube(self.head, (-0.03, -0.01, 0.268), (0.02, 0.02, 0.02), (24, 12, 14))
-        _cube(self.head, (0.03, -0.01, 0.268), (0.02, 0.02, 0.02), (24, 12, 14))
+        _cube(self.head, (0.0, 0.0, 0.09), (0.20, 0.18, 0.20), body)
+        _cube(self.head, (0.0, -0.03, 0.215), (0.12, 0.09, 0.10), shade)      # snout
+        _cube(self.head, (-0.03, -0.01, 0.268), (0.02, 0.02, 0.02), palette["nostril"])
+        _cube(self.head, (0.03, -0.01, 0.268), (0.02, 0.02, 0.02), palette["nostril"])
         for sx in (-1.0, 1.0):
-            _cube(self.head, (sx * 0.085, 0.035, 0.192), (0.045, 0.05, 0.02), (255, 224, 70), emissive=True)  # eyes
-            _cube(self.head, (sx * 0.06, 0.135, 0.06), (0.04, 0.09, 0.04), cream, rot=(-20, 0, sx * 10.0))    # horns
+            _cube(self.head, (sx * 0.085, 0.035, 0.192), (0.045, 0.05, 0.02), palette["eye"], emissive=True)  # eyes
+            _cube(self.head, (sx * 0.06, 0.135, 0.06), (0.04, 0.09, 0.04), trim, rot=(-20, 0, sx * 10.0), emissive=sheen)    # horns
         # wings: pivot at the shoulder; membrane + leading-edge spar
         for sx in (-1.0, 1.0):
             w = Entity(parent=b, position=(sx * 0.11, 0.09, 0.02))
             _cube(w, (sx * 0.16, 0.0, -0.02), (0.30, 0.02, 0.22), wing_c)
-            _cube(w, (sx * 0.16, 0.012, 0.075), (0.30, 0.03, 0.035), red_d)
-            _cube(w, (sx * 0.31, 0.012, -0.02), (0.035, 0.03, 0.17), red_d)
+            _cube(w, (sx * 0.16, 0.012, 0.075), (0.30, 0.03, 0.035), shade)
+            _cube(w, (sx * 0.31, 0.012, -0.02), (0.035, 0.03, 0.17), shade)
             self.wings.append(w)
-        # tail: three tapering segments with a cream spade tip
+        # tail: three tapering segments with a trim spade tip
         t1 = Entity(parent=b, position=(0.0, -0.01, -0.17))
-        _cube(t1, (0.0, 0.0, -0.08), (0.12, 0.12, 0.17), red)
+        _cube(t1, (0.0, 0.0, -0.08), (0.12, 0.12, 0.17), body)
         t2 = Entity(parent=t1, position=(0.0, 0.0, -0.17))
-        _cube(t2, (0.0, 0.0, -0.07), (0.085, 0.085, 0.15), red)
+        _cube(t2, (0.0, 0.0, -0.07), (0.085, 0.085, 0.15), body)
         t3 = Entity(parent=t2, position=(0.0, 0.0, -0.14))
-        _cube(t3, (0.0, 0.0, -0.03), (0.10, 0.10, 0.06), cream)
+        _cube(t3, (0.0, 0.0, -0.03), (0.10, 0.10, 0.06), trim, emissive=sheen)
         self.tail_parts = [t1, t2, t3]
         # tucked feet
         for sx in (-1.0, 1.0):
-            _cube(b, (sx * 0.07, -0.135, 0.09), (0.05, 0.05, 0.07), red_d)
+            _cube(b, (sx * 0.07, -0.135, 0.09), (0.05, 0.05, 0.07), shade)
+
+    def _add_silver_trim(self, silver: RGB) -> None:
+        """The whelp's extra silver: brow ridge, wing claws and edge, tail blade and toe claws."""
+        _cube(self.head, (0.0, 0.097, 0.13), (0.14, 0.022, 0.07), silver, emissive=True)
+        for sx, wing in zip((-1.0, 1.0), self.wings):
+            _cube(wing, (sx * 0.335, 0.014, 0.085), (0.045, 0.04, 0.06), silver, emissive=True)     # claw at the wing tip
+            _cube(wing, (sx * 0.16, 0.0, -0.138), (0.26, 0.024, 0.02), silver, emissive=True)       # trailing edge
+        _cube(self.tail_parts[-1], (0.0, 0.0, -0.08), (0.05, 0.05, 0.05), silver, emissive=True)
+        for sx in (-1.0, 1.0):
+            _cube(self.body, (sx * 0.07, -0.145, 0.133), (0.04, 0.025, 0.022), silver, emissive=True)
 
     # ------------------------------------------------------------------ animation
     def animate(self, t: float, moving: bool, speed: float = 0.0, sitting: bool = False) -> None:
-        if self.spec.visual_shape == "pet_dragon":
+        if self.spec.visual_shape in DRAGON_PALETTES:
             flap = math.sin(t * (13.0 if moving else 8.5)) * (34.0 if moving else 24.0)
             for i, w in enumerate(self.wings):
                 w.rotation_z = flap if i == 1 else -flap

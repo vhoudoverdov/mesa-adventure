@@ -17,9 +17,10 @@ state lives on `PlayerProfile` (`active_pet`, `pets_discovered`).
 from __future__ import annotations
 
 import math
+import random
 from typing import Any, Callable
 
-from assets.items.pet_catalog import PET_SPEC_BY_ID, PetSpec
+from assets.items.pet_catalog import PET_SPEC_BY_ID, PET_SPECS, PetSpec
 
 HOVER_MAX_ABOVE_GROUND: float = 1.25   # hover pets never rise above (about) the player's shoulder
 HOVER_MIN_ABOVE_GROUND: float = 0.55
@@ -29,6 +30,7 @@ ARRIVE_RADIUS: float = 0.35            # close enough to the anchor to stand idl
 STEP_UP_LIMIT: float = 0.72            # same ledge limit the player uses
 SPRINT_MULT_MAX: float = 2.1
 IDLE_SIT_AFTER_S: float = 3.0
+FAMILIAR_DROP_ODDS: int = 2000        # a drop-only familiar falls from about 1 hostile kill in this many
 
 # (ground_y, in_water) at a point; `ref_y` lets multi-floor interiors pick the right floor.
 GroundFn = Callable[[float, float, float], "tuple[float, bool]"]
@@ -254,6 +256,20 @@ class PetManager:
             pet.place_near(px, py, pz, player_facing_deg, ground)
             return
         pet.update(dt, px, py, pz, ground, collide)
+
+
+def roll_familiar_drop(species_id: str | None, xp_reward: int, rng: random.Random | None = None) -> str | None:
+    """Item id of a drop-only familiar charm left by a kill, or None (nearly always).
+
+    Only real foes count: critters and allies award no XP, and chests are not monsters.
+    """
+    if int(xp_reward or 0) <= 0 or str(species_id or "") == "loot_chest":
+        return None
+    r = rng or random
+    for spec in PET_SPECS:
+        if spec.drop_only and r.randrange(FAMILIAR_DROP_ODDS) == 0:
+            return spec.item_id
+    return None
 
 
 def owns_pet_item(inventory: Any, pet_id: str) -> bool:

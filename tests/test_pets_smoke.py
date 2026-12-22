@@ -55,12 +55,28 @@ class TestPetsSmoke(unittest.TestCase):
             self.assertFalse(game.buff_bar_ui.root.enabled)
             game.catch_book.set_tab("pets")
             game.catch_book.update(0.016, 1.0)
-            self.assertEqual(len(game.catch_book._active_catalog), 2)
+            self.assertEqual(len(game.catch_book._active_catalog), 3)
             game.catch_book.move_selection(1)
             game.catch_book.update(0.016, 2.0)
             self.assertIsNotNone(game.catch_book._pet_rig)
             game.toggle_catch_book()
             game.update()
+
+            # A lucky kill drops the Azure Whelp's charm straight into the pack, and it summons like the others.
+            from types import SimpleNamespace
+
+            ev = SimpleNamespace(monster_species_id="skeleton", monster_xp_reward=10, target_name="Skeleton",
+                                 x=game.player.x, y=game.player.y, z=game.player.z)
+            with patch("main.roll_familiar_drop", return_value="azure_whelp_scale"):
+                game._maybe_drop_familiar(ev)
+            idx = next(i for i, s in enumerate(bag.slots) if s is not None and s.item_id == "azure_whelp_scale")
+            self.assertTrue(game._on_use_pet_item(idx))
+            self.assertEqual(game.pets.active_pet_id, "azure_whelp")
+            for _ in range(5):
+                game.update()
+            self.assertTrue(game._on_use_pet_item(idx))
+            bag.slots[idx] = None
+            self.assertTrue(game._on_use_pet_item(slots["pocket_dragonling_scale"]))
 
             # Dismiss by clicking the active charm again.
             self.assertTrue(game._on_use_pet_item(slots["pocket_dragonling_scale"]))

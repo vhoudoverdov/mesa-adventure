@@ -370,6 +370,8 @@ class ItemMarket:
         """Bring a rolled piece the player sold into the ledger (renowned+ only; the lowest lot makes room)."""
         if _RARITY_ORDER.get(_rarity_id(item), 0) < 2 or int(getattr(item, "value_copper", 0)) <= 0:
             return None
+        if str(getattr(item, "subtype", "") or "") == "pet":
+            return None  # familiar charms are never ledger treasures (drop-only ones must not recirculate)
         self.ensure_seeded()
         pid = holder if holder in _PATRON_BY_ID else self.rng.choice(PATRONS).patron_id
         lot = self._make_lot(item, pid, player_origin=True)

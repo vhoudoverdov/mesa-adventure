@@ -119,16 +119,16 @@ def _run_scenario(args: tuple[str, int, int]) -> dict[str, Any]:
     sample_stride_days = 10  # 100 sample points across 1,000 days
     sampled_days: list[int] = []
     ore_index_series: list[float] = []
-    tonics_index_series: list[float] = []
+    good_index_series: dict[str, list[float]] = {g: [] for g in GOODS}
     mean_index_series: list[float] = []
     mesa_ecology_series: list[float] = []
     min_ecology_series: list[float] = []
     save_kb_series: list[float] = []
     guild_share_series: dict[str, list[float]] = {}
 
-    pinned_ceiling_hours = 0
-    pinned_floor_hours = 0
-    total_good_hours = 0
+    index_sum = {g: 0.0 for g in GOODS}
+    ceiling_hours = {g: 0 for g in GOODS}
+    floor_hours = {g: 0 for g in GOODS}
     min_pool_ever = 1.0
     max_record_price = 0
 
@@ -189,17 +189,18 @@ def _run_scenario(args: tuple[str, int, int]) -> dict[str, Any]:
 
             for g in GOODS:
                 idx_v = em.market.index(g)
-                total_good_hours += 1
+                index_sum[g] += idx_v
                 if idx_v >= 1.895:
-                    pinned_ceiling_hours += 1
+                    ceiling_hours[g] += 1
                 elif idx_v <= 0.605:
-                    pinned_floor_hours += 1
+                    floor_hours[g] += 1
 
         # Sample every 10 days (or final day)
         if day == 1 or day % sample_stride_days == 0 or day == days:
             sampled_days.append(day)
             ore_index_series.append(round(em.market.index("ore"), 4))
-            tonics_index_series.append(round(em.market.index("tonics"), 4))
+            for g in GOODS:
+                good_index_series[g].append(round(em.market.index(g), 4))
             mean_index_series.append(round(statistics.mean(em.market.index(g) for g in GOODS), 4))
 
             mesa_herb = em.ecology.abundance("herb", "mesa")
@@ -229,13 +230,24 @@ def _run_scenario(args: tuple[str, int, int]) -> dict[str, Any]:
             save_kb_series.append(round(len(raw_json.encode("utf-8")) / 1024.0, 2))
             max_record_price = max(max_record_price, int(em.item_market.auction.record_price))
 
+    hours = max(1, days * 24)
+    goods = {
+        g: {
+            "mean_index": round(index_sum[g] / hours, 4),
+            "ceiling_pct": round(100.0 * ceiling_hours[g] / hours, 2),
+            "floor_pct": round(100.0 * floor_hours[g] / hours, 2),
+        }
+        for g in GOODS
+    }
+
     return {
         "scenario": scenario,
         "seed": seed,
         "days": days,
         "sampled_days": sampled_days,
         "ore_index_series": ore_index_series,
-        "tonics_index_series": tonics_index_series,
+        "good_index_series": good_index_series,
+        "goods": goods,
         "mean_index_series": mean_index_series,
         "mesa_ecology_series": mesa_ecology_series,
         "min_ecology_series": min_ecology_series,
@@ -246,8 +258,8 @@ def _run_scenario(args: tuple[str, int, int]) -> dict[str, Any]:
         "auction_uncollected_claims": len(em.item_market.auction.claims),
         "blood_moon_total_nights": int(em.blood_moon.total_nights),
         "blood_moon_total_packs": int(em.blood_moon.total_packs),
-        "pinned_ceiling_pct": round(100.0 * pinned_ceiling_hours / max(1, total_good_hours), 2),
-        "pinned_floor_pct": round(100.0 * pinned_floor_hours / max(1, total_good_hours), 2),
+        "pinned_ceiling_pct": round(100.0 * sum(ceiling_hours.values()) / (hours * len(GOODS)), 2),
+        "pinned_floor_pct": round(100.0 * sum(floor_hours.values()) / (hours * len(GOODS)), 2),
         "min_ecology_abundance_ever": round(min_pool_ever, 4),
         "year10_mesa_herb_abundance": mesa_ecology_series[-1] if mesa_ecology_series else 1.0,
         "max_auction_record_copper": max_record_price,
@@ -301,7 +313,7 @@ def _render_chart_10yr(summary: dict[str, Any], out_path: Path) -> None:
     p1_lines = [
         ("Ore Index (Ore Hoarder)", scen["ore_hoarder"]["ore_index_series"], SCENARIO_COLORS["ore_hoarder"]),
         ("Mean Index (Baseline)", scen["baseline"]["mean_index_series"], SCENARIO_COLORS["baseline"]),
-        ("Tonics Index (Potion Dump)", scen["caravan_boycott_flood"]["tonics_index_series"], SCENARIO_COLORS["caravan_boycott_flood"]),
+        ("Elixirs (Potion Dump)", scen["caravan_boycott_flood"]["good_index_series"]["elixirs"], SCENARIO_COLORS["caravan_boycott_flood"]),
     ]
     for idx_l, (lbl, vals, col) in enumerate(p1_lines):
         pts = [
@@ -436,6 +448,10 @@ def run_stress_test(out_dir: Path, days: int = 1000, baseline_seeds: int = 4, wo
         "min_ecology_ever": min(r["min_ecology_abundance_ever"] for r in base_runs),
         "mean_pinned_ceiling_pct": round(statistics.mean(r["pinned_ceiling_pct"] for r in base_runs), 2),
         "mean_pinned_floor_pct": round(statistics.mean(r["pinned_floor_pct"] for r in base_runs), 2),
+        "goods": {
+            g: {k: round(statistics.mean(r["goods"][g][k] for r in base_runs), 4) for k in vals}
+            for g, vals in base_runs[0]["goods"].items()
+        },
     }
 
     summary = {
@@ -475,6 +491,25 @@ def main() -> None:
             f"  {sk:26s}: save {sd['start_save_kb']:6.1f}KB -> {sd['final_save_kb']:7.1f}KB | "
             f"BloodMoons={sd['blood_moon_total_nights']:3d} | minEco={sd['min_ecology_abundance_ever']:.3f}"
         )
+    _print_goods(summary)
+
+
+def _print_goods(summary: dict[str, Any]) -> None:
+    """Per-good price table: mean index, with hours pinned at the ceiling (^) or floor (v) when any."""
+    columns = {"baseline": summary["baseline_ensemble"]["goods"]}
+    columns.update({k: v["goods"] for k, v in summary["scenarios"].items() if k != "baseline"})
+    print("\nMean price index per good (1.00 = normal; ^ / v = % of hours at ceiling / floor)")
+    for i, name in enumerate(columns, 1):
+        print(f"  [{i}] {name}" + (" (mean of all baseline seeds)" if name == "baseline" else ""))
+    print("  " + "good".ljust(9) + "".join(f"[{i}]".rjust(13) for i in range(1, len(columns) + 1)))
+    for good in columns["baseline"]:
+        cells = []
+        for goods in columns.values():
+            d = goods[good]
+            mark = f" ^{d['ceiling_pct']:.0f}" if d["ceiling_pct"] >= 0.5 else (
+                f" v{d['floor_pct']:.0f}" if d["floor_pct"] >= 0.5 else "")
+            cells.append(f"{d['mean_index']:.2f}{mark}".rjust(13))
+        print("  " + good.ljust(9) + "".join(cells))
 
 
 if __name__ == "__main__":

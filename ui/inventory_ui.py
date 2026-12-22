@@ -812,17 +812,24 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         _ui_layer(Entity(parent=root, model="quad", position=(0.018, 0.017), scale=(0.008, 0.010), color=blk), bin_base + 1)
         for lx in (-0.014, 0.012):
             _ui_layer(Entity(parent=root, model="quad", position=(lx, -0.017), scale=(0.008, 0.012), color=blk), bin_base)
-    elif icon_key == "trinket_pet_dragon":
-        # Scarlet dragonling with spread wings and a cream belly
-        red = color.rgb32(206, 40, 46)
-        wing = color.rgb32(150, 24, 36)
+    elif icon_key in ("trinket_pet_dragon", "trinket_pet_whelp"):
+        # Winged familiar with spread wings: scarlet with a cream belly, or azure with silver
+        whelp = icon_key == "trinket_pet_whelp"
+        red = color.rgb32(44, 104, 214) if whelp else color.rgb32(206, 40, 46)
+        wing = color.rgb32(26, 60, 142) if whelp else color.rgb32(150, 24, 36)
+        belly = color.rgb32(206, 216, 232) if whelp else color.rgb32(246, 196, 112)
+        eye = color.rgb32(168, 244, 255) if whelp else color.rgb32(255, 224, 70)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.020, 0.010), scale=(0.022, 0.016), rotation_z=24, color=wing), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.020, 0.010), scale=(0.022, 0.016), rotation_z=-24, color=wing), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.022, 0.030), color=red), bin_base + 1)
-        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.012, 0.018), color=color.rgb32(246, 196, 112)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.012, 0.018), color=belly), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.020), scale=(0.018, 0.014), color=red), bin_base + 1)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, 0.022), scale=(0.004, 0.004), color=color.rgb32(255, 224, 70)), bin_base + 2)
-        _ui_layer(Entity(parent=root, model="quad", position=(0.004, 0.022), scale=(0.004, 0.004), color=color.rgb32(255, 224, 70)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, 0.022), scale=(0.004, 0.004), color=eye), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.004, 0.022), scale=(0.004, 0.004), color=eye), bin_base + 2)
+        if whelp:  # silver horns and wing tips
+            for sx in (-1.0, 1.0):
+                _ui_layer(Entity(parent=root, model="quad", position=(sx * 0.007, 0.030), scale=(0.004, 0.009), rotation_z=sx * 18, color=belly), bin_base + 2)
+                _ui_layer(Entity(parent=root, model="quad", position=(sx * 0.030, 0.016), scale=(0.007, 0.007), rotation_z=45, color=belly), bin_base + 1)
     elif icon_key == "trinket_instrument":
         # Golden bardic lyre silhouette (soundbox base, twin arms, crossbar, gleaming strings)
         wood = color.rgb32(188, 132, 62)

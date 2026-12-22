@@ -48,7 +48,7 @@ from assets.items.shield_catalog import (
     CatalogShieldItem,
 )
 from assets.items.sword_catalog import SWORD_CATALOG, VENDOR_SWORD_IDS, CatalogSwordItem
-from assets.items.pet_catalog import PET_CATALOG
+from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG, PET_CATALOG
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
     AmmoItem,
@@ -1337,6 +1337,7 @@ def all_items_catalog() -> dict[str, Item]:
             **cooking_item_catalog(),
             **alchemy_item_catalog(),
             **forgecraft_item_catalog(),
+            **DROP_ONLY_PET_CATALOG,
             **ITEM_CATALOG,
         }
     return _ALL_ITEMS_CACHE
