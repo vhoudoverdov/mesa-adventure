@@ -715,10 +715,25 @@ class MesaUrsinaApp:
             self.atmo.add_campfire_light(fx, fy, fz)
 
         # 4. Simulation state
-        self.time_of_day: float = float(args.time) % 24.0
-        self.world_history = WorldHistory(start_hour=self.time_of_day)
+        explicit_time = getattr(args, "time", None)
+        self.world_history = WorldHistory(start_hour=17.5 if explicit_time is None else float(explicit_time))
+        self.world_history.load_dict(self.profile.world_history)  # day, season and hour carry over
+        if explicit_time is not None:
+            self.world_history.calendar.sync_hour(float(explicit_time))
+        self.time_of_day: float = self.world_history.calendar.hour
         self.profile.emergence.history = self.world_history
         from assets.npcs import vendors as _vendors_mod
+
+        base_app = getattr(application, "base", None)
+        if base_app is not None:  # closing the window saves the date too
+            previous_exit = getattr(base_app, "exitFunc", None)
+
+            def _save_on_exit() -> None:
+                self.persist()
+                if previous_exit is not None:
+                    previous_exit()
+
+            base_app.exitFunc = _save_on_exit
 
         _vendors_mod.set_stock_epoch_provider(
             lambda: _vendors_mod.week_of(self.world_history.calendar.year, self.world_history.calendar.day)
@@ -1769,6 +1784,10 @@ class MesaUrsinaApp:
             else:
                 self.profile.mercenary_data = None
         self.profile.npc_purses.update(self.profile.emergence.market.bound_purses())
+        history = getattr(self, "world_history", None)
+        if history is not None:
+            history.calendar.sync_hour(self.time_of_day)
+            self.profile.world_history = history.to_dict()
         save_profile(self.profile, self.save_path)
 
     def _open_auction_house(self) -> None:
@@ -1826,7 +1845,7 @@ class MesaUrsinaApp:
         """Chronicle + chat lines queued by the Blood Moon clock (`core/blood_moon.py`); never a popup beyond dusk/dawn."""
         sim = self.profile.emergence.blood_moon
         for cat, line in sim.pop_chronicle():
-            self.world_history.record(line, category=cat)
+            self.world_history.record(line, category=cat, importance=3)
         chat = sim.pop_chat()
         if not chat:
             return
@@ -7044,7 +7063,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch", "cinderstead"),
         default="valley",
     )
-    p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
+    p.add_argument("--time", type=float, default=None, help="Starting 24h clock time (default: the saved hour, else 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("isometric",), default="isometric", help="Camera is isometric-only (kept for CLI compatibility)")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
