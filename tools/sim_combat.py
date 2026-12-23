@@ -498,14 +498,17 @@ def _simulate_single_fight(args: tuple[Any, ...]) -> dict[str, Any]:
                     or (elapsed < 1.5 and ("bless" in sp_id or "fervor" in sp_id or "ward" in sp_id or "regen" in sp_id))
                 )
                 if should_invoke:
-                    combat.try_invoke_mace_spell(
+                    foes = [m for m in monsters if m.alive and not m.removed and not getattr(m, "is_player_ally", False)]
+                    helpful = not ("holy_bolt" in sp_id or "smite" in sp_id)
+                    combat.try_cast_staff_spell(
                         px,
                         0.0,
                         pz,
+                        facing_deg,
+                        monsters,
+                        target="player" if helpful else min(foes, key=lambda m: math.hypot(m.x - px, m.z - pz), default=None),
                         player_effects=effects,
                         rng=rng,
-                        facing_deg=facing_deg,
-                        monsters=monsters,
                     )
             if dist <= wpn.reach * 0.98:
                 combat.try_attack(
@@ -669,8 +672,8 @@ def _audit_spells_and_immunities() -> dict[str, Any]:
 
                 if sp_id in ("apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"):
                     staff_item.subtype = "mace"
-                    cc.try_invoke_mace_spell(
-                        0.0, 0.0, 0.0, player_effects=eff, rng=rng, facing_deg=0.0, monsters=mlist
+                    cc.try_cast_staff_spell(
+                        0.0, 0.0, 0.0, 0.0, mlist, target=dummy, player_effects=eff, rng=rng
                     )
                 else:
                     cc.try_cast_staff_spell(

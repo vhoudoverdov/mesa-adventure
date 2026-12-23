@@ -1930,7 +1930,7 @@ class TestHolyMaceSpells(MesaWorldTestCase):
 
         item, cc = self._mace_cc("adept_holy_bolt", charges=2)
         skel = Skeleton("sk_holy", 0.0, 6.0)
-        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skel], rng=_rnd.Random(3))
+        evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [skel], target=skel, rng=_rnd.Random(3))
         self.assertEqual([e.kind for e in evs], ["cast"])
         self.assertEqual(item.charges, 1)
         self.assertEqual(len(cc.projectiles), 1)
@@ -1964,7 +1964,7 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         # 50% chance: roll below 0.5 KOs
         item, cc = self._mace_cc("archmage_smite", charges=3)
         skel = Skeleton("sk_smite", 0.0, 4.0)
-        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skel], rng=_Rng(0.25))
+        evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [skel], target=skel, rng=_Rng(0.25))
         kinds = [e.kind for e in evs]
         self.assertIn("smite", kinds)
         self.assertIn("kill", kinds)
@@ -1974,7 +1974,8 @@ class TestHolyMaceSpells(MesaWorldTestCase):
 
         # Roll >= 0.5 is resisted: target survives (and is provoked) but the charge is spent
         skel2 = Skeleton("sk_smite2", 0.0, 4.0)
-        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skel2], rng=_Rng(0.75))
+        cc.cooldown_timer = cc.spell_cd_timer = 0.0
+        evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [skel2], target=skel2, rng=_Rng(0.75))
         self.assertEqual(next(e for e in evs if e.kind == "smite").damage, 0)
         self.assertNotIn("kill", [e.kind for e in evs])
         self.assertTrue(skel2.alive)
@@ -1982,7 +1983,8 @@ class TestHolyMaceSpells(MesaWorldTestCase):
 
         # Big undead (Dread Skull) is never a valid target: no charge spent, alert only
         skull = DreadSkull("dread_smite", 0.0, 4.0)
-        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skull], rng=_Rng(0.0))
+        cc.cooldown_timer = cc.spell_cd_timer = 0.0
+        evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [skull], target=skull, rng=_Rng(0.0))
         self.assertEqual([e.kind for e in evs], ["alert"])
         self.assertTrue(skull.alive)
         self.assertEqual(item.charges, 1)
@@ -1995,8 +1997,9 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         ally.is_player_ally = True
         far = Zombie("z_far", 0.0, 40.0)
         item, cc = self._mace_cc("archmage_smite", charges=2)
-        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[ally, far])
-        self.assertEqual([e.kind for e in evs], ["alert"])
+        for target in (ally, far):
+            evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [ally, far], target=target)
+            self.assertEqual([e.kind for e in evs], ["alert"])
         self.assertEqual(item.charges, 2)
         self.assertFalse(ArchmageSmite.is_valid_target(ally))
 

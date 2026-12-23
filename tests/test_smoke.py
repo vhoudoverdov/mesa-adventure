@@ -700,5 +700,39 @@ def load_tests(
     return suite
 
 
+class TestReviveHaloSmoke(unittest.TestCase):
+    def test_aldric_revival_crowns_the_mercenary_until_it_fades(self) -> None:
+        from core import merc_roster
+
+        _app, game = get_shared_offscreen_game()
+        saved_roster = dict(game.profile.merc_roster)
+        saved_coin = game.profile.currency.total_copper
+        try:
+            game.modals.close_all()
+            game.enter_temple()
+            self.assertTrue(game._hire_mercenary_contract("merc_barbarian", free=True)[0])
+            game._on_merc_fallen(game.active_mercenary)
+            game.profile.currency.add(100_000)
+            game._revive_merc("merc_barbarian")
+            merc = game.active_mercenary
+            self.assertFalse(merc_roster.is_fallen(game.profile.merc_roster, "merc_barbarian"))
+            game.update()
+            visual = game.combat_vis._monster_visuals[merc.id]
+            self.assertIsNotNone(visual._revive_halo)
+            game.combat_vis._sync_revive_halo(merc, visual, 10.0)
+            self.assertIsNone(visual._revive_halo)
+            self.assertNotIn(merc.id, game.combat_vis._revive_halos)
+        finally:
+            merc = game.active_mercenary
+            if merc is not None and merc in game.active_monsters:
+                game.active_monsters.remove(merc)
+            game.active_mercenary = None
+            game.profile.mercenary_data = None
+            game.profile.merc_roster.clear()
+            game.profile.merc_roster.update(saved_roster)
+            game.profile.currency.total_copper = saved_coin
+            game.exit_temple()
+
+
 if __name__ == "__main__":
     unittest.main()

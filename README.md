@@ -61,7 +61,7 @@ mesa-adventure/
 │   ├── stats.py                 # Character stats, allocated stat points & innate perk resolution
 │   ├── leveling.py / quests.py  # Levels 1–99 XP curve & monster XP scaling; Quest/QuestLog (Notice Board)
 │   ├── blocking.py              # Active shield blocking (raise timing, Dexterity-scaled block chance)
-│   ├── spell_targeting.py       # Beneficial-spell ally target selection (right-click casting)
+│   ├── spell_targeting.py       # Beneficial-spell ally target selection (target-selection casting)
 │   ├── player_effects.py        # Timed buffs, wards, debuffs & regen manager
 │   ├── inventory.py / currency.py  # Bag/slot inventory, equipment state, multi-tier currency
 │   ├── zone_manager.py          # ZoneRegistry & exclusive zone state switching
@@ -177,7 +177,7 @@ While running, press **`F8`** to immediately hot-relaunch the game.
 | :--- | :--- |
 | `W` / `A` / `S` / `D` | Move relative to camera (`Shift` sprint, `Space` jump / profession action) |
 | `Left-Click` / `J` | Attack / cast with equipped weapon or staff (charged maces always swing) |
-| `Right-Click` | Hold to raise an equipped shield (Dexterity-scaled block); tap to cast a charged mace's beneficial spell; on a charged item in your pack, use a charge |
+| `Right-Click` | Hold to raise an equipped shield (Dexterity-scaled block); on an action bar spell, aim it (then left-click a target); on a charged item in your pack, use a charge |
 | `F` | Contextual interact (gather, talk, hire mercenaries, doors, portals, notice board quests, campfire cooking, zone transitions) |
 | `R` | Secondary contextual action (lodging / tavern minigames) |
 | `B` | Place camp on clear dry land |

@@ -97,7 +97,51 @@ class TestSpellbookSmoke(unittest.TestCase):
                 bar.press(*centre(4))
                 bar.release(*centre(4))
                 self.assertEqual(book.entry("apprentice_bless").charges, before - 1)
-                bar.press(*centre(4))
+                # right-click a spell slot: aim with the reticle, then left-click the target
+                at4 = centre(4)
+                before = book.entry("apprentice_bless").charges
+                game.combat.cooldown_timer = game.combat.spell_cd_timer = 0.0
+                with (
+                    patch.object(bar, "is_pointer_over", return_value=True),
+                    patch.object(bar, "slot_at", return_value=4),
+                ):
+                    game.handle_input("right mouse down")
+                self.assertEqual(game._pending_spell_target.source_kind, "action_bar")
+                self.assertEqual(game.game_cursor.mode, "target")
+                self.assertEqual(book.entry("apprentice_bless").charges, before)
+                with patch.object(game, "_pick_staff_spell_target", return_value="player"):
+                    game.handle_input("left mouse down")
+                self.assertIsNone(game._pending_spell_target)
+                self.assertEqual(book.entry("apprentice_bless").charges, before - 1)
+                # Dispel with nothing targeted: falls on the player only when there is something to remove
+                from core.status_effects import apply_status_to_player
+                from assets.magic import SPELL_CATALOG
+
+                effects = game.player_effects
+                saved_effects = dict(effects.active)
+                effects.active.clear()
+                slots.slots[2] = "spell:apprentice_dispel"
+                full = book.entry("apprentice_dispel").charges
+                casts = (lambda: game._use_action_slot(2, clicked=True), lambda: game.handle_input("3"))
+                with patch.object(game, "_pick_staff_spell_target", return_value=None):
+                    for cast in casts:
+                        game.combat.cooldown_timer = game.combat.spell_cd_timer = 0.0
+                        cast()
+                        self.assertEqual(book.entry("apprentice_dispel").charges, full)
+                    for spent, cast in enumerate(casts, start=1):
+                        apply_status_to_player(SPELL_CATALOG["adept_hex_of_frailty"], effects)
+                        self.assertTrue(effects.has_cleansable())
+                        # a cleanse re-syncs the stats, so restore the Magic that Dispel needs
+                        game.combat.player_stats = dataclasses.replace(game.combat.player_stats, magic=40)
+                        game.combat.cooldown_timer = game.combat.spell_cd_timer = 0.0
+                        cast()
+                        self.assertFalse(effects.has_cleansable())
+                        self.assertEqual(book.entry("apprentice_dispel").charges, full - spent)
+                effects.active.clear()
+                effects.active.update(saved_effects)
+                slots.clear(2)
+
+                bar.press(*at4)
                 bar.move(0.0, 0.2)
                 bar.release(0.0, 0.2)
                 self.assertEqual(slots.slots[4], "")

@@ -1,7 +1,7 @@
 """Beneficial spell target selection and ally-application helpers.
 
-Used when the player right-clicks a charged item (in Inventory or Equipment) or taps RMB with
-an equipped charged mace whose beneficial spell can target others (e.g. Bless, Heal, Regen,
+Used when the player right-clicks a charged item (in Inventory or Equipment) or a spell on the
+action bar whose beneficial spell can target others (e.g. Bless, Heal, Regen,
 Haste, Enrage, Fervor, Elemental Wards). Keeps targeting validation, screen-space candidate
 picking, and Monster/Companion effect application pure and headless-testable.
 """
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 class PendingSpellTarget:
     """State representing a beneficial spell awaiting the player's target click."""
 
-    source_kind: str          # "inventory_slot" | "equipped_mace"
+    source_kind: str          # "inventory_slot" | "action_bar"
     slot_idx: int | None      # Inventory bag slot index when source_kind == "inventory_slot"
     spell_id: str
     spell_name: str

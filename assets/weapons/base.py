@@ -667,10 +667,8 @@ class InventoryMaceWeapon(InventorySwordWeapon):
     plays a downward priest-smite strike (with occasional horizontal bludgeon sweeps)
     rather than a sword slash.
 
-    Unlike `InventoryStaffWeapon` (which casts its charged spell first on normal attack and
-    falls back to melee when depleted), maces are the opposite: normal attacks (`Left-Click`/`J`)
-    ALWAYS strike physically in melee, while any rolled beneficial spell charges are ONLY
-    invoked via an explicit Right-Click (`cast_on_right_click_only = True`).
+    Like `InventoryStaffWeapon`, normal attacks (`Left-Click`/`J`) ALWAYS strike physically in
+    melee, while any rolled spell charges are cast on a chosen target with Ctrl + Left-Click.
     """
 
     def __init__(
@@ -704,10 +702,6 @@ class InventoryMaceWeapon(InventorySwordWeapon):
 
     @property
     def is_mace(self) -> bool:
-        return True
-
-    @property
-    def cast_on_right_click_only(self) -> bool:
         return True
 
     @property
@@ -865,10 +859,6 @@ class InventoryStaffWeapon(MeleeWeapon):
     @property
     def can_cast_spell(self) -> bool:
         return self.has_active_spell and self.current_charges > 0
-
-    @property
-    def cast_on_right_click_only(self) -> bool:
-        return False
 
     def consume_spell_charge(self) -> bool:
         if not self.can_cast_spell:

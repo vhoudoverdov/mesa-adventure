@@ -274,6 +274,10 @@ class PlayerEffectManager:
         if group and seconds > 0.0:
             self.cooldowns[group] = float(seconds)
 
+    def has_cleansable(self) -> bool:
+        """True when `cleanse` would remove something."""
+        return any(e.is_debuff and e.dispellable for e in self.active.values())
+
     def cleanse(self) -> list[str]:
         """Remove every active debuff (potion of cleansing); returns their names."""
         removed = [e.name for e in self.active.values() if e.is_debuff and e.dispellable]
