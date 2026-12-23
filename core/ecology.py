@@ -20,6 +20,8 @@ What reads the ecology (all via cheap lookups, nothing is pushed):
     rolls        `rarity_weight` makes rare fish/minerals rarer from a depleted pool, `bite_mult` slows bites;
     spawn tables `spawn_weights()` (season x abundance) gate how fast killed wild monsters come back (`SpawnTicket`s;
                  hibernators such as frogs and fireflies do not return in winter);
+                 a hunted-out pool still trickles back. Kills persist across sessions (`bind_roster`), and roster
+                 monsters outside any pool respawn on a flat `WILD_RESPAWN_HOURS` timer;
     market       `supply_mult(good)` / `demand_mult(good)` (ore/herbs/fish pools, game for meals, roads for tonics and
                  steel; winter hearths, autumn muster, spring festivals). NPC gatherers draw from the same pools.
 
@@ -39,7 +41,11 @@ from core.history import DAYS_PER_YEAR, SEASONS, season_index_for_day
 KINDS: tuple[str, ...] = ("monster", "fish", "herb", "mineral")
 
 MAX_STEPS_PER_TICK = 72
-MAX_TICKETS = 64
+MAX_TICKETS = 256               # one per fallen overworld monster; must exceed the authored roster
+WILD_RESPAWN_HOURS = 48.0       # base wait for roster monsters outside any population pool (raiders of note, townsguard...)
+MIN_SPAWN_HEALTH = 0.25         # a hunted-out pool still trickles back at this fraction of the seasonal rate
+RESPAWN_CLEARANCE = 30.0        # a due monster waits while the player stands this close to its home
+NEVER_RESPAWNS: frozenset[str] = frozenset({"loot_chest"})   # containers, not creatures: restored on restart
 IMMIGRATION = 0.003            # default recolonisation (fraction of cap per hour); slow breeders override it
 POP_CEILING = 1.6              # population may overshoot capacity by this much
 BAND_DEPLETED = 0.35
@@ -221,6 +227,7 @@ class EcologySim:
         self._serial: int = 0
         self._seen_dead: set[str] = set()
         self.kills_total: int = 0
+        self.roster: frozenset[str] = frozenset()   # authored overworld monster ids (`bind_roster`)
 
     # --- identity -------------------------------------------------------------------------------------------
     @property
@@ -292,14 +299,14 @@ class EcologySim:
         return row[self.season_idx] if row is not None else 1.0
 
     def spawn_weight(self, species_id: str) -> float:
-        """Seasonal spawn-table weight for a wild species, scaled by how healthy its pool is (0 = none return)."""
+        """Seasonal spawn-table weight for a wild species, scaled by how healthy its pool is (0 = out of season)."""
         key = self.pool_key("monster", species_id)
         if key is None:
             return 1.0
         spec = self.pools[key].spec
         row = SPAWN_SEASON.get(species_id, spec.season)
         a = self.pools[key].pop / spec.cap
-        return row[self.season_idx] * (0.0 if a < 0.15 else _clamp(a / 0.5, 0.0, 1.2))
+        return row[self.season_idx] * _clamp(a / 0.5, MIN_SPAWN_HEALTH, 1.2)
 
     def spawn_weights(self) -> dict[str, float]:
         """The current season's spawn table: every ecological wild species and its weight."""
@@ -346,18 +353,22 @@ class EcologySim:
         self, species: str, mid: str, x: float, z: float, temperament: str = "passive",
         facing: float = 0.0, seed: int = 0,
     ) -> bool:
-        """A wild monster died: shrink its pool and queue a replacement. Returns False for non-ecological species."""
+        """A wild monster died: shrink its pool (if it has one) and queue a replacement.
+
+        Returns False for monsters that are neither ecological nor part of the overworld roster.
+        """
         key = self.pool_key("monster", species)
-        if key is None:
+        base = mid.split("~", 1)[0]
+        if species in NEVER_RESPAWNS or (key is None and base not in self.roster):
             return False
         self.kills_total += 1
-        self._draw(key, MONSTER_BODY.get(species, 1.0))
+        if key is not None:
+            self._draw(key, MONSTER_BODY.get(species, 1.0))
         if len(self.tickets) < MAX_TICKETS:
             self._serial += 1
-            base = mid.split("~", 1)[0]
+            wait = self.pools[key].spec.respawn_hours if key is not None else WILD_RESPAWN_HOURS
             self.tickets.append(SpawnTicket(
-                species, base, x, z, temperament, facing, seed,
-                self.pools[key].spec.respawn_hours * self.rng.uniform(0.8, 1.25), self._serial,
+                species, base, x, z, temperament, facing, seed, wait * self.rng.uniform(0.8, 1.25), self._serial,
             ))
         return True
 
@@ -367,8 +378,10 @@ class EcologySim:
         for m in monsters:
             if m.alive or getattr(m, "is_player_ally", False) or getattr(m, "is_summoned", False):
                 continue
+            if getattr(m, "WORLD_BOSS", False):
+                continue
             mid = m.id
-            if mid in self._seen_dead or m.species_id not in MONSTER_POOL:
+            if mid in self._seen_dead:
                 continue
             if mid.startswith("bloodmoon~"):  # ephemeral Blood Moon undead never earn a respawn ticket
                 continue
@@ -383,8 +396,21 @@ class EcologySim:
             self._seen_dead = {m.id for m in monsters if not m.alive}
         return n
 
-    def pop_ready_spawns(self) -> list[SpawnTicket]:
-        out, self.ready = self.ready, []
+    def bind_roster(self, monsters: list[Any]) -> None:
+        """Register the freshly built overworld roster and remove those still awaiting respawn from a saved kill."""
+        self.roster = frozenset(m.id for m in monsters)
+        fallen = {t.mid for t in (*self.tickets, *self.ready)}
+        if fallen:
+            monsters[:] = [m for m in monsters if m.id not in fallen]
+
+    def pop_ready_spawns(self, avoid: tuple[float, float] | None = None) -> list[SpawnTicket]:
+        """Due tickets; those whose home is within `RESPAWN_CLEARANCE` of `avoid` stay queued."""
+        out: list[SpawnTicket] = []
+        held: list[SpawnTicket] = []
+        for t in self.ready:
+            near = avoid is not None and math.hypot(t.x - avoid[0], t.z - avoid[1]) < RESPAWN_CLEARANCE
+            (held if near else out).append(t)
+        self.ready = held
         return out
 
     # --- simulation -----------------------------------------------------------------------------------------
@@ -534,11 +560,13 @@ class EcologySim:
             self.season_idx, self._clock_hours, self._hour_accum = 0, 0.0, 0.0
         self.tickets = []
         self.ready = []
-        for row in (data.get("tickets") or [])[:MAX_TICKETS]:
+        by_mid: dict[str, SpawnTicket] = {}          # older saves could queue one monster twice
+        for row in data.get("tickets") or []:
             try:
                 sp, mid, x, z, temp, fac, seed, left, ser = row
-                if sp in MONSTER_POOL and temp in ("passive", "aggressive"):
-                    self.tickets.append(SpawnTicket(str(sp), str(mid), float(x), float(z), str(temp),
-                                                    float(fac), int(seed), float(left), int(ser)))
+                if temp in ("passive", "aggressive"):
+                    by_mid[str(mid)] = SpawnTicket(str(sp), str(mid), float(x), float(z), str(temp),
+                                                   float(fac), int(seed), float(left), int(ser))
             except (TypeError, ValueError):
                 continue
+        self.tickets = list(by_mid.values())[:MAX_TICKETS]

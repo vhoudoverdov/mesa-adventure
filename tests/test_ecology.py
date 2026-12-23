@@ -256,6 +256,46 @@ class TestSpawnTickets(unittest.TestCase):
         self.assertEqual([m.id for m in monsters], ["sq_9~1"])
 
 
+    def test_roster_monsters_outside_any_pool_respawn_but_chests_and_strangers_do_not(self) -> None:
+        sim = _sim()
+        sim.bind_roster([SimpleNamespace(id="hound_1"), SimpleNamespace(id="chest_1")])
+        sim.sync_kills([
+            _dead_monster("wyrd_hound", "hound_1"), _dead_monster("loot_chest", "chest_1"),
+            _dead_monster("skeleton", "not_on_roster"),
+        ])
+        self.assertEqual([t.mid for t in sim.tickets], ["hound_1"])
+        _run(sim, 24 * 3, "winter")
+        self.assertEqual([t.mid for t in sim.pop_ready_spawns()], ["hound_1"])
+
+    def test_hunted_out_pool_still_trickles_back(self) -> None:
+        sim = _sim()
+        sim.pools["monster:predators"].pop = 0.0
+        self.assertGreater(sim.spawn_weight("bear"), 0.0)
+
+    def test_due_monster_waits_until_the_player_has_left(self) -> None:
+        sim = _sim()
+        sim.sync_kills([_dead_monster("squirrel", "sq_1")])
+        _run(sim, 24 * 8, "spring")
+        self.assertEqual(sim.pop_ready_spawns(avoid=(6.0, 6.0)), [])
+        self.assertEqual(len(sim.pop_ready_spawns(avoid=(500.0, 500.0))), 1)
+
+    def test_kills_stay_dead_after_a_reload(self) -> None:
+        sim = _sim()
+        sim.bind_roster([SimpleNamespace(id="bear_1"), SimpleNamespace(id="bear_2")])
+        sim.sync_kills([_dead_monster("bear", "bear_1")])
+        reloaded = _sim()
+        reloaded.load_dict(sim.to_dict())
+        fresh = [SimpleNamespace(id="bear_1"), SimpleNamespace(id="bear_2")]
+        reloaded.bind_roster(fresh)
+        self.assertEqual([m.id for m in fresh], ["bear_2"])
+
+    def test_duplicate_tickets_from_an_older_save_collapse_to_one(self) -> None:
+        sim = _sim()
+        row = ["bear", "bear_1", 0.0, 0.0, "passive", 0.0, 1, 5.0]
+        sim.load_dict({"tickets": [[*row, 1], [*row, 2]]})
+        self.assertEqual(len(sim.tickets), 1)
+
+
 class TestPersistence(unittest.TestCase):
     def test_round_trip_keeps_pools_season_and_tickets(self) -> None:
         sim = _sim()

@@ -252,6 +252,8 @@ class MesaUrsinaApp:
         # 1. Overworld + lazy 25-Room Roguelike Dungeons & interior scenes (built on entry, unloaded on exit)
         spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
         self.world_data = WorldData()
+        # Kills from earlier sessions stay dead until their respawn ticket comes due.
+        self.profile.emergence.ecology.bind_roster(self.world_data.monsters)
         self.world_scene = WorldScene(self.world_data, initial_pos=(spot.x, spot.z))
         self._base_tomb_seed = getattr(args, "tomb_seed", None)
         self._dungeons: dict[str, TombDungeon] = {}
@@ -1872,6 +1874,9 @@ class MesaUrsinaApp:
             else:
                 self.profile.mercenary_data = None
         self.profile.npc_purses.update(self.profile.emergence.market.bound_purses())
+        world = getattr(self, "world_data", None)
+        if world is not None:  # record kills made since the last 1 Hz sweep before writing the save
+            self.profile.emergence.ecology.sync_kills(world.monsters)
         history = getattr(self, "world_history", None)
         if history is not None:
             history.calendar.sync_hour(self.time_of_day)
@@ -7193,7 +7198,9 @@ class MesaUrsinaApp:
                             break
 
             ppos = (self.player.x, self.player.z)
-            self.profile.emergence.tick_ecology_spawns(dt, self.world_data.monsters, self._ecology_respawn)
+            self.profile.emergence.tick_ecology_spawns(
+                dt, self.world_data.monsters, self._ecology_respawn, avoid=ppos,
+            )
             self.profile.emergence.tick_local_ecosystem(
                 dt,
                 self.player.x,
