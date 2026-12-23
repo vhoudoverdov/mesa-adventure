@@ -86,6 +86,7 @@ from core.spellbook import spell_id_from_page
 from ui.spell_bar_ui import SpellBarUI
 from ui.spellbook_ui import SpellbookUI
 from ui.modal_manager import ModalManager
+from ui.tab_focus import TabFocus
 from ui.game_cursor import GameCursorController
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
@@ -194,7 +195,8 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
-  M / Tab                Cycle Map (Overworld: Top-Left Minimap -> Full -> Off; Tomb: Full Map)
+  M                      Cycle Map (Overworld: Top-Left Minimap -> Full -> Off; Tomb: Full Map)
+  Tab                    Cycle tabs in the last-used tabbed window (yours by default)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
   L  /  1 - 5            Open Spellbook / use an action bar spell or item
@@ -732,6 +734,7 @@ class MesaUrsinaApp:
         self.inventory_ui.on_split_cancel = self._cancel_pending_split
         self.mercenary_inv_ui.on_shift_click_slot = self._open_merc_split_modal
         self.mercenary_inv_ui.on_split_place_slot = self._place_split_in_merc_slot
+        self.tab_focus = self._build_tab_focus()
         self.mmo = MMOSimulator(self.world_data)
         self.mmo.emergence = self.profile.emergence
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -1372,6 +1375,32 @@ class MesaUrsinaApp:
             self.mercenary_inv_ui.hide()
         else:
             self.toggle_mercenary_inventory()
+
+    def _build_tab_focus(self) -> TabFocus:
+        """Register every tabbed window for [Tab]; the player's own windows come first, so they are the default."""
+        focus = TabFocus()
+        inv, cooking, merc = self.inventory_ui, self.cooking_ui, self.mercenary_inv_ui
+        focus.register(
+            "inventory",
+            is_available=lambda: inv.has_tabs and not self.full_map.is_open,
+            is_pointer_over=inv.is_pointer_over,
+            cycle=inv.cycle_tab,
+        )
+        focus.register(
+            "cooking",
+            is_available=lambda: cooking.is_open,
+            is_pointer_over=lambda: cooking.is_pointer_over() or inv.is_pointer_over(),
+            cycle=cooking.toggle_mode,
+        )
+        focus.register(
+            "mercenary",
+            is_available=lambda: merc.visible and not self.full_map.is_open,
+            is_pointer_over=merc.is_pointer_over,
+            cycle=merc.cycle_tab,
+        )
+        for name, ui in (("auction", self.auction_ui), ("chronicle", self.history_book_ui), ("catch_book", self.catch_book)):
+            focus.register(name, is_available=lambda ui=ui: ui.is_open, cycle=ui.cycle_tab, exclusive=True)
+        return focus
 
     def toggle_mercenary_inventory(self) -> None:
         """Toggle the standalone Mercenary Inventory (`[O]` key); the player's `[I]` inventory is independent.
@@ -4498,7 +4527,7 @@ class MesaUrsinaApp:
             self.overworld_map_mode = "off"
 
     def cycle_map_mode(self) -> None:
-        """Cycle map display on [M]/[Tab]: Overworld (off -> minimap -> full -> off), Tomb (full toggle)."""
+        """Cycle map display on [M]: Overworld (off -> minimap -> full -> off), Tomb (full toggle)."""
         zspec = self.zones.get(self.current_zone)
         if zspec is not None and zspec.no_map_toast:
             self.set_toast(zspec.no_map_toast, 2.2)
@@ -5959,6 +5988,9 @@ class MesaUrsinaApp:
         if key == "f8":
             self.trigger_quick_restart()
             return
+        self.tab_focus.sync()
+        if key in ("left mouse down", "left mouse up", "right mouse down", "double click", "scroll up", "scroll down"):
+            self.tab_focus.note_interaction()
         if self.show_exit_confirm:
             if key in ("y", "enter", "return"):
                 self._confirm_exit_game()
@@ -6130,6 +6162,12 @@ class MesaUrsinaApp:
         if key in ("left mouse down", "left mouse up", "double click") and time.monotonic() < self._split_click_suppress_until:
             return
 
+        if key == "tab":
+            # Confirm dialogs returned above; the help overlay and fast-travel list cover any window behind them.
+            if not self.show_help and not self.show_fast_travel:
+                self.tab_focus.cycle()
+            return
+
         if self.explorer_menu_ui.is_open:
             if key == "escape":
                 self.explorer_menu_ui.close()
@@ -6173,9 +6211,6 @@ class MesaUrsinaApp:
         if self.cooking_ui.is_open:
             if key in ("escape", "f"):
                 self.cooking_ui.close()
-                return
-            if key == "tab":
-                self.cooking_ui.toggle_mode()
                 return
             if key == "left mouse down" and self.cooking_ui.handle_click():
                 return
@@ -6350,14 +6385,14 @@ class MesaUrsinaApp:
                 self.catch_book.set_tab("forging")
             elif key == "7":
                 self.catch_book.set_tab("pets")
-            elif key == "tab":
+            elif key == "v":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
                 p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {p.name}")
             return
 
-        if key in ("m", "tab"):
+        if key == "m":
             self.cycle_map_mode()
             return
 

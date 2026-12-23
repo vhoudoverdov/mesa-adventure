@@ -685,7 +685,10 @@ def load_tests(
     standard_tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
-    """Run `TestOffscreenStartupSmoke` first on the fresh boot, then auto-discover all `test_*_smoke.py` suites."""
+    """Run `TestOffscreenStartupSmoke` first on the fresh boot, then auto-discover the other `test_*_smoke.py` suites.
+
+    The story quest smoke test is a separate script, run by naming it on its own.
+    """
     import importlib
     from pathlib import Path
 
@@ -695,6 +698,8 @@ def load_tests(
         return suite
     tests_dir = Path(__file__).resolve().parent
     for path in sorted(tests_dir.glob("test_*_smoke.py")):
+        if path.stem == "test_story_quests_smoke":
+            continue
         mod = importlib.import_module(f"tests.{path.stem}")
         suite.addTests(loader.loadTestsFromModule(mod))
     return suite

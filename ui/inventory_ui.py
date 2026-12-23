@@ -9,7 +9,7 @@ from ursina import Entity, camera, color, destroy, held_keys, mouse, window
 from assets.items.sword_catalog import get_sword_visual
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
-from ui.character_screens import CHRONICLE_KEY, CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
+from ui.character_screens import CHRONICLE_KEY, TAB_DEFS, CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
 from ui import theme as T
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 from ui.theme import ThemedText as Text
@@ -1426,6 +1426,15 @@ class InventoryUI:
         self._apply_tab()
         self.refresh()
         return True
+
+    @property
+    def has_tabs(self) -> bool:
+        """True while the window is open with its tab strip available."""
+        return self.is_open and not self._tabs_locked
+
+    def cycle_tab(self) -> None:
+        order = [key for key, _label, _rgb in TAB_DEFS if key != CHRONICLE_KEY]
+        self.set_tab(order[(order.index(self._tab) + 1) % len(order)])
 
     def set_tabs_locked(self, locked: bool) -> None:
         """Hide the tab strip and force the Inventory page (used for side-by-side shop / mercenary trading)."""
