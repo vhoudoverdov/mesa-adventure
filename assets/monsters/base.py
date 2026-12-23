@@ -1347,8 +1347,14 @@ class Monster(ABC):
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
-        gy, in_water = world.sample_ground(nx, nz)
+        if hasattr(type(world), "resolve_collisions_3d"):
+            nx, nz = world.resolve_collisions_3d(nx, nz, self.y, player_radius=self.collision_radius)
+        else:
+            nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        if hasattr(type(world), "sample_ground_3d"):
+            gy, in_water = world.sample_ground_3d(nx, nz, self.y)
+        else:
+            gy, in_water = world.sample_ground(nx, nz)
         is_shallow_water = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
         if self.floats:
             blocked_by_water = False
@@ -1360,7 +1366,10 @@ class Monster(ABC):
             nx, nz = self.x, self.z
             self.vx *= -0.25
             self.vz *= -0.25
-            gy = world.sample_ground(nx, nz)[0]
+            if hasattr(type(world), "sample_ground_3d"):
+                gy = world.sample_ground_3d(nx, nz, self.y)[0]
+            else:
+                gy = world.sample_ground(nx, nz)[0]
             if not self.engaged:
                 self._wander_x, self._wander_z = self.home_x, self.home_z
 
@@ -2022,18 +2031,37 @@ def sync_player_allies_to_zone(
 
     for idx, ally in enumerate(allies):
         fwd_off, right_off = formation_offsets[idx % len(formation_offsets)]
-        mx, mz = dest_world.resolve_collisions(
-            player_x + fx * fwd_off + rx * right_off,
-            player_z + fz * fwd_off + rz * right_off,
-            player_radius=ally.collision_radius,
-        )
-        if math.hypot(mx - player_x, mz - player_z) < 0.55:
-            mx, mz = dest_world.resolve_collisions(
-                player_x + fx * fwd_off - rx * right_off,
-                player_z + fz * fwd_off - rz * right_off,
+        ref_y = float(getattr(ally, "y", 0.0))
+        if hasattr(type(dest_world), "resolve_collisions_3d"):
+            mx, mz = dest_world.resolve_collisions_3d(
+                player_x + fx * fwd_off + rx * right_off,
+                player_z + fz * fwd_off + rz * right_off,
+                ref_y,
                 player_radius=ally.collision_radius,
             )
-        my, _ = dest_world.sample_ground(mx, mz)
+            if math.hypot(mx - player_x, mz - player_z) < 0.55:
+                mx, mz = dest_world.resolve_collisions_3d(
+                    player_x + fx * fwd_off - rx * right_off,
+                    player_z + fz * fwd_off - rz * right_off,
+                    ref_y,
+                    player_radius=ally.collision_radius,
+                )
+        else:
+            mx, mz = dest_world.resolve_collisions(
+                player_x + fx * fwd_off + rx * right_off,
+                player_z + fz * fwd_off + rz * right_off,
+                player_radius=ally.collision_radius,
+            )
+            if math.hypot(mx - player_x, mz - player_z) < 0.55:
+                mx, mz = dest_world.resolve_collisions(
+                    player_x + fx * fwd_off - rx * right_off,
+                    player_z + fz * fwd_off - rz * right_off,
+                    player_radius=ally.collision_radius,
+                )
+        if hasattr(type(dest_world), "sample_ground_3d"):
+            my, _ = dest_world.sample_ground_3d(mx, mz, ref_y)
+        else:
+            my, _ = dest_world.sample_ground(mx, mz)
         ally._follow_catching_up = False
         ally._follow_vx = 0.0
         ally._follow_vz = 0.0

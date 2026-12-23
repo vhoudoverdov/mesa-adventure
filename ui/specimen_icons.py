@@ -104,10 +104,10 @@ def collect_boxes(container: Any) -> list[Box]:
 def render_star(size: int = 64) -> Image.Image:
     """Outlined five-pointed gold star on a transparent `size` x `size` sprite."""
     big = size * _SS
-    mid, outer = big / 2.0, big * 0.48
+    mid, outer, inner = big / 2.0, big * 0.41, big * 0.17
     pts = [
-        (mid + math.cos(a) * r, mid * 1.05 + math.sin(a) * r)  # nudged down: a star's points sit high in its circle
-        for a, r in ((-math.pi / 2 + i * math.pi / 5, outer if i % 2 == 0 else outer * 0.48) for i in range(10))
+        (mid + math.cos(a) * r, mid * 1.02 + math.sin(a) * r)  # nudged down: a star's points sit high in its circle
+        for a, r in ((-math.pi / 2 + i * math.pi / 5, outer if i % 2 == 0 else inner) for i in range(10))
     ]
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)

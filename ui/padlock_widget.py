@@ -108,11 +108,14 @@ class PadlockToggleButton:
         self.root.enabled = vis
 
     def is_pointer_over(self) -> bool:
-        if not self.root.enabled:
+        if not self.root.enabled or self.root.isHidden():
             return False
-        wp = self.root.world_position
-        half = self._size * 0.58
-        return abs(float(mouse.x) - float(wp.x)) <= half and abs(float(mouse.y) - float(wp.y)) <= half
+        from ursina import camera
+        wp = self.root.get_pos(camera.ui)
+        ws = self.root.get_scale(camera.ui)
+        half_x = self._size * abs(float(ws.x)) * 0.58
+        half_y = self._size * abs(float(ws.y)) * 0.58
+        return abs(float(mouse.x) - float(wp.x)) <= half_x and abs(float(mouse.y) - float(wp.y)) <= half_y
 
 
 _LAST_CLOSE_CLICK_T: float = -10.0
@@ -179,8 +182,11 @@ class CloseToggleButton:
         self.root.enabled = vis
 
     def is_pointer_over(self) -> bool:
-        if not self.root.enabled:
+        if not self.root.enabled or self.root.isHidden():
             return False
-        wp = self.root.world_position
-        half = self._size * 0.58
-        return abs(float(mouse.x) - float(wp.x)) <= half and abs(float(mouse.y) - float(wp.y)) <= half
+        from ursina import camera
+        wp = self.root.get_pos(camera.ui)
+        ws = self.root.get_scale(camera.ui)
+        half_x = self._size * abs(float(ws.x)) * 0.58
+        half_y = self._size * abs(float(ws.y)) * 0.58
+        return abs(float(mouse.x) - float(wp.x)) <= half_x and abs(float(mouse.y) - float(wp.y)) <= half_y

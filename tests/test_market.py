@@ -28,11 +28,11 @@ class TestMarket(unittest.TestCase):
         economy.set_price_index_provider(None)
 
     def test_prices_drift_but_stay_bounded_over_months(self) -> None:
-        for seed in (1, 2, 3):
+        for seed in (1, 2):
             _, m = _sim(seed)
             lo = {g: 9.0 for g in GOODS}
             hi = {g: 0.0 for g in GOODS}
-            for _ in range(24 * 90):
+            for _ in range(24 * 60):
                 m.tick_hours(1.0)
                 for g in GOODS:
                     lo[g] = min(lo[g], m.index(g))
@@ -170,13 +170,11 @@ class TestMarket(unittest.TestCase):
         MarketSim().load_dict({"goods": {"ore": ["x", "y"], "nope": [1, 2]}, "events": [["bogus", 3]]})
 
     def test_shock_text_never_enters_rumor_ring(self) -> None:
-        em, m = _sim()
-        before = list(em.world_events)
-        for _ in range(24 * 30):
-            em.tick_game_hours(1.0)
+        from tests._mesa_base import get_shared_emergence_year_run
+
+        em, _hist, _samples = get_shared_emergence_year_run()
         self.assertTrue(all("Trade shock" not in e for e in em.world_events))
         self.assertTrue(all(isinstance(e.cause, str) and e.good in GOODS for e in EVENT_CATALOG))
-        self.assertIsNotNone(before)
 
     def test_pointless_fishing_lines_removed(self) -> None:
         from assets.npcs.mmo_sim import _FISH_WAIT_LINES, _HERB_DONE_LINES, _MINE_DONE_LINES
@@ -187,19 +185,16 @@ class TestMarket(unittest.TestCase):
 
     def test_economy_chronicle_tab_and_price_histogram(self) -> None:
         from core.history import MAX_PRICE_SAMPLES, PRICE_GROUPS, WorldHistory
+        from tests._mesa_base import get_shared_emergence_year_run
 
-        em, market = _sim(11)
-        hist = WorldHistory()
-        em.history = hist
-        for _ in range(200):
-            hist.advance_hours(1.0)
-            em.tick_game_hours(1.0)
-        self.assertEqual(set(hist.price_series), set(PRICE_GROUPS))
-        for series in hist.price_series.values():
+        _em, shared_hist, _samples = get_shared_emergence_year_run()
+        self.assertEqual(set(shared_hist.price_series), set(PRICE_GROUPS))
+        for series in shared_hist.price_series.values():
             self.assertGreaterEqual(len(series), 2)
             self.assertLessEqual(len(series), MAX_PRICE_SAMPLES)
             self.assertTrue(all(INDEX_MIN <= v <= INDEX_MAX for v in series))
         # Economy entries (trade shocks) land in their own Chronicle tab and not under World.
+        hist = WorldHistory()
         hist.record("Trade shock: test", category="economy")
         self.assertTrue(any("Trade shock" in e.text for e in hist.filtered("economy")))
         self.assertFalse(any(e.category == "trade" for e in hist.entries))

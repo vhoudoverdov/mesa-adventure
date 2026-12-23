@@ -404,13 +404,13 @@ class TombScene:
             if ew_runner:
                 rlen = max(4.0, hx * 1.65)
                 self._box(self._ground_b, (0.0, 0.032, 0.0), (rlen, 0.018, 2.35), runner_col)
-                self._box(self._ground_b, (0.0, 0.036, -1.04), (rlen - 0.1, 0.014, 0.14), runner_trim)
-                self._box(self._ground_b, (0.0, 0.036, 1.04), (rlen - 0.1, 0.014, 0.14), runner_trim)
+                self._box(self._ground_b, (0.0, 0.044, -1.04), (rlen - 0.1, 0.014, 0.14), runner_trim)
+                self._box(self._ground_b, (0.0, 0.044, 1.04), (rlen - 0.1, 0.014, 0.14), runner_trim)
             else:
                 rlen = max(4.0, hz * 1.65)
                 self._box(self._ground_b, (0.0, 0.032, 0.0), (2.35, 0.018, rlen), runner_col)
-                self._box(self._ground_b, (-1.04, 0.036, 0.0), (0.14, 0.014, rlen - 0.1), runner_trim)
-                self._box(self._ground_b, (1.04, 0.036, 0.0), (0.14, 0.014, rlen - 0.1), runner_trim)
+                self._box(self._ground_b, (-1.04, 0.044, 0.0), (0.14, 0.014, rlen - 0.1), runner_trim)
+                self._box(self._ground_b, (1.04, 0.044, 0.0), (0.14, 0.014, rlen - 0.1), runner_trim)
         elif spec.layout_id == "split_terrace":
             stair_zn = next((z for z in spec.floor_zones if z.kind == "stairs"), None)
             if stair_zn is not None:
@@ -418,14 +418,14 @@ class TombScene:
                     rlen = max(2.0, stair_zn.min_z - (-hz + 1.4))
                     rcz = -hz + 1.4 + rlen * 0.5
                     self._box(self._ground_b, (0.0, 0.032, rcz), (2.2, 0.018, rlen), runner_col)
-                    self._box(self._ground_b, (-0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
-                    self._box(self._ground_b, (0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                    self._box(self._ground_b, (-0.98, 0.044, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                    self._box(self._ground_b, (0.98, 0.044, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
                 elif stair_zn.ramp_axis == "S":
                     rlen = max(2.0, (hz - 1.4) - stair_zn.max_z)
                     rcz = stair_zn.max_z + rlen * 0.5
                     self._box(self._ground_b, (0.0, 0.032, rcz), (2.2, 0.018, rlen), runner_col)
-                    self._box(self._ground_b, (-0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
-                    self._box(self._ground_b, (0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                    self._box(self._ground_b, (-0.98, 0.044, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                    self._box(self._ground_b, (0.98, 0.044, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
                 elif stair_zn.ramp_axis == "E":
                     rlen = max(2.0, stair_zn.min_x - (-hx + 1.4))
                     rcx = -hx + 1.4 + rlen * 0.5
@@ -970,7 +970,7 @@ class TombScene:
                 # Subtle pale shaft of skylight/oculus light pooled on the center floor
                 pool_rgb = (118, 148, 168) if (is_cavern or is_fane or is_chapel) else (186, 162, 118)
                 self._box(unlit_b, (0.0, 0.032, 0.0), (3.6, 0.014, 3.6), pool_rgb, rot=(0, 45, 0), emissive=True)
-                self._box(unlit_b, (0.0, 0.038, 0.0), (2.0, 0.012, 2.0), (218, 204, 164), emissive=True)
+                self._box(unlit_b, (0.0, 0.046, 0.0), (2.0, 0.012, 2.0), (218, 204, 164), emissive=True)
 
         # 4b. Doorless-Wall Architectural Features (batched into cutaway wall tags — 0 extra draw calls)
         if spec.wall_features:

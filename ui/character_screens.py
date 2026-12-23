@@ -149,7 +149,7 @@ def _build_tab_icon(root: Entity, kind: str) -> None:
         _inked(root, "quad", (0.003, 0.004), (0.018, 0.020), (170, 100, 88, 255), o + 4, ink=0.002)  # cover plate
         _shape(root, "quad", (0.003, 0.010), (0.004, 0.009), _GOLD, o + 7)                  # "!" bar on cover
         _shape(root, "circle", (0.003, -0.002), (0.004, 0.004), _GOLD, o + 7)               # "!" dot
-        _shape(root, "quad", (0.010, -0.025), (0.006, 0.012), (210, 70, 70, 255), o + 2)    # bookmark ribbon
+        _shape(root, "quad", (0.010, -0.021), (0.006, 0.009), (210, 70, 70, 255), o + 2)    # bookmark ribbon
 
 
 class CharacterTabStrip:
@@ -182,8 +182,8 @@ class CharacterTabStrip:
                 "shadow": shadow, "rgb": rgb, "label": label, "x": bx,
             }
         self._tip_root = Entity(parent=self.root, enabled=False)
-        self._tip_bg = _quad(self._tip_root, (0.0, 0.0), (0.16, 0.034), (52, 36, 24, 245), 57)
-        self._tip_txt = _txt(self._tip_root, "", (0.0, 0.0), 0.62, (255, 232, 160), 58, origin=(0, 0))
+        self._tip_bg = _quad(self._tip_root, (0.0, 0.0), (0.16, 0.034), (52, 36, 24, 245), 70)
+        self._tip_txt = _txt(self._tip_root, "", (0.0, 0.0), 0.62, (255, 232, 160), 71, origin=(0, 0))
         self._apply_styles()
 
     # -- state ------------------------------------------------------------------------------
@@ -942,12 +942,12 @@ class QuestLogPage:
                 row["root"].enabled = True
                 row["bg"].color = color.rgba32(70, 84, 50, 246) if is_ready else color.rgba32(88, 64, 44, 242)
                 row["accent"].color = color.rgba32(114, 236, 152, 255) if is_ready else color.rgba32(252, 206, 76, 255)
-                row["title"].text = f"{cat_prefix}{q.title}"[:34] if len(cat_prefix + q.title) <= 34 else q.title[:34]
+                row["title"].text = f"{cat_prefix}{q.title}"[:27] if len(cat_prefix + q.title) <= 27 else q.title[:27]
                 if is_ready:
                     row["status"].text = "READY TO TURN IN"
                     row["status"].color = color.rgb32(138, 248, 162)
                 else:
-                    row["status"].text = f"from {q.giver}" if q.giver else ""
+                    row["status"].text = (f"from {q.giver}" if q.giver else "")[:22]
                     row["status"].color = color.rgb32(201, 182, 140)
                 row["desc"].text = (q.description or "")[:54]
                 lines = [f"{o.progress_label():>5}  {o.text}"[:52] for o in q.objectives[:2 if is_ready or getattr(q, "term", "") != "story" else 3]]

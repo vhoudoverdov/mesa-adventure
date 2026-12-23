@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from tests._mesa_base import (
     MesaWorldTestCase,
+    get_wiki_data,
     BIOME_IDS,
     CombatController,
     FISH_CATALOG,
@@ -209,7 +210,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         # 4. Wiki exports spells with animated caster 3D FX and zero duplicate palette names
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         spells = wiki_data.get("spells", [])
         self.assertGreaterEqual(len(spells), 6)
         by_id = {s["id"]: s for s in spells}
@@ -307,7 +308,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         # 3. Wiki exports Undead Cleric and shows default target (Crownwatch Escort) for targetable/self_or_allies spells
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         monster_ids = {m["id"] for m in wiki_data.get("monsters", [])}
         self.assertIn("undead_cleric", monster_ids)
         by_id = {s["id"]: s for s in wiki_data.get("spells", [])}
@@ -1036,9 +1037,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
             self.assertTrue(tomb.is_door_blocked(cur_rid, unexplored_dirs[0]))
 
         # 6. Wiki data.json includes Machine Elf + both new time magic spells
-        wiki_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "wiki", "data.json")
-        with open(wiki_path, "r", encoding="utf-8") as fh:
-            wdata = json.load(fh)
+        wdata = get_wiki_data()
         w_monsters = {m["id"]: m for m in wdata["monsters"]}
         w_spells = {s["id"]: s for s in wdata["spells"]}
         self.assertIn("machine_elf", w_monsters)
@@ -1113,9 +1112,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual([e.kind for e in evs], ["portal"])
         self.assertEqual(len(cc.projectiles), 0)
 
-        wiki_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "wiki", "data.json")
-        with open(wiki_path, "r", encoding="utf-8") as fh:
-            w_spells = {s["id"]: s for s in json.load(fh)["spells"]}
+        w_spells = {s["id"]: s for s in get_wiki_data()["spells"]}
         kids = w_spells["wizard_portal"]["model"].get("ch", ())
         swirl = next(ch for ch in kids if ch.get("fx") == "portal_swirl")
         self.assertFalse(any(ch.get("fx") == "aura" for ch in kids))
@@ -2008,7 +2005,7 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         from pathlib import Path
 
         root = Path(__file__).resolve().parent.parent
-        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        data = get_wiki_data()
         by_id = {s["id"]: s for s in data["spells"]}
         for sid in ("apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"):
             self.assertIn(sid, by_id)
@@ -2032,7 +2029,7 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         from assets.monsters.mercenary import HEDGE_MAGE_SPELL_IDS
 
         root = Path(__file__).resolve().parent.parent
-        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        data = get_wiki_data()
         by_id = {s["id"]: s for s in data["spells"]}
 
         actual_casters: dict[str, set[str]] = {sid: set() for sid in SPELL_CATALOG}
@@ -2270,8 +2267,7 @@ class TestElements(MesaWorldTestCase):
         self.assertLess(tear.slow_speed_multiplier, 0.5)
 
     def test_wiki_exports_elements(self) -> None:
-        import json
-        data = json.loads((Path(__file__).resolve().parent.parent / "wiki" / "data.json").read_text(encoding="utf-8"))
+        data = get_wiki_data()
         spells = {s["id"]: s for s in data["spells"]}
         self.assertEqual(spells["apprentice_tidal_bolt"]["element"], "water")
         monsters = {m["id"]: m for m in data["monsters"]}
@@ -2529,3 +2525,189 @@ class TestElements(MesaWorldTestCase):
         good_smite = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front], target=enemy_front, rng=random.Random(1))
         self.assertTrue(any(e.kind == "smite" for e in good_smite))
         self.assertEqual(smite_item.charges, 2)
+
+
+class _Phase3FlatWorld:
+    """Minimal collision-free flat world stub for headless AI & projectile step tests."""
+
+    @staticmethod
+    def resolve_collisions(x: float, z: float, player_radius: float = 0.45) -> tuple[float, float]:
+        return x, z
+
+    @staticmethod
+    def sample_ground(x: float, z: float) -> tuple[float, bool]:
+        return 0.0, False
+
+    @staticmethod
+    def has_line_of_sight(x0: float, z0: float, x1: float, z1: float) -> bool:
+        return True
+
+
+class TestPhase3BugFixesAndSchemas(unittest.TestCase):
+    def test_physical_thrown_projectiles_are_not_spell_reflected_by_cobalt_demon(self) -> None:
+        from assets.monsters import CobaltDemon, Embalmed, Gravestepper, KeepSapper
+
+        world = _Phase3FlatWorld()
+        embalmed = Embalmed("emb_1", 0.0, 0.0)
+        embalmed.engaged = True
+        embalmed.vial_cooldown_timer = 0.0
+        vials = embalmed.try_ranged_attack(0.05, 6.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(vials), 1)
+        self.assertFalse(vials[0].is_magical)
+
+        stepper = Gravestepper("gs_1", 0.0, 0.0)
+        stepper.engaged = True
+        stepper.star_cooldown_timer = 0.0
+        stars = stepper.try_ranged_attack(0.05, 9.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(stars), 1)
+        self.assertFalse(stars[0].is_magical)
+
+        sapper = KeepSapper("sap_1", 0.0, 0.0)
+        sapper.engaged = True
+        sapper.bomb_cooldown_timer = 0.0
+        bombs = sapper.try_ranged_attack(0.05, 6.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(bombs), 1)
+        self.assertFalse(bombs[0].is_magical)
+
+        combat = CombatController()
+        demon = CobaltDemon("ally_cd", 4.0, 0.0)
+        demon.is_player_ally = True
+        start_hp = demon.hp
+        star = MagicProjectile(
+            projectile_id="test_star",
+            spell_id="gravestepper_star",
+            owner_id=stepper.id,
+            owner_name=stepper.name,
+            x=4.0,
+            y=1.0,
+            z=0.0,
+            vx=1.0,
+            vy=0.0,
+            vz=0.0,
+            damage=5,
+            damage_type="nature",
+            is_magical=False,
+        )
+        combat.projectiles.append(star)
+        events = combat.update(0.02, 20.0, 0.0, 20.0, [stepper, demon], world)
+        self.assertLess(demon.hp, start_hp)
+        self.assertFalse(any("reflect" in ev.message.lower() for ev in events))
+
+        demon_hp_before_magic = demon.hp
+        stepper_hp_before = stepper.hp
+        mbolt = MagicProjectile(
+            projectile_id="test_mbolt",
+            spell_id="adept_magic_bolt",
+            owner_id=stepper.id,
+            owner_name=stepper.name,
+            x=4.0,
+            y=1.0,
+            z=0.0,
+            vx=1.0,
+            vy=0.0,
+            vz=0.0,
+            damage=6,
+            damage_type="arcane",
+            is_magical=True,
+        )
+        combat.projectiles.append(mbolt)
+        m_events = combat.update(0.02, 20.0, 0.0, 20.0, [stepper, demon], world)
+        self.assertEqual(demon.hp, demon_hp_before_magic)
+        self.assertLess(stepper.hp, stepper_hp_before)
+        self.assertTrue(any("reflect" in ev.message.lower() for ev in m_events))
+
+    def test_candelabra_wraith_and_dread_skull_retreat_when_player_closes_in(self) -> None:
+        import math
+        from assets.monsters import CandelabraWraith, DreadSkull
+
+        world = _Phase3FlatWorld()
+        for cls in (CandelabraWraith, DreadSkull):
+            mob = cls("mob_1", 10.0, 10.0)
+            mob.engaged = True
+            px, pz = 12.0, 10.0
+            d0 = math.hypot(mob.x - px, mob.z - pz)
+            mob.update_ai(0.25, px, pz, world, player_alive=True)
+            d1 = math.hypot(mob.x - px, mob.z - pz)
+            self.assertGreater(d1, d0 + 0.15, f"{cls.__name__} failed to retreat away from close player")
+
+    def test_explorer_gear_supports_all_five_armor_slots(self) -> None:
+        from assets.items import all_items_catalog
+        from assets.npcs.explorer_gear import ARMOR_SLOTS, build_explorer_gear
+
+        self.assertEqual(ARMOR_SLOTS, ("head", "chest", "legs", "hands", "feet"))
+        gear = build_explorer_gear("sunset_sam")
+        self.assertIsNotNone(gear)
+        assert gear is not None
+        self.assertEqual(len(gear.snapshot()), 7)
+        gear.set_char_level(40)
+        hands_item = next(
+            it for it in all_items_catalog().values() if getattr(it, "armor_slot", "") == "hands" and getattr(it, "armor_class", "") == "fighter"
+        )
+        feet_item = next(
+            it for it in all_items_catalog().values() if getattr(it, "armor_slot", "") == "feet" and getattr(it, "armor_class", "") == "fighter"
+        )
+        self.assertTrue(gear.equip_item_id(hands_item.id))
+        self.assertTrue(gear.equip_item_id(feet_item.id))
+        self.assertEqual(gear.snapshot()[5], hands_item.id)
+        self.assertEqual(gear.snapshot()[6], feet_item.id)
+
+    def test_normalized_dungeon_modal_profession_item_and_shim_schemas(self) -> None:
+        import types
+        from assets.items import all_items_catalog, get_item
+        from assets.professions.core import PROFESSION_IDS, PROFESSION_REGISTRY, PROFESSION_SPECS
+        from core.interactions import DUNGEON_EXIT_BIOME_LABELS, INTERIOR_EXIT_KINDS
+        from core.living_dungeons import DUNGEON_SPECS
+        from core.quests import QuestLog
+        from core.ursina_headless_shim import ShimEntity, patch_ursina
+        from ui.modal_manager import ModalManager
+
+        self.assertEqual(len(DUNGEON_SPECS), 9)
+        self.assertEqual(len({d.seed_offset for d in DUNGEON_SPECS}), 9)
+        for d in DUNGEON_SPECS:
+            self.assertEqual(DUNGEON_EXIT_BIOME_LABELS[d.dungeon_id], d.exit_label)
+        self.assertEqual(len(INTERIOR_EXIT_KINDS), 8)
+
+        class _DummyModal:
+            def __init__(self) -> None:
+                self.visible = True
+                self.pointer = True
+
+            def is_pointer_over(self) -> bool:
+                return self.pointer
+
+            def hide(self) -> None:
+                self.visible = False
+
+        mm = ModalManager()
+        dm = _DummyModal()
+        mm.register("dummy", dm, close_on_zone_change=False, is_item_window=True)
+        self.assertTrue(mm.any_open())
+        self.assertTrue(mm.is_pointer_over_item_window())
+        mm.close_all()
+        self.assertFalse(mm.any_open())
+
+        self.assertEqual(PROFESSION_IDS, ("fishing", "mining", "herbalism", "cooking", "alchemy"))
+        self.assertEqual(len(PROFESSION_SPECS), 5)
+        self.assertEqual(set(PROFESSION_REGISTRY), set(PROFESSION_IDS))
+        deeds: list[tuple[str, int]] = []
+        ql = QuestLog()
+        ql.deed_hook = lambda kind, amt: deeds.append((kind, amt))
+        ql.record_craft("cooking", item_id="dish_canyon_fish_stew", item_name="Canyon Fish Stew", amount=2)
+        self.assertEqual(deeds, [("craft", 2)])
+
+        all_cat = all_items_catalog()
+        self.assertIn("short_sword", all_cat)
+        any_ing = next(k for k in all_cat if k.startswith("ing_"))
+        any_pot = next(k for k in all_cat if k.startswith("pot_"))
+        self.assertIsNotNone(get_item(any_ing))
+        self.assertIsNotNone(get_item(any_pot))
+
+        dummy_mod = types.SimpleNamespace(Entity=object)
+        with patch_ursina(dummy_mod) as shim_cls:
+            self.assertIs(dummy_mod.Entity, ShimEntity)
+            self.assertIs(shim_cls, ShimEntity)
+        self.assertIs(dummy_mod.Entity, object)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -41,11 +41,19 @@ class LibraryWorldData:
             # North bookshelves flanking central stained-glass window
             (-LIBRARY_HALF_X, -2.2, LIBRARY_HALF_Z - 1.05, LIBRARY_HALF_Z),
             (2.2, LIBRARY_HALF_X, LIBRARY_HALF_Z - 1.05, LIBRARY_HALF_Z),
-            # Central Chronicle Lectern pedestal
+            # Central Chronicle Lectern pedestal + flanking brass candle stands
             (LIBRARY_LECTERN_POS[0] - 0.72, LIBRARY_LECTERN_POS[0] + 0.72, LIBRARY_LECTERN_POS[1] - 0.55, LIBRARY_LECTERN_POS[1] + 0.55),
+            (-1.47, -1.03, LIBRARY_LECTERN_POS[1] - 0.22, LIBRARY_LECTERN_POS[1] + 0.22),
+            (1.03, 1.47, LIBRARY_LECTERN_POS[1] - 0.22, LIBRARY_LECTERN_POS[1] + 0.22),
+            # South exit-door standoff
+            (-1.20, 1.20, -LIBRARY_HALF_Z, -LIBRARY_HALF_Z + 0.28),
         ]
         for tx, tz, hw, hd in self.tables:
             self._aabbs.append((tx - hw, tx + hw, tz - hd, tz + hd))
+            # Study benches flanking each reading table
+            for sgn in (-1.0, 1.0):
+                bz = tz + sgn * (hd + 0.34)
+                self._aabbs.append((tx - hw * 0.85, tx + hw * 0.85, bz - 0.18, bz + 0.18))
 
     def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
         return 0.0, False

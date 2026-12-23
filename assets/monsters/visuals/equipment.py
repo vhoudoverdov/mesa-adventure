@@ -333,22 +333,37 @@ def build_held_weapon_parts(
     slash_z, slash_len, slash_w = 0.86, 0.92, 0.55
 
     if is_dual_wield_weapon_id(weapon_id):
-        # Sleek paired rogue daggers (built per hand when dual-wielding; tinted per catalog item if custom)
+        # Sleek paired rogue daggers (built per hand when dual-wielding; silhouette & palette per catalog item)
         from assets.items import get_item
+        from assets.items.item_models_3d import emit_dagger_3d
 
         cat_dg = get_item(weapon_id)
-        d_blade = tuple(getattr(cat_dg, "primary_rgb", steel)) if cat_dg is not None else steel
-        d_trim = tuple(getattr(cat_dg, "accent_rgb", (108, 116, 132))) if cat_dg is not None else (108, 116, 132)
-        d_hi = tuple(min(255, int(c * 1.14 + 12)) for c in d_blade)
-        part((0.0, 0.0, 0.05), (0.056, 0.056, 0.22), (54, 42, 36))
-        part((0.0, 0.0, -0.08), (0.082, 0.082, 0.065), d_trim)
-        part((0.0, 0.0, 0.18), (0.24, 0.074, 0.055), d_trim)
-        part((-0.11, 0.0, 0.21), (0.075, 0.052, 0.050), d_trim, rot=(0.0, -24.0, 0.0))
-        part((0.11, 0.0, 0.21), (0.075, 0.052, 0.050), d_trim, rot=(0.0, 24.0, 0.0))
-        part((0.0, 0.0, 0.44), (0.088, 0.036, 0.48), d_blade)
-        part((0.0, 0.0, 0.41), (0.032, 0.050, 0.36), (72, 78, 92))
-        part((0.0, 0.0, 0.73), (0.052, 0.022, 0.14), d_hi)
+        emit_dagger_3d(
+            lambda pos, sc, rgb, rot=(0.0, 0.0, 0.0), emissive=False, model="cube": part(pos, sc, rgb, rot=rot, unlit=emissive, model=model),
+            cat_dg,
+            orientation="held",
+        )
         slash_z, slash_len, slash_w = 0.56, 0.68, 0.42
+    elif (lambda _w: _w is not None and getattr(_w, "subtype", "") == "dagger")((__import__("assets.items", fromlist=["get_item"]).get_item(weapon_id))):
+        from assets.items import get_item
+        from assets.items.item_models_3d import emit_dagger_3d
+
+        emit_dagger_3d(
+            lambda pos, sc, rgb, rot=(0.0, 0.0, 0.0), emissive=False, model="cube": part(pos, sc, rgb, rot=rot, unlit=emissive, model=model),
+            get_item(weapon_id),
+            orientation="held",
+        )
+        slash_z, slash_len, slash_w = 0.56, 0.68, 0.42
+    elif (lambda _w: _w is not None and getattr(_w, "subtype", "") == "bow")((__import__("assets.items", fromlist=["get_item"]).get_item(weapon_id))):
+        from assets.items import get_item
+        from assets.items.item_models_3d import emit_bow_3d
+
+        emit_bow_3d(
+            lambda pos, sc, rgb, rot=(0.0, 0.0, 0.0), emissive=False, model="cube": part(pos, sc, rgb, rot=rot, unlit=emissive, model=model),
+            get_item(weapon_id),
+            orientation="held",
+        )
+        slash_z, slash_len, slash_w = 0.58, 0.52, 0.34
     elif weapon_id in ("crossbow", "gilded_windlass_crossbow", "catacomb_siege_arbalest"):
         # Compact one-handed crossbow / siege arbalest with bowed steel prod limbs, taut string & nocked bolt
         from assets.items import get_item
@@ -370,6 +385,12 @@ def build_held_weapon_parts(
         part((0.0, 0.0, 0.75), (0.12, 0.034, 0.13), steel_dark)
         part((0.0, 0.078, 0.48), (0.026, 0.026, 0.42), bolt_wood)
         part((0.0, 0.078, 0.72), (0.044, 0.042, 0.09), steel_hi)
+        if weapon_id == "gilded_windlass_crossbow":
+            for side in (-1, 1):
+                part((side * 0.09, 0.01, 0.02), (0.07, 0.03, 0.03), gold)
+                part((side * 0.13, 0.04, 0.02), (0.03, 0.08, 0.03), gold)
+        elif weapon_id == "catacomb_siege_arbalest":
+            part((0.0, -0.02, 0.82), (0.18, 0.028, 0.16), steel_dark)
         slash_z, slash_len, slash_w = 0.58, 0.52, 0.34
     elif weapon_id == "slingshot":
         # Forked ashwood slingshot: leather-wrapped grip, splayed prongs, stretchy bands to a pouch holding a clay pellet
@@ -477,12 +498,12 @@ def build_held_weapon_parts(
         part((0.0, 0.0, 1.34), (0.16, 0.16, 0.07), brass)
         part((0.0, 0.0, 1.43), (0.09, 0.09, 0.14), brass)
         for side in (-1, 1):
-            part((side * 0.26, 0.0, 1.12), (0.34, 0.065, 0.46), etch)
-            part((side * 0.34, 0.0, 1.38), (0.30, 0.055, 0.30), etch, rot=(0.0, -side * 28.0, 0.0))
-            part((side * 0.34, 0.0, 0.86), (0.30, 0.055, 0.30), etch, rot=(0.0, side * 28.0, 0.0))
-            part((side * 0.48, 0.0, 1.12), (0.13, 0.048, 0.56), steel_hi)
-            part((side * 0.43, 0.0, 1.48), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, -side * 24.0, 0.0))
-            part((side * 0.43, 0.0, 0.76), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, side * 24.0, 0.0))
+            part((side * 0.26, 0.0, 1.12), (0.34, 0.074, 0.46), etch)
+            part((side * 0.34, 0.0, 1.38), (0.30, 0.062, 0.30), etch, rot=(0.0, -side * 28.0, 0.0))
+            part((side * 0.34, 0.0, 0.86), (0.30, 0.062, 0.30), etch, rot=(0.0, side * 28.0, 0.0))
+            part((side * 0.48, 0.0, 1.12), (0.13, 0.044, 0.56), steel_hi)
+            part((side * 0.43, 0.0, 1.48), (0.12, 0.028, 0.34), steel_hi, rot=(0.0, -side * 24.0, 0.0))
+            part((side * 0.43, 0.0, 0.76), (0.12, 0.028, 0.34), steel_hi, rot=(0.0, side * 24.0, 0.0))
         slash_z, slash_len, slash_w = 1.24, 1.56, 0.92
     elif weapon_id == "simple_wooden_staff":
         wood_ash = (146, 104, 62)
@@ -500,30 +521,44 @@ def build_held_weapon_parts(
         slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
     elif is_staff_weapon_id(weapon_id):
         from assets.items import ItemRarity, get_item
+        from assets.items.item_models_3d import emit_arcane_focus_3d
 
         cat_st = get_item(weapon_id)
         shaft_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
         wrap_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
         pal = resolve_staff_tip_palette(weapon_id)
         is_renowned = cat_st is not None and getattr(cat_st, "rarity", ItemRarity.COMMON) >= ItemRarity.RENOWNED
-        part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), shaft_c)
-        part((0.0, 0.0, 0.06), (0.102, 0.102, 0.36), wrap_c)
-        part((0.0, 0.0, -0.28), (0.10, 0.10, 0.10), gold)
-        part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
-        part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
-        part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
-        if is_renowned:
-            part((0.0, -0.09, 1.50), (0.045, 0.045, 0.22), gold)
-            part((0.0, 0.09, 1.50), (0.045, 0.045, 0.22), gold)
-            tip_z = 1.58
-            outer_sc = (0.18, 0.18, 0.20)
-            inner_sc = (0.105, 0.105, 0.115)
-            halo_sc = (0.26, 0.26, 0.28)
+        base_w = str(getattr(cat_st, "base_weapon", "Staff") or "Staff").lower()
+        if any(k in base_w for k in ("wand", "distaff", "divining", "blasting")):
+            tip_z = emit_arcane_focus_3d(
+                lambda pos, sc, rgb, rot=(0.0, 0.0, 0.0), emissive=False, model="cube": part(pos, sc, rgb, rot=rot, unlit=emissive, model=model),
+                cat_st,
+                orientation="held",
+                crystal_rgb=pal.crystal_rgb,
+                core_rgb=pal.glow_core_rgb,
+            )
+            outer_sc = (0.14, 0.14, 0.16)
+            inner_sc = (0.085, 0.085, 0.095)
+            halo_sc = (0.20, 0.20, 0.22)
         else:
-            tip_z = 1.54
-            outer_sc = (0.16, 0.16, 0.18)
-            inner_sc = (0.095, 0.095, 0.105)
-            halo_sc = (0.23, 0.23, 0.25)
+            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), shaft_c)
+            part((0.0, 0.0, 0.06), (0.102, 0.102, 0.36), wrap_c)
+            part((0.0, 0.0, -0.28), (0.10, 0.10, 0.10), gold)
+            part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
+            part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
+            part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
+            if is_renowned:
+                part((0.0, -0.09, 1.50), (0.045, 0.045, 0.22), gold)
+                part((0.0, 0.09, 1.50), (0.045, 0.045, 0.22), gold)
+                tip_z = 1.58
+                outer_sc = (0.18, 0.18, 0.20)
+                inner_sc = (0.105, 0.105, 0.115)
+                halo_sc = (0.26, 0.26, 0.28)
+            else:
+                tip_z = 1.54
+                outer_sc = (0.16, 0.16, 0.18)
+                inner_sc = (0.095, 0.095, 0.105)
+                halo_sc = (0.23, 0.23, 0.25)
 
         outer_ent = part((0.0, 0.0, tip_z), outer_sc, pal.crystal_rgb, unlit=True, model="sphere")
         inner_ent = part(

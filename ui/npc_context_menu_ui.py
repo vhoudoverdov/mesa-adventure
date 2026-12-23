@@ -35,13 +35,13 @@ class NpcMenuOption:
 class NpcContextMenuUI:
     """Small floating action menu anchored beside/above a target NPC (not a full-screen dialog)."""
 
-    PANEL_W: float = 0.22
+    PANEL_W: float = 0.28
     TITLE_H: float = 0.036
     ROW_H: float = 0.040
     ROW_GAP: float = 0.007
     TOP_PAD: float = 0.045
     BOT_PAD: float = 0.005
-    MAX_ROWS: int = 5
+    MAX_ROWS: int = 7
 
     def __init__(
         self,
@@ -49,7 +49,7 @@ class NpcContextMenuUI:
         on_close: Callable[[], None] | None = None,
         max_rows: int = MAX_ROWS,
     ) -> None:
-        from ursina import Entity, Text, Vec3, camera, color
+        from ursina import Entity, Vec3, camera
 
         self.on_close = on_close
         self.is_open: bool = False
@@ -60,8 +60,17 @@ class NpcContextMenuUI:
         self._options: list[NpcMenuOption] = []
         self._row_bounds: list[tuple[int, float, float, float, float]] = []
         self._max_rows: int = max(1, int(max_rows))
+        self._built: bool = False
+        self._rows: list[tuple[Any, Any, Any]] = []
+        self._Vec3 = Vec3
 
         self.root = Entity(parent=camera.ui, position=(0.0, 0.0, 0.0), enabled=False)
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
+        from ursina import Entity, Text, color
 
         # Bronze outer border + warm leather backing (matches ExplorerContextMenuUI / MerchantShopUI / InventoryUI)
         self._border = _ui_layer(
@@ -113,7 +122,6 @@ class NpcContextMenuUI:
 
         # Pre-built row pool so switching menu sizes avoids destroying/recreating Ursina entities.
         rw = self._panel_w - 0.022
-        self._rows: list[tuple[Entity, Entity, Text]] = []
         for _ in range(self._max_rows):
             row_border = _ui_layer(
                 Entity(
@@ -151,8 +159,6 @@ class NpcContextMenuUI:
             )
             self._rows.append((row_border, row_bg, row_txt))
 
-        self._Vec3 = Vec3
-
     def _height_for_count(self, count: int) -> float:
         n = max(1, count)
         return self.TOP_PAD + n * self.ROW_H + max(0, n - 1) * self.ROW_GAP + self.BOT_PAD
@@ -167,6 +173,7 @@ class NpcContextMenuUI:
     ) -> None:
         from ursina import color
 
+        self._ensure_built()
         if self.target is not None and self.target is not target and hasattr(self.target, "interact_held"):
             self.target.interact_held = False
         opts = list(options)[: self._max_rows]

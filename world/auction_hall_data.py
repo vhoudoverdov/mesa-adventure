@@ -44,6 +44,8 @@ class AuctionHallWorldData:
         # Solid AABBs: (min_x, max_x, min_z, max_z)
         self._aabbs: list[tuple[float, float, float, float]] = [
             (-1.35, 1.35, ROSTRUM_POS[1] - 0.15, ROSTRUM_POS[1] + 0.55),      # the rostrum desk
+            # South exit-door standoff
+            (-1.15, 1.15, -HALL_HALF_Z, -HALL_HALF_Z + 0.28),
         ]
         for cx, cz, hw, hd in self.benches:
             self._aabbs.append((cx - hw, cx + hw, cz - hd, cz + hd))

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from tests._mesa_base import (
     MesaWorldTestCase,
+    get_wiki_data,
     Beast,
     Butterfly,
     CAVERNS_EXTERIOR_PORTAL,
@@ -303,7 +304,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
 
         # 4. Explorer's Guide exports Pirate with Humanoid family, Cutlass, & 3D model
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         by_id = {m["id"]: m for m in wiki_data["monsters"]}
         self.assertIn("pirate", by_id)
         self.assertEqual(by_id["pirate"]["family"], "humanoid")

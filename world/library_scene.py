@@ -267,10 +267,10 @@ class LibraryScene:
 
         # 3. Floor-to-ceiling Bookshelves along West, East & North Walls (full 32u archive hall!)
         for idx, sz in enumerate((-13.2, -9.4, -5.6, -1.8, 2.0, 5.8, 9.6, 13.4)):
-            self._add_bookshelf(lit_b, -hx + 0.42, sz, 3.4, "E", seed_idx=idx)
-            self._add_bookshelf(lit_b, hx - 0.42, sz, 3.4, "W", seed_idx=idx + 9)
-        self._add_bookshelf(lit_b, -5.6, hz - 0.42, 4.8, "S", seed_idx=19)
-        self._add_bookshelf(lit_b, 5.6, hz - 0.42, 4.8, "S", seed_idx=23)
+            self._add_bookshelf(lit_b, -hx + 0.45, sz, 3.4, "E", seed_idx=idx)
+            self._add_bookshelf(lit_b, hx - 0.45, sz, 3.4, "W", seed_idx=idx + 9)
+        self._add_bookshelf(lit_b, -5.6, hz - 0.45, 4.8, "S", seed_idx=19)
+        self._add_bookshelf(lit_b, 5.6, hz - 0.45, 4.8, "S", seed_idx=23)
 
         # 4. Four Cozy Reading Tables with Melty Votive Candle Clusters & Stacked Tomes
         for t_idx, (tx, tz, hw, hd) in enumerate(self.data.tables):

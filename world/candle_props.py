@@ -128,35 +128,50 @@ def add_single_votive_candle(
 
     # Tilted candle pivot so wax shaft, melted drips & charred wick lean cohesively
     piv = Entity(parent=lit_parent, position=(cx, shaft_y, cz), rotation=(tilt_x, rot_y, tilt_z))
-    _cbox(piv, (0.0, height * 0.32, 0.0), (width * 1.08, height * 0.64, width * 1.08), wcol)
-    _cbox(piv, (0.0, height * 0.78, 0.0), (width * 0.94, height * 0.44, width * 0.94), wcol)
-    _cbox(piv, (0.0, height * 0.96, 0.0), (width * 1.18, 0.024, width * 1.18), WAX_DRIP_COL)
+    shaft_lo_w = width * 1.08
+    shaft_hi_w = width * 0.94
+    glow_w = shaft_lo_w + 0.018
+    collar_w = glow_w + 0.018
+    _cbox(piv, (0.0, height * 0.32, 0.0), (shaft_lo_w, height * 0.64, shaft_lo_w), wcol)
+    _cbox(piv, (0.0, height * 0.78, 0.0), (shaft_hi_w, height * 0.44, shaft_hi_w), wcol)
+    _cbox(piv, (0.0, height * 0.96, 0.0), (collar_w, 0.024, collar_w), WAX_DRIP_COL)
 
-    # 2-3 asymmetric melted wax rivulets & wax droplets clinging down the sides
+    # 2-3 asymmetric melted wax rivulets & wax droplets clinging down the sides (cardinal-aligned with >= 0.008u clearance)
     drip_count = 2 + (drip_seed % 2)
+    collar_bot = height * 0.96 - 0.016
     for d_i in range(drip_count):
-        ang = (drip_seed * 1.9 + d_i * 2.25) % math.tau
-        d_len = min(height * 0.62, 0.075 + ((drip_seed * 7 + d_i * 11) % 8) * 0.026)
-        d_w = width * (0.38 + (d_i % 2) * 0.12)
-        ox = math.cos(ang) * (width * 0.50)
-        oz = math.sin(ang) * (width * 0.50)
-        top_start = height * (0.94 - d_i * 0.08)
-        _cbox(piv, (ox, top_start - d_len * 0.5, oz), (d_w, d_len, d_w), WAX_DRIP_COL)
-        _cbox(piv, (ox * 1.08, top_start - d_len, oz * 1.08), (d_w * 1.35, d_w * 1.35, d_w * 1.35), WAX_POOL_COL)
+        side_idx = (drip_seed + d_i) % 4
+        d_len = min(height * 0.56, 0.070 + ((drip_seed * 7 + d_i * 11) % 8) * 0.022)
+        d_thick = 0.024
+        d_span = max(0.012, shaft_hi_w - 0.020)
+        off_n = shaft_lo_w * 0.50 + 0.001
+        if side_idx == 0:
+            ox, oz, sx, sz = off_n, 0.0, d_thick, d_span
+        elif side_idx == 1:
+            ox, oz, sx, sz = -off_n, 0.0, d_thick, d_span
+        elif side_idx == 2:
+            ox, oz, sx, sz = 0.0, off_n, d_span, d_thick
+        else:
+            ox, oz, sx, sz = 0.0, -off_n, d_span, d_thick
+        top_start = min(collar_bot, height * (0.86 - d_i * 0.09))
+        _cbox(piv, (ox, top_start - d_len * 0.5, oz), (sx, d_len, sz), WAX_DRIP_COL)
+        drop_s = d_thick + 0.016
+        _cbox(piv, (ox, top_start - d_len, oz), (drop_s, 0.022, drop_s), WAX_POOL_COL)
 
     # Charred dark wick protruding from the top of the melted wax
     _cbox(piv, (0.0, height + 0.020, 0.0), (0.008, 0.040, 0.008), WICK_COL)
 
     if is_lit:
         # Warm translucent subsurface glow in the top inch of wax right under the flame
-        glow_ref = Entity(parent=piv, position=(0.0, max(0.04, height - 0.042), 0.0))
+        glow_h = min(0.080, height * 0.24)
+        glow_y = max(height * 0.64 + glow_h * 0.5 + 0.008, collar_bot - glow_h * 0.5 - 0.004)
+        glow_ref = Entity(parent=piv, position=(0.0, glow_y, 0.0))
         grel = glow_ref.world_position - lit_origin
         glow_ref.disable()
-        glow_h = min(0.095, height * 0.28)
         _cbox(
             unlit_parent,
             (grel.x, grel.y, grel.z),
-            (width * 1.04, glow_h, width * 1.04),
+            (glow_w, glow_h, glow_w),
             WAX_TIP_GLOW,
             rot=(tilt_x, rot_y, tilt_z),
             emissive=True,
@@ -173,7 +188,7 @@ def add_single_votive_candle(
             _cbox(
                 unlit_parent,
                 (trel.x, trel.y + 0.052 * flame_scale, trel.z),
-                (0.038 * flame_scale, 0.125 * flame_scale, 0.038 * flame_scale),
+                (0.048 * flame_scale, 0.125 * flame_scale, 0.048 * flame_scale),
                 FLAME_OUTER_COL,
                 emissive=True,
                 alpha=162,
@@ -181,7 +196,7 @@ def add_single_votive_candle(
             _cbox(
                 unlit_parent,
                 (trel.x, trel.y + 0.038 * flame_scale, trel.z),
-                (0.019 * flame_scale, 0.084 * flame_scale, 0.019 * flame_scale),
+                (0.018 * flame_scale, 0.084 * flame_scale, 0.018 * flame_scale),
                 FLAME_CORE_COL,
                 emissive=True,
             )
@@ -218,12 +233,12 @@ def add_votive_candle_cluster(
         _cbox(lit_parent, (x0, y0 + 0.014 * scale, z0), (dish_w, 0.028 * scale, dish_w * 0.90), dish_rgb, rot=(0.0, yaw_deg, 0.0))
         _cbox(
             lit_parent,
-            (x0, y0 + 0.030 * scale, z0),
+            (x0, y0 + 0.034 * scale, z0),
             (dish_w * 0.78, 0.014 * scale, dish_w * 0.68),
             WAX_POOL_COL,
             rot=(0.0, yaw_deg + 18.0, 0.0),
         )
-        dish_top_y = y0 + 0.032 * scale
+        dish_top_y = y0 + 0.042 * scale
 
     for idx, (ox, oz, ch, cw, rx, rz, ry, is_lit, pal_i) in enumerate(specs):
         rx_off = (ox * cos_y - oz * sin_y) * scale
@@ -256,7 +271,7 @@ def spawn_candle_flames(parent: Entity, flame_specs: list[FlameSpec]) -> list[tu
         _cbox(
             fpiv,
             (0.0, 0.056 * f_scale, 0.0),
-            (0.040 * f_scale, 0.132 * f_scale, 0.040 * f_scale),
+            (0.048 * f_scale, 0.132 * f_scale, 0.048 * f_scale),
             FLAME_OUTER_COL,
             emissive=True,
             alpha=162,
@@ -264,7 +279,7 @@ def spawn_candle_flames(parent: Entity, flame_specs: list[FlameSpec]) -> list[tu
         _cbox(
             fpiv,
             (0.0, 0.042 * f_scale, 0.0),
-            (0.020 * f_scale, 0.088 * f_scale, 0.020 * f_scale),
+            (0.018 * f_scale, 0.088 * f_scale, 0.018 * f_scale),
             FLAME_CORE_COL,
             emissive=True,
         )

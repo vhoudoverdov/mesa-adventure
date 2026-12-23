@@ -16,7 +16,7 @@ class StackSplitModal:
     (plus clickable Down/Up buttons), strictly preventing any value outside 0..N.
     """
 
-    _PANEL_W: float = 0.44
+    _PANEL_W: float = 0.52
     _PANEL_H: float = 0.31
 
     def __init__(
@@ -35,6 +35,13 @@ class StackSplitModal:
         self._caret_timer: float = 0.0
 
         self.root = Entity(parent=camera.ui, position=(0.0, 0.03), enabled=False)
+        self._built: bool = False
+        self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {}
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
 
         # Dim backdrop (clicks are absorbed by main.py while modal is open; no collider so it never blocks buttons)
         _ui_layer(
@@ -84,7 +91,7 @@ class StackSplitModal:
         )
 
         # Item preview slot box + item name & stack size
-        self._icon_slot_pos: tuple[float, float] = (-0.145, 0.056)
+        self._icon_slot_pos: tuple[float, float] = (-0.185, 0.056)
         _ui_layer(
             Entity(
                 parent=self.root,
@@ -110,8 +117,8 @@ class StackSplitModal:
                 parent=self.root,
                 text="",
                 origin=(-0.5, 0),
-                position=(-0.095, 0.070),
-                scale=0.68,
+                position=(-0.135, 0.070),
+                scale=0.66,
                 color=color.rgb32(246, 232, 186),
                 use_tags=False,
             ),
@@ -122,7 +129,7 @@ class StackSplitModal:
                 parent=self.root,
                 text="Select amount (0 - 1):",
                 origin=(-0.5, 0),
-                position=(-0.095, 0.040),
+                position=(-0.135, 0.040),
                 scale=0.56,
                 color=color.rgb32(186, 198, 218),
                 use_tags=False,
@@ -303,7 +310,7 @@ class StackSplitModal:
         )
 
         # Button hit-rects in local modal coordinates: (cx, cy, half_w, half_h, entity, base_rgba, hover_rgba)
-        self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {
+        self._btn_specs = {
             "down":   (-0.106, row_y, 0.029, 0.030, self._down_btn,   (34, 40, 56, 246),  (56, 68, 94, 252)),
             "up":     (0.106,  row_y, 0.029, 0.030, self._up_btn,     (34, 40, 56, 246),  (56, 68, 94, 252)),
             "ok":     (-0.088, btn_y, 0.079, 0.025, self._ok_btn,     (38, 96, 58, 246),  (56, 134, 82, 252)),
@@ -333,6 +340,7 @@ class StackSplitModal:
 
     def open(self, source_inv: Inventory, source_slot: int, item: InventoryItem) -> None:
         """Open the modal for `item` at `(source_inv, source_slot)`."""
+        self._ensure_built()
         max_qty = max(1, int(getattr(item, "quantity", 1)))
         self._source_inv = source_inv
         self._source_slot = source_slot

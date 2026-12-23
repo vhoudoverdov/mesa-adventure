@@ -395,7 +395,7 @@ class TempleScene:
             Entity(
                 parent=self._sun_pools_root,
                 model="cube",
-                position=(px, 0.056, pz),
+                position=(px, 0.068, pz),
                 scale=(sw, 0.008, sd),
                 color=color.rgba32(rgb[0], rgb[1], rgb[2], 52),
                 shader=unlit_shader,

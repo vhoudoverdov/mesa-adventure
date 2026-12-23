@@ -1190,6 +1190,7 @@ class MerchantShopUI:
             self._qty_selector = SplitStackInput(max_amount=sel_max, initial=1)
             self._confirm_header.text = "BUY MULTIPLE"
             self._confirm_item_text.text = f"{item.name}  ({format_copper(vendor_buy_unit_price(item))} each)"
+            self._confirm_item_text.scale = min(0.68, 0.68 * (38.0 / max(38.0, float(len(self._confirm_item_text.text)))))
             self._qty_prompt_text.text = f"Select amount (0 - {sel_max}):"
             self._qty_root.enabled = True
             self._confirm_price_text.y = -0.046
@@ -1201,6 +1202,7 @@ class MerchantShopUI:
             self._confirm_item_text.text = (
                 f"Buy {item.name} (Bundle of {bundle_sz})?" if bundle_sz > 1 else f"Buy {item.name}?"
             )
+            self._confirm_item_text.scale = min(0.68, 0.68 * (38.0 / max(38.0, float(len(self._confirm_item_text.text)))))
             self._qty_root.enabled = False
             self._confirm_price_text.y = 0.012
 
@@ -1332,6 +1334,7 @@ class MerchantShopUI:
             if self._last_info_str != key:
                 self._last_info_str = key
                 self._info_title.text = title_s
+                self._info_title.scale = min(0.72, 0.72 * (38.0 / max(38.0, float(len(title_s)))))
                 self._info_title.color = color.rgb32(*rar.color_rgb)
                 self._info_desc.text = desc_s[:64] + ("..." if len(desc_s) > 64 else "")
         else:

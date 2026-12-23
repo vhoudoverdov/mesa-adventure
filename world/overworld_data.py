@@ -504,6 +504,15 @@ def dominant_biome(x: float, z: float) -> str:
     return BIOME_IDS[best_i]
 
 
+def _smooth_terrace(raw, step: float):
+    """Smooth differentiable terrace profile replacing discontinuous `np.round(raw / step) * step`."""
+    u = raw / step
+    fl = np.floor(u)
+    fr = u - fl
+    t = np.clip((fr - 0.35) / 0.30, 0.0, 1.0)
+    return (fl + t * t * (3.0 - 2.0 * t)) * step
+
+
 def _mesa_height(x, z):
     # Meandering canyon river flowing north through Mesa toward Emerald Valley
     river_cx = -1.2 - 2.3 * np.sin(z * 0.19) - 0.06 * np.clip(z, 0.0, 80.0)
@@ -515,7 +524,7 @@ def _mesa_height(x, z):
         + 0.28 * np.sin(x * 0.07 + 0.6) * np.sin(z * 0.08)
     )
     raw = gorge + shelf
-    return np.round(raw / 0.42) * 0.42
+    return _smooth_terrace(raw, 0.42)
 
 
 def _valley_height(x, z):
@@ -525,12 +534,17 @@ def _valley_height(x, z):
     river_cx = -1.0 - 2.4 * np.sin((lz + 2.0) * 0.20)
     dist = np.abs(lx - river_cx)
     river = -1.05 * np.exp(-((dist / 1.95) ** 2.2))
+    # Damp hills inside the river channel so dry grass land-bridges never chop the river
+    chan_mask = 1.0 - np.exp(-((dist / 2.75) ** 2.4))
     hills = (
         0.95 * np.sin(lx * 0.18 + 0.3) * np.cos(lz * 0.16)
         + 0.45 * np.sin(lx * 0.40 + 1.1) * np.sin(-lz * 0.34 - 0.5)
-    )
+    ) * chan_mask
     north_ridge = np.maximum(0.0, (lz - 12.0) * 0.26) * (0.65 + 0.55 * np.sin(lx * 0.22) ** 2)
-    return hills + river + north_ridge + 0.30
+    h = hills + river + north_ridge + 0.30
+    # Prevent stray puddles in dry Valley woods far from the river channel
+    dry_mask = np.clip((dist - 3.6) / 2.2, 0.0, 1.0)
+    return h * (1.0 - dry_mask) + np.maximum(h, WATER_LEVEL_VALLEY + 0.08) * dry_mask
 
 
 def _alpine_height(x, z):
@@ -546,7 +560,7 @@ def _alpine_height(x, z):
         + np.maximum(0.0, (lz - 5.0) * 0.22)
     )
     raw = peaks + lake + 0.68
-    return np.round(raw / 0.38) * 0.38
+    return _smooth_terrace(raw, 0.38)
 
 
 def _taiga_height(x, z):
@@ -557,13 +571,16 @@ def _taiga_height(x, z):
     creek_cx = 1.8 + 2.6 * np.sin((lz - 1.5) * 0.16)
     dist = np.abs(lx - creek_cx)
     creek = -1.18 * np.exp(-((dist / 1.85) ** 2.3))
+    chan_mask = 1.0 - np.exp(-((dist / 2.65) ** 2.4))
     hills = (
         0.72 * np.sin(lx * 0.14 - 0.5) * np.cos(lz * 0.15 + 0.3)
         + 0.34 * np.cos(lx * 0.31 + 0.8) * np.sin(lz * 0.28 - 0.4)
-    )
+    ) * chan_mask
     # Gentle northward rise toward Alpine Peaks
     alpine_slope = np.maximum(0.0, (lz - 14.0) * 0.08)
-    return hills + creek + alpine_slope + 0.42
+    h = hills + creek + alpine_slope + 0.42
+    dry_mask = np.clip((dist - 3.4) / 2.2, 0.0, 1.0)
+    return h * (1.0 - dry_mask) + np.maximum(h, WATER_LEVEL_TAIGA + 0.08) * dry_mask
 
 
 def _prairie_height(x, z):
@@ -594,7 +611,7 @@ def _dwarven_height(x, z):
     ) * basin_flatten
     outer_crags = np.maximum(0.0, (r - 28.0) * 0.14) * (0.65 + 0.45 * np.sin(lx * 0.14 + lz * 0.12) ** 2)
     raw = ridges + outer_crags + 0.78
-    return np.round(raw / 0.44) * 0.44
+    return _smooth_terrace(raw, 0.44)
 
 
 def _fen_height(x, z):
@@ -631,7 +648,7 @@ def _badlands_height(x, z):
         + 0.42 * np.cos(lx * 0.28 + 0.3) * np.sin(lz * 0.26 - 0.2)
     )
     raw = steppes + pool + 0.62
-    return np.round(raw / 0.40) * 0.40
+    return _smooth_terrace(raw, 0.40)
 
 
 def _coast_height(x, z):
@@ -669,7 +686,9 @@ def _hollow_height(x, z):
     )
     hx2, hz2 = HOLLOW_POND_CENTER
     pond_d2 = ((x - hx2) / 6.4) ** 2 + ((z - hz2) / 5.2) ** 2
-    return swells + 0.42 - 1.95 * np.exp(-pond_d2)
+    h = swells + 0.42 - 1.95 * np.exp(-pond_d2)
+    dry_mask = np.clip((np.sqrt(pond_d2) - 1.45) / 0.55, 0.0, 1.0)
+    return h * (1.0 - dry_mask) + np.maximum(h, WATER_LEVEL_HOLLOW + 0.08) * dry_mask
 
 
 def _caldera_height(x, z):
@@ -684,7 +703,7 @@ def _caldera_height(x, z):
         + 0.34 * np.cos(lx * 0.29 - 0.3) * np.sin(lz * 0.27 + 0.5)
     )
     raw = basalt + rim + 0.82
-    return np.round(raw / 0.46) * 0.46
+    return _smooth_terrace(raw, 0.46)
 
 
 def _dark_forest_height(x, z):
@@ -699,7 +718,7 @@ def _dark_forest_height(x, z):
     )
     # Gentle raised clearing around the Great Hollow Tree Fortress
     knoll = 0.45 * np.exp(-((lx / 14.0) ** 2 + (lz / 11.0) ** 2))
-    return hills + knoll
+    return np.maximum(hills + knoll, WATER_LEVEL_VALLEY + 0.10)
 
 
 def _crownwatch_height(x, z):
@@ -761,6 +780,11 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
     cas_r = np.hypot((x - cas_x) / 11.5, (z - cas_z) / 10.5)
     cas_blend = np.exp(-np.clip(cas_r, 0.0, 4.0) ** 3.2)
     leveled = leveled * (1.0 - cas_blend) + 0.74 * cas_blend
+    # Smooth local mountain bench leveling pad for The Pinecrest Inn
+    tvx, tvz = TAVERN_EXTERIOR_CENTER
+    tv_r = np.hypot((x - tvx) / 7.5, (z - tvz) / 6.5)
+    tv_blend = np.exp(-np.clip(tv_r, 0.0, 4.0) ** 3.2)
+    leveled = leveled * (1.0 - tv_blend) + 2.55 * tv_blend
     # Raise a dry, level plot out of the western fen for Gallowmere Cemetery
     grave_blend = cemetery_blend(x, z)
     return leveled * (1.0 - grave_blend) + CEMETERY_GROUND_Y * grave_blend
@@ -1058,7 +1082,7 @@ class WorldData:
 
         # Hermit Ice-Fisher's Cabin (Old Halvar) + Permanent Warming Campfire
         hcx, hcz = HERMIT_CABIN_CENTER
-        self.colliders.append(CircleCollider(hcx, hcz, 1.55))
+        self.add_box_collider(hcx, hcz, 1.30, 1.14, 0.0)
         hcf_x, hcf_z = ax - 8.2, az - 3.6
         hcf_y = float(sample_terrain_height(hcf_x, hcf_z))
         self.campfires.append((hcf_x, hcf_y, hcf_z))
@@ -1066,14 +1090,26 @@ class WorldData:
         self.colliders.append(CircleCollider(107.0, 101.0, 0.52))  # Old Halvar personal space
         self.landmarks.append(Landmark("alpine_hermit_cabin", "Halvar's Ice-Fishing Cabin", "alpine", hcx + 1.0, hcz, 5.5, kind="building"))
 
-        # The Star Sanctum (High-Ridge Alpine Observatory Tower)
+        # The Star Sanctum (High-Ridge Alpine Observatory Tower, rotated -35 deg)
         ssx, ssz = STAR_SANCTUM_CENTER
         ssy = float(sample_terrain_height(ssx, ssz))
-        self.colliders.append(CircleCollider(ssx, ssz, 2.45))
-        # Walkable front (-Z) granite observatory approach stairs (pivot at ssy - 0.12)
+        self.add_box_collider(ssx, ssz, 1.72, 1.72, -35.0)
+        # Walkable front (-Z local, rotated -35 deg into SE world) granite observatory approach stairs & terrace
         ss_piv_y = ssy - 0.12
-        self.bridges.append(BridgeDeck(ssx, ssz - 2.54, half_x=0.92, half_z=0.24, base_y=ss_piv_y + 0.60, curve_amp=0.0))
-        self.bridges.append(BridgeDeck(ssx, ssz - 2.88, half_x=1.02, half_z=0.24, base_y=ss_piv_y + 0.43, curve_amp=0.0))
+        ss_rad = math.radians(-35.0)
+        self.bridges.append(BridgeDeck(ssx, ssz, half_x=2.35, half_z=2.35, base_y=ss_piv_y + 0.64, curve_amp=0.0, rot_deg=-35.0))
+        for lz_s, hx_s, y_s in ((-2.54, 0.92, ss_piv_y + 0.60), (-2.88, 1.02, ss_piv_y + 0.43)):
+            self.bridges.append(
+                BridgeDeck(
+                    ssx + lz_s * math.sin(ss_rad),
+                    ssz + lz_s * math.cos(ss_rad),
+                    half_x=hx_s,
+                    half_z=0.24,
+                    base_y=y_s,
+                    curve_amp=0.0,
+                    rot_deg=-35.0,
+                )
+            )
         self.colliders.append(CircleCollider(148.0, 131.0, 0.52))  # Astrid personal space
         self.shrine_lights.append((ssx, ssy + 5.2, ssz, (1.0, 0.86, 0.48)))
         self.landmarks.append(Landmark("star_sanctum", "The Star Sanctum", "alpine", ssx, ssz, 6.8, kind="building"))
@@ -1086,7 +1122,7 @@ class WorldData:
 
         # Boreal Trapper's Camp (log cabin + warm campfire)
         tlx, tlz = tx - 7.5, tz - 5.5
-        self.colliders.append(CircleCollider(tlx, tlz, 1.45))
+        self.add_box_collider(tlx, tlz, 1.30, 1.14, 0.0)
         tcf_x, tcf_z = tlx + 2.8, tlz + 1.6
         tcf_y = float(sample_terrain_height(tcf_x, tcf_z))
         self.campfires.append((tcf_x, tcf_y, tcf_z))
@@ -1131,7 +1167,7 @@ class WorldData:
 
         # Lamplighter's Stilt-House (east marsh deck) + warm porch campfire
         stx, stz = FEN_STILT_HOUSE_CENTER
-        self.colliders.append(CircleCollider(stx, stz, 2.45))
+        self.add_box_collider(stx, stz, 2.27, 2.17, 0.0)
         self.campfires.append((stx - 3.8, fen_deck_y + 0.05, stz - 1.2))
         self.colliders.append(CircleCollider(stx - 3.8, stz - 1.2, 0.52))
         self.landmarks.append(Landmark("fen_stilt_house", "Lamplighter's Stilt-House", "fen", stx, stz, 6.2, kind="building"))
@@ -1168,9 +1204,9 @@ class WorldData:
         # 3g. CORAL COVE (South: turquoise coastal bay, Wooden Lighthouse & Pier, half-buried Shipwreck)
         coa_x, coa_z = COAST_CENTER
         pier_y = WATER_LEVEL_COAST + 0.50
-        self.bridges.append(BridgeDeck(coa_x + 4.0, coa_z - 5.5, half_x=1.2, half_z=5.6, base_y=pier_y, curve_amp=0.0, axis="z"))
-        self.colliders.append(CircleCollider(coa_x + 4.0, coa_z + 2.5, 1.55))  # Lighthouse base
-        self.colliders.append(CircleCollider(coa_x - 10.5, coa_z - 3.5, 2.2))  # Shipwreck hull
+        self.bridges.append(BridgeDeck(coa_x + 4.0, coa_z - 11.0, half_x=1.2, half_z=5.6, base_y=pier_y, curve_amp=0.0, axis="z"))
+        self.add_box_collider(coa_x + 4.0, coa_z + 2.5, 1.52, 1.52, 0.0)       # Lighthouse base
+        self.add_box_collider(coa_x - 10.5, coa_z - 3.5, 1.30, 2.90, 28.0)    # 28-deg Shipwreck hull
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER
         self.colliders.append(CircleCollider(gr_x + 1.2, gr_z - 3.2, 1.9))  # South rock jamb embedded in hillside
         self.colliders.append(CircleCollider(gr_x + 1.2, gr_z + 3.2, 1.9))  # North rock jamb embedded in hillside
@@ -1190,6 +1226,7 @@ class WorldData:
         self.colliders.append(CircleCollider(kp_x - 5.2, kp_z + 0.4, 2.5))  # West broken spire tower
         self.colliders.append(CircleCollider(kp_x + 5.2, kp_z + 0.4, 2.5))  # East collapsed spire tower
         self.colliders.append(CircleCollider(kp_x, kp_z - 3.2, 4.2))        # Rear keep curtain wall
+        self.colliders.append(CircleCollider(kp_x + 8.4, kp_z + 2.6, 1.75))  # Fallen keep turret
         # Orc siege campfire along the approach to Shattered Keep
         ccf_x, ccf_z = cal_x + 5.6, cal_z - 2.6
         ccf_y = float(sample_terrain_height(ccf_x, ccf_z))
@@ -1200,15 +1237,17 @@ class WorldData:
         # 3j. DARK FOREST (Far North rectangular woodland spanning North of both Emerald Valley & Lantern Fen!)
         df_x, df_z = DARK_FOREST_CENTER
         # Great Hollow Tree Fortress (center — enterable Forestmen stronghold!)
-        self.colliders.append(CircleCollider(df_x - 3.6, df_z + 1.5, 1.9))
-        self.colliders.append(CircleCollider(df_x + 4.0, df_z + 1.5, 1.8))
+        self.add_box_collider(df_x + 0.1, df_z + 1.55, 2.20, 1.85, 0.0)   # Central trunk & closed front door
+        self.add_box_collider(df_x - 3.6, df_z + 1.5, 1.65, 1.65, 0.0)    # West tower
+        self.add_box_collider(df_x + 4.0, df_z + 1.5, 1.55, 1.55, 0.0)    # East tower
         df_fy = float(sample_terrain_height(df_x, df_z - 3.2))
         self.campfires.append((df_x, df_fy, df_z - 3.2))
         self.colliders.append(CircleCollider(df_x, df_z - 3.2, 0.55))
         self.landmarks.append(Landmark("dark_forest_fortress", "Hollow Tree Fortress", "dark_forest", df_x, df_z - 1.0, 6.2, kind="building"))
         # Dark Forest Hideout (west side, North of Lantern Fen)
         dh_x, dh_z = df_x - 46.0, df_z + 2.0
-        self.colliders.append(CircleCollider(dh_x, dh_z + 1.2, 1.8))
+        self.add_box_collider(dh_x, dh_z + 1.2, 1.80, 1.60, 0.0)          # Hollow tree base
+        self.add_box_collider(dh_x + 2.1, dh_z - 0.1, 1.30, 1.05, 0.0)    # Attached SE stone shack wing
         dh_fy = float(sample_terrain_height(dh_x + 2.6, dh_z - 2.4))
         self.campfires.append((dh_x + 2.6, dh_fy, dh_z - 2.4))
         self.colliders.append(CircleCollider(dh_x + 2.6, dh_z - 2.4, 0.55))
@@ -1220,7 +1259,7 @@ class WorldData:
         self.colliders.append(CircleCollider(dw_x - 3.4, dw_z - 2.2, 0.55))
         # Forsaken Chapel (far West Dark Forest — desecrated limestone cathedral-tomb!)
         ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
-        self.colliders.append(CircleCollider(ch_x - 0.6, ch_z, 2.85))
+        self.add_box_collider(ch_x - 0.6, ch_z, 2.85, 2.75, 0.0)
         self.landmarks.append(Landmark("dark_forest_chapel", "Forsaken Chapel", "dark_forest", ch_x + 2.2, ch_z, 5.5, kind="tomb"))
 
         # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
@@ -1309,15 +1348,28 @@ class WorldData:
 
         # 3l. GRAND MERCHANT FAIRE (Between Crownwatch Village & Dark Forest: traveling pavilions, tents & wares!)
         fx, fz = FAIRE_CENTER
-        for ox, oz, rad in (
-            (0.0, 6.2, 2.0),     # Grand Weapon Pavilion display counter & back rack
-            (-11.5, 6.7, 1.5),   # Madame Sybil's Fortune Teller tent back wall (doorway & crystal ball open!)
-            (11.8, 6.0, 2.0),    # Toren's Armor Vendor Pavilion & armor stands
-            (-8.5, -6.4, 2.1),   # Apothecary / Curio open pavilion & potion tables
-            (-16.0, -6.4, 2.1),  # Vespera's garish Trinket Pavilion & display counter
-            (10.5, -6.4, 2.1),   # Cantor Orin's Magic Weapons Pavilion & staff rack
+        # Open-sided merchant pavilions: front counter + rear rack + 4 corner posts
+        for px_o, pz_o, facing_south in (
+            (0.0, 6.2, True),      # Garrick's Grand Weapon Pavilion
+            (-8.5, -6.4, False),   # Mireille's Apothecary / Curio Pavilion
+            (-16.0, -6.4, False),  # Vespera's Trinket Pavilion
+            (10.5, -6.4, False),   # Cantor Orin's Magic Weapons Pavilion
+            (18.5, -6.4, False),   # Captain Vane's Mercenary Pavilion
         ):
-            self.colliders.append(CircleCollider(fx + ox, fz + oz, rad))
+            pcx, pcz = fx + px_o, fz + pz_o
+            front_s = -1.0 if facing_south else 1.0
+            self.add_box_collider(pcx, pcz + front_s * 1.15, 1.95, 0.42, 0.0)   # front counter
+            self.add_box_collider(pcx, pcz - front_s * 1.35, 1.85, 0.38, 0.0)   # rear rack
+            for sx in (-2.15, 2.15):
+                for sz in (-1.55, 1.55):
+                    self.colliders.append(CircleCollider(pcx + sx, pcz + sz, 0.18))
+        # Toren's walled Armor Marquee (solid canvas walls)
+        self.add_box_collider(fx + 11.8, fz + 6.0, 3.30, 2.10, 0.0)
+        # Madame Sybil's Fortune Teller Tent (closed back & side canvas panels + crystal-ball table)
+        self.add_box_collider(fx - 11.5, fz + 7.55, 2.10, 0.30, 0.0)   # north back wall
+        self.add_box_collider(fx - 13.55, fz + 6.10, 0.28, 1.65, 0.0)  # west canvas wall
+        self.add_box_collider(fx - 9.45, fz + 6.10, 0.28, 1.65, 0.0)   # east canvas wall
+        self.colliders.append(CircleCollider(fx - 11.5, fz + 6.15, 0.58))  # crystal-ball table
         # Timber guide-rope fences lining the eastern & western faire approaches (posts + rope runs)
         for side_z in (-2.5, 2.5):
             for x0, x1 in ((-22.0, -15.0), (15.0, 22.0)):
@@ -1335,12 +1387,18 @@ class WorldData:
         out_x, out_z = CINDERSTEAD_OUTSKIRTS_CENTER
         # Central Wyrdstone Comet Spire in the impact crater
         self.colliders.append(CircleCollider(cin_x, cin_z, 2.4))
-        # Six blast-tilted half-timbered ruined buildings scattered around the crater
-        for rx_o, rz_o, _yaw, hw, _hd, _variant, _burning in CINDERSTEAD_RUIN_SPECS:
-            self.colliders.append(CircleCollider(cin_x + rx_o, cin_z + rz_o, hw * 0.56))
-        # Quarantine palisade gate piers & Outskirts Camp (Apothecary table, Fence wagon, campfire)
+        # Six blast-tilted half-timbered ruined buildings scattered around the crater (oriented boxes)
+        for rx_o, rz_o, yaw, hw, hd, _variant, _burning in CINDERSTEAD_RUIN_SPECS:
+            self.add_box_collider(cin_x + rx_o, cin_z + rz_o, hw * 0.50, hd * 0.50, yaw)
+        # Town Cistern rim wall segments
+        for ang_deg in range(0, 360, 45):
+            ar = math.radians(ang_deg)
+            self.colliders.append(CircleCollider(cis_x + math.cos(ar) * 2.55, cis_z + math.sin(ar) * 2.55, 0.55))
+        # Quarantine palisade gate piers + flanking timber walls & Outskirts Camp
         self.colliders.append(CircleCollider(out_x - 4.5, out_z - 3.0, 0.75))
         self.colliders.append(CircleCollider(out_x - 4.5, out_z + 3.0, 0.75))
+        self.add_box_collider(out_x - 4.5, out_z - 6.8, 0.35, 3.2, 0.0)
+        self.add_box_collider(out_x - 4.5, out_z + 6.8, 0.35, 3.2, 0.0)
         self.colliders.append(CircleCollider(out_x + 0.5, out_z - 4.2, 1.45))  # Apothecary trestle
         self.colliders.append(CircleCollider(out_x + 1.5, out_z + 4.4, 1.85))  # Fence scavenger wagon
         out_fy = float(sample_terrain_height(out_x + 2.8, out_z - 0.5))
@@ -1364,6 +1422,8 @@ class WorldData:
             + make_cinderstead_residents(out_x, out_z, sample_terrain_height)
             + make_coral_cove_residents(sample_terrain_height)
         )
+        # Personal-space colliders on stationary overworld vendors/residents
+        self.colliders.extend(CircleCollider(n.x, n.z, 0.38) for n in self.overworld_npcs)
         necromancers = make_cemetery_necromancers(gcx, gcz, sample_terrain_height)
         self.colliders.extend(CircleCollider(n.x, n.z, 0.4) for n in necromancers)
         self.overworld_npcs += necromancers
@@ -1679,8 +1739,19 @@ class WorldData:
             ("three_eyed_crow", "cinderstead_crow_2", cin_x + 9.5, cin_z - 14.5, "passive", -110.0, 1662),
             ("three_eyed_crow", "cinderstead_crow_3", cis_x + 6.2, cis_z - 1.5, "passive", 130.0, 1663),
         ]
-        for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
-            my = float(sample_terrain_height(mx, mz))
+        if overworld_monsters:
+            _mx_arr = np.array([m[2] for m in overworld_monsters], dtype=np.float64)
+            _mz_arr = np.array([m[3] for m in overworld_monsters], dtype=np.float64)
+            _my_arr = sample_terrain_height(_mx_arr, _mz_arr)
+        else:
+            _my_arr = ()
+        for (_sp_idx, (sp_id, mid, mx, mz, temp, fdeg, mseed)) in enumerate(overworld_monsters):
+            my = float(_my_arr[_sp_idx])
+            extra_kw = (
+                {"is_locked": True, "trap": DEFAULT_LOCKED_CHEST_TRAP}
+                if mid == "badlands_test_locked_chest"
+                else {}
+            )
             m_inst = spawn_monster(
                 species_id=sp_id,
                 monster_id=mid,
@@ -1690,21 +1761,9 @@ class WorldData:
                 temperament=temp,
                 facing_deg=fdeg,
                 seed=mseed,
+                **extra_kw,
             )
-            if mid == "badlands_test_locked_chest":
-                m_inst = spawn_monster(
-                    species_id=sp_id,
-                    monster_id=mid,
-                    x=mx,
-                    z=mz,
-                    y=my,
-                    temperament=temp,
-                    facing_deg=fdeg,
-                    seed=mseed,
-                    is_locked=True,
-                    trap=DEFAULT_LOCKED_CHEST_TRAP,
-                )
-            elif mid == "dark_forest_horse_1":
+            if mid == "dark_forest_horse_1":
                 m_inst.coat_variant = "bay"
             elif mid == "dark_forest_horse_2":
                 m_inst.coat_variant = "light"
@@ -1817,6 +1876,8 @@ class WorldData:
 
     def is_near_temple_entrance(self, px: float, pz: float, radius: float = 3.8) -> bool:
         tx, tz = TEMPLE_EXTERIOR_CENTER
+        if px < tx + 0.6 or abs(pz - tz) > 2.6:
+            return False
         dx, dz = px - (tx + 2.6), pz - tz
         return (dx * dx + dz * dz) <= (radius * radius)
 
@@ -1843,6 +1904,8 @@ class WorldData:
 
     def is_near_chapel_entrance(self, px: float, pz: float, radius: float = 4.0) -> bool:
         ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
+        if px < ch_x + 0.6 or abs(pz - ch_z) > 2.6:
+            return False
         dx, dz = px - (ch_x + 2.8), pz - ch_z
         return (dx * dx + dz * dz) <= (radius * radius)
 
@@ -1874,7 +1937,7 @@ class WorldData:
 
     def _index_box(self, box: BoxCollider) -> None:
         """Register `box` in every 16u grid cell its rotated bounding circle touches."""
-        reach = math.hypot(box.half_x, box.half_z) + 1.0
+        reach = math.hypot(box.half_x, box.half_z) + 2.0
         x0 = int(math.floor((box.x - reach) / 16.0))
         x1 = int(math.floor((box.x + reach) / 16.0))
         z0 = int(math.floor((box.z - reach) / 16.0))
@@ -1965,6 +2028,8 @@ class WorldData:
                         push = min_d - d
                         x += (dx / d) * push
                         z += (dz / d) * push
+        cx = int(math.floor(x / 16.0))
+        cz = int(math.floor(z / 16.0))
         box_bucket = self._box_grid.get((cx, cz))
         if box_bucket:
             # Repeat (up to 4 passes, stopping once nothing moves) so a point squeezed between adjacent or
@@ -2052,6 +2117,12 @@ class WorldData:
             min_d = col.radius + camp_radius
             if dx * dx + dz * dz < min_d * min_d:
                 return False, "Too close to an object or another camp!", center_y
+
+        # Check oriented building/wall box colliders so camps can't be pitched inside structures
+        for box in self.box_colliders:
+            qx, qz = box.push_out(cx, cz, camp_radius + 0.45)
+            if abs(qx - cx) > 1e-4 or abs(qz - cz) > 1e-4:
+                return False, "Too close to a building or wall to pitch camp!", center_y
 
         # Check players (both local player & simulated MMO explorers)
         if player_positions:

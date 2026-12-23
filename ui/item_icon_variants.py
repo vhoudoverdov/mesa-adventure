@@ -99,11 +99,19 @@ def _lt(rgb):
 _RECTS: list[tuple[float, float, float, float]] = []  # (cx, cy, half_w, half_h) extents in root space
 
 
-def _record_extent(x, y, w, h, rot, base_rot, ox=0.0) -> None:
+def _record_extent(x, y, w, h, rot, base_rot, ox=0.0, is_circle: bool = False) -> None:
     """Record the axis-aligned extent (in icon root space) of a possibly rotated quad."""
     import math
 
     x = x + ox
+    if is_circle:
+        hw, hh = w * 0.5, h * 0.5
+        if base_rot:
+            b = math.radians(-base_rot)
+            c, s = math.cos(b), math.sin(b)
+            x, y = x * c - y * s, x * s + y * c
+        _RECTS.append((x, y, hw, hh))
+        return
     a = math.radians(rot)
     hw = abs(math.cos(a)) * w / 2 + abs(math.sin(a)) * h / 2
     hh = abs(math.sin(a)) * w / 2 + abs(math.cos(a)) * h / 2
@@ -128,7 +136,7 @@ class _Pen:
         self.base_rot = base_rot
 
     def _put(self, model, x, y, w, h, rgb, layer, rot):
-        _record_extent(x, y, w, h, rot, self.base_rot, self.ox)
+        _record_extent(x, y, w, h, rot, self.base_rot, self.ox, is_circle=(model == "circle"))
         ent = Entity(parent=self.root, model=model, position=(x, y), scale=(w, h), rotation_z=rot, color=color.rgb32(*rgb))
         ent.setBin("fixed", self.bin_base + layer)
         ent.setDepthTest(False)

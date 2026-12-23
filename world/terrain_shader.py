@@ -17,14 +17,15 @@ from world.atmosphere import _FIXED_LIT_FRAGMENT
 
 _TERRAIN_VERTEX = lit_with_shadows_shader.vertex.replace(
     "out vec4 vertex_color;",
-    "out vec4 vertex_color;\nout vec3 wpos;",
+    "out vec4 vertex_color;\nout vec3 wpos;\nout vec3 wnorm;",
 ).replace(
     "vertex_color = p3d_Color;",
-    "vertex_color = p3d_Color;\n    wpos = vertex.xyz;",
+    "vertex_color = p3d_Color;\n    wpos = vertex.xyz;\n    wnorm = normalize(normal);",
 )
 
 _DETAIL_GLSL = """
 in vec3 wpos;
+in vec3 wnorm;
 uniform float detail_strength;
 
 // Dave Hoskins' hash12: stable for lattice coordinates in the thousands (no large-arg sin()).
@@ -55,7 +56,7 @@ vec3 th_vary(vec3 c, float v) {
     return v < 0.0 ? mix(c, dark, -v) : mix(c, light, v);
 }
 
-vec3 terrain_detail(vec3 col) {
+vec3 terrain_detail(vec3 col, float shore_a) {
     // Slight height offset so cliff faces do not smear into straight streaks.
     vec2 p = wpos.xz + vec2(wpos.y * 0.61, -wpos.y * 0.43);
     float dist = length(vpos);
@@ -64,7 +65,19 @@ vec3 terrain_detail(vec3 col) {
     float broad = th_noise(p * 0.045) * 0.6 + th_noise(p * 0.11 + 17.0) * 0.4;
     float fine = th_noise(p * 3.1 + 11.0) * 0.5 + th_noise(p * 7.3 - 5.0) * 0.5;
     float v = (broad - 0.5) * 0.9 + (fine - 0.5) * 1.1 * near;
-    return mix(col, th_vary(col, v), detail_strength);
+
+    // Smooth per-pixel shoreline sand & wet-bank blending driven by GPU-interpolated vertex_color.a
+    // (default alpha=1.0 -> rel_wy=+0.75 -> zero shore effect on non-overworld terrain).
+    float rel_wy = shore_a * 1.10 - 0.35;
+    float flat_w = smoothstep(0.52, 0.72, wnorm.y);
+    float shore_top = 0.26 + 0.06 * (broad - 0.5);
+    float sand_w = (1.0 - smoothstep(0.06, shore_top, rel_wy)) * smoothstep(-0.24, -0.04, rel_wy) * flat_w;
+    vec3 sand_col = vec3(0.77, 0.69, 0.51);
+    vec3 c = mix(col, sand_col, sand_w * 0.72);
+    float wet_w = (1.0 - smoothstep(-0.02, 0.08, rel_wy)) * smoothstep(-0.26, -0.08, rel_wy) * flat_w;
+    c = mix(c, c * 0.78, wet_w * 0.55);
+
+    return mix(c, th_vary(c, v), detail_strength);
 }
 
 uniform float water_time;
@@ -96,15 +109,20 @@ assert "void main() {" in _FIXED_LIT_FRAGMENT and _BASE_LINE in _FIXED_LIT_FRAGM
 assert "wpos = vertex.xyz;" in _TERRAIN_VERTEX
 
 
-def _build_fragment(detail_fn: str) -> str:
+def _build_fragment(detail_fn: str, *, opaque_shore: bool = False) -> str:
+    inject = (
+        f"\n    base_col.rgb = {detail_fn}(base_col.rgb, vertex_color.a);\n    base_col.a = 1.0;"
+        if opaque_shore
+        else f"\n    base_col.rgb = {detail_fn}(base_col.rgb);"
+    )
     return _FIXED_LIT_FRAGMENT.replace("void main() {", _DETAIL_GLSL, 1).replace(
         _BASE_LINE,
-        _BASE_LINE + f"\n    base_col.rgb = {detail_fn}(base_col.rgb);",
+        _BASE_LINE + inject,
         1,
     )
 
 
-_TERRAIN_FRAGMENT = _build_fragment("terrain_detail")
+_TERRAIN_FRAGMENT = _build_fragment("terrain_detail", opaque_shore=True)
 _WATER_FRAGMENT = _build_fragment("water_detail")
 
 _default_input = dict(lit_with_shadows_shader.default_input)

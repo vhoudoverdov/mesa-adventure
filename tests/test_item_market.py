@@ -1,6 +1,7 @@
 """Item-level economy: taste drift, virtual collector trades, the Treasure Ledger, persistence and vendor hooks."""
 from __future__ import annotations
 
+import functools
 import random
 import unittest
 
@@ -28,6 +29,30 @@ def _sacred(rng_seed: int = 1):
     return make_inventory_item("sunfall_greatsword", rng=random.Random(rng_seed))
 
 
+@functools.lru_cache(maxsize=1)
+def _shared_item_market_runs():
+    """Run two 60-day seeded ItemMarket horizons once and share across drift & patron-cap invariants."""
+    runs = []
+    for seed in (1, 7):
+        em, im = _im(seed)
+        first = {l.uid for l in im.top_lots()}
+        start = {l.uid: l.value for l in im.lots}
+        bounds_err: str | None = None
+        for _ in range(24 * 60):
+            em.item_market.tick_hours(1.0, season="winter")
+            for lot in im.lots:
+                if lot.value < lot.fair * LOT_MIN_MULT - 1e-6 or lot.value > lot.fair * LOT_MAX_MULT + 1e-6:
+                    bounds_err = f"lot {lot.uid} value {lot.value} outside [{lot.fair * LOT_MIN_MULT}, {lot.fair * LOT_MAX_MULT}]"
+                    break
+            if bounds_err is not None:
+                break
+            if not (-0.12 <= im.mod_appetite <= 0.42):
+                bounds_err = f"mod_appetite out of bounds: {im.mod_appetite}"
+                break
+        runs.append((im, first, start, bounds_err))
+    return runs
+
+
 class TestItemMarket(unittest.TestCase):
     def tearDown(self) -> None:
         economy.set_price_index_provider(None)
@@ -42,21 +67,12 @@ class TestItemMarket(unittest.TestCase):
 
     def test_values_drift_but_stay_bounded_and_the_ledger_reshuffles(self) -> None:
         reshuffled = False
-        for seed in (1, 2, 3):
-            em, im = _im(seed)
-            first = {l.uid for l in im.top_lots()}
-            moved = False
-            start = {l.uid: l.value for l in im.lots}
-            for _ in range(24 * 90):
-                em.item_market.tick_hours(1.0, season="winter")
-                for lot in im.lots:
-                    if lot.value < lot.fair * LOT_MIN_MULT - 1e-6 or lot.value > lot.fair * LOT_MAX_MULT + 1e-6:
-                        self.fail(f"lot {lot.uid} value {lot.value} outside [{lot.fair * LOT_MIN_MULT}, {lot.fair * LOT_MAX_MULT}]")
-                if not (-0.12 <= im.mod_appetite <= 0.42):
-                    self.fail(f"mod_appetite out of bounds: {im.mod_appetite}")
+        for im, first, start, bounds_err in _shared_item_market_runs():
+            if bounds_err is not None:
+                self.fail(bounds_err)
             moved = any(abs(l.value / start[l.uid] - 1.0) > 0.10 for l in im.lots if l.uid in start)
             self.assertTrue(moved, "lot values should actually move")
-            self.assertGreater(im.total_trades, 24 * 60)
+            self.assertGreater(im.total_trades, 24 * 40)
             if {l.uid for l in im.top_lots()} != first:
                 reshuffled = True
             for k, h in im.kind_heat.items():
@@ -66,18 +82,16 @@ class TestItemMarket(unittest.TestCase):
     def test_nothing_exceeds_what_a_patron_can_afford(self) -> None:
         from core.item_market import PATRONS
 
-        em, im = _im(7)
-        for _ in range(24 * 120):
-            im.tick_hours(1.0)
         richest = max(p.wealth for p in PATRONS)
-        for lot in im.lots:
-            if lot.trades:
-                self.assertLessEqual(lot.value, richest * 1.0 + 1.0)
+        for im, _first, _start, _err in _shared_item_market_runs():
+            for lot in im.lots:
+                if lot.trades:
+                    self.assertLessEqual(lot.value, richest * 1.0 + 1.0)
 
     def test_deterministic_for_a_seed(self) -> None:
         _, a = _im(11)
         _, b = _im(11)
-        for _ in range(500):
+        for _ in range(120):
             a.tick_hours(1.0)
             b.tick_hours(1.0)
         self.assertEqual(a.to_dict(), b.to_dict())

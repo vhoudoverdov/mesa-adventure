@@ -213,6 +213,12 @@ OBSTACLES: tuple[tuple[float, float, float, float, float], ...] = (
     (33.0, 37.0, 5.0, 6.0, LOWER_Y), (41.0, 45.0, 5.0, 6.0, LOWER_Y),
     (33.0, 37.0, -11.0, -10.0, LOWER_Y), (41.0, 45.0, -11.0, -10.0, LOWER_Y),
     (38.2, 39.8, -2.4, -0.6, LOWER_Y),
+    # Exit & Catacombs Gate door standoffs + grand stair newels + throne candelabras + tavern hearth
+    (-1.6, 1.6, -20.0, -19.70, MAIN_Y),
+    (-48.0, -47.66, -1.6, 1.6, LOWER_Y),
+    (-4.4, -3.8, -6.4, -5.8, MAIN_Y), (3.8, 4.4, -6.4, -5.8, MAIN_Y),
+    (-6.6, -5.8, 12.6, 13.4, GALLERY_Y), (5.8, 6.6, 12.6, 13.4, GALLERY_Y),
+    (28.6, 30.0, 21.0, 25.0, UPPER_Y),
 )
 
 
@@ -406,7 +412,7 @@ class CastleWorldData:
         x, z = self._project_walkable(x, z, r)
 
         for (mnx, mxx, mnz, mxz, fy) in OBSTACLES:
-            if abs(fy - y) > 1.2:
+            if y < fy - 0.8 or y > fy + 3.2:
                 continue
             nx = max(mnx, min(mxx, x))
             nz = max(mnz, min(mxz, z))
@@ -426,7 +432,7 @@ class CastleWorldData:
                 z += uz * (dist + r)
 
         for npc in self.npcs:
-            if abs(npc.y - y) > 1.2:
+            if y < npc.y - 0.8 or y > npc.y + 3.2:
                 continue
             dx, dz = x - npc.x, z - npc.z
             d = math.hypot(dx, dz)

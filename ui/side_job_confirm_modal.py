@@ -23,8 +23,15 @@ class SideJobConfirmModal:
     def __init__(self) -> None:
         self.is_open: bool = False
         self._on_yes: Callable[[], None] | None = None
+        self._built: bool = False
+        self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {}
 
         self.root = Entity(parent=camera.ui, position=(0.0, 0.03), enabled=False)
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(
             Entity(parent=self.root, model="quad", position=(0.0, -0.03), scale=(2.8, 2.0), color=color.rgba32(8, 10, 16, 128)),
             80,
@@ -68,7 +75,6 @@ class SideJobConfirmModal:
         )
 
         btn_y = -self._PANEL_H * 0.5 + 0.038
-        self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {}
         for name, label, cx, frame_rgba, base, hov, txt_rgb in (
             ("yes", "Yes  [Y]", -0.088, (118, 214, 146, 232), (38, 96, 58, 246), (56, 134, 82, 252), (242, 252, 244)),
             ("no", "No  [N]", 0.088, (146, 86, 86, 232), (118, 44, 48, 246), (168, 64, 68, 252), (252, 238, 238)),
@@ -99,6 +105,7 @@ class SideJobConfirmModal:
 
     def open(self, title: str, description: str, on_yes: Callable[[], None]) -> None:
         """Describe a side job (`title` / wrapped `description`); `on_yes` runs only if the player agrees."""
+        self._ensure_built()
         lines = textwrap.wrap(str(description), width=self._WRAP_CHARS)[: self._MAX_LINES]
         self._title_txt.text = str(title).upper()
         self._body_txt.text = "\n".join(lines)

@@ -85,9 +85,9 @@ class BrimstoneImpVisual:
         self.wing_l = Entity(parent=self.body_pivot, position=(-0.10, 0.56, -0.12))
         self.wing_r = Entity(parent=self.body_pivot, position=(0.10, 0.56, -0.12))
         part((-0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_l, rot=(0, 24, 18))
-        part((-0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_black, par=self.wing_l, rot=(0, 24, 24))
+        part((-0.18, 0.18, -0.08), (0.28, 0.04, 0.082), horn_black, par=self.wing_l, rot=(0, 24, 24))
         part((0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_r, rot=(0, -24, -18))
-        part((0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_black, par=self.wing_r, rot=(0, -24, -24))
+        part((0.18, 0.18, -0.08), (0.28, 0.04, 0.082), horn_black, par=self.wing_r, rot=(0, -24, -24))
 
         # Pointed spade-tip devil tail
         self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.34, -0.12))
@@ -460,9 +460,9 @@ class SootImpVisual:
         self.wing_l = Entity(parent=self.body_pivot, position=(-0.10, 0.56, -0.12))
         self.wing_r = Entity(parent=self.body_pivot, position=(0.10, 0.56, -0.12))
         part((-0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_l, rot=(0, 24, 18))
-        part((-0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_slate, par=self.wing_l, rot=(0, 24, 24))
+        part((-0.18, 0.18, -0.08), (0.28, 0.04, 0.082), horn_slate, par=self.wing_l, rot=(0, 24, 24))
         part((0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_r, rot=(0, -24, -18))
-        part((0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_slate, par=self.wing_r, rot=(0, -24, -24))
+        part((0.18, 0.18, -0.08), (0.28, 0.04, 0.082), horn_slate, par=self.wing_r, rot=(0, -24, -24))
 
         # Twitching spade-tip tail
         self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.34, -0.12))
@@ -1502,7 +1502,7 @@ class SconceCrawlerVisual:
                 (0.08, -0.07, 0.26, 7.5, 9.5),
             )
         ):
-            part((cx, 0.09, cz), (0.09, 0.05, 0.09), brass_mid)
+            part((cx, 0.098, cz), (0.09, 0.046, 0.09), brass_mid)
             cpiv = Entity(parent=self.body_pivot, position=(cx, 0.105, cz), rotation=(rx, idx * 35.0, rz))
             cw = 0.050
             part((0.0, ch * 0.5, 0.0), (cw, ch, cw), wax_col, par=cpiv)

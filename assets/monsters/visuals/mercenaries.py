@@ -945,10 +945,10 @@ class HedgeMageMercenaryVisual:
         part((-0.24, 0.50, 0.245), (0.075, 0.11, 0.075), orange_glass)
         part((-0.24, 0.575, 0.245), (0.045, 0.04, 0.045), leather_dk)
         part((-0.13, 0.50, 0.265), (0.085, 0.085, 0.085), violet_glass, rot=(0, 45, 0))
-        part((0.12, 1.02, -0.32), (0.22, 0.44, 0.17), leather_dk)
-        for sx_s, sy_s, rz_s, sh in ((0.04, 1.34, 8, 0.40), (0.12, 1.38, -4, 0.42), (0.20, 1.34, -12, 0.38), (0.10, 1.28, 2, 0.34)):
-            part((sx_s, sy_s, -0.32), (0.075, sh, 0.075), parchment, rot=(0, 0, rz_s))
-            part((sx_s, sy_s + sh * 0.5 - 0.005, -0.32), (0.09, 0.035, 0.09), (200, 170, 120), rot=(0, 0, rz_s))
+        part((0.12, 1.02, -0.32), (0.24, 0.44, 0.22), leather_dk)
+        for sx_s, sy_s, sz_s, rz_s, sh in ((-0.01, 1.34, -0.295, 8, 0.40), (0.09, 1.38, -0.335, -4, 0.42), (0.21, 1.34, -0.295, -12, 0.38), (0.14, 1.25, -0.375, 2, 0.32)):
+            part((sx_s, sy_s, sz_s), (0.064, sh, 0.064), parchment, rot=(0, 0, rz_s))
+            part((sx_s, sy_s + sh * 0.5 - 0.005, sz_s), (0.088, 0.035, 0.088), (200, 170, 120), rot=(0, 0, rz_s))
 
         # Head: face with brows, nose, fringe, and a bent pointed blue hat with a gold buckle
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.32, 0.0))

@@ -202,6 +202,17 @@ def _forge_consumable(root, icon_key: str, b: int) -> bool:
         _q(root, b, 0.0, 0.0, 0.026, 0.044, (118, 92, 198), 0)
         _q(root, b + 1, 0.0, 0.002, 0.020, 0.036, (186, 152, 255), 45)
         _q(root, b + 2, 0.0, 0.004, 0.010, 0.018, trim, 45)
+    elif kind == "gem" or kind.startswith("gem:"):
+        hex_c = kind.split(":", 1)[1] if ":" in kind else "70c8ff"
+        try:
+            g_rgb = (int(hex_c[0:2], 16), int(hex_c[2:4], 16), int(hex_c[4:6], 16))
+        except Exception:
+            g_rgb = (112, 200, 255)
+        g_dk = tuple(max(12, int(c * 0.62)) for c in g_rgb)
+        g_hi = tuple(min(255, int(c * 1.25 + 20)) for c in g_rgb)
+        _q(root, b, 0.0, 0.0, 0.038, 0.038, g_dk, 45)
+        _q(root, b + 1, 0.0, 0.002, 0.028, 0.028, g_rgb, 45)
+        _q(root, b + 2, -0.004, 0.006, 0.012, 0.012, g_hi, 45)
     else:
         return False
     if mw:

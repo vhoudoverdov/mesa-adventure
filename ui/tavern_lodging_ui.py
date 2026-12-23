@@ -25,6 +25,12 @@ class InnLodgingUI:
     def __init__(self) -> None:
         self.is_open: bool = False
         self.root = Entity(parent=camera.ui, enabled=False)
+        self._built: bool = False
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
 
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 10, 14, 150)), 40)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(0.98, 0.72), color=color.rgba32(24, 18, 14, 246)), 42)
@@ -99,6 +105,7 @@ class InnLodgingUI:
         self.root.enabled = False
 
     def refresh(self, tavern: TavernWorldData, currency: Currency) -> None:
+        self._ensure_built()
         if tavern.owned_room_number is not None:
             self.status_text.text = f"Your Permanent Room: Room {tavern.owned_room_number}  (Bed & Personal Stash Unlocked)"
             self.status_text.color = color.rgb32(142, 246, 168)
@@ -305,6 +312,13 @@ class TavernNoticeBoardUI:
         self._on_select_slot = on_select_slot
         self._slot_actions: list[tuple[str, object]] = []
         self.root = Entity(parent=camera.ui, enabled=False)
+        self._built: bool = False
+        self._cards: list[tuple[Entity, Text, Text, Text]] = []
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
 
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 10, 14, 155)), 40)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(1.08, 0.82), color=color.rgba32(28, 20, 14, 248)), 42)
@@ -319,7 +333,6 @@ class TavernNoticeBoardUI:
             46,
         )
 
-        self._cards: list[tuple[Entity, Text, Text, Text]] = []
         start_y = 0.205
         step_y = 0.118
         for i in range(self.MAX_CARDS):
@@ -381,6 +394,7 @@ class TavernNoticeBoardUI:
         self.root.enabled = False
 
     def refresh(self, emergence, quest_log=None) -> None:
+        self._ensure_built()
         pulses = getattr(emergence, "active_pulses", [])
         if pulses:
             p_str = "  |  ".join(f"{p.biome_name}: {p.title}" for p in pulses)

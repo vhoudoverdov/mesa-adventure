@@ -169,40 +169,40 @@ def add_orthodox_statue(
             emissive=emissive,
         )
 
-    # 1. Low carved stone pedestal plinth (y = 0.0 -> 0.245, stepped cleanly with zero coplanar seams)
+    # 1. Low carved stone pedestal plinth (y = 0.0 -> 0.252, stepped cleanly with zero coplanar seams)
     _put(0.0, 0.07, 0.0, 0.68, 0.14, 0.64, stone_dk)
     _put(0.0, 0.176, 0.0, 0.56, 0.084, 0.52, stone_lt)
-    _put(0.0, 0.230, 0.0, 0.50, 0.032, 0.46, gold_rgb)
+    _put(0.0, 0.236, 0.0, 0.50, 0.032, 0.46, gold_rgb)
 
     # 2. Shared robed lower skirt & sculpted torso (y = 0.24 -> 1.06)
     _put(0.0, 0.48, 0.0, 0.44, 0.48, 0.34, tunic_rgb)
     # Layered draped outer mantle folds
-    _put(0.0, 0.46, 0.02, 0.40, 0.46, 0.32, robe_rgb)
-    _put(0.0, 0.28, 0.02, 0.45, 0.055, 0.35, gold_rgb)  # gilded bottom hem
+    _put(0.0, 0.46, 0.025, 0.40, 0.46, 0.33, robe_rgb)
+    _put(0.0, 0.28, 0.025, 0.46, 0.055, 0.36, gold_rgb)  # gilded bottom hem
     # Sculpted chest & broad ceremonial shoulders
     _put(0.0, 0.86, 0.0, 0.42, 0.34, 0.28, robe_rgb)
     _put(0.0, 0.99, 0.0, 0.48, 0.10, 0.30, tunic_rgb)
     # Vertical liturgical stole (epitrachelion) tucked cleanly below the shoulder collar
-    _put(0.0, 0.69, 0.156, 0.11, 0.58, 0.03, gold_rgb)
+    _put(0.0, 0.67, 0.195, 0.11, 0.54, 0.030, gold_rgb)
     # Embroidered cross motif on the stole (staggered Z thicknesses to prevent cross-bar Z-fighting)
-    _put(0.0, 0.84, 0.174, 0.08, 0.022, 0.012, gem_rgb)
-    _put(0.0, 0.84, 0.175, 0.022, 0.09, 0.018, gem_rgb)
+    _put(0.0, 0.84, 0.212, 0.08, 0.022, 0.024, gem_rgb)
+    _put(0.0, 0.84, 0.214, 0.022, 0.09, 0.044, gem_rgb)
 
     # 3. Sculpted Byzantine head + radiant circular golden halo (nimbus) behind the head (y = 1.06 -> 1.48)
     head_y = 1.185
     _put(0.0, head_y, 0.02, 0.22, 0.24, 0.22, skin_ivory)
     # Subtle sculpted brow, nose bridge & solemn dark eyes
-    _put(-0.048, head_y + 0.02, 0.134, 0.032, 0.020, 0.014, ink)
-    _put(0.048, head_y + 0.02, 0.134, 0.032, 0.020, 0.014, ink)
-    _put(0.0, head_y - 0.01, 0.136, 0.026, 0.065, 0.020, skin_ivory)
-    # Iconic circular golden nimbus (layered octagonal disc with clean Z separation!)
-    halo_z = -0.105
-    _put(0.0, head_y + 0.04, halo_z, 0.44, 0.44, 0.032, halo_rgb)
-    _put(0.0, head_y + 0.04, halo_z - 0.004, 0.42, 0.42, 0.024, halo_rgb, rot_z=45.0)
-    _put(0.0, head_y + 0.04, halo_z + 0.022, 0.34, 0.34, 0.014, gold_rgb)
+    _put(-0.048, head_y + 0.02, 0.136, 0.032, 0.020, 0.014, ink)
+    _put(0.048, head_y + 0.02, 0.136, 0.032, 0.020, 0.014, ink)
+    _put(0.0, head_y - 0.01, 0.140, 0.026, 0.065, 0.020, skin_ivory)
+    # Iconic circular golden nimbus (layered octagonal disc with >= 0.010u Z separation on front & back!)
+    halo_z = -0.155
+    _put(0.0, head_y + 0.04, halo_z, 0.44, 0.44, 0.036, halo_rgb)
+    _put(0.0, head_y + 0.04, halo_z, 0.42, 0.42, 0.016, halo_rgb, rot_z=45.0)
+    _put(0.0, head_y + 0.04, halo_z + 0.051, 0.34, 0.34, 0.012, gold_rgb)
     # Subtle warm gilded halo rim highlight (staggered Z thicknesses so cross bars never Z-fight)
-    _put(0.0, head_y + 0.04, halo_z + 0.010, 0.45, 0.03, 0.018, halo_rgb, emissive=True)
-    _put(0.0, head_y + 0.04, halo_z + 0.012, 0.03, 0.45, 0.024, halo_rgb, emissive=True)
+    _put(0.0, head_y + 0.04, halo_z, 0.45, 0.03, 0.056, halo_rgb, emissive=True)
+    _put(0.0, head_y + 0.04, halo_z, 0.03, 0.45, 0.076, halo_rgb, emissive=True)
 
     # 4. Variant-specific headwear, beard, arms & sacred attributes
     if v_name == "hierarch_blessing":
@@ -265,8 +265,8 @@ def add_orthodox_statue(
             _put(side * 0.28, 0.96, 0.06, 0.11, 0.28, 0.12, robe_rgb, rot_x=-24.0, rot_z=side * -34.0)
             _put(side * 0.37, 1.12, 0.13, 0.075, 0.11, 0.06, skin_ivory)
             # Folded sculpted ivory-and-gold angelic wings tucked behind the shoulders
-            _put(side * 0.26, 0.86, -0.138, 0.16, 0.68, 0.064, wing_ivory, rot_y=side * -18.0, rot_z=side * 8.0)
-            _put(side * 0.30, 0.92, -0.156, 0.05, 0.62, 0.076, gold_rgb, rot_y=side * -18.0, rot_z=side * 8.0)
+            _put(side * 0.26, 0.86, -0.138, 0.16, 0.68, 0.056, wing_ivory, rot_y=side * -18.0, rot_z=side * 8.0)
+            _put(side * 0.30, 0.92, -0.138, 0.05, 0.62, 0.082, gold_rgb, rot_y=side * -18.0, rot_z=side * 8.0)
 
     else:  # "censer_deacon"
         # Tonsured short hair (proud of forehead Z=+0.130) + twin vertical golden dalmatic bands + censer & icon plaque

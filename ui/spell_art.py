@@ -33,6 +33,11 @@ SPELL_ICON_ART: dict[str, str] = {
     "archmage_summon_stone_golem": "golem",
     "adept_fiddle": "lockpick",
     "archmage_stop": "time_stop",
+    "adept_bone_stir": "skeleton",
+    "archmage_shambling_wake": "zombie",
+    "wizard_summon_undead_cleric": "cleric",
+    "wizard_portal": "portal",
+    "wizard_unwind": "rewind",
 }
 
 _CLEAR: Pixel = (0, 0, 0, 0)

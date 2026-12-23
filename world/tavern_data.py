@@ -641,8 +641,11 @@ class TavernWorldData:
         self._floor1_boxes.append(BoxCollider(7.85, 12.0, 4.1, 5.0))
         # Back-bar shelves along East wall
         self._floor1_boxes.append(BoxCollider(10.8, 12.0, -4.2, 4.2))
-        # Roaring Stone Hearth on North wall
-        self._floor1_boxes.append(BoxCollider(-2.6, 2.6, 7.95, 9.5))
+        # Roaring Stone Hearth on North wall (including 0.75m stone apron)
+        self._floor1_boxes.append(BoxCollider(-2.6, 2.6, 7.22, 9.5))
+        # Five barstools in front of the East bar counter
+        for sz in BAR_STOOL_ZS:
+            self._floor1_boxes.append(BoxCollider(BAR_STOOL_X - 0.26, BAR_STOOL_X + 0.26, sz - 0.26, sz + 0.26))
         # Dining tables (including benches footprint)
         for tx, tz, hw, hd in self.tables:
             self._floor1_boxes.append(BoxCollider(tx - hw, tx + hw, tz - hd - 0.35, tz + hd + 0.35))
@@ -1080,6 +1083,19 @@ class TavernWorldData:
             for door in self.doors:
                 if not door.is_open:
                     x, z = _resolve_circle_box(x, z, player_radius, door.closed_collider())
+
+        # Same-floor NPC body collision (exclude innkeeper behind bar)
+        cur_floor = 1 if (current_y < 2.4 or on_chute) else 2
+        for npc in self.npcs:
+            if npc.floor != cur_floor or npc.role == "innkeeper":
+                continue
+            dx, dz = x - npc.x, z - npc.z
+            d2 = dx * dx + dz * dz
+            min_d = player_radius + 0.35
+            if 1e-6 < d2 < min_d * min_d:
+                d = math.sqrt(d2)
+                x = npc.x + (dx / d) * min_d
+                z = npc.z + (dz / d) * min_d
 
         return x, z
 

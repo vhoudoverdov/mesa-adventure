@@ -5,6 +5,7 @@ Run on demand or before merging PRs (zero impact on game runtime performance):
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import Any
 import unittest
 
@@ -30,12 +31,26 @@ def get_shared_offscreen_game():
     from ursina import Ursina
     import main
 
+    main.configure_ursina_environment()
     if _SHARED_URSINA_APP is None:
         _SHARED_URSINA_APP = Ursina(window_type="offscreen")
     args = main.build_parser().parse_args(["--no-save", "--biome", "crownwatch"])
     game = main.MesaUrsinaApp(args)
     _SHARED_OFFSCREEN = (_SHARED_URSINA_APP, game)
     return _SHARED_OFFSCREEN
+
+
+@contextmanager
+def stub_offscreen_mouse(x: float = 0.0, y: float = 0.0):
+    """Stub `ursina.mouse.x` / `mouse.y` in offscreen GraphicsBuffer mode where no OS pointer exists."""
+    from unittest.mock import PropertyMock, patch
+    from ursina import mouse
+
+    with (
+        patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=x),
+        patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=y),
+    ):
+        yield
 
 
 class TestOffscreenStartupSmoke(unittest.TestCase):
@@ -47,11 +62,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
 
         _app, game = get_shared_offscreen_game()
 
-        # Offscreen GraphicsBuffer has no OS mouse pointer; stub mouse x/y for UI hover/click ticks
-        with (
-            patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),
-            patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=0.0),
-        ):
+        with stub_offscreen_mouse():
             # 1. Tick overworld frames cleanly (interiors & tombs must NOT be eagerly built at startup;
             #    overworld terrain & prop chunks must be streamed, not all loaded at once!)
             for lazy_zone in ("tomb", "tavern", "library", "temple", "fortress", "bell_shrine", "castle"):
@@ -415,7 +426,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.catch_book.update(0.016, 1.0)
             game.catch_book.move_selection(1)
             game.catch_book.close_book()
-            # The app persists to the player's real save: leave no alchemy test residue behind.
+            # Clean up alchemy test items/effects on the shared `--no-save` profile before subsequent smoke tests.
             game.player_effects.active.clear()
             bag = game.profile.inventory.active_bag
             for idx, it in enumerate(list(bag.slots)):
@@ -425,7 +436,6 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             for key in [k for k in game.profile.catalog if k.startswith("pot_")]:
                 del game.profile.catalog[key]
             game.profile.get_profession("alchemy")
-            game.persist()
 
             # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
             self.assertFalse(game.show_exit_confirm)
@@ -685,15 +695,25 @@ def load_tests(
     standard_tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
-    """Run `TestOffscreenStartupSmoke` first on the fresh boot, then auto-discover the other `test_*_smoke.py` suites.
+    """Run `TestOffscreenStartupSmoke` first on the fresh boot, then local `TestCase`s and `test_*_smoke.py` suites.
 
     The story quest smoke test is a separate script, run by naming it on its own.
     """
     import importlib
     from pathlib import Path
+    import sys
 
     suite = unittest.TestSuite()
     suite.addTests(loader.loadTestsFromTestCase(TestOffscreenStartupSmoke))
+    this_mod = sys.modules[__name__]
+    for obj in vars(this_mod).values():
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, unittest.TestCase)
+            and obj is not unittest.TestCase
+            and obj is not TestOffscreenStartupSmoke
+        ):
+            suite.addTests(loader.loadTestsFromTestCase(obj))
     if pattern is not None:  # `unittest discover` already collects the other smoke modules itself
         return suite
     tests_dir = Path(__file__).resolve().parent

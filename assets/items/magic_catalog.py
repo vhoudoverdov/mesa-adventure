@@ -983,7 +983,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         req_level=78, req_stats=(("magic", 64),), vendor_sold=False,
     ),
     MagicArmorSpec(
-        "vestments_of_the_eternal_hourglass", "Vestments of the Eternal Hourglass", ItemRarity.SACRED, "caster", "legs", "caster_legs", "leather_cuisses",
+        "vestments_of_the_eternal_hourglass", "Vestments of the Eternal Hourglass", ItemRarity.SACRED, "caster", "legs", "caster_legs", "robe_skirt",
         1080, (13, 18), "Light", "Chrono-Woven Hem",
         "Layered silk-and-brocade leg vestments weighted with tiny gold hourglasses that steady footing across warped time.",
         (68, 52, 114), (244, 202, 88),

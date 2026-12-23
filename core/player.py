@@ -269,6 +269,8 @@ class ExplorerController:
         self._equipped_armor_key = key
 
         for ent in self._armor_overlay_parts:
+            ent.enabled = False
+            ent.parent = None
             destroy(ent)
         self._armor_overlay_parts.clear()
 

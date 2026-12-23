@@ -690,7 +690,7 @@ class CookingUI:
                 f"Success {cook_success_chance(lv, dish) * 100:.0f}%   Masterwork {masterwork_chance(lv, dish) * 100:.0f}%"
                 f"   (Masterwork needs Lv.{dish.min_level})"
             )
-        self._result_line.text = self.last_result_text
+        self._result_line.text = textwrap.fill(self.last_result_text, 56)
         self._name_line.text = ""
 
     def _refresh_forge(self) -> None:
@@ -755,7 +755,7 @@ class CookingUI:
                     f"Success {alch.brew_success_chance(lv, spec, contam / max(1, k)) * 100:.0f}%  "
                     f"Quintessence {alch.quintessence_chance(lv, spec, shiny) * 100:.0f}% (Lv.{spec.min_level}+)  Vials: {vials}"
                 )
-        self._result_line.text = self.last_result_text
+        self._result_line.text = textwrap.fill(self.last_result_text, 56)
         self._name_line.text = ""
 
     def update(self, dt: float = 0.0) -> None:

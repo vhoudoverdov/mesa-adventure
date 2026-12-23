@@ -4,6 +4,7 @@ from __future__ import annotations
 from core.ecology import active_ecology, set_active_ecology
 from tests._mesa_base import (
     MesaWorldTestCase,
+    get_wiki_data,
     BIOME_IDS,
     DEPOSIT_TYPES,
     FAST_TRAVEL_SPOTS,
@@ -156,7 +157,7 @@ class TestProfessions(MesaWorldTestCase):
         from assets.professions.forgecraft import FORGE_RECIPES
         from assets.professions.herbalism import HERB_CATALOG
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         profs = wiki_data.get("professions", [])
         self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG) + len(DISH_CATALOG) + len(POTION_CATALOG) + len(FORGE_RECIPES))
         self.assertEqual(len({p["id"] for p in profs}), len(profs))
@@ -220,7 +221,7 @@ class TestProfessions(MesaWorldTestCase):
 
         # Explorer's Guide wiki/data.json includes all 24 herbs with botanical species & 3D models
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         wiki_herbs = [p for p in wiki_data["professions"] if p["profession"] == "herbalism"]
         self.assertEqual(len(wiki_herbs), len(HERB_CATALOG))
         for wh in wiki_herbs:
@@ -571,6 +572,101 @@ class TestCooking(unittest.TestCase):
         self.assertIsNotNone(ix)
         self.assertEqual(ix.kind, "campfire")
         self.assertIsNone(world.find_nearby_campfire(fx + 40.0, fz + 40.0))
+
+
+class TestCookingBuffsAndMercFeeding(unittest.TestCase):
+    def test_all_dishes_build_well_fed_buff_and_scale_with_masterwork(self) -> None:
+        from assets.items import get_item
+        from assets.professions.cooking import DISH_CATALOG
+        from core.player_effects import PlayerEffectManager
+
+        mgr = PlayerEffectManager()
+        for d in DISH_CATALOG:
+            normal = get_item(d.id)
+            mw = get_item(d.masterwork_item_id)
+            self.assertIsNotNone(normal)
+            self.assertIsNotNone(mw)
+            fx_n = normal.build_effect()
+            fx_mw = mw.build_effect()
+            self.assertEqual(fx_n.stack_group, "well_fed")
+            self.assertEqual(fx_mw.stack_group, "well_fed")
+            self.assertGreater(fx_mw.duration_s, fx_n.duration_s)
+            mgr.apply_potion(fx_n)
+            mgr.apply_potion(fx_mw)
+            self.assertIn("well_fed", mgr.active)
+            self.assertEqual(mgr.active["well_fed"].duration_s, fx_mw.duration_s)
+
+    def test_mercenary_feed_dish_heals_and_buffs(self) -> None:
+        from assets.items import get_item
+        from assets.monsters.mercenary import create_mercenary
+        from assets.professions.cooking import DISH_CATALOG
+
+        merc = create_mercenary("merc_barbarian", 0.0, 0.0, 0.0, seed=5)
+        merc.hp = max(1, merc.max_hp - 15)
+        dish = get_item(DISH_CATALOG[0].masterwork_item_id)
+        gained, msg = merc.feed_dish(dish)
+        self.assertGreater(gained, 0)
+        self.assertIn("Well-Fed", msg)
+        self.assertGreater(merc.bless_timer, 0.0)
+        self.assertGreater(merc.bless_damage_bonus, 0)
+        self.assertGreater(merc.regen_timer, 0.0)
+
+
+class _SpecIconModel:
+    name = "cube"
+    vertices = ()
+
+
+class _SpecIconEnt:
+    """Minimal stand-in for an Ursina entity (position / rotation / scale / color / model / children)."""
+
+    def __init__(self, pos=(0, 0, 0), scale=(1, 1, 1), rot=(0, 0, 0), color=(1.0, 0.0, 0.0, 1.0), model=True, enabled=True):
+        self.position, self.rotation, self.scale, self.color = pos, rot, scale, color
+        self.model = _SpecIconModel() if model else None
+        self.enabled = enabled
+        self.children: list[_SpecIconEnt] = []
+
+
+class SpecimenIconTests(unittest.TestCase):
+    def test_collects_nested_boxes_and_skips_disabled_or_invisible(self) -> None:
+        from ui.specimen_icons import collect_boxes
+
+        holder = _SpecIconEnt(model=False)
+        body = _SpecIconEnt(scale=(2, 1, 1))
+        body.children.append(_SpecIconEnt(pos=(1, 0, 0), scale=(0.5, 0.5, 0.5)))
+        holder.children += [body, _SpecIconEnt(enabled=False), _SpecIconEnt(color=(1, 1, 1, 0.0)), _SpecIconEnt(model=False)]
+        boxes = collect_boxes(holder)
+        self.assertEqual(len(boxes), 2)
+        corners, rgba = boxes[0]
+        self.assertEqual(corners.shape, (8, 3))
+        self.assertEqual(rgba, (255, 0, 0, 255))
+        self.assertAlmostEqual(float(boxes[1][0][:, 0].mean()), 2.0, places=5)
+
+    def test_render_icon_fits_size_and_draws_shaded_faces(self) -> None:
+        import numpy as np
+        from ui.specimen_icons import ICON_H, ICON_W, collect_boxes, render_icon
+
+        holder = _SpecIconEnt(model=False)
+        holder.children.append(_SpecIconEnt(scale=(3, 1, 1), color=(0.2, 0.7, 0.3, 1.0)))
+        img = render_icon(collect_boxes(holder))
+        self.assertEqual(img.size, (ICON_W, ICON_H))
+        px = np.array(img)
+        self.assertGreater(int((px[..., 3] > 200).sum()), 200)
+        self.assertEqual(int(px[0, 0, 3]), 0)
+        self.assertGreater(len({tuple(p[:3]) for p in px.reshape(-1, 4) if p[3] > 250}), 3)
+
+    def test_silhouette_is_one_flat_colour_and_empty_input_is_transparent(self) -> None:
+        import numpy as np
+        from ui.specimen_icons import SILHOUETTE_RGB, collect_boxes, render_icon
+
+        holder = _SpecIconEnt(model=False)
+        holder.children.append(_SpecIconEnt(scale=(2, 1, 1), rot=(0, 25, 0)))
+        sil = render_icon(collect_boxes(holder), silhouette=True)
+        px = np.array(sil).reshape(-1, 4)
+        solid = px[px[:, 3] > 250][:, :3].astype(int)
+        self.assertGreater(len(solid), 100)
+        self.assertLessEqual(int(np.abs(solid - np.array(SILHOUETTE_RGB)).max()), 14)
+        self.assertEqual(int(np.array(render_icon([]))[..., 3].max()), 0)
 
 
 if __name__ == "__main__":

@@ -405,9 +405,9 @@ def build_status_glyph(kind: str, parent: Entity | None = None) -> Entity:
     elif kind == "sleep":  # three drifting Zs
         for _ in range(3):
             it = _glyph_item(root)
-            _item_cube(it, (0.0, 0.11, 0.0), (0.24, 0.05, 0.05), hi_rgb)
-            _item_cube(it, (0.0, -0.11, 0.0), (0.24, 0.05, 0.05), hi_rgb)
-            _item_cube(it, (0.0, 0.0, 0.0), (0.30, 0.05, 0.05), main_rgb, (0.0, 0.0, -38.0))
+            _item_cube(it, (0.0, 0.11, 0.0), (0.24, 0.05, 0.068), hi_rgb)
+            _item_cube(it, (0.0, -0.11, 0.0), (0.24, 0.05, 0.068), hi_rgb)
+            _item_cube(it, (0.0, 0.0, 0.0), (0.30, 0.05, 0.032), main_rgb, (0.0, 0.0, -38.0))
             root.items.append(it)  # type: ignore[attr-defined]
     elif kind == "dread":  # wide, shaking eyes + sweat drops
         eyes = _glyph_item(root)
@@ -430,6 +430,7 @@ def build_status_glyph(kind: str, parent: Entity | None = None) -> Entity:
             _item_cube(it, (0.0, -0.14, 0.0), (0.05, 0.05, 0.06), hot)
             _item_cube(it, (-0.07, 0.085, 0.04), (0.04, 0.04, 0.03), hi_rgb)
             root.items.append(it)  # type: ignore[attr-defined]
+    pose_status_glyph(root, 0.0, 0.0, 0.0, 0.0)
     return root
 
 

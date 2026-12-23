@@ -128,7 +128,7 @@ class AuctionHouseUI:
                                             on_click=self.close, size=0.026, base_order=150)
         self._lock_btn = PadlockToggleButton(parent=self.root, position=(hw - 0.092, hh - 0.050, -0.27),
                                              on_click=self.toggle_lock, size=0.026, base_order=150, locked=True)
-        self._collect_btn = _Button(self.root, 0.50, 0.352, 0.20, 0.036, "Collect", self._collect, (46, 120, 70))
+        self._collect_btn = _Button(self.root, 0.385, 0.352, 0.175, 0.034, "Collect", self._collect, (46, 120, 70))
 
         # List column
         _ui_layer(Entity(parent=self.root, model="quad", position=(-0.265, -0.025, -0.22), scale=(0.60, 0.55),
@@ -156,7 +156,7 @@ class AuctionHouseUI:
         _ui_layer(Entity(parent=self.root, model="quad", position=(0.325, -0.025, -0.22), scale=(0.48, 0.55),
                          color=color.rgba32(226, 210, 174, 240)), 136)
         self._d_name = _text(0.325, 0.226, 0.80, (44, 30, 20))
-        self._d_lines = [_text(0.10, 0.170 - i * 0.0285, 0.58, (52, 36, 24), (-0.5, 0)) for i in range(11)]
+        self._d_lines = [_text(0.10, 0.174 - i * 0.0255, 0.56, (52, 36, 24), (-0.5, 0)) for i in range(12)]
         self._bid_lbl = _text(0.325, -0.150, 0.70, (40, 48, 96))
         by = -0.190
         self._b_min = _Button(self.root, 0.135, by, 0.070, 0.034, "Min", lambda: self._set_bid("min"))
@@ -164,18 +164,18 @@ class AuctionHouseUI:
         self._b_inc = _Button(self.root, 0.291, by, 0.070, 0.034, "+5%", lambda: self._set_bid("inc"))
         self._b_inc2 = _Button(self.root, 0.369, by, 0.070, 0.034, "+25%", lambda: self._set_bid("inc2"))
         self._b_watch = _Button(self.root, 0.490, by, 0.080, 0.034, "Watch", self._do_watch, (120, 96, 52))
-        self._b_bid = _Button(self.root, 0.240, -0.265, 0.170, 0.040, "Place Bid", self._do_bid, (46, 98, 150))
-        self._b_buy = _Button(self.root, 0.410, -0.265, 0.170, 0.040, "Buyout", self._do_buyout, (150, 98, 40))
+        self._b_bid = _Button(self.root, 0.232, -0.265, 0.170, 0.040, "Place Bid", self._do_bid, (46, 98, 150))
+        self._b_buy = _Button(self.root, 0.418, -0.265, 0.170, 0.040, "Buyout", self._do_buyout, (150, 98, 40))
         self._b_cancel = _Button(self.root, 0.325, -0.265, 0.24, 0.040, "Withdraw Auction", self._do_cancel, (140, 60, 50))
         # Sell controls
-        self._s_start = _text(0.100, -0.120, 0.64, (40, 48, 96), (-0.5, 0))
-        self._s_buy = _text(0.100, -0.162, 0.64, (40, 48, 96), (-0.5, 0))
+        self._s_start = _text(0.100, -0.124, 0.64, (40, 48, 96), (-0.5, 0))
+        self._s_buy = _text(0.100, -0.164, 0.64, (40, 48, 96), (-0.5, 0))
         self._s_dur = _text(0.100, -0.204, 0.64, (40, 48, 96), (-0.5, 0))
         self._sb = [
-            _Button(self.root, 0.462, -0.120, 0.062, 0.030, "-10%", lambda: self._adj("start", 0.9)),
-            _Button(self.root, 0.528, -0.120, 0.062, 0.030, "+10%", lambda: self._adj("start", 1.1)),
-            _Button(self.root, 0.462, -0.162, 0.062, 0.030, "-10%", lambda: self._adj("buy", 0.9)),
-            _Button(self.root, 0.528, -0.162, 0.062, 0.030, "+10%", lambda: self._adj("buy", 1.1)),
+            _Button(self.root, 0.462, -0.124, 0.062, 0.030, "-10%", lambda: self._adj("start", 0.9)),
+            _Button(self.root, 0.528, -0.124, 0.062, 0.030, "+10%", lambda: self._adj("start", 1.1)),
+            _Button(self.root, 0.462, -0.164, 0.062, 0.030, "-10%", lambda: self._adj("buy", 0.9)),
+            _Button(self.root, 0.528, -0.164, 0.062, 0.030, "+10%", lambda: self._adj("buy", 1.1)),
             _Button(self.root, 0.507, -0.204, 0.100, 0.030, "Duration", self._cycle_dur),
         ]
         self._b_list = _Button(self.root, 0.325, -0.265, 0.24, 0.040, "List for Auction", self._do_list, (46, 120, 70))
@@ -236,7 +236,13 @@ class AuctionHouseUI:
             self._dragging_panel = False
             return
         mx, my = float(mouse.x), float(mouse.y)
-        if not self._dragging_panel and self.is_pointer_over() and abs(my - self.root.y - 0.30) > 0.03:
+        if not self._dragging_panel and self.is_pointer_over():
+            if self._lock_btn.is_pointer_over() or self._close_btn.is_pointer_over():
+                return
+            # Only start panel drag from the header/border area, not over interactive tabs/buttons/rows
+            lx, ly = mx - float(self.root.x), my - float(self.root.y)
+            if ly < 0.325 or (0.295 <= lx <= 0.475 and 0.330 <= ly <= 0.375):
+                return
             self._dragging_panel = True
             self._drag_off = (float(self.root.x) - mx, float(self.root.y) - my)
         if self._dragging_panel:
@@ -390,21 +396,25 @@ class AuctionHouseUI:
             if isinstance(r, Listing):
                 price = r.current_bid or r.start_bid
                 lead = "  (you lead)" if r.bidder_id == PLAYER else ("  *" if r.uid in self._ah.watched else "")
-                self._row_l[i].text = r.name + lead
+                lbl = r.name + lead
+                self._row_l[i].text = lbl if len(lbl) <= 42 else (lbl[:39] + "...")
                 self._row_l[i].color = color.rgb32(*_RARITY_RGB.get(r.rarity, (52, 36, 24)))
                 self._row_r[i].text = f"{r.hours_left}h  {format_copper(price)}"
             elif isinstance(r, SupplyLot):
-                self._row_l[i].text = f"[Board] {r.name} x{r.qty}"
+                lbl = f"[Board] {r.name} x{r.qty}"
+                self._row_l[i].text = lbl if len(lbl) <= 42 else (lbl[:39] + "...")
                 self._row_l[i].color = color.rgb32(36, 102, 72)
                 self._row_r[i].text = f"{r.hours_left}h  {format_copper(r.unit_price)}/ea"
             elif isinstance(r, tuple):
                 it = r[2]
                 qty_tag = f" x{it.quantity}" if getattr(it, "quantity", 1) > 1 else ""
-                self._row_l[i].text = str(it.name) + qty_tag
+                lbl = str(it.name) + qty_tag
+                self._row_l[i].text = lbl if len(lbl) <= 42 else (lbl[:39] + "...")
                 self._row_l[i].color = color.rgb32(*_RARITY_RGB.get(str(it.rarity), (52, 36, 24)))
                 self._row_r[i].text = format_copper(int(it.value_copper))
             else:
-                self._row_l[i].text = str(r["name"])
+                lbl = str(r["name"])
+                self._row_l[i].text = lbl if len(lbl) <= 42 else (lbl[:39] + "...")
                 self._row_l[i].color = color.rgb32(*_RARITY_RGB.get(str(r["rarity"]), (52, 36, 24)))
                 if r["price"]:
                     who = "your sale" if r["mine"] else f"to {r['to']}"

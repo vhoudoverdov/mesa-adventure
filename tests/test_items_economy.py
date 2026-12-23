@@ -471,7 +471,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         # 3. Wiki data.json exports all 182 items with valid humanoid 3D armor & shield models
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        from tests._mesa_base import get_wiki_data
+        wiki_data = get_wiki_data()
         from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG, RARE_PET_CATALOG
 
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG) + len(DROP_ONLY_PET_CATALOG) + len(RARE_PET_CATALOG))
@@ -685,7 +686,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         # 4. Wiki exports all trinkets with valid 3D models
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        from tests._mesa_base import get_wiki_data
+        wiki_data = get_wiki_data()
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
         self.assertEqual(len(trinket_wiki), 43)
         for it in trinket_wiki:
@@ -810,7 +812,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from pathlib import Path
 
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        from tests._mesa_base import get_wiki_data
+        wiki_data = get_wiki_data()
         items = wiki_data["items"]
         self.assertGreaterEqual(len(items), 110)
 
@@ -1768,7 +1771,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(c_stats.shield_armor_bonus, 5)
 
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        from tests._mesa_base import get_wiki_data
+        wiki_data = get_wiki_data()
         shield_wiki = [it for it in wiki_data["items"] if it["subtype"] == "shield"]
         self.assertEqual(len(shield_wiki), 22)
         self.assertTrue(all(it["category"] == "armor" and it["taxonomy_path"] == "Item > Armor > Shield" for it in shield_wiki))

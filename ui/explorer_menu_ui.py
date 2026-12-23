@@ -566,7 +566,7 @@ class ExplorerTradeUI:
                         scale=0.46,
                         color=color.rgb32(255, 244, 198),
                     ),
-                    94,
+                    98,
                 )
                 coords_out.append((sx, sy))
                 bgs_out.append(bg)
@@ -655,7 +655,8 @@ class ExplorerTradeUI:
         for i, (_, item) in enumerate(s.explorer_offer.items[:TRADE_GRID_SLOTS]):
             sx, sy = self._explorer_slots_xy[i]
             ic = _build_item_icon(self.root, item.icon_key, bin_base=88, unmet=False, item=item)
-            ic.position = (sx, sy + 0.004)
+            ic.position = (sx, sy + 0.002)
+            ic.scale = (0.82, 0.82, 1.0)
             self._explorer_icons[i] = ic
             if int(getattr(item, "quantity", 1)) > 1:
                 self._explorer_qty_texts[i].text = str(item.quantity)
@@ -670,7 +671,8 @@ class ExplorerTradeUI:
         for i, (_, item) in enumerate(s.player_offer.items[:TRADE_GRID_SLOTS]):
             sx, sy = self._player_slots_xy[i]
             ic = _build_item_icon(self.root, item.icon_key, bin_base=88, unmet=False, item=item)
-            ic.position = (sx, sy + 0.004)
+            ic.position = (sx, sy + 0.002)
+            ic.scale = (0.82, 0.82, 1.0)
             self._player_icons[i] = ic
             if int(getattr(item, "quantity", 1)) > 1:
                 self._player_qty_texts[i].text = str(item.quantity)

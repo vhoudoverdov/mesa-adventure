@@ -45,15 +45,20 @@ class BellShrineWorldData:
         self.elevator_timer: float = 0.0
         self._swapped_midway: bool = False
 
-        # Upper belfry AABBs: 4 corner buttress piers + north altar
+        # Upper belfry AABBs: 4 corner buttress piers + north altar + lantern posts + south door jambs/standoff
         self._upper_aabbs: list[tuple[float, float, float, float]] = [
             (-8.8, -6.2, -8.8, -6.2),
             (6.2, 8.8, -8.8, -6.2),
             (-8.8, -6.2, 6.2, 8.8),
             (6.2, 8.8, 6.2, 8.8),
             (-1.9, 1.9, 6.8, 8.8),
+            (-2.56, -2.24, -BELL_SHRINE_HALF_Z + 1.04, -BELL_SHRINE_HALF_Z + 1.36),
+            (2.24, 2.56, -BELL_SHRINE_HALF_Z + 1.04, -BELL_SHRINE_HALF_Z + 1.36),
+            (-1.98, -1.32, -BELL_SHRINE_HALF_Z, -BELL_SHRINE_HALF_Z + 0.52),
+            (1.32, 1.98, -BELL_SHRINE_HALF_Z, -BELL_SHRINE_HALF_Z + 0.52),
+            (-1.32, 1.32, -BELL_SHRINE_HALF_Z, -BELL_SHRINE_HALF_Z + 0.26),
         ]
-        # Lower Undercroft AABBs: 4 gnarled root-bound cistern piers + 2 half-buried sunken bells
+        # Lower Undercroft AABBs: 4 gnarled root-bound cistern piers + 2 half-buried sunken bells + portal jambs
         self._lower_aabbs: list[tuple[float, float, float, float]] = [
             (-8.6, -5.8, -8.6, -5.8),
             (5.8, 8.6, -8.6, -5.8),
@@ -61,6 +66,9 @@ class BellShrineWorldData:
             (5.8, 8.6, 5.8, 8.6),
             (-6.6, -4.4, -1.1, 1.1),
             (4.4, 6.6, -1.1, 1.1),
+            (-1.98, -1.32, BELL_SHRINE_HALF_Z - 0.60, BELL_SHRINE_HALF_Z),
+            (1.32, 1.98, BELL_SHRINE_HALF_Z - 0.60, BELL_SHRINE_HALF_Z),
+            (-1.32, 1.32, BELL_SHRINE_HALF_Z - 0.28, BELL_SHRINE_HALF_Z),
         ]
 
     @property
@@ -161,6 +169,8 @@ class BellShrineWorldData:
                         z = min_z - r
                     else:
                         z = max_z + r
+        x = max(-BELL_SHRINE_HALF_X + r, min(BELL_SHRINE_HALF_X - r, x))
+        z = max(-BELL_SHRINE_HALF_Z + r, min(BELL_SHRINE_HALF_Z - r, z))
         return x, z
 
     def is_near_exit(self, px: float, pz: float, radius: float = 2.25) -> bool:
