@@ -124,6 +124,7 @@ class StoryQuestSpec:
     copper: int = 0
     trade: Trade | None = None
     hints: tuple[tuple[str, str], ...] = ()  # (step, what the person says)
+    summary: str = ""  # plain-language goal shown under the flavor text when the quest is offered
 
 
 _BRAMWELL = "Bramwell at The Pinecrest Inn"
@@ -139,6 +140,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Bring the satchel to Bramwell", "quest_satchel"),),
         "That ring is from my own mugs. Here, the letter isn't mine to open. You found it, you carry it.",
         consumes=("quest_satchel",), grants=("quest_sealed_letter",), xp=40, copper=20,
+        summary=(
+            "Take the satchel to Bramwell, the innkeeper at The Pinecrest Inn. The cider ring on the flap looks "
+            "like it came from there."
+        ),
     ),
     StoryQuestSpec(
         "story_02_room", "The Room at the Top of the Stairs",
@@ -147,6 +152,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Search the empty rooms upstairs", "quest_chart_east"),),
         "Red sands, is it? That's the old tomb on the mesa. Keep the chart. It's no use to me.",
         xp=60, copper=30,
+        summary=(
+            "Search the empty guest rooms upstairs at The Pinecrest Inn for anything the courier left behind, "
+            "then show Bramwell what you find."
+        ),
     ),
     StoryQuestSpec(
         "story_03_red_sands", "Red Sands",
@@ -157,6 +166,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
          Goal("Show Halvar both halves", "quest_chart_east")),
         "Top of the world, eh? Not me. But I know who you mean. Hold on to those.",
         xp=150, copper=80,
+        summary=(
+            "Search the Sun Tomb sanctum for the other half of the courier's star chart, then take both halves to "
+            "Old Halvar in the Alpine Peaks."
+        ),
     ),
     # --- Act II: The Astronomer
     StoryQuestSpec(
@@ -168,6 +181,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
          Goal("Carry the west half", "quest_chart_west")),
         "Fish. Oh, you wonderful thing. Now give me those halves... yes. Yes, that is the night I mean.",
         consumes=("ing_glacial_char", "quest_chart_east", "quest_chart_west"), xp=180, copper=90,
+        summary=(
+            "Fish up a Glacial Char in the Alpine Peaks, then bring it and both chart halves to Astrid at the "
+            "Star Sanctum."
+        ),
     ),
     StoryQuestSpec(
         "story_05_cracked_eye", "A Cracked Eye",
@@ -177,6 +194,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Bring Ysolde a Wolf Pelt", "hide_wolf_pelt"),),
         "For glass, is it? Wrap it in this. As for the glass itself, ask the dwarf under the mountain.",
         consumes=("hide_wolf_pelt",), grants=("quest_lens_wrapping",), xp=200, copper=100,
+        summary=(
+            "Astrid needs a new lens. Get a Wolf Pelt from the snow wolves and take it to Ysolde Kask at the "
+            "Boreal Lodge."
+        ),
     ),
     StoryQuestSpec(
         "story_06_deep_glass", "Glass from the Deep",
@@ -186,6 +207,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
          Goal("Bring the wrapping to Brokk", "quest_lens_wrapping")),
         "Don't breathe on it. There. Best thing I've ground in forty years, and it's going to a stargazer.",
         consumes=("quest_anvil_glass", "quest_lens_wrapping"), grants=("quest_astrid_lens",), xp=350, copper=180,
+        summary=(
+            "Recover the fused glass from the Echoing Caverns sanctum, then take it and the lens wrapping to "
+            "Brokk Ironvein at the Deepforge to be ground."
+        ),
     ),
     StoryQuestSpec(
         "story_07_number", "The Number",
@@ -194,6 +219,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Carry the lens to Astrid", "quest_astrid_lens"),),
         "...Seven. There were seven. Give me a moment before I tell you where.",
         consumes=("quest_astrid_lens",), xp=220, copper=100,
+        summary=(
+            "Deliver the finished lens to Astrid at the Star Sanctum so they can count the falling lights "
+            "properly."
+        ),
     ),
     # --- Act III: What the Dead Know
     StoryQuestSpec(
@@ -204,6 +233,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Search the Smuggler's Grotto", "quest_tide_shard"),),
         "That's what I've been hearing against the hull at night. Take no offence if I'm glad to see it gone.",
         consumes=("quest_tide_shard",), xp=400, copper=200,
+        summary=(
+            "Track the second fallen light: recover its shard from the Smuggler's Grotto sanctum and bring it to "
+            "Navigator Orlan at Coral Cove."
+        ),
     ),
     StoryQuestSpec(
         "story_09_ferry", "Ring for the Ferry",
@@ -217,6 +250,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         consumes=("ing_redcap_toadstool",), xp=300, copper=150,
         hints=((WICK_STEP, "Three red caps in your pocket before you touch that rope. The fen likes to be "
                            "paid. Maren will tell you the rest, if you come back."),),
+        summary=(
+            "Ask Old Wick in Lantern Fen how to call the ferry. Gather 3 Redcap Toadstools, ring the Bell-Shrine "
+            "while carrying them, then see Bog-Witch Maren."
+        ),
     ),
     StoryQuestSpec(
         "story_10_page", "A Page for a Page",
@@ -226,6 +263,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Search the Ossuary sanctum", "quest_bone_page"),),
         "Our half of the bargain: a shelf number. Someone tried to warn you all, once. Politely, in writing.",
         consumes=("quest_bone_page",), grants=("quest_shelf_mark",), xp=450, copper=240,
+        summary=(
+            "Learn why the dead are rising: recover the Bone-Bound Page from the Ossuary sanctum and trade it to "
+            "Tamsin Rook at Gallowmere Cemetery."
+        ),
     ),
     # --- Act IV: The Sealed Warning
     StoryQuestSpec(
@@ -238,6 +279,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         trade=Trade(ALDOUS_ID, "quest_shelf_mark", "quest_unopened_copy",
                     "\"Where did you get that number? ...No. Don't tell me. Take it to the Temple, and don't "
                     "read it on the way.\""),
+        summary=(
+            "Show the shelf number to Archivist Aldous at Crownwatch Library, then take the copy they give you, "
+            "unread, to Brother Aldric at Crownwatch Temple."
+        ),
     ),
     StoryQuestSpec(
         "story_12_return", "Return to Sender",
@@ -248,6 +293,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
          Goal("Search the Cinderstead crater", "quest_cinder_shard")),
         "That was my sister's door. Thank you. The Greenwood lot have been mapping the graves; look at their table.",
         consumes=("quest_sealed_letter", "quest_cinder_shard"), xp=350, copper=180,
+        summary=(
+            "Deliver the letter at last: recover a Cinder Shard from the Cinderstead crater and bring both to "
+            "Watchman Malachi."
+        ),
     ),
     StoryQuestSpec(
         "story_13_table", "Notes on a Planning Table",
@@ -256,6 +305,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Search the Forsaken Chapel", "quest_reliquary"),),
         "You set the reliquary on the map. Under it, in fresh ink: \"The stargazer should hear this.\"",
         consumes=("quest_reliquary",), xp=550, copper=300,
+        summary=(
+            "Find out what is being put back in the graves: recover the reliquary from the Forsaken Chapel "
+            "sanctum and bring it to this table."
+        ),
     ),
     # --- Act V: The Falling Stars
     StoryQuestSpec(
@@ -267,6 +320,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
          Goal("Search the Astral Realm", "quest_starless_shard")),
         "Six accounted for. The seventh fell first, and someone built a castle on it. Ask the captain.",
         consumes=("quest_keep_shard", "quest_drowned_shard", "quest_starless_shard"), xp=900, copper=500,
+        summary=(
+            "Recover three star shards from the sanctums of the Shattered Keep, Desecrated Fane and Astral Realm, "
+            "in any order, then return to Astrid."
+        ),
     ),
     StoryQuestSpec(
         "story_15_crown", "Under the Crown",
@@ -276,6 +333,10 @@ STORY_QUESTS: tuple[StoryQuestSpec, ...] = (
         (Goal("Search the Crownwatch Catacombs", "quest_cold_heart"),),
         "It's quiet. For the first time in weeks the whole sky is quiet. Here. This one stayed warm.",
         consumes=("quest_cold_heart",), grants=(REWARD_CHARM_ID,), xp=1500, copper=900,
+        summary=(
+            "Go through the sealed door to the Crownwatch Catacombs, recover what lies in the sanctum, and take "
+            "it to Astrid."
+        ),
     ),
 )
 STORY_BY_ID: dict[str, StoryQuestSpec] = {s.quest_id: s for s in STORY_QUESTS}
@@ -289,6 +350,12 @@ class StoryNote:
     body: str
     action: str = ""
     quest_id: str = ""
+    summary: str = ""
+
+
+def offer_note(spec: StoryQuestSpec, action: str = "accept") -> StoryNote:
+    """The window that introduces `spec`: its flavor text plus the plain-language goal."""
+    return StoryNote(spec.title, spec.flavor, action, spec.quest_id, spec.summary)
 
 
 def _count(quest_log: QuestLog, inventory: Any, item_id: str) -> int:
@@ -420,14 +487,14 @@ def use_site(site: str, quest_log: QuestLog, pack: Any, stash: Any) -> tuple[boo
         return False, "", None
     spec = next_spec(quest_log)
     if site == JOURNAL_SITE:
-        return True, "", StoryNote(spec.title, spec.flavor, "accept", spec.quest_id)
+        return True, "", offer_note(spec)
     item_id = next(i for i, s in ITEM_SITES.items() if s == site)
     if not _give(pack, item_id):
         return False, "Your pack is full.", None
     note = None
     if site == SATCHEL_SITE and spec is not None:
         accept(quest_log, spec.quest_id)
-        note = StoryNote(spec.title, spec.flavor)
+        note = offer_note(spec, "")  # already accepted: the window only closes
     quest_log.sync_items()
     return True, f"You picked up: {item_name(item_id)}.", note
 
@@ -438,7 +505,7 @@ def npc_note(quest_log: QuestLog, pack: Any, stash: Any, npc_id: str) -> StoryNo
     if quest is None:
         spec = next_spec(quest_log)
         if spec is not None and spec.giver_npc == npc_id:
-            return StoryNote(spec.title, spec.flavor, "accept", spec.quest_id)
+            return offer_note(spec)
         return None
     spec = STORY_BY_ID[quest.template_id]
     quest_log.sync_items()

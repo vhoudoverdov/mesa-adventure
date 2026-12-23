@@ -818,7 +818,7 @@ class QuestLogPage:
         # Expanded view of one quest (opened by clicking its card)
         self._detail_id: str | None = None
         self._detail_root = Entity(parent=self.root, enabled=False)
-        _quad(self._detail_root, (-0.006, -0.018), (0.498, 0.584), (88, 64, 44, 250), 51)
+        self._detail_bg = _quad(self._detail_root, (-0.006, -0.018), (0.498, 0.584), (88, 64, 44, 250), 51)
         self._detail_title = _txt(self._detail_root, "", (-0.238, 0.258), 0.66, (246, 206, 108), 56, origin=(-0.5, 0.5))
         self._detail_status = _txt(self._detail_root, "", (-0.238, 0.0), 0.50, (201, 182, 140), 56, origin=(-0.5, 0.5))
         self._detail_body = _txt(self._detail_root, "", (-0.238, 0.0), 0.54, (241, 228, 196), 56, origin=(-0.5, 0.5))
@@ -919,7 +919,8 @@ class QuestLogPage:
                 self.on_errand()
             return True
         if key == "left mouse down" and self._detail_id is not None:
-            if abs(mx - self._BACK_X) <= 0.06 and abs(my - self._BACK_Y) <= 0.016:
+            bg = self._detail_bg  # the whole card goes back; "< Back" sits inside it
+            if abs(mx - bg.x) <= bg.scale_x * 0.5 and abs(my - bg.y) <= bg.scale_y * 0.5:
                 self.close_detail()
                 return True
             return False
