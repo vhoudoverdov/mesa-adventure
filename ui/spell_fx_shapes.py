@@ -148,6 +148,40 @@ def build_frozen_analog_clock(parent: Entity | None = None) -> Entity:
     return root
 
 
+# Golden halo shown briefly over the player after respawning and a mercenary after being revived
+REVIVE_HALO_SECONDS: float = 3.0
+REVIVE_HALO_Y: float = 2.02
+_REVIVE_HALO_RINGS: tuple[tuple[tuple[float, float, float], tuple[int, int, int, int]], ...] = (
+    ((0.32, 0.7, 0.32), (255, 224, 96, 245)),
+    ((0.37, 0.45, 0.37), (255, 210, 72, 75)),  # soft outer glow
+)
+
+
+def build_revive_halo(parent: Entity, y: float = REVIVE_HALO_Y) -> Entity:
+    """Build the halo above a rig's head; the caller animates it and destroys it."""
+    root = Entity(parent=parent, position=(0.0, y, 0.0))
+    for scale, rgba in _REVIVE_HALO_RINGS:
+        Entity(
+            parent=root,
+            model=make_rising_ring_mesh(),
+            scale=scale,
+            color=color.rgba32(*rgba),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+    return root
+
+
+def animate_revive_halo(root: Entity, remaining: float, dt: float, y: float = REVIVE_HALO_Y) -> None:
+    """Bob, spin and fade out a halo with `remaining` seconds left."""
+    root.y = y + 0.05 * math.sin((REVIVE_HALO_SECONDS - remaining) * 4.5)
+    root.rotation_y = (root.rotation_y + 90.0 * dt) % 360.0
+    fade = min(1.0, remaining / 0.6)
+    for ring, (_scale, rgba) in zip(root.children, _REVIVE_HALO_RINGS):
+        ring.alpha = (rgba[3] / 255.0) * fade
+
+
 def make_rising_ring_mesh(
     segments: int = 24,
     inner_r: float = 0.58,

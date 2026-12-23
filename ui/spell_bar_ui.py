@@ -4,6 +4,7 @@ The bar owns spell dragging (from the spellbook) and dragging between its own sl
 from the pack arrive through `drop_item`:
   * a spell or item released over a slot goes there, locked or not;
   * pressing and releasing a slot without moving uses it;
+  * right-clicking a spell aims it instead (`main._aim_action_slot`);
   * only while unlocked: dragging slot to slot swaps them, dragging a slot off the bar clears it,
     and dragging the grip, frame or an empty slot moves the bar.
 The slot contents live in `core.action_bar.ActionBar`; the X hides the bar until the spellbook is opened again.

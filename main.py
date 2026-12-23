@@ -180,7 +180,8 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg; auto-unsheaths)
-  Ctrl + LMB             Target & cast equipped magic staff/wand spell charge
+  Ctrl + LMB             Target & cast equipped staff/wand/mace spell charge
+  RMB on action bar      Aim that spell: LMB a target (RMB / Esc cancels)
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
@@ -691,8 +692,7 @@ class MesaUrsinaApp:
         )
         self.pending_split: PendingSplit | None = None
         self._split_click_suppress_until: float = 0.0
-        self._rmb_press_pos: tuple[float, float] | None = None
-        self._rmb_press_t: float = 0.0
+        self._rmb_on_bar: bool = False
         self.split_modal = StackSplitModal(
             on_confirm=self._on_split_modal_confirm,
             on_cancel=self._on_split_modal_cancel,
@@ -2360,7 +2360,7 @@ class MesaUrsinaApp:
             return
         self.ko_root.enabled = False
         self.player.clear_ko_pose()
-        self.player.trigger_respawn_halo(3.0)
+        self.player.trigger_respawn_halo()
         self.combat.respawn(self.active_monsters)
         self.combat_vis.clear_projectiles()
         self.player_effects.dispel_all()
@@ -2557,6 +2557,8 @@ class MesaUrsinaApp:
             self.profile.currency.spend(cost)
             merc_roster.revive(self.profile.merc_roster, species_id)
             ok, _msg = self._hire_mercenary_contract(species_id, free=True)  # rejoins the party, no hire fee
+            if ok:
+                self.combat_vis.show_revive_halo(self.active_mercenary.id)
             self.inventory_ui.refresh_currency()
             self.persist()
             line = f"{name} walks again, and returns to your side with their gear. Light keep them."
@@ -2630,9 +2632,12 @@ class MesaUrsinaApp:
         from core.blocking import step_raise
 
         p = self.player
+        if not held_keys["right mouse"]:
+            self._rmb_on_bar = False
         want = bool(
             p.has_shield
             and held_keys["right mouse"]
+            and not self._rmb_on_bar  # that press aimed an action bar spell
             and not typing_chat
             and not player_stopped
             and not self.inventory_ui.is_open
@@ -2811,7 +2816,7 @@ class MesaUrsinaApp:
         )
 
     def _is_staff_charge_targeting_active(self) -> bool:
-        """Return True when holding Ctrl with a charged staff/wand ready to target-cast."""
+        """Return True when holding Ctrl with a charged staff, wand or mace ready to target-cast."""
         if self._pending_spell_target is not None:
             return False
         if not self._is_staff_charge_modifier_held():
@@ -2837,13 +2842,13 @@ class MesaUrsinaApp:
             return False
         if not self.combat.has_weapon_equipped:
             return False
-        from assets.weapons.base import InventoryStaffWeapon
+        from assets.weapons.base import InventoryMaceWeapon, InventoryStaffWeapon
 
         wpn = self.combat.weapon
-        return isinstance(wpn, InventoryStaffWeapon) and wpn.can_cast_spell
+        return isinstance(wpn, (InventoryStaffWeapon, InventoryMaceWeapon)) and wpn.can_cast_spell
 
     def _sync_staff_charge_cursor(self) -> None:
-        """Keep the targeting reticle active while Ctrl is held with a charged staff/wand."""
+        """Keep the targeting reticle active while Ctrl is held with a charged staff, wand or mace."""
         if self._pending_spell_target is not None:
             return
         self.game_cursor.set_mode("target" if self._is_staff_charge_targeting_active() else "default")
@@ -2981,6 +2986,9 @@ class MesaUrsinaApp:
         self._cancel_spell_targeting()
         if pending is None:
             return
+        if pending.source_kind == "action_bar":
+            self._cast_learned(pending.spell_id, aimed=True)
+            return
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
@@ -2999,7 +3007,7 @@ class MesaUrsinaApp:
         self._execute_beneficial_spell_on_target(pending, spell, target)
 
     def _execute_beneficial_spell_on_target(self, pending: PendingSpellTarget, spell, target) -> None:
-        """Validate target, consume 1 charge from source item/mace, and apply beneficial spell."""
+        """Validate target, consume 1 charge from the source item, and apply beneficial spell."""
         ok, err = is_valid_beneficial_target(
             spell,
             target,
@@ -3010,31 +3018,19 @@ class MesaUrsinaApp:
             self.set_toast(err, 2.4)
             return
 
-        if pending.source_kind == "equipped_mace":
-            from assets.weapons.base import InventoryMaceWeapon
-
-            wpn = self.combat.weapon
-            if not isinstance(wpn, InventoryMaceWeapon) or not wpn.can_cast_spell:
-                self.set_toast(f"{pending.item_name} is out of charges.", 2.6)
-                return
-            if not wpn.consume_spell_charge():
-                return
-            rem, max_c = wpn.current_charges, wpn.max_charges
-            src_name = wpn.name
-        else:
-            item = self.profile.inventory.get_slot(pending.slot_idx) if pending.slot_idx is not None else None
-            if item is None or str(getattr(item, "spell_id", "") or "") != pending.spell_id:
-                return
-            if item.charges <= 0:
-                self.set_toast(
-                    f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.",
-                    3.0,
-                )
-                return
-            if not item.consume_charge():
-                return
-            rem, max_c = item.charges, item.max_charges
-            src_name = item.name
+        item = self.profile.inventory.get_slot(pending.slot_idx) if pending.slot_idx is not None else None
+        if item is None or str(getattr(item, "spell_id", "") or "") != pending.spell_id:
+            return
+        if item.charges <= 0:
+            self.set_toast(
+                f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.",
+                3.0,
+            )
+            return
+        if not item.consume_charge():
+            return
+        rem, max_c = item.charges, item.max_charges
+        src_name = item.name
 
         eff_type = str(getattr(spell, "effect_type", "buff") or "buff").lower()
         if target == "player":
@@ -3086,84 +3082,6 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.persist()
         self.mmo.push_combat(msg, rgb=rgb)
-
-    def _handle_mace_right_click_spell(self) -> None:
-        """Invoke the equipped charged mace's beneficial spell on an in-world Right-Click tap."""
-        if self.player_effects.is_stopped:
-            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
-            return
-        if self.player_effects.is_silenced:
-            self.set_toast("Silenced! You cannot cast spells.", 2.2)
-            return
-        if not self.combat.has_weapon_equipped:
-            return
-        from assets.weapons.base import InventoryMaceWeapon
-
-        wpn = self.combat.weapon
-        if isinstance(wpn, InventoryMaceWeapon) and wpn.has_active_spell:
-            if not wpn.can_cast_spell:
-                msg = f"{wpn.name} is out of charges — let it refresh or visit Cantor Orin at the Faire."
-                self.mmo.push_combat(msg, rgb=(255, 214, 120))
-                self.set_toast(msg, 2.8)
-                return
-            spell = wpn.get_active_spell()
-            if spell_requires_target_selection(spell):
-                self._begin_spell_targeting(
-                    PendingSpellTarget(
-                        source_kind="equipped_mace",
-                        slot_idx=None,
-                        spell_id=str(spell.id),
-                        spell_name=str(spell.name),
-                        item_name=str(wpn.name),
-                        cast_range=max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0)),
-                    )
-                )
-                return
-        cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
-        evs = self.combat.try_invoke_mace_spell(
-            self.player.x,
-            self.player.y,
-            self.player.z,
-            player_effects=self.player_effects,
-            facing_deg=self.player.facing_deg,
-            monsters=self.active_monsters,
-            biome_id=cur_biome,
-        )
-        if not evs:
-            return
-        self.combat_vis.trigger_events(evs)
-        for ev in evs:
-            if ev.kind == "kill":
-                self._award_monster_kill_xp(ev)
-                prog_q, done_notices = self.quest_log.record_monster_defeat(
-                    getattr(ev, "monster_species_id", None),
-                    species_name=ev.target_name,
-                    biome_id=cur_biome,
-                    amount=1,
-                )
-                if prog_q:
-                    self._refresh_quest_log_ui()
-                if done_notices:
-                    q = done_notices[0]
-                    self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
-        self._sync_character_stats()
-        self.player_aura_vis.update(
-            self.player_effects,
-            self.player.x,
-            self.player.y,
-            self.player.z,
-            self.elapsed,
-            visible=(not self.catch_book.is_open and not self.full_map.is_open),
-        )
-        self.inventory_ui.refresh()
-        self.persist()
-        for ev in evs:
-            rgb = (130, 236, 174) if ev.kind in ("heal", "buff", "kill") else (
-                (255, 246, 196) if ev.kind in ("cast", "smite") else (255, 214, 120)
-            )
-            self.mmo.push_combat(ev.message, rgb=rgb)
-            if ev.kind == "alert":  # refusals (out of charges) stay visible; casts are chat only
-                self.set_toast(ev.message, 2.8)
 
     def _on_inventory_use_charge(self, slot_idx: int) -> None:
         """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
@@ -4940,7 +4858,7 @@ class MesaUrsinaApp:
         self._process_player_combat_events(events)
 
     def _handle_staff_charge_cast(self) -> None:
-        """Cast the equipped magic staff/wand's bound spell on the clicked target (Ctrl + LMB)."""
+        """Cast the equipped staff, wand or mace's bound spell on the clicked target (Ctrl + LMB)."""
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
             return
@@ -4999,6 +4917,8 @@ class MesaUrsinaApp:
         key = self.profile.action_bar.slots[slot]
         if not key or self.combat.is_ko or self.modals.blocks_movement():
             return
+        if self._pending_spell_target is not None:
+            self._cancel_spell_targeting()
         if key.startswith(SPELL):
             self._cast_learned(key[len(SPELL):], clicked=clicked)
             return
@@ -5008,11 +4928,43 @@ class MesaUrsinaApp:
                 self._on_inventory_consume(idx)
                 return
 
-    def _cast_learned(self, spell_id: str, *, clicked: bool = False) -> None:
+    def _aim_action_slot(self) -> bool:
+        """Right-click on a spell in the action bar: pick its target as Ctrl does with a staff.
+
+        True when the click landed on a spell slot, whether or not the spell is ready.
+        """
+        slot = self.spell_bar_ui.slot_at(float(mouse.x), float(mouse.y))
+        key = self.profile.action_bar.slots[slot] if slot is not None else ""
+        if not key.startswith(SPELL):
+            return False
+        entry = self.profile.spellbook.entry(key[len(SPELL):])
+        if entry is None or self.combat.is_ko or self.show_help or self.modals.blocks_movement():
+            return True
+        from assets.magic import SPELL_CATALOG
+
+        spell = SPELL_CATALOG[entry.spell_id]
+        problem = self.combat.learned_spell_problem(entry)
+        if problem:
+            self._cancel_spell_targeting(toast=problem)
+            return True
+        self._begin_spell_targeting(
+            PendingSpellTarget(
+                source_kind="action_bar",
+                slot_idx=None,
+                spell_id=str(spell.id),
+                spell_name=str(spell.name),
+                item_name="your Spellbook",
+                cast_range=float(getattr(spell, "cast_range", 16.0) or 16.0),
+            )
+        )
+        return True
+
+    def _cast_learned(self, spell_id: str, *, clicked: bool = False, aimed: bool = False) -> None:
         """Cast a spell from the action bar at whatever is under the pointer.
 
         A `clicked` slot has no target under the pointer: helpful spells land on the player and
-        hostile ones pick the nearest foe in front.
+        hostile ones pick the nearest foe in front. An `aimed` cast takes only what was clicked.
+        With nothing targeted, Dispel falls on the player only if there is an affliction to remove.
         """
         entry = self.profile.spellbook.entry(spell_id)
         if entry is None:
@@ -5032,7 +4984,16 @@ class MesaUrsinaApp:
             self.mining.cancel()
         self.player.clear_emote()
 
-        if spell.target_type in ("self", "all_allies") or (clicked and spell.target_type != "enemy"):
+        if aimed:
+            target = self._pick_staff_spell_target()
+        elif spell.effect_type == "dispel":
+            target = None if clicked else self._pick_staff_spell_target()
+            if target is None:
+                if not self.player_effects.has_cleansable():
+                    self.set_toast("Nothing to dispel - aim it at a foe or friend.", 2.6)
+                    return
+                target = "player"
+        elif spell.target_type in ("self", "all_allies") or (clicked and spell.target_type != "enemy"):
             target = "player"
         elif clicked:
             target = self._nearest_foe_for(spell)
@@ -5930,6 +5891,9 @@ class MesaUrsinaApp:
             return
 
         if self._pending_spell_target is not None:
+            if key == "right mouse down" and self.spell_bar_ui.is_pointer_over() and self._aim_action_slot():
+                self._rmb_on_bar = True
+                return
             if key in ("escape", "right mouse down"):
                 self._cancel_spell_targeting(toast=f"Cancelled {self._pending_spell_target.spell_name}.")
                 return
@@ -6226,6 +6190,9 @@ class MesaUrsinaApp:
             return
 
         if key == "right mouse down":
+            if self.spell_bar_ui.is_pointer_over() and self._aim_action_slot():
+                self._rmb_on_bar = True
+                return
             if self.explorer_trade_ui.is_open and self.explorer_trade_ui.handle_right_click():
                 return
             if self.cooking_ui.is_open and self.cooking_ui.handle_right_click():
@@ -6249,28 +6216,6 @@ class MesaUrsinaApp:
             if self.inventory_ui.is_open:
                 self.inventory_ui.handle_right_click()
                 return
-            if not self.show_help and not self.is_profession_busy and not self.modals.blocks_movement():
-                self._rmb_press_pos = (float(mouse.x), float(mouse.y))
-                self._rmb_press_t = time.monotonic()
-
-        if key == "right mouse up":
-            if self._rmb_press_pos is not None:
-                rx0, ry0 = self._rmb_press_pos
-                dt_rmb = time.monotonic() - self._rmb_press_t
-                self._rmb_press_pos = None
-                dist_rmb = math.hypot(float(mouse.x) - rx0, float(mouse.y) - ry0)
-                if (
-                    dt_rmb < 0.35
-                    and dist_rmb < 0.018
-                    and not self.show_help
-                    and not self.inventory_ui.is_open
-                    and not self.mercenary_inv_ui.visible
-                    and not self.is_profession_busy
-                    and not self.modals.blocks_movement()
-                ):
-                    self._handle_mace_right_click_spell()
-            return
-
         if self.show_help:
             return
 

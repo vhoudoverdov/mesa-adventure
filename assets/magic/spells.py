@@ -578,7 +578,7 @@ SMITE_TARGET_SPECIES: frozenset[str] = frozenset(
 class HolyBolt(MagicBolt):
     """Mace-wielded holy bolt: a faster, straighter, spear-like cousin of the Magic Bolt (`damage_type="holy"`).
 
-    Holy damage has no special rules yet — it is plain damage. Rolled only by Magic+ maces (right-click).
+    Holy damage has no special rules yet — it is plain damage. Rolled only by Magic+ maces.
     """
 
     @property
@@ -738,7 +738,7 @@ class ArchmageSmite(MagicAttack):
 
     A large white cross appears over the victim's head, then its body is enveloped in white light. Only
     small undead (`SMITE_TARGET_SPECIES`: Zombie, Skeleton, Mummy, ...) can be struck; big undead such as the
-    Dread Skull are immune. Resolved instantly (no projectile) by `CombatController.try_invoke_mace_spell`.
+    Dread Skull are immune. Resolved instantly (no projectile) by `CombatController.try_cast_staff_spell`.
     """
 
     KO_CHANCE: float = 0.5

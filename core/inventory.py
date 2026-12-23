@@ -217,10 +217,9 @@ class InventoryItem:
 
     @property
     def has_usable_spell_charges(self) -> bool:
-        """True if this item (armor/trinket or beneficial-charge mace) carries spell charges invoked via right-click."""
+        """True if this item (armor/trinket) carries spell charges invoked via right-click."""
         cat = (self.category or "").strip().lower()
-        sub = (self.subtype or "").strip().lower()
-        return (cat != "weapon" or sub == "mace") and bool(self.spell_id) and self.max_charges > 0
+        return cat != "weapon" and bool(self.spell_id) and self.max_charges > 0
 
     def sync_charge_stat(self) -> None:
         """Keep the human-readable `Charges` tooltip stat synchronized with live charge counts."""
@@ -232,6 +231,12 @@ class InventoryItem:
                 sp_name = sp.name if sp is not None else self.spell_id
                 self.stats["Right-Click Spell"] = f"{sp_name} ({self.charges}/{self.max_charges})"
             else:
+                if (self.subtype or "").strip().lower() == "mace" and self.spell_id:
+                    from assets.magic import SPELL_CATALOG
+
+                    sp = SPELL_CATALOG.get(self.spell_id)
+                    self.stats.pop("Right-Click Spell", None)  # carried by maces in older saves
+                    self.stats["Spell"] = sp.name if sp is not None else self.spell_id
                 self.stats["Charges"] = f"{self.charges} / {self.max_charges}"
 
     def consume_charge(self) -> bool:

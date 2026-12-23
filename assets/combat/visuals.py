@@ -1688,6 +1688,7 @@ class CombatVisualManager:
 
         # Active zone monster visuals keyed by monster.id
         self._monster_visuals: dict[str, object] = {}
+        self._revive_halos: dict[str, float] = {}  # monster id -> seconds left
         self._restorative_auras: dict[str, list[Entity]] = {}
         self._restorative_aura_mode: dict[str, str] = {}
         self._ward_ring_auras: dict[str, list[Entity]] = {}
@@ -1780,6 +1781,32 @@ class CombatVisualManager:
         if not vis:
             _set_enabled(self.sword_pivot, False)
             _set_enabled(self.offhand_pivot, False)
+
+    def show_revive_halo(self, monster_id: str) -> None:
+        """Crown a just-revived ally with the player's respawn halo; its rig may not be built yet."""
+        from ui.spell_fx_shapes import REVIVE_HALO_SECONDS
+
+        self._revive_halos[monster_id] = REVIVE_HALO_SECONDS
+
+    def _sync_revive_halo(self, m: Monster, m_vis: object, dt: float) -> None:
+        remaining = self._revive_halos.get(m.id)
+        if remaining is None:
+            return
+        from ui.spell_fx_shapes import REVIVE_HALO_Y, animate_revive_halo, build_revive_halo
+
+        remaining -= dt
+        halo = getattr(m_vis, "_revive_halo", None)
+        if remaining <= 0.0 or not m.alive:
+            del self._revive_halos[m.id]
+            if halo is not None:
+                destroy(halo)
+                m_vis._revive_halo = None
+            return
+        self._revive_halos[m.id] = remaining
+        y = getattr(m_vis, "REVIVE_HALO_Y", REVIVE_HALO_Y)
+        if halo is None:  # a rebuilt rig (zone change) gets a fresh one
+            halo = m_vis._revive_halo = build_revive_halo(m_vis.body_pivot, y)
+        animate_revive_halo(halo, remaining, dt, y)
 
     def _evict_monster_visual(self, mid: int) -> None:
         """Destroy a cached monster rig and any attached aura visuals for `mid`."""
@@ -2379,6 +2406,7 @@ class CombatVisualManager:
                 m_vis._allow_speech_ui = bool(show_ui)
             set_active_plate(getattr(m_vis, "_name_plate", None))
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            self._sync_revive_halo(m, m_vis, dt)
             if not m.alive and not getattr(m, "removed", False):
                 # Fallen bodies must rest ON the terrain (never clip through) until they disappear.
                 _vis_root = getattr(m_vis, "root", None)

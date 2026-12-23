@@ -13,7 +13,7 @@ Vendor availability & drops:
     from defeated monsters and dungeon loot chests.
   - Any Magic or Renowned mace that rolls spell charges can ONLY roll clerical spells
     (Heal, Regen, Bless, Haste, Fervor, Elemental Wards, plus the mace-only Holy Bolts and Smite)
-    invoked via right-click.
+    cast with Ctrl + Left-Click on a target.
 """
 from __future__ import annotations
 

@@ -2497,7 +2497,9 @@ class TestLevelingSystem(unittest.TestCase):
                 inst = make_inventory_item(mid, rng=rng)
                 if inst.max_charges > 0:
                     rolled_charged_count += 1
-                    self.assertTrue(inst.has_usable_spell_charges)
+                    self.assertFalse(inst.has_usable_spell_charges)  # no right-click use, like a staff
+                    self.assertIn("Spell", inst.stats)
+                    self.assertIn("Charges", inst.stats)
                     sp = SPELL_CATALOG[inst.spell_id]
                     if inst.spell_id in MACE_ONLY_SPELL_IDS:
                         continue
@@ -2518,7 +2520,7 @@ class TestLevelingSystem(unittest.TestCase):
 
         # 6. Mace vs Staff spell-cast distinction:
         #    - Staff/wand casts charged spell first on normal attack, then falls back to melee when depleted.
-        #    - Mace ALWAYS strikes physically in melee on normal attack, and ONLY casts on explicit Right-Click.
+        #    - Mace ALWAYS strikes physically in melee on normal attack, and casts only on a Ctrl target-click.
         from assets.combat.controller import CombatController
         from core.player_effects import PlayerEffectManager
         from assets.monsters import Skeleton
@@ -2528,7 +2530,6 @@ class TestLevelingSystem(unittest.TestCase):
         charged_mace_item.max_charges = 2
         charged_mace_item.charges = 2
         mace_wpn = weapon_from_inventory_item(charged_mace_item)
-        self.assertTrue(mace_wpn.cast_on_right_click_only)
         self.assertTrue(mace_wpn.can_cast_spell)
 
         cc = CombatController(weapon=mace_wpn)
@@ -2541,21 +2542,22 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertLess(skel.hp, skel_hp_before)
         self.assertEqual(charged_mace_item.charges, 2)
 
-        # Explicit Right-Click invocation (`try_invoke_mace_spell`) casts the beneficial spell and consumes 1 charge
+        # A Ctrl target-click (`try_cast_staff_spell`) casts the spell and consumes 1 charge
         effects = PlayerEffectManager()
         hp_before_heal = cc.hp
-        rc_evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, player_effects=effects, rng=_rnd.Random(7))
-        self.assertEqual(len(rc_evs), 1)
-        self.assertEqual(rc_evs[0].kind, "heal")
+
+        def cast_on_self():
+            cc.cooldown_timer = cc.spell_cd_timer = 0.0
+            return cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [], target="player", player_effects=effects, rng=_rnd.Random(7))
+
+        self.assertEqual([e.kind for e in cast_on_self()], ["cast"])
         self.assertGreater(cc.hp, hp_before_heal)
         self.assertEqual(charged_mace_item.charges, 1)
 
-        # Deplete final charge, then verify Right-Click reports out-of-charges while normal attack still melees
-        cc.try_invoke_mace_spell(0.0, 0.0, 0.0, player_effects=effects, rng=_rnd.Random(8))
+        # Deplete the final charge, then verify casting reports out-of-charges while normal attack still melees
+        cast_on_self()
         self.assertEqual(charged_mace_item.charges, 0)
-        empty_evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, player_effects=effects)
-        self.assertEqual(len(empty_evs), 1)
-        self.assertEqual(empty_evs[0].kind, "alert")
+        self.assertEqual([e.kind for e in cast_on_self()], ["alert"])
 
         # Staff/wand also swings physically on normal attack, and casts via Ctrl target-click (`try_cast_staff_spell`)
         staff_item = make_inventory_item("cantors_apprentice_stave", rng=_rnd.Random(42))
@@ -2563,7 +2565,6 @@ class TestLevelingSystem(unittest.TestCase):
         staff_item.max_charges = 1
         staff_item.charges = 1
         staff_wpn = weapon_from_inventory_item(staff_item)
-        self.assertFalse(staff_wpn.cast_on_right_click_only)
         cc_staff = CombatController(weapon=staff_wpn)
         melee_evs = cc_staff.try_attack(0.0, 0.0, 0.0, 0.0, [Skeleton("sk_staff_m", 0.0, 1.4)], player_effects=effects)
         self.assertTrue(any(e.kind in ("hit", "kill") for e in melee_evs))

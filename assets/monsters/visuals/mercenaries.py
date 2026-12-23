@@ -86,6 +86,8 @@ class BarbarianMercenaryVisual:
     _DEFAULT_SLEEVE_RGB = (218, 174, 142)
     _DEFAULT_LEG_RGB = (78, 52, 34)
 
+    REVIVE_HALO_Y = 2.14  # clears the horned helm
+
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.17
@@ -858,6 +860,8 @@ class HedgeMageMercenaryVisual:
     _DEFAULT_TORSO_RGB = (40, 88, 176)
     _DEFAULT_SLEEVE_RGB = (36, 80, 164)
     _DEFAULT_LEG_RGB = (26, 36, 78)
+
+    REVIVE_HALO_Y = 2.48  # clears the tall hat
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
