@@ -195,6 +195,12 @@ class Monster(ABC):
         self.shadow_ward_timer: float = 0.0
         self.water_ward_timer: float = 0.0
         self.fire_ward_timer: float = 0.0
+        self.element_wards: dict[str, list] = {}  # element -> [seconds left, rank tier]
+        self.barrier_timer: float = 0.0
+        self.barrier_hp: int = 0
+        self.stoneskin_timer: float = 0.0
+        self.stoneskin_reduction: int = 0
+        self._loadout: list | None = None  # extra SpellSlots, built on first use (assets/monsters/loadouts.py)
         self.fervor_timer: float = 0.0
         self.enrage_timer: float = 0.0
         self.enrage_damage_bonus: int = 0
@@ -840,6 +846,10 @@ class Monster(ABC):
             self.water_ward_timer = max(0.0, self.water_ward_timer - dt)
         if self.fire_ward_timer > 0.0:
             self.fire_ward_timer = max(0.0, self.fire_ward_timer - dt)
+        for ward in self.element_wards.values():
+            ward[0] = max(0.0, ward[0] - dt)
+        self.barrier_timer = max(0.0, self.barrier_timer - dt)
+        self.stoneskin_timer = max(0.0, self.stoneskin_timer - dt)
         if self.fervor_timer > 0.0:
             self.fervor_timer = max(0.0, self.fervor_timer - dt)
         if self.enrage_timer > 0.0:
@@ -945,6 +955,10 @@ class Monster(ABC):
         if woke:  # rude awakening: the first blow lands harder and ends the nap
             self.sleep_timer = 0.0
             dmg = max(dmg + 1, int(round(dmg * (1.0 + SLEEP_WAKE_BONUS))))
+        if self.barrier_timer > 0.0 and self.barrier_hp > 0:
+            soaked = min(dmg, self.barrier_hp)
+            self.barrier_hp -= soaked
+            dmg -= soaked
         actual = min(self.hp, dmg)
         self.hp -= actual
         self.engaged = True
@@ -965,6 +979,62 @@ class Monster(ABC):
             self.vx = (dx / dist) * knockback
             self.vz = (dz / dist) * knockback
         return actual, killed
+
+    @property
+    def is_barriered(self) -> bool:
+        return self.barrier_timer > 0.0
+
+    @property
+    def is_stoneskinned(self) -> bool:
+        return self.stoneskin_timer > 0.0
+
+    def apply_element_ward(self, element: str, tier: int, duration: float) -> None:
+        old = self.element_wards.get(element, [0.0, 0])
+        self.element_wards[element] = [max(old[0], float(duration)), max(old[1] if old[0] > 0.0 else 0, int(tier))]
+
+    def apply_barrier(self, hp: int = 10, duration: float = 60.0) -> None:
+        self.barrier_hp = max(self.barrier_hp if self.barrier_timer > 0.0 else 0, int(hp))
+        self.barrier_timer = max(self.barrier_timer, float(duration))
+
+    def apply_stoneskin(self, reduction: int = 2, duration: float = 120.0) -> None:
+        self.stoneskin_reduction = int(reduction)
+        self.stoneskin_timer = max(self.stoneskin_timer, float(duration))
+
+    @property
+    def loadout_slots(self) -> list:
+        if self._loadout is None:
+            from assets.magic import SPELL_CATALOG, SpellSlot
+            from assets.monsters.loadouts import LOADOUTS
+
+            self._loadout = []
+            for spell_id, charges in LOADOUTS.get(self.species_id, ()):
+                slot = SpellSlot(SPELL_CATALOG[spell_id], max_uses=charges, recharge_seconds=None)
+                slot.silence_owner = self
+                self._loadout.append(slot)
+        return self._loadout
+
+    def try_cast_loadout(self, dt: float, tx: float, ty: float, tz: float, player_alive: bool = True) -> tuple[list, list]:
+        """Cast at most one ready loadout spell; returns `(projectiles, hazards)`."""
+        slots = self.loadout_slots
+        for slot in slots:
+            slot.tick(dt)
+        if not slots or not self.alive or not player_alive or not self.engaged or self.is_stopped:
+            return [], []
+        dist = math.hypot(tx - self.x, tz - self.z)
+        for slot in slots:
+            spell = slot.attack
+            if not slot.can_cast or dist > spell.cast_range or dist < 2.0:
+                continue
+            slot.uses_remaining -= 1
+            for other in slots:
+                other.cooldown_timer = max(other.cooldown_timer, 4.0)
+            self.facing_deg = math.degrees(math.atan2(tx - self.x, tz - self.z))
+            self.attack_swing_timer = 0.40
+            if spell.school == "hazard":
+                return [], [spell.spawn_hazard(self.id, self.name, (tx, ty, tz), slot.uses_remaining + 1)]
+            origin = (self.x, self.y + 1.3, self.z)
+            return spell.cast(self.id, self.name, origin, (tx, ty + 1.0, tz), slot.uses_remaining + 1), []
+        return [], []
 
     def soften_melee(self, amount: int) -> int:
         """Damage a physical melee blow is reduced to before `take_damage` (ranged and spell hits skip this)."""

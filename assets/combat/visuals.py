@@ -46,6 +46,8 @@ _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int
     "adept_magic_bolt": ((236, 242, 255), (126, 102, 255), (84, 56, 228)),
     "apprentice_tidal_bolt": ((214, 250, 255), (42, 196, 238), (24, 134, 212)),
     "adept_bolt": ((255, 254, 214), (255, 226, 48), (255, 194, 28)),
+    "apprentice_ember_bolt": ((255, 226, 150), (244, 96, 30), (180, 44, 16)),
+    "adept_fireball": ((255, 240, 160), (248, 118, 24), (196, 48, 14)),
     "adept_void": ((186, 132, 255), (46, 18, 86), (18, 10, 32)),
     "adept_slow": ((208, 244, 255), (96, 186, 236), (54, 126, 196)),
     "apprentice_envenom": ((226, 255, 150), (86, 214, 64), (40, 136, 38)),
@@ -1217,6 +1219,92 @@ class _MistHazardVisual:
             ent.position = (math.cos(ang) * rad, 0.15 + p * 1.5, math.sin(ang) * rad)
             ent.scale = (sc, sc, sc)
             ent.rotation = (time_s * 80.0, time_s * 110.0, 0.0)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
+class _FlameHazardVisual:
+    """Hostile ground (field) or a standing wall in the casting spell's colours: flame, ice, spikes, shadow, arcane."""
+
+    def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
+        self.wall = hazard.half_length > 0.0
+        self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z), rotation=(0.0, hazard.yaw_deg, 0.0))
+        half_x = hazard.half_width if self.wall else hazard.radius * 0.72
+        half_z = hazard.half_length if self.wall else hazard.radius * 0.72
+        outer, inner = hazard.color_rgb, hazard.core_rgb
+        tongues = (outer, tuple((a + b) // 2 for a, b in zip(outer, inner)), inner)
+        floor = tuple(c // 3 for c in outer)
+        # Scorched floor: one strip for a wall, three turned slabs that read as a disc for a field
+        for idx, ang in enumerate((0.0,) if self.wall else (0.0, 22.5, 45.0, 67.5)):
+            Entity(
+                parent=self.root, model="cube", position=(0.0, 0.006 + idx * 0.003, 0.0), rotation=(0.0, ang, 0.0),
+                scale=(half_x * 2.0, 0.012, half_z * 2.0), color=color.rgb32(*floor), shader=unlit_shader, unlit=True,
+            )
+        self._flames: list[tuple[Entity, float, float, float, float]] = []
+        count = 42 if self.wall else 48
+        for i in range(count):
+            if self.wall:
+                fx = half_x * 0.55 * math.sin(i * 2.4)
+                fz = -half_z + (i + 0.5) * (2.0 * half_z / count)
+                height, width = 1.15 + 0.55 * ((i * 37) % 10) / 10.0, 0.30
+            else:
+                ang = i * 2.399963
+                rad = hazard.radius * 0.94 * math.sqrt((i + 0.5) / count)
+                fx, fz = math.cos(ang) * rad, math.sin(ang) * rad
+                height, width = 0.55 + 0.50 * ((i * 37) % 10) / 10.0, 0.28
+            rgb = tongues[i % 3]
+            ent = Entity(
+                parent=self.root, model="cube", position=(fx, height * 0.5, fz), scale=(width, height, width),
+                color=color.rgba32(rgb[0], rgb[1], rgb[2], 205), shader=unlit_shader, unlit=True,
+            )
+            self._flames.append((ent, fx, fz, height, width))
+
+    def sync(self, hazard: GroundHazard, time_s: float) -> None:
+        self.root.position = (hazard.x, hazard.y + 0.02, hazard.z)
+        if hazard.age < 0.3:
+            env = 0.15 + 0.85 * (hazard.age / 0.3)
+        elif hazard.age > hazard.max_age - 0.8:
+            env = max(0.05, (hazard.max_age - hazard.age) / 0.8)
+        else:
+            env = 1.0
+        for i, (ent, fx, fz, height, width) in enumerate(self._flames):
+            flick = 0.78 + 0.22 * math.sin(time_s * 11.0 + i * 1.7) + 0.12 * math.sin(time_s * 23.0 + i * 0.9)
+            tall = max(0.04, height * flick * env)
+            ent.position = (fx + 0.04 * math.sin(time_s * 7.0 + i), tall * 0.5, fz)
+            ent.scale = (width * (1.12 - 0.2 * flick), tall, width * (1.12 - 0.2 * flick))
+            ent.rotation_y = time_s * 90.0 + i * 41.0
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
+class _ShieldWallVisual:
+    """Wizard's Arcane Wall: a shimmering translucent pane framed by posts and drifting bands."""
+
+    _HEIGHT = 2.4
+
+    def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
+        self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z), rotation=(0.0, hazard.yaw_deg, 0.0))
+        length, outer, inner = hazard.half_length * 2.0, hazard.color_rgb, hazard.core_rgb
+
+        def slab(position, scale, rgb, alpha):
+            return Entity(parent=self.root, model="cube", position=position, scale=scale,
+                          color=color.rgba32(rgb[0], rgb[1], rgb[2], alpha), shader=unlit_shader, unlit=True)
+
+        self._pane = slab((0.0, self._HEIGHT * 0.5, 0.0), (0.08, self._HEIGHT, length), outer, 80)
+        self._pane.setDepthWrite(False)
+        for z in (-hazard.half_length, 0.0, hazard.half_length):
+            slab((0.0, self._HEIGHT * 0.5, z), (0.16, self._HEIGHT, 0.10), inner, 220)
+        slab((0.0, self._HEIGHT, 0.0), (0.16, 0.10, length), inner, 220)
+        self._bands = [slab((0.0, 0.0, 0.0), (0.12, 0.05, length), inner, 170) for _ in range(3)]
+
+    def sync(self, hazard: GroundHazard, time_s: float) -> None:
+        self.root.position = (hazard.x, hazard.y + 0.02, hazard.z)
+        fade = min(1.0, hazard.age / 0.3, max(0.05, (hazard.max_age - hazard.age) / 0.8))
+        self.root.scale_y = max(0.05, fade)
+        for i, band in enumerate(self._bands):
+            band.y = ((time_s * 0.45 + i / len(self._bands)) % 1.0) * self._HEIGHT
 
     def destroy_all(self) -> None:
         destroy(self.root)
@@ -2523,7 +2611,12 @@ class CombatVisualManager:
             self._hazard_visuals.pop(hid).destroy_all()
         for hid, hz in active_hazards.items():
             if hid not in self._hazard_visuals:
-                vis_cls = _MistHazardVisual if hz.spell_id == "archmage_venom_mist" else _VoidHazardVisual
+                from assets.magic import SPELL_CATALOG
+
+                style = str(getattr(SPELL_CATALOG.get(hz.spell_id), "aura_style", ""))
+                vis_cls = _MistHazardVisual if hz.spell_id == "archmage_venom_mist" else (
+                    _ShieldWallVisual if style == "ward_wall" else
+                    _FlameHazardVisual if style in ("flame_field", "flame_wall") else _VoidHazardVisual)
                 self._hazard_visuals[hid] = vis_cls(hz, self.world_root)
             self._hazard_visuals[hid].sync(hz, time_s)
 

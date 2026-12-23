@@ -1423,13 +1423,22 @@ _HM_DAMAGE: tuple[str, ...] = (
     "apprentice_magic_bolt",
     "apprentice_tidal_bolt",
     "adept_magic_bolt",
+    "apprentice_ember_bolt",
+    "adept_fireball",
+    "apprentice_ice_shard",
+    "adept_frost_burst",
+    "apprentice_stone_shard",
+    "adept_boulder",
+    "apprentice_shadow_bolt",
+    "adept_shadow_burst",
+    "adept_arcane_burst",
     "adept_bolt",
     "adept_void",
     "apprentice_envenom",
 )
 _HM_CONTROL: tuple[str, ...] = ("adept_slow", "adept_hex_of_frailty", "adept_lullaby", "adept_dread", "apprentice_dispel")
 _HM_HEALS: tuple[str, ...] = ("apprentice_heal", "apprentice_regen", "apprentice_bless")
-_HM_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow")
+_HM_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow", "lightning", "nature", "holy")
 _HM_WARDS: tuple[str, ...] = tuple(f"{rk}_ward_{el}" for rk in ("apprentice", "adept") for el in _HM_ELEMENTS)
 _HM_BUFFS: tuple[str, ...] = ("apprentice_haste", "adept_enrage", "adept_fervor")
 _HM_SUMMONS: tuple[str, ...] = (
@@ -1444,6 +1453,10 @@ _HM_KIND_BY_ID: dict[str, str] = {
     "apprentice_magic_bolt": "bolt",
     "apprentice_tidal_bolt": "bolt",
     "adept_magic_bolt": "bolt",
+    "apprentice_ember_bolt": "bolt",
+    "adept_fireball": "bolt",
+    **{sid: "bolt" for sid in ("apprentice_ice_shard", "adept_frost_burst", "apprentice_stone_shard", "adept_boulder",
+                               "apprentice_shadow_bolt", "adept_shadow_burst", "adept_arcane_burst")},
     "adept_bolt": "sky",
     "adept_void": "void",
     "adept_slow": "slow",
@@ -1563,6 +1576,7 @@ class HedgeMageMercenary(Mercenary):
                 or sid in MONSTER_ONLY_SPELL_IDS
                 or getattr(atk, "is_song", False)
                 or getattr(atk, "aura_style", "") == "candlelight"
+                or getattr(atk, "player_only", False)
             ):
                 continue  # Archmage/Wizard-rank, mace-only holy, monster-only, Bardic Song and player-only light spells
             base_recharge = atk.recharge_seconds

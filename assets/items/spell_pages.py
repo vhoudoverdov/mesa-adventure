@@ -9,7 +9,7 @@ from assets.items.base import ConsumableItem, Item
 from assets.magic import SPELL_CATALOG
 from core.spellbook import LEARNABLE_SPELL_IDS, MAX_CHARGES_BY_TIER, magic_required, page_item_id
 
-_RAW_VALUE_BY_TIER: dict[int, int] = {1: 20, 2: 45, 3: 90}
+_RAW_VALUE_BY_TIER: dict[int, int] = {1: 20, 2: 45, 3: 90, 4: 180}
 
 
 class SpellPageItem(ConsumableItem):

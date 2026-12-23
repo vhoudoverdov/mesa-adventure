@@ -5135,7 +5135,11 @@ class MesaUrsinaApp:
         for ev in events:
             if ev.kind == "portal":
                 self._begin_portal_teleport()
-            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "portal", "debuff", "summon", "smite") and ev.message:
+            elif ev.kind == "blink":
+                self.player.blink_to(ev.x, ev.z)
+            elif ev.kind == "leap":
+                self.player.start_leap(ev.x, ev.z)
+            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "portal", "debuff", "summon", "smite", "blink", "leap") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
                 if "fizzles" in ev.message:  # a failed cast stays visible; successful casts are chat only
                     self.set_toast(ev.message, 3.2)
@@ -6822,6 +6826,7 @@ class MesaUrsinaApp:
             busy = self.is_profession_busy
             self._sync_player_weapon_grip()
             self._update_player_guard(dt, typing_chat=typing_chat, player_stopped=player_stopped)
+            self.player.water_walking = self.player_effects.is_water_walking
             self.player.update_physics(
                 dt=dt,
                 move_fwd=0.0 if (busy or player_stopped) else move_f,

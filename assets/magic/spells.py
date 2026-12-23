@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import random
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from core.elements import Element, element_of
@@ -66,11 +66,13 @@ class MagicProjectile:
     from_player: bool = False
     gravity: float = 0.0
     splash_radius: float = 0.0
+    splash_damage: int = 0  # >0: bystanders in `splash_radius` take this much instead of `damage`, also on a direct hit
     is_explosive: bool = False
     homing_speed: float = 0.0
     current_hp_pct: float = 0.0
     dissipate_fx: bool = False
     is_magical: bool = True
+    drain: bool = False  # the caster heals by the damage a direct hit deals
 
 
 @dataclass
@@ -96,6 +98,38 @@ class GroundHazard:
     from_player: bool = False
     color_rgb: tuple[int, int, int] = (14, 10, 22)
     core_rgb: tuple[int, int, int] = (106, 54, 178)
+    # A wall is a strip centred on (x, z) running along `yaw_deg` (0 = +Z); `half_length` 0 means a `radius` circle.
+    half_length: float = 0.0
+    half_width: float = 0.0
+    yaw_deg: float = 0.0
+    victim_timers: dict[str, float] = field(default_factory=dict)  # walls tick each victim on its own clock
+    blocks: bool = False  # a shield wall: deals nothing, stops hostile missiles and spells crossing it
+
+    def crosses(self, x0: float, z0: float, x1: float, z1: float) -> bool:
+        """True when the segment (x0, z0)-(x1, z1) passes through a wall's strip."""
+        rad = math.radians(self.yaw_deg)
+        sin, cos = math.sin(rad), math.cos(rad)
+        t_in, t_out = 0.0, 1.0
+        for axis_x, axis_z, half in ((sin, cos, self.half_length), (cos, -sin, self.half_width)):
+            start = (x0 - self.x) * axis_x + (z0 - self.z) * axis_z
+            delta = (x1 - x0) * axis_x + (z1 - z0) * axis_z
+            if abs(delta) < 1e-9:
+                if abs(start) > half:
+                    return False
+                continue
+            near, far = sorted(((-half - start) / delta, (half - start) / delta))
+            t_in, t_out = max(t_in, near), min(t_out, far)
+        return t_in <= t_out
+
+    def covers(self, x: float, z: float, pad: float = 0.0) -> bool:
+        """True when a body of radius `pad` at (x, z) is standing in the zone."""
+        dx, dz = x - self.x, z - self.z
+        if self.half_length <= 0.0:
+            return math.hypot(dx, dz) <= self.radius + pad
+        rad = math.radians(self.yaw_deg)
+        along = dx * math.sin(rad) + dz * math.cos(rad)
+        across = dx * math.cos(rad) - dz * math.sin(rad)
+        return abs(along) <= self.half_length + pad and abs(across) <= self.half_width + pad
 
 
 @dataclass
@@ -400,7 +434,7 @@ class MagicBolt(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("mage", "brimstone_imp", "lich")
+        return ("mage", "lich")
 
     @property
     def description(self) -> str:
@@ -571,6 +605,310 @@ class AdeptMagicBolt(MagicBolt):
     @property
     def description(self) -> str:
         return "Fires a swift bolt of searing amber force, blazing brighter and striking truer than an apprentice's spark."
+
+
+class ApprenticeEmberBolt(MagicBolt):
+    """Apprentice-rank instant fire bolt hurled by Brimstone Imps (no lingering burn)."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_ember_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Ember Bolt"
+
+    @property
+    def damage_type(self) -> str:
+        return "fire"
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 2
+
+    @property
+    def cooldown(self) -> float:
+        return 2.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 11.0
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (236, 74, 30)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 214, 120)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("brimstone_imp",)
+
+    @property
+    def description(self) -> str:
+        return "Spits a quick dart of live flame that scorches whatever it strikes."
+
+
+class AdeptFireball(MagicBolt):
+    """Adept-rank fireball: instant impact damage plus a small burst that catches bystanders."""
+
+    SPLASH_DAMAGE = 2
+
+    @property
+    def id(self) -> str:
+        return "adept_fireball"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Fireball"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def damage_type(self) -> str:
+        return "fire"
+
+    @property
+    def min_damage(self) -> int:
+        return 4
+
+    @property
+    def max_damage(self) -> int:
+        return 6
+
+    @property
+    def zone_radius(self) -> float:
+        return 2.0
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def cooldown(self) -> float:
+        return 2.8
+
+    @property
+    def projectile_speed(self) -> float:
+        return 10.0
+
+    @property
+    def projectile_radius(self) -> float:
+        return 0.40
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (232, 92, 20)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 236, 150)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("cinder_flagellant",)
+
+    @property
+    def description(self) -> str:
+        return "Lobs a roaring ball of fire that bursts on impact, scorching the target and anything crowded beside it."
+
+    def cast(self, owner_id, owner_name, origin, target, seq: int = 1, rng: random.Random | None = None) -> list[MagicProjectile]:
+        bolts = super().cast(owner_id, owner_name, origin, target, seq, rng)
+        for bolt in bolts:
+            self.arm(bolt)
+        return bolts
+
+    def arm(self, bolt: MagicProjectile) -> None:
+        """Give a projectile this spell's impact burst (player and monster casts share it)."""
+        bolt.is_explosive = True
+        bolt.splash_radius = self.zone_radius
+        bolt.splash_damage = self.SPLASH_DAMAGE
+
+
+class ArchmageFlameField(MagicAttack):
+    """Archmage-rank circle of burning ground: hurts only while a body stands in it."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_flame_field"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Flame Field"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "hazard"
+
+    @property
+    def damage_type(self) -> str:
+        return "fire"
+
+    @property
+    def min_damage(self) -> int:
+        return 3
+
+    @property
+    def max_damage(self) -> int:
+        return 3
+
+    @property
+    def cast_range(self) -> float:
+        return 11.5
+
+    @property
+    def cooldown(self) -> float:
+        return 8.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def zone_radius(self) -> float:
+        return 2.8
+
+    @property
+    def tick_interval(self) -> float:
+        return 1.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 8.0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def aura_style(self) -> str:
+        return "flame_field"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (224, 72, 18)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 208, 92)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("candelabra_wraith",)
+
+    @property
+    def description(self) -> str:
+        return "Sets a broad circle of ground ablaze, searing anyone who stays standing in it."
+
+    def spawn_hazard(self, owner_id, owner_name, target, seq: int = 1, rng=None, *, origin=None) -> GroundHazard:
+        tx, ty, tz = target
+        return GroundHazard(
+            hazard_id=f"{owner_id}_{self.id}_{seq}",
+            spell_id=self.id,
+            owner_id=owner_id,
+            owner_name=owner_name,
+            x=tx,
+            y=ty,
+            z=tz,
+            radius=self.zone_radius,
+            damage=self.roll_damage(rng=rng),
+            damage_type=self.damage_type,
+            tick_interval=self.tick_interval,
+            max_age=self.buff_duration,
+            color_rgb=self.color_rgb,
+            core_rgb=self.core_rgb,
+        )
+
+    def cast(self, owner_id, owner_name, origin, target, seq: int = 1, rng: random.Random | None = None) -> list[MagicProjectile]:
+        return []
+
+
+class WizardFlameWall(ArchmageFlameField):
+    """Wizard-rank wall of flame raised across the caster's line of sight."""
+
+    HALF_LENGTH = 3.5
+    HALF_WIDTH = 0.7
+
+    @property
+    def id(self) -> str:
+        return "wizard_flame_wall"
+
+    @property
+    def name(self) -> str:
+        return "Wizard's Flame Wall"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.WIZARD
+
+    @property
+    def min_damage(self) -> int:
+        return 4
+
+    @property
+    def max_damage(self) -> int:
+        return 4
+
+    @property
+    def cooldown(self) -> float:
+        return 10.0
+
+    @property
+    def zone_radius(self) -> float:
+        return self.HALF_LENGTH
+
+    @property
+    def buff_duration(self) -> float:
+        return 14.0
+
+    @property
+    def max_uses(self) -> int:
+        return 2
+
+    @property
+    def aura_style(self) -> str:
+        return "flame_wall"
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ()
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("ogre",)
+
+    @property
+    def description(self) -> str:
+        return "Raises a long wall of roaring flame across the ground that burns every foe standing within it."
+
+    def spawn_hazard(self, owner_id, owner_name, target, seq: int = 1, rng=None, *, origin=None) -> GroundHazard:
+        return self.shape(super().spawn_hazard(owner_id, owner_name, target, seq, rng), target, origin)
+
+    @staticmethod
+    def shape(hazard: GroundHazard, target, origin) -> GroundHazard:
+        """Turn a circular zone into a wall."""
+        hazard.half_length = WizardFlameWall.HALF_LENGTH
+        hazard.half_width = WizardFlameWall.HALF_WIDTH
+        if origin is not None:
+            # Run the wall sideways to the line from the caster to the target.
+            hazard.yaw_deg = math.degrees(math.atan2(target[0] - origin[0], target[2] - origin[2])) + 90.0
+        return hazard
 
 
 #: Small undead that `ArchmageSmite` can strike down (never big undead such as Dread Skulls or wraiths).
@@ -4445,7 +4783,10 @@ SONG_SPELL_IDS: tuple[str, ...] = (
 )
 
 
+from assets.magic.arsenal import ARSENAL  # noqa: E402  (needs the classes above)
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
+    **ARSENAL,
     "adept_bone_stir": AdeptBoneStir(),
     "archmage_shambling_wake": ArchmageShamblingWake(),
     "apprentice_song_vigor": ApprenticeSongVigor(),
@@ -4457,6 +4798,10 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "apprentice_tidal_bolt": ApprenticeTidalBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
+    "apprentice_ember_bolt": ApprenticeEmberBolt(),
+    "adept_fireball": AdeptFireball(),
+    "archmage_flame_field": ArchmageFlameField(),
+    "wizard_flame_wall": WizardFlameWall(),
     "apprentice_holy_bolt": ApprenticeHolyBolt(),
     "adept_holy_bolt": AdeptHolyBolt(),
     "archmage_smite": ArchmageSmite(),

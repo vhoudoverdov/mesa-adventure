@@ -50,7 +50,7 @@ _MONSTER_TIMERS: dict[str, str] = {
 AFFLICTION_TIMERS: tuple[str, ...] = tuple(_MONSTER_TIMERS.values()) + ("slow_timer", "stop_timer")
 ENCHANTMENT_TIMERS: tuple[str, ...] = (
     "bless_timer", "regen_timer", "fire_ward_timer", "water_ward_timer", "shadow_ward_timer",
-    "fervor_timer", "enrage_timer", "haste_timer",
+    "fervor_timer", "enrage_timer", "haste_timer", "barrier_timer", "stoneskin_timer",
 )
 
 
@@ -143,11 +143,16 @@ def dispel_monster(monster) -> list[str]:
     labels = {
         "bless_timer": "Bless", "regen_timer": "Regen", "fire_ward_timer": "Ward: Fire", "water_ward_timer": "Ward: Water",
         "shadow_ward_timer": "Ward: Shadow", "fervor_timer": "Fervor", "enrage_timer": "Enrage", "haste_timer": "Haste",
+        "barrier_timer": "Barrier", "stoneskin_timer": "Stoneskin",
     }
     for attr in ENCHANTMENT_TIMERS:
         if float(getattr(monster, attr, 0.0) or 0.0) > 0.0:
             setattr(monster, attr, 0.0)
             removed.append(labels[attr])
+    for element, ward in (getattr(monster, "element_wards", None) or {}).items():
+        if ward[0] > 0.0:
+            ward[0] = 0.0
+            removed.append(f"Ward: {element.title()}")
     for attr, reset in (
         ("enrage_damage_bonus", 0), ("enrage_speed_multiplier", 1.0), ("haste_speed_multiplier", 1.0),
         ("bless_damage_bonus", 0), ("bless_speed_multiplier", 1.0), ("regen_tick_hp", 0),

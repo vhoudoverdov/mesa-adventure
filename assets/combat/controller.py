@@ -1361,6 +1361,133 @@ class CombatController:
                                   target_name=target.name, message=msg))
         return True
 
+    @staticmethod
+    def _travel_destination(world, px: float, py: float, pz: float, facing_deg: float, reach: float, leap: bool):
+        """Furthest spot up to `reach` ahead that Blink (walkable all the way) or Leap (clear sight, may climb) reaches."""
+        dx, dz = math.sin(math.radians(facing_deg)), math.cos(math.radians(facing_deg))
+        ground = getattr(world, "sample_ground_3d", None)
+        walls = getattr(world, "resolve_collisions_3d", None)
+        best, height = (px, pz), py
+        for i in range(1, int(reach / 0.5) + 1):
+            x, z = px + dx * i * 0.5, pz + dz * i * 0.5
+            if world is None:
+                best = (x, z)
+                continue
+            rx, rz = walls(x, z, height, player_radius=0.45) if walls else world.resolve_collisions(x, z, player_radius=0.45)
+            if math.hypot(rx - x, rz - z) > 0.05:
+                break
+            gy, wet = ground(x, z, height) if ground else world.sample_ground(x, z)
+            if leap:
+                if gy - py <= 1.6 and not wet:
+                    best = (x, z)
+            else:
+                if gy - height > 0.72:
+                    break
+                best, height = (x, z), gy
+        return best
+
+    def _cast_support_spell(self, spell, events: list, *, px, py, pz, facing_deg, monsters, world, player_effects, rng) -> None:
+        """Party heals, movement, stealth and Detect."""
+        kind = spell.support
+        destination = None
+        if kind in ("blink", "leap"):
+            destination = self._travel_destination(world, px, py, pz, facing_deg, spell.reach, kind == "leap")
+            if math.hypot(destination[0] - px, destination[1] - pz) < 1.0:
+                events.append(CombatEvent(kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name,
+                                          message=f"{spell.name} fizzles - there is no room ahead of you."))
+                return
+        if not self.weapon.consume_spell_charge():
+            return
+        note = f"[{self.weapon.current_charges}/{self.weapon.max_charges} charges]"
+        allies = [m for m in monsters if getattr(m, "is_player_ally", False) and m.alive and not m.removed
+                  and math.hypot(m.x - px, m.z - pz) <= spell.cast_range]
+        message = f"Cast {spell.name} {note}"
+        if kind in ("heal_party", "heal_chain"):
+            self.out_of_combat_timer = 0.0
+            targets = ["player", *allies]
+            shares = [1.0] * len(targets)
+            if kind == "heal_chain":
+                hurt = lambda t: self.hp / max(1, self.max_hp) if t == "player" else t.hp / max(1, t.max_hp)
+                targets = sorted(targets, key=hurt)[: len(spell.jumps)]
+                shares = list(spell.jumps)
+            total = 0
+            for target, share in zip(targets, shares):
+                amount = max(1, int(spell.roll_healing(rng=rng) * share))
+                if target == "player":
+                    before = self.hp
+                    self.hp = min(self.max_hp, self.hp + amount)
+                    total += self.hp - before
+                    if player_effects is not None:
+                        player_effects.apply_spell(spell, caster_name=self.weapon.name)
+                else:
+                    total += target.apply_heal(amount)
+            _threat.note_heal(_threat.PLAYER_ID, total, _threat.PLAYER_ID, monsters)
+            message = f"Cast {spell.name} (+{total} HP across the party) {note}"
+        elif kind in ("invisibility", "water_walk"):
+            if player_effects is not None:
+                player_effects.apply_spell(spell, caster_name=self.weapon.name)
+            if kind == "invisibility":
+                self.player_acted = False  # this cast must not break the invisibility it grants
+        elif kind == "detect":
+            chests = [m for m in monsters if m.species_id == "loot_chest" and m.alive and not m.removed
+                      and math.hypot(m.x - px, m.z - pz) <= spell.reach]
+            for chest in chests:
+                trap = getattr(chest, "trap", None)
+                label = trap.name if trap is not None else ("Locked" if getattr(chest, "is_locked", False) else "Treasure")
+                events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.6, z=chest.z, target_name=chest.name,
+                                          message=f"Detected: {label} ({chest.name}, {math.hypot(chest.x - px, chest.z - pz):.0f}u)"))
+            foes = sum(1 for m in monsters if m.alive and not m.removed and not getattr(m, "is_player_ally", False)
+                       and m.species_id != "loot_chest" and math.hypot(m.x - px, m.z - pz) <= spell.reach)
+            message = f"Cast {spell.name}: {len(chests)} chest(s) and {foes} foe(s) within {int(spell.reach)}u {note}"
+        x, z = destination if destination is not None else (px, pz)
+        events.append(CombatEvent(kind=kind if destination is not None else "cast", x=x, y=py + 1.25, z=z,
+                                  target_name=spell.name, message=message))
+
+    def _warded(self, x0: float, z0: float, x1: float, z1: float) -> bool:
+        """True when a standing shield wall (Wizard's Arcane Wall) lies between the two points."""
+        return any(hz.blocks and hz.alive and hz.crosses(x0, z0, x1, z1) for hz in self.hazards)
+
+    @staticmethod
+    def _ward_event(x: float, y: float, z: float, source: str) -> CombatEvent:
+        return CombatEvent(kind="miss", x=x, y=y, z=z, target_name=source,
+                           message=f"The Arcane Wall stopped {source}'s magic!")
+
+    def _add_enemy_hazard(self, caster, hz, events: list) -> bool:
+        """Lay an enemy's ground spell unless a shield wall stands between the caster and its mark."""
+        if self._warded(caster.x, caster.z, hz.x, hz.z):
+            events.append(self._ward_event(hz.x, hz.y + 1.2, hz.z, caster.name))
+            return False
+        self.hazards.append(hz)
+        return True
+
+    def _splash_monsters(self, bolt: MagicProjectile, monsters: list[Monster], events: list, *, exclude) -> None:
+        """Impact burst of a player projectile: `splash_damage` to every other foe within `splash_radius`."""
+        for m in monsters:
+            if m is exclude or not m.alive or m.removed or getattr(m, "is_player_ally", False) or getattr(m, "is_locked", False):
+                continue
+            if math.hypot(m.x - bolt.x, m.z - bolt.z) > bolt.splash_radius + float(getattr(m, "collision_radius", 0.45)):
+                continue
+            dmg = self._elemental_scale(m, bolt.splash_damage, bolt.damage_type, bolt.x, bolt.z, events)
+            actual, killed = m.take_damage(dmg, bolt.x, bolt.z, knockback=1.6)
+            m.engaged = True
+            _threat.note_damage(m, bolt.owner_id if bolt.owner_id != "player" else _threat.PLAYER_ID, actual)
+            event = CombatEvent(
+                kind="kill" if killed else "hit", damage=actual, damage_type=bolt.damage_type, x=m.x, y=m.y + 1.5, z=m.z,
+                target_name=m.name, message=f"The burst caught {m.name} for {actual} {bolt.damage_type} dmg ({m.hp}/{m.max_hp} HP)",
+            )
+            if killed:
+                event.message = f"The burst felled {m.name} (-{actual} {bolt.damage_type} dmg)!"
+                event.monster_species_id, event.monster_level, event.monster_xp_reward = m.species_id, m.level, m.xp_reward
+                if m.species_id == "loot_chest":
+                    self.spawn_tomb_chest_items(m.x, m.y, m.z)
+                else:
+                    self.total_defeated += 1
+                    dropped_c = roll_monster_currency_drop(m)
+                    if dropped_c > 0:
+                        self._spawn_coin_burst(m.x, m.y, m.z, dropped_c)
+                    self.spawn_monster_item_drop(m)
+            events.append(event)
+
     def try_cast_staff_spell(
         self,
         px: float,
@@ -1428,6 +1555,8 @@ class CombatController:
 
         if not self.weapon_drawn:
             self.weapon_drawn = True
+        if getattr(spell, "support", "") and spell.target_type in ("self", "all_allies"):
+            target = "player"  # nothing to aim
 
         from core.spell_targeting import (
             apply_beneficial_spell_to_monster,
@@ -1673,6 +1802,13 @@ class CombatController:
                     )
             return events
 
+        if getattr(spell, "support", "") in ("heal_party", "heal_chain", "blink", "leap", "invisibility", "water_walk", "detect"):
+            self._cast_support_spell(
+                spell, events, px=px, py=py, pz=pz, facing_deg=facing_deg, monsters=monsters, world=world,
+                player_effects=player_effects, rng=rng,
+            )
+            return events
+
         if not self.weapon.consume_spell_charge():
             return events
 
@@ -1810,6 +1946,21 @@ class CombatController:
                     target_name=spell.name,
                     message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
                 )
+            )
+            return events
+
+        # 7b. Flame Field / Flame Wall: burning ground raised under the clicked target
+        if str(getattr(spell, "aura_style", "")) in ("flame_field", "flame_wall", "ward_wall"):
+            self._proj_seq += 1
+            hazard = spell.spawn_hazard(
+                "player", self.weapon.name, (target.x, target.y, target.z), self._proj_seq, rng=rng, origin=(px, py, pz)
+            )
+            hazard.damage = dmg
+            hazard.from_player = True
+            self.hazards.append(hazard)
+            events.append(
+                CombatEvent(kind="cast", damage=dmg, damage_type=dmg_type, x=target.x, y=target.y + 0.5, z=target.z,
+                            target_name=spell.name, message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}")
             )
             return events
 
@@ -1975,7 +2126,7 @@ class CombatController:
 
         spd = max(9.5, float(getattr(spell, "projectile_speed", 11.0) or 11.0))
         self._proj_seq += 1
-        self.projectiles.append(
+        bolt = (
             MagicProjectile(
                 projectile_id=f"pbolt_{self._proj_seq}",
                 spell_id=spell.id,
@@ -1994,6 +2145,9 @@ class CombatController:
                 from_player=True,
             )
         )
+        if hasattr(spell, "arm"):
+            spell.arm(bolt)
+        self.projectiles.append(bolt)
         events.append(
             CombatEvent(
                 kind="cast",
@@ -3561,9 +3715,13 @@ class CombatController:
             if sp.school == "hazard":
                 gy, _ = world.sample_ground(tgt_x, tgt_z)
                 hz = sp.spawn_hazard(owner_id=m.id, owner_name=m.name, target=(tgt_x, gy, tgt_z), seq=self._proj_seq, rng=m._rng)
-                self.hazards.append(hz)
+                if not self._add_enemy_hazard(m, hz, events):
+                    continue
                 events.append(CombatEvent(kind="hazard", damage_type=hz.damage_type, x=hz.x, y=hz.y + 0.1, z=hz.z,
                                           target_name=m.name, message=f"{m.name} exhaled {sp.name} over {who}!"))
+                continue
+            if self._warded(m.x, m.z, tgt_x, tgt_z):
+                events.append(self._ward_event(tgt_x, tgt_y + 1.4, tgt_z, m.name))
                 continue
             if kind == "charm":
                 victim = charm_victim(sp)
@@ -3918,6 +4076,8 @@ class CombatController:
                     ally.apply_fire_ward(dur or 300.0)
                 elif el == "water":
                     ally.apply_water_ward(dur or 300.0)
+                elif el in ("lightning", "nature", "holy"):
+                    ally.apply_element_ward(el, atk.rank.tier, dur or 300.0)
                 else:
                     ally.apply_shadow_ward(dur or 600.0)
             elif kind == "haste":
@@ -4059,7 +4219,7 @@ class CombatController:
             radius = 0.36
             max_age = max(1.4, min(3.2, float(getattr(spell, "cast_range", 12.5)) / max(1.0, spd) + 0.35))
             ex, ey, ez = ox, oy, oz
-        self.projectiles.append(
+        merc_bolt = (
             MagicProjectile(
                 projectile_id=f"mstaff_{self._proj_seq}",
                 spell_id=spell.id,
@@ -4079,6 +4239,9 @@ class CombatController:
                 dissipate_fx=(spell.id == "archmage_entropic_decay"),
             )
         )
+        if hasattr(spell, "arm"):
+            spell.arm(merc_bolt)
+        self.projectiles.append(merc_bolt)
         events.append(
             CombatEvent(
                 kind="cast",
@@ -4522,7 +4685,7 @@ class CombatController:
                     )
                     if nova_dmg > 0:
                         zone_r = float(getattr(sp, "zone_radius", 0.0))
-                        if self.hp > 0 and math.hypot(px - m.x, pz - m.z) <= zone_r:
+                        if self.hp > 0 and math.hypot(px - m.x, pz - m.z) <= zone_r and not self._warded(m.x, m.z, px, pz):
                             self._apply_player_damage(
                                 nova_dmg,
                                 f"{m.name}'s Nova",
@@ -4536,7 +4699,7 @@ class CombatController:
                                 player_effects=player_effects,
                             )
                         for am in living_allies:
-                            if math.hypot(am.x - m.x, am.z - m.z) <= zone_r:
+                            if math.hypot(am.x - m.x, am.z - m.z) <= zone_r and not self._warded(m.x, m.z, am.x, am.z):
                                 self._damage_party_ally(am, nova_dmg, sp.damage_type, f"{m.name}'s Nova", m.x, m.z, events, src=m)
             if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
                 chant_casts = m.try_cast_archmage_war_chant(dt, hostile_monsters)
@@ -4593,7 +4756,11 @@ class CombatController:
                 if stop_cast is not None:
                     sp_s, tgt_kind, tgt_ally = stop_cast
                     dur_s = int(round(float(getattr(sp_s, "buff_duration", 5.0))))
-                    if tgt_kind == "ally" and tgt_ally is not None and tgt_ally.alive:
+                    stopped_ally = tgt_kind == "ally" and tgt_ally is not None and tgt_ally.alive
+                    sx, sz = (tgt_ally.x, tgt_ally.z) if stopped_ally else (px, pz)
+                    if self._warded(m.x, m.z, sx, sz):
+                        events.append(self._ward_event(sx, py + 1.65, sz, m.name))
+                    elif stopped_ally:
                         tgt_ally.apply_stop(float(getattr(sp_s, "buff_duration", 5.0)))
                         events.append(
                             CombatEvent(
@@ -4694,11 +4861,22 @@ class CombatController:
                             message=msg,
                         )
                     )
+            if m.alive and m.loadout_slots and has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z):
+                gy_l, _ = world.sample_ground(tgt_x, tgt_z)
+                extra_bolts, extra_zones = m.try_cast_loadout(dt, tgt_x, gy_l, tgt_z, player_alive=tgt_alive)
+                self.projectiles.extend(extra_bolts)
+                for hz in extra_zones:
+                    if not self._add_enemy_hazard(m, hz, events):
+                        continue
+                    events.append(CombatEvent(kind="hazard", damage_type=hz.damage_type, x=hz.x, y=hz.y + 0.1, z=hz.z,
+                                              target_name=m.name,
+                                              message=f"{m.name} cast {_SPELL_CATALOG[hz.spell_id].name} beneath {tgt_label_ai}!"))
             if hasattr(m, "try_cast_ground_hazard") and m.alive:
                 gy_p, _ = world.sample_ground(tgt_x, tgt_z)
                 new_hazards = m.try_cast_ground_hazard(dt, tgt_x, gy_p, tgt_z, player_alive=tgt_alive)
                 for hz in new_hazards:
-                    self.hazards.append(hz)
+                    if not self._add_enemy_hazard(m, hz, events):
+                        continue
                     events.append(
                         CombatEvent(
                             kind="hazard",
@@ -4707,11 +4885,11 @@ class CombatController:
                             y=hz.y + 0.1,
                             z=hz.z,
                             target_name=m.name,
-                            message=f"{m.name} tore open Adept's Void beneath {tgt_label_ai}!",
+                            message=f"{m.name} cast {_SPELL_CATALOG[hz.spell_id].name} beneath {tgt_label_ai}!",
                         )
                     )
             if hasattr(m, "try_cast_channel") and m.alive:
-                if has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z):
+                if has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z) and not self._warded(m.x, m.z, tgt_x, tgt_z):
                     new_beams = m.try_cast_channel(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
                 else:
                     # Keep cooldown & channel timer ticking even when occluded
@@ -4745,6 +4923,8 @@ class CombatController:
                 self.projectiles.extend(new_bolts)
             if dmg_in > 0:
                 if target_ally is not None and target_ally.alive:
+                    if target_ally.stoneskin_timer > 0.0:
+                        dmg_in = max(1, dmg_in - target_ally.stoneskin_reduction)
                     actual_a, killed_a = target_ally.take_damage(dmg_in, m.x, m.z, knockback=1.2)
                     _threat.note_hit_on(m, target_ally.id)
                     if getattr(target_ally, "last_hit_phased", False):
@@ -4829,6 +5009,12 @@ class CombatController:
             bolt.y += bolt.vy * dt
             bolt.z += bolt.vz * dt
 
+            if (not bolt.from_player and bolt.owner_id != "player" and not any(a.id == bolt.owner_id for a in living_allies)
+                    and self._warded(bolt.x - bolt.vx * dt, bolt.z - bolt.vz * dt, bolt.x, bolt.z)):
+                bolt.alive = False
+                events.append(self._ward_event(bolt.x, bolt.y, bolt.z, bolt.owner_name))
+                continue
+
             rx, rz = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
             gy, _ = world.sample_ground(bolt.x, bolt.z)
             if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05 or bolt.y <= gy + 0.05:
@@ -4861,9 +5047,12 @@ class CombatController:
                         )
                     )
                     splash_r = float(getattr(bolt, "splash_radius", 0.0))
+                    burst_dmg = int(getattr(bolt, "splash_damage", 0)) or bolt.damage
+                    if bolt.from_player and int(getattr(bolt, "splash_damage", 0)) > 0:
+                        self._splash_monsters(bolt, monsters, events, exclude=None)
                     if not bolt.from_player and splash_r > 0.0 and math.hypot(bolt.x - px, bolt.z - pz) <= splash_r and abs(ey - (py + 0.6)) <= 1.8:
                         self._apply_player_damage(
-                            bolt.damage,
+                            burst_dmg,
                             bolt.owner_name,
                             px,
                             py,
@@ -4882,7 +5071,7 @@ class CombatController:
                                 and math.hypot(bolt.x - am.x, bolt.z - am.z) <= splash_r
                                 and abs(ey - (am.y + 0.6)) <= 1.8
                             ):
-                                self._damage_party_ally(am, bolt.damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
+                                self._damage_party_ally(am, burst_dmg, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
                 continue
 
             if bolt.from_player:
@@ -4966,6 +5155,10 @@ class CombatController:
                         player_effects=player_effects,
                     ):
                         continue
+                    if int(getattr(bolt, "splash_damage", 0)) > 0:
+                        events.append(CombatEvent(kind="explosion", damage=bolt.damage, damage_type=bolt.damage_type,
+                                                  x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
+                        self._splash_monsters(bolt, monsters, events, exclude=hit_monster)
                     bolt_raw_dmg = int(bolt.damage)
                     undead_bonus = int(getattr(bolt, "ammo_undead_bonus", 0) or 0)
                     if undead_bonus > 0 and str(getattr(hit_monster, "category", "") or "").lower() == "undead":
@@ -4985,6 +5178,13 @@ class CombatController:
                                                     target_name=hit_monster.name,
                                                     message=f"{hit_monster.name} is POISONED by your arrow (2/s for 5s)!")
                                     )
+                    if getattr(bolt, "drain", False) and actual > 0:
+                        if bolt.owner_id == "player":
+                            self.hp = min(self.max_hp, self.hp + actual)
+                        else:
+                            drinker = next((a for a in living_allies if a.id == bolt.owner_id), None)
+                            if drinker is not None:
+                                drinker.apply_heal(actual)
                     from_ally = bolt.owner_id != "player"
                     if not getattr(hit_monster, "is_player_ally", False):
                         _src = next((a for a in living_allies if a.id == bolt.owner_id), None) if from_ally else None
@@ -5088,6 +5288,16 @@ class CombatController:
                         break
                 if hit_ally is not None:
                     bolt.alive = False
+                    if int(getattr(bolt, "splash_damage", 0)) > 0:
+                        events.append(CombatEvent(kind="explosion", damage=bolt.damage, damage_type=bolt.damage_type,
+                                                  x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
+                        blast_r = float(bolt.splash_radius)
+                        for am in living_allies:
+                            if am is not hit_ally and am.alive and not am.removed and math.hypot(am.x - bolt.x, am.z - bolt.z) <= blast_r:
+                                self._damage_party_ally(am, bolt.splash_damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
+                        if math.hypot(px - bolt.x, pz - bolt.z) <= blast_r:
+                            self._apply_player_damage(bolt.splash_damage, bolt.owner_name, px, py, pz, monsters, events,
+                                                      verb="blasted", damage_type=bolt.damage_type, player_effects=player_effects)
                     if not self._is_physical_projectile(bolt) and self._try_reflect_magic(
                         hit_ally,
                         caster_id=bolt.owner_id,
@@ -5161,6 +5371,10 @@ class CombatController:
                                 message="",
                             )
                         )
+                    if int(getattr(bolt, "splash_damage", 0)) > 0:
+                        for am in living_allies:
+                            if am.alive and not am.removed and math.hypot(am.x - bolt.x, am.z - bolt.z) <= float(bolt.splash_radius):
+                                self._damage_party_ally(am, bolt.splash_damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
                     pct = float(getattr(bolt, "current_hp_pct", 0.0))
                     hit_dmg = max(1, int(self.hp * pct)) if pct > 0.0 else bolt.damage
                     self._apply_player_damage(
@@ -5190,22 +5404,30 @@ class CombatController:
             if hz.age >= hz.max_age:
                 hz.alive = False
                 continue
+            if hz.blocks:
+                alive_hazards.append(hz)
+                continue
             _hz_spell = _SPELL_CATALOG.get(hz.spell_id)
             _hz_name = getattr(_hz_spell, "name", "Adept's Void")
             _hz_status = _status.is_status_spell(_hz_spell) and _status.status_kind(_hz_spell) == "poison"
-            _hz_short = "Venom Mist" if _hz_status else "Void"
+            _hz_short = "Venom Mist" if _hz_status else _hz_name.partition("'s ")[2] or "Void"
+            _hz_wall = hz.half_length > 0.0
             if getattr(hz, "from_player", False):
                 if hz.player_tick_timer > 0.0:
                     hz.player_tick_timer = max(0.0, hz.player_tick_timer - dt)
-                if hz.player_tick_timer <= 0.0:
+                for victim_id in list(hz.victim_timers):
+                    hz.victim_timers[victim_id] = max(0.0, hz.victim_timers[victim_id] - dt)
+                # A wall is thin enough to cross between shared ticks, so it burns each foe on entry.
+                if _hz_wall or hz.player_tick_timer <= 0.0:
                     hz.player_tick_timer = hz.tick_interval
                     for m in monsters:
+                        if _hz_wall and hz.victim_timers.get(m.id, 0.0) > 1e-6:
+                            continue
                         if not m.alive or m.removed or getattr(m, "is_player_ally", False) or getattr(m, "is_locked", False):
                             continue
-                        if (
-                            math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
-                            and abs(m.y - hz.y) <= 1.8
-                        ):
+                        if hz.covers(m.x, m.z, float(getattr(m, "collision_radius", 0.45))) and abs(m.y - hz.y) <= 1.8:
+                            if _hz_wall:
+                                hz.victim_timers[m.id] = hz.tick_interval
                             if self._try_reflect_magic(
                                 m,
                                 caster_id="player",
@@ -5272,10 +5494,7 @@ class CombatController:
                     for m in list(monsters):
                         if not m.alive or m.removed or getattr(m, "is_locked", False) or m.id == hz.owner_id:
                             continue
-                        if (
-                            math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
-                            and abs(m.y - hz.y) <= 1.8
-                        ):
+                        if hz.covers(m.x, m.z, float(getattr(m, "collision_radius", 0.45))) and abs(m.y - hz.y) <= 1.8:
                             actual, killed = m.take_damage(
                                 self._scale_hit_on(m, hz.damage, hz.damage_type, hz.x, hz.z, events), hz.x, hz.z, knockback=0.5
                             )
@@ -5311,10 +5530,7 @@ class CombatController:
                                         message=f"{hz.owner_name} seared {m.name} for -{actual} HP ({m.hp}/{m.max_hp})",
                                     )
                                 )
-            in_zone = (
-                math.hypot(px - hz.x, pz - hz.z) <= (hz.radius + 0.25)
-                and abs(py - hz.y) <= 1.6
-            )
+            in_zone = hz.covers(px, pz, 0.25) and abs(py - hz.y) <= 1.6
             if in_zone:
                 if _hz_status and player_effects is not None and not self.is_ko:
                     cur = player_effects.get(hz.spell_id)
@@ -5343,10 +5559,7 @@ class CombatController:
             if ally_tick <= 0.0:
                 hit_any = False
                 for am in living_allies:
-                    if (
-                        math.hypot(am.x - hz.x, am.z - hz.z) <= (hz.radius + float(getattr(am, "collision_radius", 0.45)))
-                        and abs(am.y - hz.y) <= 1.8
-                    ):
+                    if hz.covers(am.x, am.z, float(getattr(am, "collision_radius", 0.45))) and abs(am.y - hz.y) <= 1.8:
                         self._damage_party_ally(am, hz.damage, hz.damage_type, f"{hz.owner_name}'s {_hz_short}", hz.x, hz.z, events, verb="seared", src=hz.owner_id, hostiles=hostile_monsters)
                         if _hz_status and am.alive:
                             _status.apply_status_to_monster(_hz_spell, am, caster_id=hz.owner_id)
@@ -5397,7 +5610,7 @@ class CombatController:
                 if hasattr(owner, "channel_timer"):
                     owner.channel_timer = 0.0
                 continue
-            if bm.breaks_on_los and not has_line_of_sight(world, owner.x, owner.z, bx, bz):
+            if self._warded(owner.x, owner.z, bx, bz) or (bm.breaks_on_los and not has_line_of_sight(world, owner.x, owner.z, bx, bz)):
                 bm.alive = False
                 if hasattr(owner, "channel_timer"):
                     owner.channel_timer = 0.0

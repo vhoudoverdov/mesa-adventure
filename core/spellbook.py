@@ -3,7 +3,7 @@
 Invariants:
   * A learned spell is held as a synthetic `InventoryItem` (category `spell`, never placed in a bag), so it
     spends charges exactly like a staff and `CombatController.cast_learned_spell` can reuse the staff path.
-  * Wizard-rank and monster-only spells are never learnable and never drop pages.
+  * Monster-only spells are never learnable and never drop pages; of the Wizard rank only the five walls are.
   * Pages come only from disenchanting gear that carries the spell. Bad-luck protection is per spell:
     every miss raises that spell's next page chance until it reaches 100%.
   * `roll_pages` never mutates the book; `commit_page_rolls` does (the Forge dry-runs with the same seed first).
@@ -20,16 +20,19 @@ from core.inventory import InventoryItem
 PAGE_PREFIX: str = "page_"
 HIGH_QUALITY_ROLL: float = 0.75  # gear rolled this well adds two miss steps instead of one
 
-# Keyed by `SpellRank.tier` (1 Apprentice, 2 Adept, 3 Archmage).
-MAX_CHARGES_BY_TIER: dict[int, int] = {1: 6, 2: 4, 3: 3}
-MAGIC_REQUIRED_BY_TIER: dict[int, int] = {1: 12, 2: 18, 3: 26}
-REFILL_SECONDS_BY_TIER: dict[int, float] = {1: 60.0, 2: 90.0, 3: 150.0}
-PAGE_ODDS_BY_TIER: dict[int, tuple[float, float]] = {1: (0.35, 0.25), 2: (0.20, 0.20), 3: (0.10, 0.15)}
+# Keyed by `SpellRank.tier` (1 Apprentice, 2 Adept, 3 Archmage, 4 Wizard).
+MAX_CHARGES_BY_TIER: dict[int, int] = {1: 6, 2: 4, 3: 3, 4: 2}
+MAGIC_REQUIRED_BY_TIER: dict[int, int] = {1: 12, 2: 18, 3: 26, 4: 34}
+REFILL_SECONDS_BY_TIER: dict[int, float] = {1: 60.0, 2: 90.0, 3: 150.0, 4: 240.0}
+PAGE_ODDS_BY_TIER: dict[int, tuple[float, float]] = {1: (0.35, 0.25), 2: (0.20, 0.20), 3: (0.10, 0.15), 4: (0.07, 0.10)}
 
+LEARNABLE_WIZARD_SPELL_IDS: frozenset[str] = frozenset(
+    {"wizard_flame_wall", "wizard_ice_wall", "wizard_spike_wall", "wizard_shadow_wall", "wizard_arcane_wall"}
+)
 LEARNABLE_SPELL_IDS: tuple[str, ...] = tuple(
     sid
     for sid, spell in SPELL_CATALOG.items()
-    if sid not in MONSTER_ONLY_SPELL_IDS and spell.rank is not SpellRank.WIZARD
+    if sid not in MONSTER_ONLY_SPELL_IDS and (spell.rank is not SpellRank.WIZARD or sid in LEARNABLE_WIZARD_SPELL_IDS)
 )
 _LEARNABLE: frozenset[str] = frozenset(LEARNABLE_SPELL_IDS)
 

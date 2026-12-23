@@ -8,13 +8,41 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from assets.magic import SPELL_CATALOG
-from ui.status_icons import ICON_PX, ICONS, icon_pixels, resolve_icon_art
+from ui.status_icons import ICONS, PALETTE, icon_pixels, resolve_icon_art
 
 Pixel = tuple[int, int, int, int]
 
 SPELL_ICON_ART: dict[str, str] = {
-    "apprentice_magic_bolt": "arcane_bolt",
-    "adept_magic_bolt": "arcane_bolt",
+    "apprentice_magic_bolt": "magic_star",
+    "adept_magic_bolt": "magic_star",
+    "apprentice_ember_bolt": "ember_spark",
+    "adept_fireball": "fireball",
+    "archmage_flame_field": "flame_field",
+    "wizard_flame_wall": "flame_wall",
+    "apprentice_ice_shard": "ice_shard",
+    "adept_frost_burst": "frost_fireball",
+    "archmage_frost_field": "frost_flame_field",
+    "wizard_ice_wall": "frost_flame_wall",
+    "apprentice_stone_shard": "stone_shard",
+    "adept_boulder": "earth_fireball",
+    "archmage_quake": "earth_flame_field",
+    "wizard_spike_wall": "earth_flame_wall",
+    "apprentice_shadow_bolt": "shadow_ember_bolt",
+    "adept_shadow_burst": "shadow_fireball",
+    "archmage_umbral_field": "shadow_flame_field",
+    "wizard_shadow_wall": "shadow_flame_wall",
+    "adept_arcane_burst": "arcane_fireball",
+    "archmage_arcane_field": "arcane_flame_field",
+    "wizard_arcane_wall": "arcane_ward",
+    "adept_heal": "heal",
+    "archmage_heal": "heal",
+    "adept_healing_circle": "healing_circle",
+    "archmage_chain_heal": "chain_heal",
+    "adept_life_drain": "decay",
+    "adept_blink": "portal",
+    "adept_leap": "rewind",
+    "adept_invisibility": "ghost",
+    "apprentice_detect": "detect",
     "apprentice_tidal_bolt": "tidal_bolt",
     "apprentice_holy_bolt": "holy_bolt",
     "adept_holy_bolt": "holy_bolt",
@@ -37,7 +65,49 @@ SPELL_ICON_ART: dict[str, str] = {
     "archmage_shambling_wake": "zombie",
     "wizard_summon_undead_cleric": "cleric",
     "wizard_portal": "portal",
+    "wizard_disengage": "gear",
+    "archmage_venom_mist": "venom_cloud",
     "wizard_unwind": "rewind",
+}
+
+# Spellbook-only 16x16 glyphs for shapes the 10x10 icon grid cannot hold (pages keep the small `ICONS` art).
+FINE_ART: dict[str, tuple[str, ...]] = {
+    "healing_circle": (
+        "......RRRR......",
+        "....RRRRRRRR....",
+        "...RR......RR...",
+        "..R..........R..",
+        ".RR..RR..RR..RR.",
+        ".R..RRRRRRRR..R.",
+        "RR..RRRWWRRR..RR",
+        "RR..RRWWWWRR..RR",
+        "RR..RRRWWRRR..RR",
+        "RR...RRRRRR...RR",
+        ".R....RRRR....R.",
+        ".RR....RR....RR.",
+        "..R..........R..",
+        "...RR......RR...",
+        "....RRRRRRRR....",
+        "......RRRR......",
+    ),
+    "chain_heal": (
+        "................",
+        "................",
+        ".....RR..RR.....",
+        "....RRRRRRRR....",
+        "...RRRRRRRRRR...",
+        ".MMRRRRWWRRRRMM.",
+        "MMMRRRRWWRRRRMMM",
+        "MMMRRWWWWWWRRMMM",
+        "MMMRRRRWWRRRRMMM",
+        ".MM.RRRWWRRR.MM.",
+        "..M..RRRRRR..M..",
+        "......RRRR......",
+        ".......RR.......",
+        "................",
+        "................",
+        "................",
+    ),
 }
 
 _CLEAR: Pixel = (0, 0, 0, 0)
@@ -58,10 +128,14 @@ def spell_icon_name(spell_id: str) -> str:
     return resolved if resolved in ICONS else "generic_buff"
 
 
-def outlined_pixels(spell_id: str) -> list[list[Pixel]]:
+def outlined_pixels(spell_id: str, *, fine: bool = True) -> list[list[Pixel]]:
     """The spell's glyph with a one-pixel ink outline so pale art stays legible on parchment."""
-    src = icon_pixels(spell_icon_name(spell_id))
-    size = ICON_PX + 2
+    name = spell_icon_name(spell_id)
+    if fine and name in FINE_ART:
+        src = [[(*PALETTE[ch], 255) if ch != "." else _CLEAR for ch in line] for line in FINE_ART[name]]
+    else:
+        src = icon_pixels(name)
+    size = len(src) + 2
     out = [[_CLEAR] * size for _ in range(size)]
     opaque = {(x, y) for y, row in enumerate(src) for x, px in enumerate(row) if px[3]}
     for x, y in opaque:
@@ -82,7 +156,7 @@ def page_pixels(spell_id: str) -> list[list[Pixel]]:
         for x in range(x0, x1):
             edge = x in (x0, x1 - 1) or y in (0, 2, size - 3, size - 1)
             out[y][x] = _PAPER_EDGE if edge else (_PAPER_SHADE if roll else _PAPER)
-    for y, row in enumerate(outlined_pixels(spell_id)):
+    for y, row in enumerate(outlined_pixels(spell_id, fine=False)):
         for x, px in enumerate(row):
             if px[3]:
                 out[y + 3][x + 3] = px

@@ -107,6 +107,8 @@ class TestStatusSpells(unittest.TestCase):
             ("apply_fervor", "fervor_timer", "is_fervor_inspired"),
             ("apply_enrage", "enrage_timer", "is_enraged"),
             ("apply_haste", "haste_timer", "is_hasted"),
+            ("apply_barrier", "barrier_timer", "is_barriered"),
+            ("apply_stoneskin", "stoneskin_timer", "is_stoneskinned"),
         )
         self.assertEqual({timer for _, timer, _ in enchantments}, set(st.ENCHANTMENT_TIMERS))
 
@@ -280,11 +282,11 @@ class TestStatusIcons(unittest.TestCase):
                 self.assertIn(art, ICONS, name)
         self.assertEqual(arts["Poison"], "poison")
         self.assertEqual({arts["Ward: Fire"], arts["Ward: Water"], arts["Ward: Shadow"]}, {"ward_fire", "ward_water", "ward_shadow"})
-        # Both poison spells share one icon on the player's bar.
+        # Envenom keeps the drop; Venom Mist has its own cloud.
         pe = PlayerEffectManager()
         for sid in ("apprentice_envenom", "archmage_venom_mist"):
             eff = st.apply_status_to_player(SPELL_CATALOG[sid], pe, caster_name="x")
-            self.assertEqual(resolve_icon_art(eff), "poison", sid)
+            self.assertEqual(resolve_icon_art(eff), "venom_cloud" if sid == "archmage_venom_mist" else "poison", sid)
         for sid, art in (("archmage_silence", "silence"), ("adept_lullaby", "sleep"), ("adept_dread", "dread"),
                          ("adept_hex_of_frailty", "frailty")):
             eff = st.apply_status_to_player(SPELL_CATALOG[sid], pe, caster_name="x")

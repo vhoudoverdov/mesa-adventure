@@ -590,6 +590,7 @@ body {
 }
 
 .parts-pill {
+  margin-left: auto; /* stays top right now that no badge sits opposite it */
   font-size: 0.72rem;
   color: var(--text-muted);
   background: rgba(20, 17, 15, 0.72);

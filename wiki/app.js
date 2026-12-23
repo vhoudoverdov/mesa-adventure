@@ -134,6 +134,13 @@ function buildThreeNode(node) {
     group.userData.basePos = [px, py, pz];
     group.userData.phase = node.phase || 0;
   }
+  if (node.an) {
+    group.userData.fx = "anim";
+    group.userData.an = node.an;
+    group.userData.basePos = [px, py, pz];
+    group.userData.baseYaw = ry * DEG2RAD;
+    group.userData.phase = node.phase || 0;
+  }
   // Ursina applies rotation in Y-X-Z (heading, pitch, roll) order
   group.rotation.order = "YXZ";
   group.rotation.set(rx * DEG2RAD, ry * DEG2RAD, -rz * DEG2RAD);
@@ -254,13 +261,53 @@ function resizeRenderer() {
 window.addEventListener("resize", resizeRenderer);
 resizeRenderer();
 
+// Data-driven spell scene parts (see wiki/arsenal_fx.py for the fields).
+function playAnim(obj, t) {
+  const { an, basePos, baseYaw, phase } = obj.userData;
+  let u = (t / (an.cycle || 1) + Number(phase || 0)) % 1;
+  let v = u;
+  if (an.win) {
+    const [a, b] = an.win;
+    obj.visible = u >= a && u < b;
+    if (!obj.visible) return;
+    v = (u - a) / (b - a);
+  }
+  if (an.pingpong) v = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);
+  if (an.settle) v = Math.min(1, v / an.settle);
+  let [x, y, z] = basePos;
+  if (an.from) {
+    const m = an.jump !== undefined ? (v < an.jump ? 0 : 1) : v;
+    x = an.from[0] + (an.to[0] - an.from[0]) * m;
+    y = an.from[1] + (an.to[1] - an.from[1]) * m + (an.arc || 0) * Math.sin(Math.PI * m);
+    z = an.from[2] + (an.to[2] - an.from[2]) * m;
+  }
+  if (an.rise) y += an.rise * u;
+  if (an.bob) y += an.bob * Math.sin(u * Math.PI * 2);
+  obj.position.set(x, y, z);
+  const scale = an.s0 === undefined ? 1 : an.s0 + ((an.s1 ?? an.s0) - an.s0) * v;
+  const flick = an.flick ? 1 + an.flick * Math.sin(t * 11 + phase * 40) * Math.sin(t * 7 + phase * 13) : 1;
+  obj.scale.set(scale, scale * flick, scale);
+  if (an.spin) obj.rotation.y = baseYaw + an.spin * t;
+  if (an.fade) {
+    const alpha = an.fade[0] + (an.fade[1] - an.fade[0]) * v;
+    obj.traverse((child) => {
+      if (!child.isMesh) return;
+      child.material.userData.baseOpacity ??= child.material.opacity;
+      child.material.transparent = true;
+      child.material.opacity = child.material.userData.baseOpacity * alpha;
+    });
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const t = performance.now() * 0.001;
   modelAnchor.traverse((obj) => {
     const fx = obj.userData?.fx;
     if (!fx) return;
-    if (fx === "projectile") {
+    if (fx === "anim") {
+      playAnim(obj, t);
+    } else if (fx === "projectile") {
       const [bx, by, bz] = obj.userData.basePos || [0, 1, 0.8];
       const cycle = (t * 0.85) % 1.0;
       obj.position.set(bx, by + Math.sin(t * 6.0) * 0.05, bz + cycle * 1.45);
@@ -640,6 +687,16 @@ function animate() {
           ch.rotation.z = t * 1.4;
         }
       });
+    } else if (fx === "flames") {
+      // Flame tongues stretch and gutter; child 0 is the scorched floor
+      obj.children.forEach((ch, idx) => {
+        if (idx === 0) return;
+        if (ch.userData.h === undefined) ch.userData.h = ch.scale.y;
+        const flick = 0.8 + 0.2 * Math.sin(t * 11.0 + idx * 1.7) + 0.12 * Math.sin(t * 23.0 + idx * 0.9);
+        ch.scale.y = ch.userData.h * flick;
+        ch.position.y = ch.scale.y * 0.5;
+        ch.rotation.y = t * 1.6 + idx * 0.7;
+      });
     } else if (fx === "chain_lightning") {
       // High-frequency vibrating yellow chain of lightning crackling forward from the Overseer
       const nSeg = 10;
@@ -866,11 +923,6 @@ btnResetCam.addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-function familyClass(family) {
-  const known = new Set(["undead", "beast", "humanoid", "aquatic", "fiend", "ooze", "critter"]);
-  return known.has(family) ? `fam-${family}` : "fam-generic";
-}
-
 function formatBiome(id) {
   return id
     .split("_")
@@ -1614,10 +1666,6 @@ function selectMonster(id) {
   load3DModel(m.model, { isDiorama: false });
 
   // Header & badges
-  const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = `badge ${familyClass(m.family)}`;
-  famBadge.textContent = m.family;
-
   const partsBadgeM = document.getElementById("viewer-parts-badge");
   partsBadgeM.classList.remove("hidden");
   partsBadgeM.textContent = `${m.part_count} 3D parts`;
@@ -1809,10 +1857,6 @@ function selectBiome(id) {
   renderRoster();
   load3DModel(b.model, { isDiorama: true, skyColors: b.atmosphere });
 
-  const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = "badge hidden";
-  famBadge.textContent = "";
-
   const partsBadgeB = document.getElementById("viewer-parts-badge");
   partsBadgeB.classList.remove("hidden");
   partsBadgeB.textContent = `${b.part_count} 3D parts`;
@@ -1943,31 +1987,6 @@ function renderProfessionDetails(p, { keepShiny = false } = {}) {
         : "Shiny";
   btnShiny.textContent = showShinyVariant ? `✨ ${variantWord}: ON` : `✨ ${variantWord}`;
 
-  const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = `badge ${
-    p.profession === "mining" || p.profession === "forging"
-      ? "fam-humanoid"
-      : p.profession === "herbalism"
-        ? "fam-herbalism"
-        : p.profession === "cooking"
-          ? "fam-cooking"
-          : p.profession === "alchemy"
-            ? "fam-alchemy"
-            : "fam-aquatic"
-  }`;
-  famBadge.textContent =
-    p.profession === "mining"
-      ? "⛏️ Mining"
-      : p.profession === "forging"
-        ? "🔨 Forging"
-        : p.profession === "herbalism"
-          ? "🌿 Herbalism"
-          : p.profession === "cooking"
-            ? "🍲 Cooking"
-            : p.profession === "alchemy"
-              ? "⚗️ Alchemy"
-              : "🎣 Fishing";
-
   const partsBadgeP = document.getElementById("viewer-parts-badge");
   partsBadgeP.classList.remove("hidden");
   partsBadgeP.textContent = `${p.part_count} 3D parts`;
@@ -2057,10 +2076,6 @@ function selectSpell(id) {
 
   btnShiny.classList.add("hidden");
 
-  const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = "badge fam-generic";
-  famBadge.textContent = s.rank_label;
-
   const partsBadgeS = document.getElementById("viewer-parts-badge");
   partsBadgeS.classList.add("hidden");
   partsBadgeS.textContent = "";
@@ -2072,13 +2087,7 @@ function selectSpell(id) {
 
   const callout = document.querySelector(".hp-callout");
   document.getElementById("detail-region-badge")?.classList.add("hidden");
-  if (s.callout && s.callout.value) {
-    if (callout) callout.classList.remove("hidden");
-    document.getElementById("detail-callout-label").textContent = s.callout.label || "EFFECT";
-    document.getElementById("detail-hp").textContent = s.callout.value;
-  } else if (callout) {
-    callout.classList.add("hidden");
-  }
+  callout?.classList.add("hidden"); // spell entries carry no headline badge; the stat rows say it all
 
   document.getElementById("detail-description").textContent =
     s.description || "No arcane field notes recorded yet.";
@@ -2158,10 +2167,6 @@ function selectItem(id, { keepShiny = false } = {}) {
   load3DModel(it.model, { isDiorama: false });
 
   btnShiny.classList.add("hidden");
-
-  const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = `badge item-rarity-${it.rarity}`;
-  famBadge.textContent = it.rarity_label;
 
   const partsBadgeI = document.getElementById("viewer-parts-badge");
   partsBadgeI.classList.remove("hidden");

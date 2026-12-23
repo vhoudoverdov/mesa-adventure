@@ -1901,10 +1901,10 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(cen.attack_damage, 3)
         self.assertAlmostEqual(cen.attack_range, 2.65, places=2)
 
-        # Brimstone Imp: Monster -> Fiend taxonomy, always aggressive, 10x Apprentice's Magic Bolt
+        # Brimstone Imp: Monster -> Fiend taxonomy, always aggressive, 10x Apprentice's Ember Bolt
         self.assertIsInstance(imp, Fiend)
         self.assertEqual(imp.family, "fiend")
-        self.assertEqual(imp.spell_slot.attack.id, "apprentice_magic_bolt")
+        self.assertEqual(imp.spell_slot.attack.id, "apprentice_ember_bolt")
         self.assertEqual(imp.spell_slot.max_uses, 10)
         imp_probe = BrimstoneImp("imp_probe", 0.0, 0.0, temperament="passive", seed=9)
         self.assertEqual(imp_probe.temperament, "aggressive")
