@@ -2174,6 +2174,16 @@ class MesaUrsinaApp:
                 return line
         return npc.next_dialogue_line()
 
+    def _toggle_cemetery_gate(self) -> None:
+        from world.cemetery_data import in_gate_sweep
+
+        opening = not self.world_data.cemetery_gate_open
+        if not opening and in_gate_sweep(self.player.x, self.player.z):
+            self.set_toast("Step clear of the gate first.")
+            return
+        self.world_data.set_cemetery_gate(opening)
+        self.set_toast("The iron gate groans open." if opening else "The iron gate clangs shut.")
+
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
         import textwrap
         wrapped = textwrap.fill(msg, width=52)
@@ -5504,6 +5514,8 @@ class MesaUrsinaApp:
                 if npc.npc_id == "stargazer_astrid"
                 else ("Lantern Fen" if npc.npc_id in ("lamplighter_wick", "bog_witch_maren") else "Grand Merchant Faire")
             )
+            if npc.role == "necromancer":
+                loc_lbl = "Gallowmere Cemetery"
             delivered = self._try_deliver_quest_to_npc(npc, loc_lbl, rgb=(246, 232, 198))
             if npc.npc_id == AUCTIONEER_ID:
                 self._open_auctioneer_menu(npc)
@@ -5537,6 +5549,8 @@ class MesaUrsinaApp:
             self._handle_mine_button()
         elif k == "campfire":
             self.open_cooking()
+        elif k == "cemetery_gate":
+            self._toggle_cemetery_gate()
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":

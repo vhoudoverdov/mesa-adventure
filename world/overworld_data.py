@@ -21,6 +21,15 @@ from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 from world.castle_garden import garden_collider, garden_core_collider
+from world.cemetery_data import (
+    CEMETERY_CENTER,
+    CEMETERY_GROUND_Y,
+    CEMETERY_NAME,
+    add_cemetery_colliders,
+    cemetery_blend,
+    gate_collider_boxes,
+    near_gate,
+)
 
 
 WORLD_BOUND = 230.0
@@ -751,7 +760,10 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
     cas_x, cas_z = CASTLE_EXTERIOR_CENTER
     cas_r = np.hypot((x - cas_x) / 11.5, (z - cas_z) / 10.5)
     cas_blend = np.exp(-np.clip(cas_r, 0.0, 4.0) ** 3.2)
-    return leveled * (1.0 - cas_blend) + 0.74 * cas_blend
+    leveled = leveled * (1.0 - cas_blend) + 0.74 * cas_blend
+    # Raise a dry, level plot out of the western fen for Gallowmere Cemetery
+    grave_blend = cemetery_blend(x, z)
+    return leveled * (1.0 - grave_blend) + CEMETERY_GROUND_Y * grave_blend
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
@@ -1140,6 +1152,11 @@ class WorldData:
         self.colliders.append(CircleCollider(wcx + 2.2, wcz + 1.8, 1.45))  # Crooked driftwood awning
         self.landmarks.append(Landmark("fen_witch_clearing", "Bog-Witch's Clearing", "fen", wcx, wcz, 6.0, kind="building"))
 
+        # Gallowmere Cemetery (far-west fen): the exiled necromancers' fenced graveyard
+        gcx, gcz = CEMETERY_CENTER
+        add_cemetery_colliders(self)
+        self.landmarks.append(Landmark("fen_cemetery", CEMETERY_NAME, "fen", gcx, gcz, 11.0, kind="building"))
+
         # 3f. PETRIFIED BADLANDS (West: fossilized forest, steaming geyser basin & The Ossuary)
         bad_x, bad_z = BADLANDS_CENTER
         os_x, os_z = OSSUARY_EXTERIOR_CENTER
@@ -1334,6 +1351,7 @@ class WorldData:
 
         from assets.npcs.townsfolk import (
             make_alpine_residents,
+            make_cemetery_necromancers,
             make_cinderstead_residents,
             make_coral_cove_residents,
             make_faire_merchants,
@@ -1346,6 +1364,9 @@ class WorldData:
             + make_cinderstead_residents(out_x, out_z, sample_terrain_height)
             + make_coral_cove_residents(sample_terrain_height)
         )
+        necromancers = make_cemetery_necromancers(gcx, gcz, sample_terrain_height)
+        self.colliders.extend(CircleCollider(n.x, n.z, 0.4) for n in necromancers)
+        self.overworld_npcs += necromancers
         # The travelling jester-peddler: one NPC whose pitch moves weekly (`set_jester_week`); no collider (he roams).
         from assets.npcs.townsfolk import make_wandering_jester
 
@@ -1870,6 +1891,21 @@ class WorldData:
         self.box_colliders.append(box)
         self._index_box(box)
         return box
+
+    def remove_box_collider(self, box: BoxCollider) -> None:
+        for bucket in (self.box_colliders, *self._box_grid.values()):
+            if box in bucket:
+                bucket.remove(box)
+
+    def set_cemetery_gate(self, is_open: bool) -> None:
+        """Open or shut the Gallowmere Cemetery gate (not saved: it stands open again on load)."""
+        for box in getattr(self, "_cemetery_gate_boxes", ()):
+            self.remove_box_collider(box)
+        self.cemetery_gate_open = bool(is_open)
+        self._cemetery_gate_boxes = [self.add_box_collider(*spec) for spec in gate_collider_boxes(is_open)]
+
+    def is_near_cemetery_gate(self, px: float, pz: float) -> bool:
+        return near_gate(px, pz)
 
     def add_collider(self, x: float, z: float, radius: float) -> CircleCollider:
         col = CircleCollider(x, z, radius)

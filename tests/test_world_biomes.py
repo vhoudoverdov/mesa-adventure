@@ -437,7 +437,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             {"crownwatch_library", "crownwatch_temple", "crownwatch_faire", "crownwatch_castle", "crownwatch_tailor", "crownwatch_tanner"},
         )
         # All landmarks must strictly be enterable tombs/dungeons or buildings (24 total: +Cinderstead Crater & Outskirts)
-        self.assertEqual(len(self.world.landmarks), 24)
+        self.assertEqual(len(self.world.landmarks), 25)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_campfire_accelerated_health_regeneration(self):

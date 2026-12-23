@@ -64,6 +64,8 @@ class TownsfolkVisual:
             self._build_swamp_hag(npc, part)
         elif npc.role == "jester":
             self._build_jester(npc, part)
+        elif npc.role == "necromancer":
+            self._build_necromancer(npc, part)
         else:
             # Boots peeking out under long floor-length robe hem
             part((-0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
@@ -432,6 +434,104 @@ class TownsfolkVisual:
         part((-0.205, 0.14, -0.02), (0.06, 0.24, 0.26), teal, par=self.head_pivot)
         part((0.205, 0.14, -0.02), (0.06, 0.24, 0.26), teal, par=self.head_pivot)
 
+    def _build_necromancer(self, npc: TownsfolkNPC, part) -> None:
+        """Exiled necromancer on Fennick's proportions, with no wizard hat: pallid, hollow-eyed, unsmiling,
+        in grave-dark robes with bone trinkets. `hair_style` is "streaked" | "hood" | "cropped"."""
+        robe = npc.robe_primary_rgb
+        robe_dk = tuple(max(10, int(c * 0.70)) for c in robe)
+        accent = npc.robe_accent_rgb
+        skin = npc.skin_rgb
+        skin_shad = (160, 156, 166)
+        socket = (82, 68, 92)
+        hair = npc.hair_rgb
+        bone = (214, 208, 188)
+        boot = (34, 28, 30)
+
+        def glow(pos, sc, rgb, par=None) -> Entity:
+            return Entity(
+                parent=par or self.body_pivot, model="cube", position=pos, scale=sc,
+                color=color.rgb32(*rgb), shader=unlit_shader, unlit=True,
+            )
+
+        for sx in (-0.15, 0.15):
+            part((sx, 0.10, 0.03), (0.215, 0.16, 0.29), boot)
+            part((sx, 0.32, 0.0), (0.19, 0.36, 0.21), robe_dk)
+        part((0.0, 0.48, 0.0), (0.62, 0.46, 0.42), robe)
+        part((0.0, 0.268, 0.0), (0.65, 0.06, 0.45), accent)
+        part((0.0, 0.47, 0.222), (0.13, 0.40, 0.024), accent)
+        part((0.0, 0.94, 0.0), (0.56, 0.70, 0.36), robe)
+        part((0.0, 0.95, 0.192), (0.12, 0.44, 0.024), accent)
+        part((0.0, 0.69, 0.0), (0.66, 0.08, 0.48), robe_dk)
+        part((0.0, 0.69, 0.255), (0.10, 0.10, 0.03), bone)
+        part((0.0, 1.24, 0.0), (0.72, 0.16, 0.50), robe_dk)
+        part((0.0, 0.82, -0.235), (0.58, 0.92, 0.06), robe_dk)
+        # Skull charm and a sickly vial at the belt
+        part((0.22, 0.545, 0.245), (0.11, 0.11, 0.07), bone)
+        for ex in (-0.026, 0.026):
+            part((0.22 + ex, 0.555, 0.285), (0.03, 0.03, 0.014), boot)
+        glow((-0.22, 0.545, 0.25), (0.075, 0.12, 0.075), (128, 244, 164))
+
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.41, 1.15, 0.0))
+        r_pitch = {"grimoire": -36.0, "grave_lantern": -24.0, "skull_staff": -18.0}.get(npc.held_item, 0.0)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.41, 1.15, 0.0), rotation=(r_pitch, 0.0, 0.0))
+        for arm in (self.arm_l, self.arm_r):
+            part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), robe, par=arm)
+            part((0.0, -0.38, 0.0), (0.20, 0.12, 0.22), accent, par=arm)
+            part((0.0, -0.47, 0.04), (0.15, 0.13, 0.17), skin, par=arm)
+
+        if npc.held_item == "skull_staff":
+            piv = Entity(parent=self.arm_r, position=(0.0, -0.47, 0.12), rotation=(18.0, 0.0, 0.0))
+            part((0.0, 0.30, 0.0), (0.065, 1.50, 0.065), (58, 46, 44), par=piv)
+            part((0.0, 1.15, 0.0), (0.20, 0.18, 0.18), bone, par=piv)
+            part((0.0, 1.045, 0.01), (0.13, 0.05, 0.14), bone, par=piv)
+            for ex in (-0.05, 0.05):
+                glow((ex, 1.16, 0.092), (0.045, 0.045, 0.02), (176, 112, 236), par=piv)
+        elif npc.held_item == "grave_lantern":
+            piv = Entity(parent=self.arm_r, position=(0.0, -0.42, 0.14), rotation=(24.0, 0.0, 0.0))
+            iron = (44, 46, 56)
+            part((0.0, 0.34, 0.0), (0.065, 1.40, 0.065), iron, par=piv)
+            part((0.0, 1.02, 0.14), (0.05, 0.05, 0.32), iron, par=piv)
+            part((0.0, 0.90, 0.28), (0.20, 0.06, 0.20), iron, par=piv)
+            part((0.0, 0.62, 0.28), (0.20, 0.06, 0.20), iron, par=piv)
+            glow((0.0, 0.76, 0.28), (0.15, 0.22, 0.15), (128, 244, 164), par=piv)
+        elif npc.held_item == "grimoire":
+            piv = Entity(parent=self.arm_r, position=(-0.02, -0.52, 0.15), rotation=(24.0, -14.0, 8.0))
+            part((0.0, 0.0, 0.0), (0.28, 0.09, 0.34), npc.book_rgb, par=piv)
+            part((0.04, 0.0, 0.0), (0.27, 0.066, 0.30), (188, 176, 150), par=piv)
+            part((-0.135, 0.0, 0.0), (0.045, 0.115, 0.38), accent, par=piv)
+            glow((0.0, 0.052, 0.0), (0.09, 0.022, 0.09), (176, 112, 236), par=piv)
+
+        # Head: pallid, sunken eyes, hollow cheeks, a flat mouth
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.32, 0.0))
+        head = self.head_pivot
+        part((0.0, 0.21, 0.0), (0.42, 0.38, 0.40), skin, par=head)
+        eye_rgb = resolve_eye_rgb(npc.npc_id, npc.eye_rgb)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.092, 0.232, 0.206), (0.11, 0.085, 0.016), socket, par=head)
+            part((sgn * 0.092, 0.228, 0.220), (0.068, 0.036, 0.018), (222, 222, 228), par=head)
+            part((sgn * 0.090, 0.228, 0.230), (0.030, 0.020, 0.014), eye_rgb, par=head)
+            part((sgn * 0.148, 0.115, 0.206), (0.07, 0.085, 0.012), skin_shad, par=head)
+        part((0.0, 0.165, 0.228), (0.055, 0.09, 0.055), skin_shad, par=head)
+        part((0.0, 0.09, 0.207), (0.11, 0.022, 0.014), (112, 76, 92), par=head)
+
+        if npc.hair_style == "hood":
+            part((0.0, 0.42, -0.02), (0.50, 0.07, 0.52), robe, par=head)
+            for sx in (-0.235, 0.235):
+                part((sx, 0.21, -0.03), (0.05, 0.42, 0.42), robe, par=head)
+            part((0.0, 0.21, -0.232), (0.42, 0.42, 0.05), robe, par=head)
+            part((0.06, 0.362, 0.196), (0.22, 0.05, 0.03), hair, par=head)
+        elif npc.hair_style == "streaked":
+            part((0.0, 0.40, -0.01), (0.45, 0.09, 0.44), hair, par=head)
+            part((0.0, 0.19, -0.212), (0.44, 0.40, 0.05), hair, par=head)
+            for sx in (-0.22, 0.22):
+                part((sx, 0.18, -0.03), (0.05, 0.42, 0.28), hair, par=head)
+            part((0.09, 0.415, 0.02), (0.08, 0.09, 0.47), (206, 204, 214), par=head)  # white streak
+        else:  # "cropped"
+            part((0.0, 0.40, -0.025), (0.45, 0.07, 0.41), hair, par=head)
+            part((0.0, 0.25, -0.21), (0.45, 0.28, 0.04), hair, par=head)
+            for sx in (-0.215, 0.215):
+                part((sx, 0.29, -0.03), (0.04, 0.16, 0.30), hair, par=head)
+
     def destroy_all(self) -> None:
         destroy(self.root)
         destroy(self.shadow)
@@ -446,6 +546,9 @@ class TownsfolkVisual:
         # Subtle stationary breathing & gentle scholarly head glance
         self.body_pivot.y = math.sin(time_s * 1.6 + self._phase) * 0.016
         self.head_pivot.rotation_y = math.sin(time_s * 0.75 + self._phase) * 10.0
+        if npc.role == "necromancer":  # head bowed, slow to look up
+            self.head_pivot.rotation_x = 8.0
+            self.head_pivot.rotation_y = math.sin(time_s * 0.35 + self._phase) * 6.0
         if self._juggle:
             # Jester: three balls arc between the raised hand and the air; belled cap jingles; a jaunty sway.
             self.body_pivot.rotation_z = math.sin(time_s * 2.2 + self._phase) * 2.5

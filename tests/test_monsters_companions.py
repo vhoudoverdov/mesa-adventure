@@ -2408,6 +2408,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         npcs += townsfolk.make_fen_residents(0.0, 0.0, lambda x, z: 0.0, 0.0)
         npcs += townsfolk.make_cinderstead_residents(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_coral_cove_residents(lambda x, z: 0.0)
+        npcs += townsfolk.make_cemetery_necromancers(0.0, 0.0, lambda x, z: 0.0)
         npcs += [townsfolk.make_hall_auctioneer(0.0, 0.0)]
         npcs += townsfolk.make_hall_regulars()
         npcs += list(townsfolk.make_shop_keepers().values())
