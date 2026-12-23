@@ -113,7 +113,7 @@ _PROFILES: tuple[VendorProfile, ...] = (
         ),
         taste=(("common", 1.2), ("magic", 1.1)), buy_bias=1.05, good="armor", guild="greenhand",
         blurb="cured leathers and ranged kit",
-        display_name="Hobb", estate=190_000, craft_inputs=(("herbs", 0.3), ("ore", 0.1)), craft_rate=0.35,
+        display_name="Hobb", estate=190_000, craft_inputs=(("hides", 0.3), ("ore", 0.1)), craft_rate=0.35,
     ),
     VendorProfile(
         "taiga_trapper_ysolde", "taiga_lodge", ("armor", "weapon", "ammo", "profession", "consumable"), stock_size=22, rotating=6,
@@ -121,7 +121,7 @@ _PROFILES: tuple[VendorProfile, ...] = (
         subtypes=("leather_legs", "leather_gloves", "leather_boots", "dagger", "bow", "arrows", "fishing_rod", "pickaxe", "sickle"),
         always=("fishing_rod", "pickaxe", "herbalist_sickle", "pot_minor_healing_d"), taste=(("magic", 1.3), ("profession", 1.4)), markup=0.97, buy_bias=1.08, good="armor",
         guild="lanternreed", blurb="trapper's furs, tiered field tools, bows and hardy balms",
-        display_name="Ysolde Kask", estate=150_000, craft_inputs=(("fish", 0.4),), craft_rate=0.25,
+        display_name="Ysolde Kask", estate=150_000, craft_inputs=(("hides", 0.4),), craft_rate=0.25,
     ),
     VendorProfile(
         "dwarven_forgemaster_brokk", "dwarven_forge", ("armor", "shield", "weapon", "profession"), stock_size=28, rotating=6,

@@ -36,6 +36,7 @@ SAMPLE_EVERY_HOURS = 3  # matches core.history.PRICE_SAMPLE_HOURS
 GROUP_COLORS = {
     "fish": (38, 98, 170),
     "herbs": (42, 120, 52),
+    "hides": (150, 104, 64),
     "food": (196, 104, 28),
     "potions": (128, 52, 150),
     "ore": (110, 112, 120),
@@ -45,6 +46,7 @@ GOOD_COLORS = {
     "ore": (110, 112, 120),
     "herbs": (42, 120, 52),
     "fish": (38, 98, 170),
+    "hides": (150, 104, 64),
     "steel": (70, 88, 105),
     "tonics": (158, 66, 140),
     "elixirs": (112, 42, 180),
@@ -412,7 +414,7 @@ def main() -> None:
         "goods",
         list(GOOD_COLORS.keys()),
         GOOD_COLORS,
-        f"All 10 Market Goods — {args.runs} Runs x {args.days} Days",
+        f"All {len(GOOD_COLORS)} Market Goods — {args.runs} Runs x {args.days} Days",
         out_dir / "aggregate_all_10_goods.png",
     )
 
@@ -426,7 +428,7 @@ def main() -> None:
             f"{_fmt_season(bs['spring'])} {_fmt_season(bs['summer'])} {_fmt_season(bs['autumn'])} {_fmt_season(bs['winter'])}"
         )
 
-    print("\n=== ALL 10 GOODS SUMMARY ===")
+    print(f"\n=== ALL {len(stats['goods'])} GOODS SUMMARY ===")
     print(f"{'Good':10s} {'Mean':>6s} {'Std':>6s} {'P10':>6s} {'Med':>6s} {'P90':>6s} {'@0.6':>6s} {'@1.9':>6s} | {'Spr':>5s} {'Sum':>5s} {'Aut':>5s} {'Win':>5s}")
     for g, s in stats["goods"].items():
         bs = s["by_season"]

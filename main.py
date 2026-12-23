@@ -3781,7 +3781,7 @@ class MesaUrsinaApp:
 
                 self._confirm_side_job(
                     "Supply Run",
-                    f"Send scouts to gather ore, herbs, or fish for you. It costs {format_copper(SUPPLY_RUN_FEE)} and takes "
+                    f"Send scouts to gather ore, herbs, fish, or hides for you. It costs {format_copper(SUPPLY_RUN_FEE)} and takes "
                     f"about {int(SUPPLY_RUN_HOURS)} hours; the haul depends on how plentiful the land is. "
                     "Come back to collect it. Send a Supply Run?",
                     self._do_active_merchant_order,

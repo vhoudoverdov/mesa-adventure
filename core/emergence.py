@@ -1276,6 +1276,7 @@ class EmergenceManager:
             "mine": ("gather_mine",),
             "fish": ("gather_fish",),
             "herb": ("gather_herb",),
+            "hunt": ("defeat_monster",),
             "trade": ("deliver_message", "defeat_monster"),
             "idle": ("deliver_message", "defeat_monster"),
         }.get(act, ())

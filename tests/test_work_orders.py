@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import unittest
 
+from assets.items import make_inventory_item
 from assets.items.cooking_items import add_ingredient_to_inventory
 from assets.items.forgecraft_items import add_mineral_to_inventory
-from assets.professions.fishing import FISH_CATALOG
 from assets.professions.herbalism import HERB_CATALOG
 from assets.professions.mining import MINERAL_CATALOG
 from core.currency import Currency
@@ -86,7 +86,7 @@ class TestWorkOrdersAndBounties(unittest.TestCase):
         em = EmergenceManager(seed=303)
         inv = Inventory()
         cur = Currency(2000)
-        add_ingredient_to_inventory(inv, FISH_CATALOG[0].id, 5)
+        inv.add_item(make_inventory_item("hide_bear", quantity=4))
         o, _ = em.work_orders.place_order("taiga_lodge", inv, cur, market=em.market)
         self.assertIsNotNone(o)
 

@@ -604,7 +604,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         # 2. WorldHistory records session chronicle entries, filters by category, and receives EmergenceManager beats
         hist = WorldHistory(start_hour=12.0)
         self.assertEqual(len(hist.entries), 1)
-        em = EmergenceManager(seed=19)
+        em = EmergenceManager(seed=3)
         em.history = hist
         em.record_event("You purchased the permanent deed to Room 101 at The Pinecrest Inn", category="inn")
         hist.advance_hours(2.0)

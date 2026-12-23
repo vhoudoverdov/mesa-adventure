@@ -33,6 +33,8 @@ def _q(root, layer, x, y, w, h, rgb, rz=0.0, model="quad"):
 def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
     if str(icon_key).startswith("forge_"):
         return _forge_consumable(root, str(icon_key), bin_base)
+    if str(icon_key).startswith("hide:"):
+        return _hide(root, str(icon_key).partition(":")[2], bin_base)
     parts = split_ingredient_key(icon_key)
     if parts is None:
         return False
@@ -61,6 +63,19 @@ def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
         if spec is None:
             return False
         _herb(root, spec, bin_base, shiny)
+    return True
+
+
+def _hide(root, hide_id: str, b: int) -> bool:
+    """A stretched pelt, one silhouette per hide (`HIDE_SHAPES`)."""
+    from assets.items.hide_items import HIDE_BY_ID, HIDE_SHAPES, hide_shade
+
+    spec = HIDE_BY_ID.get(hide_id)
+    if spec is None:
+        return False
+    k = 0.032
+    for x, y, w, h, rz, layer, shade in HIDE_SHAPES[hide_id]:
+        _q(root, b + layer, x * k, y * k, w * k, h * k, hide_shade(spec.rgb, shade), rz)
     return True
 
 

@@ -927,6 +927,8 @@ def salvage_preview(items: list[object]) -> str:
         ac = _gear_class_of(it)
         if cat == "trinket" or ac == "caster" or sub == "staff":
             kinds.add("crystals & dust")
+        elif ac == "leather" and cat == "armor":
+            kinds.add("ore & hides")
         elif ac == "leather" or sub in ("bow", "crossbow", "slingshot"):
             kinds.add("ore & herbs")
         else:
@@ -978,11 +980,13 @@ def salvage_outputs(mining_level: int, items: list[object], rng: random.Random, 
                 reag = "rg_moonstone_dust" if rarity != "sacred" else "rg_amber_resin"
                 out_counts[reag] = out_counts.get(reag, 0) + 1
         elif ac == "leather" or sub in ("bow", "crossbow", "slingshot"):
+            # Leather armor gives back hides; bows and slings give herbs.
+            soft_id = "hide_small_pelt" if ac == "leather" and cat == "armor" else common_herb_id
             base_min = silver_id if rarity in ("magic", "renowned", "sacred") else copper_id
             iid = f"min_{base_min}{shiny_suffix}"
             out_counts[iid] = out_counts.get(iid, 0) + 1
-            if common_herb_id:
-                out_counts[common_herb_id] = out_counts.get(common_herb_id, 0) + (2 if rarity != "common" else 1)
+            if soft_id:
+                out_counts[soft_id] = out_counts.get(soft_id, 0) + (2 if rarity != "common" else 1)
         else:
             if rarity == "sacred":
                 base_min, qty = sunstone_id, 2

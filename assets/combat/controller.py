@@ -958,6 +958,12 @@ class CombatController:
         if rg is not None and (force_drop or r.random() < rg[1]):
             # Alchemy reagent (spider venom, ectoplasm, Dweller ichor): a separate drop on top of the normal loot roll.
             reagent_drops.append(self.spawn_ground_item(make_inventory_item(rg[0], rng=r), monster.x, monster.y, monster.z, rng=r))
+        from assets.items.hide_items import HIDE_DROPS
+
+        hide = HIDE_DROPS.get(sp_id)
+        if hide is not None and (force_drop or r.random() < hide[1]):
+            inv_hide = make_inventory_item(hide[0], quantity=r.randint(hide[2], hide[3]), rng=r)
+            reagent_drops.append(self.spawn_ground_item(inv_hide, monster.x, monster.y, monster.z, rng=r))
         if fam == "critter":
             return reagent_drops
         apex_ids = {"arch_tesseract", "yeti"}
