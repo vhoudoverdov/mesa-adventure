@@ -1716,11 +1716,14 @@ class EmergenceManager:
             # Mood slowly drifts back toward a cozy baseline (0.20)
             st.mood += (0.20 - st.mood) * min(1.0, step * 0.015)
 
-    def tick_ecology_spawns(self, dt_real: float, monsters: list[Any], spawn_fn: Any) -> int:
+    def tick_ecology_spawns(
+        self, dt_real: float, monsters: list[Any], spawn_fn: Any, avoid: tuple[float, float] | None = None,
+    ) -> int:
         """~1 Hz: count newly killed wild monsters, then re-spawn those whose seasonal spawn ticket came due.
 
         `spawn_fn(ticket) -> Monster | None` builds the monster (terrain height, factory); it is appended to `monsters`
-        and the dead husk it replaces is dropped. Returns the number of monsters respawned.
+        and the dead husk it replaces is dropped. `avoid` is the player's (x, z): nothing reappears next to them.
+        Returns the number of monsters respawned.
         """
         self._eco_sync_accum += dt_real
         if self._eco_sync_accum < 1.0:
@@ -1729,7 +1732,7 @@ class EmergenceManager:
         eco = self.ecology
         eco.sync_kills(monsters)
         n = 0
-        for t in eco.pop_ready_spawns():
+        for t in eco.pop_ready_spawns(avoid):
             m = spawn_fn(t)
             if m is None:
                 continue
