@@ -1511,7 +1511,7 @@ class WorldData:
             )
             self.colliders.append(CircleCollider(ox, oz, 0.82 * sc))
 
-        # 4b. SPORADIC OVERWORLD WILD HERBS (1-2 per biome across all biomes; non-colliding, spread across wilderness)
+        # 4b. SPORADIC OVERWORLD WILD HERBS (a few per biome across all biomes; non-colliding, spread across wilderness)
         overworld_herbs = [
             # Red-Rock Mesa
             ("mesa_herb_1", "orange_milkweed", "mesa", 19.5, -12.0, 1.05, 18.0),
@@ -1534,7 +1534,12 @@ class WorldData:
             # Lantern Fen
             ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 19.5, fen_z - 15.5, 1.05, 16.0),
             ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 21.0, fen_z + 14.5, 1.04, -38.0),
-            ("fen_herb_3", "redcap_toadstool", "fen", FEN_WITCH_CLEARING_CENTER[0] - 4.4, FEN_WITCH_CLEARING_CENTER[1] + 3.6, 1.12, 24.0),
+            # Redcaps grow wild across the fen (never by Maren's clearing, or she would not need them fetched)
+            ("fen_herb_3", "redcap_toadstool", "fen", fen_x - 12.0, fen_z - 23.5, 1.12, 24.0),
+            ("fen_herb_4", "redcap_toadstool", "fen", fen_x + 10.5, fen_z - 29.0, 1.04, -52.0),
+            ("fen_herb_5", "redcap_toadstool", "fen", fen_x - 30.0, fen_z + 0.5, 1.08, 71.0),
+            ("fen_herb_6", "redcap_toadstool", "fen", fen_x + 8.5, fen_z + 30.5, 1.00, -14.0),
+            ("fen_herb_7", "redcap_toadstool", "fen", fen_x + 32.5, fen_z - 31.0, 1.10, 40.0),
             # Petrified Badlands
             ("badlands_herb_1", "western_thistle", "badlands", bad_x + 20.0, bad_z - 16.5, 1.06, 20.0),
             # Coral Cove
@@ -1547,6 +1552,8 @@ class WorldData:
             # Dark Forest
             ("dark_forest_herb_1", "woodland_foxglove", "dark_forest", df_x - 23.0, df_z - 16.0, 1.12, 22.0),
             ("dark_forest_herb_2", "western_sword_fern", "dark_forest", df_x + 24.5, df_z + 15.5, 1.10, -18.0),
+            ("dark_forest_herb_3", "redcap_toadstool", "dark_forest", df_x + 39.5, df_z - 8.5, 1.06, 58.0),
+            ("dark_forest_herb_4", "redcap_toadstool", "dark_forest", df_x - 39.0, df_z - 15.5, 1.02, -33.0),
             # Crownwatch Village (outer village perimeter herb beds, away from Library)
             ("crownwatch_herb_1", "crownwatch_sage", "crownwatch", cw_x - 17.5, cw_z - 16.5, 1.08, 15.0),
             ("crownwatch_herb_2", "common_lavender", "crownwatch", cw_x + 18.5, cw_z - 14.0, 1.05, -24.0),

@@ -361,7 +361,7 @@ HERB_CATALOG: tuple[HerbSpec, ...] = (
         accent_rgb=(246, 240, 224),
         shiny_petal_rgb=(255, 96, 118),
         shiny_accent_rgb=(120, 255, 230),
-        lore="Spotted crimson caps ringing the cauldron clearing; Bog-Witch Maren swears by them in every broth.",
+        lore="Spotted crimson caps scattered through the fen, and now and then in the Dark Forest; Bog-Witch Maren swears by them in every broth.",
     ),
     # --- Petrified Badlands ---
     HerbSpec(

@@ -119,6 +119,16 @@ class TestStoryQuests(unittest.TestCase):
         self.assertTrue(sq.turn_in("story_09_ferry", log, pack, Currency())[0])
         self.assertEqual(log.count_items(pack, "ing_redcap_toadstool"), 2)
 
+    def test_turn_in_wording_depends_on_having_met_the_person(self) -> None:
+        def verb(quest_id: str) -> str:
+            log, _pack, _stash = _skip_to(quest_id)
+            return sq.turn_in_verb(log, log.get(quest_id))
+
+        self.assertEqual(verb("story_02_room"), "Return to")  # Bramwell gave it
+        self.assertEqual(verb("story_03_red_sands"), "Seek out")  # Bramwell -> Halvar
+        self.assertEqual(verb("story_07_number"), "Return to")  # Astrid again
+        self.assertEqual(verb("story_09_ferry"), "Seek out")  # first time to Maren
+
     def test_chart_room_is_never_the_players_own(self) -> None:
         def room(number: int, occupied: bool, guest: bool = False) -> SimpleNamespace:
             return SimpleNamespace(room_number=number, occupied=occupied, guest_present=guest)
