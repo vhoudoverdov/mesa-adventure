@@ -39,11 +39,13 @@ ALLOC_DAMAGE = (12.0, 60.0)              # melee / ranged / spell flat damage: +
 # past `MOVE_SPEED_VIT_THRESHOLD` points (~level 40), reaching ~+3.7% at 98 points.
 ALLOC_MOVE_SPEED = (0.06, 60.0)
 MOVE_SPEED_VIT_THRESHOLD = 40
-# Gear/buff DEX nudges speed only slightly (+0.4% per point), and "Stride" affixes are small (1-4%);
-# +50% total is a theoretical, end-game ceiling.
-DEX_MOVE_SPEED_PER_POINT = 0.004
-MOVE_SPEED_CAP = 1.50
-ALLOC_ATTACK_SPEED = (0.12, 55.0)        # cooldown -2% @10, -5% @30, -10% @98
+# Speed grows very slowly: gear/buff DEX gives +0.1% movement and -0.25% cooldown per point, "Stride" and
+# "Swiftness" rolls are tiny, and both totals are capped.
+DEX_MOVE_SPEED_PER_POINT = 0.001
+MOVE_SPEED_CAP = 1.20
+DEX_COOLDOWN_PER_POINT = 0.0025
+COOLDOWN_FLOOR = 0.75                    # fastest possible: attacks every 75% of the weapon's cooldown
+ALLOC_ATTACK_SPEED = (0.06, 55.0)        # cooldown -1% @10, -3% @30, -5% @98
 ALLOC_CHARGE_REFRESH = (0.20, 55.0)      # staff recharge +3% @10, +9% @30, +17% @98
 
 # --- Utility bonuses ----------------------------------------------------------------------------
@@ -168,7 +170,7 @@ class CharacterStats:
     def attack_cooldown_multiplier(self) -> float:
         delta = self._non_alloc_delta("dexterity")
         dex = self._alloc("dexterity", ALLOC_ATTACK_SPEED)
-        return max(0.58, min(1.25, 1.0 - delta * 0.015 - dex - self.bonus_attack_speed_pct))
+        return max(COOLDOWN_FLOOR, min(1.25, 1.0 - delta * DEX_COOLDOWN_PER_POINT - dex - self.bonus_attack_speed_pct))
 
     @property
     def glancing_dodge_chance(self) -> float:

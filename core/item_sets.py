@@ -60,9 +60,9 @@ ITEM_SET_CATALOG: dict[str, ItemSetSpec] = {
             ),
             SetBonusTier(
                 pieces=3,
-                label="+17% Coin Find, +4% Stride, +8% Swiftness",
-                move_speed_pct=0.04,
-                attack_speed_pct=0.08,
+                label="+17% Coin Find, +1% Stride, +3% Swiftness",
+                move_speed_pct=0.01,
+                attack_speed_pct=0.03,
                 coin_find_pct=0.17,
             ),
             SetBonusTier(

@@ -1240,7 +1240,7 @@ ITEM_CATALOG: dict[str, Item] = {
         "Matched pair of pale whisper-steel rogue dirks balanced for rapid twin lunges in tight crypt corridors.",
         (196, 214, 238),
         (228, 188, 84),
-        (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 5, 10, "+{v}%", 8)),
+        (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 2, 3, "+{v}%", 24)),
         vendor_sold=True,
     ),
     "eclipse_fang_daggers": RolledDaggerPairItem(
@@ -1258,7 +1258,7 @@ ITEM_CATALOG: dict[str, Item] = {
         (244, 184, 72),
         (
             StatRollSpec("Dexterity", 4, 8, "+{v} Dexterity", 14),
-            StatRollSpec("Swiftness", 8, 16, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
             StatRollSpec("Max HP", 10, 18, "+{v}", 12),
         ),
         vendor_sold=False,
@@ -1277,7 +1277,7 @@ ITEM_CATALOG: dict[str, Item] = {
         "Masterwork ironwood hand-arbalest with gilded steel prod limbs and a crisp windlass catch.",
         (92, 58, 38),
         (242, 198, 78),
-        (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 5, 10, "+{v}%", 8)),
+        (StatRollSpec("Dexterity", 2, 5, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 2, 3, "+{v}%", 24)),
         vendor_sold=True,
     ),
     "catacomb_siege_arbalest": RolledCrossbowItem(
@@ -1295,7 +1295,7 @@ ITEM_CATALOG: dict[str, Item] = {
         (248, 202, 82),
         (
             StatRollSpec("Dexterity", 5, 8, "+{v} Dexterity", 14),
-            StatRollSpec("Swiftness", 8, 15, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
             StatRollSpec("Max HP", 10, 18, "+{v}", 12),
         ),
         vendor_sold=False,

@@ -206,7 +206,7 @@ class TestForestmanItemSet(unittest.TestCase):
                 f"Tooltip line exceeded {TOOLTIP_MAX_LINE_CHARS} chars: {ln!r}",
             )
         joined = " ".join(ln.strip() for ln in lines)
-        for expected in ("+17% Coin Find", "+8% Swiftness", "+23% Coin Find", "+6 Max HP", "+33% Coin Find", "+10% Regen"):
+        for expected in ("+17% Coin Find", "+3% Swiftness", "+23% Coin Find", "+6 Max HP", "+33% Coin Find", "+10% Regen"):
             self.assertIn(expected, joined)
 
         # General long stat value also wraps cleanly within the line limit

@@ -156,10 +156,15 @@ def _upgrade_icon_key(icon_key: str, item_id: str) -> str:
 
 
 _LEGACY_WARD_RE = re.compile(r"\b(Fire|Water|Shadow) Ward\b")
-_DROPPED_STATS: tuple[str, ...] = ("Trait", "Tradition")   # flavor-only attributes older saves still carry
+_DROPPED_STATS: tuple[str, ...] = (   # flavor-only or never-implemented attributes older saves still carry
+    "Trait", "Tradition", "Poise", "Block Stability", "Bolt Velocity", "Arcane Sight", "Beast Ward",
+    "Undead Ward", "Undead Smite", "Knockback Force", "Swing Momentum",
+)
+_DAGGER_EDGE_RE = re.compile(r"\+(\d+) (Ice|Water|Fire|Nature|Arcane) Damage")   # old "Ice Edge": "+2 Ice Damage"
 
 
-_STAT_REV: int = 1   # saved items below this still list the larger Coin Find / Charge Refresh numbers
+_STAT_REV: int = 2   # 1: Coin Find / Charge Refresh lowered; 2: Stride / Swiftness / Quick-Cast lowered
+_SPEED_KEYS: tuple[str, ...] = ("Stride", "Swiftness", "Quick-Cast")
 _UTILITY_KEYS: tuple[str, ...] = ("Coin Find", "Charge Refresh", "Charge Efficiency")
 
 
@@ -186,6 +191,18 @@ def _rescale_utility_stats(stats: dict[str, str], affixes: list[dict]) -> None:
             afx["label"] = f"+{afx['value']}% {label}"
 
 
+def _rescale_speed_stats(stats: dict[str, str]) -> None:
+    """One-time conversion of a saved item to a third of its old Stride / Swiftness numbers."""
+    def third(text: str) -> str:
+        return str(max(1, int(round(int(text) / 3))))
+
+    for key, value in stats.items():
+        if key in _SPEED_KEYS:
+            stats[key] = re.sub(r"\d+", lambda m: third(m[0]), value, count=1)
+        else:
+            stats[key] = re.sub(r"\d+(?=% (?:Stride|Swiftness))", lambda m: third(m[0]), value)
+
+
 def modernize_resist_text(text: str) -> str:
     """Rewrite gear "Ward" wording from older saves to "Resistance" (ward *spells* keep their names)."""
     return _LEGACY_WARD_RE.sub(r"\1 Resistance", text).replace("All Wards", "All Resistances")
@@ -197,6 +214,11 @@ def _migrate_stats(raw: dict) -> dict[str, str]:
     for key, value in raw.items():
         k, v = str(key), str(value)
         if k in _DROPPED_STATS:
+            continue
+        edge = _DAGGER_EDGE_RE.fullmatch(v) if k.endswith(" Edge") else None
+        if edge:
+            el = "Water" if edge[2] == "Ice" else edge[2]
+            out[f"{el} Damage"] = f"+{edge[1]}"
             continue
         if _LEGACY_WARD_RE.fullmatch(k):
             v = v.removesuffix(f" {k}")
@@ -373,8 +395,11 @@ class InventoryItem:
         stats = _migrate_stats(raw_stats) if isinstance(raw_stats, dict) else {}
         raw_affixes = data.get("affixes", [])
         affixes = [dict(a) for a in raw_affixes if isinstance(a, dict)] if isinstance(raw_affixes, list) else []
-        if int(data.get("stat_rev", 0) or 0) < _STAT_REV:
+        rev = int(data.get("stat_rev", 0) or 0)
+        if rev < 1:
             _rescale_utility_stats(stats, affixes)
+        if rev < 2:
+            _rescale_speed_stats(stats)
         raw_gems = data.get("socketed_gems", [])
         socketed_gems = [str(g) for g in raw_gems if g] if isinstance(raw_gems, list) else []
         sockets = max(len(socketed_gems), min(3, max(0, int(data.get("sockets", 0) or 0))))

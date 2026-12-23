@@ -1,6 +1,8 @@
 """Weapons, magic staves, spell ranks/casters, restoratives, summons, and time magic."""
 from __future__ import annotations
 
+import dataclasses
+
 from tests._mesa_base import (
     MesaWorldTestCase,
     get_wiki_data,
@@ -1544,6 +1546,33 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPlayerChainLightning(MesaWorldTestCase):
+    def test_learned_cast_channels_a_tether_instead_of_a_bolt(self) -> None:
+        from assets.monsters.ogre import Ogre
+        from core.spellbook import Spellbook
+
+        book = Spellbook()
+        book.learn("archmage_chain_lightning")
+        combat = CombatController()
+        combat.player_stats = dataclasses.replace(combat.player_stats, magic=999)
+        foe = Ogre("ogre_tether", 0.0, 6.0, 0.0)
+        foe.hp = start_hp = 500
+
+        combat.cast_learned_spell(book.entries["archmage_chain_lightning"], 0.0, 0.0, 0.0, 0.0, [foe], target=foe)
+
+        self.assertEqual(combat.projectiles, [])
+        self.assertEqual([(b.from_player, b.target_id) for b in combat.beams], [(True, foe.id)])
+        self.assertTrue(combat.is_channeling)
+
+        events: list = []
+        combat._tick_player_beam(combat.beams[0], 0.1, 0.0, 0.0, 0.0, [foe], events)
+        self.assertLess(foe.hp, start_hp)
+        self.assertIn("hit", [e.kind for e in events])
+
+        combat._tick_player_beam(combat.beams[0], 10.0, 0.0, 0.0, 0.0, [foe], events)
+        self.assertFalse(combat.is_channeling)
 
 
 class TestLockSpells(MesaWorldTestCase):

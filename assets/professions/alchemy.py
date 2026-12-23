@@ -351,7 +351,7 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
        "The drinker slips between moments. Few notice.", invisible=True),
     # --- Vigor and movement ---
     _p("hares_draught", "Hare's Draught", "vigor", {"spark": 1, "vigor": 2}, 1, 60, (244, 200, 120),
-       "Light feet and a quick step.", speed_mult=1.25, stat_deltas={"dexterity": 3}),
+       "Light feet and a quick step.", speed_mult=1.1, stat_deltas={"dexterity": 3}),
     _p("oxs_tonic", "Ox's Tonic", "vigor", {"vigor": 2, "thorn": 2}, 2, 90, (200, 130, 70),
        "Thick, brown and filling.", stat_deltas={"vitality": 5, "strength": 2}),
     _p("bears_might", "Bear's Might", "vigor", {"thorn": 2, "ember": 1, "vigor": 1}, 3, 75, (190, 100, 56),
@@ -361,7 +361,7 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
     _p("berserkers_brew", "Berserker's Brew", "vigor", {"ember": 2, "thorn": 2, "venom": 1}, 5, 45, (210, 40, 40),
        "Rage in a bottle: more damage, less sense, less hide.", stat_deltas={"strength": 6, "vitality": -4}, damage_bonus=3),
     _p("windstep_draught", "Windstep Draught", "vigor", {"chrono": 2, "spark": 1, "vigor": 1}, 6, 30, (190, 240, 250),
-       "The ground streaks past.", speed_mult=1.4, stat_deltas={"dexterity": 5}),
+       "The ground streaks past.", speed_mult=1.15, stat_deltas={"dexterity": 5}),
     # --- Luck (gathering shiny chance) ---
     _p("foragers_tonic", "Forager's Tonic", "luck", {"fortune": 1, "verdure": 1, "clarity": 1}, 1, 120, _FAMILY_RGB["luck"],
        "Your eye catches the glint of rare things.", shiny_bonus=0.04),
@@ -385,7 +385,7 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
        heal_hp=10, resist={"fire": 0.25, "shadow": 0.25}),
     _p("comet_elixir", "Comet-Dust Tonic", "vigor", {"arcane": 2, "spark": 1, "vigor": 2}, 5, 75, (162, 255, 128),
        "Fizzy emerald tonic steeped in starfall grit; quickens the stride and hastens spell recovery.",
-       speed_mult=1.22, spell_cd_mult=0.80, charge_refresh_pct=0.17),
+       speed_mult=1.08, spell_cd_mult=0.80, charge_refresh_pct=0.17),
 )
 POTION_BY_ID: dict[str, PotionSpec] = {p.id: p for p in POTION_CATALOG}
 
