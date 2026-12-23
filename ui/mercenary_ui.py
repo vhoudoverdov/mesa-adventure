@@ -948,6 +948,10 @@ class MercenaryInventoryUI:
             self.refresh()
         return True
 
+    def cycle_tab(self) -> None:
+        order = self._TAB_ORDER
+        self.set_tab(order[(order.index(self.tab) + 1) % len(order)])
+
     def _on_tab_click(self, key: str) -> None:
         if self.visible and self.panel_locked:
             self.set_tab(key)

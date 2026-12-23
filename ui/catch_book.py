@@ -337,7 +337,7 @@ class CatchBookUI:
         ui_layer(
             Text(
                 parent=self.ui_root,
-                text="[1-7] Tabs  |  [W/S] Row  |  [A/D] Prev/Next  |  [Click] Inspect  |  [Left/Right/Q/E or RMB] Spin 3D  |  [Tab] Shiny/Masterwork/Quintessence  |  [C / Esc] Close",
+                text="[1-7/Tab] Tabs  |  [W/S] Row  |  [A/D] Prev/Next  |  [Click] Inspect  |  [Left/Right/Q/E or RMB] Spin 3D  |  [V] Shiny/Masterwork/Quintessence  |  [C / Esc] Close",
                 position=(-0.86, -0.455),
                 scale=0.72,
                 color=color.rgb32(176, 188, 206),
@@ -724,6 +724,10 @@ class CatchBookUI:
             self._follow_selection = True
             self.manual_yaw_deg = 0.0
         self.refresh()
+
+    def cycle_tab(self) -> None:
+        order = [key for _caption, tabs in self._TAB_GROUPS for key, _num, _lbl in tabs]
+        self.set_tab(order[(order.index(self.active_tab) + 1) % len(order)])
 
     def open_book(self, tab: str | None = None) -> None:
         self._ensure_built()

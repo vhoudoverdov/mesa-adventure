@@ -268,6 +268,10 @@ class AuctionHouseUI:
         self._msg.text = ""
         self.refresh()
 
+    def cycle_tab(self) -> None:
+        order = [key for key, _label in TABS]
+        self.set_tab(order[(order.index(self._tab) + 1) % len(order)])
+
     def _cycle_sort(self) -> None:
         self._sort_i = (self._sort_i + 1) % len(SORTS)
         self.refresh()

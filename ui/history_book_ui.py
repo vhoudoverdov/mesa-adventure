@@ -431,6 +431,9 @@ class HistoryBookUI:
             self._category = category
             self.refresh(scroll_to_bottom=True)
 
+    def cycle_tab(self) -> None:
+        self.set_category(BOOK_TABS[(BOOK_TABS.index(self._category) + 1) % len(BOOK_TABS)])
+
     def scroll(self, delta_lines: int) -> None:
         max_off = max(0, len(self._wrapped_lines) - self._vis)
         self._scroll_offset = max(0, min(max_off, self._scroll_offset + int(delta_lines)))

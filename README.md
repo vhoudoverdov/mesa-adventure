@@ -181,10 +181,11 @@ While running, press **`F8`** to immediately hot-relaunch the game.
 | `F` | Contextual interact (gather, talk, hire mercenaries, doors, portals, notice board quests, campfire cooking, zone transitions) |
 | `R` | Secondary contextual action (lodging / tavern minigames) |
 | `B` | Place camp on clear dry land |
-| `M` / `Tab` | Cycle map (`Full Map` → `Minimap` → `Off`) |
+| `M` | Cycle map (`Full Map` → `Minimap` → `Off`) |
+| `Tab` | Cycle the tabs of the open window you last used (your own by default) |
 | `U` | Fast-travel picker |
 | `I` / `O` | Character window (Inventory · Equipment · Stats · Quest Log) / Mercenary inventory |
-| `C` | 3D Catch Book (`1`–`4` switch Fishing / Mining / Herbalism / Cooking) |
+| `C` | 3D Catch Book (`1`–`7` / `Tab` switch pages, `V` shows the shiny variant) |
 | `G` / `K` | Cycle chat layout (`Compact` → `Expanded` → `Off`) / Cycle chat tab |
 | `Y` | Emote / wave to nearby NPCs (chat also accepts `/sit`, `/bow`, `/wave`) |
 | `V` | Re-frame the isometric camera (the camera is isometric-only) |

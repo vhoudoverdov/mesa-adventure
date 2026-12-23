@@ -1,4 +1,4 @@
-"""Coordinate formatting helpers, live fog-of-war Tomb Block Mini-Map, and [Tab] Full Map overlay.
+"""Coordinate formatting helpers, live fog-of-war Tomb Block Mini-Map, and [M] Full Map overlay.
 
 All 2D UI uses strict Panda3D `fixed` draw bins (zero Z-fighting or alpha occlusion) and
 only rebuilds block quads on room change or map open so gameplay stays locked at 60 FPS.
@@ -645,7 +645,7 @@ def _boost_layers(node: Entity) -> None:
 
 
 class FullMapOverlay:
-    """Toggleable [Tab] Full Map overlay for both the fog-of-war Tomb Block Map and Overworld Coordinate Map."""
+    """Toggleable [M] Full Map overlay for both the fog-of-war Tomb Block Map and Overworld Coordinate Map."""
 
     def __init__(self) -> None:
         self.is_open: bool = False
