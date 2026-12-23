@@ -71,6 +71,7 @@ from core.explorer_trade import (
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
 from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, MercenaryHealthBarUI, PlayerHealthBarUI, PlayerSpellAuraVisual, SummonBuffBarsUI
+from ui.candlelight import CandlelightOrbVisual
 from ui.fortress_ui import ExplorerNotesModalUI, FenceDoorFeeUI, ForestmanTollUI
 from core.black_market import (
     CLOSED_LINES as _FENCE_CLOSED_LINES,
@@ -391,6 +392,7 @@ class MesaUrsinaApp:
         self.inventory_ui.set_quest_errand_callback(self._start_merc_errand)
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
+        self.candlelight_vis = CandlelightOrbVisual()
         self._pending_spell_target: PendingSpellTarget | None = None
         self.game_cursor = GameCursorController()
         self.game_cursor.set_mode("default", force=True)
@@ -7266,6 +7268,15 @@ class MesaUrsinaApp:
             self.player.x,
             self.player.y,
             self.player.z,
+            self.elapsed,
+            visible=(not self.catch_book.is_open and not self.full_map.is_open),
+        )
+        self.candlelight_vis.update(
+            self.player_effects,
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.player.facing_deg,
             self.elapsed,
             visible=(not self.catch_book.is_open and not self.full_map.is_open),
         )

@@ -127,6 +127,9 @@ class PlayerEffectManager:
             is_cast_fx=is_cast_fx,
             caster_name=caster_name,
         )
+        if eff.aura_style == "candlelight":  # one orb at a time: a new light snuffs the other
+            for sid in [k for k, e in self.active.items() if e.aura_style == "candlelight" and k != spell.id]:
+                del self.active[sid]
         self.active[spell.id] = eff
         return eff
 

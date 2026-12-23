@@ -939,6 +939,8 @@ class PlayerSpellAuraVisual:
 
     def update(self, effects: PlayerEffectManager, px: float, py: float, pz: float, time_s: float, visible: bool = True) -> None:
         active = effects.active_list()
+        # Candlelight is a lasting orb (`ui/candlelight.py`), not a turn in the aura cycle
+        active = [e for e in active if e.aura_style != "candlelight"]
         if not visible or not active:
             _set_enabled(self.root, False)
             self._last_spell_id = ""

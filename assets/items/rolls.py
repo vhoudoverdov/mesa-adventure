@@ -161,6 +161,13 @@ NON_WEAPON_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
     SpellPoolEntry("wizard_unwind", 0.6, 135),
 )
 
+# Trinkets alone can also carry the light spell (armor keeps the pool above)
+CANDLELIGHT_POOL_ENTRY = SpellPoolEntry("apprentice_candlelight", 8.0, 24)
+ILLUMINATE_POOL_ENTRY = SpellPoolEntry("adept_illuminate", 3.0, 48)
+TRINKET_LIGHT_SPELL_POOL: tuple[SpellPoolEntry, ...] = (CANDLELIGHT_POOL_ENTRY, ILLUMINATE_POOL_ENTRY)
+TRINKET_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (*NON_WEAPON_CHARGE_SPELL_POOL, *TRINKET_LIGHT_SPELL_POOL)
+MAGIC_TRINKET_LIGHT_CHANCE = 0.15
+
 # Holy offense spells that ONLY Magic+ maces can roll (never staves, wands, armor or trinkets); Ctrl + click to cast
 MACE_ONLY_SPELL_IDS: frozenset[str] = frozenset({"apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"})
 
@@ -229,6 +236,10 @@ def roll_rarity_affixes(
             picked = pick_weighted_spell(MACE_BENEFICIAL_CHARGE_SPELL_POOL, rng=r)
             max_c = r.randint(3, 6)
             mace_charge = (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
+        if allow_non_weapon_charges and cat_l == "trinket" and r.random() < MAGIC_TRINKET_LIGHT_CHANCE:
+            picked = pick_weighted_spell(TRINKET_LIGHT_SPELL_POOL, rng=r)
+            max_c = r.randint(3, 6)
+            return affixes, q_terms[0], extra_c, (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
         return affixes, q_terms[0], extra_c, mace_charge
 
     if rarity == ItemRarity.RENOWNED:
@@ -264,7 +275,8 @@ def roll_rarity_affixes(
 
     charge_grant: tuple[str, int, int] | None = None
     if allow_non_weapon_charges and cat_l in ("armor", "trinket") and r.random() < charge_prob:
-        picked = pick_weighted_spell(NON_WEAPON_CHARGE_SPELL_POOL, rng=r)
+        pool = TRINKET_CHARGE_SPELL_POOL if cat_l == "trinket" else NON_WEAPON_CHARGE_SPELL_POOL
+        picked = pick_weighted_spell(pool, rng=r)
         max_c = r.randint(chg_lo, chg_hi)
         charge_grant = (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
     elif allow_non_weapon_charges and cat_l == "weapon" and sub_l == "mace" and r.random() < mace_charge_prob:

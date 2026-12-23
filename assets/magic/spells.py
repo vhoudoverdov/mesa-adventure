@@ -138,6 +138,8 @@ SPELL_ELEMENT_OVERRIDES: dict[str, str] = {
     "apprentice_ward_shadow": "shadow", "adept_ward_shadow": "shadow", "archmage_ward_shadow": "shadow",
     "apprentice_heal": "holy", "apprentice_bless": "holy", "adept_fervor": "holy",
     "apprentice_regen": "nature",
+    "apprentice_candlelight": "holy",
+    "adept_illuminate": "holy",
     "adept_enrage": "fire", "archmage_enrage": "fire",
     "apprentice_haste": "time", "archmage_haste": "time", "adept_slow": "time",
     "archmage_stop": "time", "wizard_unwind": "time", "wizard_portal": "arcane",
@@ -2295,6 +2297,116 @@ class ApprenticeHaste(MagicAttack):
         return []
 
 
+class ApprenticeCandlelight(MagicAttack):
+    """Apprentice-rank utility light: a warm orb hovering over the caster's shoulder for 5 minutes.
+
+    The orb and the light it casts are drawn by `ui/candlelight.py`; the spell has no combat stats.
+    Player only: no monster casts it.
+    """
+
+    @property
+    def id(self) -> str:
+        return "apprentice_candlelight"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Candlelight"
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "self"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cooldown(self) -> float:
+        return 3.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 300.0  # 5 minutes
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def aura_style(self) -> str:
+        return "candlelight"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 206, 72)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 246, 196)
+
+    @property
+    def description(self) -> str:
+        return "Kindles a golden orb above your shoulder that lights your surroundings for 5 minutes."
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
+class AdeptIlluminate(ApprenticeCandlelight):
+    """Adept-rank Candlelight: the same shoulder orb, larger, brighter and reaching further.
+
+    Only one of the two lights burns at a time (`PlayerEffectManager.apply_spell`).
+    """
+
+    @property
+    def id(self) -> str:
+        return "adept_illuminate"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Illuminate"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 226, 112)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 253, 232)
+
+    @property
+    def description(self) -> str:
+        return "Raises a blazing golden orb above your shoulder that floods a wide circle with light for 5 minutes."
+
+
 class ArchmageNova(MagicAttack):
     """Archmage-rank radial cosmic shockwave erupted by a Cosmic Tear around itself."""
 
@@ -4357,6 +4469,8 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "archmage_enrage": ArchmageEnrage(),
     "adept_slow": AdeptSlow(),
     "apprentice_haste": ApprenticeHaste(),
+    "apprentice_candlelight": ApprenticeCandlelight(),
+    "adept_illuminate": AdeptIlluminate(),
     "archmage_haste": ArchmageHaste(),
     "archmage_stop": ArchmageStop(),
     "wizard_unwind": WizardUnwind(),
