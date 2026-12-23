@@ -1059,6 +1059,25 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             self.assertEqual(it.stats, {"Coin Find": "+8%", "Spell Focus": "+10", "Socket Bonus": "+1 DEX, +5% Coin Find"})
             self.assertEqual(it.affixes, [{"stat": "charge_refresh", "value": 12, "label": "+12% Charge Refresh"}])
 
+    def test_dagger_edges_reach_combat_and_dead_attributes_are_dropped(self):
+        from assets.items import make_inventory_item
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+
+        for item_id in ("frostbite_stiletto", "ember_kris", "nightshade_twin_fangs"):
+            dagger = make_inventory_item(item_id)
+            self.assertTrue(weapon_from_inventory_item(dagger).elemental_edges, item_id)
+        old = {"item_id": "frostbite_stiletto", "stats": {"Ice Edge": "+2 Ice Damage", "Poise": "+9%"}}
+        self.assertEqual(InventoryItem.from_dict(old).stats, {"Water Damage": "+2"})
+
+    def test_saved_speed_bonuses_shrink_exactly_once(self):
+        from core.inventory import InventoryItem
+
+        old = {"item_id": "short_sword", "stat_rev": 1, "stats": {"Stride": "+15%", "Swiftness": "+9%", "Coin Find": "+8%"}}
+        item = InventoryItem.from_dict(old)
+        for it in (item, InventoryItem.from_dict(item.to_dict())):
+            self.assertEqual(it.stats, {"Stride": "+5%", "Swiftness": "+3%", "Coin Find": "+8%"})
+
     def test_utility_bonuses_are_capped_and_buffs_use_fractions(self):
         from assets.items import get_item, make_inventory_item
         from core.inventory import Inventory

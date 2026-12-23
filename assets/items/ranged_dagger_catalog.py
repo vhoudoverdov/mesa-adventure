@@ -115,7 +115,7 @@ class CatalogDaggerItem(DaggerItem):
         }
         if self._spec.elemental_edge is not None:
             el, amt = self._spec.elemental_edge
-            out[f"{el} Edge"] = f"+{amt} {el} Damage"
+            out[f"{el} Damage"] = f"+{amt}"   # key read by `parse_elemental_edges`
         return out
 
     def to_inventory_item(self, quantity: int = 1, rng=None):
@@ -168,7 +168,7 @@ DAGGER_SPECS: tuple[DaggerSpec, ...] = (
         "frostbite_stiletto", "Frostbite Stiletto", ItemRarity.MAGIC, 195, (5, 7), (10, 13), 2.25, 0.32, 2.3, False,
         "Pale glacial-steel stiletto that trails rime across every quick thrust.",
         (162, 218, 248), (112, 166, 214),
-        elemental_edge=("Ice", 2),
+        elemental_edge=("Water", 2),
         stat_specs=(StatRollSpec("Dexterity", 1, 3, "+{v} Dexterity", 12),),
     ),
     DaggerSpec(
@@ -176,13 +176,13 @@ DAGGER_SPECS: tuple[DaggerSpec, ...] = (
         "Flame-waved forged kris whose bronze-inlaid ripples glow dull orange when swung.",
         (228, 124, 66), (176, 92, 46),
         elemental_edge=("Fire", 2),
-        stat_specs=(StatRollSpec("Dexterity", 1, 3, "+{v} Dexterity", 12), StatRollSpec("Swiftness", 3, 6, "+{v}%", 8)),
+        stat_specs=(StatRollSpec("Dexterity", 1, 3, "+{v} Dexterity", 12), StatRollSpec("Swiftness", 1, 2, "+{v}%", 24)),
     ),
     DaggerSpec(
         "gale_twin_dirks", "Gale-Feather Twin Dirks", ItemRarity.MAGIC, 250, (6, 8), (12, 15), 2.30, 0.31, 2.5, True,
         "Feather-light twin dirks etched with wind-spirals that whistle as they cross.",
         (196, 224, 232), (124, 184, 162),
-        stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Stride", 1, 3, "+{v}%", 8)),
+        stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Stride", 1, 1, "+{v}%", 24)),
     ),
     DaggerSpec(
         "nightshade_twin_fangs", "Nightshade Twin Fangs", ItemRarity.RENOWNED, 560, (9, 12), (17, 22), 2.30, 0.31, 2.6, True,
@@ -191,7 +191,7 @@ DAGGER_SPECS: tuple[DaggerSpec, ...] = (
         elemental_edge=("Nature", 3),
         stat_specs=(
             StatRollSpec("Dexterity", 3, 6, "+{v} Dexterity", 14),
-            StatRollSpec("Swiftness", 5, 10, "+{v}%", 8),
+            StatRollSpec("Swiftness", 2, 3, "+{v}%", 24),
         ),
     ),
     DaggerSpec(
@@ -202,7 +202,7 @@ DAGGER_SPECS: tuple[DaggerSpec, ...] = (
         stat_specs=(
             StatRollSpec("Dexterity", 4, 8, "+{v} Dexterity", 14),
             StatRollSpec("Magic", 2, 5, "+{v} Magic", 14),
-            StatRollSpec("Swiftness", 8, 14, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
         ),
         vendor_sold=False,
     ),
@@ -363,7 +363,7 @@ BOW_SPECS: tuple[BowSpec, ...] = (
         "windrunner_recurve", "Windrunner Recurve", ItemRarity.MAGIC, 240, (8, 10), (15, 19), 15.5, 0.47, 2.4, 20.5,
         "Sleek silver-limbed recurve bow whose string hums softly in a tailwind.",
         (146, 166, 152), (216, 232, 238),
-        stat_specs=(StatRollSpec("Dexterity", 1, 4, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 4, 8, "+{v}%", 8)),
+        stat_specs=(StatRollSpec("Dexterity", 1, 4, "+{v} Dexterity", 14), StatRollSpec("Swiftness", 1, 3, "+{v}%", 24)),
     ),
     BowSpec(
         "frostbough_bow", "Frostbough Longbow", ItemRarity.MAGIC, 285, (9, 12), (17, 21), 16.0, 0.50, 2.6, 20.5,
@@ -394,7 +394,7 @@ BOW_SPECS: tuple[BowSpec, ...] = (
         (78, 92, 128), (224, 214, 122),
         stat_specs=(
             StatRollSpec("Dexterity", 3, 6, "+{v} Dexterity", 14),
-            StatRollSpec("Swiftness", 6, 12, "+{v}%", 8),
+            StatRollSpec("Swiftness", 2, 4, "+{v}%", 24),
         ),
     ),
     BowSpec(
@@ -403,7 +403,7 @@ BOW_SPECS: tuple[BowSpec, ...] = (
         (228, 224, 206), (252, 208, 86),
         stat_specs=(
             StatRollSpec("Dexterity", 5, 9, "+{v} Dexterity", 14),
-            StatRollSpec("Swiftness", 8, 15, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
             StatRollSpec("Max HP", 10, 18, "+{v}", 12),
         ),
         vendor_sold=False,

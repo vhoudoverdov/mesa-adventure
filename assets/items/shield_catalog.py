@@ -369,7 +369,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         accent_rgb=(96, 148, 218),
         emblem_rgb=(246, 214, 96),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Swiftness", 4, 9, "+{v}%", 8),),
+        bonus_rolls=(StatRollSpec("Swiftness", 1, 3, "+{v}%", 24),),
     ),
     ShieldSpec(
         id="staghorn_ward_targe",
@@ -389,7 +389,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         accent_rgb=(168, 198, 232),
         emblem_rgb=(112, 214, 255),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Stride", 1, 2, "+{v}%", 8),),
+        bonus_rolls=(StatRollSpec("Stride", 1, 1, "+{v}%", 24),),
     ),
     ShieldSpec(
         id="heraldic_azure_heater",
@@ -495,7 +495,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         emblem_rgb=(252, 224, 106),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Swiftness", 6, 12, "+{v}%", 9),
+            StatRollSpec("Swiftness", 2, 4, "+{v}%", 27),
             StatRollSpec("Charge Refresh", 7, 13, "+{v}%", 9),
         ),
     ),

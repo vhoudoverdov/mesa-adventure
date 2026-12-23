@@ -543,7 +543,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         165, (4, 6), "Light",
         "Deep violet velvet chaperon threaded with tiny gold star-knots that glimmer in dim tomb corridors.",
         (92, 46, 134), (244, 202, 82),
-        (StatRollSpec("Arcane Sight", 2, 5, "+{v}u", 8), StatRollSpec("Water Resistance", 1, 3, "+{v}", 10)),
+        (StatRollSpec("Water Resistance", 1, 3, "+{v}", 10),),
     ),
     MagicArmorSpec(
         "diadem_of_the_seven_litanies", "Diadem of the Seven Litanies", ItemRarity.RENOWNED, "caster", "head", "caster_helm", "tiara",
@@ -605,21 +605,21 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         115, (5, 7), "Featherlight",
         "Forest-green suede cap pinned with a bright gilded feather, favored by quick-witted minstrels and woodland scouts alike.",
         (48, 118, 62), (236, 196, 74),
-        (StatRollSpec("Swiftness", 3, 7, "+{v}%", 6), StatRollSpec("Coin Find", 3, 7, "+{v}%", 8)),
+        (StatRollSpec("Swiftness", 1, 2, "+{v}%", 18), StatRollSpec("Coin Find", 3, 7, "+{v}%", 8)),
     ),
     MagicArmorSpec(
         "troubadours_brigandine", "Troubadour's Brigandine", ItemRarity.MAGIC, "leather", "chest", "leather_chest", "tunic",
         140, (6, 9), "Light",
         "Supple woodland-leather tunic trimmed in crimson and brass lacing, hiding thin flexible lames beneath a performer's cut.",
         (56, 112, 64), (178, 52, 58),
-        (StatRollSpec("Max HP", 3, 6, "+{v}", 12), StatRollSpec("Stride", 1, 3, "+{v}%", 8), StatRollSpec("All Resistances", 1, 2, "+{v}", 12)),
+        (StatRollSpec("Max HP", 3, 6, "+{v}", 12), StatRollSpec("Stride", 1, 1, "+{v}%", 24), StatRollSpec("All Resistances", 1, 2, "+{v}", 12)),
     ),
     MagicArmorSpec(
         "merry_outlaws_hose", "Merry Outlaw's Hose", ItemRarity.MAGIC, "leather", "legs", "leather_legs", "leggings",
         120, (5, 7), "Featherlight",
         "Tailored soft-leather breeches reinforced at the knee with stitched suede panels for vaulting tavern railings and forest boughs.",
         (62, 104, 58), (186, 146, 86),
-        (StatRollSpec("Stride", 2, 3, "+{v}%", 8), StatRollSpec("Swiftness", 3, 7, "+{v}%", 6)),
+        (StatRollSpec("Stride", 1, 1, "+{v}%", 24), StatRollSpec("Swiftness", 1, 2, "+{v}%", 18)),
     ),
     MagicArmorSpec(
         "silver_tongued_doublet", "Silver-Tongued Doublet", ItemRarity.RENOWNED, "leather", "chest", "leather_chest", "doublet",
@@ -629,7 +629,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (
             StatRollSpec("Max HP", 5, 10, "+{v}", 14),
             StatRollSpec("All Resistances", 2, 3, "+{v}", 16),
-            StatRollSpec("Swiftness", 5, 10, "+{v}%", 8),
+            StatRollSpec("Swiftness", 2, 3, "+{v}%", 24),
             StatRollSpec("Coin Find", 5, 11, "+{v}%", 9),
         ),
         req_level=14,
@@ -646,7 +646,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         195, (11, 14), "Medium-Heavy",
         "Pointed steel bascinet ringed with a brass-linked aventail blessed against tomb curses.",
         (178, 188, 204), (232, 192, 76),
-        (StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 10), StatRollSpec("Poise", 5, 12, "+{v}%", 6)),
+        (StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 10),),
     ),
     MagicArmorSpec(
         "storm_crested_sallet", "Storm-Crested Sallet", ItemRarity.MAGIC, "fighter", "head", "fighter_helm", "sallet",
@@ -660,7 +660,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         235, (12, 16), "Heavy",
         "Barrel-crowned steel great helm pinned with bronze ward-rivets that ring softly when struck.",
         (184, 194, 210), (224, 176, 68),
-        (StatRollSpec("Max HP", 3, 6, "+{v}", 12), StatRollSpec("Block Stability", 6, 14, "+{v}%", 6)),
+        (StatRollSpec("Max HP", 3, 6, "+{v}", 12),),
     ),
     MagicArmorSpec(
         "armet_of_unbroken_valor", "Armet of Unbroken Valor", ItemRarity.RENOWNED, "fighter", "head", "fighter_helm", "armet",
@@ -670,7 +670,6 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (
             StatRollSpec("Max HP", 5, 9, "+{v}", 14),
             StatRollSpec("All Resistances", 2, 4, "+{v}", 16),
-            StatRollSpec("Poise", 10, 18, "+{v}%", 8),
         ),
     ),
 
@@ -694,7 +693,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         280, (16, 20), "Heavy",
         "Ribbed Gothic-profile steel cuirass whose radiating flutes channel glancing blows and stray hexes away.",
         (182, 194, 214), (108, 198, 255),
-        (StatRollSpec("Water Resistance", 2, 4, "+{v}", 10), StatRollSpec("Poise", 8, 15, "+{v}%", 6)),
+        (StatRollSpec("Water Resistance", 2, 4, "+{v}", 10),),
     ),
     MagicArmorSpec(
         "sun_gilded_coat_of_plates", "Sun-Gilded Coat of Plates", ItemRarity.MAGIC, "fighter", "chest", "fighter_chest", "coat_of_plates",
@@ -711,7 +710,6 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (
             StatRollSpec("Max HP", 6, 11, "+{v}", 14),
             StatRollSpec("All Resistances", 2, 5, "+{v}", 16),
-            StatRollSpec("Block Stability", 10, 20, "+{v}%", 8),
         ),
     ),
 
@@ -721,21 +719,21 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         165, (10, 13), "Medium",
         "Supple steel mail leggings woven with silvered knee-rings that lighten a long march.",
         (152, 164, 184), (118, 204, 255),
-        (StatRollSpec("Stride", 1, 2, "+{v}%", 8), StatRollSpec("Max HP", 2, 4, "+{v}", 12)),
+        (StatRollSpec("Stride", 1, 1, "+{v}%", 24), StatRollSpec("Max HP", 2, 4, "+{v}", 12)),
     ),
     MagicArmorSpec(
         "strider_hinged_greaves", "Strider's Hinged Greaves", ItemRarity.MAGIC, "fighter", "legs", "fighter_legs", "hinged_greaves",
         190, (11, 14), "Medium-Heavy",
         "Anatomical hinged steel greaves inscribed along the calves with wind-lightening runes.",
         (170, 182, 200), (226, 188, 78),
-        (StatRollSpec("Stride", 1, 3, "+{v}%", 8), StatRollSpec("Water Resistance", 1, 3, "+{v}", 10)),
+        (StatRollSpec("Stride", 1, 1, "+{v}%", 24), StatRollSpec("Water Resistance", 1, 3, "+{v}", 10)),
     ),
     MagicArmorSpec(
         "iron_vow_poleyn_leggings", "Iron-Vow Poleyn Leggings", ItemRarity.MAGIC, "fighter", "legs", "fighter_legs", "poleyn_legs",
         215, (12, 15), "Heavy",
         "Winged steel poleyn leg armor tempered with hearth-oaths to resist knockback and sweep attacks.",
         (178, 188, 206), (218, 174, 72),
-        (StatRollSpec("Poise", 6, 14, "+{v}%", 6), StatRollSpec("Max HP", 2, 5, "+{v}", 12)),
+        (StatRollSpec("Max HP", 2, 5, "+{v}", 12),),
     ),
     MagicArmorSpec(
         "ward_etched_tasset_cuisses", "Ward-Etched Tasset Cuisses", ItemRarity.MAGIC, "fighter", "legs", "fighter_legs", "tasset_cuisses",
@@ -751,7 +749,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (204, 214, 232), (242, 196, 72),
         (
             StatRollSpec("Max HP", 4, 8, "+{v}", 14),
-            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 1, "+{v}%", 24),
             StatRollSpec("All Resistances", 2, 4, "+{v}", 16),
         ),
     ),
@@ -796,7 +794,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (
             StatRollSpec("Magic", 3, 6, "+{v} Magic", 14),
             StatRollSpec("Water Resistance", 2, 5, "+{v}", 12),
-            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 1, "+{v}%", 24),
         ),
     ),
     MagicArmorSpec(
@@ -840,7 +838,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         "Supple dusk-leather hood lined internally with overlapping blued-steel lames for silent veteran scouts.",
         (54, 48, 66), (206, 172, 92),
         (
-            StatRollSpec("Swiftness", 5, 11, "+{v}%", 8),
+            StatRollSpec("Swiftness", 2, 4, "+{v}%", 24),
             StatRollSpec("Max HP", 6, 11, "+{v}", 14),
         ),
         req_level=34, req_stats=(("dexterity", 35),), vendor_sold=True,
@@ -852,7 +850,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (44, 42, 58), (196, 204, 226),
         (
             StatRollSpec("Max HP", 8, 15, "+{v}", 14),
-            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 1, "+{v}%", 24),
             StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 12),
         ),
         req_level=46, req_stats=(("dexterity", 43),), vendor_sold=True,
@@ -911,7 +909,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (142, 152, 176), (246, 196, 76),
         (
             StatRollSpec("Max HP", 12, 22, "+{v}", 14),
-            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 1, "+{v}%", 24),
             StatRollSpec("Shadow Resistance", 3, 6, "+{v}", 14),
         ),
         req_level=66, req_stats=(("strength", 56),), vendor_sold=False,
@@ -922,7 +920,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         "Razor-fitted eclipse-leather cowl trimmed in moon-silver that sharpens aim in pitch-black catacomb halls.",
         (36, 32, 52), (192, 212, 248),
         (
-            StatRollSpec("Swiftness", 8, 15, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
             StatRollSpec("Max HP", 10, 18, "+{v}", 14),
             StatRollSpec("Shadow Resistance", 3, 5, "+{v}", 14),
         ),
@@ -935,7 +933,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (96, 28, 42), (236, 192, 88),
         (
             StatRollSpec("Max HP", 14, 24, "+{v}", 14),
-            StatRollSpec("Swiftness", 8, 16, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
             StatRollSpec("All Resistances", 2, 5, "+{v}", 18),
         ),
         req_level=74, req_stats=(("dexterity", 60),), vendor_sold=False,
@@ -946,7 +944,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         "Shadow-tanned cuisses reinforced at the knees with pale star-steel cops that carry a rogue past swinging blades.",
         (46, 42, 62), (186, 218, 250),
         (
-            StatRollSpec("Stride", 3, 5, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 2, "+{v}%", 24),
             StatRollSpec("Max HP", 10, 18, "+{v}", 14),
             StatRollSpec("All Resistances", 2, 4, "+{v}", 18),
         ),
@@ -983,7 +981,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (68, 52, 114), (244, 202, 88),
         (
             StatRollSpec("Charge Refresh", 8, 16, "+{v}%", 12),
-            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 1, "+{v}%", 24),
             StatRollSpec("Max HP", 10, 18, "+{v}", 14),
         ),
         req_level=68, req_stats=(("magic", 57),), vendor_sold=False,
@@ -1035,7 +1033,7 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         44.0,
         "Salt-bleached coastal driftwood staff cradling a sea-glass prism that hurls surging tidal or arcane bolts.",
         (124, 106, 84), (72, 164, 178), (78, 224, 242),
-        (StatRollSpec("Bolt Velocity", 4, 12, "+{v}%", 5),),
+        (StatRollSpec("Spell Focus", 4, 10, "+{v}", 6),),
     ),
     MagicStaffSpec(
         "hex_carved_yew_stave", "Hex-Carved Yew Stave", ItemRarity.MAGIC, 195, (8, 16),
@@ -1070,7 +1068,7 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         42.0,
         "Slender ebony stave tipped with a mirror-bright quicksilver sphere that bends pace and tempo in combat.",
         (48, 52, 66), (218, 228, 242), (186, 236, 255),
-        (StatRollSpec("Quick-Cast", 4, 10, "+{v}%", 6),),
+        (StatRollSpec("Quick-Cast", 1, 3, "+{v}%", 18),),
     ),
     MagicStaffSpec(
         "sceptre_of_the_thunder_choir", "Sceptre of the Thunder Choir", ItemRarity.RENOWNED, 360, (8, 14),
@@ -1185,11 +1183,11 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Wand", "willow_spark_wand", "Willow Spark Wand", _M, 120, (10, 18),
            (("apprentice_magic_bolt", 8.0), ("adept_bolt", 5.0)), 40.0,
            "Slim peeled willow wand wound with copper thread that crackles with stray sparks.",
-           ((198, 176, 118), (196, 120, 62), (255, 214, 96)), (StatRollSpec("Quick-Cast", 3, 9, "+{v}%", 6),)),
+           ((198, 176, 118), (196, 120, 62), (255, 214, 96)), (StatRollSpec("Quick-Cast", 1, 3, "+{v}%", 18),)),
     _focus("Wand", "hazel_dowsing_wand", "Hazel Flicker Wand", _M, 125, (10, 18),
            (("apprentice_haste", 7.0), ("adept_slow", 5.0), ("adept_fiddle", 3.0)), 40.0,
            "Forked hazel wand tipped with a flickering amber bead, quick to bend the tempo of a fight.",
-           ((148, 112, 64), (232, 176, 66), (255, 196, 84)), (StatRollSpec("Stride", 1, 2, "+{v}%", 6),)),
+           ((148, 112, 64), (232, 176, 66), (255, 196, 84)), (StatRollSpec("Stride", 1, 1, "+{v}%", 18),)),
     _focus("Wand", "bone_whisper_wand", "Bone-Whisper Wand", _M, 150, (8, 16),
            (("apprentice_summon_skeleton", 8.0), ("apprentice_summon_zombie", 6.0), ("adept_void", 3.0)), 48.0,
            "Knucklebone wand etched with hushed names, murmuring to the restless dead.",
@@ -1197,7 +1195,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Wand", "glassblown_tidal_wand", "Glassblown Tidal Wand", _M, 140, (10, 18),
            (("apprentice_tidal_bolt", 8.0), ("apprentice_ward_water", 5.0), ("adept_ward_water", 2.0)), 42.0,
            "Spun-glass wand holding a captive swirl of seawater that sloshes with every flick.",
-           ((150, 214, 226), (60, 120, 168), (92, 232, 255)), (StatRollSpec("Bolt Velocity", 4, 10, "+{v}%", 5),)),
+           ((150, 214, 226), (60, 120, 168), (92, 232, 255)), (StatRollSpec("Spell Focus", 4, 10, "+{v}", 6),)),
     _focus("Wand", "emberthorn_wand", "Emberthorn Wand", _M, 155, (8, 16),
            (("apprentice_ward_fire", 7.0), ("adept_ward_fire", 3.0), ("adept_magic_bolt", 4.0)), 44.0,
            "Blackthorn wand with a smouldering ember lodged in its barbed tip.",
@@ -1206,7 +1204,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
            (("archmage_haste", 4.0), ("wizard_unwind", 3.0), ("archmage_stop", 3.0), ("adept_magic_bolt", 5.0)), 52.0,
            "Slender ivory wand speckled with inlaid starlight; rare specimens bend time itself.",
            ((238, 234, 222), (104, 92, 168), (204, 184, 255)),
-           (StatRollSpec("Spell Focus", 10, 20, "+{v}", 8), StatRollSpec("Quick-Cast", 6, 12, "+{v}%", 8))),
+           (StatRollSpec("Spell Focus", 10, 20, "+{v}", 8), StatRollSpec("Quick-Cast", 2, 4, "+{v}%", 24))),
     _focus("Wand", "sunwarden_gilded_wand", "Sunwarden's Gilded Wand", _R, 400, (8, 14),
            (("apprentice_heal", 5.0), ("apprentice_bless", 5.0), ("adept_fervor", 3.0), ("archmage_ward_fire", 2.0)), 50.0,
            "Gilded wand capped with a sunburst of citrine, kept by wardens of the dawn vigil.",
@@ -1220,7 +1218,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Distaff", "fate_thread_distaff", "Fate-Thread Distaff", _M, 175, (8, 14),
            (("wizard_unwind", 3.0), ("apprentice_haste", 5.0), ("adept_slow", 5.0), ("adept_fiddle", 3.0)), 48.0,
            "Dark distaff wound with silvery thread that tugs at the hours of the day.",
-           ((72, 60, 88), (206, 208, 232), (186, 164, 255)), (StatRollSpec("Quick-Cast", 4, 10, "+{v}%", 6),)),
+           ((72, 60, 88), (206, 208, 232), (186, 164, 255)), (StatRollSpec("Quick-Cast", 1, 3, "+{v}%", 18),)),
     _focus("Distaff", "weavers_ward_distaff", "Weaver's Ward-Distaff", _M, 160, (10, 18),
            (("apprentice_ward_fire", 5.0), ("apprentice_ward_water", 5.0), ("apprentice_ward_shadow", 5.0),
             ("adept_ward_shadow", 2.0)), 44.0,
@@ -1245,7 +1243,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Divining Rod", "alder_dowsing_rod", "Alder Dowsing Rod", _M, 130, (10, 18),
            (("apprentice_tidal_bolt", 6.0), ("apprentice_ward_water", 6.0), ("apprentice_regen", 4.0)), 42.0,
            "Forked alder rod that trembles toward water, and sometimes hurls it.",
-           ((140, 120, 82), (70, 150, 168), (96, 226, 244)), (StatRollSpec("Bolt Velocity", 3, 9, "+{v}%", 5),)),
+           ((140, 120, 82), (70, 150, 168), (96, 226, 244)), (StatRollSpec("Spell Focus", 4, 10, "+{v}", 6),)),
     _focus("Divining Rod", "copper_lodestone_rod", "Copper Lodestone Rod", _M, 165, (10, 16),
            (("adept_bolt", 6.0), ("adept_magic_bolt", 5.0), ("archmage_chain_lightning", 0.8)), 46.0,
            "Copper-shod divining rod topped with a humming lodestone that draws sparks from the air.",
@@ -1276,7 +1274,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Blasting Rod", "stormfork_blasting_rod", "Stormfork Blasting Rod", _M, 180, (8, 14),
            (("adept_bolt", 6.0), ("archmage_chain_lightning", 1.5), ("adept_slow", 3.0)), 46.0,
            "Twin-pronged iron rod that drinks static and discharges it in shrieking arcs.",
-           ((86, 94, 118), (230, 226, 120), (206, 232, 255)), (StatRollSpec("Bolt Velocity", 4, 12, "+{v}%", 5),)),
+           ((86, 94, 118), (230, 226, 120), (206, 232, 255)), (StatRollSpec("Spell Focus", 4, 10, "+{v}", 6),)),
     _focus("Blasting Rod", "hollowed_void_blasting_rod", "Hollowed Void Blasting Rod", _M, 190, (8, 14),
            (("adept_void", 7.0), ("apprentice_ward_shadow", 4.0), ("adept_ward_shadow", 2.5)), 50.0,
            "Hollow obsidian rod whose bore opens upon a patch of absolute darkness.",
@@ -1284,7 +1282,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Blasting Rod", "frostburst_blasting_rod", "Frostburst Blasting Rod", _M, 165, (10, 16),
            (("apprentice_tidal_bolt", 6.0), ("adept_ward_water", 4.0), ("adept_slow", 4.0)), 44.0,
            "Rime-crusted rod that bursts into a spray of freezing shards.",
-           ((176, 214, 232), (230, 244, 255), (150, 232, 255)), (StatRollSpec("Quick-Cast", 3, 9, "+{v}%", 6),)),
+           ((176, 214, 232), (230, 244, 255), (150, 232, 255)), (StatRollSpec("Quick-Cast", 1, 3, "+{v}%", 18),)),
     _focus("Blasting Rod", "dragonbreath_blasting_rod", "Dragonbreath Blasting Rod", _R, 440, (6, 12),
            (("archmage_nova", 3.5), ("archmage_ward_fire", 3.0), ("adept_ward_fire", 3.0), ("adept_bolt", 5.0)), 56.0,
            "Scale-wrapped red-bronze rod that still holds the final breath of a drake.",
@@ -1397,7 +1395,7 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         140,
         "Silver-capped fang wrapped in an incised wolfssegen strip, warding travelers against wild predators and night ambush.",
         (216, 224, 236), (118, 168, 224),
-        (StatRollSpec("Beast Ward", 5, 14, "+{v}%", 6), StatRollSpec("Stride", 1, 2, "+{v}%", 8)),
+        (StatRollSpec("Stride", 1, 1, "+{v}%", 24),),
     ),
     MagicTrinketSpec(
         "filigree_pomander_sphere", "Filigree Pomander Sphere", ItemRarity.MAGIC, "charm", "relic_pouch",
@@ -1423,7 +1421,6 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         "Carved ivory-and-onyx signet medallion worn in the pocket as a solemn ward against undead and sudden ruin.",
         (228, 224, 212), (176, 62, 198),
         (
-            StatRollSpec("Undead Ward", 8, 18, "+{v}%", 8),
             StatRollSpec("Coin Find", 7, 15, "+{v}%", 9),
             StatRollSpec("Spell Focus", 8, 16, "+{v}", 8),
         ),
@@ -1447,7 +1444,7 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         (224, 188, 84), (156, 52, 58),
         (
             StatRollSpec("Max HP", 9, 16, "+{v}", 14),
-            StatRollSpec("Swiftness", 6, 12, "+{v}%", 8),
+            StatRollSpec("Swiftness", 2, 4, "+{v}%", 24),
             StatRollSpec("Coin Find", 8, 16, "+{v}%", 9),
         ),
         req_level=46, vendor_sold=True,
@@ -1471,9 +1468,9 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         (244, 226, 168), (138, 224, 255),
         (
             StatRollSpec("Max HP", 14, 26, "+{v}", 14),
-            StatRollSpec("Swiftness", 8, 16, "+{v}%", 8),
+            StatRollSpec("Swiftness", 3, 5, "+{v}%", 24),
             StatRollSpec("Charge Refresh", 11, 19, "+{v}%", 12),
-            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
+            StatRollSpec("Stride", 1, 1, "+{v}%", 24),
         ),
         req_level=78, vendor_sold=False,
     ),
@@ -1483,7 +1480,7 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         120,
         "Compact bent-ash lyre strung with bright bronze wire, easily slung beside a crossbow for trailside ballads.",
         (182, 126, 62), (238, 198, 84),
-        (StatRollSpec("Max HP", 2, 4, "+{v}", 10), StatRollSpec("Stride", 1, 2, "+{v}%", 8)),
+        (StatRollSpec("Max HP", 2, 4, "+{v}", 10), StatRollSpec("Stride", 1, 1, "+{v}%", 24)),
         vendor_sold=True,
         spell_pool=(
             SpellPoolEntry("apprentice_song_vigor", 3.0, 20),
@@ -1495,7 +1492,7 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         145,
         "Nine graduated river-reed pipes bound in waxed green twine, tuned to carry clear notes through dense canopy.",
         (196, 168, 102), (58, 134, 68),
-        (StatRollSpec("Swiftness", 3, 8, "+{v}%", 6), StatRollSpec("All Resistances", 1, 2, "+{v}", 12)),
+        (StatRollSpec("Swiftness", 1, 3, "+{v}%", 18), StatRollSpec("All Resistances", 1, 2, "+{v}", 12)),
         vendor_sold=True,
         spell_pool=(
             SpellPoolEntry("apprentice_song_vigor", 1.5, 20),
@@ -1522,7 +1519,7 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         (
             StatRollSpec("Max HP", 4, 8, "+{v}", 14),
             StatRollSpec("All Resistances", 2, 3, "+{v}", 16),
-            StatRollSpec("Swiftness", 5, 10, "+{v}%", 8),
+            StatRollSpec("Swiftness", 2, 3, "+{v}%", 24),
         ),
         req_level=16, vendor_sold=True,
         spell_pool=(
@@ -1560,7 +1557,7 @@ MAGIC_SWORD_SPECS: tuple[MagicSwordSpec, ...] = (
         195, (4, 6), (8, 11), 2.75, 0.43, 3.4, False, "Resonant Edge",
         "Slender silver-blue blade whose fuller hums with a clear bell-like note on every swift arc.",
         (168, 208, 248), (236, 204, 88),
-        (StatRollSpec("Swiftness", 4, 10, "+{v}%", 8),),
+        (StatRollSpec("Swiftness", 1, 3, "+{v}%", 24),),
     ),
     MagicSwordSpec(
         "rune_etched_longsword", "Rune-Etched Longsword", ItemRarity.MAGIC, "rune_etched_longsword",

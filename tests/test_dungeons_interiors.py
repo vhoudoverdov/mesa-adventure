@@ -1514,7 +1514,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(eff.dispellable)
         self.assertEqual(eff.format_remaining(), "10:00")
         self.assertEqual(mgr.total_damage_bonus(), 1)
-        self.assertAlmostEqual(mgr.total_speed_multiplier(), 1.15, places=2)
+        self.assertAlmostEqual(mgr.total_speed_multiplier(), 1.05, places=2)
 
         mgr.tick(0.25)
         mgr.tick(0.25)

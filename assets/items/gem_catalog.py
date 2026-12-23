@@ -142,7 +142,7 @@ GEM_SPECS: tuple[GemSpec, ...] = (
     GemSpec(
         "gem_venom_emerald", "Cut Moss Emerald", ItemRarity.MAGIC, 70, (66, 198, 108),
         "Deep-green faceted emerald that quickens wristwork and lightens the draw of blades and bows.",
-        dexterity=1, attack_speed_pct=0.02, drop_weight=1.2,
+        dexterity=1, attack_speed_pct=0.01, drop_weight=1.2,
     ),
     GemSpec(
         "gem_gilded_topaz", "Cut Gilded Topaz", ItemRarity.MAGIC, 74, (246, 202, 72),

@@ -415,7 +415,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(74, 52, 42),
         gem_rgb=(112, 212, 255),
         vendor_sold=True,
-        bonus_rolls=(StatRollSpec("Undead Smite", 1, 3, "+{v}", 12),),
+        bonus_rolls=(StatRollSpec("Strength", 1, 3, "+{v}", 12),),
     ),
     MaceSpec(
         id="ceremonial_mace",
@@ -459,7 +459,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(82, 50, 32),
         gem_rgb=(234, 184, 72),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Knockback Force", 8, 18, "+{v}%", 8),),
+        bonus_rolls=(StatRollSpec("Strength", 1, 3, "+{v}", 12),),
     ),
     MaceSpec(
         id="parliamentary_mace",
@@ -525,7 +525,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(70, 74, 86),
         gem_rgb=(255, 168, 76),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Swing Momentum", 6, 14, "+{v}%", 8),),
+        bonus_rolls=(StatRollSpec("Swiftness", 1, 3, "+{v}%", 24),),
     ),
     MaceSpec(
         id="ironbound_knobbed_mace",

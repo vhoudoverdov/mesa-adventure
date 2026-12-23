@@ -125,6 +125,8 @@ class ChanneledBeam:
     target_ally_id: str | None = None  # set when the caster chose a party ally (merc/companion/summon) over the player
     color_rgb: tuple[int, int, int] = (255, 232, 58)
     core_rgb: tuple[int, int, int] = (255, 254, 214)
+    from_player: bool = False  # player-cast tether: damages the monster `target_id` instead of the party
+    target_id: str | None = None
 
 
 # Elements for spells whose `damage_type` does not already name one (buffs, wards, summons, utility, time magic).
@@ -886,7 +888,7 @@ class AdeptEnrage(MagicAttack):
 
     @property
     def speed_multiplier(self) -> float:
-        return 1.35
+        return 1.12
 
     @property
     def buff_duration(self) -> float:
@@ -1080,7 +1082,7 @@ class ApprenticeBless(RestorativeSpell):
 
     @property
     def speed_multiplier(self) -> float:
-        return 1.15
+        return 1.05
 
     @property
     def buff_duration(self) -> float:
@@ -2253,7 +2255,7 @@ class ApprenticeHaste(MagicAttack):
 
     @property
     def speed_multiplier(self) -> float:
-        return 1.45
+        return 1.15
 
     @property
     def persistent_fx(self) -> bool:
@@ -2444,7 +2446,7 @@ class ArchmageHaste(MagicAttack):
 
     @property
     def speed_multiplier(self) -> float:
-        return 1.68
+        return 1.25
 
     @property
     def color_rgb(self) -> tuple[int, int, int]:
@@ -2522,7 +2524,7 @@ class ArchmageEnrage(MagicAttack):
 
     @property
     def speed_multiplier(self) -> float:
-        return 1.50
+        return 1.18
 
     @property
     def buff_duration(self) -> float:

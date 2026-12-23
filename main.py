@@ -6799,9 +6799,10 @@ class MesaUrsinaApp:
                     self.fishing.cancel()
                 if self.mining.is_active:
                     self.mining.cancel()
-            move_f = 0.0 if (typing_chat or player_stopped) else ((1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0))
-            move_r = 0.0 if (typing_chat or player_stopped) else ((1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0))
-            sprint = (not typing_chat and not player_stopped) and bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
+            rooted = player_stopped or self.combat.is_channeling
+            move_f = 0.0 if (typing_chat or rooted) else ((1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0))
+            move_r = 0.0 if (typing_chat or rooted) else ((1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0))
+            sprint = (not typing_chat and not rooted) and bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
 
             if self.fishing.state in (FishingSession.WAITING, FishingSession.BITE) and (abs(move_f) > 0.1 or abs(move_r) > 0.1):
                 self.fishing.cancel()

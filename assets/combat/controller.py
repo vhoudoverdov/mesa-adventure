@@ -239,6 +239,11 @@ class CombatController:
             self._scrounge_kills = []
             break
 
+    @property
+    def is_channeling(self) -> bool:
+        """True while the player holds a channeled tether: rooted, with no attacks or other casts."""
+        return any(bm.from_player and bm.alive for bm in self.beams)
+
     def begin_room_entry_grace(self, seconds: float = 0.95) -> None:
         """Pause the room's monster combat/spell loop briefly (~1s max) right after entering a new room."""
         self.room_entry_grace_timer = max(0.0, min(1.0, float(seconds)))
@@ -1381,7 +1386,7 @@ class CombatController:
         `alert` event without consuming a charge.
         """
         events: list[CombatEvent] = []
-        if self.is_ko or self.cooldown_timer > 0.0:
+        if self.is_ko or self.cooldown_timer > 0.0 or self.is_channeling:
             return events
         if not isinstance(self.weapon, (InventoryStaffWeapon, InventoryMaceWeapon)) or not self.weapon.has_active_spell:
             return events
@@ -1934,7 +1939,30 @@ class CombatController:
             )
             return events
 
-        # 10. Standard projectile spells aimed directly at the clicked target
+        # 10. Channeled tether (Archmage's Chain Lightning): roots the caster and shocks the target once a second
+        if spell.school == "channeled":
+            self._proj_seq += 1
+            beam = spell.spawn_beam("player", self.weapon.name, (px, py + 1.38, pz), (target.x, target.y + 1.05, target.z), self._proj_seq)
+            beam.from_player = True
+            beam.target_id = target.id
+            beam.min_damage = max(1, beam.min_damage + self.player_stats.spell_damage_bonus)
+            beam.max_damage = max(beam.min_damage, beam.max_damage + self.player_stats.spell_damage_bonus)
+            self.beams.append(beam)
+            events.append(
+                CombatEvent(
+                    kind="cast",
+                    damage=0,
+                    damage_type=dmg_type,
+                    x=px,
+                    y=py + 1.38,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"Channeling {spell.name} on {target.name} [{rem}/{max_c} charges]{depleted_note}",
+                )
+            )
+            return events
+
+        # 11. Standard projectile spells aimed directly at the clicked target
         yaw_rad = math.radians(facing_deg)
         ox = px + math.sin(yaw_rad) * 0.65
         oy = py + 1.28
@@ -1979,6 +2007,108 @@ class CombatController:
             )
         )
         return events
+
+    def _tick_player_beam(
+        self,
+        bm: ChanneledBeam,
+        dt: float,
+        px: float,
+        py: float,
+        pz: float,
+        monsters: list[Monster],
+        events: list[CombatEvent],
+        *,
+        world=None,
+        player_effects=None,
+        biome_id: str | None = None,
+    ) -> None:
+        """Advance the player's channeled tether, ending it on KO, Stop, lost target, range or cover."""
+        target = next((m for m in monsters if m.id == bm.target_id), None)
+        bm.age += dt
+        if (
+            self.is_ko
+            or bm.age >= bm.max_age
+            or (player_effects is not None and getattr(player_effects, "is_stopped", False))
+            or target is None
+            or not target.alive
+            or target.removed
+            or getattr(target, "is_player_ally", False)
+            or not getattr(target, "is_spell_targetable", True)
+            or math.hypot(target.x - px, target.z - pz) > bm.max_range
+        ):
+            bm.alive = False
+            return
+        spell_name = _SPELL_CATALOG[bm.spell_id].name
+        if bm.breaks_on_los and not has_line_of_sight(world, px, pz, target.x, target.z):
+            bm.alive = False
+            events.append(
+                CombatEvent(kind="alert", x=px, y=py + 1.4, z=pz, target_name=spell_name,
+                            message=f"Your {spell_name} was disrupted by cover!")
+            )
+            return
+        bm.ox, bm.oy, bm.oz = px, py + 1.38, pz
+        bm.tx, bm.ty, bm.tz = target.x, target.y + 1.05, target.z
+        bm.tick_timer = max(0.0, bm.tick_timer - dt)
+        if bm.tick_timer > 0.0:
+            return
+        bm.tick_timer = bm.tick_interval
+        self.out_of_combat_timer = 0.0
+        if getattr(target, "is_locked", False):
+            bm.alive = False
+            events.append(
+                CombatEvent(kind="alert", x=target.x, y=target.y + 1.35, z=target.z, target_name=target.name,
+                            message=f"{target.name} resists your spell and cannot be broken!")
+            )
+            return
+        dmg = random.randint(bm.min_damage, bm.max_damage)
+        if self._try_reflect_magic(
+            target, caster_id="player", damage=dmg, damage_type=bm.damage_type, spell_label=spell_name,
+            px=px, py=py, pz=pz, monsters=monsters, events=events, player_effects=player_effects,
+        ):
+            return
+        actual, killed = target.take_damage(
+            self._elemental_scale(target, dmg, bm.damage_type, px, pz, events), px, pz, knockback=0.0
+        )
+        _threat.note_damage(target, _threat.PLAYER_ID, actual)
+        if killed:
+            bm.alive = False
+            if target.species_id == "loot_chest":
+                self.spawn_tomb_chest_items(target.x, target.y, target.z)
+            else:
+                self.total_defeated += 1
+                dropped_c = roll_monster_currency_drop(target)
+                if dropped_c > 0:
+                    self._spawn_coin_burst(target.x, target.y, target.z, dropped_c)
+                self.spawn_monster_item_drop(target)
+            events.append(
+                CombatEvent(
+                    kind="kill", damage=actual, damage_type=bm.damage_type,
+                    x=target.x, y=target.y + 1.5, z=target.z, target_name=target.name,
+                    message=f"Defeated {target.name} with {spell_name} (-{actual} dmg)!",
+                    monster_species_id=target.species_id, monster_level=target.level,
+                    monster_xp_reward=target.xp_reward,
+                )
+            )
+        else:
+            events.append(
+                CombatEvent(
+                    kind="hit", damage=actual, damage_type=bm.damage_type,
+                    x=target.x, y=target.y + 1.5, z=target.z, target_name=target.name,
+                    message=f"{spell_name} electrocuted {target.name} for {actual} dmg ({target.hp}/{target.max_hp} HP)",
+                )
+            )
+        for reactor, rule in evaluate_monster_reactions(
+            trigger="killed" if killed else "attacked",
+            subject=target,
+            monsters=monsters,
+            rules=self.reaction_rules,
+            biome_id=biome_id,
+            player_pos=(px, pz),
+        ):
+            events.append(
+                CombatEvent(kind="alert", x=reactor.x, y=reactor.y + 1.6, z=reactor.z, target_name=reactor.name,
+                            message=rule.message or f"Nearby {reactor.name} reacts aggressively!")
+            )
 
     def learned_spell_problem(self, entry) -> str:
         """Why the spellbook `entry` cannot be cast right now, or "" if it can."""
@@ -2039,7 +2169,7 @@ class CombatController:
         tavern_data=None,
     ) -> list[CombatEvent]:
         """Swing or fire the equipped weapon and resolve damage against contacted alive monsters."""
-        if self.is_ko or self.cooldown_timer > 0.0:
+        if self.is_ko or self.cooldown_timer > 0.0 or self.is_channeling:
             return []
         if player_effects is not None and getattr(player_effects, "is_stopped", False):
             return []
@@ -5226,11 +5356,18 @@ class CombatController:
             alive_hazards.append(hz)
         self.hazards = alive_hazards
 
-        # Update persistent channeled beams (player-only; never damages other monsters)
+        # Update persistent channeled beams (a monster's hits the party only; the player's hits its one target)
         monster_by_id = {m.id: m for m in monsters}
         alive_beams: list[ChanneledBeam] = []
         for bm in self.beams:
             if not bm.alive:
+                continue
+            if bm.from_player:
+                self._tick_player_beam(
+                    bm, dt, px, py, pz, monsters, events, world=world, player_effects=player_effects, biome_id=biome_id
+                )
+                if bm.alive:
+                    alive_beams.append(bm)
                 continue
             owner = monster_by_id.get(bm.owner_id)
             if owner is None or not owner.alive or owner.removed or (self.is_ko and not getattr(bm, "target_ally_id", None)):
