@@ -1,15 +1,15 @@
-"""Brimstone Imp monster definition (tiny, always-aggressive crimson Fiend casting Apprentice's Magic Bolt x10)."""
+"""Brimstone Imp monster definition (tiny, always-aggressive crimson Fiend casting Apprentice's Ember Bolt x10)."""
 from __future__ import annotations
 
 import math
 
-from assets.magic import ApprenticeMagicBolt, MagicAttack, SpellSlot
+from assets.magic import ApprenticeEmberBolt, MagicAttack, SpellSlot
 from assets.monsters.base import Fiend, _wrap_deg
 
 
 class BrimstoneImp(Fiend):
     """Tiny scampering crimson-red devil with curled dark horns, bat wings, and a forked tail.
-    Always aggressive, solitary with respect to other imps, and hurls up to 10 Apprentice's Magic Bolts.
+    Always aggressive, solitary with respect to other imps, and hurls up to 10 Apprentice's Ember Bolts.
     """
 
     native_biomes: tuple[str, ...] = ("dark_forest",)
@@ -36,7 +36,7 @@ class BrimstoneImp(Fiend):
             facing_deg=facing_deg,
             seed=seed,
         )
-        self.spell_slot: SpellSlot = SpellSlot(spell or ApprenticeMagicBolt(), max_uses=10)
+        self.spell_slot: SpellSlot = SpellSlot(spell or ApprenticeEmberBolt(), max_uses=10)
 
     @property
     def species_id(self) -> str:
@@ -98,7 +98,7 @@ class BrimstoneImp(Fiend):
         world,
         player_alive: bool = True,
     ) -> int:
-        """Scamper briskly around chambers; when engaged, kite at mid-range and fire Apprentice's Magic Bolts."""
+        """Scamper briskly around chambers; when engaged, kite at mid-range and fire Apprentice's Ember Bolts."""
         dt = min(dt, 0.05)
 
         if self.hit_flash_timer > 0.0:

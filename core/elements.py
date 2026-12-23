@@ -29,6 +29,8 @@ class Element(str, Enum):
     NATURE = "nature"
     TIME = "time"
     ARCANE = "arcane"  # neutral plain "magic": no monster is weak to or resists it
+    FROST = "frost"
+    EARTH = "earth"
 
 
 ELEMENT_LABELS: dict[Element, str] = {e: e.value.title() for e in Element}
@@ -76,14 +78,13 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "mummy": {Element.FIRE: VERY_WEAK},  # dry linen wrappings
     "embalmed": {Element.FIRE: WEAK, Element.NATURE: RESIST},  # reagent-soaked wrappings, steeped in its own acids
     "gravestepper": {Element.NATURE: RESIST, Element.FIRE: WEAK},  # steeped in its own poisons; dry, rotting shroud
-    "skeleton": {Element.NATURE: RESIST},
-    "ghost": {Element.LIGHTNING: RESIST, Element.TIME: WEAK},
+    "ghost": {Element.LIGHTNING: RESIST, Element.TIME: WEAK, Element.EARTH: RESIST},
     "dread_skull": {Element.HOLY: VERY_WEAK, Element.SHADOW: IMMUNE},
     "candelabra_wraith": {Element.WATER: WEAK},  # douses its flames
     "drowned_deckhand": {Element.LIGHTNING: WEAK, Element.WATER: RESIST},
     # --- Fiends ---
-    "brimstone_imp": {Element.FIRE: IMMUNE, Element.WATER: WEAK},
-    "soot_imp": {Element.FIRE: RESIST, Element.WATER: WEAK},
+    "brimstone_imp": {Element.FIRE: IMMUNE, Element.WATER: WEAK, Element.FROST: WEAK},
+    "soot_imp": {Element.FIRE: RESIST, Element.WATER: WEAK, Element.FROST: WEAK},
     "cobalt_demon": {Element.FIRE: RESIST, Element.LIGHTNING: WEAK},
     "sconce_crawler": {Element.FIRE: RESIST, Element.WATER: WEAK},
     "tesseract": {Element.TIME: WEAK},
@@ -98,22 +99,23 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "cosmic_tear": {Element.LIGHTNING: 1.0, Element.TIME: WEAK, Element.ARCANE: RESIST},
     "seaweed": {Element.FIRE: VERY_WEAK, Element.NATURE: RESIST, Element.WATER: RESIST},
     # --- Aquatic ---
-    "barnacled_hulk": {Element.FIRE: WEAK},
+    "barnacled_hulk": {Element.FIRE: WEAK, Element.EARTH: WEAK},
     # --- Beasts / critters ---
     "mushroom": {Element.FIRE: WEAK, Element.NATURE: RESIST},
-    "red_salamander": {Element.FIRE: IMMUNE, Element.WATER: VERY_WEAK},
-    "yeti": {Element.FIRE: WEAK},
-    "snow_wolf": {Element.FIRE: WEAK},
-    "penguin": {Element.FIRE: WEAK},
+    "red_salamander": {Element.FIRE: IMMUNE, Element.WATER: VERY_WEAK, Element.FROST: VERY_WEAK},
+    "yeti": {Element.FIRE: WEAK, Element.FROST: IMMUNE},
+    "yeti_patriarch": {Element.FROST: IMMUNE},
+    "snow_wolf": {Element.FIRE: WEAK, Element.FROST: RESIST},
+    "penguin": {Element.FIRE: WEAK, Element.FROST: RESIST},
     "frog": {Element.LIGHTNING: WEAK},
     "lantern_turtle": {Element.LIGHTNING: WEAK},
-    "crab": {Element.LIGHTNING: WEAK},
     "glow_moth": {Element.FIRE: WEAK},
     "firefly": {Element.FIRE: WEAK},
     "chapel_guardian": {Element.HOLY: RESIST, Element.SHADOW: WEAK},
     # --- Humanoids ---
-    "petrified_golem": {Element.LIGHTNING: RESIST, Element.TIME: WEAK},
-    "runeforge_sentinel": {Element.FIRE: RESIST, Element.LIGHTNING: RESIST, Element.WATER: WEAK, Element.TIME: WEAK},
+    "petrified_golem": {Element.LIGHTNING: RESIST, Element.TIME: WEAK, Element.EARTH: RESIST},
+    "runeforge_sentinel": {Element.FIRE: RESIST, Element.LIGHTNING: RESIST, Element.WATER: WEAK, Element.TIME: WEAK,
+                           Element.EARTH: RESIST},
     "sea_hag": {Element.LIGHTNING: WEAK, Element.WATER: RESIST},
     "forestman": {Element.FIRE: WEAK, Element.NATURE: RESIST},
     "hierophant": {Element.HOLY: RESIST, Element.SHADOW: WEAK},
@@ -121,7 +123,9 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "congregation": {Element.HOLY: RESIST, Element.SHADOW: WEAK},  # crimson-robed zealots
     "censer_bearer": {Element.HOLY: RESIST, Element.WATER: WEAK},
     "wyrd_hound": {Element.ARCANE: RESIST, Element.FIRE: WEAK},
-    "cinder_flagellant": {Element.FIRE: RESIST, Element.WATER: WEAK},
+    "cinder_flagellant": {Element.FIRE: RESIST, Element.WATER: WEAK, Element.FROST: WEAK},
+    "skeleton": {Element.NATURE: RESIST, Element.EARTH: WEAK},
+    "crab": {Element.LIGHTNING: WEAK, Element.EARTH: WEAK},
     "plague_scavenger": {Element.NATURE: RESIST, Element.LIGHTNING: WEAK},
 }
 
@@ -162,7 +166,7 @@ def elemental_multiplier(monster, damage_type: str | None) -> float:
 
 
 # Elements a Bardic Song's `song_resist_bonus` mitigates; shared by the player (`PlayerEffectManager.apply_song`) and allies.
-SONG_RESIST_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow", "nature", "lightning")
+SONG_RESIST_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow", "nature", "lightning", "frost", "earth")
 
 
 def incoming_elemental_multiplier(ally, damage_type: str | None) -> float:
@@ -175,6 +179,9 @@ def incoming_elemental_multiplier(ally, damage_type: str | None) -> float:
     if el is None or ally is None:
         return 1.0
     mult = float(monster_affinity(ally).get(el, 1.0))
+    ward = (getattr(ally, "element_wards", None) or {}).get(el.value)
+    if ward and ward[0] > 0.0:
+        mult *= 1.0 - min(0.75, 0.25 * ward[1])
     song_res = float(getattr(ally, "song_resist_bonus", 0.0) or 0.0)
     if song_res > 0.0 and el.value in SONG_RESIST_ELEMENTS:
         mult *= 1.0 - min(0.75, song_res)
@@ -297,6 +304,7 @@ def _banish(monster) -> None:
     for attr in ("enrage_timer", "haste_timer", "bless_timer", "fervor_timer", "shadow_ward_timer", "water_ward_timer", "fire_ward_timer"):
         if hasattr(monster, attr):
             setattr(monster, attr, 0.0)
+    getattr(monster, "element_wards", {}).clear()
     if hasattr(monster, "slow_timer"):
         monster.slow_timer = max(float(monster.slow_timer), BANISH_SLOW_SECONDS)
         monster.slow_speed_multiplier = min(float(getattr(monster, "slow_speed_multiplier", 1.0)), BANISH_SLOW_MULT)

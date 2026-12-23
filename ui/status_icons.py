@@ -403,6 +403,54 @@ ICONS: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[str, ..
         "...YY.....",
         "...Y......",
     )),
+    "ember_bolt": ((255, 236, 208), (170, 60, 24), (
+        "........YY",
+        ".......YY.",
+        "......OY..",
+        "....OOO...",
+        "...RROO...",
+        "..RRYOR...",
+        ".RRYWYR...",
+        ".RRYYRR...",
+        "..RRRR....",
+        "..........",
+    )),
+    "fireball": ((255, 232, 196), (150, 40, 20), (
+        "...R..R...",
+        ".R.RRRR.R.",
+        "..RROOOR..",
+        ".RROOYOORR",
+        ".ROOYWYOR.",
+        "RROYWWYORR",
+        ".ROOYYOOR.",
+        "..RROOORR.",
+        ".R.RRRR.R.",
+        "...R..R...",
+    )),
+    "flame_field": ((60, 24, 20), (214, 96, 36), (
+        "..........",
+        "...R......",
+        "...RR..R..",
+        ".R.OR.RR..",
+        ".RROO.OR.R",
+        ".OROYROORR",
+        "ROOYYOYYOR",
+        "ROYYWYYWOR",
+        "rrrrrrrrrr",
+        ".rrrrrrrr.",
+    )),
+    "flame_wall": ((48, 20, 30), (244, 140, 40), (
+        "R...R...R.",
+        "RR.RR..RR.",
+        "OR.OR.ROR.",
+        "OOROORROOR",
+        "YOOYOOOYOO",
+        "YYOYYOYYOY",
+        "WYYWYYWYYW",
+        "rrrrrrrrrr",
+        "NNNNNNNNNN",
+        "..........",
+    )),
     "void": ((30, 20, 46), (106, 54, 178), (
         "...PPPP...",
         ".PPppppPP.",
@@ -461,6 +509,30 @@ ICONS: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[str, ..
         "..RRWWRR..",
         "...RWWR...",
         "....RR....",
+        "..........",
+    )),
+    "healing_circle": ((255, 232, 236), (150, 36, 30), (
+        "...RRRR...",
+        ".RR....RR.",
+        ".R......R.",
+        "R.RR..RR.R",
+        "R.RRWWRR.R",
+        "R.RRRRRR.R",
+        "R..RRRR..R",
+        ".R..RR..R.",
+        ".RR....RR.",
+        "...RRRR...",
+    )),
+    "chain_heal": ((255, 232, 236), (150, 36, 30), (
+        "..........",
+        "..RR..RR..",
+        ".RRRRRRRR.",
+        "M.RRWWRR.M",
+        "MMRWWWWRMM",
+        "MMRRWWRRMM",
+        ".M.RRRR.M.",
+        "....RR....",
+        "..........",
         "..........",
     )),
     "skeleton": ((228, 232, 250), (96, 100, 126), (
@@ -601,7 +673,144 @@ ICONS: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[str, ..
 _BESPOKE_STYLES = ("analog_clock", "bandit_mask")
 
 # (substrings of "<spell_id> <name>" lowercased, icon). First hit wins.
+# The frost / earth / shadow / arcane lines reuse the fire glyphs in their own colours.
+_FIRE_GLYPHS = ("ember_bolt", "fireball", "flame_field", "flame_wall")
+_LINE_SWAPS: dict[str, tuple[str, str]] = {
+    # suffix -> (tile background letter swaps applied to R/r/O/Y/N)
+    "frost": ("RrOYN", "BbCWb"), "earth": ("RrOYN", "NyyTN"), "shadow": ("RrOYN", "pKPPK"), "arcane": ("RrOYN", "PpMWp"),
+}
+for _el, (_src, _dst) in _LINE_SWAPS.items():
+    _table = str.maketrans(_src, _dst)
+    for _glyph in _FIRE_GLYPHS:
+        _bg, _border, _grid = ICONS[_glyph]
+        ICONS[f"{_el}_{_glyph}"] = (_bg, PALETTE[_dst[1]], tuple(row.translate(_table) for row in _grid))
+for _el, _fill, _edge in (("lightning", "Y", "y"), ("nature", "G", "g"), ("holy", "T", "y")):
+    ICONS[f"ward_{_el}"] = ((255, 250, 232), PALETTE[_edge], _shield(_fill, _edge, (
+        ".WW.", "WWWW", "WWWW", ".WW.", "....",
+    )))
+for _name, _fill, _edge in (("barrier", "C", "B"), ("stoneskin", "S", "s")):
+    ICONS[_name] = ((232, 246, 255), PALETTE[_edge], _shield(_fill, _edge, (
+        "W...", "WW..", ".WW.", "..WW", "....",
+    )))
+ICONS["detect"] = ((255, 248, 222), (188, 140, 32), (
+    "...yyy....",
+    "..yWWCy...",
+    ".yWCCCCy..",
+    ".yCCCCCy..",
+    ".yCCCCCy..",
+    "..yCCCy...",
+    "...yyyNN..",
+    ".......NN.",
+    "........NN",
+    "..........",
+))
+ICONS["arcane_ward"] = ((244, 236, 255), (84, 42, 142), (
+    ".PPPPPPPP.",
+    "PppppppppP",
+    "PpMMMMMMpP",
+    "PpMWWMMMpP",
+    "PpMWMMMMpP",
+    "PpMMMMMMpP",
+    ".PpMMMMpP.",
+    "..PpMMpP..",
+    "...PppP...",
+    "....PP....",
+))
+ICONS["gear"] = ((236, 238, 244), (100, 108, 126), (
+    "....SS....",
+    ".S.SSSS.S.",
+    ".SSSSSSSS.",
+    "..SSssSS..",
+    "SSSs..sSSS",
+    "SSSs..sSSS",
+    "..SSssSS..",
+    ".SSSSSSSS.",
+    ".S.SSSS.S.",
+    "....SS....",
+))
+ICONS["venom_cloud"] = ((236, 252, 228), (62, 176, 84), (
+    "..........",
+    "....LLL...",
+    "..LLLWLL..",
+    ".LLWLLLLL.",
+    "LLWLLLLLLL",
+    "LLLLLLLLLL",
+    ".LLLLLLLL.",
+    "..........",
+    "..L..L..L.",
+    "..........",
+))
+ICONS["magic_star"] = ((244, 236, 255), (84, 42, 142), (
+    "....PP....",
+    "....PP....",
+    "...PMMP...",
+    "..PMWWMP..",
+    "PPMWWWWMPP",
+    "PPMWWWWMPP",
+    "..PMWWMP..",
+    "...PMMP...",
+    "....PP....",
+    "....PP....",
+))
+ICONS["stone_shard"] = ((248, 236, 214), (140, 88, 48), (
+    "........T.",
+    "......TTN.",
+    ".....TTNN.",
+    "...TTTNNN.",
+    "..TTWTNNN.",
+    ".TTWTNNN..",
+    ".TTTNNN...",
+    "..NNNN....",
+    "...NN.....",
+    "..........",
+))
+ICONS["ice_shard"] = ((228, 246, 255), (52, 110, 226), (
+    "....W.....",
+    "...WCB....",
+    "...WCB....",
+    ".C.WCB....",
+    ".CBWCB..C.",
+    ".CBWCB.CB.",
+    ".CBWCBWCB.",
+    ".bBWCBWCb.",
+    "..bbbbbb..",
+    "..........",
+))
+ICONS["ember_spark"] = ((255, 236, 220), (136, 28, 32), (
+    ".......Y..",
+    "..O.......",
+    ".....Y..O.",
+    "...O......",
+    "....OO....",
+    "..rOYYOr..",
+    ".rOYWWYOr.",
+    ".rROYYORr.",
+    "..rrRRrr..",
+    "..........",
+))
+ICONS["water_walk"] = ((224, 244, 255), (36, 76, 150), (
+    "....NN....",
+    "....NN....",
+    "....NNN...",
+    "....NNNNN.",
+    "..........",
+    "CC..CC..CC",
+    "BBCCBBCCBB",
+    "..BB..BB..",
+    "bbbbbbbbbb",
+    "..........",
+))
+
 _NAME_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("ward_lightning",), "ward_lightning"),
+    (("ward_nature",), "ward_nature"),
+    (("ward_holy",), "ward_holy"),
+    (("barrier",), "barrier"),
+    (("stoneskin",), "stoneskin"),
+    (("water_walking",), "water_walk"),
+    (("disengage",), "gear"),
+    (("venom_mist", "venom mist"), "venom_cloud"),
+    (("invisibility",), "ghost"),
     (("envenom", "venom", "poison"), "poison"),
     (("frailty",), "frailty"),
     (("silence",), "silence"),

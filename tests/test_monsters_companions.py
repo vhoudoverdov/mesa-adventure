@@ -2970,6 +2970,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
             and sid not in MACE_ONLY_SPELL_IDS
             and sid not in MONSTER_ONLY_SPELL_IDS
             and not getattr(sp, "is_song", False)
+            and not getattr(sp, "player_only", False)  # support magic he has no casting logic for
             and getattr(sp, "aura_style", "") != "candlelight"  # the shoulder light is the player's alone
         }
         self.assertEqual(set(mage.spell_slots), non_wizard)
@@ -3154,7 +3155,8 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before - 3)
 
         # Out of offensive charges: shakes the staff, mutters, switches to melee; resumes after a couple recharge
-        for sid in ("apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void", "apprentice_envenom"):
+        from assets.monsters.mercenary import _HM_DAMAGE
+        for sid in _HM_DAMAGE:
             mage.spell_slots[sid].uses_remaining = 0
         mage.tick_arcane(0.05)
         self.assertFalse(mage.arcane_standoff_active)

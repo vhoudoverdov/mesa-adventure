@@ -225,7 +225,17 @@ class TestCombatAndSpells(MesaWorldTestCase):
         adept_fx = next(ch for ch in by_id["adept_magic_bolt"]["model"]["ch"] if ch.get("fx") == "projectile")
         self.assertGreater(adept_fx["ch"][0]["s"][0], app_fx["ch"][0]["s"][0])
         self.assertGreater(len(adept_fx["ch"]), len(app_fx["ch"]))
+        from wiki.arsenal_fx import SCENES
+
+        def animated(node):
+            return bool(node.get("an")) or any(animated(ch) for ch in node.get("ch", []))
+
         for s in spells:
+            if s["id"] in SCENES:
+                # Bespoke scene: a real target or ally, moving parts, and none of the generic bar aura
+                self.assertTrue(animated(s["model"]), s["id"])
+                self.assertRegex(s["showcase_badge"], "^(Target:|Preview on) ", s["id"])
+                continue
             fx_tags = [ch.get("fx") for ch in s["model"].get("ch", []) if ch.get("fx")]
             if s.get("effect_type") in ("summon", "unlock"):
                 # Summons show the summoned monster; lock spells show the locked chest (no FX overlay)
@@ -2067,6 +2077,7 @@ class TestHolyMaceSpells(MesaWorldTestCase):
                 inst = cls(monster_id=f"test_{mid}", x=0.0, z=0.0, y=0.0, temperament="passive", facing_deg=0.0, seed=42)
             except TypeError:
                 inst = cls(monster_id=f"test_{mid}", x=0.0, z=0.0, y=0.0)
+            inst.loadout_slots  # built on first use
             for val in vars(inst).values():
                 if isinstance(val, SpellSlot) and hasattr(val, "attack"):
                     sid = getattr(val.attack, "id", "")
@@ -2103,8 +2114,7 @@ class TestHolyMaceSpells(MesaWorldTestCase):
             )
             exported_ids = {c["id"] for c in entry["casters"]}
             self.assertEqual(exported_ids, expected, f"wiki/data.json casters mismatch for {sid}")
-            self.assertIsInstance(entry.get("callout"), dict, f"{sid} missing callout")
-            self.assertTrue(entry["callout"].get("value"), f"{sid} empty callout value")
+            self.assertNotIn("callout", entry, sid)
             display_stats = entry.get("display_stats", [])
             self.assertTrue(display_stats, f"{sid} missing display_stats")
             for row in display_stats:

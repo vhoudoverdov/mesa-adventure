@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from assets.magic import AdeptMagicBolt, MagicAttack, MagicProjectile, SpellSlot
+from assets.magic import AdeptMagicBolt, ArchmageFlameField, GroundHazard, MagicAttack, MagicProjectile, SpellSlot
 from assets.monsters.base import Undead
 
 
@@ -42,6 +42,9 @@ class CandelabraWraith(Undead):
         self.spell_slots: list[SpellSlot] = [
             SpellSlot(spell or AdeptMagicBolt(), max_uses=5),
         ]
+        self.hazard_spell = ArchmageFlameField()
+        self.hazard_slot: SpellSlot = SpellSlot(self.hazard_spell, max_uses=1)
+        self._hazard_seq: int = 0
         self.cast_flash_timer: float = 0.0
         self._strafe_sign: float = 1.0 if (seed % 2 == 0) else -1.0
 
@@ -125,6 +128,30 @@ class CandelabraWraith(Undead):
             self.cast_flash_timer = 0.50
             self.attack_swing_timer = 0.42
         return projs
+
+    def try_cast_ground_hazard(
+        self,
+        dt: float,
+        px: float,
+        py: float,
+        pz: float,
+        player_alive: bool = True,
+    ) -> list[GroundHazard]:
+        """Once per fight, set the ground under the target ablaze."""
+        self.hazard_slot.tick(min(dt, 0.05))
+        if not self.alive or not player_alive or not self.engaged or self.is_silenced or not self.hazard_slot.can_cast:
+            return []
+        if math.hypot(px - self.x, pz - self.z) > self.hazard_spell.cast_range:
+            return []
+        self.hazard_slot.uses_remaining -= 1
+        self.hazard_slot.cooldown_timer = float(self.hazard_spell.cooldown)
+        self.cast_flash_timer = 0.50
+        self._hazard_seq += 1
+        return [
+            self.hazard_spell.spawn_hazard(
+                owner_id=self.id, owner_name=self.name, target=(px, py, pz), seq=self._hazard_seq, rng=self._rng
+            )
+        ]
 
     def update_ai(
         self,

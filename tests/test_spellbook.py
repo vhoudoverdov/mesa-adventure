@@ -34,11 +34,18 @@ def _spell_gear(spell_id: str, quality: float = 0.0):
 
 
 class TestSpellbook(unittest.TestCase):
-    def test_learnable_set_excludes_wizard_and_monster_only(self):
-        self.assertEqual(len(sb.LEARNABLE_SPELL_IDS), 50)
+    def test_learnable_set_excludes_monster_only_and_wizard_except_the_walls(self):
+        self.assertEqual(len(sb.LEARNABLE_SPELL_IDS), 91)
         for sid in sb.LEARNABLE_SPELL_IDS:
             self.assertNotIn(sid, MONSTER_ONLY_SPELL_IDS)
-            self.assertIsNot(SPELL_CATALOG[sid].rank, SpellRank.WIZARD)
+            if SPELL_CATALOG[sid].rank is SpellRank.WIZARD:
+                self.assertIn(sid, sb.LEARNABLE_WIZARD_SPELL_IDS)
+        self.assertLessEqual(sb.LEARNABLE_WIZARD_SPELL_IDS, set(sb.LEARNABLE_SPELL_IDS))
+        for sid in sb.LEARNABLE_WIZARD_SPELL_IDS:
+            self.assertEqual(make_inventory_item(sb.page_item_id(sid)).item_id, sb.page_item_id(sid))
+            book = sb.Spellbook()
+            self.assertTrue(book.learn(sid)[0])
+            self.assertEqual(book.entry(sid).max_charges, 2)
 
     def test_learn_once_and_survive_save(self):
         profile = PlayerProfile()
@@ -177,7 +184,7 @@ class TestSpellArt(unittest.TestCase):
 
         for sid in sb.LEARNABLE_SPELL_IDS:
             self.assertNotIn(spell_icon_name(sid), ("generic_buff", "generic_debuff"), sid)
-            self.assertEqual({len(r) for r in outlined_pixels(sid)}, {12})
+            self.assertIn({len(r) for r in outlined_pixels(sid)}, ({12}, {18}))
             self.assertEqual({len(r) for r in page_pixels(sid)}, {18})
 
 

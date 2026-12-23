@@ -1394,6 +1394,30 @@ def _fx_void_maw(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
     return len(maw_children)
 
 
+def _fx_flames(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
+    """Flickering flame tongues: a disc for Flame Field, a strip across the view for Flame Wall."""
+    import math as _m
+
+    wall = ctx.aura_style in ("flame_wall", "ward_wall")
+    floor = [2.9, 0.02, 0.6] if wall else [2.1, 0.02, 2.1]
+    flames = [{"m": "cube", "p": [0.0, 0.012, 0.0], "r": [0, 0, 0], "s": floor, "c": [ctx.cr / 3, ctx.cg / 3, ctx.cb / 3, 0.75], "u": True}]
+    count = 22 if wall else 18
+    mid = [(ctx.cr + ctx.kr) / 2, (ctx.cg + ctx.kg) / 2, (ctx.cb + ctx.kb) / 2, 0.88]
+    palette = ([ctx.cr, ctx.cg, ctx.cb, 0.88], mid, [ctx.kr, ctx.kg, ctx.kb, 0.90])
+    for i in range(count):
+        if wall:
+            x, z = -1.4 + (i + 0.5) * (2.8 / count), 0.13 * _m.sin(i * 2.4)
+            h = 0.85 + 0.45 * ((i * 37) % 10) / 10.0
+        else:
+            ang, rad = i * 2.399963, 1.05 * _m.sqrt((i + 0.5) / count)
+            x, z = _m.cos(ang) * rad, _m.sin(ang) * rad
+            h = 0.32 + 0.26 * ((i * 37) % 10) / 10.0
+        flames.append({"m": "cube", "p": [round(x, 3), round(h * 0.5, 3), round(z, 3)], "r": [0, (i * 41) % 90, 0],
+                       "s": [0.20, round(h, 3), 0.20], "c": list(palette[i % 3]), "u": True})
+    model_tree.setdefault("ch", []).append({"p": [0.0, 0.01, 1.55], "r": [0, 0, 0], "s": [1, 1, 1], "fx": "flames", "ch": flames})
+    return len(flames)
+
+
 def _fx_chain_lightning(sp: Any, model_tree: dict[str, Any], ctx: _SpellFxCtx) -> int:
     chain_children = [{"m": "cube", "p": [0.0, 0.0, 0.0], "r": [25, 35, 15], "s": [0.26, 0.26, 0.26], "c": [ctx.kr, ctx.kg, ctx.kb, 0.96], "u": True}]
     n_seg, total_len = 10, 2.85
@@ -1548,6 +1572,9 @@ _SPELL_FX_BUILDERS: dict[str, Any] = {
     "rising_arrows": _fx_rising_arrows,
     "cosmic_nova": _fx_cosmic_nova,
     "void_maw": _fx_void_maw,
+    "flame_field": _fx_flames,
+    "flame_wall": _fx_flames,
+    "ward_wall": _fx_flames,
     "chain_lightning": _fx_chain_lightning,
     "rising_rings": _fx_rising_rings,
     "unwind_coil": _fx_unwind_coil,
@@ -1623,8 +1650,8 @@ def _spell_showcase_badge(sp: Any, showcase_mode: str, showcase_name: str | None
     return f"Cast by {showcase_name}"
 
 
-def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> tuple[str, dict[str, str] | None, list[dict[str, Any]]]:
-    """Build game-object-oriented target label, headline callout, and stat rows for a spell."""
+def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    """Build game-object-oriented target label and stat rows for a spell."""
     aura_style = str(getattr(sp, "aura_style", ""))
     summon_sid = str(getattr(sp, "summon_species", "")) if sp.effect_type == "summon" else ""
     summon_name = monster_by_id[summon_sid]["name"] if summon_sid in monster_by_id else ""
@@ -1648,35 +1675,6 @@ def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> t
         target_label = "Small Undead"
     else:
         target_label = _SPELL_TARGET_LABELS.get(sp.target_type, "Enemy")
-
-    # Headline callout shown in the top-right badge of the spell card
-    callout: dict[str, str] | None = None
-    if getattr(sp, "is_song", False):
-        res_pct = int(round(float(getattr(sp, "song_resist_bonus", 0.0) or 0.0) * 100))
-        callout = {"label": "SONG AURA", "value": f"+{res_pct}% Resist" if res_pct > 0 else "Party Buff"}
-    elif sp.effect_type == "healing" and heal_max > 0:
-        callout = {"label": "HEALS", "value": f"+{_fmt_range(heal_min, heal_max)} HP"}
-    elif sp.effect_type == "regen" and regen_hp > 0:
-        callout = {"label": "REGEN", "value": f"+{regen_hp} HP / {_fmt_num(regen_iv)}s"}
-    elif summon_name:
-        callout = {"label": "SUMMONS", "value": summon_name}
-    elif sp.effect_type == "unlock":
-        callout = {"label": "EFFECT", "value": "UNLOCK"}
-    elif sp.effect_type == "unwind":
-        callout = {"label": "EFFECT", "value": "REWIND"}
-    elif sp.effect_type == "portal":
-        callout = {"label": "EFFECT", "value": "TELEPORT"}
-    elif sp.effect_type == "dispel":
-        callout = {"label": "EFFECT", "value": "DISPEL"}
-    elif ko_chance > 0:
-        callout = {"label": "BANISH", "value": f"{ko_chance}%"}
-    elif dmg_max > 0:
-        if sp.school in ("hazard", "channeled") and dur > 0:
-            callout = {"label": "DAMAGE", "value": f"{_fmt_range(dmg_min, dmg_max)} / {_fmt_num(tick_iv)}s"}
-        else:
-            callout = {"label": "DAMAGE", "value": _fmt_range(dmg_min, dmg_max)}
-    elif dur > 0:
-        callout = {"label": "DURATION", "value": _fmt_dur(dur)}
 
     # Game-object stat rows (only meaningful player-facing attributes)
     rows: list[dict[str, Any]] = []
@@ -1706,7 +1704,23 @@ def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> t
                 "pct": min(100, round((dmg_max / 8.0) * 100)),
             })
 
-    if zone_r > 0 and sp.school == "hazard":
+    support = str(getattr(sp, "support", "") or "")
+    if support == "barrier":
+        rows.append({"label": "Absorbs", "val": f"{sp.barrier_hp} damage", "pct": min(100, sp.barrier_hp * 4)})
+    elif support == "stoneskin":
+        rows.append({"label": "Physical Damage", "val": f"-{sp.physical_reduction} per blow", "pct": 60})
+    elif support in ("blink", "leap", "detect"):
+        rows.append({"label": "Distance" if support != "detect" else "Radius", "val": f"{_fmt_num(sp.reach)} u", "pct": min(100, round(sp.reach * 4))})
+    elif support == "water_walk":
+        rows.append({"label": "Effect", "val": "Walk on Water", "pct": 100})
+    elif support == "invisibility":
+        rows.append({"label": "Effect", "val": "Unseen Until You Attack", "pct": 100})
+    elif aura_style == "ward_wall":
+        rows.append({"label": "Effect", "val": "Blocks Enemy Spells", "pct": 100})
+
+    if aura_style in ("flame_wall", "ward_wall"):
+        rows.append({"label": "Area", "val": f"{_fmt_num(sp.HALF_LENGTH * 2)} u wall", "pct": 100})
+    elif zone_r > 0 and sp.school == "hazard":
         rows.append({"label": "Area", "val": f"{_fmt_num(zone_r)} u radius", "pct": min(100, round((zone_r / 5.0) * 100))})
 
     if ko_chance > 0:
@@ -1767,7 +1781,7 @@ def _build_spell_display(sp: Any, monster_by_id: dict[str, dict[str, Any]]) -> t
     if max_uses > 0:
         rows.append({"label": "Charges", "val": str(max_uses), "pct": min(100, round((max_uses / 12.0) * 100))})
 
-    return target_label, callout, rows
+    return target_label, rows
 
 
 def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1775,6 +1789,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     import copy
     from assets.colors import paint_swatch_dict
     from assets.magic import SPELL_CATALOG
+    from wiki.arsenal_fx import build_scene
 
     monster_by_id = {m["id"]: m for m in monsters}
     spells: list[dict[str, Any]] = []
@@ -1879,7 +1894,9 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
         showcase_badge = _spell_showcase_badge(sp, showcase_mode, showcase_name)
-        target_label, callout, display_stats = _build_spell_display(sp, monster_by_id)
+        target_label, display_stats = _build_spell_display(sp, monster_by_id)
+        if scene := build_scene(sp, monster_by_id):
+            model_tree, part_count, showcase_name, showcase_badge = scene
 
         spells.append({
             "id": spell_id,
@@ -1896,7 +1913,6 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "casters": caster_refs,
             "showcase_caster": showcase_name,
             "showcase_badge": showcase_badge,
-            "callout": callout,
             "display_stats": display_stats,
             "stats": {
                 "damage_min": int(sp.min_damage),

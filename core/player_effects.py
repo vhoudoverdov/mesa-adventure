@@ -45,7 +45,9 @@ class ActiveSpellEffect:
     invisible: bool = False          # unnoticed by monsters that have not already engaged at close range
     drain_hp: int = 0                # HP lost per `regen_tick_interval` while active
     shiny_bonus: float = 0.0         # added to gather shiny chance
-    ward_shield_hp: int = 0          # temporary absorb shield granted by excess Tier 3 / Quintessence elixir healing
+    ward_shield_hp: int = 0          # absorb shield (elixir overheal, Barrier spells)
+    physical_reduction: int = 0      # Stoneskin: flat amount off each physical hit
+    water_walk: bool = False
     _drain_accum: float = 0.0
     # --- Affliction-spell extras (see core/status_effects.py) ---
     vulnerability: float = 0.0       # Frailty: extra fraction of every hit taken
@@ -126,6 +128,10 @@ class PlayerEffectManager:
             is_time_stop=bool(getattr(spell, "is_time_stop", False)),
             is_cast_fx=is_cast_fx,
             caster_name=caster_name,
+            ward_shield_hp=int(getattr(spell, "barrier_hp", 0)),
+            physical_reduction=int(getattr(spell, "physical_reduction", 0)),
+            water_walk=bool(getattr(spell, "water_walk", False)),
+            invisible=bool(getattr(spell, "invisible", False)),
         )
         if eff.aura_style == "candlelight":  # one orb at a time: a new light snuffs the other
             for sid in [k for k, e in self.active.items() if e.aura_style == "candlelight" and k != spell.id]:
@@ -299,6 +305,10 @@ class PlayerEffectManager:
             del self.active[sid]
         return gone
 
+    @property
+    def is_water_walking(self) -> bool:
+        return any(e.water_walk and e.remaining_s > 0.0 for e in self.active.values())
+
     def total_shiny_bonus(self) -> float:
         return sum(e.shiny_bonus for e in self.active.values())
 
@@ -332,6 +342,9 @@ class PlayerEffectManager:
         out, name = self._mitigate_core(amount, damage_type)
         if out <= 0:
             return out, name
+        if (damage_type or "physical").lower().strip() in ("", "physical", "slashing", "piercing", "bludgeoning"):
+            shave = max((e.physical_reduction for e in self.active.values() if e.remaining_s > 0.0), default=0)
+            out = max(1, out - shave)
         vuln = sum(e.vulnerability for e in self.active.values() if e.remaining_s > 0.0)
         if self.wake():
             vuln += SLEEP_WAKE_BONUS

@@ -283,7 +283,17 @@ def apply_beneficial_spell_to_monster(
             target.apply_fervor(duration=dur)
         return "buff", ""
 
+    if getattr(spell, "support", "") == "barrier":
+        target.apply_barrier(spell.barrier_hp, dur)
+        return "buff", ""
+    if getattr(spell, "support", "") == "stoneskin":
+        target.apply_stoneskin(spell.physical_reduction, dur)
+        return "buff", ""
+
     ward_el = str(getattr(spell, "ward_element", "") or "").lower()
+    if ward_el in ("lightning", "nature", "holy"):
+        target.apply_element_ward(ward_el, spell.rank.tier, dur)
+        return "buff", ""
     if ward_el == "fire" or "ward_fire" in sp_id:
         if hasattr(target, "apply_fire_ward"):
             target.apply_fire_ward(duration=dur)

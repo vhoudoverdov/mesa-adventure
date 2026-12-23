@@ -7,7 +7,7 @@ from ursina import Entity, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.indoor_cutaway import CUTAWAY_DIST, CUTAWAY_FOV
-from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
+from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData, sample_water_level
 
 
 # Extensible visual palette registry for equipped Armor items (keyed by item_id or armor subtype).
@@ -113,6 +113,8 @@ class ExplorerController:
         self.facing_deg: float = spot.facing_deg
         self.grounded: bool = True
         self.in_water: bool = False
+        self.water_walking: bool = False  # Water Walking spell: stay on the surface, no wading slowdown
+        self._leap: tuple[float, float, float, float, float] | None = None  # from x/z, to x/z, progress
         self.ground_y: float = 0.0
         self.walk_phase: float = 0.0
         self.speed_ratio: float = 0.0
@@ -478,6 +480,7 @@ class ExplorerController:
         self.active_emote = None
         self.emote_timer = 0.0
         self.sit_progress = 0.0
+        self._leap = None
         self.x = x
         self.z = z
         gy, in_w = self.world.sample_ground(x, z)
@@ -487,6 +490,36 @@ class ExplorerController:
         self.grounded = True
         self.in_water = in_w
         self.facing_deg = facing_deg
+        self._sync_transforms()
+
+    def blink_to(self, x: float, z: float) -> None:
+        """Blink spell: instant step that keeps the current facing (and floor level in multi-storey spaces)."""
+        self.x, self.z = x, z
+        if hasattr(self.world, "sample_ground_3d"):
+            gy, wet = self.world.sample_ground_3d(x, z, self.y)
+        else:
+            gy, wet = self.world.sample_ground(x, z)
+        self.y = self.ground_y = gy
+        self.in_water = wet
+        self.vx = self.vy = self.vz = 0.0
+        self.grounded = True
+        self._sync_transforms()
+
+    def start_leap(self, x: float, z: float) -> None:
+        """Leap spell: arc to `(x, z)` over about half a second; input is ignored while airborne."""
+        self._leap = (self.x, self.z, x, z, 0.0)
+
+    def _step_leap(self, dt: float) -> None:
+        x0, z0, x1, z1, t = self._leap
+        t = min(1.0, t + dt / 0.55)
+        if t >= 1.0:
+            self._leap = None
+            self.blink_to(x1, z1)
+            return
+        self._leap = (x0, z0, x1, z1, t)
+        self.x, self.z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+        self.y = self.ground_y + 2.4 * math.sin(math.pi * t)
+        self.grounded = False
         self._sync_transforms()
 
     def update_physics(
@@ -505,6 +538,9 @@ class ExplorerController:
             self.vx = 0.0
             self.vy = 0.0
             self.vz = 0.0
+            return
+        if self._leap is not None:
+            self._step_leap(dt)
             return
 
         if (self.active_emote is not None or self.sit_progress > 0.0) and (
@@ -549,7 +585,7 @@ class ExplorerController:
             wish_z /= wlen
 
         base_speed = (7.2 if sprint else 4.5) * max(0.15, float(speed_multiplier))
-        if self.in_water:
+        if self.in_water and not self.water_walking:
             base_speed *= 0.65
 
         accel = 16.0 if self.grounded else 6.5
@@ -574,6 +610,13 @@ class ExplorerController:
             if hasattr(self.world, "sample_ground_3d"):
                 return self.world.sample_ground_3d(qx, qz, self.y)
             return self.world.sample_ground(qx, qz)
+
+        if self.water_walking and isinstance(self.world, WorldData):
+            bed = _sample_g
+
+            def _sample_g(qx: float, qz: float) -> tuple[float, bool]:
+                gy, wet = bed(qx, qz)
+                return (max(gy, float(sample_water_level(qx, qz))), wet) if wet else (gy, wet)
 
         ngy, nw = _sample_g(nx, nz)
         if ngy > self.y + 0.72:

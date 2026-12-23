@@ -17,7 +17,7 @@ rolled stats and its rarity floor premium.
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from assets.items.armor_catalog import ARMOR_CLASS_LABELS, ARMOR_SLOT_LABELS
 from assets.items.base import ArmorItem, ItemRarity, StaffItem, SwordItem, TrinketItem
@@ -1047,6 +1047,8 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
             SpellPoolEntry("adept_bolt", 9.0, 0),
             SpellPoolEntry("adept_magic_bolt", 9.0, 6),
             SpellPoolEntry("adept_void", 4.5, 24),
+            SpellPoolEntry("apprentice_ember_bolt", 6.0, 0),
+            SpellPoolEntry("adept_fireball", 3.0, 30),
             SpellPoolEntry("archmage_nova", 0.5, 115),
             SpellPoolEntry("apprentice_envenom", 5.0, 0),
             SpellPoolEntry("adept_hex_of_frailty", 3.0, 30),
@@ -1097,6 +1099,8 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
             SpellPoolEntry("adept_void", 7.0, 0),
             SpellPoolEntry("adept_magic_bolt", 6.0, 0),
             SpellPoolEntry("archmage_nova", 2.2, 130),
+            SpellPoolEntry("archmage_flame_field", 1.4, 115),
+            SpellPoolEntry("wizard_flame_wall", 0.7, 155),
             SpellPoolEntry("archmage_chain_lightning", 1.2, 125),
             SpellPoolEntry("archmage_stop", 1.1, 125),
             SpellPoolEntry("wizard_unwind", 0.7, 155),
@@ -1149,6 +1153,15 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
 
 FULL_SPELL_LIBRARY: tuple[str, ...] = (
     "apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void",
+    "apprentice_ember_bolt", "adept_fireball", "archmage_flame_field", "wizard_flame_wall",
+    "apprentice_ice_shard", "adept_frost_burst", "archmage_frost_field", "wizard_ice_wall", "apprentice_stone_shard",
+    "adept_boulder", "archmage_quake", "wizard_spike_wall", "apprentice_shadow_bolt", "adept_shadow_burst",
+    "archmage_umbral_field", "wizard_shadow_wall", "adept_arcane_burst", "archmage_arcane_field", "wizard_arcane_wall",
+    "adept_heal", "archmage_heal", "adept_healing_circle", "archmage_chain_heal", "adept_life_drain",
+    "adept_blink", "adept_leap", "adept_invisibility", "apprentice_detect", "apprentice_ward_lightning",
+    "adept_ward_lightning", "archmage_ward_lightning", "apprentice_ward_nature", "adept_ward_nature", "archmage_ward_nature",
+    "apprentice_ward_holy", "adept_ward_holy", "archmage_ward_holy", "adept_barrier", "archmage_barrier",
+    "adept_stoneskin", "apprentice_water_walking",
     "archmage_chain_lightning", "archmage_nova", "archmage_entropic_decay",
     "adept_enrage", "archmage_enrage", "adept_slow", "apprentice_haste", "archmage_haste",
     "archmage_stop", "wizard_unwind", "wizard_portal", "wizard_disengage", "adept_fiddle", "adept_fervor",
@@ -1205,7 +1218,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
            "Spun-glass wand holding a captive swirl of seawater that sloshes with every flick.",
            ((150, 214, 226), (60, 120, 168), (92, 232, 255)), (StatRollSpec("Spell Focus", 4, 10, "+{v}", 6),)),
     _focus("Wand", "emberthorn_wand", "Emberthorn Wand", _M, 155, (8, 16),
-           (("apprentice_ward_fire", 7.0), ("adept_ward_fire", 3.0), ("adept_magic_bolt", 4.0)), 44.0,
+           (("apprentice_ember_bolt", 8.0), ("adept_fireball", 3.0), ("apprentice_ward_fire", 5.0), ("adept_ward_fire", 2.0)), 44.0,
            "Blackthorn wand with a smouldering ember lodged in its barbed tip.",
            ((58, 40, 34), (222, 92, 38), (255, 126, 44)), (StatRollSpec("Fire Resistance", 1, 3, "+{v}", 10),)),
     _focus("Wand", "starlit_ivory_wand", "Starlit Ivory Wand", _R, 380, (8, 14),
@@ -1371,6 +1384,60 @@ MAGIC_STAFF_SPECS = MAGIC_STAFF_SPECS + ARCANE_FOCUS_SPECS + (
         req_level=80, req_stats=(("magic", 65),), vendor_sold=False,
     ),
 )
+
+# Elemental and support spells each staff / focus leans toward, matched to its lore (`"spell_id weight, ..."`).
+THEMED_SPELLS: dict[str, str] = {
+    "willow_spark_wand": "apprentice_ember_bolt 3, apprentice_stone_shard 2",
+    "hazel_dowsing_wand": "adept_blink 5, adept_leap 4",
+    "bone_whisper_wand": "apprentice_shadow_bolt 5, adept_life_drain 3",
+    "glassblown_tidal_wand": "apprentice_water_walking 5, apprentice_ice_shard 2",
+    "emberthorn_wand": "adept_boulder 1",
+    "starlit_ivory_wand": "adept_arcane_burst 3, adept_blink 2",
+    "sunwarden_gilded_wand": "adept_heal 4, apprentice_ward_holy 3, adept_ward_holy 2",
+    "spinners_flax_distaff": "adept_heal 4, adept_healing_circle 3, archmage_chain_heal 1",
+    "fate_thread_distaff": "adept_invisibility 4, adept_blink 3",
+    "weavers_ward_distaff": "apprentice_ward_lightning 5, apprentice_ward_nature 5, apprentice_ward_holy 5, adept_barrier 3",
+    "wool_witch_distaff": "apprentice_ward_nature 5, adept_ward_nature 3, adept_stoneskin 4",
+    "moonspun_silver_distaff": "archmage_barrier 3, archmage_ward_nature 2, archmage_ward_holy 2",
+    "norns_gilded_distaff": "adept_invisibility 3, archmage_heal 2",
+    "alder_dowsing_rod": "apprentice_water_walking 6, apprentice_detect 5",
+    "copper_lodestone_rod": "apprentice_detect 5, apprentice_ward_lightning 4, adept_ward_lightning 2",
+    "witch_hazel_seeker_rod": "adept_heal 5, adept_healing_circle 3, apprentice_detect 3",
+    "gravesight_iron_rod": "apprentice_shadow_bolt 5, adept_life_drain 4, archmage_umbral_field 1",
+    "aurum_seeker_rod": "apprentice_detect 5, adept_arcane_burst 3",
+    "leyline_oracle_rod": "archmage_arcane_field 3, archmage_quake 2, wizard_arcane_wall 1",
+    "powder_keg_blasting_rod": "adept_fireball 4, adept_boulder 4",
+    "stormfork_blasting_rod": "archmage_ward_lightning 2, adept_ward_lightning 3",
+    "hollowed_void_blasting_rod": "apprentice_shadow_bolt 6, adept_shadow_burst 4, archmage_umbral_field 2, wizard_shadow_wall 0.8",
+    "frostburst_blasting_rod": "apprentice_ice_shard 7, adept_frost_burst 5, archmage_frost_field 2, wizard_ice_wall 0.8",
+    "dragonbreath_blasting_rod": "adept_fireball 4, archmage_flame_field 2, wizard_flame_wall 0.8",
+    "worldsplitter_blasting_rod": "archmage_quake 3, wizard_spike_wall 1.2",
+    "rowan_ward_staff": "apprentice_ward_lightning 6, apprentice_ward_nature 6, apprentice_ward_holy 6, adept_ward_lightning 2, adept_ward_nature 2, adept_ward_holy 2, adept_barrier 3, adept_stoneskin 3",
+    "litany_ash_stave": "adept_heal 4, adept_healing_circle 3, archmage_heal 0.6, apprentice_ward_holy 4, adept_barrier 2",
+    "tidecaller_driftwood_staff": "apprentice_ice_shard 5, adept_frost_burst 2, apprentice_water_walking 4",
+    "hex_carved_yew_stave": "apprentice_shadow_bolt 5, adept_shadow_burst 2.5, adept_life_drain 3, apprentice_stone_shard 3",
+    "quicksilver_ferrule_staff": "adept_blink 4, adept_leap 3, adept_invisibility 2.5",
+    "sceptre_of_the_thunder_choir": "adept_ward_lightning 3, archmage_ward_lightning 1.2",
+    "ivory_stave_of_dying_stars": "archmage_umbral_field 1.4, wizard_shadow_wall 0.7, archmage_arcane_field 1.4, wizard_arcane_wall 0.7",
+    "archcantors_sunspire_staff": "adept_arcane_burst 4, archmage_heal 3, archmage_ward_holy 2",
+    "catacomb_leyweaver_stave": "archmage_quake 3.5, archmage_umbral_field 3, archmage_barrier 2",
+    "sceptre_of_the_unending_choir": "archmage_chain_heal 4, archmage_heal 3, archmage_arcane_field 3",
+    "chronicle_stave_of_the_first_star": "archmage_flame_field 3.5, archmage_frost_field 3.5, wizard_arcane_wall 2",
+}
+
+
+def _themed(spec: MagicStaffSpec) -> MagicStaffSpec:
+    pool = {e.spell_id: e for e in spec.spell_pool}
+    for pair in filter(None, THEMED_SPELLS.get(spec.id, "").split(", ")):
+        spell_id, weight = pair.split()
+        old = pool.get(spell_id)
+        bonus = old.value_bonus_copper if old else _TIER_VALUE_BONUS[spell_id.split("_", 1)[0]]
+        pool[spell_id] = SpellPoolEntry(spell_id, float(weight), bonus)
+    return replace(spec, spell_pool=tuple(pool.values()))
+
+
+MAGIC_STAFF_SPECS = tuple(_themed(spec) for spec in MAGIC_STAFF_SPECS)
+
 
 # ===========================================================================
 # 4: MAGIC & RENOWNED TRINKETS (7 items: 5 Magic + 2 Renowned)

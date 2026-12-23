@@ -29,7 +29,7 @@ _ARROW_Y: float = -0.370
 _ARROW_X: float = 0.500
 _SCALE: float = 0.94
 _RAISE_Y: float = 0.045
-_PIPS: dict[int, str] = {1: "I", 2: "II", 3: "III"}
+_PIPS: dict[int, str] = {1: "I", 2: "II", 3: "III", 4: "IV"}
 
 
 def spellbook_pages(book: Spellbook) -> list[tuple[str, list[str]]]:
