@@ -4,7 +4,7 @@ Exercises production CombatController, CharacterStats, weapon adapters, spells,
 elements, status effects, blocking, threat, and mercenaries across:
   1. 6 player build archetypes x 11 progression levels (L2..L92)
   2. All 55 combat monster species at native base_level x 6 archetypes (+ Catacombs packs)
-  3. Complete 48-spell damage-per-charge, DPS & 55-species immunity coverage audit
+  3. Complete 50-spell damage-per-charge, DPS & 55-species immunity coverage audit
   4. Solo vs Mercenary Trio (Torvald, Vex, Fennick) party synergy & threat absorption
 
 Usage (from mesa-adventure repo root):
@@ -575,7 +575,7 @@ def _simulate_single_fight(args: tuple[Any, ...]) -> dict[str, Any]:
 
 
 def _audit_spells_and_immunities() -> dict[str, Any]:
-    """Evaluate all 48 canonical spells + 55-species elemental & status immunity matrix."""
+    """Evaluate all 50 canonical spells + 55-species elemental & status immunity matrix."""
     from assets.combat import CombatController
     from assets.items import ItemRarity
     from assets.magic.spells import SPELL_CATALOG

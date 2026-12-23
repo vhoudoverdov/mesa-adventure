@@ -2738,5 +2738,74 @@ class TestPhase3BugFixesAndSchemas(unittest.TestCase):
         self.assertIs(dummy_mod.Entity, object)
 
 
+class TestApprenticesCandlelight(MesaWorldTestCase):
+    """Apprentice's Candlelight and Adept's Illuminate: 5-minute self lights on staves, wands and trinkets."""
+
+    def test_illuminate_is_the_stronger_light_and_replaces_candlelight(self) -> None:
+        from assets.items.magic_catalog import FULL_SPELL_LIBRARY
+        from assets.magic import SPELL_CATALOG
+        from core.player_effects import PlayerEffectManager
+        from ui.candlelight import LIGHTS
+        from ui.status_icons import resolve_icon_art
+
+        weak, strong = SPELL_CATALOG["apprentice_candlelight"], SPELL_CATALOG["adept_illuminate"]
+        self.assertEqual((strong.name, strong.rank.tier, strong.buff_duration), ("Adept's Illuminate", 2, 300.0))
+        self.assertIn(strong.id, FULL_SPELL_LIBRARY)
+        radius_s, rgb_s, _ = LIGHTS[strong.id]
+        radius_w, rgb_w, _ = LIGHTS[weak.id]
+        self.assertGreater(radius_s, radius_w)
+        self.assertTrue(all(a > b for a, b in zip(rgb_s, rgb_w)))
+
+        effects = PlayerEffectManager()
+        effects.apply_spell(weak)
+        eff = effects.apply_spell(strong)
+        self.assertEqual(list(effects.active), [strong.id])
+        self.assertEqual(resolve_icon_art(eff), "illuminate")
+        effects.apply_spell(weak)
+        self.assertEqual(list(effects.active), [weak.id])
+
+    def test_spell_effect_icon_and_shoulder_orb(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from core.player_effects import PlayerEffectManager
+        from core.spell_targeting import spell_requires_target_selection
+        from ui.candlelight import shoulder_position
+        from ui.status_icons import resolve_icon_art
+
+        spell = SPELL_CATALOG["apprentice_candlelight"]
+        self.assertEqual(spell.name, "Apprentice's Candlelight")
+        self.assertEqual((spell.rank.tier, spell.target_type, spell.buff_duration), (1, "self", 300.0))
+        self.assertFalse(spell_requires_target_selection(spell))
+
+        effects = PlayerEffectManager()
+        effects.apply_spell(spell)
+        effects.tick(0.25)
+        eff = effects.apply_spell(spell)  # a recast refreshes, never stacks
+        self.assertEqual((len(effects.active), eff.remaining_s), (1, 300.0))
+        self.assertEqual(resolve_icon_art(eff), "candlelight")
+
+        # facing +z, the right shoulder is +x and the orb floats over head height
+        x, y, _z = shoulder_position(0.0, 0.0, 0.0, 0.0)
+        self.assertGreater(x, 0.3)
+        self.assertGreater(y, 1.8)
+
+    def test_rolls_on_staves_wands_and_trinkets_but_not_armor(self) -> None:
+        from assets.items.base import ItemRarity
+        from assets.items.magic_catalog import FULL_SPELL_LIBRARY, MAGIC_STAFF_CATALOG
+        from assets.items.rolls import roll_rarity_affixes
+
+        sid = "apprentice_candlelight"
+        self.assertIn(sid, FULL_SPELL_LIBRARY)
+        for staff_id in ("litany_ash_stave", "rowan_ward_staff", "willow_spark_wand"):
+            self.assertIn(sid, {e.spell_id for e in MAGIC_STAFF_CATALOG[staff_id].spell_pool})
+
+        for rarity in (ItemRarity.MAGIC, ItemRarity.RENOWNED, ItemRarity.SACRED):
+            def rolled(category: str) -> set[str]:
+                grants = (roll_rarity_affixes(rarity, category, rng=random.Random(i))[3] for i in range(400))
+                return {g[0] for g in grants if g is not None}
+
+            self.assertIn(sid, rolled("trinket"), rarity)
+            self.assertNotIn(sid, rolled("armor"), rarity)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2970,6 +2970,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
             and sid not in MACE_ONLY_SPELL_IDS
             and sid not in MONSTER_ONLY_SPELL_IDS
             and not getattr(sp, "is_song", False)
+            and getattr(sp, "aura_style", "") != "candlelight"  # the shoulder light is the player's alone
         }
         self.assertEqual(set(mage.spell_slots), non_wizard)
         self.assertEqual(HEDGE_MAGE_SPELL_IDS, frozenset(non_wizard))

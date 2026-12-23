@@ -811,13 +811,16 @@ class GravestepperVisual(ZombieVisual):
 
         # Legs: dark wrapped trousers, proud shin wraps and split-toe tabi
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.56, 0.0))
-        part((0.0, -0.20, 0.0), (0.19, 0.36, 0.20), cloth, par=self.leg_l)
+        part((0.0, -0.16, 0.0), (0.19, 0.44, 0.20), cloth, par=self.leg_l)
         part((0.0, -0.42, 0.0), (0.215, 0.18, 0.225), cloth_mid, par=self.leg_l)
-        part((0.0, -0.56, 0.06), (0.19, 0.08, 0.30), cloth, par=self.leg_l)
+        part((0.0, -0.52, 0.06), (0.19, 0.08, 0.30), cloth, par=self.leg_l)
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.56, 0.0))
-        part((0.0, -0.20, 0.0), (0.19, 0.36, 0.20), cloth, par=self.leg_r)
+        part((0.0, -0.16, 0.0), (0.19, 0.44, 0.20), cloth, par=self.leg_r)
         part((0.0, -0.42, 0.0), (0.215, 0.18, 0.225), cloth_mid, par=self.leg_r)
-        part((0.0, -0.56, 0.06), (0.19, 0.08, 0.30), cloth, par=self.leg_r)
+        part((0.0, -0.52, 0.06), (0.19, 0.08, 0.30), cloth, par=self.leg_r)
+
+        part((0.0, 0.59, 0.0), (0.38, 0.16, 0.22), cloth)  # hips join the legs to the torso
+        part((0.0, 1.16, 0.0), (0.19, 0.10, 0.17), skin_dark)  # neck
 
         # Slim torso, rotting chest showing through the wrap, obi sash with a hanging tail, star pouch
         part((0.0, 0.90, 0.0), (0.40, 0.50, 0.24), cloth)
@@ -831,17 +834,17 @@ class GravestepperVisual(ZombieVisual):
             part((0.17 + px_, 0.655, 0.18), (0.035, 0.03, 0.035), steel)
 
         # Arms: wrapped sleeves, bracers, bare rotting forearms and hands
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.30, 1.10, 0.0))
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.27, 1.10, 0.0))
         part((0.0, -0.13, 0.0), (0.15, 0.26, 0.15), cloth, par=self.arm_l)
-        part((0.0, -0.33, 0.0), (0.11, 0.18, 0.11), skin_dark, par=self.arm_l)
+        part((0.0, -0.36, 0.0), (0.12, 0.24, 0.12), skin_dark, par=self.arm_l)
         part((0.0, -0.36, 0.0), (0.14, 0.10, 0.14), cloth_mid, par=self.arm_l)
         part((0.0, -0.52, 0.0), (0.10, 0.10, 0.10), skin, par=self.arm_l)
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.30, 1.10, 0.0))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.27, 1.10, 0.0))
         part((0.0, -0.13, 0.0), (0.15, 0.26, 0.15), cloth, par=self.arm_r)
-        part((0.0, -0.33, 0.0), (0.11, 0.18, 0.11), skin, par=self.arm_r)
+        part((0.0, -0.36, 0.0), (0.12, 0.24, 0.12), skin, par=self.arm_r)
         part((0.0, -0.36, 0.0), (0.14, 0.10, 0.14), cloth_mid, par=self.arm_r)
         part((0.0, -0.52, 0.0), (0.10, 0.10, 0.10), skin_dark, par=self.arm_r)
-        part((-0.078, -0.32, 0.0), (0.02, 0.08, 0.06), rot, par=self.arm_r)
+        part((-0.069, -0.32, 0.0), (0.02, 0.08, 0.06), rot, par=self.arm_r)
 
         # Poison-tipped throwing star held in the right hand: crossed steel blades with glowing green tips
         self.hand_star = Entity(parent=self.arm_r, position=(0.0, -0.62, 0.09))
@@ -853,7 +856,7 @@ class GravestepperVisual(ZombieVisual):
             part((0.0, 0.0, tz_), (0.07, 0.04, 0.05), poison, par=self.hand_star, emissive=True)
 
         # Head: wrapped hood, rotting eye-slit band, forehead plate, yellow eyes and trailing headband knots
-        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.15, 0.02))
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.12, 0.02))
         part((0.0, 0.20, 0.0), (0.34, 0.36, 0.34), cloth, par=self.head_pivot)
         part((0.0, 0.10, 0.0), (0.36, 0.14, 0.36), cloth_mid, par=self.head_pivot)
         part((0.0, 0.24, 0.178), (0.30, 0.12, 0.02), skin_dark, par=self.head_pivot)

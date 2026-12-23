@@ -41,6 +41,11 @@ in vec4 vertex_color;
 out vec4 p3d_FragColor;
 uniform vec4 shadow_color;
 
+// Apprentice's Candlelight (ui/candlelight.py): candle_pos is world space, candle_light = rgb + radius.
+uniform mat4 p3d_ViewMatrix;
+uniform vec4 candle_pos;
+uniform vec4 candle_light;
+
 void main() {
     vec4 base_col = texture(p3d_Texture0, texcoords) * p3d_ColorScale * vertex_color;
     vec3 N = normalize(norm);
@@ -66,9 +71,27 @@ void main() {
     float shadow_atten = mix(0.64, 1.0, lit_factor);
     vec3 sun_col = p3d_LightSource[0].color.rgb;
     vec3 lighting = amb * 0.55 + sun_col * (0.40 + 0.60 * NdotL) * shadow_atten;
+    if (candle_light.w > 0.0) {
+        vec3 to_candle = (p3d_ViewMatrix * vec4(candle_pos.xyz, 1.0)).xyz - vpos;
+        float dist = max(length(to_candle), 0.001);
+        float reach = clamp(1.0 - (dist * dist) / (candle_light.w * candle_light.w), 0.0, 1.0);
+        float facing = clamp(dot(N, to_candle / dist), 0.0, 1.0);
+        // Full strength in the dark, a faint tint in daylight (so noon never washes out).
+        float dark = clamp(1.35 - dot(lighting, vec3(0.299, 0.587, 0.114)), 0.12, 1.0);
+        lighting += candle_light.rgb * reach * reach * (0.45 + 0.55 * facing) * dark;
+    }
     p3d_FragColor = vec4(base_col.rgb * lighting, base_col.a);
 }
 """
+
+
+# Every lit entity carries "off" defaults so the candle uniforms are never missing; `ui/candlelight.py`
+# overrides them from `scene` at a higher priority. (The headless shim's shader is a plain string.)
+if hasattr(lit_with_shadows_shader, "default_input"):
+    from panda3d.core import LVecBase4f
+
+    lit_with_shadows_shader.default_input.setdefault("candle_pos", LVecBase4f(0, 0, 0, 0))
+    lit_with_shadows_shader.default_input.setdefault("candle_light", LVecBase4f(0, 0, 0, 0))
 
 
 def install_fixed_lit_shader() -> None:
