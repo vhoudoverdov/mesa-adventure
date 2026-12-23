@@ -11,7 +11,7 @@ Three layers, all virtual (nothing is rendered, logged or toasted):
      * `kind_heat[item_id]` / `family_heat[subtype]` - this exact piece / this weapon family is in vogue or a drag;
      * `mod_appetite` - how much collectors currently pay *per magic mod* (affix, elemental edge, spell charge);
      * `roll_appetite` - how much they pay for top stat rolls (and dock for weak ones);
-     * `affix_heat[stat]` - fashions for a specific affix (Fire Ward is hot this winter, Coin Find is a fad...).
+     * `affix_heat[stat]` - fashions for a specific affix (Fire Resistance is hot this winter, Coin Find is a fad...).
    Heats mean-revert hourly toward a seasonal baseline, so they drift instead of jumping. Rare *fads* (24-72 h)
    push one taste far from baseline. `main.py` multiplies this into the vendor price index, so the player's own
    gear is bought and sold at it, and the player's trades push back (selling floods a kind, buying thins it).
@@ -33,6 +33,7 @@ Persisted by `EmergenceManager` under `"item_market"`. Old saves simply seed a f
 """
 from __future__ import annotations
 
+from core.inventory import modernize_resist_text
 import math
 import random
 from dataclasses import dataclass
@@ -71,7 +72,7 @@ AFFIX_KEYS: tuple[str, ...] = (
 )
 AFFIX_LABEL: dict[str, str] = {
     "strength": "Strength", "dexterity": "Dexterity", "magic": "Magic", "vitality": "Vitality",
-    "fire_ward": "Fire Ward", "water_ward": "Water Ward", "shadow_ward": "Shadow Ward",
+    "fire_ward": "Fire Resistance", "water_ward": "Water Resistance", "shadow_ward": "Shadow Resistance",
     "coin_find": "Coin Find", "charge_refresh": "Charge Refresh", "charges": "spell charges",
 }
 # Season -> affix whose fashion rises (winter wants fire, summer wants water, autumn wants shadow, spring renewal).
@@ -190,7 +191,7 @@ class Lot:
                 value=max(fair_i * LOT_MIN_MULT, min(fair_i * LOT_MAX_MULT, float(value))),
                 mods=max(0, int(mods)), quality=max(0.0, min(1.0, float(quality))),
                 affix_keys=tuple(str(k) for k in akeys if str(k) in AFFIX_KEYS),
-                tags=tuple(str(t) for t in tags)[:3],
+                tags=tuple(modernize_resist_text(str(t)) for t in tags)[:3],
                 holder=str(holder)[:40] if str(holder) in _PATRON_BY_ID or str(holder).strip() else PATRONS[0].patron_id,
                 buzz=max(-0.3, min(0.9, float(buzz))), trades=max(0, int(trades)),
                 peak=max(0.0, float(peak)), ref_value=max(0.0, float(ref)), player_origin=bool(origin),
@@ -337,9 +338,11 @@ class ItemMarket:
     def lot_fields(inv: Any) -> tuple[tuple[str, ...], tuple[str, ...], int, float]:
         """`(affix_keys, tags, fair, quality)` read off a rolled `InventoryItem` (shared with the auction house)."""
         akeys = affix_keys_of(inv)
+        from assets.items.rolls import format_affix_label
+
         tags: list[str] = []
         for a in getattr(inv, "affixes", None) or ():
-            lbl = str(a.get("label", "")) if isinstance(a, dict) else ""
+            lbl = format_affix_label(a)
             if lbl:
                 tags.append(lbl)
         for key in (getattr(inv, "stats", None) or {}):

@@ -2436,8 +2436,8 @@ class CombatController:
                 )
             if self.player_stats.glancing_dodge_chance > 0.0 and random.random() < self.player_stats.glancing_dodge_chance:
                 dmg_in = max(1, dmg_in - self.player_stats.glancing_dodge_reduction(dmg_in))
-        elif self.player_stats.magic_resist_flat > 0:
-            dmg_in = max(1, dmg_in - self.player_stats.magic_resist_flat)
+        elif (resist := self.player_stats.resist_against(dt_l)) > 0:
+            dmg_in = max(1, dmg_in - resist)
         ward_name = ""
         if player_effects is not None and hasattr(player_effects, "mitigate_damage"):
             dmg_in, ward_name = player_effects.mitigate_damage(dmg_in, damage_type)

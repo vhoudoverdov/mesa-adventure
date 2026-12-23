@@ -46,6 +46,25 @@ MOVE_SPEED_CAP = 1.50
 ALLOC_ATTACK_SPEED = (0.12, 55.0)        # cooldown -2% @10, -5% @30, -10% @98
 ALLOC_CHARGE_REFRESH = (0.20, 55.0)      # staff recharge +3% @10, +9% @30, +17% @98
 
+# --- Utility bonuses ----------------------------------------------------------------------------
+# Totals from all gear, gems, sets and buffs are capped so stacking them can't run away. Listed
+# Charge Refresh / Coin Find percentages apply in full; Spell Focus is a rating, not a percentage.
+SPELL_FOCUS_PCT_PER_DAMAGE: int = 15     # +1 spell damage per full 15 Spell Focus
+SPELL_FOCUS_DAMAGE_CAP: int = 8
+CHARGE_REFRESH_BONUS_CAP: float = 0.60
+COIN_FIND_BONUS_CAP: float = 0.60
+
+
+def spell_focus_damage(total_fraction: float) -> int:
+    """Flat spell damage granted by summed Spell Focus, stored as points / 100 (0.30 = 30 Spell Focus)."""
+    pct = int(round(total_fraction * 100.0))
+    return max(0, min(SPELL_FOCUS_DAMAGE_CAP, pct // SPELL_FOCUS_PCT_PER_DAMAGE))
+
+
+def effective_utility_bonus(total_fraction: float, cap: float) -> float:
+    """A summed Charge Refresh / Coin Find fraction, held between zero and `cap`."""
+    return max(0.0, min(cap, total_fraction))
+
 
 def alloc_curve(points: int, params: tuple[float, float]) -> float:
     """Diminishing-returns value of `points` spent in one stat for a `(ceiling, k)` curve."""
@@ -75,7 +94,10 @@ class CharacterStats:
     bonus_spell_focus_pct: float = 0.0
     bonus_charge_refresh_pct: float = 0.0
     bonus_regen_pct: float = 0.0
-    bonus_ward_flat: int = 0
+    bonus_resist_all: int = 0       # vs every non-physical hit
+    fire_resist: int = 0            # vs that damage type only
+    water_resist: int = 0
+    shadow_resist: int = 0
     shield_block_reduction: int = 0
     shield_armor_bonus: int = 0
     armor_rating: int = 0
@@ -157,7 +179,7 @@ class CharacterStats:
     def spell_damage_bonus(self) -> int:
         """Gear/buff MAG: +1 per +3; spent MAG points follow `ALLOC_DAMAGE`; plus innate Spell Focus / Ward Potency."""
         delta = self._non_alloc_delta("magic")
-        legacy = delta // 3 + int(round(self.bonus_spell_focus_pct * 10.0))
+        legacy = delta // 3 + spell_focus_damage(self.bonus_spell_focus_pct)
         return max(0, legacy + int(round(self._alloc("magic", ALLOC_DAMAGE))))
 
     @property
@@ -169,12 +191,17 @@ class CharacterStats:
         mag = self._alloc("magic", ALLOC_CHARGE_REFRESH)
         ast = active_astral()
         astral_mult = ast.charge_refresh_mult() if ast is not None else 1.0
-        return max(0.70, min(2.20, (1.0 + delta * 0.03 + mag + self.bonus_charge_refresh_pct) * astral_mult))
+        return max(0.70, min(2.20, (1.0 + delta * 0.03 + mag + effective_utility_bonus(self.bonus_charge_refresh_pct, CHARGE_REFRESH_BONUS_CAP)) * astral_mult))
 
     @property
     def magic_resist_flat(self) -> int:
         delta = self._non_alloc_delta("magic")
-        return max(0, delta // 6 + self.bonus_ward_flat)
+        return max(0, delta // 6 + self.bonus_resist_all)
+
+    def resist_against(self, damage_type: str) -> int:
+        """Flat damage removed from a non-physical hit: the general resist plus this type's own resistance."""
+        own = {"fire": self.fire_resist, "water": self.water_resist, "shadow": self.shadow_resist}
+        return self.magic_resist_flat + own.get(str(damage_type or "").strip().lower(), 0)
 
     @property
     def regen_speed_multiplier(self) -> float:
@@ -230,12 +257,12 @@ def _apply_innate_item_stats(
             extras["bonus_charge_refresh_pct"] += val / 100.0
         elif k in ("restorative grace", "sanctuary grace"):
             extras["bonus_regen_pct"] += val / 100.0
-        elif k == "all wards":
-            extras["bonus_ward_flat"] += val
+        elif k == "all resistances":
+            extras["bonus_resist_all"] += val
         elif k == "coin find":
             extras["coin_find_pct"] += val / 100.0
-        elif k in ("fire ward", "water ward", "shadow ward"):
-            extras["elemental_ward_sum"] += val
+        elif k in ("fire resistance", "water resistance", "shadow resistance"):
+            extras[f"{k.split()[0]}_resist"] += val
         elif k == "block":
             extras["shield_block_reduction"] += abs(val)
         elif k == "armor":
@@ -298,8 +325,10 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         "bonus_spell_focus_pct": 0.0,
         "bonus_charge_refresh_pct": 0.0,
         "bonus_regen_pct": 0.0,
-        "bonus_ward_flat": 0.0,
-        "elemental_ward_sum": 0.0,
+        "bonus_resist_all": 0.0,
+        "fire_resist": 0.0,
+        "water_resist": 0.0,
+        "shadow_resist": 0.0,
         "shield_block_reduction": 0.0,
         "shield_armor_bonus": 0.0,
         "armor_rating": 0.0,
@@ -325,7 +354,7 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                         elif stat_k == "max_hp":
                             extras["bonus_max_hp"] += val
                         elif stat_k in ("fire_ward", "water_ward", "shadow_ward"):
-                            extras["elemental_ward_sum"] += val
+                            extras[f"{stat_k.split('_')[0]}_resist"] += val
                         elif stat_k == "coin_find":
                             extras["coin_find_pct"] += val / 100.0
                         elif stat_k == "charge_refresh":
@@ -342,8 +371,8 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                         extras["bonus_max_hp"] += int(bonuses["max_hp"])
                     if "armor" in bonuses:
                         extras["armor_rating"] += int(bonuses["armor"])
-                    if "ward_flat" in bonuses:
-                        extras["bonus_ward_flat"] += int(bonuses["ward_flat"])
+                    if "resist_all" in bonuses:
+                        extras["bonus_resist_all"] += int(bonuses["resist_all"])
                     if "attack_speed_pct" in bonuses:
                         extras["bonus_attack_speed_pct"] += float(bonuses["attack_speed_pct"])
                     if "spell_focus_pct" in bonuses:
@@ -364,7 +393,7 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                 gear["vitality"] += tier.vitality
                 extras["bonus_max_hp"] += tier.max_hp
                 extras["armor_rating"] += tier.armor
-                extras["bonus_ward_flat"] += tier.ward_flat
+                extras["bonus_resist_all"] += tier.resist_all
                 extras["bonus_move_speed_pct"] += tier.move_speed_pct
                 extras["bonus_attack_speed_pct"] += tier.attack_speed_pct
                 extras["bonus_regen_pct"] += tier.regen_pct
@@ -381,9 +410,6 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                 extras["bonus_charge_refresh_pct"] += float(getattr(active_eff, "charge_refresh_pct", 0.0))
                 spell_cd_mult *= float(getattr(active_eff, "spell_cd_mult", 1.0))
 
-    elem_sum = int(extras["elemental_ward_sum"])
-    total_ward_flat = int(extras["bonus_ward_flat"]) + (max(1, elem_sum // 2) if elem_sum > 0 else 0)
-
     return CharacterStats(
         strength=max(1, BASE_STAT_VALUE + alloc["strength"] + gear["strength"] + eff["strength"]),
         dexterity=max(1, BASE_STAT_VALUE + alloc["dexterity"] + gear["dexterity"] + eff["dexterity"]),
@@ -398,11 +424,14 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         bonus_spell_focus_pct=float(extras["bonus_spell_focus_pct"]),
         bonus_charge_refresh_pct=float(extras["bonus_charge_refresh_pct"]),
         bonus_regen_pct=float(extras["bonus_regen_pct"]),
-        bonus_ward_flat=total_ward_flat,
+        bonus_resist_all=int(extras["bonus_resist_all"]),
+        fire_resist=int(extras["fire_resist"]),
+        water_resist=int(extras["water_resist"]),
+        shadow_resist=int(extras["shadow_resist"]),
         shield_block_reduction=int(extras["shield_block_reduction"]),
         shield_armor_bonus=int(extras["shield_armor_bonus"]),
         armor_rating=int(extras["armor_rating"]),
         spell_cooldown_mult=max(0.4, min(1.6, spell_cd_mult)),
-        coin_find_pct=max(0.0, float(extras["coin_find_pct"])),
+        coin_find_pct=effective_utility_bonus(float(extras["coin_find_pct"]), COIN_FIND_BONUS_CAP),
         active_sets=tuple(active_sets_list),
     )

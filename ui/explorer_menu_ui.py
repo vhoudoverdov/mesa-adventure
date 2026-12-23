@@ -1,10 +1,10 @@
 """Compact floating Explorer interaction menu (Talk / Trade / Wave) and stacked-grid Trade window."""
 from __future__ import annotations
 
-import textwrap
 from typing import Any, Callable
 
 from core.currency import format_copper
+from ui.theme import wrap_to_width
 from core.explorer_trade import (
     TRADE_GRID_COLS,
     TRADE_GRID_ROWS,
@@ -646,7 +646,7 @@ class ExplorerTradeUI:
         self._explorer_label.text = getattr(s, "explorer_label_text", None) or f"{s.explorer_name}'s Offer"
         self._explorer_coin_text.text = format_copper(s.explorer_offer.copper) if s.explorer_offer.copper > 0 else ""
         self._player_coin_text.text = format_copper(s.player_offer.copper) if s.player_offer.copper > 0 else "0c"
-        self._status_text.text = textwrap.fill(s.status_message, width=42) if s.status_message else ""
+        self._status_text.text = wrap_to_width(self._status_text, s.status_message, self._W - 0.03) if s.status_message else ""
 
         # Repaint Explorer offer icons
         self._clear_icons(self._explorer_icons)

@@ -132,7 +132,7 @@ class ForgeConsumableItem(ConsumableItem):
             parts.append(f"+{int(round(refresh))}% Charge Refresh")
         focus = r.mw_spell_focus_pct if mw else r.spell_focus_pct
         if focus > 0:
-            parts.append(f"+{int(round(focus))}% Spell Focus")
+            parts.append(f"+{int(round(focus))} Spell Focus")
         cd = r.mw_spell_cd_mult if mw else r.spell_cd_mult
         if cd < 1.0:
             parts.append(f"-{int(round((1.0 - cd) * 100))}% Spell Cooldown")
@@ -179,8 +179,8 @@ class ForgeConsumableItem(ConsumableItem):
             stat_deltas=stat_deltas,
             resist_mods=resist_mods,
             spell_cd_mult=float(cd),
-            charge_refresh_pct=float(refresh),
-            spell_focus_pct=float(focus),
+            charge_refresh_pct=float(refresh) / 100.0,
+            spell_focus_pct=float(focus) / 100.0,
         )
 
     def to_inventory_item(self, quantity: int = 1, rng=None):

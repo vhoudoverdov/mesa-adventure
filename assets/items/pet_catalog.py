@@ -35,7 +35,6 @@ class PetSpec:
     locomotion: str                 # "ground" (always on terrain) | "hover" (floats at/below shoulder height)
     value_copper: int
     trait: str
-    origin_lore: str
     description: str
     primary_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
@@ -58,7 +57,7 @@ class PetSpec:
 PET_SPECS: tuple[PetSpec, ...] = (
     PetSpec(
         "truffle_piglet", "truffle_piglet_figurine", "Truffle Piglet Figurine", "ground",
-        60, "Summons a Truffle Piglet", "Greenwood Farmstead",
+        60, "Summons a Truffle Piglet",
         "Boxwood piglet figurine, painted pink with inked black spots. Double-click it and a real, snuffling "
         "Truffle Piglet trots out to follow you around.",
         (244, 168, 184), (28, 24, 30), "pet_piglet",
@@ -66,7 +65,7 @@ PET_SPECS: tuple[PetSpec, ...] = (
     ),
     PetSpec(
         "pocket_dragonling", "pocket_dragonling_scale", "Pocket Dragonling Scale", "hover",
-        220, "Summons a Pocket Dragonling", "Ember-Hoard Lore",
+        220, "Summons a Pocket Dragonling",
         "Palm-sized scarlet scale warm to the touch. Double-click it and a tiny red dragonling flutters out, "
         "bobbing along at your shoulder.",
         (206, 40, 46), (246, 176, 72), "pet_dragon",
@@ -74,7 +73,7 @@ PET_SPECS: tuple[PetSpec, ...] = (
     ),
     PetSpec(
         "azure_whelp", "azure_whelp_scale", "Azure Whelp Scale", "hover",
-        25_000, "Summons an Azure Whelp", "Frost-Silver Legend",
+        25_000, "Summons an Azure Whelp",
         "Deep blue scale rimmed in silver, cool as a winter morning. Double-click it and a tiny blue whelp with "
         "silver horns flutters out to drift at your shoulder. Few collectors have ever held one.",
         (44, 104, 214), (206, 216, 232), "pet_whelp",
@@ -83,7 +82,7 @@ PET_SPECS: tuple[PetSpec, ...] = (
     ),
     PetSpec(
         "snowbell_chick", "snowbell_charm", "Snowbell Charm", "ground",
-        90, "Summons a Snowbell Chick", "Alpine Hearth Custom",
+        90, "Summons a Snowbell Chick",
         "Little brass bell on a scarlet ribbon. Double-click it and a fluffy grey penguin chick in a red scarf "
         "waddles out after the sound.",
         (150, 160, 176), (214, 48, 56), "pet_chick",
@@ -91,7 +90,7 @@ PET_SPECS: tuple[PetSpec, ...] = (
     ),
     PetSpec(
         "inkfeather_owlet", "inkfeather_quill", "Inkfeather Quill", "hover",
-        650, "Summons an Inkfeather Owlet", "Crownwatch Library",
+        650, "Summons an Inkfeather Owlet",
         "Midnight-blue quill that never needs dipping. Double-click it and an ink-dark owlet with wide amber eyes "
         "drifts out to read over your shoulder.",
         (48, 56, 112), (232, 218, 182), "pet_owlet",
@@ -99,7 +98,7 @@ PET_SPECS: tuple[PetSpec, ...] = (
     ),
     PetSpec(
         "comet_wyrdling", "wyrdstone_sliver", "Wyrdstone Sliver", "hover",
-        25_000, "Summons a Comet Wyrdling", "Cinderstead Comet-Fall",
+        25_000, "Summons a Comet Wyrdling",
         "Green sliver from the comet crater, humming faintly. Double-click it and a one-eyed shard of living "
         "wyrdstone rises, three small rocks circling it.",
         (64, 196, 112), (196, 255, 140), "pet_wyrdling",
@@ -174,8 +173,6 @@ class PetCharmItem(TrinketItem):
     def stats(self) -> dict[str, str]:
         return {
             "Slot": "Pet (Click to Summon)",
-            "Trait": self._spec.trait,
-            "Tradition": self._spec.origin_lore,
             "Use": "Double-click or right-click to call or dismiss. Purely cosmetic.",
         }
 

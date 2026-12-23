@@ -101,13 +101,17 @@ def format_chat_message(msg: ChatMessage) -> str:
 def wrap_all_chat_messages(
     messages: list[ChatMessage],
     max_chars: int,
+    fit=None,
 ) -> list[tuple[str, tuple[int, int, int]]]:
-    """Word-wrap all chronological ChatMessages into visual lines without truncating."""
+    """Word-wrap all chronological ChatMessages into visual lines without truncating.
+
+    `fit(line)` wraps by drawn width and returns newline-joined text; without it `max_chars` is used.
+    """
     width = max(16, int(max_chars))
     wrapped: list[tuple[str, tuple[int, int, int]]] = []
     for m in messages:
         full = format_chat_message(m)
-        parts = textwrap.wrap(
+        parts = fit(full).split("\n") if fit else textwrap.wrap(
             full,
             width=width,
             subsequent_indent="  ",

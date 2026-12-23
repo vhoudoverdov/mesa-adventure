@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from panda3d.core import TextNode
 from ursina import Text, color
 
 RGB = tuple[int, int, int]
@@ -106,6 +107,46 @@ def install_ui_font() -> None:
     """Make `UI_FONT` the default for every `Text`. Call before the first game `Text` is built."""
     Text.default_font = UI_FONT
     Text.default_resolution = UI_FONT_PPU
+
+
+def wrap_to_width(probe: Text, text: str, width: float, indent: str = "") -> str:
+    """Word-wrap `text` to `width` (in `probe`'s parent units) as `probe` would draw it.
+
+    The UI face is proportional, so a character count wraps too early or too late. Newlines are kept, and
+    continuation lines start with `indent`.
+    """
+    node = TextNode("wrap_probe")
+    node.setFont(probe._font)
+    limit = width / (probe.size * probe.scale_x)  # in font units, as `calcWidth` measures
+
+    def fits(line: str) -> bool:
+        return node.calcWidth(line) <= limit
+
+    lines: list[str] = []
+    for para in text.split("\n"):
+        if fits(para):
+            lines.append(para)
+            continue
+        first, *words = para.split(" ")
+        cur = ""
+        for i, word in enumerate([first, *words]):
+            joined = f"{cur} {word}" if i else word
+            if fits(joined):
+                cur = joined
+                continue
+            if cur.strip():
+                lines.append(cur.rstrip())
+                cur = indent + word
+            else:
+                cur = joined
+            while not fits(cur) and len(cur) > len(indent) + 1:  # a single word wider than the line
+                cut = len(cur) - 1
+                while cut > len(indent) + 1 and not fits(cur[:cut]):
+                    cut -= 1
+                lines.append(cur[:cut])
+                cur = indent + cur[cut:]
+        lines.append(cur.rstrip())
+    return "\n".join(lines)
 
 
 class ThemedText(Text):

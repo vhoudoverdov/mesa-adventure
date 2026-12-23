@@ -6,18 +6,17 @@ Keys: Y / Enter = yes, N / Escape = no. Clicks on the Yes / No buttons work too.
 """
 from __future__ import annotations
 
-import textwrap
 from typing import Callable
 
 from ursina import Entity, Text, camera, color, mouse
 
 from ui.inventory_ui import MODAL_LAYER_DELTA, _ui_layer, raise_ui_layers
+from ui.theme import wrap_to_width
 
 
 class SideJobConfirmModal:
     _PANEL_W: float = 0.62
     _PANEL_H: float = 0.30
-    _WRAP_CHARS: int = 56
     _MAX_LINES: int = 5
 
     def __init__(self) -> None:
@@ -106,7 +105,7 @@ class SideJobConfirmModal:
     def open(self, title: str, description: str, on_yes: Callable[[], None]) -> None:
         """Describe a side job (`title` / wrapped `description`); `on_yes` runs only if the player agrees."""
         self._ensure_built()
-        lines = textwrap.wrap(str(description), width=self._WRAP_CHARS)[: self._MAX_LINES]
+        lines = wrap_to_width(self._body_txt, str(description), self._PANEL_W - 0.06).split("\n")[: self._MAX_LINES]
         self._title_txt.text = str(title).upper()
         self._body_txt.text = "\n".join(lines)
         self._on_yes = on_yes

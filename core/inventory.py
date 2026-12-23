@@ -5,6 +5,7 @@ and tabs can be added later without changing the core slot API or save format.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -154,6 +155,57 @@ def _upgrade_icon_key(icon_key: str, item_id: str) -> str:
     return with_icon_variant(icon_key, item_id)
 
 
+_LEGACY_WARD_RE = re.compile(r"\b(Fire|Water|Shadow) Ward\b")
+_DROPPED_STATS: tuple[str, ...] = ("Trait", "Tradition")   # flavor-only attributes older saves still carry
+
+
+_STAT_REV: int = 1   # saved items below this still list the larger Coin Find / Charge Refresh numbers
+_UTILITY_KEYS: tuple[str, ...] = ("Coin Find", "Charge Refresh", "Charge Efficiency")
+
+
+def _two_thirds(value: str | int) -> int:
+    return max(1, int(round(int(value) * 2 / 3)))
+
+
+def _rescale_utility_stats(stats: dict[str, str], affixes: list[dict]) -> None:
+    """One-time conversion of a saved item: lower utility percentages and drop the % from Spell Focus."""
+    for key, value in stats.items():
+        if key in _UTILITY_KEYS:
+            value = re.sub(r"\d+", lambda m: str(_two_thirds(m[0])), value, count=1)
+        elif key in ("Spell Focus", "Ward Potency"):
+            value = value.replace("%", "")
+        else:  # summary lines such as a gem's "Socket Bonus" or a forge item's "Effect"
+            value = re.sub(r"(\d+)(?=% (?:Coin Find|Charge Refresh))", lambda m: str(_two_thirds(m[1])), value)
+            value = re.sub(r"(\d+)% Spell Focus", r"\1 Spell Focus", value)
+        stats[key] = value
+    for afx in affixes:
+        stat = str(afx.get("stat", ""))
+        if stat in ("coin_find", "charge_refresh") and "value" in afx:
+            afx["value"] = _two_thirds(afx["value"])
+            label = "Coin Find" if stat == "coin_find" else "Charge Refresh"
+            afx["label"] = f"+{afx['value']}% {label}"
+
+
+def modernize_resist_text(text: str) -> str:
+    """Rewrite gear "Ward" wording from older saves to "Resistance" (ward *spells* keep their names)."""
+    return _LEGACY_WARD_RE.sub(r"\1 Resistance", text).replace("All Wards", "All Resistances")
+
+
+def _migrate_stats(raw: dict) -> dict[str, str]:
+    """Saved `stats` -> current names: drop flavor attributes and rename gear wards."""
+    out: dict[str, str] = {}
+    for key, value in raw.items():
+        k, v = str(key), str(value)
+        if k in _DROPPED_STATS:
+            continue
+        if _LEGACY_WARD_RE.fullmatch(k):
+            v = v.removesuffix(f" {k}")
+        elif k == "Socket Bonus":
+            v = re.sub(r"(\+\d+) Ward\b", r"\1 All Resistances", v)
+        out[modernize_resist_text(k)] = v
+    return out
+
+
 @dataclass
 class InventoryItem:
     """Single item occupying one inventory grid slot."""
@@ -287,6 +339,7 @@ class InventoryItem:
             "quantity": int(self.quantity),
             "stackable": bool(self.stackable),
             "equipped": bool(self.equipped),
+            "stat_rev": _STAT_REV,
         }
         if self.max_charges > 0:
             d["charges"] = int(self.charges)
@@ -317,9 +370,11 @@ class InventoryItem:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
         raw_stats = data.get("stats", {})
-        stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
+        stats = _migrate_stats(raw_stats) if isinstance(raw_stats, dict) else {}
         raw_affixes = data.get("affixes", [])
         affixes = [dict(a) for a in raw_affixes if isinstance(a, dict)] if isinstance(raw_affixes, list) else []
+        if int(data.get("stat_rev", 0) or 0) < _STAT_REV:
+            _rescale_utility_stats(stats, affixes)
         raw_gems = data.get("socketed_gems", [])
         socketed_gems = [str(g) for g in raw_gems if g] if isinstance(raw_gems, list) else []
         sockets = max(len(socketed_gems), min(3, max(0, int(data.get("sockets", 0) or 0))))

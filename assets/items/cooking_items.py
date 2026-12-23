@@ -74,9 +74,9 @@ _BIOME_DISH_BUFFS: dict[str, tuple[str, dict[str, int], dict[str, float], int, i
     "taiga": ("Mountain Vigor", {"vitality": 2}, {"water": 0.15}, 0, 2, 0.0, 0.0),
     "dwarven": ("Mountain Vigor", {"vitality": 2}, {"water": 0.15}, 0, 3, 0.0, 0.0),
     "coast": ("Tide-Lucky", {"dexterity": 2}, {"water": 0.15}, 0, 0, 0.08, 0.0),
-    "fen": ("Marsh Focus", {"magic": 2}, {"nature": 0.15, "shadow": 0.15}, 0, 0, 0.0, 10.0),
-    "hollow": ("Marsh Focus", {"magic": 2}, {"nature": 0.15, "shadow": 0.15}, 0, 0, 0.0, 12.0),
-    "dark_forest": ("Marsh Focus", {"magic": 2}, {"shadow": 0.20}, 0, 0, 0.0, 12.0),
+    "fen": ("Marsh Focus", {"magic": 2}, {"nature": 0.15, "shadow": 0.15}, 0, 0, 0.0, 0.07),
+    "hollow": ("Marsh Focus", {"magic": 2}, {"nature": 0.15, "shadow": 0.15}, 0, 0, 0.0, 0.08),
+    "dark_forest": ("Marsh Focus", {"magic": 2}, {"shadow": 0.20}, 0, 0, 0.0, 0.08),
 }
 _DEFAULT_DISH_BUFF = ("Well-Fed", {"vitality": 2}, {}, 2, 0, 0.0, 0.0)
 
@@ -179,7 +179,7 @@ class DishItem(ConsumableItem):
             stat_deltas=stat_deltas,
             resist_mods=resist_mods,
             shiny_bonus=round(sb * scale, 3) if sb else 0.0,
-            charge_refresh_pct=round(cr * scale, 1) if cr else 0.0,
+            charge_refresh_pct=round(cr * scale, 3) if cr else 0.0,
         )
 
     def to_inventory_item(self, quantity: int = 1, rng=None):

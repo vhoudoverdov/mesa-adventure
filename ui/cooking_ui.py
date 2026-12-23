@@ -14,12 +14,12 @@ Pure game logic lives in `assets/professions/cooking.py`; this module only owns 
 from __future__ import annotations
 
 import random
-import textwrap
 from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
 from assets.professions import alchemy as alch
+from ui.theme import wrap_to_width
 from assets.professions import forgecraft as fc
 from assets.professions.cooking import (
     MAX_COOK_SLOTS,
@@ -40,6 +40,7 @@ class CookingUI:
 
     _PANEL_POS: tuple[float, float] = (-0.30, 0.04)
     _PANEL_W: float = 0.56
+    _TEXT_W: float = 0.52
     _PANEL_H: float = 0.62
     _SLOT_SZ: float = 0.088
     _SLOT_STEP: float = 0.100
@@ -690,7 +691,7 @@ class CookingUI:
                 f"Success {cook_success_chance(lv, dish) * 100:.0f}%   Masterwork {masterwork_chance(lv, dish) * 100:.0f}%"
                 f"   (Masterwork needs Lv.{dish.min_level})"
             )
-        self._result_line.text = textwrap.fill(self.last_result_text, 56)
+        self._result_line.text = wrap_to_width(self._result_line, self.last_result_text, self._TEXT_W)
         self._name_line.text = ""
 
     def _refresh_forge(self) -> None:
@@ -700,10 +701,10 @@ class CookingUI:
             prof_book = self.profile.spellbook
             self._cook_btn_text.text = "DISENCHANT" if any(fc.is_disenchantable(it) for it in gear) else "SALVAGE"
             self._level_line.text = f"Mining Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
-            self._recipe_line.text = textwrap.fill(fc.salvage_preview(gear), 48)
+            self._recipe_line.text = wrap_to_width(self._recipe_line, fc.salvage_preview(gear), self._TEXT_W)
             odds = fc.page_odds_preview(gear, prof_book)
             self._chance_line.text = odds or "Breaks down gear into ore, reagents & essences"
-            self._result_line.text = textwrap.fill(self.last_result_text, 56)
+            self._result_line.text = wrap_to_width(self._result_line, self.last_result_text, self._TEXT_W)
             self._name_line.text = ""
             return
         items = self.forge_contents()
@@ -724,7 +725,7 @@ class CookingUI:
                 succ = fc.forge_success_chance(lv, recipe) * 100.0
                 mw = fc.forge_masterwork_chance(lv, recipe, has_shiny=shiny) * 100.0
                 self._chance_line.text = f"Success {succ:.0f}%   Masterwork {mw:.0f}%   (Lv.{recipe.min_level}+)"
-        self._result_line.text = textwrap.fill(self.last_result_text, 56)
+        self._result_line.text = wrap_to_width(self._result_line, self.last_result_text, self._TEXT_W)
         self._name_line.text = ""
 
     def _refresh_alchemy(self) -> None:
@@ -755,7 +756,7 @@ class CookingUI:
                     f"Success {alch.brew_success_chance(lv, spec, contam / max(1, k)) * 100:.0f}%  "
                     f"Quintessence {alch.quintessence_chance(lv, spec, shiny) * 100:.0f}% (Lv.{spec.min_level}+)  Vials: {vials}"
                 )
-        self._result_line.text = textwrap.fill(self.last_result_text, 56)
+        self._result_line.text = wrap_to_width(self._result_line, self.last_result_text, self._TEXT_W)
         self._name_line.text = ""
 
     def update(self, dt: float = 0.0) -> None:

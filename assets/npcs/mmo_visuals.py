@@ -8,6 +8,7 @@ import textwrap
 
 from panda3d.core import Point2, Point3
 from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
+from ui.theme import wrap_to_width
 from ui.theme import ThemedText
 from ursina import Entity, Text, Vec3, camera, color, destroy, held_keys, mouse, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
@@ -1463,7 +1464,7 @@ class MMOVisuals:
         return self.show_chat_box
 
     def _refresh_chat_lines(self) -> None:
-        _, _, n_lines, max_chars = self._current_chat_dims()
+        w, _, n_lines, max_chars = self._current_chat_dims()
         log = self.sim.chat_log
         last_id = id(log[-1]) if log else 0
         pre_key = (
@@ -1480,7 +1481,10 @@ class MMOVisuals:
         if getattr(self, "_last_chat_refresh_key", None) == pre_key:
             return
         msgs = self.sim.all_messages(tab=self.active_tab)
-        all_wrapped = wrap_all_chat_messages(msgs, max_chars=max_chars)
+        probe, text_w = self.chat_lines[0], w - 0.060  # left margin plus the scrollbar
+        all_wrapped = wrap_all_chat_messages(
+            msgs, max_chars=max_chars, fit=lambda line: wrap_to_width(probe, line, text_w, "  ")
+        )
         self._total_wrapped_lines = len(all_wrapped)
         window_lines, self._scroll_from_bottom, self._max_scroll = slice_chat_window(
             all_wrapped,

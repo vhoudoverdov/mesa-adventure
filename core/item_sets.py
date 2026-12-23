@@ -21,7 +21,7 @@ class SetBonusTier:
     vitality: int = 0
     max_hp: int = 0
     armor: int = 0
-    ward_flat: int = 0
+    resist_all: int = 0
     move_speed_pct: float = 0.0
     attack_speed_pct: float = 0.0
     regen_pct: float = 0.0
@@ -54,31 +54,31 @@ ITEM_SET_CATALOG: dict[str, ItemSetSpec] = {
         bonuses=(
             SetBonusTier(
                 pieces=2,
-                label="+15% Coin Find, +2 Dexterity",
+                label="+10% Coin Find, +2 Dexterity",
                 dexterity=2,
-                coin_find_pct=0.15,
+                coin_find_pct=0.10,
             ),
             SetBonusTier(
                 pieces=3,
-                label="+25% Coin Find, +4% Stride, +8% Swiftness",
+                label="+17% Coin Find, +4% Stride, +8% Swiftness",
                 move_speed_pct=0.04,
                 attack_speed_pct=0.08,
-                coin_find_pct=0.25,
+                coin_find_pct=0.17,
             ),
             SetBonusTier(
                 pieces=4,
-                label="+35% Coin Find, +3 Dexterity, +3 Vitality, +6 Max HP",
+                label="+23% Coin Find, +3 Dexterity, +3 Vitality, +6 Max HP",
                 dexterity=3,
                 vitality=3,
                 max_hp=6,
-                coin_find_pct=0.35,
+                coin_find_pct=0.23,
             ),
             SetBonusTier(
                 pieces=5,
-                label="+50% Coin Find, +2 All Wards, +10% Regen",
-                ward_flat=2,
+                label="+33% Coin Find, +2 All Resistances, +10% Regen",
+                resist_all=2,
                 regen_pct=0.10,
-                coin_find_pct=0.50,
+                coin_find_pct=0.33,
             ),
         ),
         lore="Worn by the nimble Greenwood Forestmen, known equally for keen arrows and uncanny luck finding lost coin.",

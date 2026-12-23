@@ -18,6 +18,7 @@ from tests._mesa_base import (
 
 
 from core.economy import NPC_PURSE_SCALE, scale_income, vendor_buy_unit_price, vendor_sell_unit_price
+from core.stats import spell_focus_damage
 
 class TestItemsAndEconomy(MesaWorldTestCase):
     def test_inventory_grid_move_swap_and_save_roundtrip(self) -> None:
@@ -437,18 +438,16 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         for sub in expected_subs:
             self.assertEqual(by_sub[sub], 10, f"Expected 10 items in {sub}, got {by_sub[sub]}")
             group = [it for it in ARMOR_CATALOG.values() if it.subtype == sub and not getattr(it, "set_id", "")]
-            # Every piece is Common, non-magic, and spans a value & armor spectrum with distinct traits
+            # Every piece is Common, non-magic, and spans a value & armor spectrum
             for it in group:
                 self.assertEqual(it.rarity, ItemRarity.COMMON)
                 self.assertEqual(it.category, "armor")
                 self.assertGreater(it.value_copper, 0)
                 self.assertGreater(it.defense, 0)
-                self.assertIn("Trait", it.stats)
             vals = [it.value_copper for it in group]
             defs = [it.defense for it in group]
             self.assertEqual(vals, sorted(vals), f"{sub} values should form an ascending spectrum")
             self.assertEqual(defs, sorted(defs), f"{sub} defense should form an ascending spectrum")
-            self.assertEqual(len({it.stats["Trait"] for it in group}), 10, f"{sub} traits should motivate choice")
 
         # 2. Head, Chest, and Legs equip slots work independently in Inventory
         inv = default_starter_inventory()
@@ -1022,6 +1021,69 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(inv.has_item(target.item.item_id))
         self.assertNotIn(target, ctrl.item_drops)
 
+    def test_elemental_resistance_is_type_specific_and_migrates_old_saves(self):
+        from assets.items import make_inventory_item
+        from core.inventory import Inventory, InventoryItem
+        from core.stats import compute_character_stats
+
+        inv = Inventory()
+        sword = make_inventory_item("starforged_claymore")
+        sword.stats = {"Shadow Resistance": "+3"}
+        sword.affixes = [{"stat": "fire_ward", "value": 2, "label": "+2 Fire Resistance"}]
+        inv.equip_slot(inv.add_item(sword))
+        st = compute_character_stats(inv)
+        base = st.magic_resist_flat
+        self.assertEqual(st.resist_against("shadow"), base + 3)
+        self.assertEqual(st.resist_against("fire"), base + 2)
+        self.assertEqual(st.resist_against("water"), base)
+        self.assertEqual(st.resist_against("lightning"), base)
+
+        old = sword.to_dict()
+        old["sockets"] = 0   # sockets roll randomly and add their own stat line
+        old["socketed_gems"] = []
+        old["stats"] = {"Trait": "Keen", "Tradition": "River Folk", "Shadow Ward": "+3 Shadow Ward",
+                        "All Wards": "+1", "Socket Bonus": "+1 STR, +1 Ward"}
+        self.assertEqual(
+            InventoryItem.from_dict(old).stats,
+            {"Shadow Resistance": "+3", "All Resistances": "+1", "Socket Bonus": "+1 STR, +1 All Resistances"},
+        )
+
+    def test_saved_utility_percentages_convert_exactly_once(self):
+        from core.inventory import InventoryItem
+
+        old = {"item_id": "short_sword", "stats": {"Coin Find": "+12%", "Spell Focus": "+10%",
+                                                   "Socket Bonus": "+1 DEX, +8% Coin Find"},
+               "affixes": [{"stat": "charge_refresh", "value": 18, "label": "+18% Charge Refresh"}]}
+        item = InventoryItem.from_dict(old)
+        for it in (item, InventoryItem.from_dict(item.to_dict())):
+            self.assertEqual(it.stats, {"Coin Find": "+8%", "Spell Focus": "+10", "Socket Bonus": "+1 DEX, +5% Coin Find"})
+            self.assertEqual(it.affixes, [{"stat": "charge_refresh", "value": 12, "label": "+12% Charge Refresh"}])
+
+    def test_utility_bonuses_are_capped_and_buffs_use_fractions(self):
+        from assets.items import get_item, make_inventory_item
+        from core.inventory import Inventory
+        from core.player_effects import PlayerEffectManager
+        from core.stats import compute_character_stats, spell_focus_damage
+
+        self.assertEqual([spell_focus_damage(v) for v in (0.14, 0.15, 0.30, 5.0)], [0, 1, 2, 8])
+
+        inv = Inventory()
+        sword = make_inventory_item("short_sword")
+        sword.stats = {"Coin Find": "+30%", "Charge Refresh": "+30%"}
+        inv.equip_slot(inv.add_item(sword))
+        st = compute_character_stats(inv)
+        self.assertAlmostEqual(st.coin_find_pct, 0.30)
+        self.assertAlmostEqual(st.charge_regen_multiplier, 1.30)
+        sword.stats = {"Coin Find": "+500%", "Charge Refresh": "+500%"}
+        st = compute_character_stats(inv)
+        self.assertAlmostEqual(st.coin_find_pct, 0.60)
+        self.assertAlmostEqual(st.charge_regen_multiplier, 1.60)
+
+        for item_id in ("forge_quartz_prism", "forge_hallowed_lens"):
+            effect = get_item(item_id).build_effect()
+            self.assertLess(effect.spell_focus_pct, 1.0)
+            self.assertLess(effect.charge_refresh_pct, 1.0)
+
     def test_character_4_stats_tattooed_affixes_bazaar_charges_and_monster_drops(self):
         """Verify 4-stat engine, Diablo-style tattooed affixes (Magic 1 / Renowned 3-5 / Sacred 4-7), Vendor Bazaar, right-click charges & sporadic monster drops."""
         import random as _rnd
@@ -1106,7 +1168,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(buffed_st.melee_damage_bonus, 2)
         self.assertEqual(
             buffed_st.spell_damage_bonus,
-            1 + int(round(buffed_st.bonus_spell_focus_pct * 10.0)),
+            1 + spell_focus_damage(buffed_st.bonus_spell_focus_pct),
         )
         self.assertGreater(buffed_st.move_speed_multiplier, 1.0)
         self.assertGreater(buffed_st.charge_regen_multiplier, 1.0)
@@ -1141,7 +1203,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(len(y_drops), 1)
         self.assertFalse(y_drops[0].picked_up)
 
-        # 5. Innate signature perks (e.g. Starlight Edge: +2 Magic, Max HP: +6, Stride, All Wards) stack with tattooed affixes
+        # 5. Innate signature perks (e.g. Starlight Edge: +2 Magic, Max HP: +6, Stride, All Resistances) stack with tattooed affixes
         innate_inv = Inventory()
         claymore = make_inventory_item("starforged_claymore", rng=_rnd.Random(101))
         claymore.stats["Starlight Edge"] = "+2 Magic"

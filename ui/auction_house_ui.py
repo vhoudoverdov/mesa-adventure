@@ -455,11 +455,13 @@ class AuctionHouseUI:
 
     # --- detail ---------------------------------------------------------------------------------------------
     def _item_lines(self, item: Any) -> list[str]:
+        from assets.items.rolls import format_affix_label
+
         lines: list[str] = []
         for k, v in list((getattr(item, "stats", None) or {}).items())[:6]:
             lines.append(f"{k}: {v}")
         for a in (getattr(item, "affixes", None) or [])[:3]:
-            lbl = str(a.get("label", "")) if isinstance(a, dict) else ""
+            lbl = format_affix_label(a)
             if lbl:
                 lines.append(lbl)
         return lines[:7]

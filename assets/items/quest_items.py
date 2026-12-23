@@ -122,13 +122,13 @@ def _reward_charm() -> Item:
 
     return MagicTrinketItem(MagicTrinketSpec(
         REWARD_CHARM_ID, "Charm of the Last Light", ItemRarity.RENOWNED, "charm", "relic_pouch",
-        900, "What Remains", "The Falling Stars",
+        900,
         "A sliver that stayed warm after the rest went dark. Astrid says it is yours, and does not say why.",
         (176, 226, 255), (252, 214, 120),
         (
             StatRollSpec("Max HP", 10, 18, "+{v}", 14),
-            StatRollSpec("All Wards", 3, 5, "+{v}", 16),
-            StatRollSpec("Spell Focus", 8, 16, "+{v}%", 8),
+            StatRollSpec("All Resistances", 3, 5, "+{v}", 16),
+            StatRollSpec("Spell Focus", 8, 16, "+{v}", 8),
         ),
         vendor_sold=False,
     ))

@@ -40,7 +40,6 @@ class MaceSpec:
     knockback: float
     two_handed: bool
     weight_label: str
-    trait: str
     description: str
     primary_rgb: tuple[int, int, int]   # head metal / stone
     accent_rgb: tuple[int, int, int]    # shaft wood / grip / trim
@@ -131,7 +130,6 @@ class CatalogMaceItem(MaceItem):
             "Reach": f"{self._spec.reach:.2f}m",
             "Speed": f"{self._spec.cooldown:.2f}s",
             "Weight": self._spec.weight_label,
-            "Trait": self._spec.trait,
         }
         for sp in self._spec.bonus_rolls:
             out[sp.label] = f"{sp.fmt.format(v=sp.min_val)} to {sp.fmt.format(v=sp.max_val)}"
@@ -198,7 +196,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=3.8,
         two_handed=False,
         weight_label="Medium",
-        trait="Heavy Lugs",
         description=(
             "Stout ash-hafted bludgeon capped with a cast-iron head ringed in blunt striking knobs."
         ),
@@ -220,7 +217,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.0,
         two_handed=False,
         weight_label="Medium",
-        trait="Armor-Crushing Flanges",
         description=(
             "Temple-forged steel mace with four sharp radial flanges built to dent plate and shatter bone."
         ),
@@ -242,7 +238,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=3.7,
         two_handed=False,
         weight_label="Light",
-        trait="Rider's Smite",
         description=(
             "Compact iron-bound sidearm mace favored by outriders for swift downward strikes."
         ),
@@ -264,7 +259,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.1,
         two_handed=False,
         weight_label="Medium",
-        trait="Multi-Blade Crown",
         description=(
             "Feathered steel war-mace whose six flared fins bite cleanly into heavy shields."
         ),
@@ -286,7 +280,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.2,
         two_handed=False,
         weight_label="Medium",
-        trait="Six-Winged Head",
         description=(
             "Six-flanged bronze-collared mace balanced for disciplined overhead blows."
         ),
@@ -308,7 +301,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=3.9,
         two_handed=False,
         weight_label="Medium",
-        trait="Marshal's Orb",
         description=(
             "Spherical brass-studded war club carried as both a mark of command and a skull-cracker."
         ),
@@ -330,7 +322,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=3.9,
         two_handed=False,
         weight_label="Light",
-        trait="Hardwood Sphere",
         description=(
             "Dense ironwood staff topped with a heavy stone-weighted sphere bound in rawhide."
         ),
@@ -352,7 +343,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=3.6,
         two_handed=False,
         weight_label="Light",
-        trait="Orator's Staff-Club",
         description=(
             "Carved darkwood ceremonial baton weighted at the crown for brisk, authoritative strikes."
         ),
@@ -374,7 +364,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.4,
         two_handed=False,
         weight_label="Heavy",
-        trait="Spiked Crown",
         description=(
             "Iron-banded wooden haft crowned with a bristling spiked orb that punishes armor and flesh alike."
         ),
@@ -396,7 +385,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.6,
         two_handed=False,
         weight_label="Heavy",
-        trait="Beaked Poll",
         description=(
             "Steel-headed battlefield hammer pairing a flat crushing poll with a wicked rear armor-pick."
         ),
@@ -420,7 +408,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.3,
         two_handed=False,
         weight_label="Medium",
-        trait="Eight-Flanged Sunsteel",
         description=(
             "Eight-flanged tempered steel mace inlaid with silver script that hums softly when raised to smite."
         ),
@@ -443,7 +430,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.0,
         two_handed=False,
         weight_label="Medium",
-        trait="Gilded Processional",
         description=(
             "Polished brass-and-silver processional mace whose hollow crown rings like a chapel bell on impact."
         ),
@@ -451,7 +437,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(124, 38, 46),
         gem_rgb=(122, 224, 255),
         vendor_sold=True,
-        bonus_rolls=(StatRollSpec("Charge Refresh", 6, 14, "+{v}%", 6),),
+        bonus_rolls=(StatRollSpec("Charge Refresh", 4, 9, "+{v}%", 9),),
     ),
     MaceSpec(
         id="two_handed_mace",
@@ -466,7 +452,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.6,
         two_handed=True,
         weight_label="Massive",
-        trait="Crushing Overhead",
         description=(
             "Long-hafted two-handed iron maul built for devastating overhead smites that send foes reeling."
         ),
@@ -489,7 +474,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.2,
         two_handed=False,
         weight_label="Medium",
-        trait="Civic Authority",
         description=(
             "Crowned gilded council mace bearing an arched orb finial; heavy enough to settle any floor debate."
         ),
@@ -512,7 +496,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.3,
         two_handed=False,
         weight_label="Medium",
-        trait="Sanctuary Rite",
         description=(
             "Silvered temple scepter-mace etched with protective litanies favored by battle-priests."
         ),
@@ -520,7 +503,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(54, 82, 148),
         gem_rgb=(96, 214, 255),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Shadow Ward", 1, 3, "+{v}", 12),),
+        bonus_rolls=(StatRollSpec("Shadow Resistance", 1, 3, "+{v}", 12),),
     ),
     MaceSpec(
         id="meteor_hammer",
@@ -535,7 +518,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.4,
         two_handed=True,
         weight_label="Heavy",
-        trait="Linked Meteor Weight",
         description=(
             "Two-handed iron-linked meteor bludgeon with twin counterweighted bronze globes that smash with momentum."
         ),
@@ -558,7 +540,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.4,
         two_handed=False,
         weight_label="Medium",
-        trait="Riveted Knuckles",
         description=(
             "Reinforced oak haft sheathed in riveted iron bands and tipped with a rune-chiseled knobbed head."
         ),
@@ -581,7 +562,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.4,
         two_handed=False,
         weight_label="Medium",
-        trait="Consecrated Flanges",
         description=(
             "Radiant flanged steel mace blessed at the mesa chapel to scatter restless crypt guardians."
         ),
@@ -589,7 +569,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(48, 74, 136),
         gem_rgb=(246, 214, 96),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Shadow Ward", 1, 3, "+{v}", 12),),
+        bonus_rolls=(StatRollSpec("Shadow Resistance", 1, 3, "+{v}", 12),),
     ),
     MaceSpec(
         id="gilded_pernach",
@@ -604,7 +584,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.3,
         two_handed=False,
         weight_label="Medium",
-        trait="Gold-Inlaid Fins",
         description=(
             "Fine six-bladed pernach trimmed in sun-gold filigree that flashes brightly on every downward smite."
         ),
@@ -612,7 +591,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(108, 44, 46),
         gem_rgb=(250, 232, 140),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Coin Find", 6, 14, "+{v}%", 6),),
+        bonus_rolls=(StatRollSpec("Coin Find", 4, 9, "+{v}%", 9),),
     ),
     MaceSpec(
         id="suncrest_bulawa",
@@ -627,7 +606,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.2,
         two_handed=False,
         weight_label="Medium",
-        trait="Solar Bosses",
         description=(
             "Burnished bronze bulawa set with warm amber studs that radiate steadfast vigor to its bearer."
         ),
@@ -635,7 +613,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(122, 68, 38),
         gem_rgb=(255, 198, 78),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Fire Ward", 1, 3, "+{v}", 11),),
+        bonus_rolls=(StatRollSpec("Fire Resistance", 1, 3, "+{v}", 11),),
     ),
     MaceSpec(
         id="obsidian_quauhololli",
@@ -650,7 +628,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.5,
         two_handed=True,
         weight_label="Heavy",
-        trait="Volcanic Sphere",
         description=(
             "Two-handed dark timber pole topped with a banded volcanic-glass globe that cleaves bone with weight alone."
         ),
@@ -658,7 +635,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         accent_rgb=(116, 74, 42),
         gem_rgb=(232, 114, 72),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Fire Ward", 1, 3, "+{v}", 11),),
+        bonus_rolls=(StatRollSpec("Fire Resistance", 1, 3, "+{v}", 11),),
     ),
     MaceSpec(
         id="cragbreaker_war_hammer",
@@ -673,7 +650,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.8,
         two_handed=True,
         weight_label="Massive",
-        trait="Stone-Shatter Poll",
         description=(
             "Long two-handed mountain-forged war hammer capable of cracking stone golems and fortress gates."
         ),
@@ -698,7 +674,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.0,
         two_handed=False,
         weight_label="Balanced",
-        trait="Smasher of Thousands",
         description=(
             "Mythic gilded temple mace whispered to counsel its wielder in battle and strike with thunderous grace."
         ),
@@ -707,7 +682,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(126, 234, 255),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Charge Refresh", 10, 22, "+{v}%", 7),
+            StatRollSpec("Charge Refresh", 7, 15, "+{v}%", 10),
             StatRollSpec("Max HP", 4, 8, "+{v}", 12),
         ),
     ),
@@ -724,7 +699,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.9,
         two_handed=True,
         weight_label="Heavy",
-        trait="High Prelate's Smite",
         description=(
             "Towering two-handed silver-and-cobalt ecclesiastical mace crowned with a radiant sanctuary finial."
         ),
@@ -733,7 +707,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(255, 226, 110),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Shadow Ward", 2, 4, "+{v}", 14),
+            StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 14),
             StatRollSpec("Max HP", 4, 8, "+{v}", 12),
         ),
     ),
@@ -750,7 +724,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.8,
         two_handed=False,
         weight_label="Medium",
-        trait="Crown's Decree",
         description=(
             "Jeweled sovereign parliamentary mace cast in solid electrum; its every blow carries royal weight."
         ),
@@ -759,7 +732,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(248, 132, 168),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Coin Find", 10, 20, "+{v}%", 7),
+            StatRollSpec("Coin Find", 7, 13, "+{v}%", 10),
             StatRollSpec("Armor", 2, 4, "+{v}", 12),
         ),
     ),
@@ -776,7 +749,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=5.1,
         two_handed=False,
         weight_label="Heavy",
-        trait="Radiant Spikes",
         description=(
             "Sun-tempered morning star whose golden spikes flare with pale dawnlight against tomb-born horrors."
         ),
@@ -785,8 +757,8 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(255, 236, 138),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Fire Ward", 2, 4, "+{v}", 14),
-            StatRollSpec("Shadow Ward", 2, 4, "+{v}", 14),
+            StatRollSpec("Fire Resistance", 2, 4, "+{v}", 14),
+            StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 14),
         ),
     ),
     MaceSpec(
@@ -802,7 +774,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.9,
         two_handed=False,
         weight_label="Medium",
-        trait="Storm-Flanged",
         description=(
             "Six-winged sky-iron shestopyor that cracks with ozone whenever brought crashing down."
         ),
@@ -811,8 +782,8 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(118, 232, 255),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Water Ward", 2, 4, "+{v}", 14),
-            StatRollSpec("Charge Refresh", 10, 20, "+{v}%", 7),
+            StatRollSpec("Water Resistance", 2, 4, "+{v}", 14),
+            StatRollSpec("Charge Refresh", 7, 13, "+{v}%", 10),
         ),
     ),
     MaceSpec(
@@ -828,7 +799,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=6.0,
         two_handed=True,
         weight_label="Heavy",
-        trait="Starfall Momentum",
         description=(
             "Two-handed star-iron meteor hammer forged from fallen sky-ore, bound by luminous violet-steel links."
         ),
@@ -837,8 +807,8 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(196, 136, 255),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Shadow Ward", 2, 4, "+{v}", 14),
-            StatRollSpec("Charge Refresh", 10, 22, "+{v}%", 7),
+            StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 14),
+            StatRollSpec("Charge Refresh", 7, 15, "+{v}%", 10),
         ),
     ),
     MaceSpec(
@@ -854,7 +824,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=6.2,
         two_handed=True,
         weight_label="Massive",
-        trait="Bastion Crusher",
         description=(
             "Colossal two-handed bastion maul of darksteel and brass that breaks shields and bones in one arc."
         ),
@@ -880,7 +849,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=6.4,
         two_handed=True,
         weight_label="Massive",
-        trait="Celestial Anvil",
         description=(
             "Masterwork two-handed star-steel war hammer inlaid with luminous celestial seams and a wicked rear beak."
         ),
@@ -889,7 +857,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         gem_rgb=(122, 224, 255),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("Fire Ward", 2, 4, "+{v}", 14),
+            StatRollSpec("Fire Resistance", 2, 4, "+{v}", 14),
             StatRollSpec("Max HP", 5, 10, "+{v}", 12),
         ),
     ),
@@ -906,7 +874,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=4.8,
         two_handed=False,
         weight_label="Medium-Heavy",
-        trait="Choir's Benediction",
         description=(
             "Crowned sanctuary scepter-mace wrought of electrum and blessed sun-crystal, singing "
             "with bright liturgical force whenever swung against restless dead."
@@ -918,7 +885,7 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         bonus_rolls=(
             StatRollSpec("Magic", 4, 7, "+{v} Magic", 14),
             StatRollSpec("Vitality", 4, 7, "+{v} Vitality", 14),
-            StatRollSpec("Spell Focus", 10, 18, "+{v}%", 8),
+            StatRollSpec("Spell Focus", 10, 18, "+{v}", 8),
         ),
         req_level=60,
         req_stats=(("strength", 38), ("magic", 34)),
@@ -936,7 +903,6 @@ MACE_SPECS: tuple[MaceSpec, ...] = (
         knockback=6.6,
         two_handed=True,
         weight_label="Massive",
-        trait="Crypt-Pillar Breaker",
         description=(
             "Colossal two-handed war hammer forged from deep-vault rune-iron with a blazing amber "
             "poll that shatters ancient sarcophagi and armored horrors alike."
