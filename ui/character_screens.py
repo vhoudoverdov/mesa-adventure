@@ -890,7 +890,10 @@ class QuestLogPage:
 
     def refresh(self, quest_log) -> None:
         self._quest_log = quest_log
-        self._quests = quest_log.active() if quest_log is not None else []
+        if quest_log is not None:
+            quest_log.sync_items()
+        active = quest_log.active() if quest_log is not None else []
+        self._quests = sorted(active, key=lambda q: q.term != "story")  # the story chain is pinned on top
         self._max_scroll = max(0, len(self._quests) - self.MAX_ROWS)
         self._scroll_offset = max(0, min(self._scroll_offset, self._max_scroll))
         if self._max_scroll <= 0:
@@ -934,12 +937,12 @@ class QuestLogPage:
             if i < len(shown):
                 q = shown[i]
                 is_ready = bool(getattr(q, "is_complete", False))
-                cat_lbl = getattr(q, "category_label", "")
+                cat_lbl = "Story" if getattr(q, "term", "") == "story" else getattr(q, "category_label", "")
                 cat_prefix = f"[{cat_lbl}] " if cat_lbl else ""
                 row["root"].enabled = True
                 row["bg"].color = color.rgba32(70, 84, 50, 246) if is_ready else color.rgba32(88, 64, 44, 242)
                 row["accent"].color = color.rgba32(114, 236, 152, 255) if is_ready else color.rgba32(252, 206, 76, 255)
-                row["title"].text = f"{cat_prefix}{q.title}"[:34]
+                row["title"].text = f"{cat_prefix}{q.title}"[:34] if len(cat_prefix + q.title) <= 34 else q.title[:34]
                 if is_ready:
                     row["status"].text = "READY TO TURN IN"
                     row["status"].color = color.rgb32(138, 248, 162)
@@ -947,7 +950,7 @@ class QuestLogPage:
                     row["status"].text = f"from {q.giver}" if q.giver else ""
                     row["status"].color = color.rgb32(201, 182, 140)
                 row["desc"].text = (q.description or "")[:54]
-                lines = [f"{o.progress_label():>5}  {o.text}"[:52] for o in q.objectives[:2]]
+                lines = [f"{o.progress_label():>5}  {o.text}"[:52] for o in q.objectives[:2 if is_ready or getattr(q, "term", "") != "story" else 3]]
                 if is_ready and getattr(q, "turn_in_label", ""):
                     lines.append(f"-> Return to: {q.turn_in_label}"[:52])
                 row["objs"].text = "\n".join(lines)

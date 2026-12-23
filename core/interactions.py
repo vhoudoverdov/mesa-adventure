@@ -125,8 +125,16 @@ def resolve_contextual_interaction(
     active_mercenary: Any = None,
     active_monsters: Any = None,
     include_professions: bool = True,
+    story_sites: Any = (),
 ) -> ContextualInteraction | None:
-    """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone."""
+    """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone.
+
+    `story_sites` holds the story pickups present in this zone as `(site_id, x, y, z, label)`.
+    """
+    for site_id, sx, sy, sz, label in story_sites:
+        if abs(py - sy) < 2.5 and (px - sx) ** 2 + (pz - sz) ** 2 <= 1.9**2:
+            return ContextualInteraction("story_site", label, (255, 232, 160), (52, 38, 20), target=site_id)
+
     if zone == "tomb":
         if tomb_active_world is not None:
             if tomb_active_world.is_near_return_portal(px, pz):

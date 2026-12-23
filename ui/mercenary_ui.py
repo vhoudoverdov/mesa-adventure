@@ -26,6 +26,7 @@ from assets.monsters.mercenary import (
     create_mercenary,
     merc_start_stats,
 )
+from assets.items.quest_items import is_quest_item
 from core.currency import Currency, format_copper
 from core.monster_effects import MonsterEffectsView
 from core.stats import STAT_SHORT
@@ -140,6 +141,8 @@ def transfer_item_between_inventories(
     if item is None:
         return False, "No item in that slot."
     was_eq = bool(getattr(item, "equipped", False))
+    if is_quest_item(item):
+        return False, f"{item.name} stays with you."
     if was_eq and not allow_equipped:
         return False, f"Unequip {item.name} first before transferring it."
     item.equipped = False

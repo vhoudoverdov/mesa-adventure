@@ -11,6 +11,7 @@ import math
 import random
 from typing import Any, Sequence
 
+from assets.items.quest_items import is_quest_item
 from core.currency import Currency, format_copper
 from core.economy import catalog_display_value
 from core.inventory import Inventory, InventoryItem
@@ -462,6 +463,8 @@ class ExplorerTradeSession:
             return False, "No item in that slot."
         if getattr(item, "equipped", False):
             return False, "Unequip that item before offering it."
+        if is_quest_item(item):
+            return False, f"{item.name} is not something you can trade."
         self.player_offer.items.append((slot_idx, item))
         self._reset_confirmations()
         if not self._maybe_reveal_explorer_offer():

@@ -16,12 +16,13 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import argparse
 import datetime
 import math
+from types import SimpleNamespace
 import random
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, mouse, scene, time as utime, window
+from ursina import Entity, Text, Ursina, Vec3, application, camera, color, destroy, held_keys, mouse, scene, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from world.mesh_utils import install_text_font_cache_fix
@@ -41,6 +42,8 @@ from ui.padlock_widget import close_click_recent
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal, DisenchantConfirmModal
+from ui.story_note_ui import StoryNoteUI
+from world.story_props import build_story_prop
 from ui.side_job_confirm_modal import SideJobConfirmModal
 from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
@@ -85,6 +88,11 @@ from ui.modal_manager import ModalManager
 from ui.game_cursor import GameCursorController
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
+from assets.items.quest_items import is_quest_item
+from core import story_quests
+
+# `[F]` kinds that target a person who may have story business (see `_open_story_business`).
+STORY_NPC_KINDS = ("tavern_npc", "overworld_npc", "shop_hall_npc", "library_npc", "temple_cleric", "castle_npc")
 from core.inventory import Inventory, InventoryItem, PendingSplit, split_stack_to_slot
 from core.spell_targeting import (
     PendingSpellTarget,
@@ -185,7 +193,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
-  M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
+  M / Tab                Cycle Map (Overworld: Top-Left Minimap -> Full -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
   L  /  1 - 5            Open Spellbook / use an action bar spell or item
@@ -369,6 +377,11 @@ class MesaUrsinaApp:
         set_shiny_bonus_provider(self.player_effects.total_shiny_bonus)  # Alchemy luck potions
         self.quest_log = self.profile.quest_log
         self.quest_log.deed_hook = self._on_player_deed
+        self.quest_log.pack = self.profile.inventory
+        self.quest_log.stash = self.profile.inn_stash
+        self._story_props: dict[str, tuple] = {}  # site -> (entity, x, y, z)
+        self._story_sites: list[tuple] = []  # pickups in the current zone, for `[F]`
+        self._story_skip_npc: str = ""
         self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
@@ -703,6 +716,8 @@ class MesaUrsinaApp:
             on_cancel=self._on_discard_cancel,
         )
         self.modals.register("discard_confirm", self.discard_modal, close_on_zone_change=True)
+        self.story_note_ui = StoryNoteUI()
+        self.modals.register("story_note", self.story_note_ui, close_on_zone_change=True)
         self.disenchant_modal = DisenchantConfirmModal()
         self.modals.register("disenchant_confirm", self.disenchant_modal, close_on_zone_change=True)
         self.cooking_ui.confirm_modal = self.disenchant_modal
@@ -1126,7 +1141,7 @@ class MesaUrsinaApp:
         errand = self._errand
         if (not merc_ok and errand is None) or (errand is not None and errand.departing):
             return False, False, ""
-        ready = self.quest_log.ready_to_turn_in()
+        ready = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
         if not ready:
             return False, False, ""
         if errand is not None:
@@ -1152,7 +1167,7 @@ class MesaUrsinaApp:
         if not vis or not ok or merc is None or self._errand is not None:
             self.set_toast("Your mercenary can only run errands while you are out in the world.", 2.8)
             return
-        ready = list(self.quest_log.ready_to_turn_in())
+        ready = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
         fee_quote = errand_fee([q.reward_copper for q in ready])
         if not self.profile.currency.can_afford(fee_quote):
             self.set_toast(f"{merc.name.split()[0]} wants {format_copper(fee_quote)} for the trip - you cannot afford it.", 3.2)
@@ -3366,6 +3381,9 @@ class MesaUrsinaApp:
         if inv is self.profile.inventory and self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return False
+        if is_quest_item(item):
+            self.set_toast(f"You should hold on to the {item.name}. It can wait in your stash.", 2.8)
+            return False
         self._cancel_pending_split()
         self.discard_modal.open(inv, slot_idx, item, owner=owner)
         return True
@@ -4471,12 +4489,12 @@ class MesaUrsinaApp:
         self.tomb_minimap_closed = True
 
     def _on_overworld_minimap_closed(self) -> None:
-        """Close button on the Overworld minimap: switch map mode to Off (next [M] opens the Full Map)."""
+        """Close button on the Overworld minimap: switch map mode to Off (next [M] shows the minimap again)."""
         if self.overworld_map_mode == "minimap":
             self.overworld_map_mode = "off"
 
     def cycle_map_mode(self) -> None:
-        """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
+        """Cycle map display on [M]/[Tab]: Overworld (off -> minimap -> full -> off), Tomb (full toggle)."""
         zspec = self.zones.get(self.current_zone)
         if zspec is not None and zspec.no_map_toast:
             self.set_toast(zspec.no_map_toast, 2.2)
@@ -5204,11 +5222,150 @@ class MesaUrsinaApp:
                 active_mercenary=self.active_mercenary,
                 active_monsters=self.active_monsters,
                 include_professions=True,
+                story_sites=self._story_sites,
             )
             self._interaction_frame_cache = (cache_key, full_ix)
         if not include_professions and full_ix is not None and full_ix.kind in ("mine", "herb", "fish"):
             return None
         return full_ix
+
+    # ------------------------------------------------------------------------------------------
+    # Story quest chain (core/story_quests.py)
+    # ------------------------------------------------------------------------------------------
+    def _story_site_position(self, site: str) -> tuple[float, float, float] | None:
+        """Where `site` stands in the current zone, or None if it is somewhere else (or still guarded)."""
+        where = story_quests.SITES[site]
+        if where.zone == "overworld":
+            if self.current_zone != "overworld":
+                return None
+            x, z = where.pos
+            return x, float(self.world_data.sample_ground(x, z)[0]), z
+        if where.zone == "tavern":
+            if self.current_zone != "tavern" or self.player.y < 2.2:
+                return None
+            td = self.tavern_data
+            doors = {d.room_number: d for d in td.doors}
+            room = story_quests.pick_guest_room(td.rooms, td.doors, (td.owned_room_number, td.rented_room_number))
+            doors[room.room_number].is_locked = False
+            return (room.min_x + room.max_x) * 0.5, self.tavern_data.floor2_y, (room.min_z + room.max_z) * 0.5
+        # A dungeon item lies in that dungeon's sanctum once its guardians are dead or begging for mercy.
+        if self.current_zone != "tomb" or self.active_dungeon_theme != where.theme or self._tomb_scene is None:
+            return None
+        spec = self._tomb_scene.active_spec
+        if spec.archetype != "sun_sanctum":
+            return None
+        if any(
+            m.alive and not m.is_player_ally and not isinstance(m, LootChest)
+            and not (getattr(m, "kneels_for_mercy", False) and getattr(m, "is_fleeing_combat", False))
+            for m in spec.monsters
+        ):
+            return None
+        room_world = self._tomb_scene.active_world
+        for x, z in ((0.0, -2.8), (0.0, 2.8), (-2.8, 0.0), (2.8, 0.0), (-2.8, -2.8), (2.8, 2.8)):
+            rx, rz = room_world.resolve_collisions(x, z)
+            if abs(rx - x) < 0.05 and abs(rz - z) < 0.05 and not room_world.is_near_return_portal(x, z):
+                return x, float(room_world.sample_ground(x, z)[0]), z
+        return 0.0, 0.0, 0.0
+
+    def _update_story_props(self) -> None:
+        """Keep the story pickups in the world in step with the quest log, pack, stash and zone."""
+        wanted: dict[str, tuple[float, float, float]] = {}
+        for site in story_quests.available_sites(self.quest_log, self.profile.inventory, self.profile.inn_stash):
+            pos = self._story_site_position(site)
+            if pos is not None:
+                wanted[site] = pos
+        for site in list(self._story_props):
+            if self._story_props[site][1:] != wanted.get(site):
+                destroy(self._story_props.pop(site)[0])
+        for site, pos in wanted.items():
+            if site not in self._story_props:
+                prop = build_story_prop(story_quests.SITES[site].prop, story_quests.SITES[site].rgb)
+                prop.position = pos
+                self._story_props[site] = (prop, *pos)
+            glint = self._story_props[site][0].glint
+            glint.y = 0.85 + math.sin(self.elapsed * 2.6) * 0.09
+            glint.rotation_y = (self.elapsed * 90.0) % 360.0
+        self._story_sites = [(site, *pos, story_quests.SITES[site].label) for site, pos in wanted.items()]
+
+    def _after_story_change(self) -> None:
+        self.persist()
+        self.inventory_ui.refresh()
+        self.inventory_ui.refresh_currency()
+        self._refresh_quest_log_ui()
+        self._update_story_props()
+
+    def _use_story_site(self, site: str) -> None:
+        ok, msg, note = story_quests.use_site(site, self.quest_log, self.profile.inventory, self.profile.inn_stash)
+        if msg:
+            self.set_toast(msg, 2.8)
+        if not ok:
+            return
+        self._after_story_change()
+        if note is not None:
+            self._show_story_note(note)
+
+    def _open_story_business(self, npc) -> bool:
+        """Show `npc`'s story window if they have one; "Talk" then runs their normal `[F]` action."""
+        npc_id = getattr(npc, "npc_id", "")
+        if not npc_id or npc_id == self._story_skip_npc:
+            return False
+        note = story_quests.npc_note(self.quest_log, self.profile.inventory, self.profile.inn_stash, npc_id)
+        if note is None:
+            return False
+
+        def _just_talk() -> None:
+            self._story_skip_npc = npc_id
+            try:
+                self._handle_contextual_action()
+            finally:
+                self._story_skip_npc = ""
+
+        self._show_story_note(note, npc_id=npc_id, on_talk=_just_talk)
+        return True
+
+    def _show_story_note(self, note, *, npc_id: str = "", on_talk=None) -> None:
+        def _primary() -> None:
+            if note.action == "accept":
+                if story_quests.accept(self.quest_log, note.quest_id):
+                    self.set_toast(f"Quest accepted: {note.title}", 2.8)
+                    self._after_story_change()
+            elif note.action == "turn_in":
+                self._turn_in_story(note.quest_id, npc_id)
+            elif note.action == "trade":
+                ok, msg = story_quests.trade(note.quest_id, self.quest_log, self.profile.inventory, npc_id)
+                if ok:
+                    self.set_toast(msg, 3.0)
+                    self._after_story_change()
+            elif note.action == "step":
+                self._record_story_step(f"talk:{npc_id}")
+
+        self.story_note_ui.open(
+            note.title,
+            note.body,
+            action=note.action,
+            on_primary=_primary,
+            secondary_label=("Read Notes" if npc_id == story_quests.TABLE_ID else "Talk") if on_talk is not None else "",
+            on_secondary=on_talk,
+        )
+
+    def _record_story_step(self, step: str) -> None:
+        progressed, msg = story_quests.record_step(self.quest_log, step)
+        if msg:
+            self.set_toast(msg, 3.6)
+        if progressed:
+            self._after_story_change()
+
+    def _turn_in_story(self, quest_id: str, npc_id: str) -> None:
+        ok, msg, xp = story_quests.turn_in(quest_id, self.quest_log, self.profile.inventory, self.profile.currency)
+        self.set_toast(msg, 3.6)
+        if not ok:
+            return
+        self.mmo.push_combat(msg, rgb=(246, 206, 108))
+        self._award_experience(xp, persist=False)
+        self._after_story_change()
+        follow = story_quests.next_spec(self.quest_log)
+        if follow is not None and follow.giver_npc == npc_id:
+            self._show_story_note(story_quests.StoryNote(follow.title, follow.flavor, "accept", follow.quest_id))
 
     def _try_deliver_quest_to_npc(
         self,
@@ -5323,6 +5480,13 @@ class MesaUrsinaApp:
             return
 
         k = ix.kind
+        if k == "story_site":
+            self._use_story_site(ix.target)
+            return
+        if k in STORY_NPC_KINDS and self._open_story_business(ix.target):
+            return
+        if k == "fortress_notes" and self._open_story_business(SimpleNamespace(npc_id=story_quests.TABLE_ID)):
+            return
         if k == "tomb_return":
             self.tomb_dungeon.room_history.clear()
             self._transition_tomb_room(0, entry_dir="S")
@@ -5507,6 +5671,7 @@ class MesaUrsinaApp:
                     self.set_toast("The sunken bell tolls... the stone dais beneath you plunges down a deep shaft!", 4.0)
                 else:
                     self.set_toast("Rusted counterweight chains groan as the stone platform rises back up the shaft...", 3.8)
+                self._record_story_step(story_quests.BELL_STEP)
         elif k == "overworld_npc":
             npc = ix.target
             loc_lbl = (
@@ -5880,6 +6045,10 @@ class MesaUrsinaApp:
 
         if self.discard_modal.is_open:
             self.discard_modal.handle_input(key)
+            return
+
+        if self.story_note_ui.is_open:
+            self.story_note_ui.handle_input(key)
             return
 
         if self.disenchant_modal.is_open:
@@ -6592,6 +6761,7 @@ class MesaUrsinaApp:
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
             self._update_zone_remark()
+            self._update_story_props()
             self._update_merc_errand(dt)
             self._update_merc_wages()
             cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else (self.active_dungeon_theme if self.current_zone == "tomb" else self.current_zone)
@@ -7144,6 +7314,7 @@ class MesaUrsinaApp:
             )
             self.split_modal.update(dt)
             self.discard_modal.update(dt)
+            self.story_note_ui.update()
             self.side_job_modal.update(dt)
             self.disenchant_modal.update(dt)
             self.inventory_ui.update(dt)

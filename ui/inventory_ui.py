@@ -449,6 +449,58 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
     from core.icon_variants import split_icon_tint, split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
 
+    if icon_key.startswith("quest_"):
+        def quad(pos, scale, rgb, order=0, rot=0.0):
+            _ui_layer(Entity(parent=root, model="quad", position=pos, scale=scale, rotation_z=rot,
+                             color=color.rgb32(*rgb)), bin_base + order)
+
+        from assets.items.quest_items import QUEST_ITEM_SPECS
+
+        spec = next((q for q in QUEST_ITEM_SPECS if q.id == icon_key), None)
+        shape, tint = (spec.shape, spec.rgb) if spec is not None else ("page", (226, 208, 164))
+        dark = tuple(int(c * 0.62) for c in tint)
+        if shape == "satchel":
+            quad((0.0, -0.008), (0.050, 0.038), tint)
+            quad((0.0, 0.008), (0.054, 0.016), (88, 56, 32), 1)
+            quad((0.0, 0.0), (0.008, 0.012), (222, 184, 86), 2)
+            quad((0.0, 0.022), (0.034, 0.006), (88, 56, 32), 1)
+        elif shape == "letter":
+            quad((0.0, 0.0), (0.056, 0.038), tint)
+            quad((-0.012, 0.008), (0.033, 0.003), dark, 1, 30)
+            quad((0.012, 0.008), (0.033, 0.003), dark, 1, -30)
+            quad((0.0, -0.002), (0.012, 0.012), (170, 44, 40), 2, 45)
+        elif shape == "shard":
+            quad((0.0, 0.0), (0.022, 0.052), dark, 0, 24)
+            quad((-0.002, 0.002), (0.012, 0.040), tint, 1, 24)
+            quad((0.015, -0.012), (0.012, 0.026), tint, 1, -30)
+        elif shape == "lens":
+            quad((0.0, 0.0), (0.042, 0.042), (176, 138, 76), 0, 45)
+            quad((0.0, 0.0), (0.030, 0.030), tint, 1, 45)
+            quad((-0.006, 0.007), (0.010, 0.004), (248, 252, 255), 2, 45)
+        elif shape == "wrap":
+            quad((0.0, 0.0), (0.048, 0.034), tint, 0, -12)
+            quad((0.0, 0.0), (0.052, 0.007), (112, 76, 46), 1, -12)
+            quad((0.0, 0.0), (0.009, 0.040), (112, 76, 46), 1, -12)
+        elif shape == "page":
+            quad((0.0, 0.0), (0.038, 0.052), tint)
+            for dy in (0.014, 0.002, -0.010):
+                quad((0.0, dy), (0.026, 0.004), (74, 66, 92), 1)
+        elif shape == "box":
+            quad((0.0, -0.006), (0.050, 0.034), (88, 56, 32))
+            quad((0.0, 0.014), (0.054, 0.012), tint, 1)
+            quad((0.0, -0.002), (0.010, 0.012), tint, 1)
+        elif shape == "heart":
+            quad((-0.011, 0.008), (0.024, 0.024), tint, 0, 45)
+            quad((0.011, 0.008), (0.024, 0.024), tint, 0, 45)
+            quad((0.0, -0.006), (0.028, 0.028), tint, 1, 45)
+        else:  # torn star chart, east or west half
+            side = 1.0 if shape == "chart_east" else -1.0
+            quad((0.0, 0.0), (0.040, 0.052), (226, 208, 164))
+            quad((0.020 * side, 0.0), (0.007, 0.056), (170, 146, 104), 1)
+            for px, py in ((-0.008, 0.012), (0.006, -0.002), (-0.004, -0.016)):
+                quad((px * side, py), (0.007, 0.007), (74, 66, 92), 2, 45)
+        return outer
+
     if icon_key.startswith("spell_page:"):
         from ui.spell_art import page_texture
 

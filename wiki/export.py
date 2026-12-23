@@ -641,10 +641,9 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.18, 0.48, 0.22), (0.72, 0.06, 0.64), (72, 216, 224), unlit=True))
         parts.append(_diorama_part("cube", (0.12, 0.72, 0.24), (0.24, 0.20, 0.24), (226, 236, 242), rot=(0, 18, 0)))
         parts.append(_diorama_part("cube", (0.24, 0.98, 0.18), (0.32, 0.24, 0.32), (232, 240, 246), rot=(0, 42, 0)))
-        # Pale petrified tree stumps & fallen fossilized log
+        # Pale petrified tree stumps
         parts.append(_diorama_part("cube", (-0.72, 0.82, -0.58), (0.28, 0.48, 0.28), (196, 186, 166)))
         parts.append(_diorama_part("cube", (-0.72, 1.08, -0.58), (0.22, 0.06, 0.22), (162, 134, 114)))
-        parts.append(_diorama_part("cube", (-0.76, 0.50, 0.62), (0.24, 0.22, 0.86), (186, 174, 154), rot=(0, 32, 0)))
         # Bleached horned skull, rib fragment & quartz crystal
         parts.append(_diorama_part("cube", (0.82, 0.50, -0.70), (0.48, 0.30, 0.44), (224, 214, 190), rot=(0, -24, 0)))
         parts.append(_diorama_part("cube", (0.74, 0.46, -0.44), (0.28, 0.18, 0.28), (242, 234, 214), rot=(0, -24, 0)))

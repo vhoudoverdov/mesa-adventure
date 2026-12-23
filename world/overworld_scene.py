@@ -2942,18 +2942,16 @@ class WorldScene:
         self._box((gx_b, gy_b + 0.18, gz_b), (5.4, 0.36, 5.0), (214, 198, 166))
         self._box((gx_b, gy_b + 0.34, gz_b), (3.8, 0.18, 3.4), (72, 216, 224), emissive=True)
 
-        # Fallen fossilized logs
         os_x, os_z = OSSUARY_EXTERIOR_CENTER
+        # Replay the draws of the removed fallen-log scatter so later biomes keep their placement on the shared rng
         for k in range(38):
             px_b = bad_x + float(rng.uniform(-34.0, 34.0))
             pz_b = bad_z + float(rng.uniform(-34.0, 34.0))
             if math.hypot(px_b - gx_b, pz_b - gz_b) < 6.0 or math.hypot(px_b - os_x, pz_b - os_z) < 11.5:
                 continue
-            py_b = float(sample_terrain_height(px_b, pz_b))
-            sc = float(rng.uniform(0.75, 1.55))
+            rng.uniform(0.75, 1.55)
             if k % 3 == 0:
-                # Fallen petrified log
-                self._box((px_b, py_b + 0.28 * sc, pz_b), (0.58 * sc, 0.56 * sc, 2.4 * sc), (186, 174, 154), rot_y=float(rng.uniform(0, 180)))
+                rng.uniform(0, 180)
 
         # Scattered bleached bone & skeleton props (replaces legacy badlands spires)
         self._scatter_badlands_bone_props(bad_x, bad_z, gx_b, gz_b, os_x, os_z)
