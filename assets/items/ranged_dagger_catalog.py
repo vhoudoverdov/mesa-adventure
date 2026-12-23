@@ -369,13 +369,13 @@ BOW_SPECS: tuple[BowSpec, ...] = (
         "frostbough_bow", "Frostbough Longbow", ItemRarity.MAGIC, 285, (9, 12), (17, 21), 16.0, 0.50, 2.6, 20.5,
         "Carved from pale winter-bough timber that chills every nocked arrow along the stave.",
         (158, 198, 224), (216, 242, 255),
-        stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Water Ward", 1, 3, "+{v}", 10)),
+        stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Water Resistance", 1, 3, "+{v}", 10)),
     ),
     BowSpec(
         "emberstring_longbow", "Emberstring Longbow", ItemRarity.MAGIC, 310, (10, 13), (18, 23), 16.0, 0.50, 2.7, 21.0,
         "Charred ironwood bow bound in bronze wire that sparks brightly at full draw.",
         (118, 56, 42), (242, 166, 68),
-        stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Fire Ward", 1, 3, "+{v}", 10)),
+        stat_specs=(StatRollSpec("Dexterity", 2, 4, "+{v} Dexterity", 14), StatRollSpec("Fire Resistance", 1, 3, "+{v}", 10)),
     ),
     BowSpec(
         "forestmans_longbow", "Forestman's Longbow", ItemRarity.RENOWNED, 540, (11, 14), (21, 26), 16.5, 0.48, 2.8, 21.5,
@@ -383,7 +383,7 @@ BOW_SPECS: tuple[BowSpec, ...] = (
         (76, 114, 62), (222, 186, 82),
         stat_specs=(
             StatRollSpec("Dexterity", 3, 6, "+{v} Dexterity", 14),
-            StatRollSpec("Coin Find", 8, 16, "+{v}% Coin Find", 8),
+            StatRollSpec("Coin Find", 5, 11, "+{v}% Coin Find", 12),
         ),
         vendor_sold=True,
         set_id="forestman",

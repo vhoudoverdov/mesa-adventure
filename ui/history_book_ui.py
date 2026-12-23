@@ -1,7 +1,6 @@
 """Scrollable Chronicle of World History book modal opened inside Crownwatch Library."""
 from __future__ import annotations
 
-import textwrap
 
 from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse, window
 
@@ -37,13 +36,14 @@ _ECON_TOP_Y: float = 0.012
 
 
 from ui.theme import ui_layer as _ui_layer
+from ui.theme import wrap_to_width
 
 
 class HistoryBookUI:
     """Parchment-styled scrollable World History book overlay with category filters."""
 
     _VISIBLE_LINES: int = 18   # text rows built; `self._vis` rows are shown (fewer under the economy chart)
-    _WRAP_CHARS: int = 72
+    _TEXT_W: float = 1.0       # widest a scrollable line may draw, from its left edge to just short of the scrollbar
     _PANEL_W: float = 1.22     # leather cover size; the window is dragged as one unit (backdrop stays put)
     _PANEL_H: float = 0.84
     _TRACK_X: float = 0.518
@@ -632,14 +632,7 @@ class HistoryBookUI:
             for e in entries:
                 rgb = cat_colors.get(e.category, (52, 36, 24))
                 full = e.format_line()
-                parts = textwrap.wrap(
-                    full,
-                    width=self._WRAP_CHARS,
-                    subsequent_indent="             ",
-                    break_long_words=True,
-                    break_on_hyphens=False,
-                ) or [full]
-                for ln in parts:
+                for ln in self._wrap(full, "             "):
                     wrapped.append((ln, rgb))
 
         self._wrapped_lines = wrapped
@@ -651,6 +644,9 @@ class HistoryBookUI:
         else:
             self._scroll_offset = max(0, min(max_off, self._scroll_offset))
         self._paint_visible()
+
+    def _wrap(self, text: str, indent: str) -> list[str]:
+        return wrap_to_width(self._line_texts[0], text, self._TEXT_W, indent).split("\n")
 
     def _standings_lines(self) -> list[tuple[str, tuple[int, int, int]]]:
         """Guild table for the running Moot plus the Realm Leaders (see `core/guilds.py`)."""
@@ -703,12 +699,12 @@ class HistoryBookUI:
             head = f"{rank:>2}. {lot.name} ({lot.rarity.title()})  {format_copper(int(lot.value))} {_TREND_MARK[lot.trend]}"
             if lot.uid in on_block:
                 head += "  [on the block]"
-            for i, ln in enumerate(textwrap.wrap(head, width=self._WRAP_CHARS, subsequent_indent="      ") or [head]):
+            for ln in self._wrap(head, "      "):
                 out.append((ln, rgb))
             mods = ", ".join(lot.tags) if lot.tags else "no enchantments"
             sold = f"{lot.trades} sale{'s' if lot.trades != 1 else ''}"
             tail = f"      {mods}; {im.status_clause(lot)}, {sold}" + (" (once yours)" if lot.player_origin else "")
-            for ln in textwrap.wrap(tail, width=self._WRAP_CHARS, subsequent_indent="      ") or [tail]:
+            for ln in self._wrap(tail, "      "):
                 out.append((ln, (96, 70, 46)))
         return out
 

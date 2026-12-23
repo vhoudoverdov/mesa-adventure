@@ -193,8 +193,8 @@ FORGE_RECIPES: tuple[ForgeRecipe, ...] = (
         duration_s=120.0,
         staff_recharge=4,
         mw_staff_recharge=6,
-        charge_refresh_pct=10.0,
-        mw_charge_refresh_pct=16.0,
+        charge_refresh_pct=7.0,
+        mw_charge_refresh_pct=11.0,
         color_rgb=(196, 228, 255),
     ),
     ForgeRecipe(

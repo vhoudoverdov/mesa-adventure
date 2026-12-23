@@ -34,7 +34,6 @@ class ShieldSpec:
     defense_range: tuple[int, int]
     block_reduction: int
     weight_label: str
-    trait: str
     description: str
     primary_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
@@ -116,7 +115,6 @@ class CatalogShieldItem(ShieldItem):
             "Armor": armor_txt,
             "Block": f"-{self._spec.block_reduction} Frontal Damage",
             "Weight": self._spec.weight_label,
-            "Trait": self._spec.trait,
         }
         for sp in self._spec.bonus_rolls:
             out[sp.label] = f"{sp.fmt.format(v=sp.min_val)} to {sp.fmt.format(v=sp.max_val)}"
@@ -170,7 +168,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(3, 3),
         block_reduction=1,
         weight_label="Light",
-        trait="Greenwood Stag",
         description=(
             "Greenwood heater shield faced in emerald-dyed hide and ash planks, emblazoned "
             "with a stylized brown stag and dark oak rim."
@@ -191,7 +188,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(1, 1),
         block_reduction=1,
         weight_label="Feather",
-        trait="Fist-Grip Parry",
         description=(
             "Compact circular dueling buckler gripped by a central transverse handle behind "
             "a domed iron boss for deflecting close-quarters thrusts."
@@ -211,7 +207,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(2, 2),
         block_reduction=1,
         weight_label="Light",
-        trait="Brass-Rivet Rim",
         description=(
             "Flat circular oak-plank targe faced in boiled bullhide and patterned with concentric "
             "rings of hammered brass studs."
@@ -231,7 +226,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(2, 2),
         block_reduction=1,
         weight_label="Medium",
-        trait="Forearm Enarmes",
         description=(
             "Linden-wood strapped shield fitted on the reverse with twin rawhide enarmes loops "
             "that lock snugly across the forearm."
@@ -251,7 +245,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(3, 3),
         block_reduction=1,
         weight_label="Medium",
-        trait="Shoulder Guige",
         description=(
             "Flat-topped knightly heater shield rigged with a buckled leather guige strap so it "
             "hangs balanced from the shoulder on long marches."
@@ -271,7 +264,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(3, 3),
         block_reduction=1,
         weight_label="Medium",
-        trait="Conical Umbo",
         description=(
             "Broad linden-plank round shield bound in rawhide along the rim and centered on a "
             "forged conical iron umbo that turns aside heavy chops."
@@ -291,7 +283,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(4, 4),
         block_reduction=1,
         weight_label="Medium",
-        trait="Rolled Steel Rim",
         description=(
             "Convex circular footman's rondache hammered from tempered sheet steel with a "
             "cord-rolled outer lip that catches sliding blades."
@@ -311,7 +302,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(4, 4),
         block_reduction=1,
         weight_label="Medium",
-        trait="Swept Neck-Wing",
         description=(
             "Asymmetrical horseman's shield whose upper-left corner sweeps upward into a tall "
             "oblique wing to guard the neck and temple from lances."
@@ -331,7 +321,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(5, 5),
         block_reduction=2,
         weight_label="Heavy",
-        trait="Leg-Guard Taper",
         description=(
             "Elongated teardrop kite shield curving around the torso and tapering to a shod "
             "iron point that shelters the lead knee and shin."
@@ -351,7 +340,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(6, 6),
         block_reduction=2,
         weight_label="Heavy",
-        trait="Center Spine Ridge",
         description=(
             "Broad rectangular siege pavise shaped with a raised hollow central spine from "
             "top to base to soak up quarrels and heavy maul strikes."
@@ -373,7 +361,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(3, 5),
         block_reduction=1,
         weight_label="Feather",
-        trait="Blade-Catching Flutes",
         description=(
             "Radial-fluted silver-steel buckler etched with swiftness runes that turn aside "
             "lunges and hasten the wielder's riposte."
@@ -394,7 +381,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(4, 6),
         block_reduction=1,
         weight_label="Light",
-        trait="Antler-Pin Spike",
         description=(
             "Tooled leather targe studded with silver bosses and an inscribed central spike "
             "that steadies the bearer's footing across rough crags."
@@ -415,7 +401,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(5, 7),
         block_reduction=2,
         weight_label="Medium",
-        trait="Enamel Escutcheon",
         description=(
             "Lacquered cobalt heater shield inlaid with silver ward-filigree along its bevel "
             "to dampen both iron blades and stray hexes."
@@ -436,7 +421,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(5, 8),
         block_reduction=2,
         weight_label="Medium",
-        trait="Sunburst Boss",
         description=(
             "Domed steel rondache crowned with a gilt sunburst umbo that radiates warmth "
             "against cinder and ember blasts."
@@ -445,7 +429,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         accent_rgb=(228, 184, 72),
         emblem_rgb=(255, 216, 98),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Fire Ward", 2, 4, "+{v}", 10),),
+        bonus_rolls=(StatRollSpec("Fire Resistance", 2, 4, "+{v}", 10),),
     ),
     ShieldSpec(
         id="crimson_wing_targe",
@@ -457,7 +441,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(6, 8),
         block_reduction=2,
         weight_label="Medium",
-        trait="Lancet Crest",
         description=(
             "High-crested asymmetric cavalry shield painted in deep carmine and traced with "
             "warding script along its swept upper wing."
@@ -466,7 +449,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         accent_rgb=(234, 192, 78),
         emblem_rgb=(124, 216, 255),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Shadow Ward", 2, 4, "+{v}", 10),),
+        bonus_rolls=(StatRollSpec("Shadow Resistance", 2, 4, "+{v}", 10),),
     ),
     ShieldSpec(
         id="ironbound_vanguard_kite",
@@ -478,7 +461,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(6, 9),
         block_reduction=2,
         weight_label="Heavy",
-        trait="Riveted Guige & Boss",
         description=(
             "Tall ash-and-iron kite shield strapped with double enarmes and blessed rivet "
             "bands that bolster its bearer's endurance in prolonged melees."
@@ -489,7 +471,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         vendor_sold=False,
         bonus_rolls=(
             StatRollSpec("Max HP", 3, 6, "+{v}", 12),
-            StatRollSpec("Water Ward", 1, 3, "+{v}", 10),
+            StatRollSpec("Water Resistance", 1, 3, "+{v}", 10),
         ),
     ),
 
@@ -504,7 +486,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(6, 8),
         block_reduction=2,
         weight_label="Feather",
-        trait="Astral Riposte",
         description=(
             "Mirror-bright meteoric buckler whose lantern-fluted boss chimes like struck crystal "
             "and feeds arcane charge back into the bearer's gear."
@@ -515,7 +496,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         vendor_sold=False,
         bonus_rolls=(
             StatRollSpec("Swiftness", 6, 12, "+{v}%", 9),
-            StatRollSpec("Charge Refresh", 10, 20, "+{v}%", 6),
+            StatRollSpec("Charge Refresh", 7, 13, "+{v}%", 9),
         ),
     ),
     ShieldSpec(
@@ -528,7 +509,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(7, 10),
         block_reduction=2,
         weight_label="Medium",
-        trait="Radiant Escutcheon",
         description=(
             "Gilded sanctuary heater shield bearing a blazing solar boss in high relief, "
             "steadying the heart and quickening natural recovery."
@@ -552,7 +532,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(8, 11),
         block_reduction=3,
         weight_label="Heavy",
-        trait="Storm-Bound Umbo",
         description=(
             "Deep sapphire kite shield bound in electrum ribs and inscribed down its tapered "
             "spine with tri-fold wards against fire, flood, and shadow."
@@ -562,8 +541,8 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         emblem_rgb=(128, 228, 255),
         vendor_sold=False,
         bonus_rolls=(
-            StatRollSpec("All Wards", 2, 4, "+{v}", 16),
-            StatRollSpec("Spell Focus", 6, 14, "+{v}%", 8),
+            StatRollSpec("All Resistances", 2, 4, "+{v}", 16),
+            StatRollSpec("Spell Focus", 6, 14, "+{v}", 8),
         ),
     ),
     ShieldSpec(
@@ -576,7 +555,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(9, 12),
         block_reduction=3,
         weight_label="Heavy",
-        trait="Unmoving Bulwark",
         description=(
             "Towering siege pavise plated in blackened meteoric iron and gold cross-bands, "
             "turning its bearer into an immovable wall in narrow tomb corridors."
@@ -587,7 +565,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         vendor_sold=False,
         bonus_rolls=(
             StatRollSpec("Max HP", 5, 10, "+{v}", 14),
-            StatRollSpec("All Wards", 1, 3, "+{v}", 16),
+            StatRollSpec("All Resistances", 1, 3, "+{v}", 16),
         ),
     ),
     ShieldSpec(
@@ -600,7 +578,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(18, 24),
         block_reduction=6,
         weight_label="Heavy",
-        trait="Dawnwall Bulwark",
         description=(
             "Sanctified kite shield hammered from sun-gilded mithril plate, turning aside crushing "
             "crypt blows and radiating steady sanctuary warmth."
@@ -611,7 +588,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         vendor_sold=False,
         bonus_rolls=(
             StatRollSpec("Max HP", 10, 18, "+{v}", 14),
-            StatRollSpec("All Wards", 2, 4, "+{v}", 18),
+            StatRollSpec("All Resistances", 2, 4, "+{v}", 18),
             StatRollSpec("Restorative Grace", 10, 20, "+{v}%", 8),
         ),
         req_level=58,
@@ -627,7 +604,6 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         defense_range=(22, 30),
         block_reduction=8,
         weight_label="Massive",
-        trait="Unbreakable Seal",
         description=(
             "Monolithic catacomb siege pavise forged from starless adamant and banded with pale rune-silver, "
             "anchored to withstand the heaviest horrors beneath Crownwatch."
@@ -638,8 +614,8 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         vendor_sold=False,
         bonus_rolls=(
             StatRollSpec("Max HP", 14, 24, "+{v}", 14),
-            StatRollSpec("Shadow Ward", 3, 6, "+{v}", 14),
-            StatRollSpec("All Wards", 2, 5, "+{v}", 18),
+            StatRollSpec("Shadow Resistance", 3, 6, "+{v}", 14),
+            StatRollSpec("All Resistances", 2, 5, "+{v}", 18),
         ),
         req_level=74,
         req_stats=(("strength", 60),),

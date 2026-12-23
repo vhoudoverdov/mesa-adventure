@@ -26,7 +26,7 @@ class GemSpec:
     vitality: int = 0
     max_hp: int = 0
     armor: int = 0
-    ward_flat: int = 0
+    resist_all: int = 0
     attack_speed_pct: float = 0.0
     spell_focus_pct: float = 0.0
     charge_refresh_pct: float = 0.0
@@ -76,7 +76,7 @@ class CatalogGemItem(GemItem):
             "vitality",
             "max_hp",
             "armor",
-            "ward_flat",
+            "resist_all",
             "attack_speed_pct",
             "spell_focus_pct",
             "charge_refresh_pct",
@@ -104,12 +104,12 @@ class CatalogGemItem(GemItem):
             parts.append(f"+{s.max_hp} Max HP")
         if s.armor:
             parts.append(f"+{s.armor} Armor")
-        if s.ward_flat:
-            parts.append(f"+{s.ward_flat} Ward")
+        if s.resist_all:
+            parts.append(f"+{s.resist_all} All Resistances")
         if s.attack_speed_pct:
             parts.append(f"+{int(round(s.attack_speed_pct * 100))}% Swiftness")
         if s.spell_focus_pct:
-            parts.append(f"+{int(round(s.spell_focus_pct * 100))}% Spell Focus")
+            parts.append(f"+{int(round(s.spell_focus_pct * 100))} Spell Focus")
         if s.charge_refresh_pct:
             parts.append(f"+{int(round(s.charge_refresh_pct * 100))}% Charge Refresh")
         if s.regen_pct:
@@ -132,12 +132,12 @@ GEM_SPECS: tuple[GemSpec, ...] = (
     GemSpec(
         "gem_ember_ruby", "Cut Ember Ruby", ItemRarity.MAGIC, 68, (232, 68, 62),
         "Warm faceted ruby that lends a steady martial weight and faint hearth-ward when socketed.",
-        strength=1, ward_flat=1, drop_weight=1.2,
+        strength=1, resist_all=1, drop_weight=1.2,
     ),
     GemSpec(
         "gem_frost_sapphire", "Cut Frost Sapphire", ItemRarity.MAGIC, 68, (76, 152, 242),
         "Cool cerulean sapphire cut to steady arcane focus and gently hasten staff recharge.",
-        magic=1, charge_refresh_pct=0.04, drop_weight=1.2,
+        magic=1, charge_refresh_pct=0.03, drop_weight=1.2,
     ),
     GemSpec(
         "gem_venom_emerald", "Cut Moss Emerald", ItemRarity.MAGIC, 70, (66, 198, 108),
@@ -147,12 +147,12 @@ GEM_SPECS: tuple[GemSpec, ...] = (
     GemSpec(
         "gem_gilded_topaz", "Cut Gilded Topaz", ItemRarity.MAGIC, 74, (246, 202, 72),
         "Honey-gold topaz favored by fortune-hunters for drawing extra coin from fallen foes.",
-        dexterity=1, coin_find_pct=0.08, drop_weight=1.0,
+        dexterity=1, coin_find_pct=0.05, drop_weight=1.0,
     ),
     GemSpec(
         "gem_ward_diamond", "Cut Ward Diamond", ItemRarity.RENOWNED, 145, (226, 240, 255),
         "Clear brilliant-cut diamond that reinforces armor seams and turns aside stray hexes.",
-        armor=2, ward_flat=1, max_hp=3, drop_weight=0.7,
+        armor=2, resist_all=1, max_hp=3, drop_weight=0.7,
     ),
     GemSpec(
         "gem_astral_amethyst", "Cut Astral Amethyst", ItemRarity.RENOWNED, 148, (186, 98, 244),

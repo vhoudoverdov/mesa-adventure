@@ -177,14 +177,14 @@ class TestForestmanItemSet(unittest.TestCase):
         self.assertEqual(len(bonuses[0][2]), 3)  # 2pc, 3pc, 4pc unlocked
 
         stats = compute_character_stats(inv)
-        self.assertGreaterEqual(stats.coin_find_pct, 0.75 - 1e-6)  # 15% + 25% + 35%
+        self.assertAlmostEqual(stats.coin_find_pct, 0.50, places=2)  # two thirds of 15% + 25% + 35%
         self.assertGreaterEqual(stats.dexterity, 10 + 5)           # +2 (2pc) + 3 (4pc)
 
         ctrl = CombatController()
         ctrl.player_stats = stats
         ctrl._spawn_coin_burst(0.0, 0.0, 0.0, 100, rng=random.Random(3))
         self.assertEqual(len(ctrl.coin_drops), 1)
-        self.assertGreaterEqual(ctrl.coin_drops[0].amount_copper, 175)
+        self.assertEqual(ctrl.coin_drops[0].amount_copper, 150)
 
     def test_item_tooltip_wraps_set_bonuses_and_long_stats_and_sizes_width(self) -> None:
         from types import SimpleNamespace
@@ -206,7 +206,7 @@ class TestForestmanItemSet(unittest.TestCase):
                 f"Tooltip line exceeded {TOOLTIP_MAX_LINE_CHARS} chars: {ln!r}",
             )
         joined = " ".join(ln.strip() for ln in lines)
-        for expected in ("+25% Coin Find", "+8% Swiftness", "+35% Coin Find", "+6 Max HP", "+50% Coin Find", "+10% Regen"):
+        for expected in ("+17% Coin Find", "+8% Swiftness", "+23% Coin Find", "+6 Max HP", "+33% Coin Find", "+10% Regen"):
             self.assertIn(expected, joined)
 
         # General long stat value also wraps cleanly within the line limit

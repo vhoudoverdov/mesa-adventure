@@ -328,7 +328,7 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
     _p("quickcast_tonic", "Quickcast Tonic", "arcane", {"clarity": 2, "spark": 2}, 3, 60, (244, 230, 90),
        "Spells snap back to the fingertips faster.", spell_cd_mult=0.75),
     _p("wellspring_draught", "Wellspring Draught", "arcane", {"tide": 2, "arcane": 1, "clarity": 1}, 3, 90, (90, 180, 240),
-       "Staff charges refill in a cool rush.", charge_refresh_pct=0.6),
+       "Staff charges refill in a cool rush.", charge_refresh_pct=0.4),
     _p("dreamers_draught", "Dreamer's Draught", "arcane", {"calm": 3, "arcane": 1}, 3, 90, (170, 160, 230),
        "Visions sharpen the mind but leave the feet clumsy.", stat_deltas={"magic": 4, "dexterity": -3}),
     _p("sorcerers_spirit", "Sorcerer's Spirit", "arcane", {"clarity": 2, "arcane": 2}, 4, 75, (200, 120, 250),
@@ -338,10 +338,10 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
     _p("glass_spark_draught", "Glass-Spark Draught", "arcane", {"spark": 2, "arcane": 2, "venom": 1}, 5, 45, (220, 220, 255),
        "Devastating spells at the price of a thinner body.", spell_focus_pct=0.5, stat_deltas={"vitality": -3}),
     _p("tempo_philter", "Tempo Philter", "arcane", {"chrono": 2, "clarity": 1}, 5, 45, _EL_RGB["time"],
-       "The staff's recharge speeds up while the world seems to slow.", spell_cd_mult=0.65, charge_refresh_pct=0.4),
+       "The staff's recharge speeds up while the world seems to slow.", spell_cd_mult=0.65, charge_refresh_pct=0.27),
     _p("archmages_elixir", "Archmage's Elixir", "arcane", {"arcane": 3, "chrono": 2, "clarity": 2}, 8, 60, (255, 170, 255),
        "A brewer's masterpiece: power, haste and focus in one vial.",
-       stat_deltas={"magic": 6}, spell_cd_mult=0.7, spell_focus_pct=0.3, charge_refresh_pct=0.3),
+       stat_deltas={"magic": 6}, spell_cd_mult=0.7, spell_focus_pct=0.3, charge_refresh_pct=0.2),
     # --- Stealth ---
     _p("hush_draught", "Hush Draught", "stealth", {"umbra": 2, "fortune": 1, "calm": 1}, 3, 30, _FAMILY_RGB["stealth"],
        "Quiet as a held breath. Attacking or casting breaks the veil.", invisible=True),
@@ -385,7 +385,7 @@ POTION_CATALOG: tuple[PotionSpec, ...] = (
        heal_hp=10, resist={"fire": 0.25, "shadow": 0.25}),
     _p("comet_elixir", "Comet-Dust Tonic", "vigor", {"arcane": 2, "spark": 1, "vigor": 2}, 5, 75, (162, 255, 128),
        "Fizzy emerald tonic steeped in starfall grit; quickens the stride and hastens spell recovery.",
-       speed_mult=1.22, spell_cd_mult=0.80, charge_refresh_pct=0.25),
+       speed_mult=1.22, spell_cd_mult=0.80, charge_refresh_pct=0.17),
 )
 POTION_BY_ID: dict[str, PotionSpec] = {p.id: p for p in POTION_CATALOG}
 

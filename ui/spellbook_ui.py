@@ -6,7 +6,6 @@ shrunk and raised so the bar stays clear below it.
 """
 from __future__ import annotations
 
-import textwrap
 
 from ursina import Entity, Text, camera, color, mouse
 
@@ -17,6 +16,7 @@ from ui.padlock_widget import CloseToggleButton
 from ui.spell_art import spell_texture
 from ui.theme import INK, LEATHER, PARCHMENT, TRIM_BRONZE, TRIM_GOLD, rgb, rgba
 from ui.theme import ui_layer as _ui_layer
+from ui.theme import wrap_to_width
 
 COLUMNS: int = 4
 CELLS_PER_PAGE: int = 16
@@ -192,7 +192,7 @@ class SpellbookUI:
         need = magic_required(sid)
         short = f"  (you have {self._magic})" if self._magic < need else ""
         self._info_title.text = f"{spell.name}  -  {entry.charges}/{entry.max_charges} charges  -  Magic {need}{short}"
-        self._info_body.text = textwrap.fill(str(getattr(spell, "description", "") or ""), 90)
+        self._info_body.text = wrap_to_width(self._info_body, str(getattr(spell, "description", "") or ""), 1.08)
 
     # --- input ------------------------------------------------------------------------------------
     def _local_mouse(self) -> tuple[float, float]:

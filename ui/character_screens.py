@@ -17,6 +17,7 @@ from core.inventory import equip_slot_key, is_two_handed_item
 from core.story_quests import turn_in_verb
 from ui.status_icons import icon_texture, resolve_icon_art, tile_colors
 from ui.theme import ThemedText as Text
+from ui.theme import wrap_to_width
 
 
 def _layer(ent: Entity, order: int) -> Entity:
@@ -716,9 +717,11 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
 
-def quest_detail_text(q, quest_log=None) -> str:
+def quest_detail_text(q, quest_log=None, fit=None) -> str:
     """Everything a quest card says, untruncated and wrapped for the expanded quest view."""
     def wrap(text: str, indent: str = "") -> str:
+        if fit is not None:
+            return fit(text, indent)
         return textwrap.fill(text, QuestLogPage.DETAIL_WRAP, subsequent_indent=indent)
 
     blocks = []
@@ -746,7 +749,8 @@ def quest_detail_text(q, quest_log=None) -> str:
 class QuestLogPage:
     MAX_ROWS: int = 4
     ROW_H: float = 0.146
-    DETAIL_WRAP: int = 46
+    DETAIL_WRAP: int = 46  # character fallback when no widget is there to measure
+    _DETAIL_W: float = 0.47
     _BACK_X: float = -0.175
     _BACK_Y: float = -0.282
     _SB_X: float = 0.248
@@ -970,13 +974,15 @@ class QuestLogPage:
     def _paint_detail(self, q) -> None:
         is_ready = bool(q.is_complete)
         cat_lbl = "Story" if q.term == "story" else q.category_label
-        self._detail_title.text = textwrap.fill(q.title, 34)
+        self._detail_title.text = wrap_to_width(self._detail_title, q.title, self._DETAIL_W)
         status_y = self._detail_title.y - self._detail_title.height - 0.010
         self._detail_status.y = status_y
         self._detail_status.text = f"{cat_lbl} - READY TO TURN IN" if is_ready else cat_lbl
         self._detail_status.color = color.rgb32(138, 248, 162) if is_ready else color.rgb32(201, 182, 140)
         self._detail_body.y = status_y - 0.034
-        self._detail_body.text = quest_detail_text(q, self._quest_log)
+        self._detail_body.text = quest_detail_text(
+            q, self._quest_log, lambda text, indent: wrap_to_width(self._detail_body, text, self._DETAIL_W, indent)
+        )
 
     def refresh(self, quest_log) -> None:
         self._quest_log = quest_log

@@ -14,12 +14,12 @@ The tab bar is data-driven (`_TAB_GROUPS`): one row of buttons per group (Gather
 from __future__ import annotations
 
 import math
-import textwrap
 
 from ursina import Button, Entity, Text, Texture, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import unlit_shader
 
 from assets.items.pet_catalog import PET_SPECS, PetSpec
+from ui.theme import wrap_to_width
 from assets.pets.visuals import PetRig, build_pet_rig
 from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name
 from assets.professions.cooking_visuals import create_dish_entity
@@ -92,7 +92,7 @@ class CatchBookUI:
     _TILE_W, _TILE_H, _TILE_GAP = 0.150, 0.135, 0.014
     _GRID_X0, _GRID_W = -0.763, 5 * 0.150 + 4 * 0.014
     _GRID_TOP, _GRID_BOTTOM, _HDR_H, _CHIP_Y = 0.245, -0.385, 0.040, 0.290
-    _POOL_TILES, _POOL_HDRS, _CARD_WRAP = 20, 5, 46
+    _POOL_TILES, _POOL_HDRS, _CARD_W = 20, 5, 0.60  # card text width: plate edge to page edge
     _XP_W = 0.220  # profession XP bar on the left page
     _SB_X, _SB_W, _SB_TOP, _SB_BOT = 0.068, 0.018, 0.220, -0.350   # scrollbar track (camera.ui units)
     _RIB_X, _RIB_W, _RIB_H, _RIB_STEP, _RIB_Y0, _RIB_GROUP_GAP = 0.836, 0.082, 0.085, 0.092, 0.350, 0.018
@@ -702,8 +702,8 @@ class CatchBookUI:
     def _style_card(self) -> None:
         """Re-flow the info card for the narrow right page: one fact per line, wrapped lore, ink-on-parchment colours."""
         meta = [p.strip() for p in self.card_meta.text.split("|") if p.strip()]
-        self.card_meta.text = "\n".join(textwrap.fill(p, self._CARD_WRAP, subsequent_indent="  ") for p in meta)
-        self.card_lore.text = textwrap.fill(self.card_lore.text, self._CARD_WRAP + 4)
+        self.card_meta.text = "\n".join(wrap_to_width(self.card_meta, p, self._CARD_W, "  ") for p in meta)
+        self.card_lore.text = wrap_to_width(self.card_lore, self.card_lore.text, self._CARD_W)
         n_chars = len(self.card_title.text)
         self.card_title.scale = 1.3 if n_chars <= 22 else max(0.8, 1.3 * 22.0 / n_chars)  # long names shrink to fit the page
         c = self.card_title.color

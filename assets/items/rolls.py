@@ -108,11 +108,11 @@ _CORE_STAT_POOL: tuple[tuple[str, str], ...] = (
 
 # Extra secondary affix pool available to Renowned (3-5) and Sacred (4-7) items so all affixes stay distinct
 _EXTRA_AFFIX_POOL: tuple[tuple[str, str, int, int, str, int], ...] = (
-    ("fire_ward", "Fire Ward", 1, 3, "+{v} Fire Ward", 14),
-    ("water_ward", "Water Ward", 1, 3, "+{v} Water Ward", 14),
-    ("shadow_ward", "Shadow Ward", 1, 3, "+{v} Shadow Ward", 14),
-    ("coin_find", "Coin Find", 5, 15, "+{v}% Coin Find", 6),
-    ("charge_refresh", "Charge Refresh", 6, 18, "+{v}% Charge Refresh", 7),
+    ("fire_ward", "Fire Resistance", 1, 3, "+{v} Fire Resistance", 14),
+    ("water_ward", "Water Resistance", 1, 3, "+{v} Water Resistance", 14),
+    ("shadow_ward", "Shadow Resistance", 1, 3, "+{v} Shadow Resistance", 14),
+    ("coin_find", "Coin Find", 3, 10, "+{v}% Coin Find", 9),
+    ("charge_refresh", "Charge Refresh", 4, 12, "+{v}% Charge Refresh", 10),
 )
 
 _AFFIX_SHORT_NAMES: dict[str, tuple[str, str]] = {
@@ -121,9 +121,9 @@ _AFFIX_SHORT_NAMES: dict[str, tuple[str, str]] = {
     "magic": ("Magic", ""),
     "vitality": ("Vitality", ""),
     "max_hp": ("Max HP", ""),
-    "fire_ward": ("Fire Ward", ""),
-    "water_ward": ("Water Ward", ""),
-    "shadow_ward": ("Shadow Ward", ""),
+    "fire_ward": ("Fire Resistance", ""),
+    "water_ward": ("Water Resistance", ""),
+    "shadow_ward": ("Shadow Resistance", ""),
     "coin_find": ("Coin Find", "%"),
     "charge_refresh": ("Charge Refresh", "%"),
 }
@@ -201,8 +201,8 @@ def roll_rarity_affixes(
     - COMMON: 0 affixes.
     - MAGIC: exactly 1 random core stat affix (`Strength`/`Dexterity`/`Magic`/`Vitality`, +1..+4),
       plus a chance for maces to roll beneficial clerical spell charges (heal, regen, bless, wards).
-    - RENOWNED: 3-5 distinct random affixes (+2..+6 core stats & wards), plus rare chance of non-weapon or mace beneficial spell charges.
-    - SACRED: 4-7 distinct random affixes (+3..+8 core stats & wards), plus high chance of non-weapon or mace beneficial spell charges.
+    - RENOWNED: 3-5 distinct random affixes (+2..+6 core stats & resistances), plus rare chance of non-weapon or mace beneficial spell charges.
+    - SACRED: 4-7 distinct random affixes (+3..+8 core stats & resistances), plus high chance of non-weapon or mace beneficial spell charges.
 
     Returns `(affixes, avg_quality_01, extra_copper, optional_charge_tuple)` where
     `optional_charge_tuple` is `(spell_id, max_charges, value_bonus)` or `None`.

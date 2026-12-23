@@ -1,11 +1,11 @@
 """Hollow Tree Fortress Explorer Notes modal & Forestman 'Toll of the Greenwood' encounter UI."""
 from __future__ import annotations
 
-import textwrap
 
 from ursina import Entity, Text, camera, color
 
 from core.economy import FOREST_TOLL_COPPER
+from ui.theme import wrap_to_width
 
 
 from ui.theme import ui_layer as _ui_layer
@@ -90,7 +90,7 @@ class ExplorerNotesModalUI:
             if i < len(notes):
                 author, title, body = notes[i]
                 t_head.text = f"{title}  —  signed by {author}"
-                t_body.text = textwrap.fill(body, width=74)
+                t_body.text = wrap_to_width(t_body, body, 0.91)
             else:
                 t_head.text = ""
                 t_body.text = ""

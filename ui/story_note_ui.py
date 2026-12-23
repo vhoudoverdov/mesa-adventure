@@ -5,12 +5,12 @@ Keys: Y / Enter primary, N secondary, Escape close.
 """
 from __future__ import annotations
 
-import textwrap
 from typing import Callable
 
 from ursina import Entity, Text, camera, color, mouse
 
 from ui.inventory_ui import MODAL_LAYER_DELTA, _ui_layer, raise_ui_layers
+from ui.theme import wrap_to_width
 
 _PRIMARY_LABELS = {"accept": "Accept  [Y]", "turn_in": "Turn In  [Y]", "trade": "Hand Over  [Y]",
                    "step": "Nod  [Y]"}
@@ -19,7 +19,6 @@ _PRIMARY_LABELS = {"accept": "Accept  [Y]", "turn_in": "Turn In  [Y]", "trade": 
 class StoryNoteUI:
     _PANEL_W: float = 0.64
     _PANEL_H: float = 0.34
-    _WRAP: int = 54
 
     def __init__(self) -> None:
         self.is_open: bool = False
@@ -69,7 +68,7 @@ class StoryNoteUI:
         self._on_primary = on_primary
         self._on_secondary = on_secondary
         self._title.text = title
-        self._body.text = textwrap.fill(body, self._WRAP)
+        self._body.text = wrap_to_width(self._body, body, self._PANEL_W - 0.068)
         self._buttons["primary"][2].text = _PRIMARY_LABELS.get(action, "Close  [Y]")
         cx, bg, label = self._buttons["secondary"]
         bg.enabled = label.enabled = bool(secondary_label)

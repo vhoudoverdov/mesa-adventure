@@ -727,7 +727,6 @@ def build_emergence_context(
             mem = st.latest_memory()
             if mem:
                 ctx["npc_memory"] = mem
-                reactive.append("Still thinking about earlier—#npc_memory#.")
             if st.purse_copper < 5:
                 reactive.append("My coin purse is bone dry—only Friendly (0c) dice for me tonight!")
 

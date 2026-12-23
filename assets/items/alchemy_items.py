@@ -155,7 +155,7 @@ class PotionBrewItem(ConsumableItem):
             if eff.charge_refresh_pct:
                 lines.append(f"Staff charges refresh +{eff.charge_refresh_pct * 100:.0f}%")
             if eff.spell_focus_pct:
-                lines.append(f"Spell damage +{int(round(eff.spell_focus_pct * 10))}")
+                lines.append(f"Spell Focus +{eff.spell_focus_pct * 100:.0f}")
             if eff.shiny_bonus:
                 lines.append(f"Shiny find chance +{eff.shiny_bonus * 100:.0f}%")
             if eff.invisible:
