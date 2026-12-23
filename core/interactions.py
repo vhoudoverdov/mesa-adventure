@@ -397,6 +397,11 @@ def resolve_contextual_interaction(
                 tc, bc = (232, 240, 255), (34, 42, 58)
             return ContextualInteraction("overworld_npc", lbl, tc, bc, target=near_ow_npc)
 
+    near_gate = getattr(world_data, "is_near_cemetery_gate", None)
+    if near_gate is not None and near_gate(px, pz):
+        verb = "Close" if world_data.cemetery_gate_open else "Open"
+        return ContextualInteraction("cemetery_gate", f"[F] {verb} the Cemetery Gate", (206, 214, 222), (36, 30, 46))
+
     # Specialty shop doors (Crownwatch tailor/tanner, taiga lodge, Deepforge)
     shop_at = getattr(world_data, "shop_site_at", None)
     if shop_at is not None:

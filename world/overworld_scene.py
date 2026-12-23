@@ -22,6 +22,8 @@ from ursina import Entity, Mesh, Texture, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
+from world.cemetery_data import cemetery_blend
+from world.cemetery_props import CemeteryGateVisual, build_cemetery
 
 from world.atmosphere import SkyState
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
@@ -315,6 +317,8 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "castle_garden.py",
     "fountain_props.py",
     "door_props.py",
+    "cemetery_data.py",
+    "cemetery_props.py",
     "bottle_props.py",
     "mesh_utils.py",
     "shop_sites.py",
@@ -404,6 +408,7 @@ class WorldScene:
         else:
             self._populate_props()
             self._bake_static_chunks(initial_pos)
+        self.cemetery_gate = CemeteryGateVisual(self.root, self.data.cemetery_gate_open)
         self._build_ambient_effects()
 
     def _resolve_prop_cache_dir(self) -> tuple[str, list | None]:
@@ -438,6 +443,7 @@ class WorldScene:
         """Skip static Entity/NodePath creation on a warm cache hit while preserving colliders and live FX."""
         import world.bottle_props as _bp
         import world.castle_garden as _cg
+        import world.cemetery_props as _cem
         import world.door_props as _dp
         import world.fountain_props as _fp
         import world.overworld_scene as _ows
@@ -450,7 +456,7 @@ class WorldScene:
                 return _SKIP_STATIC
             return real_ent(*args, **kwargs)
 
-        mods = (_ows, _te, _cg, _fp, _dp, _bp)
+        mods = (_ows, _te, _cg, _fp, _dp, _bp, _cem)
         saved = [(m, getattr(m, "Entity", None)) for m in mods]
         self._skip_static_props = True
         try:
@@ -834,6 +840,10 @@ class WorldScene:
             + c_cw * wcw[:, None]
             + c_cin * wcin[:, None]
         ) / 255.0
+        # Gallowmere Cemetery: a distinct patch of cold, violet-grey grave earth
+        grave_w = cemetery_blend(cx_t, cz_t, inner=1.04, outer=1.34)[:, None]
+        grave_rgb = np.array([92.0, 80.0, 94.0]) * par + np.array([68.0, 60.0, 72.0]) * (1.0 - par)
+        tri_rgb = tri_rgb * (1.0 - grave_w) + grave_rgb / 255.0 * grave_w
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = np.repeat(n, 3, axis=0)
@@ -4081,6 +4091,7 @@ class WorldScene:
 
         # --- 14. GRAND MERCHANT FAIRE: Traveling medieval pavilions, striped tents & display wares ---
         self._build_medieval_faire(rng)
+        build_cemetery(self)
 
         # --- 15. CINDERSTEAD: Comet-struck Mordheim-inspired ruined frontier town & outskirts camp ---
         self._build_cinderstead_town(rng)
@@ -8600,6 +8611,8 @@ class WorldScene:
                     10.5 * (1.0 - fall) - 0.5,
                     oz + math.cos(time_s * 1.1 + ph) * 0.6,
                 )
+
+        self.cemetery_gate.update(dt, self.data.cemetery_gate_open)
 
         # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
         self._update_overworld_npc_visuals(px, pz, dt_s=dt)

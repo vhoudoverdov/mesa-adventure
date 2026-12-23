@@ -583,6 +583,58 @@ def make_fen_residents(
     ]
 
 
+def make_cemetery_necromancers(cx: float, cz: float, sample_y) -> list[TownsfolkNPC]:
+    """The three exiled necromancers of Gallowmere Cemetery (`world/cemetery_data.py`); offsets are plot-local.
+
+    Flavor only: their craft has no player-facing mechanics yet. The lines hint that it is a separate,
+    shunned school drawing on dark forces, unlike the elemental study of mages such as Fennick.
+    """
+    def npc(npc_id, name, title, lx, lz, facing, **look) -> TownsfolkNPC:
+        x, z = cx + lx, cz + lz
+        return TownsfolkNPC(
+            npc_id=npc_id, name=name, title=title, role="necromancer", zone="overworld",
+            x=x, y=float(sample_y(x, z)), z=z, facing_deg=facing,
+            skin_rgb=(212, 214, 208), faction="exiled", **look,
+        )
+
+    return [
+        npc(
+            "necromancer_morrow", "Morrow Ashgrave", "Exiled Necromancer", -1.4, 2.5, 155.0,
+            robe_primary_rgb=(38, 32, 48), robe_accent_rgb=(104, 72, 132), hair_rgb=(40, 36, 44),
+            hair_style="streaked", held_item="skull_staff", eye_rgb=(96, 156, 120),
+            dialogue_lines=(
+                "Lost, are you? Nobody walks this far into the fen to be cheerful.",
+                "Your mages borrow from flame, frost and storm. What we borrow from expects to be repaid.",
+                "Were we cast out, or did we leave? Both. We were packing before they finished shouting.",
+                "No academy will name our school. A named thing has to be argued with.",
+                "Not today. What we know isn't taught to the merely curious.",
+            ),
+        ),
+        npc(
+            "necromancer_ilse", "Ilse Vantry", "Gravetender", 3.6, -3.7, 165.0,
+            robe_primary_rgb=(30, 40, 40), robe_accent_rgb=(92, 118, 100), hair_rgb=(150, 148, 152),
+            hair_style="hood", held_item="grave_lantern", eye_rgb=(150, 160, 176),
+            dialogue_lines=(
+                "Mind the open one. It's spoken for.",
+                "That prodigy with the scorched sleeves, Fennick? All sparks and footnotes. No necromancer, and lucky for it.",
+                "Fire goes out when you stop feeding it. The things we call don't always.",
+                "The temple would burn these stones to be rid of us. So we don't invite the temple.",
+            ),
+        ),
+        npc(
+            "necromancer_tamsin", "Tamsin Rook", "Keeper of the Black Ledger", -4.4, -1.5, 75.0,
+            robe_primary_rgb=(46, 30, 38), robe_accent_rgb=(132, 124, 110), hair_rgb=(108, 36, 40),
+            hair_style="cropped", held_item="grimoire", book_rgb=(26, 22, 32), eye_rgb=(172, 120, 204),
+            dialogue_lines=(
+                "Close the gate behind you. Or don't. Nothing here is trying to get out. Yet.",
+                "The Crownwatch Library locks its restricted shelves. Our book was never allowed onto one.",
+                "A healer calls a soul back before it's gone. We ask after it goes. Guess which gets a temple.",
+                "It isn't a spell you learn. It's a bargain you keep.",
+            ),
+        ),
+    ]
+
+
 def pick_astrid_dialogue(
     npc: TownsfolkNPC,
     history_texts: list[str] | tuple[str, ...],
