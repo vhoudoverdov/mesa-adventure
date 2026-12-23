@@ -40,6 +40,9 @@ class StoryNoteUI:
             _ui_layer(Entity(parent=self.root, model="quad", scale=scale, color=color.rgba32(*rgba)), layer)
         self._title = self._text("", (0.0, self._PANEL_H * 0.5 - 0.034), 0.90, (252, 220, 128), origin=(0, 0))
         self._body = self._text("", (-self._PANEL_W * 0.5 + 0.034, 0.088), 0.70, (240, 230, 204), origin=(-0.5, 0.5))
+        # Bottom-anchored above the buttons, so it sits in the same place however long the flavor text runs.
+        self._summary = self._text("", (-self._PANEL_W * 0.5 + 0.034, self._button_y + 0.042), 0.70,
+                                   (252, 220, 128), origin=(-0.5, -0.5))
         for name, cx, base in (("primary", -0.11, (38, 96, 58)), ("secondary", 0.11, (86, 66, 48))):
             bg = _ui_layer(Entity(parent=self.root, model="quad", position=(cx, self._button_y),
                                   scale=(0.19, 0.044), color=color.rgba32(*base, 250)), 84)
@@ -60,6 +63,7 @@ class StoryNoteUI:
         body: str,
         *,
         action: str = "",
+        summary: str = "",
         on_primary: Callable[[], None] | None = None,
         secondary_label: str = "",
         on_secondary: Callable[[], None] | None = None,
@@ -69,6 +73,7 @@ class StoryNoteUI:
         self._on_secondary = on_secondary
         self._title.text = title
         self._body.text = wrap_to_width(self._body, body, self._PANEL_W - 0.068)
+        self._summary.text = wrap_to_width(self._summary, f"Goal: {summary}", self._PANEL_W - 0.068) if summary else ""
         self._buttons["primary"][2].text = _PRIMARY_LABELS.get(action, "Close  [Y]")
         cx, bg, label = self._buttons["secondary"]
         bg.enabled = label.enabled = bool(secondary_label)

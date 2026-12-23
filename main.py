@@ -5404,6 +5404,7 @@ class MesaUrsinaApp:
             note.title,
             note.body,
             action=note.action,
+            summary=note.summary,
             on_primary=_primary,
             secondary_label=("Read Notes" if npc_id == story_quests.TABLE_ID else "Talk") if on_talk is not None else "",
             on_secondary=on_talk,
@@ -5426,7 +5427,7 @@ class MesaUrsinaApp:
         self._after_story_change()
         follow = story_quests.next_spec(self.quest_log)
         if follow is not None and follow.giver_npc == npc_id:
-            self._show_story_note(story_quests.StoryNote(follow.title, follow.flavor, "accept", follow.quest_id))
+            self._show_story_note(story_quests.offer_note(follow))
 
     def _try_deliver_quest_to_npc(
         self,

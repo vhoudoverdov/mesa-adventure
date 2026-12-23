@@ -96,6 +96,11 @@ class TestStoryQuests(unittest.TestCase):
         held = [i.item_id for bag in pack.bags for i in bag.slots if i is not None and is_quest_item(i)]
         self.assertEqual(held, [], "every quest item is handed over by the end")
 
+    def test_every_offer_states_its_goal(self) -> None:
+        for spec in sq.STORY_QUESTS:
+            self.assertTrue(spec.summary, spec.quest_id)
+            self.assertEqual(sq.offer_note(spec).summary, spec.summary)
+
     def test_every_objective_has_a_source_and_site(self) -> None:
         granted = {i for s in sq.STORY_QUESTS for i in s.grants}
         granted |= {s.trade.get for s in sq.STORY_QUESTS if s.trade}

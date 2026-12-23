@@ -36,6 +36,12 @@ class TestQuestLogDetailSmoke(unittest.TestCase):
         self.assertIsNone(page.detail_quest_id)
         self.assertTrue(page._rows[0]["root"].enabled)
 
+        # Clicking anywhere on the expanded card does the same as Back.
+        self.assertTrue(page.handle_input("left mouse down", bg.x, bg.y))
+        card = page._detail_bg
+        self.assertTrue(page.handle_input("left mouse down", card.x, card.y))
+        self.assertIsNone(page.detail_quest_id)
+
         page.refresh(game.quest_log)  # leave the shared game as it was
 
 
