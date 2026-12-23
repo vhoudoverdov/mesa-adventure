@@ -39,9 +39,33 @@ class ShopHallWorldData:
         )
         self._aabbs: list[tuple[float, float, float, float]] = [
             (-COUNTER_HALF[0], COUNTER_HALF[0], COUNTER_Z - COUNTER_HALF[1], COUNTER_Z + COUNTER_HALF[1]),
+            # South exit-door standoff so players stop at the closed door face before pressing [F]
+            (-1.10, 1.10, -HALL_HALF_Z, -HALL_HALF_Z + 0.26),
         ]
         for cx, cz, hx, hz in self.racks:
             self._aabbs.append((cx - hx, cx + hx, cz - hz, cz + hz))
+        theme = getattr(site, "theme", "")
+        if theme == "forge":
+            self._aabbs.extend([
+                (-3.98, -3.12, -5.06, -3.42),                      # SW anvil & stone plinth
+                (-2.81, -2.09, -5.01, -4.29),                      # SW quench barrel
+                (HALL_HALF_X - 1.95, HALL_HALF_X - 0.45, -5.58, -4.12),  # SE molten forge hearth
+            ])
+        elif theme == "lodge":
+            self._aabbs.extend([
+                (HALL_HALF_X - 1.00, HALL_HALF_X, 4.95, 6.15),     # NE stone fireplace
+                (-4.08, -3.12, -HALL_HALF_Z + 0.69, -HALL_HALF_Z + 1.21),  # SW firewood stack
+                (3.16, 4.04, -HALL_HALF_Z + 0.36, -HALL_HALF_Z + 1.74),    # SE rolled fur rugs
+            ])
+        elif theme == "tudor_leather":
+            self._aabbs.extend([
+                (-4.08, -2.92, -HALL_HALF_Z + 0.74, -HALL_HALF_Z + 1.36),  # SW saddle horse
+                (3.19, 4.01, -HALL_HALF_Z + 0.54, -HALL_HALF_Z + 1.36),    # SE tanning barrel
+            ])
+        else:  # tudor_cloth
+            for side in (-1.0, 1.0):
+                bx, bz = side * 3.6, -HALL_HALF_Z + 0.85
+                self._aabbs.append((bx - 0.47, bx + 0.47, bz - 0.47, bz + 0.47))
 
     def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
         return 0.0, False

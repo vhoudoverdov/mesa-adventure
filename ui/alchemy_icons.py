@@ -184,7 +184,7 @@ _MOTIFS = {
     "spring_water": _spring_water, "distilled_spirit": _spirit, "honeycomb": _honeycomb, "copper_filings": _filings,
     "cinnabar_dust": _dust, "brine_salt": _salt, "silver_filings": _filings, "moonstone_dust": _moonstone,
     "verdigris_powder": _verdigris, "amber_resin": _amber, "spider_venom": _venom, "ectoplasm": _ectoplasm,
-    "dweller_ichor": _ichor,
+    "dweller_ichor": _ichor, "fen_dew": _spring_water, "wyrd_dust": _moonstone,
 }
 
 
@@ -195,14 +195,29 @@ def build_alchemy_icon(root: Entity, icon_key: str, b: int) -> bool:
     rgb = _rgb(parts[1])
     if parts[0] == "alch_potion":
         quint = parts[2] == "q"
+        tier_ch = parts[3] if len(parts) > 3 else "e"
         glass = (236, 244, 252) if not quint else (255, 240, 176)
-        # Round glass flask: glass rim, liquid, glint, neck, cork
-        _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.009), scale=(0.046, 0.046), color=color.rgb32(*glass)), b)
-        _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.011), scale=(0.038, 0.038), color=color.rgb32(*rgb)), b + 1)
-        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.030, 0.010), color=color.rgb32(*_shade(rgb, 1.25))), b + 2)
-        _ui_layer(Entity(parent=root, model="quad", position=(-0.010, -0.002), scale=(0.007, 0.014), rotation_z=22, color=color.rgb32(255, 255, 255)), b + 3)
-        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.013, 0.014), color=color.rgb32(*glass)), b + 1)
-        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.029), scale=(0.015, 0.009), color=color.rgb32(164, 112, 64)), b + 2)
+        if tier_ch == "d":
+            # Compact slender vial
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.008), scale=(0.030, 0.040), color=color.rgb32(*glass)), b)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.012), scale=(0.022, 0.028), color=color.rgb32(*rgb)), b + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.016), scale=(0.012, 0.012), color=color.rgb32(*glass)), b + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.026), scale=(0.014, 0.008), color=color.rgb32(164, 112, 64)), b + 2)
+        elif tier_ch == "t":
+            # Collared wide decanter
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.010), scale=(0.050, 0.044), color=color.rgb32(*glass)), b)
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.012), scale=(0.042, 0.036), color=color.rgb32(*rgb)), b + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.015), scale=(0.020, 0.008), color=color.rgb32(226, 184, 72)), b + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.022), scale=(0.013, 0.012), color=color.rgb32(*glass)), b + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.031), scale=(0.016, 0.008), color=color.rgb32(164, 112, 64)), b + 2)
+        else:
+            # Round glass flask: glass rim, liquid, glint, neck, cork
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.009), scale=(0.046, 0.046), color=color.rgb32(*glass)), b)
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.011), scale=(0.038, 0.038), color=color.rgb32(*rgb)), b + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.030, 0.010), color=color.rgb32(*_shade(rgb, 1.25))), b + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.010, -0.002), scale=(0.007, 0.014), rotation_z=22, color=color.rgb32(255, 255, 255)), b + 3)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.013, 0.014), color=color.rgb32(*glass)), b + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.029), scale=(0.015, 0.009), color=color.rgb32(164, 112, 64)), b + 2)
         if quint:  # golden sparkle marks the Quintessence (shiny) version
             for sx, sy, sz in ((0.024, 0.024, 0.009), (-0.025, 0.012, 0.006), (0.022, -0.026, 0.006)):
                 _ui_layer(Entity(parent=root, model="quad", position=(sx, sy), scale=(sz, sz), rotation_z=45, color=color.rgb32(255, 232, 120)), b + 4)

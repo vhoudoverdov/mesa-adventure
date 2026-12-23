@@ -24,7 +24,13 @@ class LetterUI:
 
     def __init__(self) -> None:
         self.is_open: bool = False
+        self._built: bool = False
         self.root = Entity(parent=camera.ui, position=(0.0, 0.02), enabled=False)
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         for layer, scale, rgba in (
             (80, (2.8, 2.0), (8, 10, 16, 150)),
             (81, (self._PANEL_W + 0.016, self._PANEL_H + 0.016), (132, 98, 58, 255)),
@@ -46,6 +52,7 @@ class LetterUI:
                               color=color.rgb32(*rgb), use_tags=False), 86)
 
     def open(self, title: str, page: str) -> None:
+        self._ensure_built()
         self._title.text = title
         self._body.text = wrap_page(page, self._WRAP)
         self.is_open = True

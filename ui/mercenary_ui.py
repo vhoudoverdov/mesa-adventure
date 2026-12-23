@@ -183,6 +183,12 @@ class MercenaryHireUI:
         self._root = Entity(parent=camera.ui, enabled=False)
         self._cards: list[Entity] = []
         self._confirm_root: Entity | None = None
+        self._built: bool = False
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
 
         # Backdrop + stone-gold modal frame
         _ui_layer(
@@ -335,6 +341,7 @@ class MercenaryHireUI:
         self.refresh()
 
     def refresh(self) -> None:
+        self._ensure_built()
         self._clear_dynamic()
         cur = self._get_current_merc()
         self._purse_txt.text = f"Purse: {format_copper(self.currency.total_copper)}"
@@ -513,8 +520,8 @@ class MercenaryHireUI:
                     Entity(
                         parent=croot,
                         model="quad",
-                        position=(-0.125, 0.0),
-                        scale=(0.22, 0.048),
+                        position=(-0.140, 0.0),
+                        scale=(0.27, 0.048),
                         color=color.rgb32(120, 82, 44),
                         collider="box",
                     ),
@@ -527,7 +534,7 @@ class MercenaryHireUI:
                         parent=yes_btn,
                         text=f"Confirm Hire {pspec['class_label']}",
                         origin=(0, 0),
-                        scale=(3.4, 15.5),
+                        scale=(2.5, 14.5),
                         color=color.white,
                     ),
                     79,
@@ -536,7 +543,7 @@ class MercenaryHireUI:
                     Entity(
                         parent=croot,
                         model="quad",
-                        position=(0.125, 0.0),
+                        position=(0.105, 0.0),
                         scale=(0.16, 0.048),
                         color=color.rgb32(70, 52, 38),
                         collider="box",
@@ -1164,10 +1171,8 @@ class MercenaryInventoryUI:
             if mouse.left:
                 mx, my = float(mouse.position.x), float(mouse.position.y)
                 if not self._dragging_panel:
-                    # Don't hijack clicks on the padlock icon itself
-                    lx = float(self._root.x) + self._lock_pos[0]
-                    ly = float(self._root.y) + self._lock_pos[1]
-                    over_lock = (abs(mx - lx) <= 0.025 and abs(my - ly) <= 0.025) or self._close_btn.is_pointer_over()
+                    # Don't hijack clicks on the padlock or close icon
+                    over_lock = self._lock_btn.is_pointer_over() or self._close_btn.is_pointer_over()
                     if self.is_pointer_over() and not over_lock:
                         self._dragging_panel = True
                         self._panel_drag_offset = (float(self._root.x) - mx, float(self._root.y) - my)
@@ -1175,8 +1180,9 @@ class MercenaryInventoryUI:
                     ar = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
                     max_x = max(0.25, ar * 0.5 - self._PANEL_W * 0.5 - 0.02)
                     max_y = max(0.08, 0.5 - self._PANEL_H * 0.5 - 0.02)
+                    min_y = -max(0.0, 0.5 - self._PANEL_H * 0.5 - 0.130)
                     nx = max(-max_x, min(max_x, mx + self._panel_drag_offset[0]))
-                    ny = max(-max_y, min(max_y, my + self._panel_drag_offset[1]))
+                    ny = max(min_y, min(max_y, my + self._panel_drag_offset[1]))
                     self._root.x = nx
                     self._root.y = ny
             else:

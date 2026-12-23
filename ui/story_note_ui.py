@@ -25,7 +25,14 @@ class StoryNoteUI:
         self.is_open: bool = False
         self._on_primary: Callable[[], None] | None = None
         self._on_secondary: Callable[[], None] | None = None
+        self._built: bool = False
+        self._buttons: dict[str, tuple[float, Entity, Text]] = {}
         self.root = Entity(parent=camera.ui, position=(0.0, 0.04), enabled=False)
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         for layer, scale, rgba in (
             (80, (2.8, 2.0), (8, 10, 16, 120)),
             (81, (self._PANEL_W + 0.014, self._PANEL_H + 0.014), (168, 132, 76, 242)),
@@ -34,7 +41,6 @@ class StoryNoteUI:
             _ui_layer(Entity(parent=self.root, model="quad", scale=scale, color=color.rgba32(*rgba)), layer)
         self._title = self._text("", (0.0, self._PANEL_H * 0.5 - 0.034), 0.90, (252, 220, 128), origin=(0, 0))
         self._body = self._text("", (-self._PANEL_W * 0.5 + 0.034, 0.088), 0.70, (240, 230, 204), origin=(-0.5, 0.5))
-        self._buttons: dict[str, tuple[float, Entity, Text]] = {}
         for name, cx, base in (("primary", -0.11, (38, 96, 58)), ("secondary", 0.11, (86, 66, 48))):
             bg = _ui_layer(Entity(parent=self.root, model="quad", position=(cx, self._button_y),
                                   scale=(0.19, 0.044), color=color.rgba32(*base, 250)), 84)
@@ -59,6 +65,7 @@ class StoryNoteUI:
         secondary_label: str = "",
         on_secondary: Callable[[], None] | None = None,
     ) -> None:
+        self._ensure_built()
         self._on_primary = on_primary
         self._on_secondary = on_secondary
         self._title.text = title

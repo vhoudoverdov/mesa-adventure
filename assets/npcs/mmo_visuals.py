@@ -180,10 +180,10 @@ class WandererVisual:
         eye_rgb = getattr(prof, "eye_rgb", (64, 44, 30))
         self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
         self._sleeve_ents = [part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)]
-        part((0, -0.44, 0.01), (arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_l)
+        part((0, -0.45, 0.01), (0.084 if is_female else arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_l)
         self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
         self._sleeve_ents.append(part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r))
-        part((0, -0.44, 0.01), (arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_r)
+        part((0, -0.45, 0.01), (0.084 if is_female else arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_r)
         # Held-weapon pivots at each hand (built by `_refresh_gear` from the equipped catalog weapon / shield)
         self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.44, 0.06))
         self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.44, 0.06))

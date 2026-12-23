@@ -130,6 +130,17 @@ def garden_floor_height(cx: float, cz: float, height_fn: HeightFn) -> float:
     return top + 0.05
 
 
+def garden_fountains(cx: float, cz: float, height_fn: HeightFn) -> list[GardenFountain]:
+    """Return the three animated fountain placements inside the walled Royal Garden."""
+    az = garden_axis(cx, cz)
+    gy = garden_floor_height(cx, cz, height_fn)
+    return [
+        GardenFountain(cx + FOUNTAIN_U, gy + 0.045, az, tiers=2, scale=1.1, phase=0.0),
+        GardenFountain(cx + FOUNTAIN_U, gy + 0.03, az + SIDE_FOUNTAIN_V, tiers=1, scale=0.72, phase=1.7),
+        GardenFountain(cx + FOUNTAIN_U, gy + 0.03, az - SIDE_FOUNTAIN_V, tiers=1, scale=0.72, phase=3.1),
+    ]
+
+
 def emit_castle_garden(box: BoxFn, cx: float, cz: float, height_fn: HeightFn) -> list[GardenFountain]:
     """Emit the walled Royal Garden behind Crownwatch Castle; return the animated fountain placements."""
     az = garden_axis(cx, cz)
@@ -432,8 +443,4 @@ def emit_castle_garden(box: BoxFn, cx: float, cz: float, height_fn: HeightFn) ->
     b(front_u - 0.150, body_y0 + 0.275, cv, 0.02, 0.045, 0.07, IRON)  # keyhole circle
 
     # ---- 9. Animated fountains (masonry is emitted by the scene via fountain_props) -------------------
-    return [
-        GardenFountain(cx + FOUNTAIN_U, gy + 0.045, az, tiers=2, scale=1.1, phase=0.0),
-        GardenFountain(cx + FOUNTAIN_U, gy + 0.03, az + SIDE_FOUNTAIN_V, tiers=1, scale=0.72, phase=1.7),
-        GardenFountain(cx + FOUNTAIN_U, gy + 0.03, az - SIDE_FOUNTAIN_V, tiers=1, scale=0.72, phase=3.1),
-    ]
+    return garden_fountains(cx, cz, height_fn)

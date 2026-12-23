@@ -315,7 +315,7 @@ def _attach_socket_pips(root: Entity, item, bin_base: int) -> None:
         if sock_n == 1
         else ((0.005, -0.013) if sock_n == 2 else (0.011, -0.004, -0.019))
     )
-    x_pos = -0.032
+    x_pos = -0.029
     for idx, y_off in enumerate(y_offsets):
         # Outer shadow bezel + metallic rim
         _ui_layer(
@@ -1781,6 +1781,7 @@ class InventoryUI:
         if self._last_info_str != combined:
             self._last_info_str = combined
             self._info_title.text = title_s
+            self._info_title.scale = min(0.72, 0.72 * (38.0 / max(38.0, float(len(title_s)))))
             self._info_desc.text = desc_s
 
     def handle_right_click(self) -> None:

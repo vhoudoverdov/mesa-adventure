@@ -381,9 +381,13 @@ class CombatController:
         f_rad = math.radians(chest.facing_deg)
         pick_x = chest.x + math.sin(f_rad) * 1.15
         pick_z = chest.z + math.cos(f_rad) * 1.15
-        if world is not None and hasattr(world, "resolve_collisions"):
+        if world is not None and hasattr(type(world), "resolve_collisions_3d"):
+            pick_x, pick_z = world.resolve_collisions_3d(pick_x, pick_z, chest.y, player_radius=mercenary.collision_radius)
+        elif world is not None and hasattr(world, "resolve_collisions"):
             pick_x, pick_z = world.resolve_collisions(pick_x, pick_z, player_radius=mercenary.collision_radius)
-        if world is not None and hasattr(world, "sample_ground"):
+        if world is not None and hasattr(type(world), "sample_ground_3d"):
+            mercenary.y = float(world.sample_ground_3d(pick_x, pick_z, chest.y)[0])
+        elif world is not None and hasattr(world, "sample_ground"):
             mercenary.y = float(world.sample_ground(pick_x, pick_z)[0])
         mercenary.x, mercenary.z = pick_x, pick_z
         mercenary.facing_deg = math.degrees(math.atan2(chest.x - mercenary.x, chest.z - mercenary.z))
@@ -3288,11 +3292,19 @@ class CombatController:
                         slot_idx = idx
                         break
                 fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
-                nx, nz = world.resolve_collisions(
-                    px + right_off,
-                    pz + fwd_off,
-                    player_radius=ally.collision_radius,
-                )
+                if hasattr(type(world), "resolve_collisions_3d"):
+                    nx, nz = world.resolve_collisions_3d(
+                        px + right_off,
+                        pz + fwd_off,
+                        ally.y,
+                        player_radius=ally.collision_radius,
+                    )
+                else:
+                    nx, nz = world.resolve_collisions(
+                        px + right_off,
+                        pz + fwd_off,
+                        player_radius=ally.collision_radius,
+                    )
                 ally.x, ally.z = nx, nz
             else:
                 step_x, step_z, new_facing = compute_follower_follow_step(
@@ -3306,17 +3318,33 @@ class CombatController:
                 if new_facing is not None:
                     ally.facing_deg = new_facing
                 if abs(step_x) > 1e-5 or abs(step_z) > 1e-5:
-                    nx, nz = world.resolve_collisions(
-                        ally.x + step_x,
-                        ally.z + step_z,
-                        player_radius=ally.collision_radius,
-                    )
+                    if hasattr(type(world), "resolve_collisions_3d"):
+                        nx, nz = world.resolve_collisions_3d(
+                            ally.x + step_x,
+                            ally.z + step_z,
+                            ally.y,
+                            player_radius=ally.collision_radius,
+                        )
+                    else:
+                        nx, nz = world.resolve_collisions(
+                            ally.x + step_x,
+                            ally.z + step_z,
+                            player_radius=ally.collision_radius,
+                        )
+                    # Guard against sudden vertical cliff step-up in multi-level interiors
+                    if hasattr(type(world), "sample_ground_3d"):
+                        gy_cand, _ = world.sample_ground_3d(nx, nz, ally.y)
+                        if gy_cand - ally.y > 0.72:
+                            nx, nz = ally.x, ally.z
                     if math.hypot(nx - ally.x, nz - ally.z) < math.hypot(step_x, step_z) * 0.25:
                         ally._follow_vx *= 0.35
                         ally._follow_vz *= 0.35
                     ally.x, ally.z = nx, nz
 
-        gy, _ = world.sample_ground(ally.x, ally.z)
+        if hasattr(type(world), "sample_ground_3d"):
+            gy, _ = world.sample_ground_3d(ally.x, ally.z, ally.y)
+        else:
+            gy, _ = world.sample_ground(ally.x, ally.z)
         ally.y = gy
         actual_spd = math.hypot(ally.x - prev_ax, ally.z - prev_az) / max(1e-3, dt)
         if moved or actual_spd > 0.16:
@@ -3466,7 +3494,10 @@ class CombatController:
             if step > 0.0:
                 nx = ally.x + (dx / dist) * step
                 nz = ally.z + (dz / dist) * step
-                nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                if hasattr(type(world), "resolve_collisions_3d"):
+                    nx, nz = world.resolve_collisions_3d(nx, nz, ally.y, player_radius=ally.collision_radius)
+                else:
+                    nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
                 moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
                 ally.x, ally.z = nx, nz
         elif dist < 3.0:
@@ -3474,13 +3505,19 @@ class CombatController:
             step = spd * dt * 0.9
             nx = ally.x - (dx / dist) * step
             nz = ally.z - (dz / dist) * step
-            nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+            if hasattr(type(world), "resolve_collisions_3d"):
+                nx, nz = world.resolve_collisions_3d(nx, nz, ally.y, player_radius=ally.collision_radius)
+            else:
+                nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
             moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
             ally.x, ally.z = nx, nz
         if len(peers) > 1:
             nudge_x, nudge_z = compute_combat_peer_nudge(ally, enemy.x, enemy.z, min(dist, reach * 0.85), peers, dt)
             if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
-                nx, nz = world.resolve_collisions(ally.x + nudge_x, ally.z + nudge_z, player_radius=ally.collision_radius)
+                if hasattr(type(world), "resolve_collisions_3d"):
+                    nx, nz = world.resolve_collisions_3d(ally.x + nudge_x, ally.z + nudge_z, ally.y, player_radius=ally.collision_radius)
+                else:
+                    nx, nz = world.resolve_collisions(ally.x + nudge_x, ally.z + nudge_z, player_radius=ally.collision_radius)
                 if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
                     moved = True
                 ally.x, ally.z = nx, nz

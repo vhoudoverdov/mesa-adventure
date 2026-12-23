@@ -122,7 +122,7 @@ class FortressScene:
         part((0.0, 0.68, 0.205), (0.13, 0.10, 0.04), buckle)
         part((-0.25, 0.68, 0.195), (0.12, 0.14, 0.08), dark)
         part((0.25, 0.68, 0.195), (0.12, 0.14, 0.08), dark)
-        part((0.0, 0.96, 0.188), (0.10, 0.62, 0.03), brown, rot=(0, 0, -28))
+        part((0.0, 0.96, 0.210), (0.10, 0.62, 0.022), brown, rot=(0, 0, -28))
         part((0.0, 0.90, -0.215), (0.48, 0.58, 0.07), dark)
         # Shoulder capelet (the "cloaked" read from Vex's silhouette)
         part((0.0, 1.30, -0.02), (0.74, 0.10, 0.44), black)
@@ -157,8 +157,8 @@ class FortressScene:
             part((0.0, -0.38, 0.0), (0.20, 0.14, 0.22), brown, par=arm)
             part((0.0, -0.46, 0.0), (0.15, 0.13, 0.15), dark, par=arm)
             if spec["prop"] == "daggers":
-                part((0.0, -0.50, 0.19), (0.045, 0.045, 0.34), (190, 198, 210), par=arm)  # blade out of the fist
-                part((0.0, -0.50, 0.09), (0.17, 0.03, 0.04), buckle, par=arm)  # crossguard
+                part((0.0, -0.49, 0.19), (0.045, 0.045, 0.34), (190, 198, 210), par=arm)  # blade out of the fist
+                part((0.0, -0.49, 0.09), (0.17, 0.03, 0.04), buckle, par=arm)  # crossguard
 
         if spec["prop"] == "daggers":  # sheathed spares across the small of the back
             part((-0.18, 0.80, -0.27), (0.05, 0.36, 0.05), (190, 198, 210), rot=(0, 0, 38))
@@ -166,15 +166,15 @@ class FortressScene:
         elif spec["prop"] == "gems":  # swag satchel with glints spilling out
             # Satchel top (0.67) sits below the belt pouch top (0.75) and its front (0.27) clears the pouch front (0.235)
             part((0.36, 0.56, 0.12), (0.18, 0.22, 0.30), brown)
-            part((0.36, 0.66, 0.12), (0.20, 0.03, 0.32), dark)  # flap
+            part((0.36, 0.672, 0.12), (0.20, 0.03, 0.32), dark)  # flap
             for gx, gy, rgb in ((0.33, 0.70, (255, 120, 150)), (0.39, 0.71, (120, 220, 255)), (0.36, 0.73, (255, 214, 96))):
                 part((gx, gy, 0.20), (0.05, 0.05, 0.05), rgb, rot=(0, 45, 0), emissive=True)
             # stolen chain draped on the collar, proud of both collar (z .19) and bandana (z .235) faces
             part((0.0, 1.21, 0.215), (0.24, 0.04, 0.05), (255, 214, 96), emissive=True)
         elif spec["prop"] == "bottles":  # bandolier of unlabeled glass
             for bx, rgb in ((-0.20, (96, 220, 170)), (0.0, (170, 120, 230)), (0.20, (120, 200, 255))):
-                part((bx, 0.64, 0.215), (0.08, 0.18, 0.08), rgb, emissive=True)
-                part((bx, 0.76, 0.215), (0.04, 0.05, 0.04), brown)
+                part((bx, 0.62, 0.252), (0.08, 0.18, 0.08), rgb, emissive=True)
+                part((bx, 0.74, 0.252), (0.04, 0.05, 0.04), brown)
 
     def set_fence_open(self, is_open: bool) -> None:
         if self._fence_root is not None and bool(self._fence_root.enabled) != bool(is_open):

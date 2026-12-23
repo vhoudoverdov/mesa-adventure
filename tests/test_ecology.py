@@ -208,12 +208,9 @@ class TestHooks(unittest.TestCase):
         self.assertTrue(any("summer" in e.text.lower() for e in hist.entries))
 
     def test_long_run_through_emergence_stays_sane(self) -> None:
-        em = EmergenceManager(seed=6)
-        em.history = WorldHistory()
-        # Full 100-day 4-season realm year + rollover into year 2 (21 Moot cycles)
-        for _ in range(24 * 105):
-            em.history.advance_hours(1.0)
-            em.tick_game_hours(1.0)
+        from tests._mesa_base import get_shared_emergence_year_run
+
+        em, _hist, _samples = get_shared_emergence_year_run()
         for g in ("ore", "herbs", "fish"):
             self.assertGreater(em.market.index(g), 0.0)
         self.assertGreater(min(p.pop / p.spec.cap for p in em.ecology.pools.values()), 0.05)

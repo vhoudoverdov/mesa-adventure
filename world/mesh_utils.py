@@ -119,11 +119,11 @@ def _get_model_triangles(model: Any) -> tuple[np.ndarray, np.ndarray | None]:
             stem = mname.split(".")[0]
             src = mesh_importer.imported_meshes.get(stem)
             if src is None or not getattr(src, "vertices", None):
-                src = mesh_importer.load_model(stem, application.asset_folder, use_deepcopy=True)
+                src = mesh_importer.load_model(
+                    stem, application.internal_models_compressed_folder, use_deepcopy=True
+                )
                 if src is None:
-                    src = mesh_importer.load_model(
-                        stem, application.internal_models_compressed_folder, use_deepcopy=True
-                    )
+                    src = mesh_importer.load_model(stem, application.asset_folder, use_deepcopy=True)
         if src is not None and getattr(src, "vertices", None):
             res = _triangulate_mesh_data(src)
         elif hasattr(model, "findAllMatches"):
@@ -871,6 +871,32 @@ def destroy_scene_light(light: Any) -> None:
 
 
 _TEXT_FONT_FIX_INSTALLED: bool = False
+_TEXTURE_DEL_FIX_INSTALLED: bool = False
+
+
+def install_texture_del_fix() -> None:
+    """Ensure Ursina's `Texture(PandaTexture)` branch initializes `_cached_image = None`.
+
+    Stock Ursina only sets `self._cached_image` in the `Path` and `PIL.Image` branches of
+    `Texture.__init__`, so procedural `Texture(PandaTexture)` instances raise `AttributeError`
+    inside `Texture.__del__` (and `.width`/`.height`) when garbage-collected or at shutdown.
+    """
+    global _TEXTURE_DEL_FIX_INSTALLED
+    if _TEXTURE_DEL_FIX_INSTALLED:
+        return
+    try:
+        from ursina import Texture
+
+        orig_init = Texture.__init__
+
+        def _safe_texture_init(self, *args, **kwargs):
+            self._cached_image = None
+            orig_init(self, *args, **kwargs)
+
+        Texture.__init__ = _safe_texture_init
+        _TEXTURE_DEL_FIX_INSTALLED = True
+    except Exception:
+        pass
 
 
 def install_text_font_cache_fix() -> None:
@@ -930,6 +956,7 @@ def install_text_font_cache_fix() -> None:
         _TEXT_FONT_FIX_INSTALLED = True
     except Exception:
         pass
+    install_texture_del_fix()
 
 
 def flush_panda_state_caches(*, flush_geom_cache: bool = False) -> tuple[int, int]:

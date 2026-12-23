@@ -170,7 +170,7 @@ class CatchBookUI:
         # --- The book: leather cover, gold trim, two parchment pages split by a spine -------------------
         px0, px1 = self._PAGE_X0, self._PAGE_X1
         spx = self._SPINE_X
-        cover_cx = (px0 + px1) / 2.0 + 0.02
+        cover_cx = (px0 + px1) / 2.0
         def _ring(w_: float, h_: float, t_: float, rgb_: tuple[int, int, int], layer: int) -> None:
             # hollow frame (4 strips): a solid cover quad would hide the 3D plate window cut into the right page
             _quad(cover_cx, h_ / 2.0 - t_ / 2.0, w_, t_, rgb_, layer)
@@ -199,8 +199,8 @@ class CatchBookUI:
         _quad(spx, 0.0, 0.006, 0.80, TRIM_BRONZE, 12)  # spine
 
         # Left page: title, progress line, profession level + XP bar (top right), filter chips
-        self.page_title = ui_layer(Text(parent=self.ui_root, text="", position=(self._GRID_X0, 0.392), scale=1.5, color=rgb(INK), use_tags=False), 30)
-        self.page_sub = ui_layer(Text(parent=self.ui_root, text="", position=(self._GRID_X0, 0.343), scale=0.8, color=rgb(TRIM_BRONZE), use_tags=False), 30)
+        self.page_title = ui_layer(Text(parent=self.ui_root, text="", position=(self._GRID_X0, 0.395), scale=1.42, color=rgb(INK), use_tags=False), 30)
+        self.page_sub = ui_layer(Text(parent=self.ui_root, text="", position=(self._GRID_X0, 0.338), scale=0.8, color=rgb(TRIM_BRONZE), use_tags=False), 30)
         right = self._GRID_X0 + self._GRID_W
         self.level_text = ui_layer(Text(parent=self.ui_root, text="", origin=(0.5, 0.5), position=(right, 0.392), scale=0.95, color=rgb(INK), use_tags=False), 30)
         self._xp_track = _quad(right - self._XP_W / 2.0, 0.357, self._XP_W, 0.010, PARCHMENT_DEEP, 12)
@@ -294,9 +294,9 @@ class CatchBookUI:
 
         # Right page: specimen info under the plate
         ix = qx0 + 0.005
-        self.card_title = ui_layer(Text(parent=self.ui_root, text="", position=(ix, py0 - 0.022), scale=1.3, color=rgb(INK), use_tags=False), 30)
-        self.card_meta = ui_layer(Text(parent=self.ui_root, text="", position=(ix, py0 - 0.082), scale=0.74, color=rgb(INK), use_tags=False), 30)
-        self.card_lore = ui_layer(Text(parent=self.ui_root, text="", position=(ix, -0.318), scale=0.74, color=rgb(TRIM_BRONZE), use_tags=False), 30)
+        self.card_title = ui_layer(Text(parent=self.ui_root, text="", position=(ix, py0 - 0.016), scale=1.24, color=rgb(INK), use_tags=False), 30)
+        self.card_meta = ui_layer(Text(parent=self.ui_root, text="", position=(ix, py0 - 0.072), scale=0.72, color=rgb(INK), use_tags=False), 30)
+        self.card_lore = ui_layer(Text(parent=self.ui_root, text="", position=(ix, -0.300), scale=0.70, color=rgb(TRIM_BRONZE), use_tags=False), 30)
 
         # Ribbon bookmarks on the right edge: one per tab, colour-coded by group, each carrying its progress count
         self._tab_buttons: dict[str, Button] = {}

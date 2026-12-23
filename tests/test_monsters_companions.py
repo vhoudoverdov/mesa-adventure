@@ -5,6 +5,7 @@ import math
 
 from tests._mesa_base import (
     MesaWorldTestCase,
+    get_wiki_data,
     Aquatic,
     Badger,
     Bear,
@@ -145,6 +146,90 @@ def _coplanar_violations(
                         if abs(fa - fb) < eps:
                             out.append(f"{tag} {nm} planar#{i}({fa:.3f}) vs planar#{j}({fb:.3f})")
     return out
+
+
+def _coplanar_obb_violations(
+    tag: str,
+    node: dict | None,
+    eps: float = 0.0059,
+    min_ov: float = 0.004,
+) -> list[str]:
+    """Full 3D OBB face-plane coplanar Z-fighting detector across arbitrarily rotated cubes."""
+    import math
+    import numpy as np
+
+    if not node:
+        return []
+
+    def _rot_yxz(rx_d: float, ry_d: float, rz_d: float) -> np.ndarray:
+        rx, ry, rz = math.radians(rx_d), math.radians(ry_d), math.radians(-rz_d)
+        cx, sx = math.cos(rx), math.sin(rx)
+        cy, sy = math.cos(ry), math.sin(ry)
+        cz, sz = math.cos(rz), math.sin(rz)
+        Rx = np.array([[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]], dtype=np.float64)
+        Ry = np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]], dtype=np.float64)
+        Rz = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+        return Ry @ Rx @ Rz
+
+    faces: list[tuple] = []
+
+    def walk(n: dict, pmat: np.ndarray, path: str) -> None:
+        lp, lr, ls = n.get("p", [0.0] * 3), n.get("r", [0.0] * 3), n.get("s", [1.0] * 3)
+        M_loc = np.eye(4, dtype=np.float64)
+        M_loc[:3, :3] = _rot_yxz(lr[0], lr[1], lr[2]) @ np.diag([float(ls[0]), float(ls[1]), float(ls[2])])
+        M_loc[:3, 3] = [float(lp[0]), float(lp[1]), float(lp[2])]
+        M = pmat @ M_loc
+        if n.get("m") == "cube" and "c" in n:
+            rgb = tuple(round(float(x) * 255) for x in n["c"][:3])
+            A, c = M[:3, :3], M[:3, 3]
+            e0, e1, e2 = 0.5 * A[:, 0], 0.5 * A[:, 1], 0.5 * A[:, 2]
+            for ek, u, v, ax_nm in ((e0, e1, e2, "X"), (e1, e2, e0, "Y"), (e2, e0, e1, "Z")):
+                if np.linalg.norm(u) < 1e-5 or np.linalg.norm(v) < 1e-5:
+                    continue
+                rn = np.cross(u, v)
+                nl = float(np.linalg.norm(rn))
+                if nl < 1e-8:
+                    continue
+                un = rn / nl
+                rad = float(np.linalg.norm(u) + np.linalg.norm(v))
+                for sgn, sl in ((-1.0, "-"), (1.0, "+")):
+                    ov = sgn * ek
+                    nv = un if float(np.dot(un, ov)) >= 0.0 else -un
+                    faces.append((c + ov, nv, u, v, rad, rgb, f"{path}({sl}{ax_nm})", path))
+        for i, ch in enumerate(n.get("ch", [])):
+            walk(ch, M, f"{path}/{i}")
+
+    walk(node, np.eye(4, dtype=np.float64), "r")
+    hits: list[str] = []
+    for i in range(len(faces)):
+        fc1, n1, u1, v1, r1, rgb1, p1, b1 = faces[i]
+        for j in range(i + 1, len(faces)):
+            fc2, n2, u2, v2, r2, rgb2, p2, b2 = faces[j]
+            if b1 == b2 or rgb1 == rgb2:
+                continue
+            if float(np.dot(n1, n2)) < 0.9985:
+                continue
+            diff = fc2 - fc1
+            if abs(float(np.dot(diff, n1))) >= eps:
+                continue
+            if float(np.linalg.norm(diff)) > r1 + r2 + 0.01:
+                continue
+            ok = True
+            for ax in (u1, v1, u2, v2):
+                al = float(np.linalg.norm(ax))
+                if al < 1e-7:
+                    continue
+                d_ax = ax / al
+                c1 = float(np.dot(fc1, d_ax))
+                e_1 = abs(float(np.dot(u1, d_ax))) + abs(float(np.dot(v1, d_ax)))
+                c2 = float(np.dot(fc2, d_ax))
+                e_2 = abs(float(np.dot(u2, d_ax))) + abs(float(np.dot(v2, d_ax)))
+                if min(c1 + e_1, c2 + e_2) - max(c1 - e_1, c2 - e_2) <= min_ov:
+                    ok = False
+                    break
+            if ok:
+                hits.append(f"{tag} {p1} vs {p2}")
+    return hits
 
 
 class TestMonstersAndCompanions(MesaWorldTestCase):
@@ -541,7 +626,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         # Explorer's Guide exports both Goblin and Orc with their weapons & 3D models
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         by_id = {m["id"]: m for m in wiki_data["monsters"]}
         self.assertIn("goblin", by_id)
         self.assertIn("orc", by_id)
@@ -594,7 +679,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         # Explorer's Guide exports both Ogre and Ogre Mage with Humanoid family & 3D models
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         by_id = {m["id"]: m for m in wiki_data["monsters"]}
         self.assertIn("ogre", by_id)
         self.assertIn("ogre_mage", by_id)
@@ -691,7 +776,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         # Wiki palette deduplication: zero duplicate paint names across all monsters, biomes & professions!
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         self.assertIn("brown_horse", {m["id"] for m in wiki_data["monsters"]})
         for sec in ("monsters", "biomes", "professions"):
             for entry in wiki_data[sec]:
@@ -1743,7 +1828,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         from pathlib import Path
 
         root = Path(__file__).resolve().parent.parent
-        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_data = get_wiki_data()
         by_id = {m["id"]: m for m in wiki_data["monsters"]}
 
         audited_ids = (
@@ -2612,6 +2697,54 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         self.assertEqual(violations, [], f"Equipped armor coplanar Z-fighting detected: {violations[:10]}")
 
+    def test_pet_rigs_status_glyphs_royals_and_fence_thieves_have_no_coplanar_faces(self) -> None:
+        """Full 3D OBB coplanar check across all 6 PetRigs, all 6 status glyphs, Castle Royals, and Fence Thieves."""
+        from unittest.mock import patch
+        from assets.items.pet_catalog import PET_SPECS
+        from assets.pets import visuals as pet_vis
+        from core.ursina_headless_shim import _ShimColor, _ShimEntity
+        from ui import spell_fx_shapes as sfx
+        from wiki.export import _serialize_entity
+        from world import castle_royals as cr
+        from world import fortress_scene as fs
+
+        violations: list[str] = []
+        with patch.multiple(pet_vis, Entity=_ShimEntity, color=_ShimColor):
+            for spec in PET_SPECS:
+                rig = pet_vis.build_pet_rig(spec, _ShimEntity(name="root"), batch=False)
+                node, _ = _serialize_entity(rig.root, set())
+                violations += _coplanar_obb_violations(f"pet:{spec.visual_shape}", node)
+
+        with patch.multiple(sfx, Entity=_ShimEntity, color=_ShimColor):
+            for kind in ("poison", "frailty", "silence", "sleep", "dread", "charm"):
+                root = sfx.build_status_glyph(kind, _ShimEntity(name="root"))
+                root.enabled = True
+                node, _ = _serialize_entity(root, set())
+                violations += _coplanar_obb_violations(f"glyph:{kind}", node)
+
+        royal_root = _ShimEntity(name="royals")
+        def _span(x0, x1, y0, y1, z0, z1, rgb, emissive=False):
+            _ShimEntity(
+                parent=royal_root,
+                model="cube",
+                position=((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5),
+                scale=(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)),
+                color=_ShimColor.rgb32(*rgb),
+            )
+        cr.build_king(_span, 0.0)
+        cr.build_queen(_span, 0.0)
+        r_node, _ = _serialize_entity(royal_root, set())
+        violations += _coplanar_obb_violations("castle_royals", r_node)
+
+        with patch.multiple(fs, Entity=_ShimEntity, color=_ShimColor):
+            for idx, spec in enumerate(fs._FENCE_THIEVES):
+                t_root = _ShimEntity(name=f"thief_{idx}")
+                fs.FortressScene._build_fence_thief(t_root, 0.0, 0.0, spec)
+                t_node, _ = _serialize_entity(t_root, set())
+                violations += _coplanar_obb_violations(f"fence_thief:{idx}", t_node)
+
+        self.assertEqual(violations, [], f"3D OBB coplanar violations detected: {violations[:12]}")
+
     def test_monster_level_taxonomy_and_scaling(self) -> None:
         from assets.monsters import MONSTER_TYPES, Monster, spawn_monster
         from core.leveling import (
@@ -2863,7 +2996,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         import json
 
         root = Path(__file__).resolve().parent.parent
-        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        data = get_wiki_data()
         entry = next(m for m in data["monsters"] if m["id"] == "merc_hedge_mage")
         listed = {sp["id"] for sp in entry["equipment"]["spells"]}
         self.assertEqual(listed, non_wizard)

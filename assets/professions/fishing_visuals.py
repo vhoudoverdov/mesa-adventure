@@ -195,8 +195,8 @@ def create_fish_entity(
             rot=(sgn * 16.0, sgn * -28.0, 12.0),
         )
         box(
-            (0.14 * bl, -0.16 * bh, z_pec + sgn * 0.04),
-            (0.20 * bl, 0.07 * bh, 0.14),
+            (0.15 * bl, -0.17 * bh, z_pec + sgn * 0.048),
+            (0.14 * bl, 0.055 * bh, 0.12),
             fin_web,
             rot=(sgn * 16.0, sgn * -28.0, 12.0),
         )

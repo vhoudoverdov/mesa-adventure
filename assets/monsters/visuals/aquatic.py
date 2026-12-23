@@ -80,7 +80,7 @@ class BarnacledHulkVisual:
             for idx_l, lz in enumerate((-0.44, 0.0, 0.40)):
                 leg_piv = Entity(parent=self.body_pivot, position=(side * 0.82, 0.60, lz))
                 part((side * 0.28, 0.04, 0.0), (0.58, 0.16, 0.16), shell_dark, par=leg_piv, rot=(0, 0, side * 14))
-                part((side * 0.58, -0.28, 0.0), (0.18, 0.64, 0.16), shell_red, par=leg_piv, rot=(0, 0, -side * 18))
+                part((side * 0.58, -0.28, 0.0), (0.18, 0.64, 0.132), shell_red, par=leg_piv, rot=(0, 0, -side * 18))
                 self._legs.append((leg_piv, side, idx_l * 1.9))
 
         # Two MASSIVE front melee pincer-claws (left & right articulated pivots)

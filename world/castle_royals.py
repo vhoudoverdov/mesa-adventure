@@ -159,13 +159,13 @@ def build_king(span: Span, fy: float, cx: float = KING_THRONE_X) -> None:
         lo, hi = sorted((s * 0.045, s * 0.135))
         b(lo, hi, 2.3, 2.33, 14.0, 14.02, BEARD)
     b(-0.025, 0.025, 2.2, 2.26, 13.97, 14.02, SKIN_DARK)
-    b(-0.18, 0.18, 2.05, 2.15, 13.99, 14.04, BEARD)
+    b(-0.18, 0.18, 2.03, 2.15, 13.99, 14.04, BEARD)
     b(-0.14, 0.14, 2.15, 2.2, 13.97, 14.04, BEARD)
     b(-0.22, 0.22, 2.36, 2.52, 14.0, 14.42, BEARD)
     b(-0.23, 0.23, 2.1, 2.36, 14.38, 14.43, BEARD)
     for s in (-1.0, 1.0):
         lo, hi = sorted((s * 0.2, s * 0.23))
-        b(lo, hi, 2.1, 2.36, 14.04, 14.38, BEARD)
+        b(lo, hi, 2.1, 2.36, 14.04, 14.36, BEARD)
     # Golden crown: band, eight points, ruby
     b(-0.24, 0.24, 2.52, 2.64, 13.96, 14.44, GOLD)
     for dx0, dx1 in ((-0.21, -0.15), (-0.035, 0.035), (0.15, 0.21)):
@@ -213,7 +213,7 @@ def build_queen(span: Span, fy: float, cx: float = QUEEN_THRONE_X) -> None:
     b(-0.36, 0.36, 0.52, 1.1, 13.62, 13.77, VIOLET_DARK)
     b(-0.44, 0.44, 0.4, 0.52, 13.55, 13.8, SILVER)
     b(-0.12, 0.12, 0.52, 1.4, 13.59, 13.62, IVORY)
-    b(-0.12, 0.12, 1.4, 1.43, 13.59, 13.98, IVORY)
+    b(-0.12, 0.12, 1.4, 1.43, 13.59, 13.94, IVORY)
     # Bodice, silver belt, ivory stomacher, collar
     b(-0.27, 0.27, 1.1, 1.85, 13.98, 14.3, VIOLET)
     b(-0.29, 0.29, 1.4, 1.48, 13.95, 14.33, SILVER)

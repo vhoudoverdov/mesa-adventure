@@ -72,7 +72,8 @@ class TestOgreWarlordMonster(unittest.TestCase):
         from tests.test_monsters_companions import _coplanar_violations
 
         root = Path(__file__).resolve().parent.parent
-        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        from tests._mesa_base import get_wiki_data
+        data = get_wiki_data()
         by_id = {m["id"]: m for m in data["monsters"]}
         self.assertIn("ogre_warlord", by_id)
         self.assertEqual(by_id["ogre_warlord"]["family"], "humanoid")
@@ -772,7 +773,8 @@ class TestYetiPatriarchWorldBoss(unittest.TestCase):
         from tests.test_monsters_companions import _coplanar_violations
 
         root = Path(__file__).resolve().parent.parent
-        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        from tests._mesa_base import get_wiki_data
+        data = get_wiki_data()
         by_id = {m["id"]: m for m in data["monsters"]}
         self.assertIn("yeti_patriarch", by_id)
         self.assertEqual(by_id["yeti_patriarch"]["family"], "beast")

@@ -772,10 +772,14 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
             self._trough.color = color.rgba32(*self._ERRAND_TROUGH)
             self._fill.color = color.rgb32(*self._ERRAND_FILL)
             self._highlight.color = color.rgba32(*self._ERRAND_HIGHLIGHT)
+            self._trough.x = 0.018
+            self._trough.scale_x = 0.296
         else:
             self._trough.color = color.rgba32(62, 30, 10, 240)
             self._fill.color = color.rgb32(226, 122, 26)
             self._highlight.color = color.rgba32(255, 184, 82, 165)
+            self._trough.x = 0.0
+            self._trough.scale_x = self._bar_w
 
     def update_errand(self, errand, *, show_hud: bool = True) -> None:
         """Errand view: blue bar that fills as the mercenary's quest turn-in timer runs, with an hourglass."""

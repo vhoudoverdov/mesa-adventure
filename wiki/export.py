@@ -1932,11 +1932,23 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
     """Build a crisp, solidly connected blocky 3D specimen model for any Item in `ITEM_CATALOG`."""
     import math as _m
 
+    from assets.items.item_models_3d import (
+        emit_arcane_focus_3d,
+        emit_bow_3d,
+        emit_dagger_3d,
+        emit_familiar_for_wiki,
+        emit_gem_3d,
+        emit_profession_tool_3d,
+        emit_trinket_3d,
+    )
     from assets.items.sword_catalog import get_sword_visual
 
     parts: list[dict[str, Any]] = []
     icon = getattr(item_obj, "icon_key", "") or getattr(item_obj, "id", "")
     sub = getattr(item_obj, "subtype", "")
+
+    def _emit_3d(pos, sc, rgb, rot=(0.0, 0.0, 0.0), emissive: bool = False, model: str = "cube") -> None:
+        parts.append(_diorama_part(model, pos, sc, rgb, rot=rot, unlit=emissive))
 
     def _add_chain(
         pts: list[tuple[float, float]],
@@ -2100,33 +2112,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 3.68, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
         ])
     elif icon == "twin_daggers":
-        # Matched pair of rogue daggers crossed through a stitched leather twin-frog clasp (tinted per item)
-        leather_d = (58, 44, 36)
-        gunmetal = tuple(getattr(item_obj, "accent_rgb", (104, 112, 128)))
-        fuller = (72, 78, 92)
-        steel = tuple(getattr(item_obj, "primary_rgb", (214, 226, 240)))
-        steel_tip = tuple(min(255, int(c * 1.12 + 12)) for c in steel)
-        parts.extend([
-            _diorama_part("cube", (0.0, 0.95, 0.0), (0.28, 0.16, 0.24), leather_d),
-            _diorama_part("cube", (0.0, 0.95, 0.132), (0.11, 0.11, 0.032), gunmetal),
-        ])
-        for side, z_off, rz in ((-1, -0.09, -22.0), (1, 0.09, 22.0)):
-            cx = side * 0.22
-            # Helper to place tilted parts along the dagger's 2D axis (angle rz from +Y)
-            rad = _m.radians(rz)
-            ux, uy = _m.sin(rad), _m.cos(rad)
-            def _dpt(along_y: float, lat_x: float = 0.0) -> tuple[float, float, float]:
-                return (cx + ux * (along_y - 0.95) + uy * lat_x, 0.95 + uy * (along_y - 0.95) - ux * lat_x, z_off)
-            parts.extend([
-                _diorama_part("cube", _dpt(0.10), (0.14, 0.11, 0.12), gunmetal, rot=(0, 0, rz)),
-                _diorama_part("cube", _dpt(0.34), (0.095, 0.38, 0.095), leather_d, rot=(0, 0, rz)),
-                _diorama_part("cube", _dpt(0.56), (0.44, 0.085, 0.10), gunmetal, rot=(0, 0, rz)),
-                _diorama_part("cube", _dpt(0.61, -0.20), (0.13, 0.075, 0.085), steel, rot=(0, 0, rz - 24.0)),
-                _diorama_part("cube", _dpt(0.61, 0.20), (0.13, 0.075, 0.085), steel, rot=(0, 0, rz + 24.0)),
-                _diorama_part("cube", _dpt(1.12), (0.16, 1.04, 0.058), steel, rot=(0, 0, rz)),
-                _diorama_part("cube", _dpt(1.06), (0.055, 0.78, 0.076), fuller, rot=(0, 0, rz)),
-                _diorama_part("cube", _dpt(1.74), (0.095, 0.24, 0.044), steel_tip, rot=(0, 0, rz)),
-            ])
+        emit_dagger_3d(_emit_3d, item_obj, orientation="wiki", twin=True)
     elif icon == "crossbow":
         # Solidly connected one-handed crossbow / arbalest with bowed steel prod limbs, taut string & nocked bolt
         tiller_w = tuple(getattr(item_obj, "primary_rgb", (116, 74, 42)))
@@ -2234,19 +2220,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 _diorama_part("sphere", (bx - 0.06, by + 0.07, bz + 0.10), (0.11, 0.11, 0.11), clay_hi),
             ])
     elif icon == "bow" or sub == "bow":
-        # Solidly connected curved bow stave + grip + horn nocks + taut bowstring
-        wood_c = tuple(getattr(item_obj, "wood_rgb", (146, 94, 52)))
-        trim_c = tuple(getattr(item_obj, "trim_rgb", (214, 186, 108)))
-        grip_c = (84, 54, 34)
-        str_c = (236, 232, 218)
-        bow_pts = [(-0.28, 0.12), (0.14, 0.56), (0.24, 1.04), (0.14, 1.52), (-0.28, 1.96)]
-        _add_chain(bow_pts, [0.09, 0.11, 0.11, 0.09], 0.10, [wood_c, wood_c, wood_c, wood_c], overlap=0.06)
-        parts.extend([
-            _diorama_part("cube", (0.24, 1.04, 0.0), (0.14, 0.30, 0.14), grip_c),
-            _diorama_part("cube", (-0.28, 0.12, 0.0), (0.13, 0.13, 0.13), trim_c),
-            _diorama_part("cube", (-0.28, 1.96, 0.0), (0.13, 0.13, 0.13), trim_c),
-            _diorama_part("cube", (-0.28, 1.04, 0.0), (0.032, 1.86, 0.032), str_c, unlit=True),
-        ])
+        emit_bow_3d(_emit_3d, item_obj, orientation="wiki")
     elif icon == "arrows" or sub == "arrows":
         # Solidly connected leather-bound quiver bundle of 5 fletched arrows
         wrap_leather = (96, 58, 36)
@@ -2265,26 +2239,9 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 _diorama_part("cube", (bx, 0.26 + y_sh, bz), (0.12, 0.24, 0.026), fletch_c),
             ])
     elif icon == "dagger":
-        # Single finesse dagger with guard, grip, and pommel
-        blade_c = tuple(getattr(item_obj, "blade_rgb", (204, 216, 234)))
-        hilt_c = tuple(getattr(item_obj, "hilt_rgb", (186, 152, 74)))
-        parts.extend([
-            _diorama_part("cube", (0.0, 0.30, 0.0), (0.13, 0.44, 0.13), (96, 62, 38)),
-            _diorama_part("sphere", (0.0, 0.10, 0.0), (0.17, 0.17, 0.17), hilt_c),
-            _diorama_part("cube", (0.0, 0.56, 0.0), (0.46, 0.10, 0.15), hilt_c),
-            _diorama_part("cube", (0.0, 1.12, 0.0), (0.16, 1.06, 0.06), blade_c),
-            _diorama_part("cube", (0.0, 1.70, 0.0), (0.09, 0.24, 0.05), blade_c),
-        ])
+        emit_dagger_3d(_emit_3d, item_obj, orientation="wiki", twin=False)
     elif icon == "gem" or getattr(item_obj, "category", "") == "gem":
-        # Brilliant-cut faceted socketable gemstone
-        g_rgb = tuple(getattr(item_obj, "gem_rgb", (126, 184, 246)))
-        g_hi = tuple(min(255, int(c * 1.25)) for c in g_rgb)
-        g_dk = tuple(max(18, int(c * 0.72)) for c in g_rgb)
-        parts.extend([
-            _diorama_part("cube", (0.0, 0.96, 0.0), (0.64, 0.54, 0.64), g_rgb, rot=(0, 45, 0)),
-            _diorama_part("cube", (0.0, 1.26, 0.0), (0.44, 0.26, 0.44), g_hi, rot=(0, 45, 0)),
-            _diorama_part("cube", (0.0, 0.64, 0.0), (0.42, 0.28, 0.42), g_dk, rot=(0, 45, 0)),
-        ])
+        emit_gem_3d(_emit_3d, item_obj)
     elif icon == "tundra_gothic_axe":
         # Oversized northern two-handed double-bitted gothic battle-axe
         haft_w = (112, 82, 54)
@@ -2323,19 +2280,9 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("sphere", (0.0, 2.66, 0.0), (0.16, 0.16, 0.16), (132, 92, 54)),
         ])
     elif icon == "cantors_apprentice_stave" or sub == "staff":
-        # Carved arcane stave crowned with gilded collar, prongs & glowing focus crystal orb
-        shaft_rgb = tuple(getattr(item_obj, "primary_rgb", (84, 54, 34)))
-        wrap_rgb = tuple(getattr(item_obj, "accent_rgb", (36, 62, 128)))
+        # Branch on base_weapon (Wand, Distaff, Divining Rod, Blasting Rod, Staff) via shared 3D builder
         crys_rgb = tuple(getattr(item_obj, "crystal_rgb", (96, 214, 255)))
-        parts.extend([
-            _diorama_part("cube", (0.0, 0.08, 0.0), (0.15, 0.14, 0.15), (218, 178, 72)),
-            _diorama_part("cube", (0.0, 1.26, 0.0), (0.125, 2.30, 0.125), shaft_rgb),
-            _diorama_part("cube", (0.0, 1.02, 0.0), (0.148, 0.50, 0.148), wrap_rgb),
-            _diorama_part("cube", (0.0, 2.42, 0.0), (0.24, 0.16, 0.24), (218, 178, 72)),
-            _diorama_part("cube", (-0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
-            _diorama_part("cube", (0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
-            _diorama_part("sphere", (0.0, 2.68, 0.0), (0.28, 0.30, 0.28), crys_rgb, unlit=True),
-        ])
+        emit_arcane_focus_3d(_emit_3d, item_obj, orientation="wiki", crystal_rgb=crys_rgb)
     elif get_sword_visual(icon) is not None:
         # Spec-driven catalog sword: one connected stack pommel -> grip -> guard -> blade (+ fuller/tip)
         vis = get_sword_visual(icon)
@@ -2476,56 +2423,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 0.48, 0.0), (0.62, 0.13, 0.15), (206, 214, 226)),
             _diorama_part("cube", (0.0, 1.18, 0.0), (0.22, 1.28, 0.075), (218, 228, 242)),
         ])
-    elif icon == "sickle" or sub == "sickle":
-        # Connected botanical crescent sickle with timber handle and arched blade
-        p_rgb = tuple(getattr(item_obj, "primary_rgb", (206, 218, 234)))
-        a_rgb = tuple(getattr(item_obj, "accent_rgb", (132, 88, 52)))
-        parts.extend([
-            _diorama_part("cube", (-0.18, 0.42, 0.0), (0.14, 0.72, 0.14), a_rgb),
-            _diorama_part("cube", (-0.18, 0.80, 0.0), (0.18, 0.12, 0.18), (196, 162, 74)),
-        ])
-        _add_chain(
-            [(-0.18, 0.84), (-0.22, 1.24), (0.06, 1.54), (0.48, 1.58), (0.76, 1.36)],
-            [0.12, 0.11, 0.10, 0.08],
-            0.06,
-            [p_rgb, p_rgb, p_rgb, p_rgb],
-            overlap=0.06,
-        )
-    elif icon == "pickaxe" or sub == "pickaxe":
-        # Sturdy carved timber haft + iron collar + smoothly arched connected pickaxe head
-        parts.extend([
-            _diorama_part("cube", (0.0, 0.86, 0.0), (0.13, 1.68, 0.13), (132, 86, 50)),
-            _diorama_part("cube", (0.0, 1.56, 0.0), (0.24, 0.22, 0.22), (96, 104, 116)),
-        ])
-        _add_chain(
-            [(-0.84, 1.24), (-0.42, 1.52), (0.0, 1.60), (0.42, 1.52), (0.84, 1.24)],
-            [0.10, 0.145, 0.145, 0.10],
-            0.13,
-            [(224, 232, 244), (186, 196, 210), (186, 196, 210), (224, 232, 244)],
-            overlap=0.06,
-        )
-    elif icon == "fishing_rod" or sub == "fishing_rod":
-        # Continuous gently curving timber rod + brass reel + line anchored at tip + red-and-white bobber
-        rod_pts = [(-0.56, 0.08), (-0.36, 0.50), (-0.12, 1.04), (0.16, 1.54), (0.46, 1.92)]
-        _add_chain(
-            rod_pts,
-            [0.105, 0.078, 0.058, 0.042],
-            0.095,
-            [(104, 66, 38), (146, 100, 58), (168, 120, 72), (192, 144, 92)],
-            overlap=0.05,
-        )
-        tip_x, tip_y = rod_pts[-1]
-        bob_y = 0.78
-        line_len = tip_y - bob_y
-        parts.extend([
-            # Brass reel mounted cleanly on the lower grip
-            _diorama_part("cube", (-0.34, 0.52, 0.09), (0.15, 0.15, 0.11), (228, 184, 68)),
-            # Taut white fishing line anchored directly at the rod tip down to the bobber
-            _diorama_part("cube", (tip_x, bob_y + line_len * 0.5, 0.0), (0.022, line_len, 0.022), (238, 246, 252), unlit=True),
-            # Red-and-white bobber attached cleanly to the bottom of the line
-            _diorama_part("sphere", (tip_x, bob_y, 0.0), (0.17, 0.10, 0.17), (232, 54, 48)),
-            _diorama_part("sphere", (tip_x, bob_y - 0.06, 0.0), (0.17, 0.10, 0.17), (246, 248, 252)),
-        ])
+    elif icon in ("sickle", "pickaxe", "fishing_rod") or sub in ("sickle", "pickaxe", "fishing_rod"):
+        emit_profession_tool_3d(_emit_3d, item_obj, orientation="wiki")
     elif getattr(item_obj, "category", "") == "armor":
         # Humanoid armor piece 3D models (inspired by Undead Cleric armor & Acolyte/Hierophant cloth)
         slot = getattr(item_obj, "armor_slot", "chest")
@@ -2615,12 +2514,14 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (0.0, 1.04, 0.0), (0.52, 0.12, 0.52), p_hi),
                     _diorama_part("cube", (0.0, 0.72, 0.0), (0.70, 0.10, 0.70), a_rgb),
                 ])
-                if shape in ("leather_coif", "leather_cowl", "buff_hood", "studded_coif"):
+                if shape in ("cowl", "leather_coif", "leather_cowl", "buff_hood", "studded_coif"):
                     parts.extend([
                         _diorama_part("cube", (-0.30, 0.56, -0.06), (0.12, 0.34, 0.52), p_dark),
                         _diorama_part("cube", (0.30, 0.56, -0.06), (0.12, 0.34, 0.52), p_dark),
                         _diorama_part("cube", (0.0, 0.52, -0.24), (0.62, 0.42, 0.14), p_dark),
                     ])
+                    if getattr(item_obj, "id", "") == "forestmans_hood":
+                        parts.append(_diorama_part("cube", (0.36, 1.12, -0.04), (0.07, 0.40, 0.12), (218, 48, 46), rot=(0, 0, -14)))
                 if shape == "huntsman_cap":
                     parts.append(_diorama_part("cube", (0.0, 0.72, 0.22), (0.86, 0.08, 0.96), p_dark))
                     parts.append(_diorama_part("cube", (0.36, 1.08, -0.04), (0.07, 0.38, 0.13), a_rgb, rot=(0, 0, -14)))
@@ -2846,7 +2747,9 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
         p_hi = tuple(min(255, int(c * 1.16)) for c in p_rgb)
         chain_col = (214, 182, 92) if shape not in ("hag_stone", "nazar", "beads") else (168, 146, 108)
 
-        if tslot == "necklace":
+        if tslot == "pet":
+            emit_familiar_for_wiki(item_obj, _emit_3d)
+        elif tslot == "necklace":
             if shape == "phylactery":
                 # Chain connects directly into both end-caps of the horizontal phylactery cylinder
                 _add_chain(
@@ -2979,14 +2882,15 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (0.0, 1.06, 0.0), (0.18, 0.18, 0.12), (248, 206, 74)),
                 ])
             else:
-                # Rabbit's foot, knot cord, birch tally, lodestone, incantation bowl shard
-                parts.extend([
-                    _diorama_part("cube", (0.0, 0.68, 0.0), (0.46, 0.56, 0.24), p_rgb),
-                    _diorama_part("cube", (0.0, 0.96, 0.0), (0.32, 0.14, 0.28), a_rgb),
-                    _diorama_part("cube", (0.0, 0.68, 0.13), (0.28, 0.32, 0.06), a_rgb),
-                    _diorama_part("cube", (0.0, 0.68, -0.13), (0.28, 0.32, 0.06), p_dark),
-                    _diorama_part("cube", (0.0, 1.09, 0.0), (0.16, 0.16, 0.10), chain_col),
-                ])
+                if not emit_trinket_3d(_emit_3d, item_obj):
+                    # Generic fallback talisman
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.68, 0.0), (0.46, 0.56, 0.24), p_rgb),
+                        _diorama_part("cube", (0.0, 0.96, 0.0), (0.32, 0.14, 0.28), a_rgb),
+                        _diorama_part("cube", (0.0, 0.68, 0.13), (0.28, 0.32, 0.06), a_rgb),
+                        _diorama_part("cube", (0.0, 0.68, -0.13), (0.28, 0.32, 0.06), p_dark),
+                        _diorama_part("cube", (0.0, 1.09, 0.0), (0.16, 0.16, 0.10), chain_col),
+                    ])
     elif getattr(item_obj, "category", "") == "shield":
         shape = str(getattr(item_obj, "visual_shape", "heater") or "heater")
         emblem = str(getattr(item_obj, "emblem", "boss") or "boss")
@@ -3193,7 +3097,8 @@ def _extract_items() -> list[dict[str, Any]]:
                 "ranged": "ranged" if isinstance(it, RangedWeaponItem) else "melee",
             }
         if cat == "trinket":
-            return {"slot": "pocket" if getattr(it, "trinket_slot", "") == "charm" else "necklace"}
+            tslot = getattr(it, "trinket_slot", "")
+            return {"slot": "pet" if tslot == "pet" else ("pocket" if tslot == "charm" else "necklace")}
         if cat == "profession":
             return {"profession": str(getattr(it, "profession", "")).lower()}
         return {}

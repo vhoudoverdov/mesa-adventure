@@ -1470,17 +1470,37 @@ class _WorldItemDropVisual:
             Entity(parent=self.root, model="cube", scale=(0.36, 0.08, 0.44), color=color.rgb32(*p_rgb), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.015, 0.21), scale=(0.38, 0.09, 0.06), color=color.rgb32(*a_rgb), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.05, 0.0), scale=(0.14, 0.05, 0.14), color=color.rgb32(*e_rgb), shader=unlit_shader, unlit=True)
+        elif sub == "mace":
+            Entity(parent=self.root, model="cube", scale=(0.075, 0.075, 0.58), color=color.rgb32(118, 76, 44), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.28), scale=(0.22, 0.22, 0.22), color=color.rgb32(168, 178, 196), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.28), scale=(0.25, 0.08, 0.25), rotation_y=45.0, color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif sub in ("pickaxe", "fishing_rod", "sickle") or cat == "profession":
+            Entity(parent=self.root, model="cube", scale=(0.07, 0.07, 0.62), color=color.rgb32(128, 86, 48), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.26), scale=(0.42, 0.08, 0.09), color=color.rgb32(166, 178, 196), shader=lit_with_shadows_shader)
+        elif sub == "gem" or "gem" in str(getattr(item, "icon_key", "") or "").lower():
+            from assets.items import get_item
+            cat_g = get_item(str(getattr(item, "item_id", "") or "").lower())
+            g_rgb = tuple(getattr(cat_g, "primary_rgb", rar_rgb)) if cat_g is not None else rar_rgb
+            Entity(parent=self.root, model="cube", scale=(0.24, 0.26, 0.24), rotation=(0.0, 45.0, 0.0), color=color.rgb32(*g_rgb), shader=unlit_shader, unlit=True)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.14, 0.0), scale=(0.14, 0.10, 0.14), rotation=(0.0, 45.0, 0.0), color=color.rgb32(246, 250, 255), shader=unlit_shader, unlit=True)
         elif cat == "armor":
-            Entity(parent=self.root, model="cube", scale=(0.38, 0.24, 0.34), color=color.rgb32(158, 170, 192), shader=lit_with_shadows_shader)
+            from assets.items import get_item
+            cat_a = get_item(str(getattr(item, "item_id", "") or "").lower())
+            a_rgb = tuple(getattr(cat_a, "primary_rgb", (158, 170, 192))) if cat_a is not None else (158, 170, 192)
+            Entity(parent=self.root, model="cube", scale=(0.38, 0.24, 0.34), color=color.rgb32(*a_rgb), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.13, 0.0), scale=(0.40, 0.05, 0.36), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
         elif cat == "trinket":
             Entity(parent=self.root, model="cube", scale=(0.24, 0.12, 0.24), rotation_y=45.0, color=color.rgb32(236, 196, 74), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.06, 0.0), scale=(0.14, 0.12, 0.14), rotation_y=45.0, color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
         elif cat == "consumable":
-            Entity(parent=self.root, model="cube", scale=(0.20, 0.28, 0.20), color=color.rgb32(204, 38, 44), shader=unlit_shader, unlit=True)
+            from assets.items import get_item
+            cat_c = get_item(str(getattr(item, "item_id", "") or "").lower())
+            liq_rgb = tuple(getattr(cat_c, "liquid_rgb", (204, 38, 44))) if cat_c is not None else (204, 38, 44)
+            Entity(parent=self.root, model="cube", scale=(0.20, 0.28, 0.20), color=color.rgb32(*liq_rgb), shader=unlit_shader, unlit=True)
             Entity(parent=self.root, model="cube", position=(0.0, 0.17, 0.0), scale=(0.10, 0.08, 0.10), color=color.rgb32(226, 186, 78), shader=lit_with_shadows_shader)
         else:
-            Entity(parent=self.root, model="cube", scale=(0.28, 0.20, 0.28), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+            Entity(parent=self.root, model="cube", scale=(0.28, 0.16, 0.24), color=color.rgb32(138, 98, 58), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.09, 0.0), scale=(0.30, 0.05, 0.26), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
 
     def sync(self, drop, time_s: float) -> None:
         if not drop.landed:

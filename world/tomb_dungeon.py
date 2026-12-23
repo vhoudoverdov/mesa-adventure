@@ -1993,6 +1993,46 @@ class TombRoomWorldData:
             self.colliders.append(CircleCollider(ox, oz, orad))
         for dep in s.ore_deposits:
             self.colliders.append(CircleCollider(dep.x, dep.z, 0.82 * dep.scale))
+        # Doorway arch jambs flanking each open door so players pass cleanly through the arch
+        hx, hz = s.half_x, s.half_z
+        for d in s.doors:
+            if d == "N":
+                self.colliders.append(CircleCollider(-1.72, hz - 0.35, 0.34))
+                self.colliders.append(CircleCollider(1.72, hz - 0.35, 0.34))
+            elif d == "S":
+                self.colliders.append(CircleCollider(-1.72, -hz + 0.35, 0.34))
+                self.colliders.append(CircleCollider(1.72, -hz + 0.35, 0.34))
+            elif d == "E":
+                self.colliders.append(CircleCollider(hx - 0.35, -1.72, 0.34))
+                self.colliders.append(CircleCollider(hx - 0.35, 1.72, 0.34))
+            elif d == "W":
+                self.colliders.append(CircleCollider(-hx + 0.35, -1.72, 0.34))
+                self.colliders.append(CircleCollider(-hx + 0.35, 1.72, 0.34))
+        # Sanctum return-portal twin pillars
+        if s.return_portal_pos is not None:
+            rx, rz = s.return_portal_pos
+            self.colliders.append(CircleCollider(rx - 1.10, rz, 0.36))
+            self.colliders.append(CircleCollider(rx + 1.10, rz, 0.36))
+        # Interactive shrine / lever pedestals
+        for ix in s.interactives:
+            if ix.kind in ("cold_shrine", "alcove_lever"):
+                self.colliders.append(CircleCollider(ix.x, ix.z, 0.44))
+        # Rubble / barrel / minecart / pod props
+        for rub in getattr(s, "rubble_coords", ()):
+            self.colliders.append(CircleCollider(float(rub[0]), float(rub[1]), 0.46))
+        # Extended 2-circle coverage for oriented sarcophagus focal features
+        for feat in s.focal_features:
+            if feat.kind == "sarcophagus":
+                rad = math.radians(float(getattr(feat, "rot_y", 0.0)))
+                off = 0.65 * float(feat.scale)
+                for sgn in (-1.0, 1.0):
+                    self.colliders.append(
+                        CircleCollider(
+                            feat.x + math.sin(rad) * off * sgn,
+                            feat.z + math.cos(rad) * off * sgn,
+                            0.62 * float(feat.scale),
+                        )
+                    )
 
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
         """Return (floor_y, is_in_water) inside the active room (including Smuggler's Grotto rising tidewater)."""
@@ -2030,6 +2070,9 @@ class TombRoomWorldData:
                 push = min_d - d
                 x += (dx / d) * push
                 z += (dz / d) * push
+        # Re-clamp inside room walls after collider push-outs
+        x = max(-hx + player_radius + 0.25, min(hx - player_radius - 0.25, x))
+        z = max(-hz + player_radius + 0.25, min(hz - player_radius - 0.25, z))
         return x, z
 
     def find_nearby_door(self, px: float, pz: float, trigger_radius: float = 2.45) -> tuple[str, int] | None:

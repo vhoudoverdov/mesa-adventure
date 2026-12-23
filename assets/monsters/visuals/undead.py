@@ -670,7 +670,7 @@ class LichVisual(_CompactHumanoidVisual):
             part((side * 0.30, 1.44, 0.0), (0.24, 0.11, 0.36), deep)
             part((side * 0.31, 1.51, 0.0), (0.20, 0.045, 0.30), gold)
             part((side * 0.19, 1.62, -0.15), (0.07, 0.34, 0.06), deep, rot=(0, 0, side * 16))
-            part((side * 0.245, 1.81, -0.15), (0.05, 0.08, 0.05), gold, rot=(0, 0, side * 16))
+            part((side * 0.245, 1.81, -0.15), (0.05, 0.08, 0.036), gold, rot=(0, 0, side * 16))
 
         # Head: bare skull under a tall gold crown, burning eyes, slack jaw
         self.head_pivot.position = (0.0, 1.46, 0.02)
@@ -1979,9 +1979,9 @@ class DrownedDeckhandVisual(_CompactHumanoidVisual):
         self._part((-0.13, 0.17, 0.185), (0.10, 0.09, 0.04), rot_patch, par=self.head_pivot)
         self._part((0.0, 0.07, 0.04), (0.43, 0.15, 0.37), beard, par=self.head_pivot)
         self._part((-0.09, 0.24, 0.204), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)     # eyepatch
-        self._part((0.0, 0.27, 0.196), (0.425, 0.03, 0.02), hat_black, par=self.head_pivot, rot=(0, 0, -10))
-        self._part((0.09, 0.24, 0.196), (0.09, 0.08, 0.025), socket_dark, par=self.head_pivot)
-        self._part((0.09, 0.24, 0.216), (0.055, 0.045, 0.024), eye_glow, par=self.head_pivot, emissive=True)
+        self._part((0.0, 0.27, 0.196), (0.425, 0.03, 0.016), hat_black, par=self.head_pivot, rot=(0, 0, -10))
+        self._part((0.09, 0.24, 0.200), (0.09, 0.08, 0.040), socket_dark, par=self.head_pivot)
+        self._part((0.09, 0.24, 0.226), (0.055, 0.045, 0.024), eye_glow, par=self.head_pivot, emissive=True)
         # Faded bandana + crooked Tricorn Hat with dangling kelp
         self._part((0.0, 0.41, 0.0), (0.44, 0.07, 0.42), sash_faded, par=self.head_pivot)
         self._part((0.0, 0.47, 0.0), (0.64, 0.07, 0.58), hat_black, par=self.head_pivot, rot=(0, 0, 6))
@@ -2045,7 +2045,7 @@ class DreadSkullVisual:
         # Glowing void-violet entropic fracture cracks across the forehead & temples
         part((0.04, 0.48, 0.525), (0.06, 0.28, 0.04), void_violet, rot=(0, 0, 14), emissive=True)
         part((-0.14, 0.54, 0.515), (0.045, 0.18, 0.04), void_violet, rot=(0, 0, -24), emissive=True)
-        part((0.495, 0.30, 0.22), (0.05, 0.26, 0.05), void_violet, rot=(18, 0, 0), emissive=True)
+        part((0.515, 0.30, 0.22), (0.05, 0.26, 0.05), void_violet, rot=(18, 0, 0), emissive=True)
 
         # Deep cavernous eye sockets + pulsing entropic violet eyes
         self._eyes: list[Entity] = []
@@ -2077,6 +2077,7 @@ class DreadSkullVisual:
             w = Entity(
                 parent=self.skull_pivot,
                 model="cube",
+                position=(math.cos(ang) * 0.85, 0.0, math.sin(ang) * 0.85),
                 scale=(0.18, 0.18, 0.18),
                 rotation=(25, 45, 15),
                 color=color.rgba32(*wcol),
@@ -2247,7 +2248,7 @@ class CandelabraWraithVisual:
         part((0.0, -0.32, 0.0), (0.10, 0.88, 0.10), brass_dk)
         part((0.0, -0.74, 0.0), (0.28, 0.10, 0.28), brass_mid, rot=(0, 45, 0))
         part((0.0, -0.44, 0.0), (0.18, 0.09, 0.18), brass_lt)
-        part((0.0, 0.04, 0.0), (0.22, 0.16, 0.22), brass_mid, rot=(0, 45, 0))
+        part((0.0, 0.055, 0.0), (0.22, 0.16, 0.22), brass_mid, rot=(0, 45, 0))
         # Spectral violet core eye pulsing in the central brass hub
         self._core_eye = part((0.0, 0.04, 0.12), (0.10, 0.10, 0.06), spectral_violet, rot=(0, 0, 45), emissive=True)
 
@@ -2496,9 +2497,9 @@ class ZombieDwarfVisual:
         part((0.0, 0.18, 0.0), (0.07, 0.92, 0.07), wood_handle, par=self.pickaxe_pivot)
         part((0.0, 0.58, 0.0), (0.12, 0.14, 0.16), pick_iron, par=self.pickaxe_pivot)
         part((0.0, 0.58, 0.22), (0.08, 0.10, 0.34), pick_iron, par=self.pickaxe_pivot, rot=(14, 0, 0))
-        part((0.0, 0.53, 0.40), (0.07, 0.08, 0.16), pick_edge, par=self.pickaxe_pivot, rot=(28, 0, 0))
+        part((0.0, 0.53, 0.40), (0.054, 0.08, 0.16), pick_edge, par=self.pickaxe_pivot, rot=(28, 0, 0))
         part((0.0, 0.58, -0.22), (0.08, 0.10, 0.32), pick_iron, par=self.pickaxe_pivot, rot=(-14, 0, 0))
-        part((0.0, 0.53, -0.38), (0.07, 0.08, 0.14), pick_edge, par=self.pickaxe_pivot, rot=(-26, 0, 0))
+        part((0.0, 0.53, -0.38), (0.054, 0.08, 0.14), pick_edge, par=self.pickaxe_pivot, rot=(-26, 0, 0))
 
         # Decaying blue head + blotchy rot spots + scraggly matted beard + crooked miner's helmet
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))

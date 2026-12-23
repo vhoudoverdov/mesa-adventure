@@ -214,10 +214,10 @@ class InkBlotVisual:
 
         # Smaller stark glowing white melted eyes
         part((-0.17, 0.44, 0.46), (0.14, 0.13, 0.07), eye_white, rot=(0, 0, -8), emissive=True)
-        part((-0.20, 0.35, 0.47), (0.055, 0.055, 0.05), eye_drip, emissive=True)
+        part((-0.20, 0.35, 0.482), (0.055, 0.055, 0.05), eye_drip, emissive=True)
 
         part((0.17, 0.45, 0.46), (0.14, 0.13, 0.07), eye_white, rot=(0, 0, 10), emissive=True)
-        part((0.20, 0.36, 0.47), (0.055, 0.05, 0.05), eye_drip, emissive=True)
+        part((0.20, 0.36, 0.482), (0.055, 0.05, 0.05), eye_drip, emissive=True)
 
         # Single continuous zig-zag mouth line across the lower front face (pale silver-white so it reads on jet-black!)
         self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.21, 0.48))
@@ -567,9 +567,9 @@ class CosmicTearVisual:
 
         # Bright star-white melted eyes with violet nebula drips
         part((-0.22, 0.56, 0.58), (0.17, 0.15, 0.08), star_white, rot=(0, 0, -9), emissive=True)
-        part((-0.26, 0.45, 0.59), (0.065, 0.065, 0.05), neb_cyan, emissive=True)
+        part((-0.26, 0.45, 0.608), (0.065, 0.065, 0.05), neb_cyan, emissive=True)
         part((0.22, 0.57, 0.58), (0.17, 0.15, 0.08), star_white, rot=(0, 0, 11), emissive=True)
-        part((0.26, 0.46, 0.59), (0.065, 0.06, 0.05), neb_pink, emissive=True)
+        part((0.26, 0.46, 0.608), (0.065, 0.06, 0.05), neb_pink, emissive=True)
 
         # Glowing violet-pink zig-zag mouth line across the front
         self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.27, 0.60))
@@ -763,9 +763,9 @@ class SeaweedVisual:
 
         # Soft seafoam-white melted eyes & pale aqua zig-zag mouth
         part((-0.18, 0.46, 0.49), (0.14, 0.13, 0.07), eye_foam, rot=(0, 0, -8), emissive=True)
-        part((-0.21, 0.37, 0.50), (0.055, 0.055, 0.05), eye_aqua, emissive=True)
+        part((-0.21, 0.37, 0.512), (0.055, 0.055, 0.05), eye_aqua, emissive=True)
         part((0.18, 0.47, 0.49), (0.14, 0.13, 0.07), eye_foam, rot=(0, 0, 10), emissive=True)
-        part((0.21, 0.38, 0.50), (0.055, 0.05, 0.05), eye_aqua, emissive=True)
+        part((0.21, 0.38, 0.512), (0.055, 0.05, 0.05), eye_aqua, emissive=True)
 
         self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.22, 0.51))
         for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):

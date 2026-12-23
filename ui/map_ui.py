@@ -431,6 +431,26 @@ class TombBlockMiniMap(_DraggableCornerPanel):
 
     def __init__(self, parent: Entity) -> None:
         self.root = Entity(parent=parent, enabled=False)
+        self._built: bool = False
+        self.on_close = None
+        self.locked: bool = True
+        self._dragging: bool = False
+        self._drag_offset: tuple[float, float] = (0.0, 0.0)
+        self._base_cx: float = -0.67
+        self._base_cy: float = -0.255
+        self._panel_w: float = 0.40
+        self._panel_h: float = 0.335
+        self._grid_entities: list[Entity] = []
+        self._player_arrow: Entity | None = None
+        self._last_facing_deg: float = 0.0
+        self._last_hdg_str: str = ""
+        self._has_compass: bool = True
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
+        saved_close = self.on_close
         self._init_drag_controls(
             base_cx=-0.67,
             base_cy=-0.255,
@@ -439,6 +459,8 @@ class TombBlockMiniMap(_DraggableCornerPanel):
             lock_pos=(-0.4885, -0.106),  # top-right corner (close icon; padlock sits to its left)
             lock_size=(0.092, 0.024),
         )
+        if saved_close is not None:
+            self.on_close = saved_close
         self._bg = _ui_layer(
             Entity(
                 parent=self.root,
@@ -472,11 +494,6 @@ class TombBlockMiniMap(_DraggableCornerPanel):
             30,
         )
         self._grid_holder = Entity(parent=self.root)
-        self._grid_entities: list[Entity] = []
-        self._player_arrow: Entity | None = None
-        self._last_facing_deg: float = 0.0
-        self._last_hdg_str: str = ""
-        self._has_compass: bool = True
 
         # Compact Compass Rose in top-right corner of the minimap panel (always active inside tombs!)
         self._compass_root = Entity(parent=self.root, enabled=True)
@@ -546,11 +563,16 @@ class TombBlockMiniMap(_DraggableCornerPanel):
         )
 
     def set_visible(self, vis: bool) -> None:
+        if vis:
+            self._ensure_built()
         if self.root.enabled != vis:
             self.root.enabled = vis
 
     def update_heading(self, facing_deg: float) -> None:
         """Rotate both the minimap compass needle and the in-room player arrow smoothly when compass is unlocked."""
+        if not self._built:
+            self._last_facing_deg = facing_deg
+            return
         self.update_drag()
         self._last_facing_deg = facing_deg
         if not self._has_compass:
@@ -565,6 +587,7 @@ class TombBlockMiniMap(_DraggableCornerPanel):
             self._heading_text.text = hdg
 
     def refresh(self, dungeon: TombDungeon, current_room_id: int, facing_deg: float | None = None) -> None:
+        self._ensure_built()
         for e in self._grid_entities:
             destroy(e)
         self._grid_entities.clear()
@@ -655,6 +678,14 @@ class FullMapOverlay:
         self.locked: bool = True
         self._dragging: bool = False
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
+        self._built: bool = False
+        self._last_status_line: str = ""
+        self._content_entities: list[Entity] = []
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
 
         _fm_layer(
             Entity(
@@ -670,8 +701,9 @@ class FullMapOverlay:
             Text(
                 parent=self.root,
                 text="",
-                position=(-0.64, 0.365),
-                scale=0.86,
+                origin=(-0.5, 0.0),
+                position=(-0.64, 0.360),
+                scale=0.76,
                 color=color.rgb32(252, 220, 126),
                 use_tags=False,
             ),
@@ -682,8 +714,8 @@ class FullMapOverlay:
                 parent=self.root,
                 text="",
                 origin=(0.5, 0.0),
-                position=(0.60, 0.365),
-                scale=0.80,
+                position=(0.64, 0.360),
+                scale=0.68,
                 color=color.rgb32(226, 238, 255),
                 use_tags=False,
             ),
@@ -714,7 +746,6 @@ class FullMapOverlay:
         )
 
         self._content_holder = Entity(parent=self.root)
-        self._content_entities: list[Entity] = []
 
         # Unlock frame (gold outline shown while the map is unlocked for dragging)
         self._unlock_frame = _fm_layer(
@@ -752,6 +783,7 @@ class FullMapOverlay:
 
     def update_status(self, status_line: str) -> None:
         """Update the top-right Time / FPS / Coordinates readout on the Full Map."""
+        self._ensure_built()
         if self._last_status_line != status_line:
             self._last_status_line = status_line
             self.status_top_right.text = status_line
@@ -766,6 +798,7 @@ class FullMapOverlay:
 
     def toggle_lock(self) -> bool:
         """Toggle whether the Full Map is locked in place or unlocked for dragging."""
+        self._ensure_built()
         self.locked = not self.locked
         if self.locked:
             self._dragging = False
@@ -820,6 +853,7 @@ class FullMapOverlay:
         pz: float,
         facing_deg: float = 0.0,
     ) -> None:
+        self._ensure_built()
         self.is_open = True
         self.root.enabled = True
         self._clear_content()
@@ -886,6 +920,7 @@ class FullMapOverlay:
         pz: float,
         yaw_deg: float,
     ) -> None:
+        self._ensure_built()
         self.is_open = True
         self.root.enabled = True
         self._clear_content()

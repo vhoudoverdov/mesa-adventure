@@ -82,7 +82,7 @@ class PetRig:
         black = (28, 24, 30)
         b = self.body
         _cube(b, (0.0, 0.27, 0.0), (0.30, 0.26, 0.46), pink)
-        _cube(b, (0.0, 0.355, -0.07), (0.315, 0.10, 0.20), black)             # black saddle patch (wider/higher = no z-fight)
+        _cube(b, (0.0, 0.362, -0.07), (0.320, 0.10, 0.20), black)             # black saddle patch (wider/higher = no z-fight)
         _cube(b, (-0.15, 0.20, 0.10), (0.02, 0.10, 0.12), black)              # flank spot (proud of the body side)
         # head pivot (nods while trotting)
         self.head = Entity(parent=b, position=(0.0, 0.33, 0.20))
@@ -90,18 +90,18 @@ class PetRig:
         _cube(self.head, (0.0, -0.03, 0.215), (0.14, 0.10, 0.06), pink_d)     # snout
         _cube(self.head, (-0.03, -0.03, 0.248), (0.025, 0.035, 0.02), black)  # nostrils
         _cube(self.head, (0.03, -0.03, 0.248), (0.025, 0.035, 0.02), black)
-        _cube(self.head, (0.075, 0.045, 0.200), (0.085, 0.085, 0.02), black)   # black eye patch (right side)
-        _cube(self.head, (-0.075, 0.045, 0.205), (0.04, 0.045, 0.02), black)  # left eye
-        _cube(self.head, (0.075, 0.05, 0.214), (0.03, 0.03, 0.02), (250, 250, 252), emissive=True)  # eye glint on patch
+        _cube(self.head, (0.070, 0.045, 0.206), (0.080, 0.085, 0.02), black)  # black eye patch (right side)
+        _cube(self.head, (-0.075, 0.045, 0.206), (0.04, 0.045, 0.02), black)  # left eye
+        _cube(self.head, (0.070, 0.05, 0.220), (0.03, 0.03, 0.02), (250, 250, 252), emissive=True)  # eye glint on patch
         for sx in (-1.0, 1.0):
-            ear = Entity(parent=self.head, position=(sx * 0.085, 0.11, 0.03))
+            ear = Entity(parent=self.head, position=(sx * 0.085, 0.11, 0.045))
             _cube(ear, (sx * 0.02, 0.0, 0.0), (0.08, 0.10, 0.07), black, rot=(0, 0, -sx * 24.0))
             self.ears.append(ear)
         # legs: pivot at hip so they can swing
         for lx, lz in ((-0.09, 0.15), (0.09, 0.15), (-0.09, -0.15), (0.09, -0.15)):
             hip = Entity(parent=b, position=(lx, 0.15, lz))
             _cube(hip, (0.0, -0.065, 0.0), (0.075, 0.13, 0.075), pink)
-            _cube(hip, (0.0, -0.135, 0.0), (0.082, 0.045, 0.082), black)    # hoof
+            _cube(hip, (0.0, -0.135, 0.0), (0.092, 0.045, 0.092), black)    # hoof
             self.legs.append(hip)
         # curly tail
         t1 = Entity(parent=b, position=(0.0, 0.36, -0.235))
@@ -130,8 +130,8 @@ class PetRig:
         for sx in (-1.0, 1.0):
             w = Entity(parent=b, position=(sx * 0.11, 0.09, 0.02))
             _cube(w, (sx * 0.16, 0.0, -0.02), (0.30, 0.02, 0.22), wing_c)
-            _cube(w, (sx * 0.16, 0.012, 0.075), (0.30, 0.03, 0.035), shade)
-            _cube(w, (sx * 0.31, 0.012, -0.02), (0.035, 0.03, 0.17), shade)
+            _cube(w, (sx * 0.16, 0.0, 0.082), (0.276, 0.038, 0.038), shade)
+            _cube(w, (sx * 0.312, 0.0, -0.02), (0.035, 0.038, 0.17), shade)
             self.wings.append(w)
         # tail: three tapering segments with a trim spade tip
         t1 = Entity(parent=b, position=(0.0, -0.01, -0.17))
@@ -150,10 +150,10 @@ class PetRig:
         _cube(self.head, (0.0, 0.097, 0.13), (0.14, 0.022, 0.07), silver, emissive=True)
         for sx, wing in zip((-1.0, 1.0), self.wings):
             _cube(wing, (sx * 0.335, 0.014, 0.085), (0.045, 0.04, 0.06), silver, emissive=True)     # claw at the wing tip
-            _cube(wing, (sx * 0.16, 0.0, -0.138), (0.26, 0.024, 0.02), silver, emissive=True)       # trailing edge
+            _cube(wing, (sx * 0.16, 0.0, -0.138), (0.26, 0.036, 0.024), silver, emissive=True)      # trailing edge
         _cube(self.tail_parts[-1], (0.0, 0.0, -0.08), (0.05, 0.05, 0.05), silver, emissive=True)
         for sx in (-1.0, 1.0):
-            _cube(self.body, (sx * 0.07, -0.145, 0.133), (0.04, 0.025, 0.022), silver, emissive=True)
+            _cube(self.body, (sx * 0.07, -0.138, 0.133), (0.04, 0.024, 0.022), silver, emissive=True)
 
     # ------------------------------------------------------------------ penguin chick (ground)
     def _build_chick(self) -> None:
@@ -162,12 +162,12 @@ class PetRig:
         b = self.body
         _cube(b, (0.0, 0.215, 0.0), (0.28, 0.29, 0.23), down)
         _cube(b, (0.0, 0.19, 0.118), (0.19, 0.20, 0.02), white)                  # belly
-        _cube(b, (0.0, 0.372, 0.01), (0.248, 0.055, 0.225), red)                  # scarf
-        _cube(b, (0.08, 0.305, 0.132), (0.055, 0.11, 0.022), red)                 # scarf end
-        _cube(b, (-0.025, 0.318, 0.135), (0.055, 0.055, 0.04), gold, emissive=True)   # brass bell
+        _cube(b, (0.0, 0.372, 0.005), (0.248, 0.055, 0.264), red)                # scarf
+        _cube(b, (0.08, 0.305, 0.140), (0.055, 0.11, 0.022), red)                 # scarf end
+        _cube(b, (-0.025, 0.318, 0.145), (0.055, 0.055, 0.04), gold, emissive=True)   # brass bell
         self.head = Entity(parent=b, position=(0.0, 0.39, 0.02))
         _cube(self.head, (0.0, 0.09, 0.0), (0.23, 0.18, 0.20), down)
-        _cube(self.head, (0.0, 0.185, -0.005), (0.19, 0.03, 0.18), dark)          # cap
+        _cube(self.head, (0.0, 0.185, 0.0), (0.19, 0.03, 0.172), dark)           # cap
         _cube(self.head, (0.0, 0.08, 0.102), (0.18, 0.13, 0.015), white)          # face
         for sx in (-1.0, 1.0):
             _cube(self.head, (sx * 0.048, 0.105, 0.114), (0.032, 0.038, 0.014), dark)
@@ -207,7 +207,7 @@ class PetRig:
         for sx in (-1.0, 1.0):
             w = Entity(parent=b, position=(sx * 0.11, 0.035, -0.01))
             _cube(w, (sx * 0.11, 0.0, 0.0), (0.20, 0.035, 0.16), navy)
-            _cube(w, (sx * 0.25, 0.0, -0.01), (0.09, 0.028, 0.12), ink)           # ink-dipped tips
+            _cube(w, (sx * 0.25, 0.0, -0.01), (0.09, 0.019, 0.12), ink)           # ink-dipped tips
             self.wings.append(w)
             _cube(b, (sx * 0.055, -0.168, 0.04), (0.04, 0.04, 0.055), gold)       # talons
         tail = Entity(parent=b, position=(0.0, -0.10, -0.10))

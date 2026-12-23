@@ -1081,7 +1081,7 @@ def emit_smugglers_grotto_exterior(add_box: BoxEmitter) -> None:
     add_box((-3.25, 0.62, 3.95), (0.78, 0.08, 0.78), iron, rot_y=-14.0)
     # Framed contraband crate stack + rusted anchor leaning on right
     add_box((2.55, 0.42, 3.45), (0.90, 0.84, 0.90), drift_mid, rot_y=-22.0)
-    add_box((2.55, 0.80, 3.45), (0.94, 0.09, 0.94), drift_dark, rot_y=-22.0)
+    add_box((2.55, 0.815, 3.45), (0.94, 0.09, 0.94), drift_dark, rot_y=-22.0)
     add_box((2.55, 0.08, 3.45), (0.94, 0.09, 0.94), drift_dark, rot_y=-22.0)
     add_box((2.65, 1.14, 3.35), (0.64, 0.56, 0.64), drift_light, rot_y=12.0)
     add_box((3.55, 1.05, 3.65), (0.14, 1.85, 0.14), iron, rot_z=18.0)
@@ -1160,9 +1160,9 @@ def emit_astral_realm_exterior(add_box: BoxEmitter, *, include_dynamic: bool = T
             add_box((mx_m, m_h + 0.88, mz_m), (0.44, 0.42, 0.40), (48, 40, 68), rot_y=m_ang_deg + 35.0)
             add_box((mx_m, m_h - 0.82, mz_m), (0.36, 0.34, 0.34), (28, 22, 42), rot_y=m_ang_deg - 25.0)
             vein_rgb = (188, 102, 255) if m_i % 2 == 0 else (250, 206, 78)
-            add_box((mx_m, m_h + 0.08, mz_m), (0.68, 0.10, 0.60), vein_rgb, rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
-            add_box((mx_m, m_h - 0.34, mz_m), (0.66, 0.06, 0.58), (250, 206, 78), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
-            add_box((mx_m, m_h + 0.36, mz_m), (0.66, 0.05, 0.58), (238, 244, 255), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
+            add_box((mx_m, m_h + 0.08, mz_m), (0.76, 0.10, 0.70), vein_rgb, rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
+            add_box((mx_m, m_h - 0.34, mz_m), (0.74, 0.06, 0.68), (250, 206, 78), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
+            add_box((mx_m, m_h + 0.36, mz_m), (0.74, 0.05, 0.68), (238, 244, 255), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
 
 
 def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:

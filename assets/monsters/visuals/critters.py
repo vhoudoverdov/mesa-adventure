@@ -362,7 +362,7 @@ class StoatVisual:
         # Long slender white tail with signature jet-black ermine tip!
         self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.16, -0.26))
         part((0.0, 0.02, -0.12), (0.07, 0.07, 0.24), fur_white, par=self.tail_pivot, rot=(10, 0, 0))
-        part((0.0, 0.05, -0.28), (0.08, 0.08, 0.14), tail_black, par=self.tail_pivot, rot=(14, 0, 0))
+        part((0.0, 0.05, -0.28), (0.092, 0.092, 0.14), tail_black, par=self.tail_pivot, rot=(14, 0, 0))
 
     def destroy_all(self) -> None:
         destroy(self.root)
@@ -863,9 +863,9 @@ class SaraVisual:
 
         # Long dark charcoal-black tail with subtle dark espresso-brown brindle flecks
         self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.30, -0.25))
-        part((0.0, 0.10, -0.06), (0.06, 0.24, 0.06), coat_black, par=self.tail_pivot, rot=(-28, 0, 0))
-        part((0.0, 0.27, -0.14), (0.055, 0.20, 0.055), coat_espresso, par=self.tail_pivot, rot=(-10, 0, 0))
-        part((0.0, 0.40, -0.13), (0.05, 0.14, 0.05), coat_black, par=self.tail_pivot, rot=(18, 0, 0))
+        part((0.0, 0.10, -0.06), (0.068, 0.24, 0.068), coat_black, par=self.tail_pivot, rot=(-28, 0, 0))
+        part((0.0, 0.27, -0.14), (0.052, 0.20, 0.052), coat_espresso, par=self.tail_pivot, rot=(-10, 0, 0))
+        part((0.0, 0.40, -0.13), (0.036, 0.14, 0.036), coat_black, par=self.tail_pivot, rot=(18, 0, 0))
 
         self.shadow = Entity(
             parent=world_root,

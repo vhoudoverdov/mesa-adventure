@@ -17,7 +17,13 @@ class ExplorerNotesModalUI:
     def __init__(self) -> None:
         self.is_open: bool = False
         self.root = Entity(parent=camera.ui, enabled=False)
+        self._built: bool = False
+        self._cards: list[tuple[Text, Text]] = []
 
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 12, 10, 165)), 120)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(1.06, 0.74), color=color.rgba32(34, 26, 18, 248)), 122)
         _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.33), scale=(1.06, 0.068), color=color.rgba32(38, 66, 36, 250)), 124)
@@ -35,7 +41,6 @@ class ExplorerNotesModalUI:
             126,
         )
 
-        self._cards: list[tuple[Text, Text]] = []
         for cy in (0.17, -0.02, -0.21):
             _ui_layer(Entity(parent=self.root, model="quad", position=(0, cy), scale=(0.96, 0.156), color=color.rgba32(52, 42, 30, 242)), 124)
             t_head = _ui_layer(
@@ -78,6 +83,7 @@ class ExplorerNotesModalUI:
         )
 
     def open(self, notes: list[tuple[str, str, str]]) -> None:
+        self._ensure_built()
         self.is_open = True
         self.root.enabled = True
         for i, (t_head, t_body) in enumerate(self._cards):
@@ -103,7 +109,12 @@ class FenceDoorFeeUI:
         self._on_refuse = on_refuse
         self.is_open: bool = False
         self.root = Entity(parent=camera.ui, enabled=False)
+        self._built: bool = False
 
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(6, 8, 6, 170)), 132)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(0.86, 0.42), color=color.rgba32(26, 24, 20, 248)), 134)
         _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.175), scale=(0.86, 0.064), color=color.rgba32(62, 52, 34, 250)), 136)
@@ -137,6 +148,7 @@ class FenceDoorFeeUI:
         )
 
     def open(self) -> None:
+        self._ensure_built()
         self.is_open = True
         self.root.enabled = True
 
@@ -165,7 +177,12 @@ class ForestmanTollUI:
         self._on_refuse = on_refuse
         self.is_open: bool = False
         self.root = Entity(parent=camera.ui, enabled=False)
+        self._built: bool = False
 
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(6, 12, 8, 158)), 132)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(0.86, 0.42), color=color.rgba32(24, 34, 24, 248)), 134)
         _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.175), scale=(0.86, 0.064), color=color.rgba32(36, 78, 42, 250)), 136)
@@ -225,6 +242,7 @@ class ForestmanTollUI:
         )
 
     def open(self) -> None:
+        self._ensure_built()
         self.is_open = True
         self.root.enabled = True
 

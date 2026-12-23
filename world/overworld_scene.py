@@ -28,7 +28,7 @@ from world.cemetery_props import CemeteryGateVisual, build_cemetery
 from world.atmosphere import SkyState
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
-from world.castle_garden import emit_castle_garden, in_garden_footprint
+from world.castle_garden import emit_castle_garden, garden_fountains, in_garden_footprint
 from world.door_props import emit_planked_door
 from world.fountain_props import FountainWater, animate_fountain_water, emit_fountain_stone, spawn_fountain_water
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
@@ -328,7 +328,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
 def _prop_chunk_cache_digest(seed: int | None) -> str:
     """Compute a content-addressed SHA-256 digest over all overworld static-prop builder modules + seed."""
     world_dir = Path(__file__).resolve().parent
-    h = hashlib.sha256(f"prop_chunks_v1|seed={seed!r}\n".encode("utf-8"))
+    h = hashlib.sha256(f"prop_chunks_v2|seed={seed!r}\n".encode("utf-8"))
     for rel in _PROP_CACHE_SOURCES:
         p = world_dir / rel
         if p.is_file():
@@ -406,12 +406,18 @@ class WorldScene:
         if cache_hit_manifest is not None:
             self._populate_props_from_persistent_cache(initial_pos, cache_hit_manifest)
         else:
+            colliders_before = len(self.data.colliders)
             self._populate_props()
-            self._bake_static_chunks(initial_pos)
+            added_colliders = [
+                [float(c.x), float(c.z), float(c.radius)]
+                for c in self.data.colliders[colliders_before:]
+            ]
+            self._bake_static_chunks(initial_pos, static_colliders=added_colliders)
+            self._build_dynamic_overworld_fx()
         self.cemetery_gate = CemeteryGateVisual(self.root, self.data.cemetery_gate_open)
         self._build_ambient_effects()
 
-    def _resolve_prop_cache_dir(self) -> tuple[str, list | None]:
+    def _resolve_prop_cache_dir(self) -> tuple[str, dict | None]:
         """Locate or create a content-addressed `~/.mesa-adventure/cache/prop_chunks_<hash>` directory."""
         digest = _prop_chunk_cache_digest(getattr(self.data, "seed", None))
         try:
@@ -419,11 +425,16 @@ class WorldScene:
             target = base_cache / f"prop_chunks_{digest}"
             manifest_path = target / "manifest.json"
             if manifest_path.is_file():
-                entries = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if isinstance(entries, list) and entries and all(
-                    (target / f"c_{int(e[0])}_{int(e[1])}.z").is_file() for e in entries
+                payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+                chunks = payload.get("chunks") if isinstance(payload, dict) else None
+                colliders = payload.get("colliders") if isinstance(payload, dict) else None
+                if (
+                    isinstance(chunks, list)
+                    and chunks
+                    and isinstance(colliders, list)
+                    and all((target / f"c_{int(e[0])}_{int(e[1])}.z").is_file() for e in chunks)
                 ):
-                    return str(target), entries
+                    return str(target), payload
             base_cache.mkdir(parents=True, exist_ok=True)
             # Prune superseded prop_chunks_* directories so disk usage stays bounded (~8 MB)
             for sib in base_cache.glob("prop_chunks_*"):
@@ -438,47 +449,23 @@ class WorldScene:
     def _populate_props_from_persistent_cache(
         self,
         initial_pos: tuple[float, float],
-        manifest_entries: list,
+        manifest_payload: dict,
     ) -> None:
-        """Skip static Entity/NodePath creation on a warm cache hit while preserving colliders and live FX."""
-        import world.bottle_props as _bp
-        import world.castle_garden as _cg
-        import world.cemetery_props as _cem
-        import world.door_props as _dp
-        import world.fountain_props as _fp
-        import world.overworld_scene as _ows
-        import world.tomb_exteriors as _te
-
-        real_ent = Entity
-
-        def _skip_aware_entity(*args, **kwargs):
-            if getattr(kwargs.get("parent"), "_is_skip_static", False):
-                return _SKIP_STATIC
-            return real_ent(*args, **kwargs)
-
-        mods = (_ows, _te, _cg, _fp, _dp, _bp, _cem)
-        saved = [(m, getattr(m, "Entity", None)) for m in mods]
-        self._skip_static_props = True
-        try:
-            for m, orig in saved:
-                if orig is not None:
-                    setattr(m, "Entity", _skip_aware_entity)
-            self._populate_props()
-        finally:
-            self._skip_static_props = False
-            for m, orig in saved:
-                if orig is not None:
-                    setattr(m, "Entity", orig)
+        """Restore cached static prop colliders, stream nearby baked `.z` chunks, and build live dynamic FX."""
+        for cx_c, cz_c, cr_c in manifest_payload.get("colliders", ()):
+            self.data.add_collider(float(cx_c), float(cz_c), float(cr_c))
 
         ix, iz = initial_pos
         load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
         cache_dir = self._cache_dir_path
-        for gx, gz, cx, cz, n_lit, n_unlit, n_ground in manifest_entries:
+        for gx, gz, cx, cz, n_lit, n_unlit, n_ground in manifest_payload["chunks"]:
             key = (int(gx), int(gz))
             path = os.path.join(cache_dir, f"c_{key[0]}_{key[1]}.z")
             self._prop_chunk_meta[key] = (float(cx), float(cz), path, int(n_lit), int(n_unlit), int(n_ground))
             if ((float(cx) - ix) ** 2 + (float(cz) - iz) ** 2) <= load_r2:
                 self._load_prop_chunk(key)
+
+        self._build_dynamic_overworld_fx()
 
     def _static_parent(self, x: float, z: float, emissive: bool = False, ground: bool = False) -> Entity:
         """Return the spatial chunk bucket for static geometry at world (x, z)."""
@@ -501,7 +488,12 @@ class WorldScene:
             return self._ground_buckets[key]
         return unlit_b if emissive else lit_b
 
-    def _bake_static_chunks(self, initial_pos: tuple[float, float] = (0.0, 0.0)) -> None:
+    def _bake_static_chunks(
+        self,
+        initial_pos: tuple[float, float] = (0.0, 0.0),
+        *,
+        static_colliders: list[list[float]] | None = None,
+    ) -> None:
         """Bake every spatial chunk into packed float32 buffers, offload to disk cache, and load nearby chunks."""
         ix, iz = initial_pos
         load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
@@ -550,7 +542,7 @@ class WorldScene:
                 tmp_m = os.path.join(cache_dir, "manifest.json.tmp")
                 fin_m = os.path.join(cache_dir, "manifest.json")
                 with open(tmp_m, "w", encoding="utf-8") as mfh:
-                    json.dump(manifest, mfh)
+                    json.dump({"chunks": manifest, "colliders": static_colliders or []}, mfh)
                 os.replace(tmp_m, fin_m)
             except Exception:
                 pass
@@ -667,7 +659,7 @@ class WorldScene:
     def _build_single_terrain_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float]:
         """Build one flat-shaded terrain chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
         span = _TERRAIN_GRID_SPAN
-        sub_n = 28
+        sub_n = 40
         x0 = -234.0 + cx_i * span
         x1 = x0 + span
         z0 = -234.0 + cz_i * span
@@ -679,14 +671,43 @@ class WorldScene:
         WY = sample_water_level(X, Z).astype(np.float32)
         WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW, WCIN = biome_weights(X, Z)
 
+        # Per-vertex shoreline elevation encoded into vertex_color.a (suppressed in caldera/badlands/cinderstead)
+        rel_wy = Y - WY
+        no_sand = np.clip((WCAL + WBAD + WCIN - 0.55) / 0.25, 0.0, 1.0)
+        shore_a = np.clip((rel_wy + 0.35) / 1.10, 0.0, 1.0)
+        shore_a = (shore_a * (1.0 - no_sand) + 1.0 * no_sand).astype(np.float32)
+
         p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
         p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
         p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
         p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
 
-        t1 = np.stack([p00, p01, p10], axis=2).reshape(-1, 3, 3)
-        t2 = np.stack([p10, p01, p11], axis=2).reshape(-1, 3, 3)
+        a00 = shore_a[:-1, :-1]
+        a10 = shore_a[:-1, 1:]
+        a01 = shore_a[1:, :-1]
+        a11 = shore_a[1:, 1:]
+
+        # Contour-aligned quad diagonal flipping: align diagonal with the smoother water-relative elevation contour
+        d_00_11 = np.abs(rel_wy[:-1, :-1] - rel_wy[1:, 1:])
+        d_10_01 = np.abs(rel_wy[:-1, 1:] - rel_wy[1:, :-1])
+        flip = (d_00_11 < d_10_01)[..., None, None]
+        flip_a = (d_00_11 < d_10_01)[..., None]
+
+        t1_a = np.stack([p00, p01, p10], axis=2)
+        t2_a = np.stack([p10, p01, p11], axis=2)
+        t1_b = np.stack([p00, p01, p11], axis=2)
+        t2_b = np.stack([p00, p11, p10], axis=2)
+        t1 = np.where(flip, t1_b, t1_a).reshape(-1, 3, 3)
+        t2 = np.where(flip, t2_b, t2_a).reshape(-1, 3, 3)
         tris = np.concatenate([t1, t2], axis=0)
+
+        sa1_a = np.stack([a00, a01, a10], axis=2)
+        sa2_a = np.stack([a10, a01, a11], axis=2)
+        sa1_b = np.stack([a00, a01, a11], axis=2)
+        sa2_b = np.stack([a00, a11, a10], axis=2)
+        sa1 = np.where(flip_a, sa1_b, sa1_a).reshape(-1, 3)
+        sa2 = np.where(flip_a, sa2_b, sa2_a).reshape(-1, 3)
+        tri_shore_a = np.concatenate([sa1, sa2], axis=0).reshape(-1)
 
         e1 = tris[:, 1] - tris[:, 0]
         e2 = tris[:, 2] - tris[:, 0]
@@ -742,22 +763,21 @@ class WorldScene:
         )
         jitter = np.sin(cx_t * 12.9898 + cz_t * 78.233) * 43758.5453
         par = np.clip(par + 0.18 * (jitter - np.floor(jitter) - 0.5), 0.0, 1.0)[:, None]
-        shore = avg_y < wy + 0.24
-
+        # Smooth per-triangle blends (shoreline sand/wet-bank is handled smoothly per-pixel in terrain_detail_shader)
         c_mesa = (np.array([224.0, 134.0, 78.0]) * par + np.array([210.0, 120.0, 68.0]) * (1.0 - par))
-        c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
         c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
-        c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
+        mesa_hi = np.clip((avg_y - 1.95) / 0.55, 0.0, 1.0)[:, None]
+        c_mesa = c_mesa * (1.0 - mesa_hi) + np.array([196.0, 86.0, 62.0]) * mesa_hi
 
         c_val = (np.array([72.0, 184.0, 108.0]) * par + np.array([60.0, 166.0, 96.0]) * (1.0 - par))
-        c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
         c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
-        c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
+        val_snow = np.clip((avg_y - 2.45) / 0.70, 0.0, 1.0)[:, None]
+        c_val = c_val * (1.0 - val_snow) + np.array([232.0, 240.0, 250.0]) * val_snow
 
         c_alp = (np.array([234.0, 244.0, 255.0]) * par + np.array([216.0, 230.0, 248.0]) * (1.0 - par))
         c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
 
-        # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
+        # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches (smooth blend)
         avg_x = tris[:, :, 0].mean(axis=1)
         avg_z = tris[:, :, 2].mean(axis=1)
         patch_n = (
@@ -765,31 +785,30 @@ class WorldScene:
             + 0.30 * np.sin(avg_x * 0.21 + 0.4) * np.cos(avg_z * 0.19 - 0.3)
             + 0.20 * np.sin(avg_x * 0.47 - avg_z * 0.41)
         )
-        grass_patch = patch_n > 0.50
+        patch_w = np.clip((patch_n - 0.40) / 0.20, 0.0, 1.0)
+        patch_w = (patch_w * patch_w * (3.0 - 2.0 * patch_w))[:, None]
         c_tai_snow = (np.array([220.0, 232.0, 240.0]) * par + np.array([200.0, 216.0, 228.0]) * (1.0 - par))
         c_tai_grass = (np.array([64.0, 124.0, 80.0]) * par + np.array([50.0, 104.0, 68.0]) * (1.0 - par))
-        c_tai = np.where(grass_patch[:, None], c_tai_grass, c_tai_snow)
-        c_tai = np.where(shore[:, None], np.array([138.0, 148.0, 142.0]), c_tai)
+        c_tai = c_tai_snow * (1.0 - patch_w) + c_tai_grass * patch_w
         c_tai = np.where(steep[:, None], np.array([86.0, 102.0, 114.0]), c_tai)
 
         # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
         c_pra_gold = (np.array([196.0, 184.0, 86.0]) * par + np.array([182.0, 170.0, 76.0]) * (1.0 - par))
         c_pra_sage = (np.array([154.0, 176.0, 82.0]) * par + np.array([140.0, 162.0, 74.0]) * (1.0 - par))
-        c_pra = np.where(grass_patch[:, None], c_pra_sage, c_pra_gold)
-        c_pra = np.where(shore[:, None], np.array([198.0, 178.0, 124.0]), c_pra)
+        c_pra = c_pra_gold * (1.0 - patch_w) + c_pra_sage * patch_w
 
         # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
         c_dwa_stone = (np.array([122.0, 124.0, 132.0]) * par + np.array([106.0, 110.0, 118.0]) * (1.0 - par))
         c_dwa_gravel = (np.array([146.0, 126.0, 108.0]) * par + np.array([132.0, 112.0, 96.0]) * (1.0 - par))
-        c_dwa = np.where(grass_patch[:, None], c_dwa_gravel, c_dwa_stone)
+        c_dwa = c_dwa_stone * (1.0 - patch_w) + c_dwa_gravel * patch_w
         c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
-        c_dwa = np.where((avg_y > 3.6)[:, None], np.array([156.0, 162.0, 172.0]), c_dwa)
+        dwa_hi = np.clip((avg_y - 3.30) / 0.65, 0.0, 1.0)[:, None]
+        c_dwa = c_dwa * (1.0 - dwa_hi) + np.array([156.0, 162.0, 172.0]) * dwa_hi
 
         # Lantern Fen: boggy dark peat & mossy marsh hummocks
         c_fen_moss = (np.array([58.0, 116.0, 76.0]) * par + np.array([48.0, 98.0, 66.0]) * (1.0 - par))
         c_fen_peat = (np.array([68.0, 76.0, 56.0]) * par + np.array([56.0, 64.0, 48.0]) * (1.0 - par))
-        c_fen = np.where(grass_patch[:, None], c_fen_moss, c_fen_peat)
-        c_fen = np.where(shore[:, None], np.array([64.0, 82.0, 58.0]), c_fen)
+        c_fen = c_fen_peat * (1.0 - patch_w) + c_fen_moss * patch_w
 
         # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
         c_bad = (np.array([196.0, 174.0, 140.0]) * par + np.array([180.0, 158.0, 126.0]) * (1.0 - par))
@@ -797,12 +816,11 @@ class WorldScene:
 
         # Coral Cove: warm sunlit beach sand & coastal limestone dunes
         c_coa = (np.array([232.0, 212.0, 154.0]) * par + np.array([218.0, 198.0, 142.0]) * (1.0 - par))
-        c_coa = np.where(shore[:, None], np.array([212.0, 192.0, 134.0]), c_coa)
 
         # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
         c_hol_moss = (np.array([68.0, 112.0, 118.0]) * par + np.array([56.0, 96.0, 104.0]) * (1.0 - par))
         c_hol_viol = (np.array([96.0, 78.0, 128.0]) * par + np.array([82.0, 66.0, 112.0]) * (1.0 - par))
-        c_hol = np.where(grass_patch[:, None], c_hol_viol, c_hol_moss)
+        c_hol = c_hol_moss * (1.0 - patch_w) + c_hol_viol * patch_w
 
         # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
         c_cal = (np.array([48.0, 44.0, 54.0]) * par + np.array([38.0, 34.0, 44.0]) * (1.0 - par))
@@ -820,8 +838,10 @@ class WorldScene:
         cin_r = np.hypot(cx_t - CINDERSTEAD_CENTER[0], cz_t - CINDERSTEAD_CENTER[1])
         c_cin_ash = (np.array([86.0, 88.0, 90.0]) * par + np.array([68.0, 70.0, 72.0]) * (1.0 - par))
         c_cin_soot = (np.array([62.0, 64.0, 62.0]) * par + np.array([50.0, 52.0, 52.0]) * (1.0 - par))
-        c_cin = np.where(grass_patch[:, None], c_cin_soot, c_cin_ash)
-        c_cin = np.where((cin_r < 8.6)[:, None], np.array([66.0, 88.0, 64.0]) * par + np.array([48.0, 64.0, 48.0]) * (1.0 - par), c_cin)
+        c_cin = c_cin_ash * (1.0 - patch_w) + c_cin_soot * patch_w
+        crater_w = np.clip((9.8 - cin_r) / 2.6, 0.0, 1.0)[:, None]
+        c_cin_crater = np.array([66.0, 88.0, 64.0]) * par + np.array([48.0, 64.0, 48.0]) * (1.0 - par)
+        c_cin = c_cin * (1.0 - crater_w) + c_cin_crater * crater_w
         c_cin = np.where(steep[:, None], np.array([54.0, 52.0, 56.0]), c_cin)
 
         tri_rgb = (
@@ -847,8 +867,10 @@ class WorldScene:
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = np.repeat(n, 3, axis=0)
-        cols_flat = np.repeat(tri_rgb, 3, axis=0)
-        buf = pack_vertex_arrays(verts_flat, norms_flat, cols_flat)
+        cols_rgba = np.empty((len(verts_flat), 4), dtype=np.float32)
+        cols_rgba[:, 0:3] = np.repeat(tri_rgb, 3, axis=0)
+        cols_rgba[:, 3] = tri_shore_a
+        buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
         gn = make_packed_geom_node(buf, name=f"terrain_{cx_i}_{cz_i}")
         ent = Entity(parent=self.root, model=gn, shader=terrain_detail_shader, double_sided=True)
         return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
@@ -856,7 +878,7 @@ class WorldScene:
     def _build_single_water_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float] | None:
         """Build one translucent shimmering water chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
         span = _TERRAIN_GRID_SPAN
-        sub_n = 27
+        sub_n = 40
         x0 = -234.0 + cx_i * span
         x1 = x0 + span
         z0 = -234.0 + cz_i * span
@@ -871,19 +893,17 @@ class WorldScene:
 
         cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
         cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
-        # Only cells whose lowest corner is genuinely under the surface get water. The old `+ 0.08` slack also meshed
-        # land up to 8 cm ABOVE the water, leaving a translucent quad ~1 cm under the grass that z-fought with the
-        # terrain (a "puddle" flickering in and out, e.g. at -86, 194). A cell with a >=3 cm dip still gets its quad.
+        # Only cells whose lowest corner is genuinely under the surface get water.
         wet = cell_min_y < cell_wy - 0.03
         wj, wi = np.where(wet)
         if len(wj) == 0:
             return None
 
-        wy_v = cell_wy[wj, wi]
-        p00 = np.stack([X[wj, wi], wy_v, Z[wj, wi]], axis=-1)
-        p10 = np.stack([X[wj, wi + 1], wy_v, Z[wj, wi + 1]], axis=-1)
-        p01 = np.stack([X[wj + 1, wi], wy_v, Z[wj + 1, wi]], axis=-1)
-        p11 = np.stack([X[wj + 1, wi + 1], wy_v, Z[wj + 1, wi + 1]], axis=-1)
+        # Exact per-vertex WY heights eliminate horizontal step cracks between adjacent water quads
+        p00 = np.stack([X[wj, wi], WY[wj, wi], Z[wj, wi]], axis=-1)
+        p10 = np.stack([X[wj, wi + 1], WY[wj, wi + 1], Z[wj, wi + 1]], axis=-1)
+        p01 = np.stack([X[wj + 1, wi], WY[wj + 1, wi], Z[wj + 1, wi]], axis=-1)
+        p11 = np.stack([X[wj + 1, wi + 1], WY[wj + 1, wi + 1], Z[wj + 1, wi + 1]], axis=-1)
 
         t1 = np.stack([p00, p01, p10], axis=1)
         t2 = np.stack([p10, p01, p11], axis=1)
@@ -1193,16 +1213,25 @@ class WorldScene:
         )
         self.data.add_collider(tx, tz, 0.38 * sc)
 
-    def _add_campfire(self, fx: float, fy: float, fz: float, phase: float, with_log: bool = True) -> None:
-        piv = Entity(parent=self.root, position=(fx, fy, fz))
+    def _emit_campfire_static_ring(
+        self,
+        fx: float,
+        fy: float,
+        fz: float,
+        *,
+        parent: Entity,
+        with_log: bool = True,
+    ) -> None:
         for a in range(6):
             ang = a * math.pi / 3.0
-            self._box((0.50 * math.cos(ang), 0.11, 0.50 * math.sin(ang)), (0.24, 0.20, 0.24), (118, 122, 134), math.degrees(ang), parent=piv)
-        self._box((0, 0.12, 0), (0.72, 0.14, 0.16), (108, 66, 42), 28, parent=piv)
-        self._box((0, 0.12, 0), (0.72, 0.14, 0.16), (96, 58, 36), -46, parent=piv)
+            self._box((0.50 * math.cos(ang), 0.11, 0.50 * math.sin(ang)), (0.24, 0.20, 0.24), (118, 122, 134), math.degrees(ang), parent=parent)
+        self._box((0, 0.12, 0), (0.72, 0.14, 0.16), (108, 66, 42), 28, parent=parent)
+        self._box((0, 0.12, 0), (0.72, 0.14, 0.16), (96, 58, 36), -46, parent=parent)
         if with_log:
-            self._box((-1.35, 0.18, -0.75), (1.25, 0.30, 0.34), (118, 76, 48), 32, parent=piv)
+            self._box((-1.35, 0.18, -0.75), (1.25, 0.30, 0.34), (118, 76, 48), 32, parent=parent)
 
+    def _add_campfire_flames(self, fx: float, fy: float, fz: float, phase: float, *, parent: Entity | None = None) -> Entity:
+        piv = parent if parent is not None else Entity(parent=self.root, position=(fx, fy, fz))
         outer_f = self._box((0, 0.38, 0), (0.42, 0.52, 0.42), (255, 118, 32), parent=piv, emissive=True)
         inner_f = self._box((0, 0.62, 0), (0.25, 0.40, 0.25), (255, 224, 78), parent=piv, emissive=True)
         embers = [
@@ -1211,6 +1240,13 @@ class WorldScene:
         ]
         self._campfire_fx.append((piv, outer_f, inner_f, embers, (fx, fy, fz), phase))
         return piv
+
+    def _add_campfire(self, fx: float, fy: float, fz: float, phase: float, with_log: bool = True) -> Entity:
+        piv = Entity(parent=self.root, position=(fx, fy, fz))
+        ring_b = Entity(parent=piv)
+        self._emit_campfire_static_ring(fx, fy, fz, parent=ring_b, with_log=with_log)
+        _batch_static_bucket(ring_b, emissive=False)
+        return self._add_campfire_flames(fx, fy, fz, phase, parent=piv)
 
     def spawn_player_camp(self, cx: float, cy: float, cz: float, yaw_deg: float = 0.0) -> tuple[float, float, float]:
         """Build a cozy interactive player-pitched Explorer Camp (A-frame tent, lantern, campfire,
@@ -2723,21 +2759,30 @@ class WorldScene:
         mh_u = Entity(parent=self._static_parent(mhx, mhz, emissive=True), position=(mhx, mhy, mhz), rotation_y=CAVERNS_EXTERIOR_ROT)
         emit_echoing_caverns_exterior(self._make_exterior_emitter(mh_piv, mh_u))
 
-        # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading out from Ironpeak Minehead
+        # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading out from Ironpeak Minehead (continuously pitched)
         def _add_rail_track(x0: float, z0: float, x1: float, z1: float, n_ties: int) -> None:
             ang = math.degrees(math.atan2(x1 - x0, z1 - z0))
             length = math.hypot(x1 - x0, z1 - z0)
             seg_len = length / max(1, n_ties)
             for ti in range(n_ties):
-                u = (ti + 0.5) / max(1, n_ties)
+                u0 = ti / max(1, n_ties)
+                u1 = (ti + 1) / max(1, n_ties)
+                u = 0.5 * (u0 + u1)
                 rx = x0 + (x1 - x0) * u
                 rz = z0 + (z1 - z0) * u
-                ry = float(sample_terrain_height(rx, rz))
-                tp = Entity(parent=self._static_parent(rx, rz, emissive=False), position=(rx, ry + 0.05, rz), rotation_y=ang)
-                # Wooden sleeper tie + twin iron rail segments
-                self._box((0.0, 0.0, 0.0), (1.18, 0.07, 0.20), (102, 68, 42), parent=tp)
-                self._box((-0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.08), (138, 146, 158), parent=tp)
-                self._box((0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.08), (138, 146, 158), parent=tp)
+                y_prev = float(sample_terrain_height(x0 + (x1 - x0) * u0, z0 + (z1 - z0) * u0))
+                y_next = float(sample_terrain_height(x0 + (x1 - x0) * u1, z0 + (z1 - z0) * u1))
+                ry = max(float(sample_terrain_height(rx, rz)), 0.5 * (y_prev + y_next))
+                pitch_x = -math.degrees(math.atan2(y_next - y_prev, max(0.25, seg_len)))
+                tp = Entity(
+                    parent=self._static_parent(rx, rz, emissive=False),
+                    position=(rx, ry + 0.05, rz),
+                    rotation=(pitch_x, ang, 0.0),
+                )
+                # Deepened wooden sleeper tie + pitched twin iron rail segments
+                self._box((0.0, -0.04, 0.0), (1.18, 0.16, 0.22), (102, 68, 42), parent=tp)
+                self._box((-0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.06), (138, 146, 158), parent=tp)
+                self._box((0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.06), (138, 146, 158), parent=tp)
 
         _add_rail_track(dx - 6.8, dz - 2.2, dx + 12.5, dz - 7.5, 18)
         _add_rail_track(dx + 2.0, dz - 4.6, dx + 5.8, dz + 7.2, 11)
@@ -3111,13 +3156,14 @@ class WorldScene:
         self._box((0.0, 9.60, 0.0), (0.07, 0.52, 0.07), lh_brass, parent=lh_piv)
         self._box((0.12, 9.76, 0.0), (0.42, 0.07, 0.05), lh_brass, parent=lh_piv)
 
-        # Wooden Fishing Pier jutting South into Coral Cove Bay (recessed stringers, barnacled pilings & staggered planks)
+        # Wooden Fishing Pier jutting South from shoreline out into Coral Cove Bay
         pier_y = WATER_LEVEL_COAST + 0.50
+        pier_z_shift = -5.50
         pier_planks = ((148, 108, 68), (162, 120, 78), (132, 94, 58), (140, 104, 66))
         for x_j in (-0.82, 0.0, 0.82):
-            self._box((coa_x + 4.0 + x_j, pier_y - 0.085, coa_z - 5.65), (0.14, 0.09, 11.20), (86, 58, 36))
+            self._box((coa_x + 4.0 + x_j, pier_y - 0.085, coa_z - 5.65 + pier_z_shift), (0.14, 0.09, 11.20), (86, 58, 36))
         for k in range(22):
-            pz_p = coa_z - 0.25 - k * 0.51
+            pz_p = coa_z - 0.25 + pier_z_shift - k * 0.51
             is_odd = (k % 2 == 1)
             wts = ([0.5, 1.0, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0, 1.0])
             x_cur = coa_x + 4.0 - 1.12
@@ -3144,7 +3190,7 @@ class WorldScene:
                         self._box((coa_x + 4.0 + side, pier_y + 0.49, pz_p), (0.26, 0.05, 0.26), (52, 56, 64))
                 self._box((coa_x + 4.0, pier_y - 0.34, pz_p), (2.02, 0.09, 0.10), (78, 52, 32), rot_z=12.0 if (k // 4) % 2 == 0 else -12.0)
         for side_c in (-1.06, 1.06):
-            self._box((coa_x + 4.0 + side_c, pier_y + 0.095, coa_z - 5.65), (0.11, 0.065, 11.16), (104, 72, 44))
+            self._box((coa_x + 4.0 + side_c, pier_y + 0.095, coa_z - 5.65 + pier_z_shift), (0.11, 0.065, 11.16), (104, 72, 44))
 
         # Half-buried tilted wooden Shipwreck hull with clinker strakes, exposed ribs, snapped mast & tattered banner!
         swx, swz = coa_x - 10.5, coa_z - 3.5
@@ -3243,101 +3289,11 @@ class WorldScene:
             self._add_giant_bioluminescent_toadstool(mx_h, my_h, mz_h, sc, cap_rgb, spot_rgb, rot_deg=(k * 37.0) % 360.0)
             self.data.add_collider(mx_h, mz_h, 0.34 * sc)
 
-        # ASTRAL REALM PORTAL: Carved stone pedestal (shared exterior builder) + live animated fog gate & monoliths
+        # ASTRAL REALM PORTAL: Carved stone pedestal (shared exterior builder); live fog & monoliths built in _build_dynamic_overworld_fx
         ap_y = float(sample_terrain_height(ap_x, ap_z)) - 0.08
         ap_piv = Entity(parent=self._static_parent(ap_x, ap_z, emissive=False), position=(ap_x, ap_y, ap_z))
         ap_piv_u = Entity(parent=self._static_parent(ap_x, ap_z, emissive=True), position=(ap_x, ap_y, ap_z))
         emit_astral_realm_exterior(self._make_exterior_emitter(ap_piv, ap_piv_u), include_dynamic=False)
-
-        # Free-standing multi-layer phantom fog gate standing directly atop the stone pedestal
-        fog_anchor = Entity(parent=self._astral_portal_root, position=(ap_x, ap_y + 2.66, ap_z))
-        astral_tex = _get_astral_fog_texture()
-        # 1) Primary purple-dominant phantom fog veil
-        fg_front = Entity(
-            parent=fog_anchor,
-            model="quad",
-            texture=astral_tex,
-            texture_scale=(1.25, 1.45),
-            position=(0.0, 0.0, 0.10),
-            scale=(2.32, 3.16, 1.0),
-            color=color.rgba32(214, 166, 255, 224),
-            shader=unlit_shader,
-            unlit=True,
-            double_sided=True,
-        )
-        # 2) Counter-drifting golden-yellow phantom fog veil
-        fg_back = Entity(
-            parent=fog_anchor,
-            model="quad",
-            texture=astral_tex,
-            texture_scale=(1.55, 1.20),
-            position=(0.0, 0.0, -0.10),
-            scale=(2.20, 3.04, 1.0),
-            color=color.rgba32(255, 228, 128, 188),
-            shader=unlit_shader,
-            unlit=True,
-            double_sided=True,
-        )
-        # 3) Crossed phantom mist plane so the free-standing fog gate has rich volume from every angle
-        fg_cross = Entity(
-            parent=fog_anchor,
-            model="quad",
-            texture=astral_tex,
-            texture_scale=(1.40, 1.35),
-            position=(0.0, 0.0, 0.0),
-            rotation_y=90.0,
-            scale=(1.92, 2.96, 1.0),
-            color=color.rgba32(228, 188, 255, 152),
-            shader=unlit_shader,
-            unlit=True,
-            double_sided=True,
-        )
-        self._astral_fog_sheets = [fg_front, fg_back, fg_cross]
-        for mi in range(8):
-            mote = Entity(
-                parent=fog_anchor,
-                model="cube",
-                scale=(0.11, 0.11, 0.11),
-                color=color.rgb32(255, 226, 102) if mi % 2 == 0 else color.rgb32(204, 122, 255),
-                shader=unlit_shader,
-                unlit=True,
-            )
-            self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.05 + (mi % 3) * 0.24))
-
-        # Floating gravity-warped obsidian monoliths etched with thin white ancient hieroglyphs!
-        glyph_tex = get_monolith_glyph_texture()
-        for m_i, (m_ang_deg, m_rad, m_h, m_tilt) in enumerate((
-            (-135.0, 5.1, 1.75, 11.0),
-            (-72.0, 4.6, 2.15, -9.0),
-            (-12.0, 5.4, 1.55, 13.0),
-            (62.0, 4.9, 2.00, -12.0),
-            (132.0, 5.2, 1.65, 8.0),
-        )):
-            mrad = math.radians(m_ang_deg)
-            mx_m = ap_x + math.cos(mrad) * m_rad
-            mz_m = ap_z + math.sin(mrad) * m_rad
-            my_base = float(sample_terrain_height(mx_m, mz_m)) + m_h
-            m_piv = Entity(parent=self._astral_portal_root, position=(mx_m, my_base, mz_m), rotation=(m_tilt, m_ang_deg, -m_tilt * 0.6))
-            # Fractured dark obsidian shaft etched with crisp thin white ancient glyphs + glowing purple/gold astral vein
-            Entity(parent=m_piv, model="cube", texture=glyph_tex, scale=(0.64, 1.68, 0.56), color=color.white, shader=unlit_shader, unlit=True)
-            Entity(parent=m_piv, model="cube", position=(0.0, 0.88, 0.0), scale=(0.44, 0.42, 0.40), rotation=(0, 35, 0), color=color.rgb32(48, 40, 68), shader=lit_with_shadows_shader)
-            Entity(parent=m_piv, model="cube", position=(0.0, -0.82, 0.0), scale=(0.36, 0.34, 0.34), rotation=(0, -25, 0), color=color.rgb32(28, 22, 42), shader=lit_with_shadows_shader)
-            vein_rgb = (188, 102, 255) if m_i % 2 == 0 else (250, 206, 78)
-            Entity(parent=m_piv, model="cube", position=(0.0, 0.08, 0.0), scale=(0.68, 0.10, 0.60), color=color.rgb32(*vein_rgb), shader=unlit_shader, unlit=True)
-            Entity(parent=m_piv, model="cube", position=(0.0, -0.34, 0.0), scale=(0.66, 0.06, 0.58), color=color.rgb32(250, 206, 78), shader=unlit_shader, unlit=True)
-            pebbles: list[tuple[Entity, float, float]] = []
-            for p_i in range(2):
-                p_ang = p_i * math.pi + m_i * 0.9
-                p_r = 0.72 + p_i * 0.20
-                peb = Entity(
-                    parent=m_piv,
-                    model="cube",
-                    scale=(0.14, 0.12, 0.14),
-                    color=color.rgb32(58, 48, 82),
-                    shader=lit_with_shadows_shader,
-                )
-                pebbles.append((peb, p_ang, p_r))
-            self._astral_monoliths.append((m_piv, my_base, m_i * 1.25, 16.0 if m_i % 2 == 0 else -14.0, pebbles))
 
         # Small glowing ground mushroom clusters (inner hollow + sporadic outer ring filling out the biome)
         for k in range(36):
@@ -3548,13 +3504,11 @@ class WorldScene:
         # Enrich all 11 biomes with additional chunk-batched stationary props (0 extra draw calls!)
         self._build_extra_biome_props(rng)
 
-        # Build all pre-existing world campfires registered in WorldData
-        for idx, (fx, fy, fz) in enumerate(self.data.campfires):
-            self._add_campfire(fx, fy, fz, phase=idx * 2.1)
-
-        # Build all overworld Ore Deposits (Copper, Silver, Gold, Quartz, Amethyst)
-        for dep in self.data.ore_deposits:
-            self._ore_visuals.append(OreDepositNodeVisual(dep, parent=self.root))
+        # Bake static stone/log rings of pre-existing world campfires directly into spatial prop chunks
+        # (live animated campfire flames & ore deposit visuals are spawned in _build_dynamic_overworld_fx)
+        for fx, fy, fz in self.data.campfires:
+            ring_piv = Entity(parent=self._static_parent(fx, fz, emissive=False), position=(fx, fy, fz))
+            self._emit_campfire_static_ring(fx, fy, fz, parent=ring_piv, with_log=True)
 
     def _add_giant_bioluminescent_toadstool(
         self,
@@ -3998,13 +3952,13 @@ class WorldScene:
                 ("barrel", 23.6, -12.2, -35.0, 11.0),
             ),
         )
-        # 4 distinct characterful coastal boats along Coral Cove
-        self._add_coastal_skiff(coa_x + 7.2, WATER_LEVEL_COAST - 0.02, coa_z - 8.5, rot_y=22.0, trim_rgb=(54, 132, 186), has_lantern=True)
+        # 4 distinct characterful coastal boats along Coral Cove (floating skiffs seated in bay water)
+        self._add_coastal_skiff(coa_x + 7.2, WATER_LEVEL_COAST - 0.02, coa_z - 16.5, rot_y=22.0, trim_rgb=(54, 132, 186), has_lantern=True)
         bx_sk, bz_sk = coa_x - 18.5, coa_z + 2.5
         self._add_coastal_skiff(bx_sk, float(sample_terrain_height(bx_sk, bz_sk)), bz_sk, rot_y=-42.0, trim_rgb=(178, 48, 46), has_lantern=True)
         up_x, up_z = coa_x - 14.2, coa_z - 1.0
         self._add_coastal_skiff(up_x, float(sample_terrain_height(up_x, up_z)), up_z, rot_y=118.0, trim_rgb=(196, 152, 62), upended=True)
-        self._add_coastal_skiff(coa_x + 21.5, WATER_LEVEL_COAST - 0.02, coa_z - 13.5, rot_y=-64.0, trim_rgb=(48, 146, 128), has_sail=True, has_lantern=True)
+        self._add_coastal_skiff(coa_x + 21.5, WATER_LEVEL_COAST - 0.02, coa_z - 18.0, rot_y=-64.0, trim_rgb=(48, 146, 128), has_sail=True, has_lantern=True)
 
         # Wind-bent coastal palm trees crowning the sandy hills & bluffs across the extent of Coral Cove
         for px_o, pz_o, psc, plean, pyaw in (
@@ -4497,20 +4451,9 @@ class WorldScene:
             self._box((tx_l, 2.6, 0.05), (0.14, 0.52, 0.14), bark_d, parent=piv)
             self._box((tx_l, 2.96, 0.05), (0.24, 0.28, 0.24), torch_glow, parent=piv_u, emissive=True)
 
-        # Dusk/Night Forestmen Signal Lanterns (light up automatically after sunset!)
+        # Dusk/Night Forestmen Signal Lantern brackets (animated lantern glow cubes spawned in _build_dynamic_overworld_fx)
         for lx_n, ly_n, lz_n in ((-1.15, 2.35, -0.05), (1.35, 2.35, -0.05), (0.10, 4.18, 0.72)):
             self._box((lx_n, ly_n + 0.22, lz_n), (0.08, 0.34, 0.08), black_iron, parent=piv)
-            lan = Entity(
-                parent=self.root,
-                model="cube",
-                position=(df_x + lx_n, fy + ly_n, df_z + lz_n),
-                scale=(0.24, 0.30, 0.24),
-                color=color.rgb32(255, 198, 78),
-                shader=unlit_shader,
-                unlit=True,
-                enabled=False,
-            )
-            self._dark_forest_night_lanterns.append(lan)
 
         # --- Landmark 2: Forestman's Hideout (West side, North of Lantern Fen) ---
         dh_x, dh_z = df_x - 46.0, df_z + 2.0
@@ -4622,18 +4565,6 @@ class WorldScene:
         self._box((-0.6, 6.25, 1.35), (0.10, 1.35, 0.10), bark_d, parent=hpiv)
         self._box((-0.12, 6.72, 1.35), (0.95, 0.32, 0.08), flag_red, parent=hpiv)
         self._box((2.1, 2.3, -0.82), (0.24, 0.28, 0.24), torch_glow, parent=hpiv_u, emissive=True)
-        for hlx, hly, hlz in ((-0.8, 3.35, -0.45), (2.0, 3.15, -0.35)):
-            hlan = Entity(
-                parent=self.root,
-                model="cube",
-                position=(dh_x + hlx, dhy + hly, dh_z + hlz),
-                scale=(0.24, 0.30, 0.24),
-                color=color.rgb32(255, 198, 78),
-                shader=unlit_shader,
-                unlit=True,
-                enabled=False,
-            )
-            self._dark_forest_night_lanterns.append(hlan)
 
         # --- Landmark 3: Royal Forest Road Camp & Hooded Wagon (East side, North of Emerald Valley) ---
         dw_x, dw_z = df_x + 42.0, df_z - 4.0
@@ -7445,14 +7376,11 @@ class WorldScene:
         # Walled Royal Garden behind the castle (sealed: visible over the walls / through grilles, not enterable)
         for gf in emit_castle_garden(self._box, cas_x, cas_z, lambda x, z: float(sample_terrain_height(x, z))):
             emit_fountain_stone(self._box, gf.x, gf.y, gf.z, scale=gf.scale, tiers=gf.tiers)
-            gw = spawn_fountain_water(self.root, gf.x, gf.y, gf.z, scale=gf.scale, tiers=gf.tiers, phase=gf.phase)
-            self._fountains.append((gw, gf.x, gf.z))
 
-        # 4. Central two-tier stone town fountain with animated flowing water (reusable world/fountain_props.py)
+        # 4. Central two-tier stone town fountain (animated water rigs spawned in _build_dynamic_overworld_fx)
         f_x, f_z = cw_x, cw_z + 1.0
         f_y = float(sample_terrain_height(f_x, f_z))
         emit_fountain_stone(self._box, f_x, f_y, f_z, tiers=2)
-        self._fountains.append((spawn_fountain_water(self.root, f_x, f_y, f_z, tiers=2), f_x, f_z))
 
         # 5. Tall Red & Blue Heraldic Pennant Poles flanking the South entrance & Square
         for px_o, pz_o, pcol in (
@@ -7529,12 +7457,17 @@ class WorldScene:
 
         # 1. Dirt & gravel faire trade road connecting Crownwatch West Gatehouse (x~105) through Faire to Dark Forest (x~34)
         for rx in range(34, 106, 2):
+            if abs(float(rx) - fx) < 7.8:
+                continue  # covered by the central packed-earth plaza (zero coplanar slab overlap!)
             rz = fz + math.sin((rx - fx) * 0.08) * 0.85
-            ry = _h(float(rx), rz)
-            self._box((float(rx), ry + 0.035, rz), (2.4, 0.09, 3.8), dirt_a, ground=True)
-        # Central packed-earth faire plaza widening around the pavilions
+            ry_l = _h(float(rx - 1), rz)
+            ry_r = _h(float(rx + 1), rz)
+            ry = max(_h(float(rx), rz), 0.5 * (ry_l + ry_r))
+            slope_z = math.degrees(math.atan2(ry_r - ry_l, 2.0))
+            self._box((float(rx), ry - 0.055, rz), (1.98, 0.24, 3.8), dirt_a, rot_z=slope_z, ground=True)
+        # Central packed-earth faire plaza widening around the pavilions (deepened bed prevents grass poke-through)
         py0 = _h(fx, fz)
-        self._box((fx, py0 + 0.03, fz), (16.0, 0.08, 7.6), dirt_a, ground=True)
+        self._box((fx, py0 - 0.06, fz), (16.0, 0.24, 7.6), dirt_a, ground=True)
 
         # Low timber posts & guide ropes lining the eastern and western faire approaches
         for side_z in (-2.5, 2.5):
@@ -7666,36 +7599,10 @@ class WorldScene:
         self._box((bx, by + 0.56, cb_z), (1.36, 0.10, 1.36), mystic_navy, rot_y=45.0)
         self._box((bx, by + 0.45, cb_z), (1.32, 0.18, 1.32), mystic_slate, rot_y=45.0)
         self._box((bx, by + 0.53, cb_z), (1.40, 0.05, 1.40), gold, rot_y=45.0)
-        # Sculpted wooden-and-brass tiered pedestal platform + animated swirling Crystal Ball!
+        # Sculpted wooden-and-brass tiered pedestal platform (animated Crystal Ball spawned in _build_dynamic_overworld_fx)
         self._box((bx, by + 0.64, cb_z), (0.44, 0.07, 0.44), timber_d, rot_y=45.0)
         self._box((bx, by + 0.70, cb_z), (0.32, 0.08, 0.32), gold, rot_y=45.0)
         self._box((bx, by + 0.76, cb_z), (0.20, 0.06, 0.20), (186, 146, 52))
-        cb_center = (bx, by + 0.98, cb_z)
-        cb_root = Entity(parent=self.root, position=cb_center)
-        # Translucent glass outer orb
-        Entity(
-            parent=cb_root,
-            model="sphere",
-            scale=0.40,
-            color=color.rgba32(174, 228, 255, 148),
-            shader=unlit_shader,
-            unlit=True,
-        )
-        # Inner swirling nebula ribbons & luminous core wisps rotated continuously in update()
-        for sw_sc, sw_rgba, sx_spd, sy_spd, sz_spd in (
-            ((0.26, 0.14, 0.26), (132, 198, 255, 220), 42.0, 95.0, 28.0),
-            ((0.22, 0.24, 0.12), (196, 148, 255, 210), -58.0, -76.0, 44.0),
-            ((0.15, 0.15, 0.15), (236, 248, 255, 240), 75.0, -110.0, 62.0),
-        ):
-            sw = Entity(
-                parent=cb_root,
-                model="sphere",
-                scale=sw_sc,
-                color=color.rgba32(*sw_rgba),
-                shader=unlit_shader,
-                unlit=True,
-            )
-            self._crystal_ball_swirls.append((sw, sx_spd, sy_spd, sz_spd))
         # Warm mystic lantern hanging inside the doorway arch
         self._box((bx, by + wall_h - 0.28, bz - tent_r + 0.35), (0.26, 0.34, 0.26), (255, 224, 134), emissive=True)
 
@@ -8044,13 +7951,215 @@ class WorldScene:
         ty = float(sample_terrain_height(tx, tz - 1.8)) - 0.12
         piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz))
         piv_u = Entity(parent=self._static_parent(tx, tz, emissive=True), position=(tx, ty, tz))
-        self._tomb_flame_root.position = (tx, ty, tz)
         emit_sun_tomb_exterior(self._make_exterior_emitter(piv, piv_u), include_flames=False)
-        # Live flickering entrance brazier flames
-        for idx, bx in enumerate((-2.35, 2.35)):
-            outer = self._box((bx, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), parent=self._tomb_flame_root, emissive=True)
-            inner = self._box((bx, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), parent=self._tomb_flame_root, emissive=True)
+
+    @staticmethod
+    def _cinderstead_smolder_spots() -> list[tuple[float, float, float, float]]:
+        cin_x, cin_z = CINDERSTEAD_CENTER
+        spots: list[tuple[float, float | None, float, float]] = [
+            (cin_x - 4.8, None, cin_z - 4.2, 0.85),
+            (cin_x + 5.4, None, cin_z - 3.5, 0.95),
+            (cin_x + 4.2, None, cin_z + 6.2, 0.90),
+        ]
+        for rx_o, rz_o, yaw_deg, hw, hd, _variant, burning in CINDERSTEAD_RUIN_SPECS:
+            if not burning:
+                continue
+            hx, hz = cin_x + rx_o, cin_z + rz_o
+            floor_y = float(sample_terrain_height(hx, hz)) + 0.98
+            yr = math.radians(yaw_deg)
+            for lx, lz, sc in ((-hw * 0.20, -hd * 0.12, 1.45), (hw * 0.22, hd * 0.14, 1.05)):
+                sfx = hx + lx * math.cos(yr) + lz * math.sin(yr)
+                sfz = hz - lx * math.sin(yr) + lz * math.cos(yr)
+                spots.append((sfx, floor_y, sfz, sc))
+        return [
+            (sfx, floor_y if floor_y is not None else float(sample_terrain_height(sfx, sfz)), sfz, s_sc)
+            for sfx, floor_y, sfz, s_sc in spots
+        ]
+
+    def _build_dynamic_overworld_fx(self) -> None:
+        """Spawn all live/animated overworld FX entities that run outside static prop chunks."""
+        # 1. Astral Realm Portal phantom fog gate & floating glyph monoliths
+        ap_x, ap_z = ASTRAL_PORTAL_CENTER
+        ap_y = float(sample_terrain_height(ap_x, ap_z)) - 0.08
+        fog_anchor = Entity(parent=self._astral_portal_root, position=(ap_x, ap_y + 2.66, ap_z))
+        astral_tex = _get_astral_fog_texture()
+        fg_front = Entity(
+            parent=fog_anchor,
+            model="quad",
+            texture=astral_tex,
+            texture_scale=(1.25, 1.45),
+            position=(0.0, 0.0, 0.10),
+            scale=(2.32, 3.16, 1.0),
+            color=color.rgba32(214, 166, 255, 224),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+        fg_back = Entity(
+            parent=fog_anchor,
+            model="quad",
+            texture=astral_tex,
+            texture_scale=(1.55, 1.20),
+            position=(0.0, 0.0, -0.10),
+            scale=(2.20, 3.04, 1.0),
+            color=color.rgba32(255, 228, 128, 188),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+        fg_cross = Entity(
+            parent=fog_anchor,
+            model="quad",
+            texture=astral_tex,
+            texture_scale=(1.40, 1.35),
+            position=(0.0, 0.0, 0.0),
+            rotation_y=90.0,
+            scale=(1.92, 2.96, 1.0),
+            color=color.rgba32(228, 188, 255, 152),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+        self._astral_fog_sheets = [fg_front, fg_back, fg_cross]
+        for mi in range(8):
+            mote = Entity(
+                parent=fog_anchor,
+                model="cube",
+                scale=(0.11, 0.11, 0.11),
+                color=color.rgb32(255, 226, 102) if mi % 2 == 0 else color.rgb32(204, 122, 255),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.05 + (mi % 3) * 0.24))
+
+        glyph_tex = get_monolith_glyph_texture()
+        for m_i, (m_ang_deg, m_rad, m_h, m_tilt) in enumerate((
+            (-135.0, 5.1, 1.75, 11.0),
+            (-72.0, 4.6, 2.15, -9.0),
+            (-12.0, 5.4, 1.55, 13.0),
+            (62.0, 4.9, 2.00, -12.0),
+            (132.0, 5.2, 1.65, 8.0),
+        )):
+            mrad = math.radians(m_ang_deg)
+            mx_m = ap_x + math.cos(mrad) * m_rad
+            mz_m = ap_z + math.sin(mrad) * m_rad
+            my_base = float(sample_terrain_height(mx_m, mz_m)) + m_h
+            m_piv = Entity(parent=self._astral_portal_root, position=(mx_m, my_base, mz_m), rotation=(m_tilt, m_ang_deg, -m_tilt * 0.6))
+            Entity(parent=m_piv, model="cube", texture=glyph_tex, scale=(0.64, 1.68, 0.56), color=color.white, shader=unlit_shader, unlit=True)
+            Entity(parent=m_piv, model="cube", position=(0.0, 0.88, 0.0), scale=(0.44, 0.42, 0.40), rotation=(0, 35, 0), color=color.rgb32(48, 40, 68), shader=lit_with_shadows_shader)
+            Entity(parent=m_piv, model="cube", position=(0.0, -0.82, 0.0), scale=(0.36, 0.34, 0.34), rotation=(0, -25, 0), color=color.rgb32(28, 22, 42), shader=lit_with_shadows_shader)
+            vein_rgb = (188, 102, 255) if m_i % 2 == 0 else (250, 206, 78)
+            Entity(parent=m_piv, model="cube", position=(0.0, 0.08, 0.0), scale=(0.68, 0.10, 0.60), color=color.rgb32(*vein_rgb), shader=unlit_shader, unlit=True)
+            Entity(parent=m_piv, model="cube", position=(0.0, -0.34, 0.0), scale=(0.66, 0.06, 0.58), color=color.rgb32(250, 206, 78), shader=unlit_shader, unlit=True)
+            pebbles: list[tuple[Entity, float, float]] = []
+            for p_i in range(2):
+                p_ang = p_i * math.pi + m_i * 0.9
+                p_r = 0.72 + p_i * 0.20
+                peb = Entity(
+                    parent=m_piv,
+                    model="cube",
+                    scale=(0.14, 0.12, 0.14),
+                    color=color.rgb32(58, 48, 82),
+                    shader=lit_with_shadows_shader,
+                )
+                pebbles.append((peb, p_ang, p_r))
+            self._astral_monoliths.append((m_piv, my_base, m_i * 1.25, 16.0 if m_i % 2 == 0 else -14.0, pebbles))
+
+        # 2. World campfire animated flames & Ore Deposit visuals
+        for idx, (fx, fy, fz) in enumerate(self.data.campfires):
+            self._add_campfire_flames(fx, fy, fz, phase=idx * 2.1)
+        for dep in self.data.ore_deposits:
+            self._ore_visuals.append(OreDepositNodeVisual(dep, parent=self.root))
+
+        # 3. Dark Forest dusk/night signal lanterns (Hollow Tree Fortress + Forestman's Hideout)
+        df_x, df_z = DARK_FOREST_CENTER
+        fy_df = float(sample_terrain_height(df_x, df_z))
+        for lx_n, ly_n, lz_n in ((-1.15, 2.35, -0.05), (1.35, 2.35, -0.05), (0.10, 4.18, 0.72)):
+            self._dark_forest_night_lanterns.append(
+                Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(df_x + lx_n, fy_df + ly_n, df_z + lz_n),
+                    scale=(0.24, 0.30, 0.24),
+                    color=color.rgb32(255, 198, 78),
+                    shader=unlit_shader,
+                    unlit=True,
+                    enabled=False,
+                )
+            )
+        dh_x, dh_z = df_x - 46.0, df_z + 2.0
+        dhy = float(sample_terrain_height(dh_x, dh_z))
+        for hlx, hly, hlz in ((-0.8, 3.35, -0.45), (2.0, 3.15, -0.35)):
+            self._dark_forest_night_lanterns.append(
+                Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(dh_x + hlx, dhy + hly, dh_z + hlz),
+                    scale=(0.24, 0.30, 0.24),
+                    color=color.rgb32(255, 198, 78),
+                    shader=unlit_shader,
+                    unlit=True,
+                    enabled=False,
+                )
+            )
+
+        # 4. Crownwatch Royal Garden & Town Square animated water fountains
+        cas_x, cas_z = CASTLE_EXTERIOR_CENTER
+        for gf in garden_fountains(cas_x, cas_z, lambda x, z: float(sample_terrain_height(x, z))):
+            gw = spawn_fountain_water(self.root, gf.x, gf.y, gf.z, scale=gf.scale, tiers=gf.tiers, phase=gf.phase)
+            self._fountains.append((gw, gf.x, gf.z))
+        cw_x, cw_z = CROWNWATCH_CENTER
+        f_x, f_z = cw_x, cw_z + 1.0
+        f_y = float(sample_terrain_height(f_x, f_z))
+        self._fountains.append((spawn_fountain_water(self.root, f_x, f_y, f_z, tiers=2), f_x, f_z))
+
+        # 5. Madame Sybil's Fortune Teller crystal ball & swirling nebula ribbons
+        fx_f, fz_f = FAIRE_CENTER
+        bx_f, bz_f = fx_f - 11.5, fz_f + 5.6
+        by_f = float(sample_terrain_height(bx_f, bz_f))
+        cb_root = Entity(parent=self.root, position=(bx_f, by_f + 0.98, bz_f - 0.15))
+        Entity(
+            parent=cb_root,
+            model="sphere",
+            scale=0.40,
+            color=color.rgba32(174, 228, 255, 148),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        for sw_sc, sw_rgba, sx_spd, sy_spd, sz_spd in (
+            ((0.26, 0.14, 0.26), (132, 198, 255, 220), 42.0, 95.0, 28.0),
+            ((0.22, 0.24, 0.12), (196, 148, 255, 210), -58.0, -76.0, 44.0),
+            ((0.15, 0.15, 0.15), (236, 248, 255, 240), 75.0, -110.0, 62.0),
+        ):
+            sw = Entity(
+                parent=cb_root,
+                model="sphere",
+                scale=sw_sc,
+                color=color.rgba32(*sw_rgba),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._crystal_ball_swirls.append((sw, sx_spd, sy_spd, sz_spd))
+
+        # 6. Sunken Sun Tomb entrance brazier flames
+        tx, tz = TOMB_EXTERIOR_CENTER
+        ty = float(sample_terrain_height(tx, tz - 1.8)) - 0.12
+        self._tomb_flame_root.position = (tx, ty, tz)
+        for idx, bx_t in enumerate((-2.35, 2.35)):
+            outer = self._box((bx_t, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), parent=self._tomb_flame_root, emissive=True)
+            inner = self._box((bx_t, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), parent=self._tomb_flame_root, emissive=True)
             self._tomb_flames.append((outer, inner, idx * 2.1))
+
+        # 7. Cinderstead smoldering impact flames & rising sparks
+        for s_idx, (sfx, sfy, sfz, s_sc) in enumerate(self._cinderstead_smolder_spots()):
+            fpiv = Entity(parent=self.root, position=(sfx, sfy, sfz), scale=s_sc * 0.82)
+            outer_f = self._box((0, 0.34, 0), (0.40, 0.48, 0.40), (242, 92, 26), parent=fpiv, emissive=True)
+            inner_f = self._box((0, 0.56, 0), (0.24, 0.36, 0.24), (255, 194, 62), parent=fpiv, emissive=True)
+            embers = [
+                self._box((0, 0.85, 0), (0.09, 0.09, 0.09), (255, 152, 46), parent=fpiv, emissive=True)
+                for _ in range(3)
+            ]
+            self._campfire_fx.append((fpiv, outer_f, inner_f, embers, (sfx, sfy, sfz), 2.3 + s_idx * 1.4))
 
     def _build_ambient_effects(self) -> None:
         # Sculpted multi-puff cumulus cloud fleet drifting across the expansive sky!
@@ -8138,39 +8247,13 @@ class WorldScene:
             self._box((hx, hy, hz), (hsz, hsz * 0.78, hsz * 0.92), soot_stone, rot_x=18.0 * (k % 3 - 1), rot_y=k * 41.0, rot_z=-14.0 * (k % 2))
             self._box((hx, hy - hsz * 0.46, hz), (hsz * 0.52, 0.10, hsz * 0.52), wyrd_bright, emissive=True)
 
-        # 1b. Smoldering impact fires on the crater rim & inside the burning ruins
-        smolder_spots = [
-            (cin_x - 4.8, None, cin_z - 4.2, 0.85),
-            (cin_x + 5.4, None, cin_z - 3.5, 0.95),
-            (cin_x + 4.2, None, cin_z + 6.2, 0.90),
-        ]
-        # Larger fires standing on the floor of the burning ruins (local x/z rotated by each house's yaw)
-        for rx_o, rz_o, yaw_deg, hw, hd, _variant, burning in CINDERSTEAD_RUIN_SPECS:
-            if not burning:
-                continue
-            hx, hz = cin_x + rx_o, cin_z + rz_o
-            floor_y = float(sample_terrain_height(hx, hz)) + 0.98
-            yr = math.radians(yaw_deg)
-            for lx, lz, sc in ((-hw * 0.20, -hd * 0.12, 1.45), (hw * 0.22, hd * 0.14, 1.05)):
-                sfx = hx + lx * math.cos(yr) + lz * math.sin(yr)
-                sfz = hz - lx * math.sin(yr) + lz * math.cos(yr)
-                smolder_spots.append((sfx, floor_y, sfz, sc))
-        for s_idx, (sfx, floor_y, sfz, s_sc) in enumerate(smolder_spots):
-            sfy = floor_y if floor_y is not None else float(sample_terrain_height(sfx, sfz))
+        # 1b. Smoldering impact fires on the crater rim & inside the burning ruins (animated flames spawned in _build_dynamic_overworld_fx)
+        for s_idx, (sfx, sfy, sfz, s_sc) in enumerate(self._cinderstead_smolder_spots()):
             # Static charred debris + glowing coal bed (batched into chunk static meshes)
             self._box((sfx, sfy + 0.05, sfz), (0.86 * s_sc, 0.10, 0.82 * s_sc), (34, 26, 22), rot_y=s_idx * 37.0)
             self._box((sfx + 0.14 * s_sc, sfy + 0.11, sfz - 0.10 * s_sc), (0.58 * s_sc, 0.10, 0.14 * s_sc), char_timber, rot_y=26.0 + s_idx * 41.0)
             self._box((sfx - 0.12 * s_sc, sfy + 0.11, sfz + 0.12 * s_sc), (0.52 * s_sc, 0.10, 0.13 * s_sc), (38, 28, 22), rot_y=-38.0 + s_idx * 29.0)
             self._box((sfx, sfy + 0.12, sfz), (0.44 * s_sc, 0.07, 0.40 * s_sc), (232, 74, 22), rot_y=s_idx * 23.0, emissive=True)
-            # Animated low smoldering flames & rising sparks (distance-culled via _campfire_fx)
-            fpiv = Entity(parent=self.root, position=(sfx, sfy, sfz), scale=s_sc * 0.82)
-            outer_f = self._box((0, 0.34, 0), (0.40, 0.48, 0.40), (242, 92, 26), parent=fpiv, emissive=True)
-            inner_f = self._box((0, 0.56, 0), (0.24, 0.36, 0.24), (255, 194, 62), parent=fpiv, emissive=True)
-            embers = [
-                self._box((0, 0.85, 0), (0.09, 0.09, 0.09), (255, 152, 46), parent=fpiv, emissive=True)
-                for _ in range(3)
-            ]
-            self._campfire_fx.append((fpiv, outer_f, inner_f, embers, (sfx, sfy, sfz), 2.3 + s_idx * 1.4))
 
         # 2. Six blast-tilted weathered-brown Mordheim ruined houses scattered around the crater
         for rx_o, rz_o, yaw_deg, hw, hd, variant, _burning in CINDERSTEAD_RUIN_SPECS:
@@ -8482,7 +8565,7 @@ class WorldScene:
                 for lan in self._dark_forest_night_lanterns:
                     _set_enabled(lan, is_df_night)
 
-        wy_off = math.sin(time_s * 1.9) * 0.025
+        wy_off = math.sin(time_s * 1.9) * 0.005
         for ent, _, _ in self._water_chunks.values():
             if ent.enabled:
                 ent.y = wy_off

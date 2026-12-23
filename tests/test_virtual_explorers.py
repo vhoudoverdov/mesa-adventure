@@ -54,20 +54,13 @@ class TestVirtualExplorers(unittest.TestCase):
         self.assertEqual(sum(per_minute_counts), DEFAULT_POOL_SIZE)
 
     def test_long_horizon_equilibrium_stays_bounded_near_one(self) -> None:
-        em = EmergenceManager(seed=19)
-        em.history = WorldHistory()
-        # 45 in-game days of continuous emergence ticks (1080 hours)
-        samples: dict[str, list[float]] = {g: [] for g in GOODS}
-        for _ in range(45 * 24):
-            em.tick_game_hours(1.0)
-            for g in GOODS:
-                idx = em.market.index(g)
+        from tests._mesa_base import get_shared_emergence_year_run
+
+        _em, _hist, samples = get_shared_emergence_year_run()
+        for g in GOODS:
+            for idx in samples[g]:
                 self.assertGreaterEqual(idx, INDEX_MIN)
                 self.assertLessEqual(idx, INDEX_MAX)
-                samples[g].append(idx)
-
-        # Every good's long-run mean should stay reasonably centered near 1.0 (not pinned at floor/ceiling)
-        for g in GOODS:
             mean_idx = sum(samples[g]) / len(samples[g])
             self.assertGreater(mean_idx, 0.72, f"{g} mean index drifted too low: {mean_idx:.3f}")
             self.assertLess(mean_idx, 1.38, f"{g} mean index drifted too high: {mean_idx:.3f}")
@@ -139,7 +132,9 @@ class TestVirtualExplorers(unittest.TestCase):
             self.assertNotIn("#", line)
 
         # Verify MMOSimulator emits rate-limited virtual chat and respects suppression
-        world = WorldData()
+        from tests._mesa_base import clone_world_data
+
+        world = clone_world_data()
         mmo = MMOSimulator(world, seed=12)
         mmo.emergence = em
         em.virtual_explorers.pending_chats.append(
@@ -168,10 +163,12 @@ class TestVirtualExplorers(unittest.TestCase):
         from assets.npcs.mmo_sim import ECONOMY_CHAT_RGB
         from core.dialogue_grammar import is_economy_dialogue
 
+        from tests._mesa_base import clone_world_data
+
         em = EmergenceManager(seed=73)
         # Push ore price well above notable threshold so both in-game & virtual remarks fire
         em.market.goods["ore"].index = 1.32
-        world = WorldData()
+        world = clone_world_data()
         mmo = MMOSimulator(world, seed=21)
         mmo.emergence = em
 

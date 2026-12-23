@@ -29,16 +29,33 @@ class FortressWorldData:
 
         # Solid AABBs: (min_x, max_x, min_z, max_z)
         self._aabbs: list[tuple[float, float, float, float]] = [
-            # Fence crate table in the north-west corner (the thieves stand in front of it)
-            (-5.5, -2.3, 5.5, 6.4),
             # North root dais + treasure chest
             (-1.45, 1.45, 5.05, 6.75),
-            # East woodland planning table
+            # East woodland planning table & mapmaker's stool
             (3.4, 5.8, -1.2, 2.2),
-            # Corner supply barrels
+            (2.55, 3.25, 0.15, 0.85),
+            # Corner supply barrels (North & South)
             (-6.8, -5.2, 5.8, 7.6),
             (5.2, 6.8, 5.8, 7.6),
+            (-6.5, -5.1, -7.2, -5.8),
+            (5.1, 6.5, -7.2, -5.8),
+            # 6 perimeter tree-root buttresses
+            (-7.4, -6.5, -4.4, -3.2),
+            (-7.4, -6.5, 2.8, 4.0),
+            (6.5, 7.4, -4.4, -3.2),
+            (6.5, 7.4, 2.8, 4.0),
+            (-4.2, -3.0, 8.1, 9.0),
+            (3.0, 4.2, 8.1, 9.0),
+            # South exit-door standoff so players stop at the closed door slab before pressing [F]
+            (-1.20, 1.20, -9.0, -8.72),
         ]
+        # Night-only Greenwood Fence colliders (crate table + 3 thieves) active when `fence_open` is True
+        self._fence_aabbs: tuple[tuple[float, float, float, float], ...] = (
+            (-1.55, 1.55, 2.70, 3.70),
+            (-1.35, -0.65, 1.15, 1.85),
+            (-0.35, 0.35, 1.45, 2.15),
+            (0.65, 1.35, 1.15, 1.85),
+        )
 
     def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
         return 0.0, False
@@ -54,7 +71,8 @@ class FortressWorldData:
         x = max(-FORTRESS_HALF_X + r, min(FORTRESS_HALF_X - r, x))
         z = max(-FORTRESS_HALF_Z + r, min(FORTRESS_HALF_Z - r, z))
 
-        for min_x, max_x, min_z, max_z in self._aabbs:
+        active_aabbs = self._aabbs + (list(self._fence_aabbs) if self.fence_open else [])
+        for min_x, max_x, min_z, max_z in active_aabbs:
             cx = max(min_x, min(max_x, x))
             cz = max(min_z, min(max_z, z))
             dx = x - cx
@@ -80,6 +98,8 @@ class FortressWorldData:
                         z = min_z - r
                     else:
                         z = max_z + r
+        x = max(-FORTRESS_HALF_X + r, min(FORTRESS_HALF_X - r, x))
+        z = max(-FORTRESS_HALF_Z + r, min(FORTRESS_HALF_Z - r, z))
         return x, z
 
     def is_near_exit(self, px: float, pz: float, radius: float = 2.15) -> bool:

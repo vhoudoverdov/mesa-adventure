@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, destroy, held_keys, mouse, scene, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
-from world.mesh_utils import install_text_font_cache_fix
+from world.mesh_utils import install_text_font_cache_fix, install_texture_del_fix
 from ui.catch_book import CatchBookUI
 from ui.cooking_ui import CookingUI
 from assets.combat import CombatController
@@ -823,16 +823,6 @@ class MesaUrsinaApp:
 
     _DUNGEON_SEED_OFFSETS: dict[str, int] = {d.dungeon_id: d.seed_offset for d in DUNGEON_SPECS}
 
-    _ZONE_LOADING_LABELS: dict[str, str] = {
-        "tavern": "Loading The Pinecrest Inn...",
-        "library": "Loading Crownwatch Library...",
-        "temple": "Loading Crownwatch Temple...",
-        "auction_hall": "Loading the Auction House...",
-        "fortress": "Loading Hollow Tree Fortress...",
-        "bell_shrine": "Loading Sunken Bell-Shrine...",
-        "castle": "Loading Crownwatch Castle...",
-    }
-
     def _get_dungeon(self, theme: str) -> TombDungeon:
         """Lazily generate and cache a 25-room TombDungeon by theme."""
         key = theme if theme in self._DUNGEON_SEED_OFFSETS else "sun_tomb"
@@ -1486,54 +1476,80 @@ class MesaUrsinaApp:
         self.thought_bubble = ProfessionThoughtBubble(parent=self.hud_root)
         self._active_thought_kind: str | None = None
 
-        # Help overlay box
+        # Help overlay box (built lazily on first [H] / [?])
         self.help_root = Entity(parent=camera.ui, enabled=False)
+        self._help_built: bool = False
+
+        # KO Pause overlay (built lazily on first player KO)
+        self.ko_root = Entity(parent=camera.ui, enabled=False)
+        self._ko_built: bool = False
+        self.ko_detail_text: Text | None = None
+
+        # [U] Fast-Travel destination picker overlay (built lazily on first [U])
+        self.fast_travel_root = Entity(parent=camera.ui, enabled=False)
+        self._fast_travel_built: bool = False
+        self._ft_row_bgs: list[Entity] = []
+        self._ft_row_txts: list[Text] = []
+
+        # [Esc] Exit Confirmation overlay (built lazily on first Esc exit prompt)
+        self.exit_confirm_root = Entity(parent=camera.ui, enabled=False)
+        self._exit_confirm_built: bool = False
+
+    def _ensure_help_ui(self) -> None:
+        if self._help_built:
+            return
+        self._help_built = True
         _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.74), color=color.rgba32(14, 18, 30, 244)), 50)
         _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.32), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
 
-        # KO Pause overlay (upper-center so the bottom-left Combat Log remains fully readable for review!)
-        self.ko_root = Entity(parent=camera.ui, enabled=False)
-        _ui_layer(Entity(parent=self.ko_root, model="quad", position=(0.0, 0.16), scale=(0.82, 0.25), color=color.rgba32(146, 32, 38, 235)), 148)
-        _ui_layer(Entity(parent=self.ko_root, model="quad", position=(0.0, 0.16), scale=(0.80, 0.23), color=color.rgba32(16, 14, 22, 246)), 149)
-        _ui_layer(
-            Text(
-                parent=self.ko_root,
-                text="KNOCKED OUT",
-                origin=(0, 0),
-                position=(0.0, 0.228),
-                scale=1.18,
-                color=color.rgb32(255, 102, 94),
-                use_tags=False,
-            ),
-            151,
-        )
-        self.ko_detail_text = _ui_layer(
-            Text(
-                parent=self.ko_root,
-                text="",
-                origin=(0, 0),
-                position=(0.0, 0.158),
-                scale=0.78,
-                color=color.rgb32(242, 236, 230),
-                use_tags=False,
-            ),
-            151,
-        )
-        _ui_layer(
-            Text(
-                parent=self.ko_root,
-                text="Review the Combat Log below · Press [Space] or [Enter] to Respawn",
-                origin=(0, 0),
-                position=(0.0, 0.095),
-                scale=0.68,
-                color=color.rgb32(255, 222, 134),
-                use_tags=False,
-            ),
-            151,
-        )
+    def _ensure_ko_ui(self) -> Text:
+        if not self._ko_built:
+            self._ko_built = True
+            _ui_layer(Entity(parent=self.ko_root, model="quad", position=(0.0, 0.16), scale=(0.82, 0.25), color=color.rgba32(146, 32, 38, 235)), 148)
+            _ui_layer(Entity(parent=self.ko_root, model="quad", position=(0.0, 0.16), scale=(0.80, 0.23), color=color.rgba32(16, 14, 22, 246)), 149)
+            _ui_layer(
+                Text(
+                    parent=self.ko_root,
+                    text="KNOCKED OUT",
+                    origin=(0, 0),
+                    position=(0.0, 0.228),
+                    scale=1.18,
+                    color=color.rgb32(255, 102, 94),
+                    use_tags=False,
+                ),
+                151,
+            )
+            self.ko_detail_text = _ui_layer(
+                Text(
+                    parent=self.ko_root,
+                    text="",
+                    origin=(0, 0),
+                    position=(0.0, 0.158),
+                    scale=0.78,
+                    color=color.rgb32(242, 236, 230),
+                    use_tags=False,
+                ),
+                151,
+            )
+            _ui_layer(
+                Text(
+                    parent=self.ko_root,
+                    text="Review the Combat Log below · Press [Space] or [Enter] to Respawn",
+                    origin=(0, 0),
+                    position=(0.0, 0.095),
+                    scale=0.68,
+                    color=color.rgb32(255, 222, 134),
+                    use_tags=False,
+                ),
+                151,
+            )
+        assert self.ko_detail_text is not None
+        return self.ko_detail_text
 
-        # [U] Fast-Travel destination picker overlay (always renders & raycasts above Inventory/Map/other panes!)
-        self.fast_travel_root = Entity(parent=camera.ui, enabled=False)
+    def _ensure_fast_travel_ui(self) -> None:
+        if self._fast_travel_built:
+            return
+        self._fast_travel_built = True
         _ui_layer(Entity(parent=self.fast_travel_root, model="quad", collider="box", position=(0, 0.0, -0.20), scale=(2.2, 1.2), color=color.rgba32(6, 8, 14, 148)), 158)
         _ui_layer(Entity(parent=self.fast_travel_root, model="quad", position=(0, 0.0, -0.22), scale=(0.94, 0.72), color=color.rgba32(14, 18, 30, 250)), 160)
         _ui_layer(
@@ -1548,8 +1564,6 @@ class MesaUrsinaApp:
             ),
             165,
         )
-        self._ft_row_bgs: list[Entity] = []
-        self._ft_row_txts: list[Text] = []
         for idx, bkey in enumerate(self._ft_keys):
             spot = FAST_TRAVEL_SPOTS[bkey]
             col = idx % 2
@@ -1583,10 +1597,11 @@ class MesaUrsinaApp:
             self._ft_row_bgs.append(bg)
             self._ft_row_txts.append(txt)
         self._refresh_fast_travel_ui()
-        self._build_exit_confirm_ui()
 
-    def _build_exit_confirm_ui(self) -> None:
-        self.exit_confirm_root = Entity(parent=camera.ui, enabled=False)
+    def _ensure_exit_confirm_ui(self) -> None:
+        if self._exit_confirm_built:
+            return
+        self._exit_confirm_built = True
         _ui_layer(
             Entity(
                 parent=self.exit_confirm_root,
@@ -1693,6 +1708,7 @@ class MesaUrsinaApp:
         )
 
     def open_exit_confirm(self) -> None:
+        self._ensure_exit_confirm_ui()
         self.show_exit_confirm = True
         self.exit_confirm_root.enabled = True
 
@@ -1747,6 +1763,8 @@ class MesaUrsinaApp:
                 self.set_toast(reason, 3.4)
                 return
         self.show_fast_travel = not self.show_fast_travel
+        if self.show_fast_travel:
+            self._ensure_fast_travel_ui()
         self.fast_travel_root.enabled = self.show_fast_travel
         if self.show_fast_travel:
             self.show_help = False
@@ -2342,7 +2360,7 @@ class MesaUrsinaApp:
             if ret_zone == "bell_shrine":
                 self.bell_shrine_data.level = "lower"
                 self.bell_shrine_data.elevator_state = "idle"
-            load_lbl = (ret_spec.loading_label if ret_spec and ret_spec.loading_label else None) or self._ZONE_LOADING_LABELS.get(ret_zone, "Loading...")
+            load_lbl = (ret_spec.loading_label if ret_spec and ret_spec.loading_label else None) or "Loading..."
             self._run_with_loading_indicator(load_lbl, lambda: self.zones.set_only_active_scene(ret_zone))
             if ret_zone == "bell_shrine" and self.bell_shrine_scene is not None:
                 self.bell_shrine_scene.sync_level_visibility()
@@ -2391,6 +2409,7 @@ class MesaUrsinaApp:
         self.combat.tick_ko(dt)
         self.player.set_ko_pose(self.combat.ko_style, self.combat.ko_timer)
         if self.combat.ko_ready and not self.ko_root.enabled:
+            self._ensure_ko_ui()
             self.ko_root.enabled = True
 
     def _ecology_respawn(self, ticket):
@@ -2453,7 +2472,7 @@ class MesaUrsinaApp:
         self._cancel_spell_targeting()
 
         self.current_zone = zone_id
-        load_lbl = spec.loading_label or self._ZONE_LOADING_LABELS.get(zone_id, "Loading...")
+        load_lbl = spec.loading_label or "Loading..."
         if not self.zones.is_scene_loaded(zone_id):
             self._run_with_loading_indicator(
                 load_lbl,
@@ -5468,7 +5487,7 @@ class MesaUrsinaApp:
             elif ev.kind == "player_hurt" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
             elif ev.kind == "player_ko":
-                self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
+                self._ensure_ko_ui().text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
                 self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes
                 self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
             elif ev.kind == "merc_died":
@@ -6404,6 +6423,8 @@ class MesaUrsinaApp:
 
         if key in ("h", "?", "/"):
             self.show_help = not self.show_help
+            if self.show_help:
+                self._ensure_help_ui()
             self.help_root.enabled = self.show_help
             return
 
@@ -6888,7 +6909,7 @@ class MesaUrsinaApp:
                     if ev.monster_species_id != "merc_hedge_mage":  # Fennick's casting flavor is combat-log only
                         self.set_toast(ev.message, 3.0)
                 if ev.kind == "player_ko":
-                    self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
+                    self._ensure_ko_ui().text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
                     self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                 elif ev.kind == "player_hurt":
@@ -7426,8 +7447,15 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def configure_ursina_environment() -> None:
+    """Point Ursina's asset folder at `assets/` (never repo root with `.venv`/`.git`) and install runtime fixes."""
+    application.asset_folder = Path(__file__).resolve().parent / "assets"
+    install_texture_del_fix()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    configure_ursina_environment()
     app = Ursina(
         title="mesa-adventure — Blocky 3D Exploration Sandbox",
         size=(1280, 720),

@@ -281,8 +281,8 @@ class TownsfolkVisual:
         part((-0.25, 0.94, 0.05), (0.12, 0.44, 0.22), shawl, rot=(0.0, 0.0, 6.0))
         part((0.25, 0.94, 0.05), (0.12, 0.44, 0.22), shawl, rot=(0.0, 0.0, -6.0))
         # Soft Spanish moss drapes & spotted toadstool cluster on left shoulder
-        part((-0.28, 0.88, 0.12), (0.07, 0.34, 0.06), moss_lt, rot=(5.0, 0.0, 6.0))
-        part((0.28, 0.84, 0.10), (0.07, 0.30, 0.06), moss_lt, rot=(4.0, 0.0, -6.0))
+        part((-0.305, 0.88, 0.12), (0.07, 0.34, 0.06), moss_lt, rot=(5.0, 0.0, 6.0))
+        part((0.305, 0.84, 0.10), (0.07, 0.30, 0.06), moss_lt, rot=(4.0, 0.0, -6.0))
         part((-0.24, 1.24, 0.02), (0.06, 0.12, 0.06), toad_spot)
         part((-0.24, 1.32, 0.02), (0.16, 0.08, 0.16), toad_red)
         part((-0.20, 1.36, 0.06), (0.04, 0.03, 0.04), toad_spot)
@@ -307,11 +307,11 @@ class TownsfolkVisual:
         self.arm_r = Entity(parent=self.body_pivot, position=(0.31, 1.06, 0.0), rotation=(-22.0, 0.0, 0.0))
         part((0.0, -0.20, 0.0), (0.14, 0.42, 0.16), coat, par=self.arm_r)
         part((0.0, -0.46, 0.02), (0.10, 0.10, 0.10), skin, par=self.arm_r)
-        spiv = Entity(parent=self.arm_r, position=(0.0, -0.42, 0.14), rotation=(22.0, 0.0, 0.0))
-        part((0.0, 0.34, 0.0), (0.07, 1.48, 0.07), wood, par=spiv)
-        part((0.0, 1.06, 0.10), (0.07, 0.07, 0.24), wood, par=spiv, rot=(14.0, 0.0, 0.0))
+        spiv = Entity(parent=self.arm_r, position=(0.05, -0.42, 0.14), rotation=(22.0, 0.0, 0.0))
+        part((0.0, 0.30, 0.0), (0.07, 1.40, 0.07), wood, par=spiv)
+        part((0.0, 0.98, 0.10), (0.07, 0.07, 0.24), wood, par=spiv, rot=(14.0, 0.0, 0.0))
         # Tiny toadstool growing from staff crook + warm emerald-amber marsh lantern
-        part((-0.05, 1.12, 0.02), (0.13, 0.06, 0.13), toad_red, par=spiv)
+        part((-0.05, 1.04, 0.02), (0.13, 0.06, 0.13), toad_red, par=spiv)
         Entity(
             parent=spiv,
             model="cube",
@@ -338,8 +338,8 @@ class TownsfolkVisual:
                 unlit=True,
             )
         part((0.0, 0.12, -0.17), (0.40, 0.50, 0.12), hair_dark, par=self.head_pivot)
-        part((-0.19, 0.04, 0.03), (0.07, 0.54, 0.09), hair_straw, par=self.head_pivot, rot=(5.0, 0.0, 4.0))
-        part((0.19, 0.04, 0.03), (0.07, 0.54, 0.09), hair_straw, par=self.head_pivot, rot=(5.0, 0.0, -4.0))
+        part((-0.215, 0.04, 0.03), (0.07, 0.54, 0.09), hair_straw, par=self.head_pivot, rot=(5.0, 0.0, 4.0))
+        part((0.215, 0.04, 0.03), (0.07, 0.54, 0.09), hair_straw, par=self.head_pivot, rot=(5.0, 0.0, -4.0))
 
         # Crooked pointed swamp-witch hat adorned with spotted crimson toadstools!
         part((0.0, 0.40, 0.0), (0.68, 0.06, 0.64), hat_col, par=self.head_pivot, rot=(-4.0, 0.0, 3.0))
@@ -378,7 +378,7 @@ class TownsfolkVisual:
         part((0.0, 0.57, 0.0), (0.54, 0.11, 0.36), plum)
         part((0.0, 0.57, 0.19), (0.12, 0.07, 0.03), gold)
         for i, tx in enumerate((-0.20, -0.07, 0.07, 0.20)):
-            part((tx, 0.50, 0.0), (0.12, 0.14, 0.34), red if i < 2 else gold, rot=(0.0, 0.0, 45.0))
+            part((tx, 0.50, 0.0), (0.12, 0.14, 0.34 if i < 2 else 0.314), red if i < 2 else gold, rot=(0.0, 0.0, 45.0))
         # Ruff collar of cream and teal points
         part((0.0, 1.17, 0.0), (0.52, 0.09, 0.40), cream)
         for sx in (-0.2, -0.07, 0.07, 0.2):

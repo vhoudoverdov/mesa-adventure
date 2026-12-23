@@ -17,8 +17,10 @@ from ui.inventory_ui import MODAL_LAYER_DELTA, _build_item_icon, _ui_layer, item
 class DiscardConfirmModal:
     """RPG-styled confirmation dialog matching `StackSplitModal`'s visual language."""
 
-    _PANEL_W: float = 0.44
-    _PANEL_H: float = 0.25
+    _PANEL_W: float = 0.52
+    _PANEL_H: float = 0.28
+
+    _DEFAULT_TITLE: str = "THROW AWAY?"
 
     def __init__(
         self,
@@ -32,8 +34,15 @@ class DiscardConfirmModal:
         self._slot: int | None = None
         self._item: InventoryItem | None = None
         self._icon_ent: Entity | None = None
+        self._built: bool = False
+        self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {}
 
         self.root = Entity(parent=camera.ui, position=(0.0, 0.03), enabled=False)
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
         _ui_layer(
             Entity(parent=self.root, model="quad", position=(0.0, -0.03), scale=(2.8, 2.0), color=color.rgba32(8, 10, 16, 128)),
             80,
@@ -54,7 +63,7 @@ class DiscardConfirmModal:
         self._title_txt = _ui_layer(
             Text(
                 parent=self.root,
-                text="THROW AWAY?",
+                text=self._DEFAULT_TITLE,
                 origin=(0, 0),
                 position=(0.0, self._PANEL_H * 0.5 - 0.030),
                 scale=0.82,
@@ -63,7 +72,7 @@ class DiscardConfirmModal:
             ),
             85,
         )
-        self._icon_slot_pos: tuple[float, float] = (-0.145, 0.020)
+        self._icon_slot_pos: tuple[float, float] = (-0.185, 0.024)
         _ui_layer(
             Entity(parent=self.root, model="quad", position=self._icon_slot_pos, scale=(0.072, 0.072), color=color.rgba32(96, 108, 134, 232)),
             83,
@@ -77,8 +86,8 @@ class DiscardConfirmModal:
                 parent=self.root,
                 text="",
                 origin=(-0.5, 0),
-                position=(-0.095, 0.036),
-                scale=0.68,
+                position=(-0.135, 0.044),
+                scale=0.66,
                 color=color.rgb32(246, 232, 186),
                 use_tags=False,
             ),
@@ -88,8 +97,8 @@ class DiscardConfirmModal:
             Text(
                 parent=self.root,
                 text="It will be destroyed for good.",
-                origin=(-0.5, 0),
-                position=(-0.095, 0.006),
+                origin=(-0.5, 0.5),
+                position=(-0.135, 0.020),
                 scale=0.52,
                 color=color.rgb32(246, 146, 132),
                 use_tags=False,
@@ -97,8 +106,7 @@ class DiscardConfirmModal:
             85,
         )
 
-        btn_y = -0.070
-        self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {}
+        btn_y = -0.086
         for name, label, cx, frame_rgba, base, hov, txt_rgb in (
             ("yes", "Yes  [Y]", -0.088, (146, 86, 86, 232), (118, 44, 48, 246), (168, 64, 68, 252), (252, 238, 238)),
             ("no", "No  [N]", 0.088, (118, 214, 146, 232), (38, 96, 58, 246), (56, 134, 82, 252), (242, 252, 244)),
@@ -134,6 +142,7 @@ class DiscardConfirmModal:
 
     def open(self, inv: Inventory, slot: int, item: InventoryItem, owner: str = "") -> None:
         """Ask whether to throw away `item` held at `(inv, slot)`; `owner` names a mercenary's bag, if any."""
+        self._ensure_built()
         self._inv = inv
         self._slot = slot
         self._item = item
@@ -216,10 +225,11 @@ class DiscardConfirmModal:
 class DisenchantConfirmModal(DiscardConfirmModal):
     """Same dialog, asked before the Forge destroys Magic-or-better or socketed gear."""
 
+    _DEFAULT_TITLE: str = "BREAK DOWN?"
+
     def __init__(self) -> None:
         super().__init__()
         self._on_yes: Callable[[], None] | None = None
-        self._title_txt.text = "BREAK DOWN?"
 
     def ask(self, inv: Inventory, items: list[InventoryItem], on_yes: Callable[[], None], *, note: str = "") -> None:
         """Show the most valuable of `items`; `on_yes` runs only if the player confirms."""

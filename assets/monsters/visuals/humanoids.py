@@ -91,9 +91,9 @@ class DwarvenMinerVisual:
         # Forged steel pickaxe collar & curved dual-point head
         part((0.0, 0.58, 0.0), (0.12, 0.14, 0.16), pick_steel, par=self.pickaxe_pivot)
         part((0.0, 0.58, 0.22), (0.08, 0.10, 0.34), pick_steel, par=self.pickaxe_pivot, rot=(14, 0, 0))
-        part((0.0, 0.53, 0.40), (0.07, 0.08, 0.16), pick_tip, par=self.pickaxe_pivot, rot=(28, 0, 0))
+        part((0.0, 0.53, 0.40), (0.054, 0.08, 0.16), pick_tip, par=self.pickaxe_pivot, rot=(28, 0, 0))
         part((0.0, 0.58, -0.22), (0.08, 0.10, 0.32), pick_steel, par=self.pickaxe_pivot, rot=(-14, 0, 0))
-        part((0.0, 0.53, -0.38), (0.07, 0.08, 0.14), pick_tip, par=self.pickaxe_pivot, rot=(-26, 0, 0))
+        part((0.0, 0.53, -0.38), (0.054, 0.08, 0.14), pick_tip, par=self.pickaxe_pivot, rot=(-26, 0, 0))
 
         # Head + bushy braided beard + riveted iron miner's helmet with glowing headlamp!
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))
@@ -357,10 +357,10 @@ class OgreVisual:
         part((-0.52, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
         part((0.52, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
         # Bold spiky RED MOHAWK running front-to-back across the crown
-        part((0.0, 1.06, 0.24), (0.18, 0.34, 0.24), mohawk_bright, par=self.head_pivot, rot=(14, 0, 0))
-        part((0.0, 1.14, 0.02), (0.20, 0.44, 0.28), mohawk_red, par=self.head_pivot)
-        part((0.0, 1.08, -0.22), (0.18, 0.38, 0.26), mohawk_bright, par=self.head_pivot, rot=(-12, 0, 0))
-        part((0.0, 0.96, -0.42), (0.16, 0.28, 0.20), mohawk_red, par=self.head_pivot, rot=(-24, 0, 0))
+        part((0.0, 1.06, 0.24), (0.15, 0.34, 0.24), mohawk_bright, par=self.head_pivot, rot=(14, 0, 0))
+        part((0.0, 1.14, 0.02), (0.21, 0.44, 0.28), mohawk_red, par=self.head_pivot)
+        part((0.0, 1.08, -0.22), (0.15, 0.38, 0.26), mohawk_bright, par=self.head_pivot, rot=(-12, 0, 0))
+        part((0.0, 0.96, -0.42), (0.21, 0.28, 0.20), mohawk_red, par=self.head_pivot, rot=(-24, 0, 0))
 
         # Orbiting Enraged crimson aura orbs (spheres/circles — hidden unless Ogre Mage buffs this Ogre!)
         self._rage_sparks = [
@@ -668,7 +668,7 @@ class OgreMageVisual:
         # Crimson shamanic sash & shoulder mantle
         part((0.0, 2.66, 0.0), (1.58, 0.24, 1.14), cape_red)
         part((0.0, 2.68, 0.55), (0.52, 0.14, 0.10), gold_trim)
-        part((0.0, 2.08, 0.53), (0.42, 1.06, 0.08), cape_dark, rot=(0, 0, 18))
+        part((0.0, 2.08, 0.585), (0.42, 1.06, 0.06), cape_dark, rot=(0, 0, 18))
         part((0.0, 1.44, 0.04), (1.50, 0.24, 1.04), robe_dark)
         part((0.0, 1.46, 0.56), (0.32, 0.14, 0.08), gold_trim)
         part((0.0, 1.12, 0.46), (0.70, 0.44, 0.10), cape_red)
@@ -677,8 +677,8 @@ class OgreMageVisual:
         self.cape_pivot = Entity(parent=self.body_pivot, position=(0.0, 2.64, -0.52), rotation=(8, 0, 0))
         part((0.0, -0.96, -0.04), (1.48, 1.92, 0.12), cape_red, par=self.cape_pivot)
         part((0.0, -1.88, -0.04), (1.52, 0.18, 0.15), gold_trim, par=self.cape_pivot)
-        part((-0.72, -0.96, -0.02), (0.14, 1.88, 0.14), cape_dark, par=self.cape_pivot)
-        part((0.72, -0.96, -0.02), (0.14, 1.88, 0.14), cape_dark, par=self.cape_pivot)
+        part((-0.68, -0.96, -0.04), (0.10, 1.88, 0.18), cape_dark, par=self.cape_pivot)
+        part((0.68, -0.96, -0.04), (0.10, 1.88, 0.18), cape_dark, par=self.cape_pivot)
 
         # Left arm with gold cuff
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.94, 2.58, 0.0))
@@ -949,7 +949,7 @@ class PirateVisual:
         part((0.0, 0.07, 0.04), (0.43, 0.15, 0.37), beard, par=self.head_pivot)
         part((-0.09, 0.24, 0.204), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)       # eyepatch
         part((0.0, 0.27, 0.196), (0.425, 0.03, 0.02), hat_black, par=self.head_pivot, rot=(0, 0, -10))
-        part((0.09, 0.24, 0.198), (0.06, 0.06, 0.025), (28, 24, 28), par=self.head_pivot)
+        part((0.09, 0.24, 0.206), (0.06, 0.06, 0.024), (28, 24, 28), par=self.head_pivot)
         # Red bandana under classic black Tricorn Hat
         part((0.0, 0.41, 0.0), (0.44, 0.07, 0.42), sash_red, par=self.head_pivot)
         part((0.0, 0.47, 0.0), (0.64, 0.07, 0.58), hat_black, par=self.head_pivot)
@@ -1140,7 +1140,7 @@ class _DarkForestHumanoidVisual:
             # Back quiver with white-fletched arrows + forest cape (staggered cleanly behind torso Z=-0.17)
             part((0.0, 0.92, -0.225), (0.50, 0.62, 0.06), tunic_d)
             part((0.14, 1.00, -0.32), (0.16, 0.44, 0.10), leather, rot=(0, 0, -14))
-            for ao, zo in ((-0.04, -0.31), (0.04, -0.33)):
+            for ao, zo in ((-0.04, -0.31), (0.015, -0.33)):
                 part((0.18 + ao, 1.25, zo), (0.04, 0.16, 0.04), (242, 238, 224), rot=(0, 0, -14))
         else:
             # Royal gold crest on surcoat + steel pauldrons (raised cleanly above arm pivots)
@@ -1948,8 +1948,8 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((0.0, 0.03, 0.06), (0.20, 0.10, 0.18), skin_shad, par=self.head_pivot)
         self._part((0.0, 0.19, 0.22), (0.085, 0.15, 0.14), skin_shad, par=self.head_pivot, rot=(22, 0, 0))
         # Steeply angled menacing furrowed brows
-        self._part((-0.095, 0.31, 0.192), (0.13, 0.04, 0.04), skin_shad, par=self.head_pivot, rot=(0, 0, -18))
-        self._part((0.095, 0.31, 0.192), (0.13, 0.04, 0.04), skin_shad, par=self.head_pivot, rot=(0, 0, 18))
+        self._part((-0.095, 0.31, 0.212), (0.13, 0.04, 0.024), skin_shad, par=self.head_pivot, rot=(0, 0, -18))
+        self._part((0.095, 0.31, 0.212), (0.13, 0.04, 0.024), skin_shad, par=self.head_pivot, rot=(0, 0, 18))
         # Wide sunken dark-rimmed staring eyes with stark white sclera & glowing red pinpoint pupils
         for sx in (-0.095, 0.095):
             self._part((sx, 0.25, 0.182), (0.125, 0.105, 0.03), socket_dark, par=self.head_pivot)
@@ -1967,8 +1967,8 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((0.0, 0.12, -0.17), (0.42, 0.56, 0.12), hair_dark, par=self.head_pivot)
         self._part((-0.20, 0.04, 0.04), (0.08, 0.62, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, 4))
         self._part((0.20, 0.02, 0.04), (0.08, 0.64, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, -4))
-        self._part((-0.16, 0.08, 0.11), (0.05, 0.48, 0.06), kelp_dk, par=self.head_pivot, rot=(8, 0, 3))
-        self._part((0.16, 0.06, 0.11), (0.05, 0.50, 0.06), hair_dark, par=self.head_pivot, rot=(8, 0, -3))
+        self._part((-0.235, 0.08, 0.11), (0.045, 0.48, 0.06), kelp_dk, par=self.head_pivot, rot=(8, 0, 3))
+        self._part((0.235, 0.06, 0.11), (0.045, 0.50, 0.06), hair_dark, par=self.head_pivot, rot=(8, 0, -3))
 
         # Wide crooked pointed witch-tricorn hat encrusted with kelp, barnacles & a clinging starfish!
         self._part((0.0, 0.42, 0.0), (0.68, 0.06, 0.64), hat_black, par=self.head_pivot, rot=(-4, 0, 3))
@@ -2188,7 +2188,7 @@ class BannerShamanVisual(_CompactHumanoidVisual):
         # Thick wolf-fur mantle & bone-tooth witch-doctor necklace across collar
         self._part((0.0, 1.44, 0.0), (0.88, 0.16, 0.56), wolf_fur)
         for nx in (-0.22, -0.08, 0.08, 0.22):
-            self._part((nx, 1.32, 0.27), (0.06, 0.14, 0.05), ivory, rot=(0, 0, nx * 35))
+            self._part((nx, 1.32, 0.282), (0.06, 0.14, 0.05), ivory, rot=(0, 0, nx * 35))
         # Leather war-belt, bone fetish totem buckle & tiger-fur shaman loincloth tabard
         self._part((0.0, 0.78, 0.0), (0.82, 0.14, 0.52), leather)
         self._part((0.0, 0.78, 0.27), (0.18, 0.16, 0.06), ivory)

@@ -50,7 +50,13 @@ class TempleWorldData:
         self._aabbs: list[tuple[float, float, float, float]] = [
             # Marble sanctuary altar dais
             (TEMPLE_ALTAR_POS[0] - 1.65, TEMPLE_ALTAR_POS[0] + 1.65, TEMPLE_ALTAR_POS[1] - 0.65, TEMPLE_ALTAR_POS[1] + 0.65),
+            # South exit-door standoff
+            (-1.25, 1.25, -TEMPLE_HALF_Z, -TEMPLE_HALF_Z + 0.30),
         ]
+        # 10 side-wall stone pilasters
+        for pz in (-8.4, -4.2, 0.0, 4.2, 8.4):
+            self._aabbs.append((-TEMPLE_HALF_X, -TEMPLE_HALF_X + 0.38, pz - 0.35, pz + 0.35))
+            self._aabbs.append((TEMPLE_HALF_X - 0.38, TEMPLE_HALF_X, pz - 0.35, pz + 0.35))
         for px, pz, hw, hd in self.pews:
             self._aabbs.append((px - hw, px + hw, pz - hd, pz + hd))
         for sx, sz, *_ in self.statues:

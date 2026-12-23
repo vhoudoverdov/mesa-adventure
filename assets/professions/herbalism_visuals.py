@@ -154,7 +154,8 @@ def create_herb_entity(
         for sx, sz, h, rz in ((-0.16, 0.08, 0.72, 12), (0.0, 0.0, 0.86, 0), (0.16, -0.06, 0.76, -12), (-0.06, -0.14, 0.68, 8)):
             box((sx, h * 0.45, sz), (0.06, h, 0.06), stem_c, rot=(0, 0, rz))
             for tier in (0.68, 0.82, 0.96):
-                box((sx, h * tier, sz), (0.13, 0.10, 0.13), petal_c if tier < 0.95 else accent_c, rot=(0, 45, rz), emissive=p_unlit, track=True)
+                tw = 0.13 if tier < 0.95 else 0.102
+                box((sx, h * tier, sz), (tw, 0.10, tw), petal_c if tier < 0.95 else accent_c, rot=(0, 45, rz), emissive=p_unlit, track=True)
 
     elif hid == "scurvy_cress":
         # Low coastal succulent rosette of thick fleshy spoon-leaves + tiny white blossoms
@@ -179,7 +180,7 @@ def create_herb_entity(
         box((0.0, 0.20, 0.0), (0.56, 0.30, 0.56), stem_c, rot=(0, 15, 0))
         box((0.0, 0.44, 0.0), (0.40, 0.28, 0.40), stem_c, rot=(0, 45, 0))
         box((0.0, 0.64, 0.0), (0.24, 0.24, 0.24), stem_c, rot=(0, 20, 0))
-        for bx, by, bz in ((0.22, 0.26, 0.16), (-0.20, 0.32, -0.14), (0.14, 0.48, -0.12), (-0.12, 0.52, 0.12), (0.0, 0.72, 0.0)):
+        for bx, by, bz in ((0.22, 0.26, 0.16), (-0.20, 0.32, -0.14), (0.14, 0.48, -0.12), (-0.12, 0.535, 0.12), (0.0, 0.72, 0.0)):
             box((bx, by, bz), (0.11, 0.11, 0.11), petal_c, emissive=p_unlit, track=True)
 
     elif hid == "fern_leaf_corydalis":
