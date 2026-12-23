@@ -1393,6 +1393,26 @@ class _CoinDropVisual:
         destroy(self.root)
 
 
+def _build_hide_drop(root: Entity, hide_id: str) -> None:
+    """A pelt lying flat: the `HIDE_SHAPES` silhouette as thin stacked slabs."""
+    from assets.items.hide_items import HIDE_BY_ID, HIDE_SHAPES, hide_shade
+
+    spec = HIDE_BY_ID.get(hide_id)
+    if spec is None:
+        return
+    k = 0.34
+    for i, (x, y, w, h, rot, layer, shade) in enumerate(HIDE_SHAPES[hide_id]):
+        Entity(
+            parent=root,
+            model="cube",
+            position=(x * k, layer * 0.022 + i * 0.001, y * k),
+            scale=(w * k, 0.03, h * k),
+            rotation_y=rot,
+            color=color.rgb32(*hide_shade(spec.rgb, shade)),
+            shader=lit_with_shadows_shader,
+        )
+
+
 class _WorldItemDropVisual:
     """3D dropped inventory item resting on a tomb floor with a subtle rarity-tinted aura."""
 
@@ -1418,7 +1438,9 @@ class _WorldItemDropVisual:
             unlit=True,
         )
         # Category-distinct miniature 3D silhouette
-        if sub == "staff":
+        if sub == "hide":
+            _build_hide_drop(self.root, str(getattr(item, "item_id", "") or ""))
+        elif sub == "staff":
             Entity(parent=self.root, model="cube", scale=(0.08, 0.08, 0.72), color=color.rgb32(114, 76, 46), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.36), scale=(0.16, 0.16, 0.16), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
         elif sub == "dagger":

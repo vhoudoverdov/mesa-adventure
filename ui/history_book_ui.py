@@ -25,6 +25,7 @@ _TREND_MARK: dict[int, str] = {1: "(+)", 0: "(=)", -1: "(-)"}
 _CHART_RGB: dict[str, tuple[int, int, int]] = {
     "fish": (38, 98, 170),
     "herbs": (42, 120, 52),
+    "hides": (176, 122, 74),
     "food": (196, 104, 28),
     "potions": (128, 52, 150),
     "ore": (110, 112, 120),
@@ -273,7 +274,7 @@ class HistoryBookUI:
                     parent=self._chart_root,
                     text="",
                     origin=(-0.5, 0.0),
-                    position=(_CHART_X0 + 0.01 + i * 0.19, _CHART_Y1 + 0.008, -0.25),
+                    position=(_CHART_X0 + 0.01 + i * (_CHART_X1 - _CHART_X0) / len(PRICE_GROUPS), _CHART_Y1 + 0.008, -0.25),
                     scale=0.62,
                     color=color.rgb32(*_CHART_RGB[grp]),
                     use_tags=False,

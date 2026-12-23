@@ -30,7 +30,7 @@ class CaravanRoute:
     route_id: str
     name: str
     biome: str
-    good: str          # "ore" | "herbs" | "fish"
+    good: str          # "ore" | "herbs" | "fish" | "hides"
     base_payout: int
 
 
@@ -39,8 +39,14 @@ CARAVAN_ROUTES: tuple[CaravanRoute, ...] = (
     CaravanRoute("alpine_herbs", "Alpine Herb Run", "alpine", "herbs", 460),
     CaravanRoute("coast_fish", "Coral Cove Fish Haul", "coast", "fish", 450),
     CaravanRoute("mesa_ore", "Red-Rock Copper Wagon", "mesa", "ore", 440),
+    CaravanRoute("taiga_hides", "Taiga Pelt Sled", "taiga", "hides", 455),
 )
 ROUTE_BY_ID: dict[str, CaravanRoute] = {r.route_id: r for r in CARAVAN_ROUTES}
+
+# A hide stack is one kind, mostly small pelts so a run is not a shortcut past hunting bears.
+HIDE_CARGO_WEIGHTS: tuple[tuple[str, float], ...] = (
+    ("hide_small_pelt", 0.70), ("hide_wolf_pelt", 0.22), ("hide_bear", 0.08),
+)
 
 
 @dataclass
@@ -226,16 +232,21 @@ class CaravanSim:
             return float(ecology.abundance("mineral", "copper"))
         if route.good == "herbs":
             return float(ecology.abundance("herb", route.biome))
+        if route.good == "hides":  # beasts: the small-game and predator pools
+            return (float(ecology.abundance("monster", "frog")) + float(ecology.abundance("monster", "bear"))) * 0.5
         return float(ecology.abundance("fish", route.biome))
 
     def _cargo_item(self, route: CaravanRoute, qty: int, shiny: bool = False) -> InventoryItem:
-        """One stack of `route`'s trade good (ore / herb / fish from the route's biome)."""
+        """One stack of `route`'s trade good (ore / herb / fish from the route's biome, or hides)."""
         from assets.professions.fishing import FISH_CATALOG
         from assets.professions.herbalism import HERB_CATALOG
         from assets.professions.mining import MINERAL_CATALOG
 
         sfx = "_shiny" if shiny else ""
-        if route.good == "ore":
+        if route.good == "hides":  # hides have no shiny form
+            ids, weights = zip(*HIDE_CARGO_WEIGHTS)
+            iid = self.rng.choices(ids, weights=weights, k=1)[0]
+        elif route.good == "ore":
             pool = [m for m in MINERAL_CATALOG if m.biome == route.biome] or list(MINERAL_CATALOG)
             iid = f"min_{self.rng.choice(pool).id}{sfx}"
         elif route.good == "herbs":

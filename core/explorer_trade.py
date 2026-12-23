@@ -96,7 +96,7 @@ def ensure_explorer_coin_purse(sp: Any) -> Currency:
 
 
 def ensure_explorer_resources(sp: Any) -> dict[str, int]:
-    """Ensure `sp.resources` is a persistent `item_id -> qty` dict of herbs, fish, and alchemy reagents.
+    """Ensure `sp.resources` is a persistent `item_id -> qty` dict of herbs, fish, alchemy reagents, and hides.
 
     Weighted toward the explorer's gatherer role in `core.market.GATHERERS` when present.
     """
@@ -106,6 +106,7 @@ def ensure_explorer_resources(sp: Any) -> dict[str, int]:
 
     from assets.items.alchemy_items import alchemy_item_catalog
     from assets.items.cooking_items import cooking_item_catalog
+    from assets.items.hide_items import HIDE_SPECS
     from assets.professions.fishing import FISH_CATALOG
     from assets.professions.herbalism import HERB_CATALOG
     from core.market import GATHERERS
@@ -132,6 +133,8 @@ def ensure_explorer_resources(sp: Any) -> dict[str, int]:
     _seed_pool(herb_ids, 4 if role == "herbs" else 2, 3 if role == "herbs" else 1, 7 if role == "herbs" else 4)
     _seed_pool(fish_ids, 4 if role == "fish" else 2, 3 if role == "fish" else 1, 6 if role == "fish" else 4)
     _seed_pool(reagent_ids, 3 if role == "ore" else 2, 2, 5)
+    if role == "hides":  # seeded last, so every other explorer's pack is unchanged
+        _seed_pool([s.id for s in HIDE_SPECS], 2, 2, 5)
 
     sp.resources = stash
     return stash
@@ -195,7 +198,7 @@ class TradeOffer:
 
 
 def _is_persistent_resource_id(item_id: str) -> bool:
-    return item_id.startswith("ing_") or item_id.startswith("rg_")
+    return item_id.startswith(("ing_", "rg_", "hide_"))
 
 
 def _slot_key_for_item(item: Any) -> str | None:
@@ -234,7 +237,7 @@ def _roll_explorer_resource_offers(
     *,
     max_items: int = 2,
 ) -> list[InventoryItem]:
-    """Pull 1..max_items subsets of persistent resources (herbs, fish, reagents) from `sp.resources`."""
+    """Pull 1..max_items subsets of persistent resources (herbs, fish, reagents, hides) from `sp.resources`."""
     from assets.items.catalog import get_item
 
     stash = ensure_explorer_resources(sp)

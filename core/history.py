@@ -23,6 +23,7 @@ MAX_PRICE_SAMPLES: int = 96
 PRICE_GROUPS: dict[str, tuple[str, ...]] = {
     "fish": ("fish",),
     "herbs": ("herbs",),
+    "hides": ("hides",),
     "food": ("meals",),
     "potions": ("tonics", "elixirs"),
     "ore": ("ore",),

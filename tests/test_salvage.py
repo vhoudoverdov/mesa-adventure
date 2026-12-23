@@ -88,6 +88,17 @@ class TestGearSalvage(unittest.TestCase):
                 self.assertLess(resale, vendor_buy_unit_price(inv_it), item_id)
 
 
+class TestLeatherSalvageHides(unittest.TestCase):
+    def test_leather_armor_returns_hides_and_bows_do_not(self) -> None:
+        leather = next(
+            k for k, v in ITEM_CATALOG.items()
+            if getattr(v, "category", "") == "armor" and getattr(v, "armor_class", "") == "leather"
+        )
+        bow = next(k for k, v in ITEM_CATALOG.items() if getattr(v, "subtype", "") == "bow")
+        self.assertIn("hide_small_pelt", fc.salvage_outputs(1, [make_inventory_item(leather)], random.Random(3)))
+        self.assertNotIn("hide_small_pelt", fc.salvage_outputs(1, [make_inventory_item(bow)], random.Random(3)))
+
+
 class TestSalvageWindow(unittest.TestCase):
     def test_full_pack_keeps_the_gear(self) -> None:
         from ui.cooking_ui import CookingUI

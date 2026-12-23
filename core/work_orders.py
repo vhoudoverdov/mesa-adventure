@@ -1,13 +1,13 @@
 """Zero-GPU Crafter Work Orders & Market Shortage Bounties (`core/work_orders.py`).
 
 Owned by `EmergenceManager.work_orders` and ticked hourly alongside `MarketSim`:
-- **Work Orders:** Players supply raw gathered resources (`min_*` ore/gems, `ing_*` herbs/fish) plus
+- **Work Orders:** Players supply raw gathered resources (`min_*` ore/gems, `ing_*` herbs/fish, `hide_*` hides) plus
   a modest crafting fee to specialty vendors (`Garrick`, `Toren`, `Vespera`, `Odalys`, `Hobb`,
   `Ysolde`, `Brokk`, `Mireille`). Over 8-16 in-game hours the crafter finishes a bespoke rolled
   item (Magic+ bias; Shiny materials raise Renowned odds) or elixir batch waiting for pickup, while
   the raw inputs feed `core.market.MarketSim` stock.
 - **Shortage Bounties:** Whenever `MarketSim.price_index(good) >= SHORTAGE_THRESHOLD` (1.18x) for a
-  raw good (`ore`, `herbs`, `fish`) that a crafter uses, that vendor offers a live Shortage Bounty
+  raw good (`ore`, `herbs`, `fish`, `hides`) that a crafter uses, that vendor offers a live Shortage Bounty
   paying `BOUNTY_REWARD_MULT` (0.85x fair * index, strictly below vendor buy markup so it is never
   flippable) + Guild Deeds in exchange for 4 raw units, physically relieving the market shortage.
 """
@@ -58,10 +58,10 @@ WORK_ORDER_SPECS: dict[str, WorkOrderSpec] = {
         "crown_tailor", "Odalys", (("herbs", 5),), fee_copper=450, hours=12, output_kind="gear",
     ),
     "crown_tanner": WorkOrderSpec(
-        "crown_tanner", "Hobb", (("herbs", 4), ("ore", 2)), fee_copper=450, hours=12, output_kind="gear",
+        "crown_tanner", "Hobb", (("hides", 4), ("ore", 2)), fee_copper=450, hours=12, output_kind="gear",
     ),
     "taiga_lodge": WorkOrderSpec(
-        "taiga_lodge", "Ysolde Kask", (("fish", 5),), fee_copper=400, hours=10, output_kind="gear",
+        "taiga_lodge", "Ysolde Kask", (("hides", 4),), fee_copper=400, hours=10, output_kind="gear",
     ),
     "dwarven_forge": WorkOrderSpec(
         "dwarven_forge", "Brokk Ironvein", (("ore", 5),), fee_copper=650, hours=16, output_kind="gear",
@@ -104,7 +104,7 @@ def order_hours(spec: WorkOrderSpec) -> int:
 
 
 def raw_good_of_item(item: Any) -> str | None:
-    """Return `'ore'`, `'herbs'`, or `'fish'` if `item` is a gathered raw resource, else None."""
+    """Return `'ore'`, `'herbs'`, `'fish'`, or `'hides'` if `item` is a gathered raw resource, else None."""
     if item is None or bool(getattr(item, "equipped", False)):
         return None
     cat = str(getattr(item, "category", "") or "").lower()
@@ -116,11 +116,13 @@ def raw_good_of_item(item: Any) -> str | None:
         return "herbs"
     if cat == "ingredient" and sub == "fish":
         return "fish"
+    if sub == "hide":
+        return "hides"
     return None
 
 
 def _count_raw_in_inventory(inventory: Any) -> dict[str, int]:
-    counts = {"ore": 0, "herbs": 0, "fish": 0}
+    counts = {"ore": 0, "herbs": 0, "fish": 0, "hides": 0}
     for bag in getattr(inventory, "bags", ()):
         for it in bag.slots:
             g = raw_good_of_item(it)

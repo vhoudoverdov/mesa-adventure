@@ -44,7 +44,7 @@ IMMIGRATION = 0.003            # default recolonisation (fraction of cap per hou
 POP_CEILING = 1.6              # population may overshoot capacity by this much
 BAND_DEPLETED = 0.35
 BAND_RECOVERED = 0.6
-NPC_DRAW: dict[str, float] = {"ore": 0.04, "herbs": 0.10, "fish": 0.10}   # pool units per market unit gathered
+NPC_DRAW: dict[str, float] = {"ore": 0.04, "herbs": 0.10, "fish": 0.10, "hides": 0.005}   # pool units per market unit gathered
 
 _GOOD_KIND: dict[str, str] = {"ore": "mineral", "herbs": "herb", "fish": "fish"}
 _RARITY_EXP: dict[str, float] = {"common": 0.0, "uncommon": 0.4, "rare": 0.8, "mythic": 1.2}
@@ -277,6 +277,9 @@ class EcologySim:
         kind = _GOOD_KIND.get(good)
         if kind is not None:
             return _clamp(self.kind_abundance(kind), 0.15, 1.6) ** 0.52
+        if good == "hides":
+            stock = (self._ab("monster", "frog") + self._ab("monster", "bear")) * 0.5
+            return _clamp(stock, 0.15, 1.6) ** 0.52
         if good == "meals":
             game = (self._ab("monster", "frog") + self._ab("monster", "brown_horse")) * 0.5
             return 0.85 + 0.15 * _clamp(game, 0.0, 1.3)
@@ -315,6 +318,11 @@ class EcologySim:
 
     def note_npc_harvest(self, good: str, units: float, biome: str | None = None) -> None:
         """Market/virtual gatherers drew `units` of ore/herbs/fish; draw from biome pool + realm pools."""
+        if good == "hides" and units > 0.0:
+            # Hunters draw very lightly: predators breed slowly and must keep respawning for the player.
+            for key in ("monster:small_game", "monster:predators"):
+                self._draw(key, units * NPC_DRAW["hides"] * 0.5)
+            return
         kind = _GOOD_KIND.get(good)
         if kind is None or units <= 0.0:
             return

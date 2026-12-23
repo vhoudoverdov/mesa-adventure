@@ -95,17 +95,18 @@ BIOME_PRETTY: dict[str, str] = {
     "crownwatch": "Crownwatch Village",
 }
 
-ACTIVITY_KEYS: tuple[str, ...] = ("mine", "fish", "herb", "trade", "idle")
+ACTIVITY_KEYS: tuple[str, ...] = ("mine", "fish", "herb", "trade", "idle", "hunt")   # saved by index: append only
 _ACTIVITY_TO_IDX: dict[str, int] = {a: i for i, a in enumerate(ACTIVITY_KEYS)}
 
-ACTIVITY_TO_GOOD: dict[str, str] = {"mine": "ore", "fish": "fish", "herb": "herbs"}
-GOOD_TO_ACTIVITY: dict[str, str] = {"ore": "mine", "fish": "fish", "herbs": "herb"}
+ACTIVITY_TO_GOOD: dict[str, str] = {"mine": "ore", "fish": "fish", "herb": "herbs", "hunt": "hides"}
+GOOD_TO_ACTIVITY: dict[str, str] = {"ore": "mine", "fish": "fish", "herbs": "herb", "hides": "hunt"}
 
 # Biomes naturally strong in each raw resource (used for initial affinity & migration targets).
 GOOD_BIOMES: dict[str, tuple[str, ...]] = {
     "ore": ("dwarven", "mesa", "caldera", "badlands", "alpine"),
     "herbs": ("fen", "hollow", "prairie", "dark_forest", "valley", "taiga", "mesa", "badlands"),
     "fish": ("coast", "valley", "taiga", "alpine", "fen", "mesa"),
+    "hides": ("taiga", "alpine", "dark_forest", "valley"),
 }
 
 _BIOME_PRIMARY_GOOD: dict[str, str] = {
@@ -217,9 +218,9 @@ def _generate_roster(
     explorers: list[VirtualExplorer] = []
 
     # Target initial affinity distribution calibrated to MarketSim's raw demand ratios:
-    # ore ~28.5%, herbs ~41.0%, fish ~30.5%
-    good_weights = ("ore", "herbs", "fish")
-    good_probs = (0.285, 0.410, 0.305)
+    # ore ~27%, herbs ~39%, fish ~29%, hides ~4.5%
+    good_weights = ("ore", "herbs", "fish", "hides")
+    good_probs = (0.272, 0.392, 0.291, 0.045)
 
     n_chat = max(0, min(pool_size, int(chat_eligible_count)))
 
@@ -343,6 +344,7 @@ class VirtualExplorerSim:
             "mine": "prospectors",
             "fish": "anglers",
             "herb": "foragers",
+            "hunt": "hunters",
             "trade": "traders",
         }.get(dom_act, "explorers")
         frac = count / max(1, len(self.explorers))
@@ -531,7 +533,9 @@ class VirtualExplorerSim:
         best_score = -1.0
         best_choice = (ex.current_biome, ex.activity)
 
-        for good in ("ore", "herbs", "fish"):
+        # Only born hunters consider hunting: the hide market is too small to absorb a price-chasing crowd.
+        goods = ("ore", "herbs", "fish", "hides") if ex.affinity_good == "hides" else ("ore", "herbs", "fish")
+        for good in goods:
             price = market.index(good) if market is not None else 1.0
             eco_mult = ecology.supply_mult(good) if ecology is not None else 1.0
             biome = rng.choice(GOOD_BIOMES[good])
@@ -582,7 +586,7 @@ class VirtualExplorerSim:
         # Priority 2: Migrated away from a depleted ecology pool
         if depleted_biome and migrated_from and good is not None:
             pretty_old = BIOME_PRETTY.get(migrated_from, migrated_from.replace("_", " ").title())
-            verb_adj = {"fish": "fished out", "herbs": "picked clean", "ore": "mined dry"}.get(good, "thin")
+            verb_adj = {"fish": "fished out", "herbs": "picked clean", "ore": "mined dry", "hides": "hunted out"}.get(good, "thin")
             text = f"{pretty_old} feels {verb_adj} today, heading up to {pretty_cur}"
             return VirtualChatCandidate(
                 handle=ex.handle,
@@ -633,6 +637,7 @@ class VirtualExplorerSim:
                 "mine": "prospectors",
                 "fish": "anglers",
                 "herb": "foragers",
+                "hunt": "hunters",
             }.get(dom_act, "travelers")
             res.history_lines.append(
                 ("world", f"A wave of {role_word} converged on {pretty} following shifting yields and Faire prices.")
