@@ -44,7 +44,7 @@ class LanternTurtle(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 0.85
+        return 0.85 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

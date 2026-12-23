@@ -122,7 +122,7 @@ class LootChest(Monster):
 
     @property
     def move_speed(self) -> float:
-        return 0.0
+        return 0.0 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

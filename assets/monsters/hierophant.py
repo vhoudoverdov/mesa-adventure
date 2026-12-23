@@ -59,7 +59,7 @@ class Hierophant(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 2.25
+        return 2.25 * self.enrage_factor
 
     @property
     def sight_range(self) -> float:

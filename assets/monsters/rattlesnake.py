@@ -23,7 +23,7 @@ class Rattlesnake(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 1.9
+        return 1.9 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

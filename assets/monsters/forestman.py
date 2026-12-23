@@ -63,7 +63,7 @@ class Forestman(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 3.10
+        return 3.10 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

@@ -50,7 +50,7 @@ class Orc(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 2.65
+        return 2.65 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

@@ -57,7 +57,7 @@ class Sara(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 1.05
+        return 1.05 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

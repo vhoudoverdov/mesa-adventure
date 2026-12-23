@@ -59,7 +59,7 @@ class Butterfly(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 2.0
+        return 2.0 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

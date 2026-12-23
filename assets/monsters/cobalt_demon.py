@@ -34,7 +34,7 @@ class CobaltDemon(Fiend):
 
     @property
     def move_speed(self) -> float:
-        return 2.05
+        return 2.05 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

@@ -23,7 +23,7 @@ class BrownBear(Bear):
 
     @property
     def move_speed(self) -> float:
-        return 2.55
+        return 2.55 * self.enrage_factor
 
     @property
     def attack_damage(self) -> int:

@@ -23,7 +23,7 @@ class Penguin(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 1.35
+        return 1.35 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

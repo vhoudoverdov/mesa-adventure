@@ -66,7 +66,7 @@ class Congregation(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 0.0  # rooted: never moves
+        return 0.0 * self.enrage_factor  # rooted: never moves
 
     @property
     def wander_speed(self) -> float:

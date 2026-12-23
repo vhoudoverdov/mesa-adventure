@@ -50,7 +50,7 @@ class Goblin(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 3.25
+        return 3.25 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

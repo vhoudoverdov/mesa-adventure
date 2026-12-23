@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import unittest
 
+from assets.combat import CombatController
 from assets.items.magic_catalog import FULL_SPELL_LIBRARY
 from assets.magic import SPELL_CATALOG
+from assets.magic.spells import MagicProjectile
 from assets.monsters import MONSTER_TYPES
 from core import status_effects as st
+from core.elements import elemental_multiplier
 from core.player_effects import PlayerEffectManager
 
 STATUS_IDS = (
@@ -81,6 +84,66 @@ class TestStatusSpells(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(getattr(m, "haste_timer", 0.0), 0.0)
 
+    def test_enemy_dispel_strips_companion_buffs_and_leaves_afflictions(self) -> None:
+        sp = SPELL_CATALOG["apprentice_dispel"]
+        ally = _mon()
+        ally.is_player_ally = True
+        ally.bless_timer = 30.0
+        ally.poison_timer = 8.0
+        ok, note = st.apply_status_to_monster(sp, ally, caster_id="hierophant", hostile=True)
+        self.assertTrue(ok)
+        self.assertEqual(note, "Bless")
+        self.assertEqual(ally.bless_timer, 0.0)
+        self.assertEqual(ally.poison_timer, 8.0)
+
+    def test_dispel_strips_every_enchantment_from_every_monster(self) -> None:
+        sp = SPELL_CATALOG["apprentice_dispel"]
+        enchantments = (
+            ("apply_bless", "bless_timer", "is_blessed"),
+            ("apply_regen", "regen_timer", "is_regenerating"),
+            ("apply_fire_ward", "fire_ward_timer", "is_fire_warded"),
+            ("apply_water_ward", "water_ward_timer", "is_water_warded"),
+            ("apply_shadow_ward", "shadow_ward_timer", "is_shadow_warded"),
+            ("apply_fervor", "fervor_timer", "is_fervor_inspired"),
+            ("apply_enrage", "enrage_timer", "is_enraged"),
+            ("apply_haste", "haste_timer", "is_hasted"),
+        )
+        self.assertEqual({timer for _, timer, _ in enchantments}, set(st.ENCHANTMENT_TIMERS))
+
+        def observe(m):
+            return (
+                {flag: getattr(m, flag) for _, _, flag in enchantments},
+                m.move_speed,
+                [elemental_multiplier(m, el) for el in ("fire", "water", "shadow")],
+            )
+
+        for kind in MONSTER_TYPES:
+            for apply, timer, flag in enchantments:
+                with self.subTest(monster=kind, enchantment=apply):
+                    m = _mon(kind)
+                    if not m.is_spell_targetable:
+                        continue
+                    if kind == "yeti_patriarch" and apply == "apply_enrage":
+                        continue  # enrages from low HP only; the buff never shows
+                    before = observe(m)
+                    getattr(m, apply)()
+                    self.assertTrue(getattr(m, flag))
+                    st.apply_status_to_monster(sp, m, hostile=True)
+                    self.assertEqual(getattr(m, timer), 0.0)
+                    self.assertEqual(observe(m), before)
+
+    def test_enraged_ogres_calm_down_on_dispel_and_on_expiry(self) -> None:
+        for kind in ("ogre", "ogre_warlord"):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                m.apply_enrage(2.0)
+                st.apply_status_to_monster(SPELL_CATALOG["apprentice_dispel"], m)
+                self.assertFalse(m.is_enraged)
+                m.apply_enrage(2.0)
+                for _ in range(60):
+                    m.tick_restorative_effects(0.05)
+                self.assertFalse(m.is_enraged)
+
     def test_player_side_effects(self) -> None:
         pe = PlayerEffectManager()
         st.apply_status_to_player(SPELL_CATALOG["archmage_silence"], pe, caster_name="x")
@@ -94,6 +157,102 @@ class TestStatusSpells(unittest.TestCase):
         self.assertGreater(pe.mitigate_damage(10, "fire")[0], plain)  # Frailty: +20% damage taken
         pe.cleanse()
         self.assertFalse(pe.is_silenced)
+
+
+class _FlatWorld:
+    def sample_ground(self, x, z):
+        return 0.0, False
+
+    def resolve_collisions(self, x, z, player_radius=0.4):
+        return x, z
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return lambda *args, **kwargs: False
+
+
+class TestSpellEdgeCases(unittest.TestCase):
+    def _run(self, combat, monsters, seconds: float) -> None:
+        for _ in range(int(seconds / 0.05)):
+            combat.update(0.05, 0.0, 0.0, 0.0, monsters, _FlatWorld(), player_effects=PlayerEffectManager())
+
+    def test_charmed_support_casters_fight_as_allies(self) -> None:
+        for kind in ("acolyte", "banner_shaman", "arch_tesseract", "quicksilver"):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                m.z = 4.0
+                m.apply_charm(5.0)
+                self._run(CombatController(max_hp=10**6), [m], 2.0)
+
+    def test_charmed_summon_without_a_lifetime(self) -> None:
+        m = _mon("skeleton")
+        m.z = 4.0
+        m.is_summoned = True
+        m.summon_lifetime = None
+        m.apply_charm(5.0)
+        self._run(CombatController(max_hp=10**6), [m], 1.0)
+
+    def test_dread_makes_monsters_flee(self) -> None:
+        for kind in ("ogre", "badger", "pirate", "mage", "sea_hag", "merc_rogue"):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                m.z = 4.0
+                m.engaged = True
+                m.apply_dread(5.0, 0.0, 0.0)
+                self._run(CombatController(max_hp=10**6), [m], 2.0)
+                self.assertGreater((m.x**2 + m.z**2) ** 0.5, 5.0)
+
+    def test_poison_arrows_poison_the_living_only(self) -> None:
+        for kind, poisoned in (("ogre", True), ("skeleton", False)):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                m.z = 4.0
+                combat = CombatController(max_hp=10**6)
+                arrow = MagicProjectile("p1", "ranged_arrows", "player", "Bow", 0.0, 1.0, 3.5, 0.0, 0.0, 10.0,
+                                        from_player=True, is_magical=False)
+                arrow.ammo_status, arrow.ammo_status_chance = "poison", 1.0
+                combat.projectiles.append(arrow)
+                self._run(combat, [m], 0.2)
+                self.assertEqual(m.is_poisoned, poisoned)
+                if poisoned:
+                    hp = m.hp
+                    self._run(combat, [m], 1.0)
+                    self.assertEqual(hp - m.hp, 2)
+
+    def test_world_bosses_cannot_be_charmed(self) -> None:
+        for kind in ("ogre_warlord", "yeti_patriarch"):
+            self.assertTrue(st.charm_block_reason(_mon(kind)), kind)
+
+    def test_passive_monster_calms_after_charm(self) -> None:
+        m = _mon("badger")
+        m.apply_charm(5.0)
+        m.break_charm()
+        self.assertFalse(m.engaged)
+
+    def test_silence_mutes_spells_but_not_thrown_weapons(self) -> None:
+        for kind, casts in (("mage", False), ("lich", False), ("seer", False), ("keep_sapper", True)):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                m.z = 6.0
+                m.engaged = True
+                m.apply_silence(60.0)
+                combat = CombatController(max_hp=10**6)
+                fired = False
+                for _ in range(120):
+                    self._run(combat, [m], 0.05)
+                    fired = fired or bool(combat.projectiles)
+                self.assertEqual(fired, casts)
+
+    def test_enrage_speeds_up_every_monster(self) -> None:
+        for kind in MONSTER_TYPES:
+            m = _mon(kind)
+            base = m.move_speed
+            if base <= 0 or not m.is_spell_targetable or kind == "yeti_patriarch":
+                continue
+            with self.subTest(monster=kind):
+                m.apply_enrage()
+                self.assertGreater(m.move_speed, base)
 
 
 class TestStatusIcons(unittest.TestCase):

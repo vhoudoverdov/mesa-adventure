@@ -4423,6 +4423,8 @@ class SpellSlot:
         self._cast_seq: int = 0
         # Optional caster sharing a global cooldown (`cast_gcd` attribute) across all its slots.
         self.gcd_owner = None
+        # Monster that owns this slot once it has been silenced; see `Monster._bind_silence`.
+        self.silence_owner = None
 
     @property
     def cooldown_timer(self) -> float:
@@ -4438,6 +4440,8 @@ class SpellSlot:
 
     @property
     def can_cast(self) -> bool:
+        if self.silence_owner is not None and self.silence_owner.is_silenced:
+            return False
         owner = self.gcd_owner
         if owner is not None and getattr(owner, "cast_gcd", 0.0) > 0.0:
             return False

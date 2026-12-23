@@ -23,7 +23,7 @@ class Squirrel(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 2.4
+        return 2.4 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

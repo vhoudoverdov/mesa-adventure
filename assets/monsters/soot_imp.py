@@ -51,7 +51,7 @@ class SootImp(Fiend):
 
     @property
     def move_speed(self) -> float:
-        return 3.60
+        return 3.60 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

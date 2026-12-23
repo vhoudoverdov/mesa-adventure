@@ -64,7 +64,7 @@ class OgreMage(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 2.35
+        return 2.35 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:
@@ -109,7 +109,7 @@ class OgreMage(Humanoid):
             self.buff_cooldown_timer = max(0.0, self.buff_cooldown_timer - dt)
         if self.buff_cast_anim_timer > 0.0:
             self.buff_cast_anim_timer = max(0.0, self.buff_cast_anim_timer - dt)
-        if not self.alive or self.buff_cooldown_timer > 0.0:
+        if not self.alive or self.is_silenced or self.buff_cooldown_timer > 0.0:
             return []
 
         nearby_ogres = [

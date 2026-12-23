@@ -1603,7 +1603,7 @@ class CombatController:
             msg = f"{target.name} {detail or 'shrugs off ' + spell.name}! {note}"
         if kind == "charm" and ok:
             _threat.note_cc(target, _threat.PLAYER_ID)
-        elif ok and kind in ("frailty", "silence", "dread") and not getattr(target, "is_player_ally", False):
+        elif ok and kind in ("frailty", "silence") and not getattr(target, "is_player_ally", False):
             target.engaged = True
             _threat.note_cc(target, _threat.PLAYER_ID)
         events.append(CombatEvent(kind="debuff", damage=0, damage_type="magic", x=target.x, y=target.y + 1.6, z=target.z,
@@ -2980,7 +2980,7 @@ class CombatController:
                 )
 
         # Temporary summon expiry (Tesseract-style shrink-out dissipation rather than instant pop)
-        if getattr(ally, "is_summoned", False) and getattr(ally, "summon_lifetime", 0.0) > 0.0:
+        if getattr(ally, "is_summoned", False) and (getattr(ally, "summon_lifetime", None) or 0.0) > 0.0:
             ally.summon_lifetime -= dt
             if ally.summon_lifetime <= 0.0:
                 ally.begin_summon_dissipate()
@@ -3025,7 +3025,7 @@ class CombatController:
             ally.vz *= decay
 
         # Inverted support spells: cast healing / blessings / regen / wards on the PLAYER!
-        if hasattr(ally, "heal_spell") and hasattr(ally, "_heal_cd"):
+        if hasattr(ally, "heal_spell") and hasattr(ally, "_heal_cd") and not getattr(ally, "is_silenced", False):
             if ally._heal_cd > 0.0:
                 ally._heal_cd = max(0.0, ally._heal_cd - dt)
             sp = ally.heal_spell
@@ -3052,7 +3052,7 @@ class CombatController:
                     )
                 )
         for sp_attr, cd_attr in (("bless_spell", "_bless_cd"), ("regen_spell", "_regen_cd")):
-            if hasattr(ally, sp_attr) and hasattr(ally, cd_attr):
+            if hasattr(ally, sp_attr) and hasattr(ally, cd_attr) and not getattr(ally, "is_silenced", False):
                 cd_val = float(getattr(ally, cd_attr))
                 if cd_val > 0.0:
                     setattr(ally, cd_attr, max(0.0, cd_val - dt))
@@ -3083,17 +3083,14 @@ class CombatController:
             if slot is None:
                 continue
             slot.tick(dt)
-            if not slot.is_ready or player_effects is None:
+            if not slot.can_cast or player_effects is None:
                 continue
-            sp = slot.spell
+            sp = slot.attack
             if math.hypot(px - ally.x, pz - ally.z) > float(getattr(sp, "cast_range", 12.0)):
                 continue
-            has_already = any(
-                getattr(ef, "spell_id", "") == sp.id
-                for ef in getattr(player_effects, "effects", [])
-            )
-            if not has_already:
-                slot.consume()
+            if not player_effects.has(sp.id):
+                slot.uses_remaining -= 1
+                slot.cooldown_timer = float(sp.cooldown)
                 ally.attack_swing_timer = 0.35
                 player_effects.apply_spell(sp, caster_name=ally.name)
                 events.append(
@@ -3670,7 +3667,7 @@ class CombatController:
                                               message=f"{m.name} cast {sp.name} - {victim.name} turns on you for {int(sp.buff_duration)}s!"))
                 continue
             if target_ally is not None:
-                ok, detail = _status.apply_status_to_monster(sp, target_ally, caster_id=m.id, origin=(m.x, m.z))
+                ok, detail = _status.apply_status_to_monster(sp, target_ally, caster_id=m.id, origin=(m.x, m.z), hostile=True)
                 msg = f"{m.name} cast {sp.name} on {target_ally.name}" + (f" ({detail})" if kind == "dispel" else "")
                 events.append(CombatEvent(kind="debuff", x=target_ally.x, y=target_ally.y + 1.7, z=target_ally.z,
                                           target_name=target_ally.name, message=msg + "!"))
@@ -3783,6 +3780,8 @@ class CombatController:
         player_effects=None,
     ) -> None:
         """Resolve one `ArcaneCastPlan` of the Hedge-Mage: miscast flavor first, then the released spell's real effect."""
+        if getattr(ally, "is_silenced", False):
+            return
         from assets.monsters.mercenary import hedge_mage_spell_kind
 
         def say(kind: str, msg: str, x: float, y: float, z: float, target: str = "") -> None:
@@ -4354,6 +4353,10 @@ class CombatController:
                     m.cast_gcd = max(0.0, m.cast_gcd - dt)
             if getattr(m, "summon_materialize_timer", 0.0) > 0.0 and not getattr(m, "is_player_ally", False):
                 m.tick_summon_materialize(dt)
+            if getattr(m, "is_dreading", False) and not getattr(m, "is_stopped", False) and not getattr(m, "is_dissipating", False):
+                m.tick_restorative_effects(dt)
+                m.step_dread(dt, world)
+                continue
             if getattr(m, "is_player_ally", False):
                 self._update_player_ally(
                     m,
@@ -5060,9 +5063,14 @@ class CombatController:
                         a_ch = float(getattr(bolt, "ammo_status_chance", 0.0) or 0.0)
                         if a_stat and a_ch > 0.0 and random.random() < a_ch:
                             if a_stat == "slow" and hasattr(hit_monster, "apply_slow"):
-                                hit_monster.apply_slow(4.0, factor=0.58)
-                            elif a_stat == "poison" and hasattr(hit_monster, "apply_status"):
-                                hit_monster.apply_status("poison", duration=5.0)
+                                hit_monster.apply_slow(4.0, speed_multiplier=0.58)
+                            elif a_stat == "poison" and not _status.is_status_immune(hit_monster, "poison"):
+                                if hit_monster.apply_poison(5.0, 2.0, 1.0, owner_id=bolt.owner_id or "player"):
+                                    events.append(
+                                        CombatEvent(kind="debuff", x=hit_monster.x, y=hit_monster.y + 1.6, z=hit_monster.z,
+                                                    target_name=hit_monster.name,
+                                                    message=f"{hit_monster.name} is POISONED by your arrow (2/s for 5s)!")
+                                    )
                     from_ally = bolt.owner_id != "player"
                     if not getattr(hit_monster, "is_player_ally", False):
                         _src = next((a for a in living_allies if a.id == bolt.owner_id), None) if from_ally else None

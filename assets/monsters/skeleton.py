@@ -42,7 +42,7 @@ class Skeleton(Undead):
 
     @property
     def move_speed(self) -> float:
-        return 2.9
+        return 2.9 * self.enrage_factor
 
     @property
     def sight_range(self) -> float:

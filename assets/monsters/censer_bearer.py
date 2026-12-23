@@ -46,7 +46,7 @@ class CenserBearer(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 2.50
+        return 2.50 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

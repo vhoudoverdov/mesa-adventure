@@ -23,7 +23,7 @@ class Lizard(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 2.6
+        return 2.6 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:
