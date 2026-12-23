@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 from assets.items.catalog import ITEM_CATALOG, get_item, make_inventory_item
-from assets.items.quest_items import QUEST_ITEM_SPECS, is_quest_item
+from assets.items.quest_items import QUEST_ITEM_SPECS, is_quest_item, readable_page
 from core import story_quests as sq
 from core.auction_house import is_listable
 from core.currency import Currency
@@ -219,6 +219,16 @@ class TestStoryQuests(unittest.TestCase):
             zone="overworld", px=-9.0, py=0.0, pz=127.0, facing_deg=0.0, world_data=WorldData(), story_sites=(site,),
         )
         self.assertEqual((ix.kind, ix.target), ("story_site", sq.SATCHEL_SITE))
+
+    def test_notes_and_letters_are_readable(self) -> None:
+        for item_id in ("quest_sealed_letter", "quest_chart_east", "quest_chart_west",
+                        "quest_bone_page", "quest_shelf_mark", "quest_unopened_copy"):
+            title, page = readable_page(item_id)
+            self.assertEqual(title, get_item(item_id).name)
+            self.assertTrue(page)
+            self.assertEqual(get_item(item_id).stats.get("Read"), "Right-click")
+        self.assertIsNone(readable_page("quest_cold_heart"))
+        self.assertNotIn("Read", get_item("quest_cold_heart").stats)
 
 
 if __name__ == "__main__":
