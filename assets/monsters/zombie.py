@@ -25,7 +25,7 @@ class Zombie(Undead):
 
     @property
     def move_speed(self) -> float:
-        return 1.75
+        return 1.75 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

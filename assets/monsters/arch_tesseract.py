@@ -53,7 +53,7 @@ class ArchTesseract(Tesseract):
 
     @property
     def move_speed(self) -> float:
-        return 2.05
+        return 2.05 * self.enrage_factor
 
     @property
     def attack_damage(self) -> int:

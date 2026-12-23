@@ -46,7 +46,7 @@ class GlowMoth(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 1.95
+        return 1.95 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

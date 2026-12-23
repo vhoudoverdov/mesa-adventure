@@ -255,7 +255,7 @@ class Monster(ABC):
 
     @property
     def move_speed(self) -> float:
-        return 2.75
+        return 2.75 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:
@@ -387,6 +387,11 @@ class Monster(ABC):
         return self.alive and self.enrage_timer > 0.0
 
     @property
+    def enrage_factor(self) -> float:
+        """Movement-speed factor from Enrage (1.0 when not enraged)."""
+        return self.enrage_speed_multiplier if self.is_enraged else 1.0
+
+    @property
     def is_hasted(self) -> bool:
         return self.alive and self.haste_timer > 0.0
 
@@ -474,7 +479,21 @@ class Monster(ABC):
         if not self.alive or not self.is_spell_targetable:
             return False
         self.silence_timer = max(self.silence_timer, float(duration))
+        if hasattr(self, "channel_timer"):
+            self.channel_timer = 0.0
+        self._bind_silence()
         return True
+
+    def _bind_silence(self) -> None:
+        """Point every `SpellSlot` this monster owns back at it, so Silence blocks spells (never thrown/physical attacks)."""
+        for val in list(self.__dict__.values()):
+            if isinstance(val, dict):
+                items = val.values()
+            else:
+                items = val if isinstance(val, (list, tuple)) else (val,)
+            for slot in items:
+                if hasattr(slot, "silence_owner"):
+                    slot.silence_owner = self
 
     def apply_sleep(self, duration: float) -> bool:
         """Lullaby: freeze like Stop, but the next hit wakes (and is amplified). Never provokes the target."""
@@ -504,6 +523,7 @@ class Monster(ABC):
             return False
         if self.charm_timer <= 0.0:
             self._charm_was_ally = bool(self.is_player_ally)
+            self._charm_was_engaged = bool(self.engaged)
             self.is_player_ally = not self._charm_was_ally
             self.engaged = not self.is_player_ally  # a fresh enemy immediately goes for the player
         self.charm_timer = max(self.charm_timer, float(duration))
@@ -515,7 +535,7 @@ class Monster(ABC):
             return
         self.charm_timer = 0.0
         self.is_player_ally = self._charm_was_ally
-        self.engaged = not self.is_player_ally
+        self.engaged = not self.is_player_ally and self._charm_was_engaged
 
     def tick_status_effects(self, dt: float) -> int:
         """Advance affliction timers; returns poison HP lost this frame. Sets `status_killed` on a lethal tick."""
@@ -529,6 +549,7 @@ class Monster(ABC):
             self.silence_timer = max(0.0, self.silence_timer - dt)
             if hasattr(self, "cast_gcd"):
                 self.cast_gcd = max(float(self.cast_gcd), 0.2)  # SpellSlot.can_cast honours the shared cast GCD
+            self._bind_silence()  # slots created mid-silence are muted too
         if self.sleep_timer > 0.0:
             self.sleep_timer = max(0.0, self.sleep_timer - dt)
         if self.dread_timer > 0.0:
@@ -957,6 +978,26 @@ class Monster(ABC):
         self.flee_timer = max(self.flee_timer, float(duration))
         self._flee_from_x = float(from_x)
         self._flee_from_z = float(from_z)
+
+    def step_dread(self, dt: float, world) -> None:
+        """One frame of bolting from the Dread caster; replaces the species AI so nothing re-engages mid-terror."""
+        self.engaged = False
+        self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        fx, fz = self.x - self.dread_from[0], self.z - self.dread_from[1]
+        dist = math.hypot(fx, fz)
+        if dist < 1e-4:
+            fx, fz, dist = 1.0, 0.0, 1.0
+        speed = self.move_speed * self.flee_speed_multiplier * self.water_speed_multiplier(world, self.x, self.z)
+        halt, nx, nz, ux, uz = self.step_flee_with_corner_guard(dt, fx / dist, fz / dist, speed, world)
+        self.vx = self.vz = 0.0
+        self.speed_ratio = 0.0
+        if halt:
+            return
+        self.x, self.z = nx, nz
+        self.y = world.sample_ground(nx, nz)[0]
+        self.facing_deg = math.degrees(math.atan2(ux, uz))
+        self.speed_ratio = 1.0
+        self.walk_phase = (self.walk_phase + dt * (4.5 + speed * 1.65)) % math.tau
 
     def is_magic_exhausted(self) -> bool:
         """True if this caster has one or more `SpellSlot`s and every one of them is depleted (0 uses left)."""

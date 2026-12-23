@@ -45,7 +45,7 @@ class SnowWolf(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 3.55
+        return 3.55 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

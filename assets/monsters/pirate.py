@@ -63,7 +63,7 @@ class Pirate(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 2.95
+        return 2.95 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

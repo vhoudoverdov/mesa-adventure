@@ -47,7 +47,7 @@ class WyrdHound(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 3.45
+        return 3.45 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

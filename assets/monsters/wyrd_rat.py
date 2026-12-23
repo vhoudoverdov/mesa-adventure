@@ -47,7 +47,7 @@ class WyrdRat(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 2.85
+        return 2.85 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

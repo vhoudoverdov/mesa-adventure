@@ -77,7 +77,7 @@ class Horse(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 3.15
+        return 3.15 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

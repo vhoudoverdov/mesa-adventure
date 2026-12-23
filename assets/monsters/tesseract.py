@@ -56,7 +56,7 @@ class Tesseract(Fiend):
 
     @property
     def move_speed(self) -> float:
-        return 1.85
+        return 1.85 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

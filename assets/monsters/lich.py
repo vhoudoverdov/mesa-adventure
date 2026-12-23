@@ -73,7 +73,7 @@ class Lich(Undead):
 
     @property
     def move_speed(self) -> float:
-        return 2.2
+        return 2.2 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

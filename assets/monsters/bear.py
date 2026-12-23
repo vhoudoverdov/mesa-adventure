@@ -43,7 +43,7 @@ class Bear(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 2.45
+        return 2.45 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

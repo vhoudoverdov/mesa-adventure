@@ -51,7 +51,7 @@ class Mushroom(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 1.65
+        return 1.65 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

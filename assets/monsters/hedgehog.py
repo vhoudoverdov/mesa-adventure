@@ -54,7 +54,7 @@ class Hedgehog(Beast):
 
     @property
     def move_speed(self) -> float:
-        return 2.3
+        return 2.3 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

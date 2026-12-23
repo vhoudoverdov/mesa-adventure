@@ -46,7 +46,7 @@ class CinderFlagellant(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 2.75
+        return 2.75 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

@@ -35,11 +35,6 @@ class Ogre(Humanoid):
             seed=seed,
         )
         self.weapon: Weapon = weapon or HugeClub()
-        self.enraged_timer: float = 0.0
-
-    @property
-    def is_enraged(self) -> bool:
-        return self.enraged_timer > 0.0
 
     def apply_enrage(
         self,
@@ -48,7 +43,6 @@ class Ogre(Humanoid):
         speed_multiplier: float = 1.35,
     ) -> None:
         """Apply Adept's/Archmage's Enrage, increasing damage and movement speed."""
-        self.enraged_timer = max(self.enraged_timer, float(duration))
         super().apply_enrage(
             duration=duration,
             damage_bonus=damage_bonus,
@@ -108,6 +102,4 @@ class Ogre(Humanoid):
         world,
         player_alive: bool = True,
     ) -> int:
-        if self.enraged_timer > 0.0:
-            self.enraged_timer = max(0.0, self.enraged_timer - min(dt, 0.05))
         return super().update_ai(dt, px, pz, world, player_alive=player_alive)

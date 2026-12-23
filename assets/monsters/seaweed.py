@@ -163,7 +163,7 @@ class Seaweed(Ooze):
         dt = min(dt, 0.05)
         if self._regen_cd > 0.0:
             self._regen_cd = max(0.0, self._regen_cd - dt)
-        if not self.alive or self._regen_cd > 0.0:
+        if not self.alive or self.is_silenced or self._regen_cd > 0.0:
             return []
 
         cast_r = float(self.regen_spell.cast_range)

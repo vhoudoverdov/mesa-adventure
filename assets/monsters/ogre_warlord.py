@@ -58,7 +58,7 @@ class OgreWarlord(Ogre):
 
     @property
     def is_enraged(self) -> bool:
-        return self.enraged_timer > 0.0 or (self.alive and self.hp <= WARLORD_ENRAGE_BELOW * self.max_hp)
+        return self.alive and (self.enrage_timer > 0.0 or self.hp <= WARLORD_ENRAGE_BELOW * self.max_hp)
 
     @property
     def species_id(self) -> str:

@@ -94,7 +94,7 @@ def charm_block_reason(monster) -> str:
     """Why `monster` cannot be charmed (`""` when it can)."""
     if is_status_immune(monster, "charm"):
         return "cannot be charmed"
-    if str(getattr(monster, "monster_rank", "standard")).lower() in CHARM_BOSS_RANKS:
+    if str(getattr(monster, "monster_rank", "standard")).lower() in CHARM_BOSS_RANKS or getattr(monster, "WORLD_BOSS", False):
         return "is too mighty to charm"
     if bool(getattr(monster, "is_mercenary", False)):
         return "has a will of its own"
@@ -104,14 +104,17 @@ def charm_block_reason(monster) -> str:
 
 
 # ------------------------------------------------------------------ monsters
-def apply_status_to_monster(spell, target, *, caster_id: str = "player", origin: tuple[float, float] | None = None) -> tuple[bool, str]:
-    """Afflict a Monster/companion with an instant status spell. Returns `(applied, note)`."""
+def apply_status_to_monster(spell, target, *, caster_id: str = "player", origin: tuple[float, float] | None = None, hostile: bool = False) -> tuple[bool, str]:
+    """Afflict a Monster/companion with an instant status spell. Returns `(applied, note)`.
+
+    `hostile` marks an enemy caster: its Dispel strips a companion's enchantments instead of cleansing them.
+    """
     kind = status_kind(spell)
     if target is None or not kind:
         return False, ""
     dur = float(getattr(spell, "poison_duration", 0.0) or getattr(spell, "buff_duration", 0.0) or 0.0)
     if kind == "dispel":
-        names = cleanse_monster(target) if bool(getattr(target, "is_player_ally", False)) else dispel_monster(target)
+        names = cleanse_monster(target) if not hostile and bool(getattr(target, "is_player_ally", False)) else dispel_monster(target)
         return True, ", ".join(names) if names else "nothing to strip"
     if is_status_immune(target, kind):
         return False, "is immune"

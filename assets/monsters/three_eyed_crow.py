@@ -46,7 +46,7 @@ class ThreeEyedCrow(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 2.60
+        return 2.60 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

@@ -54,7 +54,7 @@ class Seer(Fiend):
 
     @property
     def move_speed(self) -> float:
-        return 1.95
+        return 1.95 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:
@@ -184,6 +184,10 @@ class Seer(Fiend):
                 target_speed = self.wander_speed
                 tgt_deg = math.degrees(math.atan2(wish_x, wish_z))
                 self.facing_deg = _wrap_deg(self.facing_deg + _wrap_deg(tgt_deg - self.facing_deg) * min(1.0, 6.0 * dt))
+
+        if self.engaged and self.is_hasted:
+            target_speed *= self.haste_speed_multiplier
+        target_speed *= self.water_speed_multiplier(world, self.x, self.z)  # wading and Adept's Slow
 
         blend = 1.0 - math.exp(-6.0 * dt)
         self.vx += (wish_x * target_speed - self.vx) * blend

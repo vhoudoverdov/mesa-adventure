@@ -59,7 +59,7 @@ class Acolyte(Humanoid):
 
     @property
     def move_speed(self) -> float:
-        return 2.35
+        return 2.35 * self.enrage_factor
 
     @property
     def sight_range(self) -> float:

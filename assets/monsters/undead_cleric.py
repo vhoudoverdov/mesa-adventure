@@ -60,7 +60,7 @@ class UndeadCleric(Undead):
     @property
     def move_speed(self) -> float:
         base = 2.55
-        return base * self.bless_speed_multiplier if self.is_blessed else base
+        return (base * self.bless_speed_multiplier if self.is_blessed else base) * self.enrage_factor
 
     @property
     def sight_range(self) -> float:
@@ -98,7 +98,7 @@ class UndeadCleric(Undead):
         if self.cast_anim_timer > 0.0:
             self.cast_anim_timer = max(0.0, self.cast_anim_timer - dt)
 
-        if not self.alive:
+        if not self.alive or self.is_silenced:
             return []
 
         cast_r = max(self.heal_spell.cast_range, self.bless_spell.cast_range, self.regen_spell.cast_range)

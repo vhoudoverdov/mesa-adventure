@@ -23,7 +23,7 @@ class Snake(Critter):
 
     @property
     def move_speed(self) -> float:
-        return 2.1
+        return 2.1 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:

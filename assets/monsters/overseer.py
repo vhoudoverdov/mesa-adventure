@@ -61,7 +61,7 @@ class Overseer(Fiend):
 
     @property
     def move_speed(self) -> float:
-        return 2.15
+        return 2.15 * self.enrage_factor
 
     @property
     def wander_speed(self) -> float:
