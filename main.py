@@ -43,6 +43,7 @@ from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_
 from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal, DisenchantConfirmModal
 from ui.story_note_ui import StoryNoteUI
+from ui.letter_ui import LetterUI
 from world.story_props import build_story_prop
 from ui.side_job_confirm_modal import SideJobConfirmModal
 from ui.split_stack_modal import StackSplitModal
@@ -88,7 +89,7 @@ from ui.modal_manager import ModalManager
 from ui.game_cursor import GameCursorController
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
-from assets.items.quest_items import is_quest_item
+from assets.items.quest_items import is_quest_item, readable_page
 from core import story_quests
 
 # `[F]` kinds that target a person who may have story business (see `_open_story_business`).
@@ -718,6 +719,9 @@ class MesaUrsinaApp:
         self.modals.register("discard_confirm", self.discard_modal, close_on_zone_change=True)
         self.story_note_ui = StoryNoteUI()
         self.modals.register("story_note", self.story_note_ui, close_on_zone_change=True)
+        self.letter_ui = LetterUI()
+        self.modals.register("letter", self.letter_ui, close_on_zone_change=True)
+        self.inventory_ui.on_read_item = self._read_pack_item
         self.disenchant_modal = DisenchantConfirmModal()
         self.modals.register("disenchant_confirm", self.disenchant_modal, close_on_zone_change=True)
         self.cooking_ui.confirm_modal = self.disenchant_modal
@@ -5304,6 +5308,15 @@ class MesaUrsinaApp:
         if note is not None:
             self._show_story_note(note)
 
+    def _read_pack_item(self, slot_idx: int) -> bool:
+        """Right-click on a letter or note in the pack opens it full size."""
+        item = self.profile.inventory.active_bag.get(slot_idx)
+        page = readable_page(item.item_id) if item is not None else None
+        if page is None:
+            return False
+        self.letter_ui.open(*page)
+        return True
+
     def _open_story_business(self, npc) -> bool:
         """Show `npc`'s story window if they have one; "Talk" then runs their normal `[F]` action."""
         npc_id = getattr(npc, "npc_id", "")
@@ -6049,6 +6062,10 @@ class MesaUrsinaApp:
 
         if self.story_note_ui.is_open:
             self.story_note_ui.handle_input(key)
+            return
+
+        if self.letter_ui.is_open:
+            self.letter_ui.handle_input(key)
             return
 
         if self.disenchant_modal.is_open:
@@ -7315,6 +7332,7 @@ class MesaUrsinaApp:
             self.split_modal.update(dt)
             self.discard_modal.update(dt)
             self.story_note_ui.update()
+            self.letter_ui.update()
             self.side_job_modal.update(dt)
             self.disenchant_modal.update(dt)
             self.inventory_ui.update(dt)

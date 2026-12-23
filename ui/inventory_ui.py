@@ -1004,6 +1004,7 @@ class InventoryUI:
         self._on_consume = on_consume
         self._on_use_charge = on_use_charge
         self.on_right_click_transfer: Callable[[int], bool] | None = None
+        self.on_read_item: Callable[[int], bool] | None = None  # letters and notes; True if it opened
         self.on_use_pet: Callable[[int], bool] | None = None  # click-to-summon cosmetic familiar charms
         self.on_shift_click_slot: Callable[[int], bool] | None = None
         self.on_split_cancel: Callable[[], None] | None = None
@@ -1807,6 +1808,10 @@ class InventoryUI:
             return
         hov = self._slot_at_cursor()
         if hov is not None:
+            if self.on_read_item is not None and self.on_read_item(hov):
+                self.selected_slot = None
+                self._refresh_highlights()
+                return
             if self.on_right_click_transfer is not None and self.on_right_click_transfer(hov):
                 self.selected_slot = None
                 self.refresh()

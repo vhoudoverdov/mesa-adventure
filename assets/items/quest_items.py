@@ -21,6 +21,7 @@ class QuestItemSpec:
     lore: str
     shape: str = ""  # quad icon in `ui/inventory_ui.py`
     rgb: tuple[int, int, int] = (226, 208, 164)
+    page: str = ""  # shown when right-clicked in the pack (`ui/letter_ui.py`); "" = not readable
 
 
 QUEST_ITEM_SPECS: tuple[QuestItemSpec, ...] = (
@@ -28,11 +29,20 @@ QUEST_ITEM_SPECS: tuple[QuestItemSpec, ...] = (
                   "A courier's satchel with a broken strap. A ring of spilled cider stains the flap.",
                   "satchel", (126, 84, 48)),
     QuestItemSpec("quest_sealed_letter", "Sealed Letter",
-                  "Still sealed. The address is too water-stained to read in full.", "letter", (230, 214, 172)),
+                  "Still sealed. The address is too water-stained to read in full.", "letter", (230, 214, 172),
+                  page='The wax is unbroken. You turn it over in your hands.\n\n'
+                       'Most of the address has run in the wet. A house number. Half the name of a street. '
+                       'Underneath, pressed hard enough to dent the paper:\n\n'
+                       '    BY HAND. DO NOT DELAY.'),
     QuestItemSpec("quest_chart_east", "Torn Chart (East)",
-                  "Half a star chart. Scrawled on the back: 'By the red sands, to spare my knees.'", "chart_east"),
+                  "Half a star chart. Scrawled on the back: 'By the red sands, to spare my knees.'", "chart_east",
+                  page='The front is half a sky: ruled lines, small careful stars, and a torn edge running down one side.\n\n'
+                       'Scrawled on the back:\n\n'
+                       '    By the red sands, to spare my knees.'),
     QuestItemSpec("quest_chart_west", "Torn Chart (West)",
-                  "The other half. One star has been circled, then circled again.", "chart_west"),
+                  "The other half. One star has been circled, then circled again.", "chart_west",
+                  page='The western half of the sky. The torn edge is soft with handling.\n\n'
+                       'One star has been circled, then circled again, hard enough to cut the paper.'),
     QuestItemSpec("quest_lens_wrapping", "Lens Wrapping",
                   "Soft wolf hide, cut and stitched to cradle something that must not be scratched.",
                   "wrap", (196, 202, 214)),
@@ -43,11 +53,21 @@ QUEST_ITEM_SPECS: tuple[QuestItemSpec, ...] = (
     QuestItemSpec("quest_tide_shard", "Tide-Worn Shard",
                   "A sliver of fallen star, rounded by the sea. It hums when the tide turns.", "shard", (96, 196, 210)),
     QuestItemSpec("quest_bone_page", "Bone-Bound Page",
-                  "One page, stitched with sinew. The ink moves if you look away.", "page", (222, 214, 190)),
+                  "One page, stitched with sinew. The ink moves if you look away.", "page", (222, 214, 190),
+                  page='...and the sleepers do not wake of themselves. Something calls, and it calls '
+                       'from where the lights came down.\n\n'
+                       'Bury them deep and they will climb. Bury them kindly and they will climb politely.\n\n'
+                       'The rest of the line has crawled off the page.'),
     QuestItemSpec("quest_shelf_mark", "Shelf Mark",
-                  "A scrap of ledger with a library number, written in a very neat hand.", "page", (206, 184, 140)),
+                  "A scrap of ledger with a library number, written in a very neat hand.", "page", (206, 184, 140),
+                  page='Crownwatch Library\n\n'
+                       '    Third case from the cold wall.\n\n'
+                       'Ask the Archivist. Ask nicely.'),
     QuestItemSpec("quest_unopened_copy", "Unopened Copy",
-                  "A second copy of a warning. Nobody ever broke the wax.", "letter", (214, 204, 184)),
+                  "A second copy of a warning. Nobody ever broke the wax.", "letter", (214, 204, 184),
+                  page='Folded, sealed and filed. The wax has never been touched.\n\n'
+                       "Across the front, in a clerk's hand:\n\n"
+                       '    Copy. Received, not opened.'),
     QuestItemSpec("quest_cinder_shard", "Cinder Shard",
                   "Black, glassy, and still smelling of smoke.", "shard", (232, 110, 62)),
     QuestItemSpec("quest_reliquary", "Reliquary",
@@ -91,7 +111,8 @@ class QuestItem(Item):
 
     @property
     def stats(self) -> dict[str, str]:
-        return {"Type": "Quest Item"}
+        read = {"Read": "Right-click"} if self.spec.page else {}
+        return {"Type": "Quest Item", **read}
 
 
 def _reward_charm() -> Item:
@@ -115,6 +136,12 @@ def _reward_charm() -> Item:
 
 def quest_item_catalog() -> dict[str, Item]:
     return {**{s.id: QuestItem(s) for s in QUEST_ITEM_SPECS}, REWARD_CHARM_ID: _reward_charm()}
+
+
+def readable_page(item_id: str) -> tuple[str, str] | None:
+    """`(title, page)` for an item that can be read, else None."""
+    spec = next((s for s in QUEST_ITEM_SPECS if s.id == item_id and s.page), None)
+    return (spec.name, spec.page) if spec is not None else None
 
 
 def is_quest_item(item: Any) -> bool:
