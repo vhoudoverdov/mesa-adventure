@@ -88,6 +88,7 @@ from ui.spellbook_ui import SpellbookUI
 from ui.modal_manager import ModalManager
 from ui.tab_focus import TabFocus
 from ui.game_cursor import GameCursorController
+from ui.theme import install_ui_font
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
 from assets.items.quest_items import is_quest_item, readable_page
@@ -235,8 +236,7 @@ class MesaUrsinaApp:
 
     def __init__(self, args: argparse.Namespace) -> None:
         install_fixed_lit_shader()
-        Text.default_font = "VeraMono.ttf"
-        Text.default_resolution = 1080 * Text.size * 2
+        install_ui_font()
         install_text_font_cache_fix()
 
         self.args = args
@@ -7486,8 +7486,7 @@ def main(argv: list[str] | None = None) -> int:
     window.entity_counter.enabled = False
     window.collider_counter.enabled = False
 
-    Text.default_font = "VeraMono.ttf"
-    Text.default_resolution = 1080 * Text.size * 2
+    install_ui_font()
 
     game = MesaUrsinaApp(args)
 

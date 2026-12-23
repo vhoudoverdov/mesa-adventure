@@ -4,9 +4,9 @@ Extends the look of the Chronicle of World History book (`ui/history_book_ui.py`
 parchment, with a *darker tan* variant for working windows (bags, shops, stats) so item icons and rarity
 colours stay legible. Colours are RGB tuples; use `rgba(c, a)` / `rgb(c)` to get Ursina colours.
 
-Fonts: `ThemedText` uses a serif face (project `assets/fonts/UIFont.ttf`, then Palatino/Bookman/Verdana from Windows) and
-falls back to Ursina's bundled VeraMono so nothing breaks on machines without it. The global default
-font is untouched, so unthemed screens (Catch Book, etc.) look the same as before.
+Fonts: the whole game uses one face, `UI_FONT` (project `assets/fonts/UIFont.ttf`, then Trebuchet MS Bold from
+the OS, then serif/sans stand-ins, then Ursina's bundled VeraMono). `install_ui_font()` makes it the default for
+plain `Text`; `ThemedText` only adds the small size bump the dark-tan windows use.
 """
 
 from __future__ import annotations
@@ -61,7 +61,9 @@ def ui_layer(ent, order: int):
 
 # --- Font -------------------------------------------------------------------------------------------
 _FONT_CANDIDATES: tuple[str, ...] = (
-    "assets/fonts/UIFont.ttf",                 # drop an OFL serif here (e.g. EB Garamond) to override
+    "assets/fonts/UIFont.ttf",                 # drop an OFL font here to override
+    "C:/Windows/Fonts/trebucbd.ttf",           # Trebuchet MS Bold: the game's face (lining digits, sturdy when small)
+    "/System/Library/Fonts/Supplemental/Trebuchet MS Bold.ttf",
     "C:/Windows/Fonts/palab.ttf",              # Palatino Linotype Bold: lining digits, distinct 0/O and 1/l/I, heavier strokes
     "C:/Windows/Fonts/BOOKOS.TTF",             # Bookman Old Style (wide, very legible)
     "C:/Windows/Fonts/verdana.ttf",            # Verdana: clearest sans if no serif is available
@@ -72,7 +74,7 @@ FALLBACK_FONT = "VeraMono.ttf"
 
 
 def resolve_ui_font() -> str:
-    """First serif font file that exists, else the bundled monospace default."""
+    """First font file that exists, else the bundled monospace default."""
     root = Path(__file__).resolve().parent.parent
     for cand in _FONT_CANDIDATES:
         p = Path(cand)
@@ -89,47 +91,29 @@ def resolve_ui_font() -> str:
 
 
 UI_FONT: str = resolve_ui_font()
-# Serif faces read smaller than the old monospace at the same scale, so themed text is enlarged slightly.
-FONT_SCALE: float = 1.0 if UI_FONT == FALLBACK_FONT else 1.10
+# Themed windows run slightly larger than their nominal scale (the serif stand-ins read smaller than Trebuchet).
+FONT_SCALE: float = (
+    1.0 if UI_FONT == FALLBACK_FONT else 1.04 if UI_FONT.lower().endswith(("trebucbd.ttf", "trebuchet ms bold.ttf")) else 1.10
+)
 
 
-# Glyph-atlas pixels per text unit for the themed font. Ursina's default (54) is 3-5x the size the text is
-# actually drawn at, so thin serif strokes get averaged away when the window is not maximised. Rendering
-# nearer to on-screen size keeps the glyphs crisp; raise it (e.g. 40) if text looks soft when maximised.
+# Glyph-atlas pixels per text unit, shared by every `Text`. Panda3D keeps one font object per file, so two
+# resolutions for the same face would wipe its glyph atlas on every switch.
 UI_FONT_PPU: float = 30.0
 
 
+def install_ui_font() -> None:
+    """Make `UI_FONT` the default for every `Text`. Call before the first game `Text` is built."""
+    Text.default_font = UI_FONT
+    Text.default_resolution = UI_FONT_PPU
+
+
 class ThemedText(Text):
-    """`Text` that uses the serif UI font unless a font is passed explicitly.
+    """`Text` in a themed window: the shared UI font at the window size bump.
 
-    Import as ``from ui.theme import ThemedText as Text`` in a window module to give just that window
-    the themed face; other screens (e.g. the Catch Book) keep the global default font.
+    Import as ``from ui.theme import ThemedText as Text`` in a window module. The font setter is inherited, so
+    `world.mesh_utils.install_text_font_cache_fix()` keeps new labels from clearing the shared glyph atlas.
     """
-
-    @property
-    def font(self):
-        return self._font
-
-    @font.setter
-    def font(self, value) -> None:
-        if value != UI_FONT:
-            Text.font.fset(self, value)
-            return
-        from direct.showbase import ShowBaseGlobal  # noqa: F401  (ensures builtins.loader exists)
-        import builtins
-        from panda3d.core import SamplerState
-
-        font = builtins.loader.loadFont(value)
-        if not font:
-            return
-        self._font = font
-        font.clear()
-        font.setPixelsPerUnit(UI_FONT_PPU)
-        font.setMinfilter(SamplerState.FT_linear)
-        font.setMagfilter(SamplerState.FT_linear)
-        font.setLineHeight(self.line_height)
-        if self.text:
-            self.text = self.raw_text
 
     def __init__(self, *args, **kwargs) -> None:
         kwargs.setdefault("font", UI_FONT)
