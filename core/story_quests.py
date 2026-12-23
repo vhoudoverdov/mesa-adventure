@@ -314,6 +314,24 @@ def next_spec(quest_log: QuestLog) -> StoryQuestSpec | None:
     return next((s for s in STORY_QUESTS if not quest_log.is_template_completed(s.quest_id)), None)
 
 
+def turn_in_verb(quest_log: QuestLog | None, quest: Quest) -> str:
+    """"Return to" for someone the player has already dealt with, "Seek out" for a first visit.
+
+    Notice-board and other side quests are turned in where they were taken, so they always return.
+    """
+    spec = STORY_BY_ID.get(quest.template_id)
+    if spec is None:
+        return "Return to"
+    visited = {spec.giver_npc}
+    for past in STORY_QUESTS:
+        if quest_log is not None and quest_log.is_template_completed(past.quest_id):
+            visited |= {past.giver_npc, past.turn_in_npc}
+            visited |= {step.removeprefix("talk:") for step, _line in past.hints}
+            if past.trade is not None:
+                visited.add(past.trade.npc)
+    return "Return to" if spec.turn_in_npc in visited else "Seek out"
+
+
 def build_quest(spec: StoryQuestSpec) -> Quest:
     return Quest(
         quest_id=spec.quest_id,

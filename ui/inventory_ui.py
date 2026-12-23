@@ -1378,6 +1378,7 @@ class InventoryUI:
             return
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
+        self.quest_page.close_detail()
         if self.pending_split is not None and self.on_split_cancel is not None:
             self.on_split_cancel()
         else:
@@ -1419,6 +1420,7 @@ class InventoryUI:
         self._drag_src = None
         self._drag_started = False
         self._hovered_slot = None
+        self.quest_page.close_detail()
         if self.pending_split is not None and self.on_split_cancel is not None:
             self.on_split_cancel()
         else:

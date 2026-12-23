@@ -6,11 +6,15 @@ Every page exposes `root` (an Entity toggled by `InventoryUI`), `refresh(...)` a
 from __future__ import annotations
 
 import math
+import textwrap
 from typing import Callable
 
 from ursina import Entity, color, mouse
 
+from assets.items import get_item
+from core.currency import format_copper
 from core.inventory import equip_slot_key, is_two_handed_item
+from core.story_quests import turn_in_verb
 from ui.status_icons import icon_texture, resolve_icon_art, tile_colors
 from ui.theme import ThemedText as Text
 
@@ -707,9 +711,44 @@ class StatsPage:
 # ---------------------------------------------------------------------------------------------
 # Quest log page
 # ---------------------------------------------------------------------------------------------
+def _clip(text: str, limit: int) -> str:
+    """Cut a card line to `limit` characters, marking the cut so the player knows to open the quest."""
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
+def quest_detail_text(q, quest_log=None) -> str:
+    """Everything a quest card says, untruncated and wrapped for the expanded quest view."""
+    def wrap(text: str, indent: str = "") -> str:
+        return textwrap.fill(text, QuestLogPage.DETAIL_WRAP, subsequent_indent=indent)
+
+    blocks = []
+    if q.description:
+        blocks.append(wrap(q.description))
+    if q.objectives:
+        blocks.append("\n".join(["OBJECTIVES"] + [wrap(f"{o.progress_label()}  {o.text}", "     ") for o in q.objectives]))
+    rewards = []
+    if q.reward_copper:
+        rewards.append(format_copper(q.reward_copper))
+    if q.xp_reward:
+        rewards.append(f"{q.xp_reward} XP")
+    for item_id in q.reward_items:
+        item = get_item(item_id)
+        rewards.append(item.name if item is not None else item_id)
+    if rewards:
+        blocks.append(wrap("Reward: " + ", ".join(rewards), "  "))
+    if q.giver:
+        blocks.append(wrap(f"From: {q.giver}", "  "))
+    if q.turn_in_label:
+        blocks.append(wrap(f"{turn_in_verb(quest_log, q)} {q.turn_in_label}", "  "))
+    return "\n\n".join(blocks)
+
+
 class QuestLogPage:
     MAX_ROWS: int = 4
     ROW_H: float = 0.146
+    DETAIL_WRAP: int = 46
+    _BACK_X: float = -0.175
+    _BACK_Y: float = -0.282
     _SB_X: float = 0.248
     _SB_W: float = 0.024
     _SB_BTN_H: float = 0.026
@@ -771,6 +810,16 @@ class QuestLogPage:
             (0.0, 0.055), 0.54, (170, 150, 115), 56, origin=(0, 0),
         )
         self._more = _txt(self.root, "", (0.0, -0.316), 0.46, (201, 182, 140), 56, origin=(0, 0))
+
+        # Expanded view of one quest (opened by clicking its card)
+        self._detail_id: str | None = None
+        self._detail_root = Entity(parent=self.root, enabled=False)
+        _quad(self._detail_root, (-0.006, -0.018), (0.498, 0.584), (88, 64, 44, 250), 51)
+        self._detail_title = _txt(self._detail_root, "", (-0.238, 0.258), 0.66, (246, 206, 108), 56, origin=(-0.5, 0.5))
+        self._detail_status = _txt(self._detail_root, "", (-0.238, 0.0), 0.50, (201, 182, 140), 56, origin=(-0.5, 0.5))
+        self._detail_body = _txt(self._detail_root, "", (-0.238, 0.0), 0.54, (241, 228, 196), 56, origin=(-0.5, 0.5))
+        _quad(self._detail_root, (self._BACK_X, self._BACK_Y), (0.12, 0.032), (120, 90, 58, 245), 54)
+        _txt(self._detail_root, "< Back", (self._BACK_X, self._BACK_Y), 0.52, (241, 228, 196), 56, origin=(0, 0))
 
         # Mercenary errand button ("send the mercenary to turn in completed quests for a fee")
         self.on_errand: Callable[[], None] | None = None
@@ -857,16 +906,19 @@ class QuestLogPage:
 
     def handle_input(self, key: str, mx: float, my: float) -> bool:
         """Handle mouse clicks on scrollbar/arrows and scroll-wheel events."""
-        if key == "scroll up":
-            self.scroll_by(-1)
-            return True
-        if key == "scroll down":
-            self.scroll_by(1)
+        if key in ("scroll up", "scroll down"):
+            if self._detail_id is None:
+                self.scroll_by(-1 if key == "scroll up" else 1)
             return True
         if key == "left mouse down" and self._hit_errand(mx, my):
             if self._errand_enabled and self.on_errand is not None:
                 self.on_errand()
             return True
+        if key == "left mouse down" and self._detail_id is not None:
+            if abs(mx - self._BACK_X) <= 0.06 and abs(my - self._BACK_Y) <= 0.016:
+                self.close_detail()
+                return True
+            return False
         if key == "left mouse down" and self._max_scroll > 0:
             if self._hit_up_arrow(mx, my):
                 self.scroll_by(-1)
@@ -886,7 +938,45 @@ class QuestLogPage:
             self._dragging_scroll = False
             self._sync_scrollbar()
             return True
+        if key == "left mouse down":
+            quest = self._quest_at(mx, my)
+            if quest is not None:
+                self.open_detail(quest.quest_id)
+                return True
         return False
+
+    @property
+    def detail_quest_id(self) -> str | None:
+        return self._detail_id
+
+    def _quest_at(self, mx: float, my: float):
+        """The quest whose card is under `(mx, my)`, or None."""
+        for row, q in zip(self._rows, self._quests[self._scroll_offset :]):
+            bg = row["bg"]
+            if abs(mx - bg.x) <= bg.scale_x * 0.5 and abs(my - bg.y) <= bg.scale_y * 0.5:
+                return q
+        return None
+
+    def open_detail(self, quest_id: str) -> None:
+        self._detail_id = quest_id
+        self._dragging_scroll = False
+        self._paint()
+
+    def close_detail(self) -> None:
+        if self._detail_id is not None:
+            self._detail_id = None
+            self._paint()
+
+    def _paint_detail(self, q) -> None:
+        is_ready = bool(q.is_complete)
+        cat_lbl = "Story" if q.term == "story" else q.category_label
+        self._detail_title.text = textwrap.fill(q.title, 34)
+        status_y = self._detail_title.y - self._detail_title.height - 0.010
+        self._detail_status.y = status_y
+        self._detail_status.text = f"{cat_lbl} - READY TO TURN IN" if is_ready else cat_lbl
+        self._detail_status.color = color.rgb32(138, 248, 162) if is_ready else color.rgb32(201, 182, 140)
+        self._detail_body.y = status_y - 0.034
+        self._detail_body.text = quest_detail_text(q, self._quest_log)
 
     def refresh(self, quest_log) -> None:
         self._quest_log = quest_log
@@ -930,7 +1020,11 @@ class QuestLogPage:
         )
 
     def _paint(self) -> None:
-        shown = self._quests[self._scroll_offset : self._scroll_offset + self.MAX_ROWS]
+        detail = next((q for q in self._quests if q.quest_id == self._detail_id), None)
+        if detail is None:
+            self._detail_id = None  # turned in or abandoned while open
+        self._detail_root.enabled = detail is not None
+        shown = [] if detail is not None else self._quests[self._scroll_offset : self._scroll_offset + self.MAX_ROWS]
         self._empty_title.enabled = not self._quests
         self._empty_hint.enabled = not self._quests
         for i, row in enumerate(self._rows):
@@ -942,28 +1036,33 @@ class QuestLogPage:
                 row["root"].enabled = True
                 row["bg"].color = color.rgba32(70, 84, 50, 246) if is_ready else color.rgba32(88, 64, 44, 242)
                 row["accent"].color = color.rgba32(114, 236, 152, 255) if is_ready else color.rgba32(252, 206, 76, 255)
-                row["title"].text = f"{cat_prefix}{q.title}"[:27] if len(cat_prefix + q.title) <= 27 else q.title[:27]
+                row["title"].text = _clip(cat_prefix + q.title if len(cat_prefix + q.title) <= 36 else q.title, 36)
                 if is_ready:
                     row["status"].text = "READY TO TURN IN"
                     row["status"].color = color.rgb32(138, 248, 162)
                 else:
-                    row["status"].text = (f"from {q.giver}" if q.giver else "")[:22]
+                    row["status"].text = _clip(f"from {q.giver}" if q.giver else "", 22)
                     row["status"].color = color.rgb32(201, 182, 140)
-                row["desc"].text = (q.description or "")[:54]
-                lines = [f"{o.progress_label():>5}  {o.text}"[:52] for o in q.objectives[:2 if is_ready or getattr(q, "term", "") != "story" else 3]]
+                row["desc"].text = _clip(q.description or "", 74)
+                lines = [_clip(f"{o.progress_label():>5}  {o.text}", 70) for o in q.objectives[:2 if is_ready or getattr(q, "term", "") != "story" else 3]]
                 if is_ready and getattr(q, "turn_in_label", ""):
-                    lines.append(f"-> Return to: {q.turn_in_label}"[:52])
+                    lines.append(_clip(f"-> {turn_in_verb(self._quest_log, q)} {q.turn_in_label}", 70))
                 row["objs"].text = "\n".join(lines)
                 row["objs"].color = color.rgb32(196, 240, 170) if is_ready else color.rgb32(241, 228, 196)
             else:
                 row["root"].enabled = False
+        if detail is not None:
+            self._paint_detail(detail)
+            self._sb_root.enabled = False
+            self._more.text = ""
+            return
         self._sync_scrollbar()
         if self._max_scroll > 0:
             first = self._scroll_offset + 1
             last = min(len(self._quests), self._scroll_offset + self.MAX_ROWS)
-            self._more.text = f"Showing {first}-{last} of {len(self._quests)} quests  (Scroll or use ^ / v)"
+            self._more.text = f"Showing {first}-{last} of {len(self._quests)} quests  (Click one to read, scroll for more)"
         else:
-            self._more.text = ""
+            self._more.text = "Click a quest to read it in full" if self._quests else ""
 
     def update(self, mx: float, my: float) -> None:
         if not self._dragging_scroll:

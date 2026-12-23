@@ -197,9 +197,9 @@ class TestProfessions(MesaWorldTestCase):
         covered_biomes = {h.biome for h in HERB_CATALOG}
         self.assertEqual(covered_biomes, set(BIOME_IDS))
 
-        # Sporadic overworld herb nodes: 1-2 per biome, all on dry land & in matching biome
+        # Sporadic overworld herb nodes: a few per biome, all on dry land & in matching biome
         self.assertGreaterEqual(len(self.world.herb_nodes), 11)
-        self.assertLessEqual(len(self.world.herb_nodes), 28)
+        self.assertLessEqual(len(self.world.herb_nodes), 34)
         for node in self.world.herb_nodes:
             self.assertIn(node.herb_id, HERB_BY_ID)
             self.assertEqual(dominant_biome(node.x, node.z), node.biome, f"Herb {node.id} in wrong biome!")

@@ -4190,7 +4190,7 @@ class MesaUrsinaApp:
             self.persist()
         if done_msgs:
             q = done_msgs[0]
-            self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 4.0)
+            self.set_toast(f"Quest Complete: {q.title}! {story_quests.turn_in_verb(self.quest_log, q)} {q.turn_in_label} to turn in.", 4.0)
 
     def _pay_forestman_toll(self) -> None:
         cost = ForestmanTollUI.TOLL_COPPER
@@ -4846,7 +4846,7 @@ class MesaUrsinaApp:
             self._refresh_quest_log_ui()
         if done_notices:
             q = done_notices[0]
-            self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
+            self.set_toast(f"Quest Complete: {q.title}! {story_quests.turn_in_verb(self.quest_log, q)} {q.turn_in_label} to turn in.", 3.6)
 
     def _open_chronicle_from_inventory(self) -> None:
         """Globe button in the Inventory header: hide the pack, show the Chronicle on its Economy tab."""
@@ -5184,7 +5184,7 @@ class MesaUrsinaApp:
                         self._refresh_quest_log_ui()
                     if done_notices:
                         q = done_notices[0]
-                        self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
+                        self.set_toast(f"Quest Complete: {q.title}! {story_quests.turn_in_verb(self.quest_log, q)} {q.turn_in_label} to turn in.", 3.6)
                 else:
                     self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 if ev.target_name == "Yeti Stalker":
@@ -6901,7 +6901,7 @@ class MesaUrsinaApp:
                             self.persist()
                         if done_notices:
                             q = done_notices[0]
-                            self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
+                            self.set_toast(f"Quest Complete: {q.title}! {story_quests.turn_in_verb(self.quest_log, q)} {q.turn_in_label} to turn in.", 3.6)
                     else:
                         self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 elif ev.kind == "alert" and ev.message:
