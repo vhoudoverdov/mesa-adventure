@@ -138,7 +138,7 @@ class Quest:
     reward_copper: int = 0
     reward_items: list[str] = field(default_factory=list)
     template_id: str = ""
-    term: str = "short"  # "short" | "long"
+    term: str = "short"  # "short" | "long" | "story" (see core/story_quests.py)
     source_type: str = "notice_board"  # "notice_board" | "npc" | "world"
     source_id: str = "pinecrest_notice_board"
     turn_in_label: str = "The Pinecrest Inn Notice Board"
@@ -151,7 +151,7 @@ class Quest:
             self.template_id = self.quest_id
         if self.category not in QUEST_CATEGORIES:
             self.category = "misc"
-        if self.term not in ("short", "long"):
+        if self.term not in ("short", "long", "story"):
             self.term = "short"
         if self.completed and self.status != "turned_in":
             self.status = "turned_in"
@@ -336,8 +336,33 @@ class QuestLog:
         self.quests: list[Quest] = []
         self.completed_ids: list[str] = []
         self.completed_counts: dict[str, int] = {}
+        # The player's pack and Inn stash, for `have_item` objectives; never persisted.
+        self.pack: Any = None
+        self.stash: Any = None
         # Optional `(kind, amount)` callback for the Realm Leaders (see `core/guilds.py`); never persisted.
         self.deed_hook: Any = None
+
+    def count_items(self, inventory: Any, item_id: str) -> int:
+        """Total quantity of `item_id` in `inventory`; a gathered ingredient also counts its shiny form."""
+        if inventory is None:
+            return 0
+        ids = (item_id, f"{item_id}_shiny") if item_id.startswith("ing_") else (item_id,)
+        return sum(
+            item.quantity for bag in inventory.bags for item in bag.slots if item is not None and item.item_id in ids
+        )
+
+    def sync_items(self) -> None:
+        """Refresh `have_item` objectives: only the pack counts, but say so when the item is in the stash."""
+        if self.pack is None:
+            return
+        for quest in self.active():
+            for obj in quest.objectives:
+                if obj.kind != "have_item" or not obj.target_id:
+                    continue
+                obj.current = min(obj.target, self.count_items(self.pack, obj.target_id))
+                text = obj.text.removesuffix(" (stashed)")
+                stashed = not obj.done and self.count_items(self.stash, obj.target_id) > 0
+                obj.text = f"{text} (stashed)" if stashed else text
 
     def _note_deed(self, kind: str, amount: int) -> None:
         if self.deed_hook is not None:

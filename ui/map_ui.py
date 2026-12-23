@@ -53,12 +53,12 @@ def heading_arrow_rotation_z(yaw_deg: float) -> float:
 
 
 def cycle_overworld_map_mode(current_mode: str) -> str:
-    """Cycle overworld map display state on [M]: off -> full -> minimap -> off."""
-    order = ("off", "full", "minimap")
+    """Cycle overworld map display state on [M]: off -> minimap -> full -> off."""
+    order = ("off", "minimap", "full")
     try:
         idx = order.index(current_mode)
     except ValueError:
-        return "full"
+        return "minimap"
     return order[(idx + 1) % len(order)]
 
 
@@ -894,7 +894,7 @@ class FullMapOverlay:
         self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
         self.legend.text = (
             "[YELLOW ARROW] You + Heading   [ORANGE] Sunken Sun Tomb   [GREEN] Player Camps   "
-            "[CYAN] Landmarks   [M] Minimap   [Esc] Close"
+            "[CYAN] Landmarks   [M] / [Esc] Close"
         )
 
         map_w, map_h = 0.62, 0.56
@@ -1162,7 +1162,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self._footer = _ui_layer(
             Text(
                 parent=self.root,
-                text="[M] Hide",
+                text="[M] Toggle",
                 origin=(0, 0),
                 position=(cx - 0.088, cy - 0.168),
                 scale=0.48,

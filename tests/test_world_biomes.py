@@ -294,10 +294,10 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertAlmostEqual(heading_arrow_rotation_z(-90.0), 270.0)
         self.assertAlmostEqual(heading_arrow_rotation_z(405.0), 45.0)
 
-        # Overworld [M] map cycle: off -> full -> minimap -> off
-        self.assertEqual(cycle_overworld_map_mode("off"), "full")
-        self.assertEqual(cycle_overworld_map_mode("full"), "minimap")
-        self.assertEqual(cycle_overworld_map_mode("minimap"), "off")
+        # Overworld [M] map cycle: off -> minimap -> full -> off
+        self.assertEqual(cycle_overworld_map_mode("off"), "minimap")
+        self.assertEqual(cycle_overworld_map_mode("full"), "off")
+        self.assertEqual(cycle_overworld_map_mode("minimap"), "full")
 
         # Tomb Compass is always active as a persistent HUD feature (never dropped from chests)
         d1 = TombDungeon.generate(num_rooms=25, seed=42)

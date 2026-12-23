@@ -5,6 +5,7 @@ import math
 import random
 from typing import Callable
 
+from assets.items.quest_items import is_quest_item
 from core.currency import Currency, format_copper
 from core.economy import staff_recharge_cost_per_charge, vendor_buy_unit_price, vendor_sell_unit_price
 from core.inventory import MAX_STACK_SIZE, Inventory, InventoryItem, SplitStackInput
@@ -338,6 +339,8 @@ def sell_item_to_merchant(
     item = inventory.get_slot(slot_idx)
     if item is None:
         return False, "No item in that slot to sell.", None
+    if is_quest_item(item):
+        return False, f"{item.name} is not for sale.", None
     unit_price = vendor_sell_unit_price(item)
     if unit_price <= 0:
         return False, f"{item.name} has no coin value.", None
