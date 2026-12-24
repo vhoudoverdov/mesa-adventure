@@ -36,6 +36,7 @@ from world.garden_fence import in_clearing as in_garden_clearing
 from world.garden_plot_visuals import GardenBedVisual, GardenFenceVisual
 from world.castle_garden import emit_castle_garden, garden_fountains, in_garden_footprint
 from world.door_props import emit_planked_door
+from world.mushroom_props import emit_giant_toadstool, emit_small_mushroom, giant_shape, has_young
 from world.fountain_props import FountainWater, animate_fountain_water, emit_fountain_stone, spawn_fountain_water
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.mesh_utils import (
@@ -400,6 +401,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "cemetery_data.py",
     "cemetery_props.py",
     "bottle_props.py",
+    "mushroom_props.py",
     "mesh_utils.py",
     "shop_sites.py",
 )
@@ -3395,7 +3397,7 @@ class WorldScene:
             self._box((sx_h, sy_h + 1.35, sz_h), (0.78, 2.75, 0.56), (78, 86, 108), rot_y=math.degrees(-ang))
             self._box((sx_h, sy_h + 1.65, sz_h), (0.82, 0.36, 0.60), (88, 242, 232), rot_y=math.degrees(-ang), emissive=True)
 
-        # Giant Bioluminescent Toadstools (bulbous base, stem annulus, underside gills, beveled dome & raised glowing warts!)
+        # Giant Bioluminescent Toadstools (flared stem, skirt ring, gills, faceted cap & glowing spots)
         ap_x, ap_z = ASTRAL_PORTAL_CENTER
         cap_palettes = (
             ((68, 212, 216), (174, 252, 250)),
@@ -3410,7 +3412,7 @@ class WorldScene:
             my_h = float(sample_terrain_height(mx_h, mz_h))
             sc = float(rng.uniform(0.85, 1.95))
             cap_rgb, spot_rgb = cap_palettes[k % len(cap_palettes)]
-            self._add_giant_bioluminescent_toadstool(mx_h, my_h, mz_h, sc, cap_rgb, spot_rgb, rot_deg=(k * 37.0) % 360.0)
+            self._add_giant_bioluminescent_toadstool(mx_h, my_h, mz_h, sc, cap_rgb, spot_rgb, rot_deg=(k * 37.0) % 360.0, variant=k)
             self.data.add_collider(mx_h, mz_h, 0.34 * sc)
 
         # ASTRAL REALM PORTAL: Carved stone pedestal (shared exterior builder); live fog & monoliths built in _build_dynamic_overworld_fx
@@ -3425,11 +3427,7 @@ class WorldScene:
             gz_h = hol_z + float(rng.uniform(-32.0, 32.0))
             gy_h = float(sample_terrain_height(gx_h, gz_h))
             cap_rgb = (84, 242, 232) if k % 2 == 0 else (206, 118, 255)
-            cap_top_s = (168, 255, 248) if k % 2 == 0 else (238, 184, 255)
-            self._box((gx_h, gy_h + 0.16, gz_h), (0.14, 0.30, 0.14), (218, 214, 206))
-            self._box((gx_h, gy_h + 0.28, gz_h), (0.26, 0.05, 0.26), (186, 178, 168), rot_y=45.0)
-            self._box((gx_h, gy_h + 0.35, gz_h), (0.40, 0.13, 0.40), cap_rgb, emissive=True)
-            self._box((gx_h, gy_h + 0.43, gz_h), (0.24, 0.07, 0.24), cap_top_s, rot_y=45.0, emissive=True)
+            self._add_ground_mushroom((gx_h, gy_h + 0.01, gz_h), 0.30, 0.14, 0.40, cap_rgb)
 
         # Sporadic outer giant bioluminescent toadstools filling out the wider Mushroom Hollow perimeter
         for k in range(24):
@@ -3444,7 +3442,7 @@ class WorldScene:
                 continue
             sc = float(rng.uniform(0.75, 1.75))
             cap_rgb, spot_rgb = cap_palettes[k % len(cap_palettes)]
-            self._add_giant_bioluminescent_toadstool(mx_o, my_o, mz_o, sc, cap_rgb, spot_rgb, rot_deg=(k * 53.0) % 360.0)
+            self._add_giant_bioluminescent_toadstool(mx_o, my_o, mz_o, sc, cap_rgb, spot_rgb, rot_deg=(k * 53.0) % 360.0, variant=34 + k)
             self.data.add_collider(mx_o, mz_o, 0.34 * sc)
 
         # Sporadic outer small glowing ground mushrooms & twin clusters
@@ -3457,16 +3455,10 @@ class WorldScene:
             if gy_o < float(sample_water_level(gx_o, gz_o)) + 0.14:
                 continue
             cap_rgb = ((84, 242, 232), (206, 118, 255), (236, 108, 188))[k % 3]
-            cap_hi_s = ((168, 255, 248), (238, 184, 255), (255, 188, 226))[k % 3]
             h_m = float(rng.uniform(0.24, 0.44))
-            self._box((gx_o, gy_o + h_m * 0.5, gz_o), (0.14, h_m, 0.14), (218, 214, 206))
-            self._box((gx_o, gy_o + h_m - 0.02, gz_o), (0.28, 0.05, 0.28), (186, 178, 168), rot_y=45.0)
-            self._box((gx_o, gy_o + h_m + 0.05, gz_o), (0.42, 0.13, 0.42), cap_rgb, emissive=True)
-            self._box((gx_o, gy_o + h_m + 0.13, gz_o), (0.25, 0.07, 0.25), cap_hi_s, rot_y=45.0, emissive=True)
+            self._add_ground_mushroom((gx_o, gy_o, gz_o), h_m, 0.14, 0.42, cap_rgb)
             if k % 3 == 0:
-                self._box((gx_o + 0.30, gy_o + 0.12, gz_o + 0.24), (0.10, 0.22, 0.10), (218, 214, 206))
-                self._box((gx_o + 0.30, gy_o + 0.25, gz_o + 0.24), (0.28, 0.10, 0.28), cap_rgb, emissive=True)
-                self._box((gx_o + 0.30, gy_o + 0.31, gz_o + 0.24), (0.16, 0.05, 0.16), cap_hi_s, rot_y=45.0, emissive=True)
+                self._add_ground_mushroom((gx_o + 0.30, gy_o + 0.01, gz_o + 0.24), 0.22, 0.10, 0.28, cap_rgb)
 
         # =====================================================================
         # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Emberforge & Shattered Keep)
@@ -3643,32 +3635,30 @@ class WorldScene:
         cap_rgb: tuple[int, int, int],
         spot_rgb: tuple[int, int, int],
         rot_deg: float = 0.0,
+        variant: int = 0,
     ) -> None:
-        """Sculpted giant bioluminescent toadstool with bulbous base, stem ring, gills, beveled dome & non-coplanar warts."""
-        piv = Entity(parent=self._static_parent(mx, mz, emissive=False), position=(mx, my, mz), rotation_y=rot_deg)
-        piv_u = Entity(parent=self._static_parent(mx, mz, emissive=True), position=(mx, my, mz), rotation_y=rot_deg)
-        stalk_base = (196, 188, 174)
-        stalk_cream = (226, 220, 208)
-        gill_col = (176, 166, 190)
-        cap_shade = (max(0, cap_rgb[0] - 24), max(0, cap_rgb[1] - 20), max(0, cap_rgb[2] - 20))
-        cap_crown = (min(255, cap_rgb[0] + 22), min(255, cap_rgb[1] + 22), min(255, cap_rgb[2] + 22))
-        # Flared bulbous stalk base, main cream stem, delicate mid-stem annulus skirt, and ribbed underside gills
-        self._box((0.0, 0.24 * sc, 0.0), (0.82 * sc, 0.52 * sc, 0.82 * sc), stalk_base, rot_y=22.0, parent=piv)
-        self._box((0.0, 1.18 * sc, 0.0), (0.56 * sc, 2.26 * sc, 0.56 * sc), stalk_cream, parent=piv)
-        self._box((0.0, 1.18 * sc, 0.0), (0.52 * sc, 2.22 * sc, 0.52 * sc), stalk_base, rot_y=45.0, parent=piv)
-        self._box((0.0, 1.48 * sc, 0.0), (0.78 * sc, 0.09 * sc, 0.78 * sc), stalk_base, rot_y=18.0, parent=piv)
-        self._box((0.0, 2.14 * sc, 0.0), (1.76 * sc, 0.18 * sc, 1.76 * sc), gill_col, rot_y=45.0, parent=piv)
-        # 3-tier beveled domed cap
-        self._box((0.0, 2.38 * sc, 0.0), (2.48 * sc, 0.44 * sc, 2.48 * sc), cap_rgb, parent=piv)
-        self._box((0.0, 2.40 * sc, 0.0), (2.34 * sc, 0.38 * sc, 2.34 * sc), cap_shade, rot_y=45.0, parent=piv)
-        self._box((0.0, 2.72 * sc, 0.0), (1.74 * sc, 0.30 * sc, 1.74 * sc), cap_rgb, parent=piv)
-        self._box((0.0, 2.94 * sc, 0.0), (1.06 * sc, 0.18 * sc, 1.06 * sc), cap_crown, rot_y=22.0, parent=piv)
-        # 5 glowing bioluminescent warts cleanly proud of their respective cap tiers (zero coplanar faces!)
-        self._box((0.0, 3.06 * sc, 0.0), (0.34 * sc, 0.09 * sc, 0.34 * sc), spot_rgb, parent=piv_u, emissive=True)
-        self._box((0.52 * sc, 2.90 * sc, 0.40 * sc), (0.32 * sc, 0.09 * sc, 0.32 * sc), spot_rgb, parent=piv_u, emissive=True)
-        self._box((-0.48 * sc, 2.90 * sc, -0.36 * sc), (0.28 * sc, 0.09 * sc, 0.28 * sc), spot_rgb, parent=piv_u, emissive=True)
-        self._box((-0.98 * sc, 2.63 * sc, 0.44 * sc), (0.26 * sc, 0.08 * sc, 0.26 * sc), spot_rgb, parent=piv_u, emissive=True)
-        self._box((0.96 * sc, 2.63 * sc, -0.46 * sc), (0.26 * sc, 0.08 * sc, 0.26 * sc), spot_rgb, parent=piv_u, emissive=True)
+        """Faceted giant toadstool (dome, bell or parasol cap), sometimes with a young one at its foot."""
+        def emit(x: float, z: float, size: float, yaw: float, shape: str) -> None:
+            piv = Entity(parent=self._static_parent(x, z), position=(x, my, z), rotation_y=yaw)
+            piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, my, z), rotation_y=yaw)
+            emit_giant_toadstool(piv, piv_u, size, cap_rgb, spot_rgb, shape)
+
+        emit(mx, mz, sc, rot_deg, giant_shape(variant))
+        if has_young(variant):
+            side = math.radians(rot_deg + 60.0)
+            emit(mx + math.cos(side) * 0.85 * sc, mz + math.sin(side) * 0.85 * sc, sc * 0.36, rot_deg + 90.0, "dome")
+
+    def _add_ground_mushroom(
+        self,
+        pos: tuple[float, float, float],
+        stem_height: float,
+        stem_width: float,
+        cap_width: float,
+        cap_rgb: tuple[int, int, int],
+    ) -> None:
+        lit = self._static_parent(pos[0], pos[2])
+        glow = self._static_parent(pos[0], pos[2], emissive=True)
+        emit_small_mushroom(lit, glow, pos, stem_height, stem_width, cap_width, cap_rgb)
 
     def _add_heraldic_ship_banner(
         self,
