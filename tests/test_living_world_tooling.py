@@ -1947,5 +1947,40 @@ class TestOvernightAuditFixes(unittest.TestCase):
             self.assertEqual(MONSTER_REAGENT_DROPS[sp][0], "rg_spider_venom")
 
 
+class TestEntityUpdatePass(unittest.TestCase):
+    def test_only_live_entities_with_something_to_run_are_updated(self) -> None:
+        from types import SimpleNamespace
+
+        from core.entity_updates import run_entity_updates
+
+        ran: list[str] = []
+        walked: list[str] = []
+
+        def entity(name, *, enabled=True, ignore=False, hidden_parent=False, update=True, scripts=()):
+            def has_disabled_ancestor():
+                walked.append(name)
+                return hidden_parent
+
+            e = SimpleNamespace(enabled=enabled, ignore=ignore, ignore_paused=False, scripts=list(scripts),
+                                has_disabled_ancestor=has_disabled_ancestor)
+            if update:
+                e.update = lambda: ran.append(name)
+            return e
+
+        script = SimpleNamespace(enabled=True, update=lambda: ran.append("script"))
+        entities = [
+            entity("live"), entity("off", enabled=False), entity("ignored", ignore=True),
+            entity("hidden", hidden_parent=True), entity("static", update=False),
+            entity("scripted", update=False, scripts=[script]),
+        ]
+        run_entity_updates(entities, paused=False)
+        self.assertEqual(ran, ["live", "script"])
+        self.assertNotIn("static", walked)  # the parent walk is the cost being avoided
+
+        ran.clear()
+        run_entity_updates(entities, paused=True)
+        self.assertEqual(ran, [])
+
+
 if __name__ == "__main__":
     unittest.main()

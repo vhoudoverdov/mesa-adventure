@@ -62,7 +62,10 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
 
         _app, game = get_shared_offscreen_game()
 
+        self.assertTrue(_app._idle_entity_skip)  # the faster entity pass replaced Ursina's update task
+
         with stub_offscreen_mouse():
+            _app.step()
             # 1. Tick overworld frames cleanly (interiors & tombs must NOT be eagerly built at startup;
             #    overworld terrain & prop chunks must be streamed, not all loaded at once!)
             for lazy_zone in ("tomb", "tavern", "library", "temple", "fortress", "bell_shrine", "castle"):

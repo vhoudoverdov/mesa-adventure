@@ -197,6 +197,7 @@ class PlayerProfile:
     inventory: Inventory = field(default_factory=default_starter_inventory)
     currency: Currency = field(default_factory=Currency)
     show_enemy_health_bars: bool = False
+    sun_shadows: bool = True
     hud_positions: dict[str, tuple[float, float]] = field(default_factory=dict)
     owned_tavern_room: int | None = None
     rented_tavern_room: int | None = None
@@ -334,6 +335,7 @@ class PlayerProfile:
             "inventory": self.inventory.to_dict(),
             "currency": self.currency.to_dict(),
             "show_enemy_health_bars": bool(self.show_enemy_health_bars),
+            "sun_shadows": bool(self.sun_shadows),
             "hud_positions": {
                 str(k): [round(float(v[0]), 4), round(float(v[1]), 4)]
                 for k, v in self.hud_positions.items()
@@ -397,6 +399,7 @@ class PlayerProfile:
             prof.inventory = default_starter_inventory()
         prof.currency = Currency.from_dict(data.get("currency"))
         prof.show_enemy_health_bars = bool(data.get("show_enemy_health_bars", False))
+        prof.sun_shadows = bool(data.get("sun_shadows", True))
         raw_hud = data.get("hud_positions", {})
         if isinstance(raw_hud, dict):
             for hk, hv in raw_hud.items():

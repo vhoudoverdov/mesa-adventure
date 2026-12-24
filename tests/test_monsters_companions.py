@@ -733,6 +733,11 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         restored_off = PlayerProfile.from_dict(restored_on.to_dict())
         self.assertFalse(restored_off.show_enemy_health_bars)
 
+        # Sun shadows default on (older saves too) and an OFF choice survives a save
+        self.assertTrue(PlayerProfile.from_dict({}).sun_shadows)
+        prof.sun_shadows = False
+        self.assertFalse(PlayerProfile.from_dict(prof.to_dict()).sun_shadows)
+
     def test_brown_horse_beast_dark_forest_wagon_patrol(self) -> None:
         """BrownHorse subclasses Horse/Beast, spawns near Dark Forest wagon, stays near cart, and exports to wiki."""
         import json
