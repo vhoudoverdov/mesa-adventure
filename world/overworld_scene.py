@@ -26,6 +26,7 @@ from world.cemetery_data import cemetery_blend
 from world.cemetery_props import CemeteryGateVisual, build_cemetery
 
 from world.atmosphere import SkyState
+from world.season_palette import Foliage, look_of, recolour_ground, recolour_props
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
 from core.pond_site import in_clearing as in_pond_clearing
@@ -303,6 +304,22 @@ _BROADLEAF_PALETTES = [
     ((166, 98, 62), (204, 134, 74)),   # warm copper foothill oak
 ]
 
+# Foliage colours the season recolour recognises (`world/season_palette.py`): broadleaf crowns drop in winter.
+_DECIDUOUS_RGB = tuple(
+    rgb
+    for main_c, hi_c in _BROADLEAF_PALETTES
+    for rgb in (main_c, hi_c, (max(0, main_c[0] - 24), max(0, main_c[1] - 22), max(0, main_c[2] - 18)))
+)
+_EVERGREEN_RGB = tuple(rgb for pair in _PINE_PALETTES for rgb in pair) + (
+    (24, 108, 42), (36, 138, 52), (52, 162, 62), (34, 138, 52), (50, 164, 64),
+)
+
+_EVERGREEN_TOP_RGB = tuple(pair[1] for pair in _PINE_PALETTES)
+_WINTER_WOOD = ((111, 73, 47), (85, 53, 33))
+# Wildflower and sunflower parts, gone for the winter
+_TENDER_RGB = ((54, 142, 72), (252, 218, 78), (184, 138, 250), (248, 118, 132), (116, 224, 248), (74, 136, 56), (252, 212, 46), (96, 58, 31))
+_SEASON_FOLIAGE = Foliage(_DECIDUOUS_RGB, _EVERGREEN_RGB, _EVERGREEN_TOP_RGB, _WINTER_WOOD, _TENDER_RGB)
+
 # Desert cactus greens & blossom accents
 _CACTUS_PALETTES = [
     ((54, 146, 80), (46, 130, 70)),    # classic saguaro green
@@ -387,6 +404,9 @@ class WorldScene:
         self.data = world_data
         self.root = Entity()
         self._skip_static_props: bool = False
+        self.look: str = "spring"  # season the baked scene is drawn in
+        self._stale_props: set[tuple[int, int]] = set()
+        self._stale_terrain: set[tuple[int, int]] = set()
         self._temp_cache_dir: tempfile.TemporaryDirectory[str] | None = None
         self._cache_dir_path, cache_hit_manifest = self._resolve_prop_cache_dir()
 
@@ -470,6 +490,39 @@ class WorldScene:
             self._build_dynamic_overworld_fx()
         self.cemetery_gate = CemeteryGateVisual(self.root, self.data.cemetery_gate_open)
         self._build_ambient_effects()
+
+    def set_season(self, season: str, *, immediate: bool = False) -> None:
+        """Repaint loaded chunks for `season`, one per frame unless `immediate`."""
+        look = look_of(season)
+        if look == self.look:
+            return
+        self.look = look
+        self._stale_props = set(self._loaded_prop_chunks)
+        self._stale_terrain = set(self._terrain_chunks)
+        while immediate and self._refresh_stale_chunk():
+            pass
+
+    def _refresh_stale_chunk(self) -> bool:
+        """Rebuild one chunk left over from the previous season; False once none remain."""
+        if self._stale_props:
+            key = self._stale_props.pop()
+            old = self._loaded_prop_chunks.pop(key, None)
+            if old is not None:
+                self._load_prop_chunk(key)
+                _set_enabled(self._loaded_prop_chunks[key][0], old[0].enabled)
+                destroy(old[0])
+            return True
+        if self._stale_terrain:
+            key = self._stale_terrain.pop()
+            old = self._terrain_chunks.get(key)
+            if old is not None:
+                self._terrain_chunks[key] = self._build_single_terrain_chunk(*key)
+                _set_enabled(self._terrain_chunks[key][0], old[0].enabled)
+                destroy(old[0])
+            if not self._stale_terrain:
+                flush_panda_state_caches()
+            return True
+        return False
 
     def _resolve_prop_cache_dir(self) -> tuple[str, dict | None]:
         """Locate or create a content-addressed `~/.mesa-adventure/cache/prop_chunks_<hash>` directory."""
@@ -623,8 +676,10 @@ class WorldScene:
         chunk_root = Entity(parent=self.root)
         off = 0
         if n_lit > 0:
-            gn = make_packed_geom_node(arr[off : off + n_lit], name=f"prop_lit_{key[0]}_{key[1]}")
-            Entity(parent=chunk_root, model=gn, shader=lit_with_shadows_shader, double_sided=True)
+            lit = recolour_props(arr[off : off + n_lit], self.look, _SEASON_FOLIAGE)
+            if len(lit):
+                gn = make_packed_geom_node(lit, name=f"prop_lit_{key[0]}_{key[1]}")
+                Entity(parent=chunk_root, model=gn, shader=lit_with_shadows_shader, double_sided=True)
             off += n_lit
         if n_unlit > 0:
             gn = make_packed_geom_node(arr[off : off + n_unlit], name=f"prop_unlit_{key[0]}_{key[1]}")
@@ -891,6 +946,7 @@ class WorldScene:
         # Gallowmere Cemetery: a distinct patch of cold, violet-grey grave earth
         grave_w = cemetery_blend(X, Z, inner=1.04, outer=1.34)[..., None]
         rgb = blend(rgb, shade((92.0, 80.0, 94.0), (68.0, 60.0, 72.0)), grave_w) / 255.0
+        rgb = recolour_ground(rgb, self.look)
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = corners(_terrain_vertex_normals(y_pad, step)).reshape(-1, 3)
@@ -1209,6 +1265,14 @@ class WorldScene:
         self._box((0, 0.66 * sc, 0), (0.31 * sc, 1.16 * sc, 0.11 * sc), bark_dk, parent=piv)
         self._box((0.24 * sc, 1.34 * sc, 0.10 * sc), (0.52 * sc, 0.15 * sc, 0.16 * sc), bark_dk, rot_z=34.0, rot_y=-18.0, parent=piv)
         self._box((-0.22 * sc, 1.28 * sc, -0.10 * sc), (0.48 * sc, 0.14 * sc, 0.15 * sc), bark_main, rot_z=-32.0, rot_y=22.0, parent=piv)
+
+        # Winter limbs: baked with marker colours that `recolour_props` strips in every other season
+        limb, twig = _WINTER_WOOD
+        for yaw, tilt, base_y, length in ((0, 8, 1.34, 0.86), (80, 46, 1.20, 0.66), (200, 40, 1.34, 0.70), (305, 52, 1.46, 0.56), (140, 30, 1.62, 0.52)):
+            end = self._bone_beam(piv, (0.0, base_y * sc, 0.0), yaw, tilt, length * sc, 0.10 * sc, limb)
+            mid = (0.5 * end[0], 0.5 * (base_y * sc + end[1]), 0.5 * end[2])
+            for off, lean, reach, start in ((55, 38, 0.36, mid), (-60, 44, 0.32, mid), (25, 20, 0.34, end), (-35, 58, 0.28, end)):
+                self._bone_beam(piv, start, yaw + off, lean, reach * sc, 0.048 * sc, twig)
 
         # Four overlapping multi-tone faceted foliage puffs for a lush organic crown
         ell_8_4 = _unit_ellipsoid_model(segs=8, rings=4)
@@ -3948,7 +4012,7 @@ class WorldScene:
             h_sf = float(rng.uniform(0.95, 1.45))
             self._box((sx, sy + h_sf * 0.5, sz), (0.10, h_sf, 0.10), (74, 136, 56))
             self._box((sx, sy + h_sf + 0.08, sz), (0.44, 0.44, 0.12), (252, 212, 46), rot_y=float(rng.uniform(-35, 35)))
-            self._box((sx, sy + h_sf + 0.08, sz), (0.20, 0.20, 0.15), (96, 58, 30), rot_y=float(rng.uniform(-35, 35)))
+            self._box((sx, sy + h_sf + 0.08, sz), (0.20, 0.20, 0.15), (96, 58, 31), rot_y=float(rng.uniform(-35, 35)))
         # --- 3. CORAL COVE: Pirate-looted ships, floating crates/barrels/boxes, boats, palms & beach items ---
         coa_x, coa_z = COAST_CENTER
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER
@@ -4089,7 +4153,7 @@ class WorldScene:
         self._build_cinderstead_town(rng)
 
     def _add_dark_forest_tree(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
-        """Thick chocolate-brown ancient medieval tree with flared roots & lush layered green foliage pads."""
+        """Tall old-growth broadleaf: flared thick trunk, forked boughs and a high crown of faceted puffs."""
         y = float(sample_terrain_height(x, z))
         piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
         bark_dark = (74, 42, 22)
@@ -4098,25 +4162,38 @@ class WorldScene:
         leaf_mid = (36, 138, 52)
         leaf_bright = (52, 162, 62)
 
-        # Flared sturdy buttress roots, furrowed bark trunk & gnarled forked boughs
-        self._box((0.0, 0.34 * sc, 0.0), (1.50 * sc, 0.70 * sc, 1.50 * sc), bark_dark, parent=piv)
-        self._box((0.0, 0.28 * sc, 0.0), (1.68 * sc, 0.54 * sc, 0.82 * sc), bark_dark, rot_y=45.0, parent=piv)
-        self._box((0.0, 2.20 * sc, 0.0), (1.05 * sc, 3.60 * sc, 1.05 * sc), bark_mid, parent=piv)
-        self._box((0.0, 2.15 * sc, 0.0), (1.14 * sc, 3.20 * sc, 0.38 * sc), bark_dark, parent=piv)
-        self._box((0.0, 2.18 * sc, 0.0), (0.38 * sc, 3.10 * sc, 1.14 * sc), bark_dark, parent=piv)
-        self._box((0.0, 4.35 * sc, 0.0), (0.82 * sc, 1.25 * sc, 0.82 * sc), bark_dark, parent=piv)
-        # Gnarled spreading boughs
-        self._box((0.95 * sc, 3.55 * sc, 0.15 * sc), (1.35 * sc, 0.36 * sc, 0.38 * sc), bark_mid, rot_z=14, parent=piv)
-        self._box((-0.90 * sc, 3.85 * sc, -0.25 * sc), (1.25 * sc, 0.34 * sc, 0.36 * sc), bark_dark, rot_z=-16, parent=piv)
-        self._box((0.18 * sc, 4.05 * sc, 0.88 * sc), (0.34 * sc, 0.32 * sc, 1.18 * sc), bark_dark, rot_x=-15, parent=piv)
-        # Multi-layered beveled woodland canopy clusters for organic depth
-        self._box((0.0, 4.92 * sc, 0.0), (3.42 * sc, 0.88 * sc, 3.32 * sc), leaf_dark, parent=piv)
-        self._box((0.0, 4.96 * sc, 0.0), (3.15 * sc, 0.78 * sc, 3.05 * sc), leaf_mid, rot_y=38.0, parent=piv)
-        self._box((0.98 * sc, 4.26 * sc, 0.36 * sc), (2.12 * sc, 0.72 * sc, 2.06 * sc), leaf_mid, rot_y=18.0, parent=piv)
-        self._box((-0.98 * sc, 4.46 * sc, -0.36 * sc), (2.02 * sc, 0.72 * sc, 1.96 * sc), leaf_mid, rot_y=-22.0, parent=piv)
-        self._box((0.16 * sc, 4.52 * sc, 1.02 * sc), (1.76 * sc, 0.64 * sc, 1.72 * sc), leaf_dark, rot_y=28.0, parent=piv)
-        self._box((0.0, 5.68 * sc, 0.0), (2.42 * sc, 0.78 * sc, 2.32 * sc), leaf_bright, parent=piv)
-        self._box((-0.18 * sc, 6.22 * sc, 0.12 * sc), (1.46 * sc, 0.54 * sc, 1.42 * sc), leaf_bright, rot_y=45.0, parent=piv)
+        # Flared buttress roots and a furrowed trunk that keeps the crown well above head height
+        self._box((0.0, 0.30 * sc, 0.0), (1.30 * sc, 0.62 * sc, 1.30 * sc), bark_dark, rot_y=30.0, parent=piv)
+        self._box((0.0, 0.24 * sc, 0.0), (1.62 * sc, 0.46 * sc, 0.62 * sc), bark_dark, rot_y=48.0, parent=piv)
+        self._box((0.0, 2.30 * sc, 0.0), (0.82 * sc, 4.10 * sc, 0.82 * sc), bark_mid, parent=piv)
+        self._box((0.0, 2.20 * sc, 0.0), (0.90 * sc, 3.60 * sc, 0.30 * sc), bark_dark, parent=piv)
+        for yaw, tilt, base_y, length, bark in (
+            (90, 52, 3.5, 1.8, bark_mid), (265, 48, 3.8, 1.7, bark_dark),
+            (5, 40, 4.0, 1.6, bark_dark), (180, 56, 3.3, 1.5, bark_mid),
+        ):
+            self._bone_beam(piv, (0.0, base_y * sc, 0.0), yaw, tilt, length * sc, 0.32 * sc, bark)
+
+        ell_8_4 = _unit_ellipsoid_model(segs=8, rings=4)
+        ell_7_4 = _unit_ellipsoid_model(segs=7, rings=4)
+        for model, pos, size, rgb in (
+            (ell_8_4, (0.00, 4.75, 0.00), (1.70, 1.15, 1.62), leaf_mid),
+            (ell_7_4, (1.40, 4.40, 0.47), (1.23, 0.86, 1.17), leaf_dark),
+            (ell_7_4, (-1.38, 4.62, -0.53), (1.20, 0.86, 1.15), leaf_dark),
+            (ell_7_4, (-0.41, 4.25, 1.23), (1.06, 0.75, 1.03), leaf_mid),
+            (ell_7_4, (0.53, 4.55, -1.29), (1.06, 0.78, 1.00), leaf_dark),
+            (ell_7_4, (0.59, 5.65, 0.33), (1.17, 0.83, 1.13), leaf_bright),
+            (ell_7_4, (-0.64, 5.84, -0.21), (0.99, 0.72, 0.94), leaf_mid),
+            (ell_7_4, (0.05, 6.42, 0.05), (0.78, 0.58, 0.74), leaf_bright),
+        ):
+            Entity(
+                parent=piv,
+                model=model,
+                position=(pos[0] * sc, pos[1] * sc, pos[2] * sc),
+                scale=(size[0] * sc, size[1] * sc, size[2] * sc),
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+                double_sided=True,
+            )
         self.data.add_collider(x, z, 0.72 * sc)
 
     def _scatter_badlands_bone_props(
@@ -8541,6 +8618,8 @@ class WorldScene:
         view_scale: float = 1.0,
     ) -> None:
         px, pz = player_pos
+        if self._stale_props or self._stale_terrain:
+            self._refresh_stale_chunk()
         prop_r = min(CHUNK_VIEW_RADIUS, ISO_CHUNK_VIEW_RADIUS * view_scale)
         terr_r = min(TERRAIN_VIEW_RADIUS, ISO_TERRAIN_VIEW_RADIUS * view_scale)
         prop_r2 = prop_r * prop_r
