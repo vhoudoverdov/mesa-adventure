@@ -836,8 +836,8 @@ class EmergenceManager:
         reward_txt = format_copper(n.reward_copper)
         obj = n.primary_objective
         if n.category == "delivery" and obj is not None and obj.target_name:
-            return f"{n.giver} posted {reward_txt} on the Notice Board to deliver '{n.title}' to {obj.target_name}"
-        return f"{n.giver} is offering {reward_txt} on the Notice Board for '{n.title}'"
+            return f"{n.giver} posted {reward_txt} on the Notice Board for a delivery to {obj.target_name}"
+        return f"{n.giver} is offering {reward_txt} on the Notice Board"
 
     def sample_fish_record_rumor(self, rng: random.Random | None = None) -> str | None:
         """Sample a notable personal-best catch recorded by any angler in the realm."""
