@@ -479,6 +479,7 @@ class AtmosphereController:
         shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]],
     ) -> None:
         self._outdoor_enabled: bool = True
+        self.shadows_enabled: bool = True  # the player's [F2] setting (`PlayerProfile.sun_shadows`)
         self.blood_moon: float = 0.0  # 0..1 Blood Moon redness, set each frame by `main.py` (core/blood_moon.py)
 
         # Smoothly damped live biome weights so lighting glides organically across all 11 biomes
@@ -619,15 +620,25 @@ class AtmosphereController:
         """Enable or mute outdoor sky, sun/moon discs, stars, and overworld lights (for interior dungeon zones)."""
         self._outdoor_enabled = enabled
         self.sky_dome.enabled = enabled
-        if enabled:
-            self.sun_light._light.setShadowCaster(True, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
-            self.sun_light._light.get_lens().set_film_size(SHADOW_FILM_SIZE, SHADOW_FILM_SIZE)
-            self.sun_light._light.get_lens().set_near_far(-40, 80)
-        else:
-            self.sun_light._light.setShadowCaster(False)
+        self._apply_shadow_caster()
+        if not enabled:
             self.sun_group.enabled = False
             self.moon_group.enabled = False
             self.star_pivot.enabled = False
+
+    def set_shadows(self, enabled: bool) -> None:
+        """Turn sun/moon shadows on or off. Off skips the second scene pass that draws the shadow map."""
+        self.shadows_enabled = bool(enabled)
+        self._apply_shadow_caster()
+
+    def _apply_shadow_caster(self) -> None:
+        light = self.sun_light._light
+        if not (self.shadows_enabled and self._outdoor_enabled):
+            light.setShadowCaster(False)
+            return
+        light.setShadowCaster(True, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
+        light.get_lens().set_film_size(SHADOW_FILM_SIZE, SHADOW_FILM_SIZE)
+        light.get_lens().set_near_far(-40, 80)
 
     def apply_studio_lighting(self) -> None:
         """Apply clean warm museum key light for the 3D Catch Book studio (works from night or indoors)."""

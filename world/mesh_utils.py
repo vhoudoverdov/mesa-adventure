@@ -1,9 +1,12 @@
 """Shared Ursina/Panda3D static mesh, packed vertex buffer, and scene cleanup memory helpers."""
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 import numpy as np
+
+from core.entity_updates import run_entity_updates
 
 _PACKED_VFORMAT = None
 _NAMED_MODEL_TRI_CACHE: dict[str, tuple[np.ndarray, np.ndarray | None]] = {}
@@ -897,6 +900,37 @@ def install_texture_del_fix() -> None:
         _TEXTURE_DEL_FIX_INSTALLED = True
     except Exception:
         pass
+
+
+def install_idle_entity_skip_fix() -> None:
+    """Swap the running app's entity pass for `core.entity_updates.run_entity_updates` (see that module).
+
+    Call after `Ursina()` exists: its update task is already bound, so the task itself is replaced.
+    """
+    from ursina import application
+    from panda3d.core import ClockObject
+
+    app = getattr(application, "base", None)
+    if app is None or getattr(app, "_idle_entity_skip", False) or not hasattr(app, "_update_task"):
+        return
+    um = sys.modules["ursina.main"]
+
+    def _update(task):
+        if application.calculate_dt:
+            um.time.dt_unscaled = ClockObject.getGlobalClock().getDt()
+            um.time.dt = um.time.dt_unscaled * application.time_scale
+        um.mouse.update()
+        main_update = getattr(um.__main__, "update", None)
+        if main_update and not application.paused:
+            main_update()
+        for seq in application.sequences:
+            seq.update()
+        run_entity_updates(um.scene.entities, application.paused)
+        return task.cont
+
+    app.taskMgr.remove(app._update_task)
+    app._update_task = app.taskMgr.add(_update, "update")
+    app._idle_entity_skip = True
 
 
 def install_text_font_cache_fix() -> None:

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, destroy, held_keys, mouse, scene, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
-from world.mesh_utils import install_text_font_cache_fix, install_texture_del_fix
+from world.mesh_utils import install_idle_entity_skip_fix, install_text_font_cache_fix, install_texture_del_fix
 from ui.catch_book import CatchBookUI
 from ui.cooking_ui import CookingUI
 from assets.combat import CombatController
@@ -216,6 +216,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
   X                      Toggle enemy health bars (saved automatically)
+  F2                     Toggle sun shadows (saved; off raises the frame rate)
   F5                     Check for game updates (git pull) & restart if updated
   F8                     Quick-restart game process (local dev reload)
   H / ?                  Toggle Controls overlay
@@ -244,6 +245,7 @@ class MesaUrsinaApp:
         install_fixed_lit_shader()
         install_ui_font()
         install_text_font_cache_fix()
+        install_idle_entity_skip_fix()
 
         self.args = args
         self.save_path: Path | None = None if args.no_save else DEFAULT_SAVE_PATH
@@ -296,6 +298,7 @@ class MesaUrsinaApp:
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
+        self.atmo.set_shadows(self.profile.sun_shadows)
 
         # 2. Explorer + Multi-mode camera
         self.player = ExplorerController(self.world_data, start_biome=args.biome)
@@ -6957,6 +6960,11 @@ class MesaUrsinaApp:
             self.persist()
             state = "ON" if self.profile.show_enemy_health_bars else "OFF"
             self.set_toast(f"Enemy Health Bars: {state}", 2.0)
+        elif key == "f2":
+            self.profile.sun_shadows = not self.profile.sun_shadows
+            self.atmo.set_shadows(self.profile.sun_shadows)
+            self.persist()
+            self.set_toast(f"Sun Shadows: {'ON' if self.profile.sun_shadows else 'OFF'}", 2.0)
         elif key == "f5":
             self.trigger_manual_update()
 
