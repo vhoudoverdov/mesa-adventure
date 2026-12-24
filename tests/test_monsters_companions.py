@@ -3626,6 +3626,39 @@ class TestBardMercenaryLirael(unittest.TestCase):
         direct = create_mercenary("merc_bard", 1.0, 0.0, 2.0)
         self.assertIsInstance(direct, BardMercenary)
 
+    def test_every_mercenary_rig_renders_every_catalog_gear_piece(self) -> None:
+        from unittest.mock import patch
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from assets.monsters.mercenary import create_mercenary
+        import assets.monsters.visuals as m_vis
+        from wiki.export import _ShimColor, _ShimEntity
+
+        def _shim_destroy(ent, *_a, **_kw) -> None:
+            if isinstance(ent, _ShimEntity):
+                ent.parent = None
+
+        gear = [iid for iid, it in ITEM_CATALOG.items() if getattr(it, "category", "") in ("weapon", "offhand", "armor")]
+        rigs = {
+            "merc_barbarian": "BarbarianMercenaryVisual",
+            "merc_rogue": "RogueMercenaryVisual",
+            "merc_hedge_mage": "HedgeMageMercenaryVisual",
+            "merc_bard": "BardMercenaryVisual",
+        }
+        with patch.multiple(m_vis, Entity=_ShimEntity, Text=_ShimEntity, color=_ShimColor, destroy=_shim_destroy):
+            for merc_id, rig_name in rigs.items():
+                merc = create_mercenary(merc_id, 0.0, 0.0, 0.0)
+                merc.inventory.requirement_provider = None  # this test is about visuals, not gear requirements
+                vis = getattr(m_vis, rig_name)(merc, _ShimEntity(), _ShimEntity())
+                equipped = 0
+                for iid in gear:
+                    idx = merc.inventory.add_item(make_inventory_item(iid))
+                    ok = merc.inventory.equip_slot(idx)
+                    with self.subTest(merc=merc_id, item=iid):
+                        vis._sync_equipped_gear()
+                    equipped += bool(ok[0] if isinstance(ok, tuple) else ok)
+                    merc.inventory.active_bag.slots[idx] = None
+                self.assertGreater(equipped, len(gear) // 2, merc_id)
+
     def test_instruments_are_bard_only_charm_slot_song_only_and_sparse_at_vendor(self) -> None:
         import random as _rnd
 

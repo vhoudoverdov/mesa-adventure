@@ -1566,38 +1566,27 @@ class BardMercenaryVisual:
         for p in self._default_head_parts:
             _set_enabled(p, not has_head)
         if has_head:
-            h_p, h_a, h_cls = resolve_armor_visual_palette(eq_head)
-            build_head_armor_overlays(
-                overlay,
-                self.head_pivot,
-                h_p,
-                h_a,
-                h_cls,
-                head_w=0.36,
-                head_h=0.36,
-                head_d=0.36,
-                head_center_y=0.18,
-            )
+            build_head_armor_overlays(overlay, eq_head, self.head_pivot, "bard")
 
         has_chest = eq_chest is not None
         for p in self._default_chest_parts:
             _set_enabled(p, not has_chest)
         if has_chest:
-            c_p, c_a, c_cls = resolve_armor_visual_palette(eq_chest)
-            self._set_base_part_rgb(self._torso_mesh, c_p)
-            self._set_base_part_rgb(self._arm_l_mesh, c_p)
-            self._set_base_part_rgb(self._arm_r_mesh, c_p)
-            overlay((0.0, 0.65, 0.0), (0.55, 0.11, 0.34), c_a)
-            overlay((0.0, 1.19, 0.0), (0.56, 0.10, 0.34), c_a)
+            torso_rgb, sleeve_rgb, trim_rgb, _ = resolve_armor_visual_palette(eq_chest, "tunic")
+            self._set_base_part_rgb(self._torso_mesh, torso_rgb)
+            self._set_base_part_rgb(self._arm_l_mesh, sleeve_rgb)
+            self._set_base_part_rgb(self._arm_r_mesh, sleeve_rgb)
+            overlay((0.0, 0.65, 0.0), (0.55, 0.11, 0.34), trim_rgb)
+            overlay((0.0, 1.19, 0.0), (0.56, 0.10, 0.34), trim_rgb)
         else:
             self._set_base_part_rgb(self._torso_mesh, self._DEFAULT_TORSO_RGB)
             self._set_base_part_rgb(self._arm_l_mesh, self._DEFAULT_SLEEVE_RGB)
             self._set_base_part_rgb(self._arm_r_mesh, self._DEFAULT_SLEEVE_RGB)
 
         if eq_legs is not None:
-            l_p, _l_a, _l_cls = resolve_armor_visual_palette(eq_legs)
+            l_rgb, _, _, _ = resolve_armor_visual_palette(eq_legs, "tunic")
             for lm in self._leg_meshes:
-                self._set_base_part_rgb(lm, l_p)
+                self._set_base_part_rgb(lm, l_rgb)
         else:
             for lm in self._leg_meshes:
                 self._set_base_part_rgb(lm, self._DEFAULT_LEG_RGB)
