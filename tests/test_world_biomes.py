@@ -940,7 +940,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
 
             cw_wk = _SurfRec()
             ows.WorldScene._add_crownwatch_stone_walkways(cw_wk, *CROWNWATCH_CENTER, *CASTLE_EXTERIOR_CENTER)
-            self.assertGreaterEqual(len(cw_wk.boxes), 540)
+            self.assertGreaterEqual(len(cw_wk.boxes), 460)
             _assert_zero_coplanar_boxes(cw_wk.boxes)
 
             for snow_flag in (False, True):

@@ -65,7 +65,7 @@ float road_distance(vec2 p) {
     float x = p.x - road_center.x;
     // Dead straight between the guide-rope fences (|x| <= 22, rails at z = +/-2.5); it only winds beyond them.
     float bend = sin(x * 0.08) * 0.85 * smoothstep(23.0, 29.0, abs(x));
-    float lane = max(abs(p.y - road_center.y - bend) - 1.9, max(-29.0 - x, x - 43.0));
+    float lane = max(abs(p.y - road_center.y - bend) - 1.9, max(-29.0 - x, x - 26.0));
     vec2 q = abs(p - road_center) - vec2(8.0, 3.8);
     float plaza = max(q.x, q.y);
     return min(lane, plaza);
