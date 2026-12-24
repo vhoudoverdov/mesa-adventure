@@ -37,7 +37,7 @@ from assets.weapons import weapon_from_inventory_item
 from assets.monsters import LootChest
 from assets.professions.fishing import FishingSession
 from assets.professions.fishing_visuals import FishingVisuals
-from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
+from assets.professions.herbalism import HERB_BY_ID, find_nearby_herb, gather_herb_node, tick_herbs
 from ui.padlock_widget import close_click_recent
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
@@ -52,6 +52,7 @@ from ui.explorer_menu_ui import ExplorerContextMenuUI, ExplorerTradeUI
 from ui.npc_context_menu_ui import (
     ROW_COLOR_ACTION,
     ROW_COLOR_ALT,
+    ROW_COLOR_LEAVE,
     ROW_COLOR_TALK,
     TXT_COLOR_GOLD,
     TXT_COLOR_LIGHT,
@@ -111,7 +112,8 @@ from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interactio
 from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core import merc_roster, merc_wages
-from core.merc_errand import MercErrand, errand_fee, format_clock, is_outdoors
+from core.garden_plot import BED_SITES, SEASON_RENT_COPPER, plantable_herbs
+from core.merc_errand import MercErrand, errand_fee, format_clock, in_combat, is_outdoors
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
@@ -392,6 +394,7 @@ class MesaUrsinaApp:
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
         self.inventory_ui.set_quest_errand_callback(self._start_merc_errand)
+        self.inventory_ui.set_rent_errand_callback(self._start_rent_errand)
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
         self.candlelight_vis = CandlelightOrbVisual()
@@ -1155,18 +1158,62 @@ class MesaUrsinaApp:
         n = len(ready)
         if not is_outdoors(self.current_zone):
             return True, False, f"Go outdoors to send {nm} ({n} ready, {format_copper(fee)})"
+        if in_combat(merc, self.world_data.monsters):
+            return True, False, f"{nm} can't leave during combat"
         return True, True, f"Send {nm} to turn in {n} quest{'s' if n != 1 else ''} - {format_copper(fee)}"
 
     def _sync_errand_button(self) -> None:
         vis, ok, label = self._errand_button_state()
         self.inventory_ui.set_quest_errand_state(visible=vis, enabled=ok, label=label)
+        vis, ok, label = self._rent_errand_button_state()
+        self.inventory_ui.set_rent_errand_state(visible=vis, enabled=ok, label=label)
+
+    def _rent_errand_button_state(self) -> tuple[bool, bool, str]:
+        """(visible, enabled, label) for the "send the mercenary to pay the garden rent" button."""
+        if not self.profile.garden.rent_due(self.world_history.calendar.total_hours):
+            return False, False, ""
+        merc = self.active_mercenary
+        if self._errand is not None:
+            if self._errand.departing:
+                return False, False, ""
+            nm = str(getattr(self._errand.merc, "name", "Mercenary")).split()[0]
+            return True, False, f"Garden rent due - {nm} is on an errand"
+        if merc is None or not merc.alive or merc.removed:
+            return False, False, ""
+        nm = str(merc.name).split()[0]
+        total = SEASON_RENT_COPPER + errand_fee([SEASON_RENT_COPPER])
+        if not is_outdoors(self.current_zone):
+            return True, False, f"Go outdoors to send {nm} with the rent"
+        if in_combat(merc, self.world_data.monsters):
+            return True, False, f"{nm} can't leave during combat"
+        return True, True, f"Send {nm} to pay garden rent - {format_copper(total)}"
+
+    def _start_rent_errand(self) -> None:
+        """Pay the season's garden share through the mercenary, plus the trip fee."""
+        vis, ok, label = self._rent_errand_button_state()
+        merc = self.active_mercenary
+        if not vis or not ok or merc is None:
+            self.set_toast(label or "There is no garden rent to send.", 2.8)
+            return
+        fee = errand_fee([SEASON_RENT_COPPER])
+        first = merc.name.split()[0]
+        if not self.profile.currency.can_afford(SEASON_RENT_COPPER + fee):
+            self.set_toast(f"You need {format_copper(SEASON_RENT_COPPER + fee)} for the rent and {first}'s fee.", 3.2)
+            return
+        paid, msg = self.profile.garden.pay_rent(self.profile.currency, self.world_history.calendar.total_hours)
+        if not paid:
+            self.set_toast(msg, 2.8)
+            return
+        self.profile.currency.spend(fee)
+        note = f"{first} takes the garden rent to Bramwell ({format_copper(fee)} fee)."
+        self._send_merc_away(merc, MercErrand.start(merc, 1, fee, kind="rent"), note)
 
     def _start_merc_errand(self) -> None:
         """Pay the fee, have the mercenary turn in every completed quest, then fade out for a while."""
         vis, ok, _lbl = self._errand_button_state()
         merc = self.active_mercenary
         if not vis or not ok or merc is None or self._errand is not None:
-            self.set_toast("Your mercenary can only run errands while you are out in the world.", 2.8)
+            self.set_toast(_lbl or "Your mercenary can't run errands right now.", 2.8)
             return
         ready = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
         fee_quote = errand_fee([q.reward_copper for q in ready])
@@ -1188,17 +1235,20 @@ class MesaUrsinaApp:
         fee = errand_fee(turned_rewards)
         self.profile.currency.spend(fee)  # rewards were just paid out, so this always succeeds
         self._award_experience(xp_total, persist=False)
+        first = merc.name.split()[0]
+        n = len(turned_rewards)
+        note = f"{first} takes {n} completed quest{'s' if n != 1 else ''} to be turned in ({format_copper(fee)} fee)."
+        self._send_merc_away(merc, MercErrand.start(merc, n, fee), note)
+
+    def _send_merc_away(self, merc, errand: MercErrand, note: str) -> None:
         if self.mercenary_inv_ui.visible:
             self.toggle_mercenary_inventory()
-        self._errand = MercErrand.start(merc, len(turned_rewards), fee)
-        first = merc.name.split()[0]
+        self._errand = errand
         merc.speech_text = "Be right back..."
         merc.speech_until = self.elapsed + 4.0
         from assets.monsters.mercenary import MERCENARY_CHAT_RGB
 
         self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), "Be right back...", rgb=MERCENARY_CHAT_RGB)
-        n = len(turned_rewards)
-        note = f"{first} takes {n} completed quest{'s' if n != 1 else ''} to be turned in ({format_copper(fee)} fee)."
         self.mmo.push_combat(note, rgb=(246, 206, 108))
         self.set_toast(note, 3.6)
         self.persist()
@@ -1258,7 +1308,8 @@ class MesaUrsinaApp:
                 self.world_data.monsters.append(merc)
             first = merc.name.split()[0]
             self.set_toast(f"{first} is back from the errand.", 3.0)
-            self.mmo.push_combat(f"{first} returns from turning in your quests.", rgb=(142, 242, 168))
+            task = "paying Bramwell" if errand.kind == "rent" else "turning in your quests"
+            self.mmo.push_combat(f"{first} returns from {task}.", rgb=(142, 242, 168))
             self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), "All squared away. Miss me?", rgb=self._merc_chat_rgb())
             merc.speech_text = "All squared away. Miss me?"
             merc.speech_until = self.elapsed + 4.0
@@ -2256,6 +2307,16 @@ class MesaUrsinaApp:
             return
         self.world_data.set_cemetery_gate(opening)
         self.set_toast("The iron gate groans open." if opening else "The iron gate clangs shut.")
+
+    def _toggle_garden_gate(self) -> None:
+        from world.garden_fence import in_gate_sweep
+
+        opening = not self.world_data.garden_gate_open
+        if not opening and in_gate_sweep(self.player.x, self.player.z):
+            self.set_toast("Step clear of the gate first.")
+            return
+        self.world_data.set_garden_gate(opening)
+        self.set_toast("The garden gate creaks open." if opening else "You latch the garden gate.")
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
         import textwrap
@@ -4878,6 +4939,125 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.persist()
 
+    def _handle_garden_bed(self, idx: int) -> None:
+        """[F] beside a herb bed: plant, inspect or harvest."""
+        plot = self.profile.garden
+        now = self.world_history.calendar.total_hours
+        bed = plot.beds[idx]
+        if not plot.unlocked:
+            self.set_toast("This bed belongs to the inn. Ask Bramwell about the garden.", 3.0)
+            return
+        stage = bed.stage(now)
+        if stage == 0:
+            if plot.rent_due(now):
+                self.set_toast("Your garden share is due. Settle up with Bramwell before planting.", 3.2)
+                return
+            self._open_planting_menu(idx)
+            return
+        if stage < 3:
+            name = HERB_BY_ID[bed.herb_id].name
+            self.set_toast(f"{name} is growing - about {math.ceil(bed.hours_left(now))} hours to go.", 3.0)
+            return
+        from assets.items.tool_catalog import equipped_tool_tier
+
+        tier = equipped_tool_tier(self.profile.inventory, "sickle")
+        ok, msg = plot.harvest(idx, self.profile.inventory, self.profile, tier, now)
+        if ok:
+            self.mmo.push_system(msg, rgb=(156, 232, 152))
+            self.inventory_ui.refresh()
+            self.persist()
+        else:
+            self.set_toast(msg, 2.8)
+
+    def _open_planting_menu(self, idx: int, page: int = 0) -> None:
+        herbs = plantable_herbs(self.profile.inventory)
+        if not herbs:
+            self.set_toast("You need a gathered herb in your pack to plant.", 2.8)
+            return
+
+        def _plant(herb_id: str) -> None:
+            _ok, msg = self.profile.garden.plant(
+                idx, herb_id, self.profile.inventory, self.world_history.calendar.total_hours
+            )
+            self.set_toast(msg, 2.6)
+            self.inventory_ui.refresh()
+            self.persist()
+
+        per_page = 6
+        pages = (len(herbs) + per_page - 1) // per_page
+        options = [
+            NpcMenuOption(f"{name} x{qty}", lambda h=hid: _plant(h), ROW_COLOR_ACTION, TXT_COLOR_LIGHT)
+            for hid, name, qty in herbs[page * per_page : (page + 1) * per_page]
+        ]
+        if pages > 1:
+            options.append(
+                NpcMenuOption("More...", lambda: self._open_planting_menu(idx, (page + 1) % pages), ROW_COLOR_ALT, TXT_COLOR_GOLD)
+            )
+        x, z = BED_SITES[idx]
+        anchor = SimpleNamespace(x=x, y=self.player.y, z=z)
+        self.npc_menu_ui.open_menu("Plant which herb?", options, target=anchor)
+
+    def _garden_menu_options(self, npc) -> list[NpcMenuOption]:
+        """Bramwell's garden rows: ask for the bed, or pay a due season and hand it back."""
+        plot = self.profile.garden
+        now = self.world_history.calendar.total_hours
+
+        def _say(line: str) -> None:
+            self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(255, 228, 152))
+
+        def _confirm(title: str, yes) -> None:
+            self.npc_menu_ui.open_menu(
+                title,
+                [
+                    NpcMenuOption("Yes", yes, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+                    NpcMenuOption("No", lambda: _say("No harm done."), ROW_COLOR_LEAVE, TXT_COLOR_LIGHT),
+                ],
+                target=npc,
+            )
+
+        def _rent() -> None:
+            ok, msg = plot.agree(now, self.profile.currency)
+            if ok:
+                _say("It's yours. Plant what you like.")
+                self.inventory_ui.refresh_currency()
+                self.persist()
+            self.set_toast(msg, 3.0)
+
+        def _ask() -> None:
+            fee = plot.entry_fee(now)
+            terms = f"{fee}c now for this season" if fee else "This season's on me"
+            _say(
+                f"We share the garden out back. {terms}, then {SEASON_RENT_COPPER}c a season for your share. "
+                "Do you want the bed?"
+            )
+            _confirm(f"Rent the bed? ({fee}c)" if fee else "Rent the bed?", _rent)
+
+        def _pay() -> None:
+            ok, msg = plot.pay_rent(self.profile.currency, now)
+            if ok:
+                _say("Much obliged. The bed's yours for the season.")
+                self.inventory_ui.refresh_currency()
+                self.persist()
+            self.set_toast(msg, 3.0)
+
+        def _give_back() -> None:
+            plot.surrender()
+            _say("Fair enough. Someone else can have a turn with it. Ask if you want it again.")
+            self.persist()
+
+        def _return() -> None:
+            growing = any(not bed.empty for bed in plot.beds)
+            _say("Handing it back? " + ("Whatever's growing stays in the ground." if growing else "No hard feelings."))
+            _confirm("Return the plot?", _give_back)
+
+        if not plot.unlocked:
+            return [NpcMenuOption("Ask about the garden", _ask, ROW_COLOR_ACTION, TXT_COLOR_LIGHT)]
+        rows = []
+        if plot.rent_due(now):
+            rows.append(NpcMenuOption(f"Pay garden rent ({SEASON_RENT_COPPER}c)", _pay, ROW_COLOR_ACTION, TXT_COLOR_GOLD))
+        rows.append(NpcMenuOption("Return the plot", _return, ROW_COLOR_ALT, TXT_COLOR_LIGHT))
+        return rows
+
     def _handle_herb_button(self) -> bool:
         node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
         if node is None:
@@ -5264,6 +5444,8 @@ class MesaUrsinaApp:
             full_ix = cached[1]
         else:
             full_ix = resolve_contextual_interaction(
+                garden=self.profile.garden,
+                now_hours=self.world_history.calendar.total_hours,
                 zone=self.current_zone,
                 px=self.player.x,
                 py=self.player.y,
@@ -5648,6 +5830,7 @@ class MesaUrsinaApp:
                     inn_opts.append(
                         NpcMenuOption(st_lbl, self._handle_inn_room_stations, ROW_COLOR_ALT, TXT_COLOR_GOLD)
                     )
+                inn_opts.extend(self._garden_menu_options(near_npc))
                 self.npc_menu_ui.open_menu(
                     near_npc.name,
                     inn_opts,
@@ -5789,6 +5972,10 @@ class MesaUrsinaApp:
             self.open_cooking()
         elif k == "cemetery_gate":
             self._toggle_cemetery_gate()
+        elif k == "garden_gate":
+            self._toggle_garden_gate()
+        elif k == "garden":
+            self._handle_garden_bed(ix.target)
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":
@@ -6721,6 +6908,7 @@ class MesaUrsinaApp:
         if self.tomb_dungeon is not None:
             tick_deposits(self.tomb_dungeon.all_deposits, dt)
         tick_herbs(self.world_data.herb_nodes, dt)
+        self.world_scene.sync_garden(self.profile.garden, self.world_history.calendar.total_hours)
 
         if self.catch_book.is_open:
             from ursina import scene

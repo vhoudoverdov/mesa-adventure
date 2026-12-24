@@ -835,6 +835,32 @@ class QuestLogPage:
         self._errand_edge = _quad(self._errand_root, (self._ERRAND_X, self._ERRAND_Y - self._ERRAND_H * 0.5 + 0.002), (self._ERRAND_W, 0.004), (252, 206, 76, 255), 55)
         self._errand_txt = _txt(self._errand_root, "", (self._ERRAND_X, self._ERRAND_Y), 0.50, (241, 228, 196), 56, origin=(0, 0))
 
+        # Second errand button: send the mercenary to pay a due garden rent
+        self.on_rent_errand: Callable[[], None] | None = None
+        self._rent_state: tuple[bool, bool, str] = (False, False, "")
+        self._rent_root = Entity(parent=self.root, enabled=False)
+        self._rent_bg = _quad(self._rent_root, (self._ERRAND_X, self._RENT_Y), (self._ERRAND_W, self._RENT_H), (74, 53, 36, 238), 54)
+        self._rent_txt = _txt(self._rent_root, "", (self._ERRAND_X, self._RENT_Y), 0.50, (241, 228, 196), 56, origin=(0, 0))
+
+    def set_rent_errand(self, *, visible: bool, enabled: bool, label: str) -> None:
+        if (visible, enabled, label) == self._rent_state:
+            return
+        self._rent_state = (visible, enabled, label)
+        self._rent_root.enabled = visible
+        self._more.enabled = not visible  # the button takes the "more quests" line
+        self._rent_txt.text = label
+        self._rent_bg.color = color.rgba32(70, 112, 62, 242) if enabled else color.rgba32(58, 44, 32, 220)
+        self._rent_txt.color = color.rgb32(236, 250, 226) if enabled else color.rgb32(150, 134, 106)
+
+    def _hit_rent(self, mx: float, my: float) -> bool:
+        return (
+            self._rent_state[0]
+            and abs(mx - self._ERRAND_X) <= self._ERRAND_W * 0.5
+            and abs(my - self._RENT_Y) <= self._RENT_H * 0.5
+        )
+
+    _RENT_Y: float = -0.3175
+    _RENT_H: float = 0.028
     _ERRAND_X: float = -0.01
     _ERRAND_Y: float = -0.350
     _ERRAND_W: float = 0.470
@@ -913,6 +939,10 @@ class QuestLogPage:
         if key in ("scroll up", "scroll down"):
             if self._detail_id is None:
                 self.scroll_by(-1 if key == "scroll up" else 1)
+            return True
+        if key == "left mouse down" and self._hit_rent(mx, my):
+            if self._rent_state[1] and self.on_rent_errand is not None:
+                self.on_rent_errand()
             return True
         if key == "left mouse down" and self._hit_errand(mx, my):
             if self._errand_enabled and self.on_errand is not None:

@@ -2,7 +2,6 @@
 
 Owned by `EmergenceManager.inn_stations` and ticked hourly against `profile.inn_stash`
 once the player owns the permanent room at The Pinecrest Inn (25,000c):
-- **Herb Drying Rack** (1,500c + 5x herbs): every 12h, cures 2 normal herbs in the stash -> 1 Shiny herb.
 - **Elixir Aging Cask** (2,500c + 5x herbs): every 18h, ages 1 Draught (`_d`) -> Tincture (`_t`) or Tincture (`_t`) -> Elixir (`_e`),
   using up the same stashed herbs / catalyst as the vendor service (`core.vendor_services.AGING_STEPS`), with no fee.
 - **Smelting Crucible** (3,000c + 5x ore): every 16h, refines 3 normal mined ores in the stash -> 1 Shiny mineral.
@@ -28,15 +27,6 @@ class InnStationSpec:
 
 
 INN_STATIONS: tuple[InnStationSpec, ...] = (
-    InnStationSpec(
-        "herb_rack",
-        "Herb Drying Rack",
-        cost_copper=1500,
-        raw_good="herbs",
-        raw_qty=5,
-        interval_hours=12.0,
-        blurb="Cures 2 stashed herbs into 1 Shiny herb every 12h.",
-    ),
     InnStationSpec(
         "aging_cask",
         "Elixir Aging Cask",
@@ -120,7 +110,7 @@ class InnStationsSim:
             return f"No room stations installed yet. Next: {nxt.name} ({nxt.cost_copper}c + {nxt.raw_qty}x {nxt.raw_good})."
         names = [STATION_BY_ID[sid].name for sid in sorted(self.unlocked) if sid in STATION_BY_ID]
         nxt = self.next_locked()
-        tail = f" Next: {nxt.name} ({nxt.cost_copper}c + {nxt.raw_qty}x {nxt.raw_good})." if nxt else " All 3 stations active!"
+        tail = f" Next: {nxt.name} ({nxt.cost_copper}c + {nxt.raw_qty}x {nxt.raw_good})." if nxt else " All stations active!"
         return f"Active room stations: {', '.join(names)} (refined {self.total_refined}x).{tail}"
 
     def tick_hours(self, dt_game_hours: float, inn_stash: Any | None) -> list[str]:
@@ -148,8 +138,6 @@ class InnStationsSim:
         return notices
 
     def _run_station_once(self, station_id: str, stash: Any) -> str | None:
-        if station_id == "herb_rack":
-            return self._refine_stack(stash, prefix="ing_", subtype="herb", need=2, suffix="_shiny", verb="Herb Drying Rack cured")
         if station_id == "smelting_crucible":
             return self._refine_stack(stash, prefix="min_", subtype="mineral", need=3, suffix="_shiny", verb="Smelting Crucible refined")
         if station_id == "aging_cask":

@@ -1036,6 +1036,8 @@ class InventoryUI:
         self._last_stats_args: tuple | None = None
         self._quest_errand_cb: Callable[[], None] | None = None
         self._quest_errand_state: tuple[bool, bool, str] | None = None
+        self._rent_errand_cb: Callable[[], None] | None = None
+        self._rent_errand_state: tuple[bool, bool, str] = (False, False, "")
         self._built: bool = False
 
         px, py = self._PANEL_POS
@@ -1072,6 +1074,16 @@ class InventoryUI:
         self._quest_errand_state = (visible, enabled, label)
         if self._built:
             self._quest_page.set_errand(visible=visible, enabled=enabled, label=label)
+
+    def set_rent_errand_callback(self, cb: Callable[[], None] | None) -> None:
+        self._rent_errand_cb = cb
+        if self._built:
+            self._quest_page.on_rent_errand = cb
+
+    def set_rent_errand_state(self, *, visible: bool, enabled: bool, label: str) -> None:
+        self._rent_errand_state = (visible, enabled, label)
+        if self._built:
+            self._quest_page.set_rent_errand(visible=visible, enabled=enabled, label=label)
 
     def _ensure_built(self) -> None:
         """Lazily construct the Inventory/Equipment/Stats/Quest UI tree on first open."""
@@ -1136,6 +1148,9 @@ class InventoryUI:
         if self._quest_errand_state is not None:
             vis, ok, lbl = self._quest_errand_state
             self._quest_page.set_errand(visible=vis, enabled=ok, label=lbl)
+        self._quest_page.on_rent_errand = self._rent_errand_cb
+        vis, ok, lbl = self._rent_errand_state
+        self._quest_page.set_rent_errand(visible=vis, enabled=ok, label=lbl)
         self._tab_strip = CharacterTabStrip(self.root, self._PANEL_W, self._PANEL_H)
         self._pages: dict[str, Entity] = {
             "inventory": self._inv_page,

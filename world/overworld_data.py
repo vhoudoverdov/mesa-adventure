@@ -20,6 +20,9 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
+from world.garden_fence import add_fence_colliders
+from world.garden_fence import gate_collider_boxes as garden_gate_boxes
+from world.garden_fence import near_gate as near_garden_gate
 from world.castle_garden import garden_collider, garden_core_collider
 from world.cemetery_data import (
     CEMETERY_CENTER,
@@ -1049,6 +1052,8 @@ class WorldData:
         self.campfires.append((vx - 3.0, vfy, vz - 2.6))
         self.colliders.append(CircleCollider(vx - 3.0, vz - 2.6, 0.55))
 
+        add_fence_colliders(self)  # Bramwell's fenced herb bed beside the inn
+
         # The Pinecrest Inn (two-story timber-framed traveler's tavern around (-1.8, +139))
         tvx, tvz = TAVERN_EXTERIOR_CENTER
         tvy = float(sample_terrain_height(tvx, tvz))
@@ -1973,6 +1978,16 @@ class WorldData:
             self.remove_box_collider(box)
         self.cemetery_gate_open = bool(is_open)
         self._cemetery_gate_boxes = [self.add_box_collider(*spec) for spec in gate_collider_boxes(is_open)]
+
+    def set_garden_gate(self, is_open: bool) -> None:
+        """Open or shut the herb garden gate (not saved: it stands shut again on load)."""
+        for box in getattr(self, "_garden_gate_boxes", ()):
+            self.remove_box_collider(box)
+        self.garden_gate_open = bool(is_open)
+        self._garden_gate_boxes = [self.add_box_collider(*spec) for spec in garden_gate_boxes(is_open)]
+
+    def is_near_garden_gate(self, px: float, pz: float) -> bool:
+        return near_garden_gate(px, pz)
 
     def is_near_cemetery_gate(self, px: float, pz: float) -> bool:
         return near_gate(px, pz)

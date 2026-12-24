@@ -126,6 +126,8 @@ def resolve_contextual_interaction(
     active_monsters: Any = None,
     include_professions: bool = True,
     story_sites: Any = (),
+    garden: Any = None,
+    now_hours: float = 0.0,
 ) -> ContextualInteraction | None:
     """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone.
 
@@ -438,6 +440,23 @@ def resolve_contextual_interaction(
         check_fn = getattr(world_data, check_fn_name, None)
         if check_fn is not None and check_fn(px, pz):
             return ContextualInteraction(kind=kind, label=label, text_rgb=text_rgb, bg_rgb=bg_rgb, target=target_id)
+
+    near_plot_gate = getattr(world_data, "is_near_garden_gate", None)
+    if near_plot_gate is not None and near_plot_gate(px, pz):
+        verb = "Close" if world_data.garden_gate_open else "Open"
+        return ContextualInteraction("garden_gate", f"[F] {verb} the Garden Gate", (240, 220, 170), (52, 38, 24))
+
+    if garden is not None:
+        bed_idx = garden.nearest_bed(px, pz)
+        if bed_idx is not None:
+            stage = garden.beds[bed_idx].stage(now_hours)
+            if not garden.unlocked:
+                label = "Herb Bed (ask Bramwell)"
+            elif stage == 0:
+                label = "[F] Plant Herb"
+            else:
+                label = "[F] Harvest" if stage == 3 else "[F] Inspect Bed"
+            return ContextualInteraction("garden", label, (156, 242, 168), (24, 46, 30), target=bed_idx)
 
     find_cf = getattr(world_data, "find_nearby_campfire", None)
     if find_cf is not None:
