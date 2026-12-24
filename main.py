@@ -763,6 +763,8 @@ class MesaUrsinaApp:
             self.world_history.calendar.sync_hour(float(explicit_time))
         self.time_of_day: float = self.world_history.calendar.hour
         self.profile.emergence.history = self.world_history
+        self._season_preview: str | None = getattr(args, "season", None)
+        self.world_scene.set_season(self._season_preview or self.world_history.calendar.season, immediate=True)
         from assets.npcs import vendors as _vendors_mod
 
         base_app = getattr(application, "base", None)
@@ -7562,6 +7564,7 @@ class MesaUrsinaApp:
                 campfires=self.world_data.campfires,
                 phase_name=sky.phase_name,
             )
+            self.world_scene.set_season(self._season_preview or self.world_history.calendar.season)
             self.world_scene.update(
                 dt,
                 self.elapsed,
@@ -7810,6 +7813,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="valley",
     )
     p.add_argument("--time", type=float, default=None, help="Starting 24h clock time (default: the saved hour, else 17.5 = Mesa Sunset)")
+    p.add_argument("--season", choices=("spring", "summer", "autumn", "winter"), default=None, help="Preview a season's look (scenery only; the calendar is unchanged)")
     p.add_argument("--camera", choices=("isometric",), default="isometric", help="Camera is isometric-only (kept for CLI compatibility)")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
