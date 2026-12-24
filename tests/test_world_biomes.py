@@ -173,7 +173,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
 
         # Ten seconds of LIVE clock at 60 fps: the shadow light may only move a handful of times.
         dirs = [quantize_light_dir(sample_sky_state(10.0 + i * 0.015 / 60.0).sun_dir) for i in range(600)]
-        self.assertLessEqual(len(set(dirs)), 14)
+        self.assertLessEqual(len(set(dirs)), 5)
         for i in range(600):
             raw = sample_sky_state(10.0 + i * 0.015 / 60.0).sun_dir
             self.assertAlmostEqual(math.hypot(*dirs[i]), 1.0, places=6)
