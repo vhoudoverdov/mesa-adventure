@@ -175,6 +175,7 @@ from world.overworld_data import (
     dominant_biome,
 )
 from world.overworld_scene import WorldScene
+from world.season_palette import shelter_for_season
 
 
 TIME_PRESETS = [
@@ -764,7 +765,8 @@ class MesaUrsinaApp:
         self.time_of_day: float = self.world_history.calendar.hour
         self.profile.emergence.history = self.world_history
         self._season_preview: str | None = getattr(args, "season", None)
-        self.world_scene.set_season(self._season_preview or self.world_history.calendar.season, immediate=True)
+        self._sheltered_critters: list = []
+        self._apply_season(immediate=True)
         from assets.npcs import vendors as _vendors_mod
 
         base_app = getattr(application, "base", None)
@@ -1039,6 +1041,12 @@ class MesaUrsinaApp:
                 self._indoor_companions.insert(0, self.active_mercenary)
             return self._indoor_companions
         return self.world_data.monsters
+
+    def _apply_season(self, *, immediate: bool = False) -> None:
+        """Repaint the overworld and shelter summer critters when the season's look changes."""
+        season = self._season_preview or self.world_history.calendar.season
+        self.world_scene.set_season(season, immediate=immediate)
+        shelter_for_season(self.world_data.monsters, self._sheltered_critters, season)
 
     def _sync_mercenary_to_active_zone(self) -> None:
         """Keep the active hired mercenary and all living summoned allies zoned alongside the player."""
@@ -7564,7 +7572,7 @@ class MesaUrsinaApp:
                 campfires=self.world_data.campfires,
                 phase_name=sky.phase_name,
             )
-            self.world_scene.set_season(self._season_preview or self.world_history.calendar.season)
+            self._apply_season()
             self.world_scene.update(
                 dt,
                 self.elapsed,
@@ -7813,7 +7821,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="valley",
     )
     p.add_argument("--time", type=float, default=None, help="Starting 24h clock time (default: the saved hour, else 17.5 = Mesa Sunset)")
-    p.add_argument("--season", choices=("spring", "summer", "autumn", "winter"), default=None, help="Preview a season's look (scenery only; the calendar is unchanged)")
+    p.add_argument("--season", choices=("spring", "summer", "autumn", "winter"), default=None, help="Preview a season's look (the calendar is unchanged)")
     p.add_argument("--camera", choices=("isometric",), default="isometric", help="Camera is isometric-only (kept for CLI compatibility)")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")

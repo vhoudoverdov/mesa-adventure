@@ -5,7 +5,9 @@ import unittest
 
 import numpy as np
 
-from world.season_palette import Foliage, recolour_ground, recolour_props
+from types import SimpleNamespace
+
+from world.season_palette import Foliage, recolour_ground, recolour_props, shelter_for_season
 
 LEAF, PINE, PINE_TOP, LIMB, FLOWER, WALL = (200, 100, 40), (20, 80, 50), (40, 120, 80), (111, 73, 47), (250, 210, 80), (90, 90, 90)
 FOLIAGE = Foliage((LEAF,), (PINE, PINE_TOP), (PINE_TOP,), (LIMB,), (FLOWER,))
@@ -38,8 +40,18 @@ class TestSeasonPalette(unittest.TestCase):
     def test_snow_lands_on_grass_and_wheat_but_not_rock(self) -> None:
         ground = np.array([[72, 184, 108], [196, 184, 86], [224, 134, 78], [114, 132, 160]], dtype=np.float32) / 255.0
         out = recolour_ground(ground, "winter")
-        self.assertTrue((out[:2, 2] > 0.75).all())
+        self.assertGreater(float(out[0, 2]), 0.75)  # green turns white
+        self.assertTrue(0.55 < float(out[1, 2]) < float(out[0, 2]))  # wheat stays warmer under thinner snow
         np.testing.assert_allclose(out[2:], ground[2:], atol=1e-6)
+
+    def test_butterflies_shelter_for_winter_and_return(self) -> None:
+        fly, bear = SimpleNamespace(species_id="butterfly"), SimpleNamespace(species_id="bear")
+        roster, sheltered = [fly, bear], []
+        for _ in range(2):
+            shelter_for_season(roster, sheltered, "winter")
+        self.assertEqual((roster, sheltered), ([bear], [fly]))
+        shelter_for_season(roster, sheltered, "spring")
+        self.assertEqual((roster, sheltered), ([bear, fly], []))
 
 
 if __name__ == "__main__":
