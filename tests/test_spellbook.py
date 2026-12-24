@@ -35,7 +35,8 @@ def _spell_gear(spell_id: str, quality: float = 0.0):
 
 class TestSpellbook(unittest.TestCase):
     def test_learnable_set_excludes_monster_only_and_wizard_except_the_walls(self):
-        self.assertEqual(len(sb.LEARNABLE_SPELL_IDS), 91)
+        self.assertEqual(len(sb.LEARNABLE_SPELL_IDS), 88)
+        self.assertFalse([s for s in sb.LEARNABLE_SPELL_IDS if "_song_" in s])
         for sid in sb.LEARNABLE_SPELL_IDS:
             self.assertNotIn(sid, MONSTER_ONLY_SPELL_IDS)
             if SPELL_CATALOG[sid].rank is SpellRank.WIZARD:
