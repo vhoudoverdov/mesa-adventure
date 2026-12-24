@@ -1581,15 +1581,19 @@ class WorldData:
             # Red-Rock Mesa
             ("mesa_herb_1", "orange_milkweed", "mesa", 19.5, -12.0, 1.05, 18.0),
             ("mesa_herb_2", "desert_rosemary", "mesa", -22.5, 19.0, 1.00, -32.0),
+            ("mesa_herb_3", "canyon_poppy", "mesa", 20.5, 7.5, 1.04, 46.0),
             # Golden Prairie
             ("prairie_herb_1", "black_eyed_susan", "prairie", prx - 19.5, prz - 15.0, 1.05, 24.0),
             ("prairie_herb_2", "prairie_sunflower", "prairie", prx + 22.0, prz + 16.5, 1.12, -16.0),
+            ("prairie_herb_3", "wild_clover", "prairie", 52.5, 21.5, 1.02, 8.0),
             # Emerald Valley (outer woodland edges away from The Pinecrest Inn)
             ("valley_herb_1", "western_sword_fern", "valley", vx + 21.5, vz - 18.5, 1.08, 40.0),
             ("valley_herb_2", "wild_blackberry", "valley", vx - 24.5, vz - 11.0, 1.04, -22.0),
+            ("valley_herb_3", "woodland_feverfew", "valley", -30.0, 89.5, 1.04, -12.0),
             # Alpine Snow Peaks
             ("alpine_herb_1", "alpine_bearberry", "alpine", ax - 22.0, az - 8.5, 1.02, 12.0),
             ("alpine_herb_2", "blue_of_the_heavens", "alpine", ax + 20.5, az + 21.0, 1.06, -44.0),
+            ("alpine_herb_3", "extinguisher_moss", "alpine", 126.5, 83.0, 1.06, 36.0),
             # Boreal Taiga
             ("taiga_herb_1", "wild_blueberry", "taiga", tx - 22.5, tz + 10.0, 1.05, 28.0),
             ("taiga_herb_2", "boreal_juniper", "taiga", tx + 24.0, tz - 18.5, 1.08, -18.0),
@@ -1599,6 +1603,7 @@ class WorldData:
             # Lantern Fen
             ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 19.5, fen_z - 15.5, 1.05, 16.0),
             ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 21.0, fen_z + 14.5, 1.04, -38.0),
+            ("fen_herb_8", "water_fern", "fen", -107.5, 75.0, 1.05, -28.0),
             # Redcaps grow wild across the fen (never by Maren's clearing, or she would not need them fetched)
             ("fen_herb_3", "redcap_toadstool", "fen", fen_x - 12.0, fen_z - 23.5, 1.12, 24.0),
             ("fen_herb_4", "redcap_toadstool", "fen", fen_x + 10.5, fen_z - 29.0, 1.04, -52.0),

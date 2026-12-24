@@ -474,6 +474,34 @@ def potion_value_copper(spec: PotionSpec, tier: int, quintessence: bool) -> int:
     return int(base * {1: 1.0, 2: 1.6, 3: 2.6}[tier] * (4 if quintessence else 1))
 
 
+# Shops will not pay for a potion what would turn its shop-bought ingredients into a profit: expected copper to
+# brew one (vial and solvent included) for every recipe and tier that could. `tools/qa/audit_money.py` checks it.
+_SHOP_BREW_COST: dict[str, dict[int, int]] = {
+    "pot_ash_salve": {3: 539},
+    "pot_comet_elixir": {1: 296, 2: 346, 3: 460},
+    "pot_four_winds_ward": {1: 268, 2: 318, 3: 434},
+    "pot_glass_spark_draught": {1: 271, 2: 321, 3: 436},
+    "pot_greater_healing": {1: 352, 2: 402, 3: 517},
+    "pot_lifebloom_tonic": {1: 240, 2: 290, 3: 405},
+    "pot_minor_healing": {2: 149},
+    "pot_sunmend_philter": {3: 484},
+    "pot_windstep_draught": {2: 654, 3: 768},
+    "pot_wyrd_tincture": {3: 555},
+}
+
+
+def potion_sell_cap(item_id: str) -> int | None:
+    """Most a vendor pays for the potion `item_id`, or None when it needs no cap. Quintessence keeps a premium:
+    at the best shop-reagent odds (half fine, half plain) the two caps average out to the brewing cost."""
+    quintessence = item_id.endswith("_q")
+    stem = item_id[:-2] if quintessence else item_id
+    for tier, suffix in TIER_SUFFIX.items():
+        if stem.endswith(f"_{suffix}"):
+            cost = _SHOP_BREW_COST.get(stem[:-len(suffix) - 1], {}).get(tier)
+            return None if cost is None else int(cost * (1.2 if quintessence else 0.8))
+    return None
+
+
 def potion_resists(spec: PotionSpec, tier: int, quintessence: bool) -> dict[str, float]:
     """Element -> signed damage fraction (+ = resists, - = takes extra) after tier/quintessence scaling.
 

@@ -108,7 +108,7 @@ class Gravestepper(Undead):
                 self._los_timer = 0.25
                 from assets.combat.controller import has_line_of_sight  # lazy: controller imports monsters
 
-                self._los_ok = has_line_of_sight(world, self.x, self.z, px, pz)
+                self._los_ok = has_line_of_sight(world, self.x, self.z, px, pz, probe_radius=0.35)  # star-wide
         active = bool(self.alive and player_alive and self.engaged and not self.is_stopped)
         too_close = active and dist < self.STAR_MIN_RANGE
         # Planted (no approach) while it has a clear throw, or while it is backing away.
