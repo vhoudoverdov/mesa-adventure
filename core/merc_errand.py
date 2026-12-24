@@ -1,4 +1,4 @@
-"""Mercenary quest-turn-in errand: a paid utility service for players with a hired mercenary.
+"""Mercenary errands: paid quest turn-ins and garden-rent trips for players with a hired mercenary.
 
 The player pays a fee (from the Quest Log page) and the mercenary turns in every completed quest on
 their behalf, then vanishes ("Be right back...") for a while. The model is removed from the world,
@@ -42,6 +42,21 @@ def errand_duration(quest_count: int) -> float:
     return min(MAX_DURATION_S, BASE_DURATION_S + PER_QUEST_DURATION_S * max(0, int(quest_count) - 1))
 
 
+def in_combat(merc: Any, monsters: Any) -> bool:
+    """True while the mercenary or any hostile is engaged in a fight (errands cannot start then)."""
+    if getattr(merc, "engaged", False):
+        return True
+    return any(
+        getattr(m, "alive", False)
+        and not getattr(m, "removed", False)
+        and not getattr(m, "is_player_ally", False)
+        and getattr(m, "family", "") != "destructible"
+        and not getattr(m, "never_engages", False)
+        and getattr(m, "engaged", False)
+        for m in (monsters or ())
+    )
+
+
 def is_outdoors(zone_id: str) -> bool:
     return zone_id == OUTDOOR_ZONE
 
@@ -63,6 +78,7 @@ class MercErrand:
     state: str = LEAVING
     fade_t: float = 0.0  # seconds elapsed within the current leaving/returning fade
     departing: bool = False  # unpaid wages: fade out for good (never persisted as an errand)
+    kind: str = "quests"  # "quests" turn-in, or "rent" (Bramwell's garden share)
 
     @classmethod
     def depart(cls, merc: Any) -> "MercErrand":
@@ -70,9 +86,9 @@ class MercErrand:
         return cls(merc=merc, total_s=0.0, remaining_s=0.0, departing=True)
 
     @classmethod
-    def start(cls, merc: Any, quest_count: int, fee: int) -> "MercErrand":
+    def start(cls, merc: Any, quest_count: int, fee: int, kind: str = "quests") -> "MercErrand":
         dur = errand_duration(quest_count)
-        return cls(merc=merc, total_s=dur, remaining_s=dur, fee=int(fee), quest_count=int(quest_count))
+        return cls(merc=merc, total_s=dur, remaining_s=dur, fee=int(fee), quest_count=int(quest_count), kind=kind)
 
     # --- queries -------------------------------------------------------------------------
     @property
@@ -148,6 +164,7 @@ class MercErrand:
             "remaining_s": round(float(self.remaining_s), 2),
             "fee": int(self.fee),
             "quest_count": int(self.quest_count),
+            "kind": self.kind,
         }
 
     @classmethod
@@ -167,6 +184,7 @@ class MercErrand:
                 fee=max(0, int(data.get("fee", 0))),
                 quest_count=max(0, int(data.get("quest_count", 0))),
                 state=state,
+                kind="rent" if data.get("kind") == "rent" else "quests",
             )
         except (TypeError, ValueError):
             return None
