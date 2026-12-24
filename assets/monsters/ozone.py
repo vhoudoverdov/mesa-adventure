@@ -9,7 +9,7 @@ from assets.monsters.base import Ooze
 
 class Ozone(Ooze):
     """Small, squat yellow-and-brown flan-like Ooze with melted eyes that slowly slides along the floor
-    on a dark caramel base. Attacks by scooping upward with a makeshift mouth and casts Adept's Slow
+    on its custard-gold body. Attacks by scooping upward with a makeshift mouth and casts Adept's Slow
     (50% speed reduction for 5s, 5 casts) on any target other than itself.
     """
 

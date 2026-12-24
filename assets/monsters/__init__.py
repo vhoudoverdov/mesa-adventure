@@ -35,6 +35,7 @@ from assets.monsters.hierophant import Hierophant
 from assets.monsters.congregation import Congregation
 from assets.monsters.horse import BrownHorse, Horse
 from assets.monsters.ink_blot import InkBlot
+from assets.monsters.magma import Magma
 from assets.monsters.lizard import Lizard
 from assets.monsters.rattlesnake import Rattlesnake
 from assets.monsters.loot_chest import (
@@ -174,6 +175,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "crownwatch_guard": CrownwatchGuard,
     "ozone": Ozone,
     "ink_blot": InkBlot,
+    "magma": Magma,
     "quicksilver": Quicksilver,
     "cosmic_tear": CosmicTear,
     "seaweed": Seaweed,
@@ -302,6 +304,7 @@ __all__ = [
     "CrownwatchGuard",
     "Ozone",
     "InkBlot",
+    "Magma",
     "Quicksilver",
     "CosmicTear",
     "Seaweed",

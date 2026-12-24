@@ -260,7 +260,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(len(keep.all_deposits), 0)
 
         species_inside = {m.species_id for rm in keep.rooms for m in rm.monsters}
-        for req_sp in ("banner_shaman", "keep_sapper", "orc", "goblin", "loot_chest"):
+        for req_sp in ("banner_shaman", "keep_sapper", "orc", "goblin", "magma", "loot_chest"):
             self.assertIn(req_sp, species_inside, f"Shattered Keep missing {req_sp}!")
 
     def test_smugglers_grotto_pirates_crabs_and_beach_cave(self) -> None:

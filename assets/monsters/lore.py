@@ -279,12 +279,16 @@ MONSTER_LORE: dict[str, str] = {
 
     # Oozes
     "ozone": (
-        "A squat, amber-gold ooze sliding across dungeon stone on a caramel base, "
+        "A squat, amber-gold ooze sliding across dungeon stone, "
         "weighing down intruders with syrupy slowness."
     ),
     "ink_blot": (
         "A pitch-black gelatinous ooze with stark white eyes that glides over metallic decks "
         "and tears open gaping patches of void beneath unwary feet."
+    ),
+    "magma": (
+        "A molten red ooze creeping across the Obsidian Caldera under a half-cooled cap, "
+        "lobbing gouts of fire from its glowing body."
     ),
     "quicksilver": (
         "A gleaming liquid-chrome ooze of the Astral Realm that splits into twin "

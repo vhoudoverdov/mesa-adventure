@@ -95,6 +95,7 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "ozone": {Element.LIGHTNING: RESIST, Element.WATER: WEAK},  # already charged gas
     "ink_blot": {Element.FIRE: WEAK, Element.SHADOW: RESIST},
     "ectoplasm": {Element.HOLY: WEAK, Element.LIGHTNING: 1.0, Element.SHADOW: RESIST, Element.NATURE: RESIST},  # ghostly ooze
+    "magma": {Element.FIRE: RESIST, Element.WATER: WEAK},  # molten rock quenches
     "quicksilver": {Element.LIGHTNING: VERY_WEAK},  # liquid metal conducts superbly
     "cosmic_tear": {Element.LIGHTNING: 1.0, Element.TIME: WEAK, Element.ARCANE: RESIST},
     "seaweed": {Element.FIRE: VERY_WEAK, Element.NATURE: RESIST, Element.WATER: RESIST},
