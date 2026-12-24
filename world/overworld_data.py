@@ -20,6 +20,7 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
+from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
 from world.garden_fence import add_fence_colliders
 from world.garden_fence import gate_collider_boxes as garden_gate_boxes
 from world.garden_fence import near_gate as near_garden_gate
@@ -1053,6 +1054,7 @@ class WorldData:
         self.colliders.append(CircleCollider(vx - 3.0, vz - 2.6, 0.55))
 
         add_fence_colliders(self)  # Bramwell's fenced herb bed beside the inn
+        self.add_box_collider(*POND_CENTER, POND_HALF_X, POND_HALF_Z)  # the inn's stone fish pond
 
         # The Pinecrest Inn (two-story timber-framed traveler's tavern around (-1.8, +139))
         tvx, tvz = TAVERN_EXTERIOR_CENTER

@@ -127,6 +127,7 @@ def resolve_contextual_interaction(
     include_professions: bool = True,
     story_sites: Any = (),
     garden: Any = None,
+    pond: Any = None,
     now_hours: float = 0.0,
 ) -> ContextualInteraction | None:
     """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone.
@@ -457,6 +458,16 @@ def resolve_contextual_interaction(
             else:
                 label = "[F] Harvest" if stage == 3 else "[F] Inspect Bed"
             return ContextualInteraction("garden", label, (156, 242, 168), (24, 46, 30), target=bed_idx)
+
+    if pond is not None and pond.near(px, pz):
+        show_hint = True
+        if not pond.unlocked:
+            label = "Fish Pond (ask Bramwell)"
+        elif pond.ripe(now_hours):
+            label, show_hint = "[F] Fish the Pond", False
+        else:
+            label = "[F] Stock the Pond" if pond.empty else "[F] Check the Pond"
+        return ContextualInteraction("pond", label, (158, 228, 255), (20, 40, 56), show_hint=show_hint)
 
     find_cf = getattr(world_data, "find_nearby_campfire", None)
     if find_cf is not None:

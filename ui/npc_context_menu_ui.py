@@ -41,7 +41,7 @@ class NpcContextMenuUI:
     ROW_GAP: float = 0.007
     TOP_PAD: float = 0.045
     BOT_PAD: float = 0.005
-    MAX_ROWS: int = 7
+    MAX_ROWS: int = 8
 
     def __init__(
         self,

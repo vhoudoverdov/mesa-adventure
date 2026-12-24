@@ -9,6 +9,7 @@ from tests._mesa_base import (
     DEPOSIT_TYPES,
     FAST_TRAVEL_SPOTS,
     FISH_CATALOG,
+    POND_CATALOG,
     FishingSession,
     MINERAL_CATALOG,
     MMOSimulator,
@@ -159,7 +160,7 @@ class TestProfessions(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = get_wiki_data()
         profs = wiki_data.get("professions", [])
-        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG) + len(DISH_CATALOG) + len(POTION_CATALOG) + len(FORGE_RECIPES))
+        self.assertEqual(len(profs), len(FISH_CATALOG) + len(POND_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG) + len(DISH_CATALOG) + len(POTION_CATALOG) + len(FORGE_RECIPES))
         self.assertEqual(len({p["id"] for p in profs}), len(profs))
         valid_enums = {p.name for p in PaintColor}
         for p in profs:

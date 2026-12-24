@@ -191,7 +191,7 @@ class DishItem(ConsumableItem):
 
 def _build_catalog() -> dict[str, Item]:
     from assets.professions.cooking import DISH_CATALOG
-    from assets.professions.fishing import FISH_CATALOG
+    from assets.professions.fishing import FISH_CATALOG, POND_CATALOG
     from assets.professions.herbalism import HERB_CATALOG
 
     cat: dict[str, Item] = {}
@@ -199,6 +199,11 @@ def _build_catalog() -> dict[str, Item]:
         it = IngredientItem(f.id, f.name, "fish", f.rarity, f"Freshly caught {f.name}. Combine with herbs at a campfire to cook a stew.")
         cat[it.id] = it
         sh = IngredientItem(f.id, f.name, "fish", f.rarity, f"A rare, gleaming {f.name}. Combine with herbs at a campfire to cook a stew.", shiny=True)
+        cat[sh.id] = sh
+    for f in POND_CATALOG:  # hybrids: no stew takes them yet
+        it = IngredientItem(f.id, f.name, "fish", f.rarity, f"{f.name}, bred in the Pinecrest Inn pond.")
+        cat[it.id] = it
+        sh = IngredientItem(f.id, f.name, "fish", f.rarity, f"A rare, gleaming {f.name}, bred in the Pinecrest Inn pond.", shiny=True)
         cat[sh.id] = sh
     for h in HERB_CATALOG:
         it = IngredientItem(h.id, h.name, "herb", h.rarity, f"Fragrant {h.name} ({h.species}). Combine with fish at a campfire to cook a stew.")

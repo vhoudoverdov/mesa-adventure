@@ -35,7 +35,7 @@ from assets.pets.visuals import PetVisual
 from core.pets import PetManager, owns_pet_item, roll_familiar_drop
 from assets.weapons import weapon_from_inventory_item
 from assets.monsters import LootChest
-from assets.professions.fishing import FishingSession
+from assets.professions.fishing import HABITAT_NAMES, FishingSession
 from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import HERB_BY_ID, find_nearby_herb, gather_herb_node, tick_herbs
 from ui.padlock_widget import close_click_recent
@@ -112,6 +112,8 @@ from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interactio
 from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core import merc_roster, merc_wages
+from core.fish_pond import MAX_STOCK, MIN_STOCK, stockable_fish
+from core.pond_site import POND_CENTER
 from core.garden_plot import BED_SITES, SEASON_RENT_COPPER, plantable_herbs
 from core.merc_errand import MercErrand, errand_fee, format_clock, in_combat, is_outdoors
 from core.leveling import LevelUpResult, scaled_monster_xp
@@ -301,6 +303,7 @@ class MesaUrsinaApp:
 
         # 3. Modular Professions (Fishing + Mining) + Combat + 3D Catch Book + Simulated MMO Commons
         self.fishing = FishingSession()
+        self._pond_rod_tier = 1  # rod used for the current pond cast
         self.fishing_vis = FishingVisuals()
         self.mining = MiningSession()
         self.mining_vis = MiningVisuals()
@@ -1169,43 +1172,49 @@ class MesaUrsinaApp:
         self.inventory_ui.set_rent_errand_state(visible=vis, enabled=ok, label=label)
 
     def _rent_errand_button_state(self) -> tuple[bool, bool, str]:
-        """(visible, enabled, label) for the "send the mercenary to pay the garden rent" button."""
-        if not self.profile.garden.rent_due(self.world_history.calendar.total_hours):
+        """(visible, enabled, label) for the "send the mercenary to pay rent" button."""
+        due = self._leases_due()
+        if not due:
             return False, False, ""
         merc = self.active_mercenary
         if self._errand is not None:
             if self._errand.departing:
                 return False, False, ""
             nm = str(getattr(self._errand.merc, "name", "Mercenary")).split()[0]
-            return True, False, f"Garden rent due - {nm} is on an errand"
+            return True, False, f"Rent due - {nm} is on an errand"
         if merc is None or not merc.alive or merc.removed:
             return False, False, ""
         nm = str(merc.name).split()[0]
-        total = SEASON_RENT_COPPER + errand_fee([SEASON_RENT_COPPER])
+        rents = [SEASON_RENT_COPPER] * len(due)
+        total = sum(rents) + errand_fee(rents)
         if not is_outdoors(self.current_zone):
             return True, False, f"Go outdoors to send {nm} with the rent"
         if in_combat(merc, self.world_data.monsters):
             return True, False, f"{nm} can't leave during combat"
-        return True, True, f"Send {nm} to pay garden rent - {format_copper(total)}"
+        return True, True, f"Send {nm} to pay rent - {format_copper(total)}"
+
+    def _leases_due(self) -> list:
+        now = self.world_history.calendar.total_hours
+        return [lease for lease in (self.profile.garden, self.profile.pond) if lease.rent_due(now)]
 
     def _start_rent_errand(self) -> None:
-        """Pay the season's garden share through the mercenary, plus the trip fee."""
+        """Pay every due season share through the mercenary, plus the trip fee."""
         vis, ok, label = self._rent_errand_button_state()
         merc = self.active_mercenary
         if not vis or not ok or merc is None:
-            self.set_toast(label or "There is no garden rent to send.", 2.8)
+            self.set_toast(label or "There is no rent to send.", 2.8)
             return
-        fee = errand_fee([SEASON_RENT_COPPER])
+        due = self._leases_due()
+        rents = [SEASON_RENT_COPPER] * len(due)
+        fee = errand_fee(rents)
         first = merc.name.split()[0]
-        if not self.profile.currency.can_afford(SEASON_RENT_COPPER + fee):
-            self.set_toast(f"You need {format_copper(SEASON_RENT_COPPER + fee)} for the rent and {first}'s fee.", 3.2)
+        if not self.profile.currency.can_afford(sum(rents) + fee):
+            self.set_toast(f"You need {format_copper(sum(rents) + fee)} for the rent and {first}'s fee.", 3.2)
             return
-        paid, msg = self.profile.garden.pay_rent(self.profile.currency, self.world_history.calendar.total_hours)
-        if not paid:
-            self.set_toast(msg, 2.8)
-            return
+        for lease in due:
+            lease.pay_rent(self.profile.currency, self.world_history.calendar.total_hours)
         self.profile.currency.spend(fee)
-        note = f"{first} takes the garden rent to Bramwell ({format_copper(fee)} fee)."
+        note = f"{first} takes the rent to Bramwell ({format_copper(fee)} fee)."
         self._send_merc_away(merc, MercErrand.start(merc, 1, fee, kind="rent"), note)
 
     def _start_merc_errand(self) -> None:
@@ -4737,18 +4746,23 @@ class MesaUrsinaApp:
             from assets.items.tool_catalog import equipped_tool_tier
 
             rod_tier = equipped_tool_tier(self.profile.inventory, "fishing_rod")
-            ok, msg = self.fishing.try_cast(
-                self.player.x,
-                self.player.z,
-                self.player.facing_deg,
-                self.world_data,
-                st.phase_name,
-                self.profile,
-                tool_tier=rod_tier,
-            )
+            pond = self.profile.pond
+            if pond.unlocked and pond.near(self.player.x, self.player.z):
+                ok, msg = self._cast_into_pond(rod_tier)
+            else:
+                ok, msg = self.fishing.try_cast(
+                    self.player.x,
+                    self.player.z,
+                    self.player.facing_deg,
+                    self.world_data,
+                    st.phase_name,
+                    self.profile,
+                    tool_tier=rod_tier,
+                )
             if ok:
                 self.player.clear_emote()
-                self.fishing.wait_duration *= self.profile.emergence.fishing_wait_multiplier(self.fishing.biome)
+                if not self.fishing.from_pond:
+                    self.fishing.wait_duration *= self.profile.emergence.fishing_wait_multiplier(self.fishing.biome)
                 self.player.facing_deg = self.fishing.cast_deg
                 self.player.vx = 0.0
                 self.player.vz = 0.0
@@ -4757,6 +4771,10 @@ class MesaUrsinaApp:
         else:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
+                if self.fishing.from_pond:
+                    caught = self.profile.pond.next_catch(self._pond_rod_tier)
+                    if caught is not None:
+                        self.profile.pond.take(caught[0])
                 self._stash_ingredient(res.species.id, res.is_shiny)
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
                 prog_q, done_notices = self.quest_log.record_gather(
@@ -4783,7 +4801,7 @@ class MesaUrsinaApp:
                 )
                 if res.is_shiny or res.species.rarity in ("rare", "mythic"):
                     self.profile.emergence.record_event(
-                        f"You landed a {res.size_cm:.0f} cm {res.species.name} in {BIOME_DISPLAY_NAMES.get(res.species.biome, res.species.biome).title()}"
+                        f"You landed a {res.size_cm:.0f} cm {res.species.name} in {HABITAT_NAMES.get(res.species.biome, res.species.biome).title()}"
                     )
                     self.persist()
             elif msg:
@@ -4997,6 +5015,88 @@ class MesaUrsinaApp:
         anchor = SimpleNamespace(x=x, y=self.player.y, z=z)
         self.npc_menu_ui.open_menu("Plant which herb?", options, target=anchor)
 
+    def _cast_into_pond(self, rod_tier: int) -> tuple[bool, str]:
+        pond = self.profile.pond
+        now = self.world_history.calendar.total_hours
+        if not pond.ripe(now):
+            if pond.empty:
+                return False, "The pond is empty. Release some fish first."
+            return False, f"Nothing is biting yet - about {math.ceil(pond.hours_left(now))} hours to go."
+        caught = pond.next_catch(rod_tier)
+        if caught is None:
+            return False, "What's left in the pond needs a better rod."
+        _idx, species, size, shiny = caught
+        self._pond_rod_tier = rod_tier
+        # Bobber lands inside the rim, on the side the player stands.
+        cx, cz = POND_CENTER
+        bx = cx + max(-1.6, min(1.6, self.player.x - cx))
+        bz = cz + max(-1.1, min(1.1, self.player.z - cz))
+        target = (bx, self.world_scene.fish_pond.water_y, bz)
+        return True, self.fishing.cast_pond(self.player.x, self.player.z, target, (species, size, shiny), self.profile)
+
+    def _handle_fish_pond(self) -> None:
+        """[F] beside the inn pond: stock it, check on it or fish it."""
+        pond = self.profile.pond
+        now = self.world_history.calendar.total_hours
+        if self.fishing.is_active or (pond.unlocked and pond.ripe(now)):
+            self._handle_fish_button()
+        elif not pond.unlocked:
+            self.set_toast("This pond belongs to the inn. Ask Bramwell about it.", 3.0)
+        elif not pond.empty:
+            self.set_toast(f"The fish are still settling in - about {math.ceil(pond.hours_left(now))} hours to go.", 3.0)
+        elif pond.rent_due(now):
+            self.set_toast("Your pond share is due. Settle up with Bramwell before stocking.", 3.2)
+        else:
+            self._open_stocking_menu([])
+
+    def _open_stocking_menu(self, chosen: list[str], page: int = 0) -> None:
+        """Toggle 2-4 different fish, then release them."""
+        fish = stockable_fish(self.profile.inventory)
+        if len(fish) < MIN_STOCK:
+            self.set_toast(f"You need at least {MIN_STOCK} different fish in your pack to stock the pond.", 3.2)
+            return
+
+        def _toggle(fid: str) -> None:
+            if fid in chosen:
+                picked = [f for f in chosen if f != fid]
+            elif len(chosen) < MAX_STOCK:
+                picked = [*chosen, fid]
+            else:
+                picked = chosen
+                self.set_toast(f"The pond takes at most {MAX_STOCK} kinds.", 2.4)
+            self._open_stocking_menu(picked, page)
+
+        def _release() -> None:
+            level = self.profile.get_profession("fishing").level
+            ok, msg = self.profile.pond.stock(
+                chosen, self.profile.inventory, level, self.world_history.calendar.total_hours
+            )
+            self.set_toast(msg, 3.0)
+            if ok:
+                self.inventory_ui.refresh()
+                self.persist()
+
+        per_page = 5
+        pages = (len(fish) + per_page - 1) // per_page
+        options = [
+            NpcMenuOption(
+                f"{'[x]' if fid in chosen else '[ ]'} {name}",
+                lambda f=fid: _toggle(f),
+                ROW_COLOR_ACTION,
+                TXT_COLOR_GOLD if fid in chosen else TXT_COLOR_LIGHT,
+            )
+            for fid, name, _qty in fish[page * per_page : (page + 1) * per_page]
+        ]
+        if pages > 1:
+            options.append(
+                NpcMenuOption("More...", lambda: self._open_stocking_menu(chosen, (page + 1) % pages), ROW_COLOR_ALT, TXT_COLOR_GOLD)
+            )
+        if len(chosen) >= MIN_STOCK:
+            options.append(NpcMenuOption(f"Release {len(chosen)} fish", _release, ROW_COLOR_ALT, TXT_COLOR_GOLD))
+        x, z = POND_CENTER
+        anchor = SimpleNamespace(x=x, y=self.player.y, z=z)
+        self.npc_menu_ui.open_menu("Release which fish?", options, target=anchor)
+
     def _garden_menu_options(self, npc) -> list[NpcMenuOption]:
         """Bramwell's garden rows: ask for the bed, or pay a due season and hand it back."""
         plot = self.profile.garden
@@ -5056,6 +5156,66 @@ class MesaUrsinaApp:
         if plot.rent_due(now):
             rows.append(NpcMenuOption(f"Pay garden rent ({SEASON_RENT_COPPER}c)", _pay, ROW_COLOR_ACTION, TXT_COLOR_GOLD))
         rows.append(NpcMenuOption("Return the plot", _return, ROW_COLOR_ALT, TXT_COLOR_LIGHT))
+        return rows
+
+    def _pond_menu_options(self, npc) -> list[NpcMenuOption]:
+        """Bramwell's pond rows: ask for it, or pay a due season and hand it back."""
+        pond = self.profile.pond
+        now = self.world_history.calendar.total_hours
+
+        def _say(line: str) -> None:
+            self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(255, 228, 152))
+
+        def _confirm(title: str, yes) -> None:
+            self.npc_menu_ui.open_menu(
+                title,
+                [
+                    NpcMenuOption("Yes", yes, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+                    NpcMenuOption("No", lambda: _say("No harm done."), ROW_COLOR_LEAVE, TXT_COLOR_LIGHT),
+                ],
+                target=npc,
+            )
+
+        def _rent() -> None:
+            ok, msg = pond.agree(now, self.profile.currency)
+            if ok:
+                _say("It's yours. Mind the lilies.")
+                self.inventory_ui.refresh_currency()
+                self.persist()
+            self.set_toast(msg, 3.0)
+
+        def _ask() -> None:
+            fee = pond.entry_fee(now)
+            terms = f"{fee}c now for this season" if fee else "This season's on me"
+            _say(
+                f"There's a stone pond west of the inn. Put two or more sorts of fish in and see what comes of it. "
+                f"{terms}, then {SEASON_RENT_COPPER}c a season. Do you want it?"
+            )
+            _confirm(f"Rent the pond? ({fee}c)" if fee else "Rent the pond?", _rent)
+
+        def _pay() -> None:
+            ok, msg = pond.pay_rent(self.profile.currency, now)
+            if ok:
+                _say("Much obliged. The pond's yours for the season.")
+                self.inventory_ui.refresh_currency()
+                self.persist()
+            self.set_toast(msg, 3.0)
+
+        def _give_back() -> None:
+            pond.surrender()
+            _say("Fair enough. Ask if you want it again.")
+            self.persist()
+
+        def _return() -> None:
+            _say("Handing it back? " + ("No hard feelings." if pond.empty else "Whatever's swimming in it stays."))
+            _confirm("Return the pond?", _give_back)
+
+        if not pond.unlocked:
+            return [NpcMenuOption("Ask about the fish pond", _ask, ROW_COLOR_ACTION, TXT_COLOR_LIGHT)]
+        rows = []
+        if pond.rent_due(now):
+            rows.append(NpcMenuOption(f"Pay pond rent ({SEASON_RENT_COPPER}c)", _pay, ROW_COLOR_ACTION, TXT_COLOR_GOLD))
+        rows.append(NpcMenuOption("Return the pond", _return, ROW_COLOR_ALT, TXT_COLOR_LIGHT))
         return rows
 
     def _handle_herb_button(self) -> bool:
@@ -5445,6 +5605,7 @@ class MesaUrsinaApp:
         else:
             full_ix = resolve_contextual_interaction(
                 garden=self.profile.garden,
+                pond=self.profile.pond,
                 now_hours=self.world_history.calendar.total_hours,
                 zone=self.current_zone,
                 px=self.player.x,
@@ -5831,6 +5992,7 @@ class MesaUrsinaApp:
                         NpcMenuOption(st_lbl, self._handle_inn_room_stations, ROW_COLOR_ALT, TXT_COLOR_GOLD)
                     )
                 inn_opts.extend(self._garden_menu_options(near_npc))
+                inn_opts.extend(self._pond_menu_options(near_npc))
                 self.npc_menu_ui.open_menu(
                     near_npc.name,
                     inn_opts,
@@ -5976,6 +6138,8 @@ class MesaUrsinaApp:
             self._toggle_garden_gate()
         elif k == "garden":
             self._handle_garden_bed(ix.target)
+        elif k == "pond":
+            self._handle_fish_pond()
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":
@@ -6909,6 +7073,7 @@ class MesaUrsinaApp:
             tick_deposits(self.tomb_dungeon.all_deposits, dt)
         tick_herbs(self.world_data.herb_nodes, dt)
         self.world_scene.sync_garden(self.profile.garden, self.world_history.calendar.total_hours)
+        self.world_scene.sync_pond(self.profile.pond, self.world_history.calendar.total_hours)
 
         if self.catch_book.is_open:
             from ursina import scene
