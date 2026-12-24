@@ -254,6 +254,25 @@ def _unit_cone_model(sides: int = 7) -> str | Mesh:
     return _flat_cone_mesh(sides=sides, radius=1.0, height=1.0)
 
 
+_GRASS_BLADE_NAME = "_mesa_unit_grass_blade"
+
+
+def _unit_grass_blade_model() -> str | Mesh:
+    """A tapered blade (width 1, height 1) that bends toward +z, as three flat triangles."""
+    from ursina import application, mesh_importer
+
+    mesh = Mesh(
+        vertices=[(-0.5, 0.0, 0.0), (0.5, 0.0, 0.0), (-0.32, 0.64, 0.16), (0.32, 0.64, 0.16), (0.0, 0.96, 0.52)],
+        triangles=[(0, 1, 3), (0, 3, 2), (2, 3, 4)],
+    )
+    if getattr(application, "base", None) is None:
+        return mesh
+    if _GRASS_BLADE_NAME not in mesh_importer.imported_meshes:
+        mesh.name = _GRASS_BLADE_NAME
+        mesh_importer.imported_meshes[_GRASS_BLADE_NAME] = mesh
+    return _GRASS_BLADE_NAME
+
+
 def _unit_ellipsoid_model(segs: int = 8, rings: int = 4) -> str | Mesh:
     """Return a cached unit-scale (rx=1, ry=1, rz=1) registered model name for low-poly ellipsoids."""
     key = (segs, rings)
@@ -316,9 +335,10 @@ _EVERGREEN_RGB = tuple(rgb for pair in _PINE_PALETTES for rgb in pair) + (
 
 _EVERGREEN_TOP_RGB = tuple(pair[1] for pair in _PINE_PALETTES)
 _WINTER_WOOD = ((111, 73, 47), (85, 53, 33))
+_DRY_GRASS_RGB = ((222, 196, 124), (198, 168, 102))
 # Wildflower and sunflower parts, gone for the winter
 _TENDER_RGB = ((54, 142, 72), (252, 218, 78), (184, 138, 250), (248, 118, 132), (116, 224, 248), (74, 136, 56), (252, 212, 46), (96, 58, 31))
-_SEASON_FOLIAGE = Foliage(_DECIDUOUS_RGB, _EVERGREEN_RGB, _EVERGREEN_TOP_RGB, _WINTER_WOOD, _TENDER_RGB)
+_SEASON_FOLIAGE = Foliage(_DECIDUOUS_RGB, _EVERGREEN_RGB, _EVERGREEN_TOP_RGB, _WINTER_WOOD + _DRY_GRASS_RGB, _TENDER_RGB)
 
 # Desert cactus greens & blossom accents
 _CACTUS_PALETTES = [
@@ -3994,6 +4014,31 @@ class WorldScene:
                 parent=piv,
             )
 
+    def _add_dry_grass(self, prx: float, prz: float) -> None:
+        """Wisps of straw across the prairie, stripped outside winter. Own RNG, so other props do not move."""
+        rng = np.random.default_rng(51877)
+        blade = _unit_grass_blade_model()
+        patches = [(prx + float(rng.uniform(-46.0, 48.0)), prz + float(rng.uniform(-40.0, 44.0))) for _ in range(260)]
+        for cx, cz in [c for c in patches for _ in range(3)]:  # three wisps to a patch
+            x = cx + float(rng.uniform(-0.55, 0.55))
+            z = cz + float(rng.uniform(-0.55, 0.55))
+            y = float(sample_terrain_height(x, z))
+            if y < float(sample_water_level(x, z)) + 0.16:
+                continue
+            sc = float(rng.uniform(0.75, 1.25))
+            piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=float(rng.uniform(0.0, 360.0)))
+            for k, height in enumerate((0.46, 0.34, 0.27)):
+                # Each blade leaves the shared root in its own direction and droops toward the tip
+                Entity(
+                    parent=piv,
+                    model=blade,
+                    scale=(0.042 * sc, height * sc, height * sc),
+                    rotation=(0.0, k * 127.0 + float(rng.uniform(-25.0, 25.0)), 0.0),
+                    color=color.rgb32(*_DRY_GRASS_RGB[k % 2]),
+                    shader=lit_with_shadows_shader,
+                    double_sided=True,
+                )
+
     def _build_extra_biome_props(self, rng: np.random.Generator) -> None:
         """Populate all 11 biomes with rich, chunk-batched stationary props (0 extra draw calls)."""
 
@@ -4013,6 +4058,7 @@ class WorldScene:
             self._box((sx, sy + h_sf * 0.5, sz), (0.10, h_sf, 0.10), (74, 136, 56))
             self._box((sx, sy + h_sf + 0.08, sz), (0.44, 0.44, 0.12), (252, 212, 46), rot_y=float(rng.uniform(-35, 35)))
             self._box((sx, sy + h_sf + 0.08, sz), (0.20, 0.20, 0.15), (96, 58, 31), rot_y=float(rng.uniform(-35, 35)))
+        self._add_dry_grass(prx, prz)
         # --- 3. CORAL COVE: Pirate-looted ships, floating crates/barrels/boxes, boats, palms & beach items ---
         coa_x, coa_z = COAST_CENTER
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER

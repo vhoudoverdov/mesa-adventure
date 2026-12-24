@@ -19,10 +19,11 @@ class Foliage(NamedTuple):
     deciduous: tuple[Rgb, ...]
     evergreen: tuple[Rgb, ...]
     evergreen_top: tuple[Rgb, ...]
-    winter_wood: tuple[Rgb, ...]   # limbs only shown in winter
+    winter_wood: tuple[Rgb, ...]   # limbs and dry grass, only shown in winter
     tender: tuple[Rgb, ...]        # gone in winter
 
 RECOLOURED: tuple[str, ...] = ("summer", "autumn", "winter")
+_WINTER_ABSENT: tuple[str, ...] = ("butterfly",)
 
 _AUTUMN_LEAVES: tuple[Rgb, ...] = ((214, 132, 40), (190, 76, 46), (232, 172, 56), (168, 92, 48))
 _DRY_GRASS = np.array([0.66, 0.50, 0.22], dtype=np.float32)
@@ -40,6 +41,16 @@ def _code(rgb: np.ndarray) -> np.ndarray:
 
 def _codes(colours) -> np.ndarray:
     return _code(np.array(list(dict.fromkeys(colours)), dtype=np.int64).reshape(-1, 3))
+
+
+def shelter_for_season(roster: list, sheltered: list, season: str) -> None:
+    """Move summer-only creatures out of `roster` for the winter, and back again afterwards (both in place)."""
+    if look_of(season) == "winter":
+        sheltered.extend(m for m in roster if m.species_id in _WINTER_ABSENT)
+        roster[:] = [m for m in roster if m.species_id not in _WINTER_ABSENT]
+    elif sheltered:
+        roster.extend(sheltered)
+        sheltered.clear()
 
 
 def recolour_props(buf: np.ndarray, season: str, foliage: Foliage) -> np.ndarray:
@@ -90,5 +101,7 @@ def recolour_ground(rgb: np.ndarray, season: str) -> np.ndarray:
     target, amount = (_DRY_GRASS, 0.45) if look == "autumn" else (_SNOW, 0.93)
     # Keep a little of the ground's own light and shade so snow does not read as flat paint
     shade = 1.0 + (g - 0.60)[..., None] * (0.45 if look == "winter" else 0.0)
+    if look == "winter":
+        amount = amount - 0.34 * np.clip((r / safe - 0.92) / 0.14, 0.0, 1.0)
     w = (grass * amount)[..., None]
     return (rgb * (1.0 - w) + np.clip(target * shade, 0.0, 1.0) * w).astype(rgb.dtype)
