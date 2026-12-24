@@ -99,8 +99,8 @@ def emit_bow_3d(emit: PartEmitter, item_obj: Any, *, orientation: str = "wiki") 
         emit((0.0, 0.13 * s, 0.12), (0.084, 0.044, 0.094), trim)
         emit((0.0, -0.13 * s, 0.12), (0.084, 0.044, 0.094), trim)
         for sgn in (1.0, -1.0):
-            emit((0.0, sgn * h_mid * s, 0.12 - x_bow * 0.45 * s), (0.056, h_mid * 0.96 * s, limb_w * 0.76), wood, rot=(sgn * 18.0, 0.0, 0.0))
-            tip_ang = sgn * (-16.0 if profile == "recurve" else 34.0)
+            emit((0.0, sgn * h_mid * 0.78 * s, 0.12 - x_bow * 0.45 * s), (0.056, h_mid * 1.05 * s, limb_w * 0.76), wood, rot=(sgn * -18.0, 0.0, 0.0))
+            tip_ang = sgn * (-16.0 if profile == "recurve" else -34.0)
             emit((0.0, sgn * (h_mid + h_tip) * 0.50 * s, 0.12 - x_tip * 0.55 * s), (0.042, (h_tip - h_mid) * 1.15 * s, limb_w * 0.60), _scale_rgb(wood, 1.12), rot=(tip_ang, 0.0, 0.0))
             emit((0.0, sgn * h_tip * s, 0.12 - x_tip * 0.72 * s), (0.062, 0.062, 0.066), trim)
         str_z = 0.12 - x_tip * 0.72 * s
@@ -116,8 +116,8 @@ def emit_bow_3d(emit: PartEmitter, item_obj: Any, *, orientation: str = "wiki") 
     emit((0.0, cy + 0.16, 0.0), (0.12, 0.055, 0.132), trim)
     emit((0.0, cy - 0.16, 0.0), (0.12, 0.055, 0.132), trim)
     for sgn in (1.0, -1.0):
-        emit((-x_bow * 0.45, cy + sgn * h_mid * 0.78, 0.0), (limb_w, h_mid * 1.05, 0.088), wood, rot=(0.0, 0.0, sgn * 18.0))
-        tip_rot = sgn * (-14.0 if profile == "recurve" else 34.0)
+        emit((-x_bow * 0.45, cy + sgn * h_mid * 0.78, 0.0), (limb_w, h_mid * 1.05, 0.088), wood, rot=(0.0, 0.0, sgn * -18.0))
+        tip_rot = sgn * (-14.0 if profile == "recurve" else -34.0)
         emit((-(x_bow * 0.45 + x_tip) * 0.55, cy + sgn * (h_mid * 0.85 + h_tip * 0.55) * 0.68, 0.0), (limb_w * 0.80, (h_tip - h_mid) * 1.18, 0.064), _scale_rgb(wood, 1.12), rot=(0.0, 0.0, tip_rot))
         emit((-x_tip, cy + sgn * h_tip, 0.0), (0.09, 0.085, 0.098), trim)
     # Taut bowstring spanning tip-to-tip
@@ -305,8 +305,8 @@ def emit_profession_tool_3d(emit: PartEmitter, item_obj: Any, *, orientation: st
         emit((0.0, 0.20, 0.0), (0.10, 0.42, 0.10), wood_dk)
         emit((0.0, 0.44, 0.0), (0.126, 0.07, 0.126), a_rgb)
         emit((0.11, 0.32, 0.0), (0.14, 0.13, 0.124), a_rgb)
-        emit((0.02, 0.76, 0.0), (0.074, 0.64, 0.074), p_rgb, rot=(0.0, 0.0, -5.0))
-        emit((0.08, 1.32, 0.0), (0.050, 0.56, 0.050), p_hi, rot=(0.0, 0.0, -11.0))
+        emit((0.02, 0.76, 0.0), (0.074, 0.64, 0.074), p_rgb, rot=(0.0, 0.0, 5.0))
+        emit((0.08, 1.32, 0.0), (0.050, 0.56, 0.050), p_hi, rot=(0.0, 0.0, 11.0))
         emit((0.15, 1.62, 0.0), (0.072, 0.06, 0.072), a_rgb)
         emit((0.15, 1.34, 0.0), (0.018, 0.56, 0.018), (228, 232, 240))
         emit((0.15, 1.04, 0.0), (0.11, 0.12, 0.11), (228, 56, 48))
@@ -315,9 +315,9 @@ def emit_profession_tool_3d(emit: PartEmitter, item_obj: Any, *, orientation: st
         # Crescent herbalist sickle with stepped Z spine & curved blade
         emit((0.0, 0.24, 0.0), (0.095, 0.50, 0.095), a_rgb)
         emit((0.0, 0.50, 0.0), (0.13, 0.08, 0.13), wood_dk)
-        emit((0.06, 0.76, 0.0), (0.12, 0.48, 0.074), p_rgb, rot=(0.0, 0.0, -14.0))
-        emit((0.24, 1.04, 0.0), (0.42, 0.13, 0.054), p_hi, rot=(0.0, 0.0, 26.0))
-        emit((0.46, 0.96, 0.0), (0.24, 0.095, 0.074), p_rgb, rot=(0.0, 0.0, 62.0))
+        emit((0.06, 0.76, 0.0), (0.12, 0.48, 0.074), p_rgb, rot=(0.0, 0.0, 14.0))
+        emit((0.24, 0.99, 0.0), (0.42, 0.13, 0.054), p_hi, rot=(0.0, 0.0, 26.0))
+        emit((0.46, 0.91, 0.0), (0.24, 0.095, 0.074), p_rgb, rot=(0.0, 0.0, 62.0))
 
 
 # ---------------------------------------------------------------------------------------------------------------------

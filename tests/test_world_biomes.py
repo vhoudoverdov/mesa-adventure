@@ -148,6 +148,24 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertGreater(alpine_noon.sun_rgb[2], mesa_noon.sun_rgb[2])   # Alpine sun is cooler blue
         self.assertTrue(alpine_noon.sun_rgb[0] < mid_noon.sun_rgb[0] < mesa_noon.sun_rgb[0])
 
+    def test_shadow_anchor_moves_in_whole_light_space_texels(self) -> None:
+        import math
+
+        from world.atmosphere import SHADOW_FILM_SIZE, SHADOW_MAP_SIZE, snap_to_shadow_texels
+
+        texel = SHADOW_FILM_SIZE / SHADOW_MAP_SIZE
+        lx, ly, lz = sample_sky_state(23.0).sun_dir
+        flat = math.hypot(lx, lz)
+        right = (lz / flat, 0.0, -lx / flat)
+        up = (ly * right[2], lz * right[0] - lx * right[2], -ly * right[0])
+        for step in range(20):
+            anchor = (16.0 + 0.17 * step, 1.0 + 0.03 * step, 138.0 + 0.11 * step)
+            snapped = snap_to_shadow_texels(anchor, (lx, ly, lz))
+            self.assertLess(math.dist(anchor, snapped), texel)
+            for axis in (right, up):
+                texels = sum(a * b for a, b in zip(snapped, axis)) / texel
+                self.assertAlmostEqual(texels, round(texels), places=6)
+
     def test_camp_validation_and_persistence(self) -> None:
         # Rejects water (canyon riverbed at x=-1.2, z=0.0)
         ok_w, msg_w, _ = self.world.validate_camp_spot(-1.2, 0.0)

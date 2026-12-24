@@ -13,6 +13,9 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from world.mesh_utils import release_static_mesh_buffers
 
 
+SHADOW_FILM_SIZE = 44.0
+SHADOW_MAP_SIZE = 512
+
 _FIXED_LIT_FRAGMENT = """#version 150
 uniform struct {
     vec4 position;
@@ -35,7 +38,6 @@ uniform struct {
 
 in vec3 vpos;
 in vec3 norm;
-in vec4 shad[1];
 in vec4 vertex_color;
 
 out vec4 p3d_FragColor;
@@ -58,7 +60,9 @@ void main() {
     // Properly negative slope-scaled shadow bias (fixes Ursina's inverted += bias that caused
     // view-dependent self-shadowing flips & shadow acne when orbiting the camera!).
     float bias = max(0.0045 * (1.0 - NdotL), 0.0020);
-    vec4 sc = shad[0];
+    // Normal-offset: look the shadow up a little above the surface, so slopes lit at a grazing angle
+    // (dawn sun, night moon) don't shadow themselves in stripes. About two shadow-map texels.
+    vec4 sc = p3d_LightSource[0].shadowViewMatrix * vec4(vpos + N * 0.15, 1.0);
     float lit_factor = 1.0;
     if (sc.w > 0.0) {
         vec3 proj = sc.xyz / sc.w;
@@ -401,6 +405,30 @@ def apply_blood_moon(st: SkyState, amount: float) -> SkyState:
     )
 
 
+def snap_to_shadow_texels(
+    anchor: tuple[float, float, float],
+    light_dir: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """Move the shadow frustum anchor in whole shadow-map texels, as seen by the light. Pure.
+
+    The texel grid is tilted with the light, so rounding world x/y/z still shifts it by a fraction of
+    a texel as the player walks, which makes shadow edges and acne crawl.
+    """
+    dx, dy, dz = light_dir
+    flat = math.hypot(dx, dz) or 1.0
+    right = (dz / flat, 0.0, -dx / flat)
+    up = (dy * right[2], dz * right[0] - dx * right[2], -dy * right[0])
+    texel = SHADOW_FILM_SIZE / SHADOW_MAP_SIZE
+    out = [0.0, 0.0, 0.0]
+    for axis, step in ((right, texel), (up, texel), (light_dir, 0.0)):
+        d = sum(a * b for a, b in zip(anchor, axis))
+        if step:
+            d = round(d / step) * step
+        for i in range(3):
+            out[i] += axis[i] * d
+    return (out[0], out[1], out[2])
+
+
 def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
     """Create a smooth radial polygon disc in the XY plane facing -Z/+Z (for sun, moon, craters, coronas)."""
     verts: list[Vec3] = [Vec3(0.0, 0.0, 0.0)]
@@ -416,6 +444,16 @@ def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
     m = Mesh(vertices=verts, triangles=tris, mode="triangle")
     release_static_mesh_buffers(m)
     return m
+
+
+class _SunLight(DirectionalLight):
+    """The sun/moon light, whose shadow caster and frustum only `AtmosphereController` sets.
+
+    Ursina's `DirectionalLight` assigns `.shadows` again a frame after `__init__`, which switched our
+    shadows off after every fresh launch until a zone change turned them back on. Ignore that write.
+    """
+
+    shadows = property(lambda self: True, lambda self, value: None)
 
 
 class AtmosphereController:
@@ -436,14 +474,13 @@ class AtmosphereController:
         # Directional Sun/Moon with real-time shadow mapping.
         # Ensure our fixed lit shader (negative slope-scaled shadow bias + proper ambient) is installed.
         install_fixed_lit_shader()
-        # Pass shadows=False to __init__ so Ursina's delayed update_bounds() does not overwrite our
-        # tight 44x44 frustum, and set high priority so sun_light always owns p3d_LightSource[0].
+        # `_SunLight` keeps Ursina's delayed setup from touching our tight 44x44 frustum; set high priority so sun_light always owns p3d_LightSource[0].
         self.sun_pivot = Entity()
-        self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=False)
+        self.sun_light = _SunLight(parent=self.sun_pivot)
         self.sun_light.shadow_map_resolution = Vec2(1024, 1024)
         self.sun_light._light.setPriority(100)
-        self.sun_light._light.setShadowCaster(True, 512, 512)
-        self.sun_light._light.get_lens().set_film_size(44, 44)
+        self.sun_light._light.setShadowCaster(True, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
+        self.sun_light._light.get_lens().set_film_size(SHADOW_FILM_SIZE, SHADOW_FILM_SIZE)
         self.sun_light._light.get_lens().set_near_far(-40, 80)
 
         self.ambient_light = AmbientLight()
@@ -569,8 +606,8 @@ class AtmosphereController:
         self._outdoor_enabled = enabled
         self.sky_dome.enabled = enabled
         if enabled:
-            self.sun_light._light.setShadowCaster(True, 512, 512)
-            self.sun_light._light.get_lens().set_film_size(44, 44)
+            self.sun_light._light.setShadowCaster(True, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
+            self.sun_light._light.get_lens().set_film_size(SHADOW_FILM_SIZE, SHADOW_FILM_SIZE)
             self.sun_light._light.get_lens().set_near_far(-40, 80)
         else:
             self.sun_light._light.setShadowCaster(False)
@@ -682,13 +719,6 @@ class AtmosphereController:
 
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos
-        # Snap shadow frustum anchor to 0.5u grid to eliminate sub-texel shadow shimmer while moving
-        self.sun_pivot.position = Vec3(
-            round(anchor_pos.x * 2.0) * 0.5,
-            round(anchor_pos.y * 2.0) * 0.5,
-            round(anchor_pos.z * 2.0) * 0.5,
-        )
-
         # Update sky dome vertex colors ONLY when time/biome visibly changes (avoids 60Hz Mesh.generate() stall!)
         sky_key = (int(round(time_of_day * 40.0)), int(round(blood * 24.0))) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in BIOME_IDS)
         if sky_key != self._last_sky_key:
@@ -766,6 +796,7 @@ class AtmosphereController:
         # Keep the shadow-casting directional light at >= 19 deg elevation so sunset/dawn never
         # produces grazing-angle shadow streaks across flat ground (visual sun disc still sets fully!).
         light_dir = Vec3(sdir.x, max(0.32, sdir.y), sdir.z).normalized()
+        self.sun_pivot.position = Vec3(*snap_to_shadow_texels(tuple(anchor_pos), tuple(light_dir)))
         self.sun_light.position = light_dir * 32.0
         self.sun_light.look_at(Vec3(0, 0, 0), up=Vec3(0, 1, 0))
         self.sun_light.color = color.rgb32(int(sun_r * 255), int(sun_g * 255), int(sun_b * 255))

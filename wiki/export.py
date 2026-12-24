@@ -2613,8 +2613,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 ):
                     a_hi = tuple(min(255, int(c * 1.12 + 10)) for c in a_rgb)
                     for side in (-1.0, 1.0):
-                        parts.append(_diorama_part("cube", (side * 0.42, 0.98, -0.04), (0.07, 0.36, 0.22), a_hi, rot=(-16, 0, side * -26)))
-                        parts.append(_diorama_part("cube", (side * 0.49, 1.15, -0.11), (0.055, 0.24, 0.15), a_rgb, rot=(-22, 0, side * -34)))
+                        parts.append(_diorama_part("cube", (side * 0.42, 0.98, -0.04), (0.07, 0.36, 0.22), a_hi, rot=(-16, 0, side * 26)))
+                        parts.append(_diorama_part("cube", (side * 0.49, 1.15, -0.11), (0.055, 0.24, 0.15), a_rgb, rot=(-22, 0, side * 34)))
 
         elif slot == "chest":
             # Humanoid torso armor displayed on a sturdy timber armor-stand peg seated into the torso
