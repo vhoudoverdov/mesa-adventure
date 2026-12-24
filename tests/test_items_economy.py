@@ -816,54 +816,47 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         items = wiki_data["items"]
         self.assertGreaterEqual(len(items), 110)
 
-        def _world_aabb(node: dict) -> tuple[float, float, float, float, float, float]:
-            px, py, pz = node.get("p", [0.0, 0.0, 0.0])
+        def _obb(node: dict):
+            # Match `wiki/app.js`: Euler YXZ with (rx, ry, -rz)
             rx, ry, rz = node.get("r", [0.0, 0.0, 0.0])
-            sx, sy, sz = node.get("s", [1.0, 1.0, 1.0])
-            # Match `wiki/app.js` line 139-140: Euler YXZ with (rx, ry, -rz)
             ax, ay, az = math.radians(rx), math.radians(ry), -math.radians(rz)
-            cx, s_x = math.cos(ax), math.sin(ax)
-            cy, s_y = math.cos(ay), math.sin(ay)
-            cz, s_z = math.cos(az), math.sin(az)
-            hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
-            xs: list[float] = []
-            ys: list[float] = []
-            zs: list[float] = []
-            for dx in (-hx, hx):
-                for dy in (-hy, hy):
-                    for dz in (-hz, hz):
-                        # Intrinsic YXZ == apply Z, then X, then Y
-                        x1 = dx * cz - dy * s_z
-                        y1 = dx * s_z + dy * cz
-                        z1 = dz
-                        y2 = y1 * cx - z1 * s_x
-                        z2 = y1 * s_x + z1 * cx
-                        x2 = x1
-                        x3 = x2 * cy + z2 * s_y
-                        z3 = -x2 * s_y + z2 * cy
-                        y3 = y2
-                        xs.append(px + x3)
-                        ys.append(py + y3)
-                        zs.append(pz + z3)
-            return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
-
-        def _aabb_touches(a, b, tol: float = 0.015) -> bool:
-            return (
-                a[0] <= b[1] + tol and a[1] >= b[0] - tol
-                and a[2] <= b[3] + tol and a[3] >= b[2] - tol
-                and a[4] <= b[5] + tol and a[5] >= b[4] - tol
+            cx, sx, cy, sy, cz, sz = math.cos(ax), math.sin(ax), math.cos(ay), math.sin(ay), math.cos(az), math.sin(az)
+            axes = (
+                (cy * cz + sy * sx * sz, cx * sz, cy * sx * sz - sy * cz),
+                (sy * sx * cz - cy * sz, cx * cz, sy * sz + cy * sx * cz),
+                (sy * cx, -sx, cy * cx),
             )
+            return node.get("p", [0.0, 0.0, 0.0]), axes, [v * 0.5 for v in node.get("s", [1.0, 1.0, 1.0])]
+
+        def _dot(u, v) -> float:
+            return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+
+        def _boxes_touch(a, b, tol: float = 0.015) -> bool:
+            # Separating-axis test on the rotated boxes (axis-aligned bounds would hide gaps)
+            delta = [b[0][i] - a[0][i] for i in range(3)]
+            crosses = [
+                (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                for u in a[1] for v in b[1]
+            ]
+            for axis in (*a[1], *b[1], *crosses):
+                length = math.sqrt(_dot(axis, axis))
+                if length < 1e-8:
+                    continue
+                reach = sum(abs(_dot(box[1][i], axis)) * box[2][i] for box in (a, b) for i in range(3))
+                if abs(_dot(delta, axis)) > reach + tol * length:
+                    return False
+            return True
 
         for it in items:
             parts = it["model"].get("ch", [])
             self.assertGreaterEqual(len(parts), 2, f"Item {it['id']} has too few 3D parts")
-            boxes = [_world_aabb(p) for p in parts]
+            boxes = [_obb(p) for p in parts]
             visited = {0}
             queue = [0]
             while queue:
                 cur = queue.pop()
                 for nxt in range(len(boxes)):
-                    if nxt not in visited and _aabb_touches(boxes[cur], boxes[nxt]):
+                    if nxt not in visited and _boxes_touch(boxes[cur], boxes[nxt]):
                         visited.add(nxt)
                         queue.append(nxt)
             self.assertEqual(
