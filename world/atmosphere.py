@@ -15,7 +15,7 @@ from world.mesh_utils import release_static_mesh_buffers
 
 SHADOW_FILM_SIZE = 44.0
 SHADOW_MAP_SIZE = 512
-SHADOW_SUN_STEP_DEG = 0.25  # the shadow light turns in steps this big (one every ~1.8 s on the LIVE clock)
+SHADOW_SUN_STEP_DEG = 1.0  # the shadow light turns in steps this big (one every 4-5 s by day on the LIVE clock)
 
 _FIXED_LIT_FRAGMENT = """#version 150
 uniform struct {
