@@ -885,6 +885,7 @@ HEAD_RIG_SPECS: dict[str, tuple[float, float, float, float, float, float, float]
     "barbarian": (0.190, 0.380, 0.48, 0.48, 0.48, 0.52, 0.045),
     "rogue":     (0.210, 0.400, 0.50, 0.50, 0.50, 0.52, 0.065),
     "mage":      (0.210, 0.436, 0.50, 0.52, 0.58, 0.56, 0.065),
+    "bard":      (0.180, 0.370, 0.48, 0.50, 0.48, 0.52, 0.035),
 }
 
 #: Caster headgear that wears a Fennick-style bent pointed wizard hat.
