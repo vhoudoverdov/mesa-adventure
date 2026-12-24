@@ -129,6 +129,13 @@ _TERRAIN_GRID_DIV = 6
 _TERRAIN_GRID_SPAN = 468.0 / _TERRAIN_GRID_DIV
 
 
+def _ground_patch_weight(x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """0..1 mix between a biome's two ground materials at world `(x, z)`, eased over ~2 terrain cells."""
+    n = 0.50 + 0.30 * np.sin(x * 0.21 + 0.4) * np.cos(z * 0.19 - 0.3) + 0.20 * np.sin(x * 0.47 - z * 0.41)
+    t = np.clip((n - 0.30) / 0.40, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 def _set_enabled(ent: Entity, vis: bool) -> None:
     """Only invoke Ursina's expensive .enabled setter when visibility actually changes."""
     if ent.enabled != vis:
@@ -796,38 +803,36 @@ class WorldScene:
         c_alp = (np.array([234.0, 244.0, 255.0]) * par + np.array([216.0, 230.0, 248.0]) * (1.0 - par))
         c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
 
-        # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches (smooth blend)
-        avg_x = tris[:, :, 0].mean(axis=1)
-        avg_z = tris[:, :, 2].mean(axis=1)
-        patch_n = (
-            0.50
-            + 0.30 * np.sin(avg_x * 0.21 + 0.4) * np.cos(avg_z * 0.19 - 0.3)
-            + 0.20 * np.sin(avg_x * 0.47 - avg_z * 0.41)
-        )
-        patch_w = np.clip((patch_n - 0.40) / 0.20, 0.0, 1.0)
-        patch_w = (patch_w * patch_w * (3.0 - 2.0 * patch_w))[:, None]
+        # Two-material ground patches (snow/grass, gold/sage, stone/gravel...) are mixed per *vertex*, so
+        # the GPU feathers each seam across neighbouring facets instead of stepping along triangle edges.
+        patch_w = _ground_patch_weight(tris[:, :, 0], tris[:, :, 2])[..., None]
+
+        def patched(c_from: np.ndarray, c_to: np.ndarray) -> np.ndarray:
+            return c_from[:, None, :] * (1.0 - patch_w) + c_to[:, None, :] * patch_w
+
+        # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
         c_tai_snow = (np.array([220.0, 232.0, 240.0]) * par + np.array([200.0, 216.0, 228.0]) * (1.0 - par))
         c_tai_grass = (np.array([64.0, 124.0, 80.0]) * par + np.array([50.0, 104.0, 68.0]) * (1.0 - par))
-        c_tai = c_tai_snow * (1.0 - patch_w) + c_tai_grass * patch_w
-        c_tai = np.where(steep[:, None], np.array([86.0, 102.0, 114.0]), c_tai)
+        c_tai = patched(c_tai_snow, c_tai_grass)
+        c_tai = np.where(steep[:, None, None], np.array([86.0, 102.0, 114.0]), c_tai)
 
         # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
         c_pra_gold = (np.array([196.0, 184.0, 86.0]) * par + np.array([182.0, 170.0, 76.0]) * (1.0 - par))
         c_pra_sage = (np.array([154.0, 176.0, 82.0]) * par + np.array([140.0, 162.0, 74.0]) * (1.0 - par))
-        c_pra = c_pra_gold * (1.0 - patch_w) + c_pra_sage * patch_w
+        c_pra = patched(c_pra_gold, c_pra_sage)
 
         # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
         c_dwa_stone = (np.array([122.0, 124.0, 132.0]) * par + np.array([106.0, 110.0, 118.0]) * (1.0 - par))
         c_dwa_gravel = (np.array([146.0, 126.0, 108.0]) * par + np.array([132.0, 112.0, 96.0]) * (1.0 - par))
-        c_dwa = c_dwa_stone * (1.0 - patch_w) + c_dwa_gravel * patch_w
-        c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
-        dwa_hi = np.clip((avg_y - 3.30) / 0.65, 0.0, 1.0)[:, None]
+        c_dwa = patched(c_dwa_stone, c_dwa_gravel)
+        c_dwa = np.where(steep[:, None, None], np.array([76.0, 80.0, 90.0]), c_dwa)
+        dwa_hi = np.clip((avg_y - 3.30) / 0.65, 0.0, 1.0)[:, None, None]
         c_dwa = c_dwa * (1.0 - dwa_hi) + np.array([156.0, 162.0, 172.0]) * dwa_hi
 
         # Lantern Fen: boggy dark peat & mossy marsh hummocks
         c_fen_moss = (np.array([58.0, 116.0, 76.0]) * par + np.array([48.0, 98.0, 66.0]) * (1.0 - par))
         c_fen_peat = (np.array([68.0, 76.0, 56.0]) * par + np.array([56.0, 64.0, 48.0]) * (1.0 - par))
-        c_fen = c_fen_peat * (1.0 - patch_w) + c_fen_moss * patch_w
+        c_fen = patched(c_fen_peat, c_fen_moss)
 
         # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
         c_bad = (np.array([196.0, 174.0, 140.0]) * par + np.array([180.0, 158.0, 126.0]) * (1.0 - par))
@@ -839,7 +844,7 @@ class WorldScene:
         # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
         c_hol_moss = (np.array([68.0, 112.0, 118.0]) * par + np.array([56.0, 96.0, 104.0]) * (1.0 - par))
         c_hol_viol = (np.array([96.0, 78.0, 128.0]) * par + np.array([82.0, 66.0, 112.0]) * (1.0 - par))
-        c_hol = c_hol_moss * (1.0 - patch_w) + c_hol_viol * patch_w
+        c_hol = patched(c_hol_moss, c_hol_viol)
 
         # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
         c_cal = (np.array([48.0, 44.0, 54.0]) * par + np.array([38.0, 34.0, 44.0]) * (1.0 - par))
@@ -857,37 +862,38 @@ class WorldScene:
         cin_r = np.hypot(cx_t - CINDERSTEAD_CENTER[0], cz_t - CINDERSTEAD_CENTER[1])
         c_cin_ash = (np.array([86.0, 88.0, 90.0]) * par + np.array([68.0, 70.0, 72.0]) * (1.0 - par))
         c_cin_soot = (np.array([62.0, 64.0, 62.0]) * par + np.array([50.0, 52.0, 52.0]) * (1.0 - par))
-        c_cin = c_cin_ash * (1.0 - patch_w) + c_cin_soot * patch_w
-        crater_w = np.clip((9.8 - cin_r) / 2.6, 0.0, 1.0)[:, None]
+        c_cin = patched(c_cin_ash, c_cin_soot)
+        crater_w = np.clip((9.8 - cin_r) / 2.6, 0.0, 1.0)[:, None, None]
         c_cin_crater = np.array([66.0, 88.0, 64.0]) * par + np.array([48.0, 64.0, 48.0]) * (1.0 - par)
-        c_cin = c_cin * (1.0 - crater_w) + c_cin_crater * crater_w
-        c_cin = np.where(steep[:, None], np.array([54.0, 52.0, 56.0]), c_cin)
+        c_cin = c_cin * (1.0 - crater_w) + c_cin_crater[:, None, :] * crater_w
+        c_cin = np.where(steep[:, None, None], np.array([54.0, 52.0, 56.0]), c_cin)
 
+        # (triangles, 3 vertices, rgb)
         tri_rgb = (
-            c_mesa * wm[:, None]
-            + c_val * wv[:, None]
-            + c_alp * wa[:, None]
-            + c_tai * wt[:, None]
-            + c_pra * wp[:, None]
-            + c_dwa * wd[:, None]
-            + c_fen * wfen[:, None]
-            + c_bad * wbad[:, None]
-            + c_coa * wcoa[:, None]
-            + c_hol * whol[:, None]
-            + c_cal * wcal[:, None]
-            + c_df * wdf[:, None]
-            + c_cw * wcw[:, None]
-            + c_cin * wcin[:, None]
+            c_mesa[:, None, :] * wm[:, None, None]
+            + c_val[:, None, :] * wv[:, None, None]
+            + c_alp[:, None, :] * wa[:, None, None]
+            + c_tai * wt[:, None, None]
+            + c_pra * wp[:, None, None]
+            + c_dwa * wd[:, None, None]
+            + c_fen * wfen[:, None, None]
+            + c_bad[:, None, :] * wbad[:, None, None]
+            + c_coa[:, None, :] * wcoa[:, None, None]
+            + c_hol * whol[:, None, None]
+            + c_cal[:, None, :] * wcal[:, None, None]
+            + c_df[:, None, :] * wdf[:, None, None]
+            + c_cw[:, None, :] * wcw[:, None, None]
+            + c_cin * wcin[:, None, None]
         ) / 255.0
         # Gallowmere Cemetery: a distinct patch of cold, violet-grey grave earth
-        grave_w = cemetery_blend(cx_t, cz_t, inner=1.04, outer=1.34)[:, None]
+        grave_w = cemetery_blend(cx_t, cz_t, inner=1.04, outer=1.34)[:, None, None]
         grave_rgb = np.array([92.0, 80.0, 94.0]) * par + np.array([68.0, 60.0, 72.0]) * (1.0 - par)
-        tri_rgb = tri_rgb * (1.0 - grave_w) + grave_rgb / 255.0 * grave_w
+        tri_rgb = tri_rgb * (1.0 - grave_w) + grave_rgb[:, None, :] / 255.0 * grave_w
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = np.repeat(n, 3, axis=0)
         cols_rgba = np.empty((len(verts_flat), 4), dtype=np.float32)
-        cols_rgba[:, 0:3] = np.repeat(tri_rgb, 3, axis=0)
+        cols_rgba[:, 0:3] = tri_rgb.reshape(-1, 3)
         cols_rgba[:, 3] = tri_shore_a
         buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
         gn = make_packed_geom_node(buf, name=f"terrain_{cx_i}_{cz_i}")
