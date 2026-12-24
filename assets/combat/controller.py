@@ -4861,6 +4861,7 @@ class CombatController:
                             message=msg,
                         )
                     )
+            first_new_bolt = len(self.projectiles)
             if m.alive and m.loadout_slots and has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z):
                 gy_l, _ = world.sample_ground(tgt_x, tgt_z)
                 extra_bolts, extra_zones = m.try_cast_loadout(dt, tgt_x, gy_l, tgt_z, player_alive=tgt_alive)
@@ -4921,6 +4922,10 @@ class CombatController:
             new_bolts = m.pop_projectiles()
             if new_bolts:
                 self.projectiles.extend(new_bolts)
+            if target_ally is not None:
+                for orb in self.projectiles[first_new_bolt:]:
+                    if orb.homing_speed > 0.0:
+                        orb.homing_target_id = target_ally.id
             if dmg_in > 0:
                 if target_ally is not None and target_ally.alive:
                     if target_ally.stoneskin_timer > 0.0:
@@ -4995,9 +5000,11 @@ class CombatController:
                 continue
             homing_spd = float(getattr(bolt, "homing_speed", 0.0))
             if homing_spd > 0.0 and not bolt.from_player:
-                hdx = px - bolt.x
-                hdy = (py + 1.05) - bolt.y
-                hdz = pz - bolt.z
+                prey = next((a for a in living_allies if a.id == bolt.homing_target_id and a.alive), None)
+                hx, hy, hz_ = (prey.x, prey.y, prey.z) if prey is not None else (px, py, pz)
+                hdx = hx - bolt.x
+                hdy = (hy + 1.05) - bolt.y
+                hdz = hz_ - bolt.z
                 hdist = math.sqrt(hdx * hdx + hdy * hdy + hdz * hdz)
                 if hdist > 1e-4:
                     bolt.vx = (hdx / hdist) * homing_spd
@@ -5160,6 +5167,10 @@ class CombatController:
                                                   x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
                         self._splash_monsters(bolt, monsters, events, exclude=hit_monster)
                     bolt_raw_dmg = int(bolt.damage)
+                    pct = float(getattr(bolt, "current_hp_pct", 0.0))
+                    if pct > 0.0:
+                        cap = _SPELL_CATALOG["archmage_entropic_decay"].FOE_DAMAGE_CAP
+                        bolt_raw_dmg = max(1, min(cap, int(hit_monster.hp * pct)))
                     undead_bonus = int(getattr(bolt, "ammo_undead_bonus", 0) or 0)
                     if undead_bonus > 0 and str(getattr(hit_monster, "category", "") or "").lower() == "undead":
                         bolt_raw_dmg += undead_bonus
@@ -5312,7 +5323,9 @@ class CombatController:
                         player_effects=player_effects,
                     ):
                         continue
-                    ally_bolt_dmg = bolt.damage if self._is_physical_projectile(bolt) else scale_incoming_elemental(hit_ally, bolt.damage, bolt.damage_type)
+                    pct = float(getattr(bolt, "current_hp_pct", 0.0))
+                    raw_ally_dmg = max(1, int(hit_ally.hp * pct)) if pct > 0.0 else bolt.damage
+                    ally_bolt_dmg = raw_ally_dmg if self._is_physical_projectile(bolt) else scale_incoming_elemental(hit_ally, raw_ally_dmg, bolt.damage_type)
                     actual_a, _ = hit_ally.take_damage(ally_bolt_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=1.0)
                     if getattr(hit_ally, "last_hit_phased", False):
                         events.append(

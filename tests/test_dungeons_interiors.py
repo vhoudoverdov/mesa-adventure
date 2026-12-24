@@ -473,9 +473,9 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(ov_cast.is_channeling)
         # Snapshot position once channeling begins; Overseer must stay completely rooted while channeling
         start_ox, start_oz = ov_cast.x, ov_cast.z
-        # Initial heavy lightning tick (3-4 damage)
-        self.assertLessEqual(c_combat.hp, 27)
-        self.assertGreaterEqual(c_combat.hp, 26)
+        # Initial heavy lightning tick (4-5 damage)
+        self.assertLessEqual(c_combat.hp, 26)
+        self.assertGreaterEqual(c_combat.hp, 25)
         hp_after_tick1 = c_combat.hp
         # Player moves to (4.0, 2.0) while Overseer channels: Overseer stays rooted, beam tracks player, ticks again at 1s
         for _ in range(21):

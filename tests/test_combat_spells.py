@@ -1553,6 +1553,36 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertIsNone(lone.swap_to_melee_weapon())
         self.assertTrue(lone.has_ranged_weapon_equipped)
 
+    def test_entropic_decay_and_wards_respect_sides(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from core.spell_targeting import is_valid_beneficial_target
+
+        decay = SPELL_CATALOG["archmage_entropic_decay"]
+        boss = spawn_monster("ogre", "decay_boss", 0.0, 0.0, seed=1)
+        boss.hp = 200
+        combat = CombatController(max_hp=25)
+        orb = decay.cast("player", "Staff", (0.0, 1.0, -1.0), (0.0, 1.0, 0.0))[0]
+        orb.from_player = True
+        orb.x, orb.z = boss.x, boss.z
+        orb.y = boss.y + 1.0
+
+        class _Flat:
+            def sample_ground(self, x, z):
+                return 0.0, False
+
+            def resolve_collisions(self, x, z, player_radius=0.45):
+                return x, z
+
+        boss.stop_timer = 5.0
+        combat.projectiles.append(orb)
+        combat.update(0.01, 30.0, 0.0, 30.0, [boss], _Flat())
+        self.assertEqual(boss.hp, 200 - decay.FOE_DAMAGE_CAP)
+
+        ward = SPELL_CATALOG["apprentice_ward_fire"]
+        self.assertFalse(is_valid_beneficial_target(ward, boss)[0])
+        self.assertFalse(ward.can_cast_on("monster", "player"))
+        self.assertTrue(is_valid_beneficial_target(SPELL_CATALOG["apprentice_dispel"], boss)[0])
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -1787,7 +1817,7 @@ class TestShieldBlocking(unittest.TestCase):
         self.assertFalse(is_valid_beneficial_target(bless, hostile, player_pos=(0.0, 0.0, 0.0))[0])
         self.assertFalse(is_valid_beneficial_target(bless, merc, player_pos=(50.0, 0.0, 0.0))[0])
         # Ward ('any') can target player, merc, or hostile
-        self.assertTrue(is_valid_beneficial_target(ward_fire, hostile, player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertFalse(is_valid_beneficial_target(ward_fire, hostile, player_pos=(0.0, 0.0, 0.0))[0])
 
         # Apply healing and buffs to merc
         merc.hp = max(1, merc.max_hp - 8)
