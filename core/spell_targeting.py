@@ -28,8 +28,8 @@ def spell_requires_target_selection(spell) -> bool:
     """Return True if invoking `spell` should enter target-selection cursor mode.
 
     Beneficial spells with `target_type` in `('self_or_allies', 'allies', 'any')` let the player
-    choose a target (themselves, their hired mercenary, a summoned companion, or—for `any` wards—
-    any valid target). Self-only (`self`), party-wide (`all_allies`), summon, unwind, and offensive
+    choose a target (themselves, their hired mercenary or a summoned companion; Dispel alone may
+    also pick a foe). Self-only (`self`), party-wide (`all_allies`), summon, unwind, and offensive
     spells do not enter single-target beneficial selection mode.
     """
     if spell is None:
@@ -65,7 +65,9 @@ def is_valid_beneficial_target(
 
     tgt_type = str(getattr(spell, "target_type", "self") or "self").lower()
     is_ally = bool(getattr(target, "is_player_ally", False))
-    if tgt_type in ("self_or_allies", "allies") and not is_ally:
+    # "any" covers wards and Dispel: only Dispel may be aimed at a foe, a ward never strengthens one.
+    is_dispel = str(getattr(spell, "effect_type", "") or "").lower() == "dispel"
+    if (tgt_type in ("self_or_allies", "allies") or (tgt_type == "any" and not is_dispel)) and not is_ally:
         return False, f"{spell.name} can only be cast on yourself or an allied companion."
     if tgt_type == "self":
         return False, f"{spell.name} can only be cast on yourself."

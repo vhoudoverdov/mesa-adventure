@@ -249,9 +249,6 @@ class SupportSpell(_Spec, MagicAttack):
         self.water_walk = support == "water_walk"
         SPELL_ELEMENT_OVERRIDES[self.id] = element
 
-    def can_cast_on(self, caster_faction, target_faction, *, is_manual_player=False) -> bool:
-        return True
-
     def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
         return []
 

@@ -69,6 +69,7 @@ class MagicProjectile:
     splash_damage: int = 0  # >0: bystanders in `splash_radius` take this much instead of `damage`, also on a direct hit
     is_explosive: bool = False
     homing_speed: float = 0.0
+    homing_target_id: str = ""  # party member an enemy orb chases ("" = the player)
     current_hp_pct: float = 0.0
     dissipate_fx: bool = False
     is_magical: bool = True
@@ -479,6 +480,10 @@ class ApprenticeMagicBolt(MagicBolt):
     """Apprentice-rank Magic Bolt cast by Skeleton Mages."""
 
     @property
+    def max_damage(self) -> int:
+        return 2
+
+    @property
     def id(self) -> str:
         return "apprentice_magic_bolt"
 
@@ -508,11 +513,11 @@ class ApprenticeTidalBolt(MagicBolt):
 
     @property
     def min_damage(self) -> int:
-        return 2
+        return 1
 
     @property
     def max_damage(self) -> int:
-        return 3
+        return 2
 
     @property
     def cast_range(self) -> float:
@@ -1588,10 +1593,6 @@ class WardSpell(MagicAttack):
     def casters(self) -> tuple[str, ...]:
         return ()
 
-    def can_cast_on(self, caster_faction: str, target_faction: str, *, is_manual_player: bool = False) -> bool:
-        # Wards can be cast on either a player or a monster
-        return True
-
     def cast(
         self,
         caster_id: str,
@@ -2430,11 +2431,11 @@ class ArchmageChainLightning(MagicAttack):
 
     @property
     def min_damage(self) -> int:
-        return 3
+        return 4
 
     @property
     def max_damage(self) -> int:
-        return 4
+        return 5
 
     @property
     def cast_range(self) -> float:
@@ -3087,6 +3088,12 @@ class ArchmageEntropicDecay(MagicAttack):
             "Conjures a slow, pulsing orb of entropic shadow that drifts relentlessly after its prey, "
             "draining away half their remaining vitality on impact."
         )
+
+    # Most a player-side orb can tear from one foe, so it never halves a boss.
+    FOE_DAMAGE_CAP = 40
+
+    def arm(self, bolt: MagicProjectile) -> None:
+        bolt.current_hp_pct = 0.5
 
     def cast(
         self,
