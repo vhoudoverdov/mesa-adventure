@@ -269,7 +269,7 @@ def _apply_innate_item_stats(
             extras["shield_block_reduction"] += abs(val)
         elif k == "armor":
             cat_l = str(getattr(item, "category", "") or "").lower()
-            if cat_l in ("armor", "shield", "offhand"):
+            if cat_l in ("armor", "shield", "offhand", "weapon"):  # guard-heavy maces roll `Armor` too
                 extras["armor_rating"] += abs(val)
             if cat_l in ("shield", "offhand"):
                 extras["shield_armor_bonus"] += abs(val)

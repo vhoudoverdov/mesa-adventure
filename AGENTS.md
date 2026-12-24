@@ -6,6 +6,7 @@ Router for fresh conversations. Domain checklists live in the skills (`../.agent
 - **OS / Shell:** Windows PowerShell 5.1 — use `;` (never `&&` or `||`). Cap bulky output with `| Select-Object -First 40` / `-Last 30`.
 - **Python:** always `.venv\Scripts\python.exe` from the repo root (`pytest` is **not** installed; use `unittest`).
 - **Run game:** `.venv\Scripts\python.exe main.py`
+- **Mechanics QA:** after adding or changing monsters, spells, items, recipes or zones run `.venv\Scripts\python.exe tools\qa\run_all.py` (money loops, walls, reachability, promise vs effect, sides, interrupted states, dead ends, monster behaviour, spells). Accept a deliberate exception in `tools/qa/baseline.json` with a reason.
 - **Tests, wiki export, pre-PR pipeline:** see the `run-tests` skill. PR & squash-merge: the `prm` skill.
 - Large files (>800 lines): search with `Select-String -Path <dir>\*.py -Pattern ...` (use `*.py` globs to avoid `__pycache__` errors), then read only a `±50` line slice.
 

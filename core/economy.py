@@ -175,6 +175,12 @@ def vendor_sell_unit_price(item: Any) -> int:
     ratio = COMMODITY_SELL_RATIO if _is_commodity(item) else GEAR_SELL_RATIO
     buy_f, sell_f = vendor_price_factors(item)
     sell = max(1, int(value * ratio * market_price_multiplier(item) * sell_f))
+    item_id = str(getattr(item, "item_id", "") or getattr(item, "id", "") or "")
+    if item_id.startswith("pot_"):
+        from assets.professions.alchemy import potion_sell_cap  # lazy: assets import this module
+        cap = potion_sell_cap(item_id)
+        if cap is not None:
+            sell = min(sell, max(1, cap))
     # Never more than the vendor charges (flip guard): the buy side is recomputed with the same factors.
     return min(sell, max(1, int(math.ceil(value * (COMMODITY_BUY_MARKUP if _is_commodity(item) else GEAR_BUY_MARKUP)
                                           * market_price_multiplier(item) * buy_f)) - 1))

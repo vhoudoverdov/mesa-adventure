@@ -1294,6 +1294,11 @@ class Monster(ABC):
             return False
         return roll_block(self.block_dexterity, rng if rng is not None else getattr(self, "_rng", None))
 
+    def _has_sight(self, world, x: float, z: float) -> bool:
+        from assets.combat.controller import has_line_of_sight  # lazy: controller imports monsters
+
+        return has_line_of_sight(world, self.x, self.z, x, z)
+
     def update_ai(
         self,
         dt: float,
@@ -1381,7 +1386,8 @@ class Monster(ABC):
             eff_dmg = self.melee_fallback_damage if use_melee_fb else self.attack_damage
             if dist_p > 1e-4:
                 self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
-            if dist_p > eff_range * 0.86:
+            walled_off = dist_p <= eff_range and not self._has_sight(world, px, pz)
+            if dist_p > eff_range * 0.86 or walled_off:
                 wish_x = dx_p / max(1e-4, dist_p)
                 wish_z = dz_p / max(1e-4, dist_p)
                 target_speed = self.move_speed * (self.haste_speed_multiplier if self.is_hasted else 1.0)

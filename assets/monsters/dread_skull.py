@@ -151,6 +151,8 @@ class DreadSkull(Undead):
         dist = math.hypot(dx, dz)
         if not self.engaged and self.temperament == "aggressive" and dist <= self.sight_range:
             self.engaged = True
+        elif dist > self.leash_range or math.hypot(self.x - self.home_x, self.z - self.home_z) > self.leash_range * 1.4:
+            self.engaged = False
         if not self.engaged:
             return False
 
