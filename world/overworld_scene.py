@@ -978,7 +978,7 @@ class WorldScene:
         ent = Entity(parent=self.root, model=gn, shader=terrain_detail_shader, double_sided=True)
         # Only chunks under the Faire road (see `road_distance` in terrain_shader) switch its paint on.
         fx, fz = FAIRE_CENTER
-        if x1 > fx - 31.0 and x0 < fx + 45.0 and z1 > fz - 6.0 and z0 < fz + 6.0:
+        if x1 > fx - 31.0 and x0 < fx + 28.0 and z1 > fz - 6.0 and z0 < fz + 6.0:
             ent.set_shader_input("road_center", Vec2(fx, fz))
             ent.set_shader_input("road_on", 1)
         return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
@@ -7158,7 +7158,7 @@ class WorldScene:
                 self._box((px_p2 + 0.52, 8.32, 0.04), (0.96, 0.38, 0.08), flag_red, parent=piv)
 
     def _add_crownwatch_stone_walkways(self, cw_x: float, cw_z: float, cas_x: float, cas_z: float) -> None:
-        """Build Crownwatch's gray stone paveways (main street, West lane, Town Square & East Castle walk) with staggered flagstones."""
+        """Build Crownwatch's gray stone paveways (main street, Town Square & East Castle walk) with staggered flagstones."""
         grout_rgb = (96, 102, 110)
         curb_rgb = (122, 128, 136)
         paver_shades = (
@@ -7297,19 +7297,7 @@ class WorldScene:
                 n_courses=3, n_cols=4, seed_tag=225 + p_i, curb_plus=(p_i > 0),
             )
 
-        # 4) West Approach Stone Walkway toward Merchant Faire & Dark Forest (9 non-overlapping pads)
-        w_pads = 9
-        w_x0, w_x1 = cw_x - 23.20, cw_x - 5.64
-        w_step = (w_x1 - w_x0) / float(w_pads)
-        for p_i in range(w_pads):
-            sx = w_x0 + (p_i + 0.5) * w_step
-            sy = float(sample_terrain_height(sx, sq_cz))
-            _emit_paver_pad(
-                cx=sx, cz=sq_cz, sy=sy, run_axis="x", sx_pad=w_step - 0.04, sz_pad=3.76,
-                n_courses=3, n_cols=3, seed_tag=240 + p_i,
-            )
-
-        # 5) East Royal Stone Walkway leading from the NE Town Square corner to Crownwatch Castle gatehouse bridge
+        # 4) East Royal Stone Walkway leading from the NE Town Square corner to Crownwatch Castle gatehouse bridge
         ne_cx, ne_cz = cw_x + 3.96, cw_z + 6.55
         ne_sy = float(sample_terrain_height(ne_cx, ne_cz))
         _emit_paver_pad(
@@ -7493,7 +7481,7 @@ class WorldScene:
         roof_moss = (94, 122, 92)
         roof_brown = (132, 98, 76)
 
-        # 1. Staggered gray flagstone main street (N-S), West approach lane, Town Square & East Castle walkway
+        # 1. Staggered gray flagstone main street (N-S), Town Square & East Castle walkway
         self._add_crownwatch_stone_walkways(cw_x, cw_z, cas_x, cas_z)
 
         # 2. Low wooden split-rail fences flanking the south cobblestone approach (like a classic village lane)
@@ -7613,7 +7601,7 @@ class WorldScene:
         def _h(x: float, z: float) -> float:
             return float(sample_terrain_height(x, z))
 
-        # 1. The faire trade road (Crownwatch West Gatehouse to Dark Forest) and its central plaza are
+        # 1. The faire trade road (from just east of the Faire to Dark Forest) and its central plaza are
         # painted by the terrain shader (`FAIRE_ROAD_STYLE`), so they need no geometry here.
 
         # Low timber posts & guide ropes lining the eastern and western faire approaches
