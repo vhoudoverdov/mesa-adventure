@@ -1528,5 +1528,38 @@ class TestFountainProps(unittest.TestCase):
                 self.assertGreater(e.y, 0.5)
 
 
+class StrayPuddleTests(unittest.TestCase):
+    def test_no_tiny_bodies_of_water(self):
+        import numpy as np
+
+        from world.overworld_data import PUDDLE_MAX_AREA, sample_terrain_height, sample_water_level
+
+        step = 0.5
+        # Offset from the puddle-fill grid so this samples between its points
+        axis = np.arange(-233.75, 234.0, step, dtype=np.float32)
+        X, Z = np.meshgrid(axis, axis)
+        wet = (sample_water_level(X, Z) - sample_terrain_height(X, Z)) > 0.03
+        unseen = set(zip(*(i.tolist() for i in np.nonzero(wet))))
+        tiny = []
+        while unseen:
+            body = [unseen.pop()]
+            for j, i in body:
+                for dj in (-1, 0, 1):
+                    for di in (-1, 0, 1):
+                        if (j + dj, i + di) in unseen:
+                            unseen.remove((j + dj, i + di))
+                            body.append((j + dj, i + di))
+            if len(body) * step * step < PUDDLE_MAX_AREA:
+                j, i = body[0]
+                tiny.append((float(axis[i]), float(axis[j]), len(body) * step * step))
+        self.assertEqual(tiny, [], "stray puddles (x, z, area)")
+
+    def test_reported_seep_is_dry(self):
+        from world.overworld_data import sample_ground_fast
+
+        ty, wy = sample_ground_fast(-71.0, 92.0)
+        self.assertGreater(ty, wy)
+
+
 if __name__ == "__main__":
     unittest.main()

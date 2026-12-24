@@ -755,8 +755,8 @@ def _cinderstead_height(x, z):
     return base + crater_bowl + crater_rim + cistern
 
 
-def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
-    """Vectorized continuous terrain elevation across all 14 connected biomes and borderlands."""
+def _landform_height(x: np.ndarray | float, z: np.ndarray | float):
+    """Raw biome landforms, before stray puddles are filled in."""
     wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw, wcin = biome_weights(x, z)
     raw = (
         wm * _mesa_height(x, z)
@@ -792,6 +792,64 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
     # Raise a dry, level plot out of the western fen for Gallowmere Cemetery
     grave_blend = cemetery_blend(x, z)
     return leveled * (1.0 - grave_blend) + CEMETERY_GROUND_Y * grave_blend
+
+
+# Ground that dips just under the water table leaves tiny "seeping" puddles that look like
+# glitches. Any body of water smaller than this is filled in; intended pools are 40+ sq units.
+PUDDLE_MAX_AREA: float = 25.0
+_WET_DEPTH: float = 0.03  # matches the water mesh's wet-cell test
+_PUDDLE_FILL_FREEBOARD: float = 0.06
+_PUDDLE_STEP: float = 0.5
+_PUDDLE_MIN: float = -234.0
+_PUDDLE_N: int = 937  # covers -234..234 at _PUDDLE_STEP
+_PUDDLE_MARGIN: int = 2  # cells of shore filled around each puddle
+_PUDDLE_MASK_CACHE: np.ndarray | None = None
+
+
+def _get_puddle_mask() -> np.ndarray:
+    """Lazily flood-fill the world's water once and mark the bodies too small to be intentional."""
+    global _PUDDLE_MASK_CACHE
+    if _PUDDLE_MASK_CACHE is None:
+        axis = _PUDDLE_MIN + np.arange(_PUDDLE_N, dtype=np.float32) * _PUDDLE_STEP
+        X, Z = np.meshgrid(axis, axis)
+        wet = (sample_water_level(X, Z) - _landform_height(X, Z)) > _WET_DEPTH
+        unseen = set(np.flatnonzero(wet).tolist())
+        max_cells = PUDDLE_MAX_AREA / (_PUDDLE_STEP * _PUDDLE_STEP)
+        n = _PUDDLE_N
+        neighbours = (-n - 1, -n, -n + 1, -1, 1, n - 1, n, n + 1)
+        small: list[int] = []
+        while unseen:
+            body = [unseen.pop()]
+            for cell in body:  # grows while iterating (breadth-first)
+                for off in neighbours:
+                    nxt = cell + off
+                    if nxt in unseen:
+                        unseen.remove(nxt)
+                        body.append(nxt)
+            if len(body) < max_cells:
+                small.extend(body)
+        mask = np.zeros((n, n), dtype=bool)
+        m = _PUDDLE_MARGIN
+        for cell in small:
+            j, i = divmod(cell, n)
+            mask[max(0, j - m) : j + m + 1, max(0, i - m) : i + m + 1] = True
+        # Never let a puddle's margin nibble the shore of a real body of water beside it
+        real_water = wet.copy()
+        real_water.flat[small] = False
+        _PUDDLE_MASK_CACHE = mask & ~real_water
+    return _PUDDLE_MASK_CACHE
+
+
+def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
+    """Vectorized continuous terrain elevation across all 14 connected biomes and borderlands."""
+    h = _landform_height(x, z)
+    mask = _get_puddle_mask()
+    ix = np.clip(np.rint((np.asarray(x) - _PUDDLE_MIN) / _PUDDLE_STEP), 0, _PUDDLE_N - 1).astype(np.intp)
+    iz = np.clip(np.rint((np.asarray(z) - _PUDDLE_MIN) / _PUDDLE_STEP), 0, _PUDDLE_N - 1).astype(np.intp)
+    fill = mask[iz, ix]
+    if not np.any(fill):
+        return h
+    return np.where(fill, np.maximum(h, sample_water_level(x, z) + _PUDDLE_FILL_FREEBOARD), h)[()]
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
