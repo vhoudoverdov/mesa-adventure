@@ -166,6 +166,19 @@ class TestWorldAndBiomes(MesaWorldTestCase):
                 texels = sum(a * b for a, b in zip(snapped, axis)) / texel
                 self.assertAlmostEqual(texels, round(texels), places=6)
 
+    def test_shadow_light_holds_still_between_small_steps(self) -> None:
+        import math
+
+        from world.atmosphere import SHADOW_SUN_STEP_DEG, quantize_light_dir
+
+        # Ten seconds of LIVE clock at 60 fps: the shadow light may only move a handful of times.
+        dirs = [quantize_light_dir(sample_sky_state(10.0 + i * 0.015 / 60.0).sun_dir) for i in range(600)]
+        self.assertLessEqual(len(set(dirs)), 14)
+        for i in range(600):
+            raw = sample_sky_state(10.0 + i * 0.015 / 60.0).sun_dir
+            self.assertAlmostEqual(math.hypot(*dirs[i]), 1.0, places=6)
+            self.assertLess(math.degrees(math.dist(raw, dirs[i])), SHADOW_SUN_STEP_DEG)
+
     def test_camp_validation_and_persistence(self) -> None:
         # Rejects water (canyon riverbed at x=-1.2, z=0.0)
         ok_w, msg_w, _ = self.world.validate_camp_spot(-1.2, 0.0)

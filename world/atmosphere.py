@@ -15,6 +15,7 @@ from world.mesh_utils import release_static_mesh_buffers
 
 SHADOW_FILM_SIZE = 44.0
 SHADOW_MAP_SIZE = 512
+SHADOW_SUN_STEP_DEG = 0.25  # the shadow light turns in steps this big (one every ~1.8 s on the LIVE clock)
 
 _FIXED_LIT_FRAGMENT = """#version 150
 uniform struct {
@@ -429,6 +430,19 @@ def snap_to_shadow_texels(
     return (out[0], out[1], out[2])
 
 
+def quantize_light_dir(light_dir: tuple[float, float, float]) -> tuple[float, float, float]:
+    """Round a unit light direction to whole `SHADOW_SUN_STEP_DEG` steps of azimuth and elevation. Pure.
+
+    A light that turns every frame drags its texel grid across the world (which pivots on the origin,
+    so it is worst far from it) and every shadow edge boils. Stepping it holds shadows still in between.
+    """
+    step = math.radians(SHADOW_SUN_STEP_DEG)
+    dx, dy, dz = light_dir
+    azim = round(math.atan2(dx, dz) / step) * step
+    elev = round(math.asin(max(-1.0, min(1.0, dy))) / step) * step
+    return (math.sin(azim) * math.cos(elev), math.sin(elev), math.cos(azim) * math.cos(elev))
+
+
 def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
     """Create a smooth radial polygon disc in the XY plane facing -Z/+Z (for sun, moon, craters, coronas)."""
     verts: list[Vec3] = [Vec3(0.0, 0.0, 0.0)]
@@ -795,7 +809,7 @@ class AtmosphereController:
 
         # Keep the shadow-casting directional light at >= 19 deg elevation so sunset/dawn never
         # produces grazing-angle shadow streaks across flat ground (visual sun disc still sets fully!).
-        light_dir = Vec3(sdir.x, max(0.32, sdir.y), sdir.z).normalized()
+        light_dir = Vec3(*quantize_light_dir(tuple(Vec3(sdir.x, max(0.32, sdir.y), sdir.z).normalized())))
         self.sun_pivot.position = Vec3(*snap_to_shadow_texels(tuple(anchor_pos), tuple(light_dir)))
         self.sun_light.position = light_dir * 32.0
         self.sun_light.look_at(Vec3(0, 0, 0), up=Vec3(0, 1, 0))
