@@ -804,6 +804,37 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         plain = weapon_from_inventory_item(make_inventory_item("arming_sword"))
         self.assertEqual(plain.roll_elemental_edges(), [])
 
+    def test_twin_daggers_lean_as_rigid_pieces(self):
+        """Each crossed dagger must be the upright dagger turned as one piece, not boxes tilted in place.
+
+        The connectivity test below can't see this: offset blade segments still clip each other.
+        """
+        import math
+
+        from assets.items import ITEM_CATALOG
+        from assets.items.item_models_3d import emit_dagger_3d
+
+        def _parts(item, **kw):
+            out = []
+            emit_dagger_3d(lambda pos, sc, rgb, rot=(0.0, 0.0, 0.0), **_: out.append((pos, sc, rot)), item, **kw)
+            return out
+
+        twins = [it for it in ITEM_CATALOG.values() if it.icon_key == "twin_daggers"]
+        self.assertTrue(twins)
+        for item in twins:
+            upright = _parts(item)
+            crossed = _parts(item, twin=True)
+            for k, ox in enumerate((-0.18, 0.18)):
+                dagger = crossed[k * len(upright):(k + 1) * len(upright)]
+                for (p0, s0, r0), (p1, s1, r1) in zip(upright, dagger):
+                    lean = r1[2] - r0[2]
+                    self.assertNotEqual(lean, 0.0)
+                    c, s = math.cos(math.radians(lean)), math.sin(math.radians(lean))
+                    dx, dy = p1[0] - ox, p1[1] - 0.50
+                    self.assertAlmostEqual(dx * c - dy * s, p0[0], places=6, msg=item.id)
+                    self.assertAlmostEqual(dx * s + dy * c + 0.50, p0[1], places=6, msg=item.id)
+                    self.assertEqual(s1, s0)
+
     def test_all_item_3d_models_are_connected(self):
         """Verify every exported item 3D model (weapons, tools, armor, trinkets, consumables) forms a single connected component."""
         import json
