@@ -1,3 +1,4 @@
+import { WORLD_MAP } from "./world-map-regions.js?v=20261224a";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
@@ -12,22 +13,6 @@ let allItems = [];
 let statMaxes = {};
 let activeTab = "monsters"; // "monsters" | "biomes" | "spells" | "items" | "map"
 
-// Exact percentage coordinates & region hotspot sizes for all 13 biomes on wiki/world-map.jpg
-const WORLD_MAP_PINS = [
-  { id: "dark_forest", x: 39, y: 15, w: 22, h: 20 },
-  { id: "crownwatch", x: 68, y: 17, w: 18, h: 19 },
-  { id: "fen", x: 26, y: 31, w: 16, h: 17 },
-  { id: "valley", x: 60, y: 34, w: 18, h: 19 },
-  { id: "alpine", x: 87, y: 27, w: 18, h: 22 },
-  { id: "badlands", x: 18, y: 45, w: 17, h: 20 },
-  { id: "mesa", x: 42, y: 49, w: 19, h: 19 },
-  { id: "prairie", x: 67, y: 55, w: 16, h: 16 },
-  { id: "taiga", x: 84, y: 47, w: 17, h: 18 },
-  { id: "dwarven", x: 33, y: 67, w: 16, h: 16 },
-  { id: "caldera", x: 25, y: 76, w: 17, h: 17 },
-  { id: "coast", x: 56, y: 75, w: 22, h: 20 },
-  { id: "hollow", x: 87, y: 71, w: 19, h: 22 },
-];
 let activeFamily = "all";
 let activeSpellRank = "all";
 let activeItemCat = "all";
@@ -1554,36 +1539,68 @@ function renderWorldMapPins() {
     tooltip.classList.add("hidden");
   };
 
-  for (const pin of WORLD_MAP_PINS) {
-    const biome = biomeById.get(pin.id);
+  const svgNs = "http://www.w3.org/2000/svg";
+  const overlay = document.createElementNS(svgNs, "svg");
+  overlay.setAttribute("class", "map-regions");
+  overlay.setAttribute("viewBox", `0 0 ${WORLD_MAP.width} ${WORLD_MAP.height}`);
+  overlay.setAttribute("aria-hidden", "true");
+  pinsWrap.appendChild(overlay);
+
+  const openBiome = (id) => {
+    hideTip();
+    searchQuery = "";
+    const searchEl = document.getElementById("search-input");
+    if (searchEl) searchEl.value = "";
+    const idx = allBiomes.findIndex((b) => b.id === id);
+    setActiveTab("biomes", { selectDefault: false });
+    if (idx >= 0) {
+      rosterPage = Math.floor(idx / ROSTER_PAGE_SIZE);
+    }
+    selectBiome(id);
+  };
+
+  for (const [id, region] of Object.entries(WORLD_MAP.regions)) {
+    const biome = biomeById.get(id);
     if (!biome) continue;
+    const pin = { id, x: region.x, y: region.y };
+
+    // The terrain outline takes the mouse; the label button also serves keyboard and screen readers.
+    const area = document.createElementNS(svgNs, "path");
+    area.setAttribute("class", "map-region");
+    area.setAttribute("d", region.path);
+    area.dataset.biomeId = id;
+    overlay.appendChild(area);
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "map-pin";
     btn.style.left = `${pin.x}%`;
     btn.style.top = `${pin.y}%`;
-    if (pin.w) btn.style.width = `${pin.w}%`;
-    if (pin.h) btn.style.height = `${pin.h}%`;
     btn.setAttribute("aria-label", `${biome.name}: click to view biome`);
-    btn.dataset.biomeId = pin.id;
+    btn.dataset.biomeId = id;
+    const label = document.createElement("span");
+    label.className = "map-pin-label";
+    label.textContent = biome.name || formatBiome(id);
+    btn.appendChild(label);
 
-    btn.addEventListener("mouseenter", () => showTip(pin, biome));
-    btn.addEventListener("focus", () => showTip(pin, biome));
-    btn.addEventListener("mouseleave", hideTip);
-    btn.addEventListener("blur", hideTip);
-    btn.addEventListener("click", () => {
+    const enter = () => {
+      area.classList.add("active");
+      showTip(pin, biome);
+    };
+    const leave = () => {
+      area.classList.remove("active");
       hideTip();
-      searchQuery = "";
-      const searchEl = document.getElementById("search-input");
-      if (searchEl) searchEl.value = "";
-      const idx = allBiomes.findIndex((b) => b.id === pin.id);
-      setActiveTab("biomes", { selectDefault: false });
-      if (idx >= 0) {
-        rosterPage = Math.floor(idx / ROSTER_PAGE_SIZE);
-      }
-      selectBiome(pin.id);
-    });
+    };
+    for (const el of [area, btn]) {
+      el.addEventListener("mouseenter", enter);
+      el.addEventListener("mouseleave", leave);
+      el.addEventListener("click", () => {
+        leave();
+        openBiome(id);
+      });
+    }
+    btn.addEventListener("focus", enter);
+    btn.addEventListener("blur", leave);
     pinsWrap.appendChild(btn);
   }
 }

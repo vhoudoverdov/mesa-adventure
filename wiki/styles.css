@@ -1113,30 +1113,47 @@ button.equip-item.clickable:hover {
   inset: 0;
 }
 
+.map-regions {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.map-region {
+  fill: #ffe4a4;
+  fill-opacity: 0;
+  cursor: pointer;
+  transition: fill-opacity 0.14s ease;
+}
+
+.map-region.active {
+  fill-opacity: 0.26;
+}
+
 .map-pin {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 14%;
-  height: 17%;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: radial-gradient(
-    circle,
-    rgba(255, 228, 164, 0.24) 0%,
-    rgba(255, 214, 130, 0.08) 48%,
-    rgba(255, 214, 130, 0) 74%
-  );
-  opacity: 0;
+  z-index: 5;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 185, 99, 0.45);
+  background: rgba(15, 20, 32, 0.86);
+  color: #fff;
+  font: 700 clamp(0.62rem, 1.05vw, 0.8rem) "Fredoka", sans-serif;
+  white-space: nowrap;
   cursor: pointer;
-  transition: opacity 0.22s ease;
 }
 
 .map-pin:hover,
 .map-pin:focus-visible {
-  opacity: 1;
-  outline: none;
+  border-color: #ffc857;
   z-index: 6;
+}
+
+.map-pin:focus-visible {
+  outline: 2px solid #ffc857;
+  outline-offset: 2px;
 }
 
 .world-map-tooltip {
@@ -1179,6 +1196,17 @@ button.equip-item.clickable:hover {
 @media (max-width: 720px) {
   .world-map-view {
     padding: 14px 12px 6px;
+  }
+  /* Names would overlap on a narrow map: show dots and let the terrain take the tap. */
+  .map-pin {
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border-radius: 50%;
+    background: #ffc857;
+  }
+  .map-pin-label {
+    display: none;
   }
   .world-map-tooltip {
     width: min(240px, 78%);
