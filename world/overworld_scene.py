@@ -28,7 +28,9 @@ from world.cemetery_props import CemeteryGateVisual, build_cemetery
 from world.atmosphere import SkyState
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
+from core.pond_site import in_clearing as in_pond_clearing
 from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES
+from world.fish_pond_visuals import FishPondVisual
 from world.garden_fence import in_clearing as in_garden_clearing
 from world.garden_plot_visuals import GardenBedVisual, GardenFenceVisual
 from world.castle_garden import emit_castle_garden, garden_fountains, in_garden_footprint
@@ -326,6 +328,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "tomb_exteriors.py",
     "castle_garden.py",
     "garden_fence.py",
+    "../core/pond_site.py",
     "fountain_props.py",
     "door_props.py",
     "cemetery_data.py",
@@ -404,6 +407,7 @@ class WorldScene:
             for x, z in BED_SITES[:1]
         ]
         self.garden_fence = GardenFenceVisual(self.root, sample_terrain_height, self.data.garden_gate_open)
+        self.fish_pond = FishPondVisual(self.root, sample_terrain_height)
         self._npc_ui_root = PlateGroup(parent=camera.ui)
         # Overworld NPC rigs are spawned lazily by proximity (`_update_overworld_npc_visuals`): built when the player
         # comes within NPC_SPAWN_RANGE and destroyed beyond NPC_DESPAWN_RANGE, so a populated world costs memory only
@@ -606,6 +610,10 @@ class WorldScene:
         """Show each bed's crop at its current growth stage (rebuilds only on change)."""
         for bed, visual in zip(plot.beds, self._garden_beds):
             visual.sync(bed.herb_id, bed.stage(now_hours))
+
+    def sync_pond(self, pond, now_hours: float) -> None:
+        """Show the pond's ripe fish as shadows under the water."""
+        self.fish_pond.sync(len(pond.batch) if pond.ripe(now_hours) else 0)
 
     def _stream_prop_chunks(self, px: float, pz: float, *, immediate: bool = False) -> None:
         """Load nearby baked prop chunks and destroy distant ones with hysteresis."""
@@ -2208,7 +2216,7 @@ class WorldScene:
             ):
                 continue
             sc = float(rng.uniform(0.62, 2.02))
-            if in_garden_clearing(px, pz):  # after the draw, so every other tree stays where it was
+            if in_garden_clearing(px, pz) or in_pond_clearing(px, pz):  # after the draw, so every other tree stays where it was
                 continue
             if k % 3 == 0:
                 self._add_broadleaf_tree(px, pz, sc=sc * 0.88, palette_idx=k)
@@ -8576,6 +8584,8 @@ class WorldScene:
                     vis_ores.append(ovis)
             self._visible_ores = vis_ores
             _set_enabled(self.garden_fence.root, ((self.garden_fence.root.x - px) ** 2 + (self.garden_fence.root.z - pz) ** 2) <= prop_r2)
+            pond_root = self.fish_pond.root
+            _set_enabled(pond_root, ((pond_root.x - px) ** 2 + (pond_root.z - pz) ** 2) <= prop_r2)
             for bed in self._garden_beds:
                 _set_enabled(bed.root, ((bed.root.x - px) ** 2 + (bed.root.z - pz) ** 2) <= prop_r2)
             for hvis in self._herb_visuals:

@@ -53,7 +53,7 @@ from assets.weapons import (
     Trident,
     Weapon,
 )
-from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
+from assets.professions.fishing import FISH_CATALOG, POND_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
 from assets.professions.mining import (
     DEPOSIT_TYPES,
     MINERAL_CATALOG,

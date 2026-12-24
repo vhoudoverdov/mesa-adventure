@@ -34,6 +34,12 @@ RARITY_ORDER = ("common", "uncommon", "rare", "mythic")
 _SHINY_BONUS_PROVIDER = None
 
 
+def _new_pond() -> Any:
+    from core.fish_pond import FishPond  # late: fish_pond imports this module
+
+    return FishPond()
+
+
 def _new_garden() -> Any:
     from core.garden_plot import GardenPlot  # late: garden_plot imports this module
 
@@ -205,6 +211,7 @@ class PlayerProfile:
     spellbook: Spellbook = field(default_factory=Spellbook)  # learned spells (`core.spellbook`)
     action_bar: ActionBar = field(default_factory=ActionBar)
     garden: Any = field(default_factory=lambda: _new_garden())  # `core.garden_plot` (Bramwell's bed)
+    pond: Any = field(default_factory=lambda: _new_pond())  # `core.fish_pond`
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
     merc_wage_hours_left: float | None = None  # in-game hours until the next weekly wage (`core.merc_wages`)
     merc_roster: dict[str, dict[str, Any]] = field(default_factory=dict)  # `core.merc_roster` (levels/gear/fallen)
@@ -345,6 +352,7 @@ class PlayerProfile:
             "mercenary_data": self.mercenary_data,
             "merc_errand": self.merc_errand,
             "garden": self.garden.to_dict(),
+            "pond": self.pond.to_dict(),
             "merc_wage_hours_left": self.merc_wage_hours_left,
             "merc_roster": self.merc_roster,
             "active_pet": str(self.active_pet or ""),
@@ -452,6 +460,7 @@ class PlayerProfile:
             max(0.0, float(raw_left)) if isinstance(raw_left, (int, float)) and not isinstance(raw_left, bool) else None
         )
         prof.garden.load_dict(data.get("garden"))
+        prof.pond.load_dict(data.get("pond"))
         raw_errand = data.get("merc_errand")
         prof.merc_errand = dict(raw_errand) if isinstance(raw_errand, dict) and prof.mercenary_data else None
         if "level" not in data:

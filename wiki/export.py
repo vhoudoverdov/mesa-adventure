@@ -860,7 +860,7 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
 def _extract_professions() -> list[dict[str, Any]]:
     """Auto-discover Fishing, Mining, Herbalism, Cooking & Alchemy catalogs and build both Normal and Shiny 3D specimen models."""
     from assets.professions.core import RARITY_XP
-    from assets.professions.fishing import FISH_CATALOG
+    from assets.professions.fishing import FISH_CATALOG, POND_CATALOG
     from assets.professions.fishing_visuals import create_fish_entity
     from assets.professions.herbalism import HERB_CATALOG
     from assets.professions.herbalism_visuals import create_herb_entity
@@ -869,7 +869,7 @@ def _extract_professions() -> list[dict[str, Any]]:
 
     items: list[dict[str, Any]] = []
 
-    for fish in FISH_CATALOG:
+    for fish in (*FISH_CATALOG, *POND_CATALOG):
         n_root, _, _ = create_fish_entity(fish, parent=_ShimEntity(name="f_n"), scale=1.0, is_shiny=False)
         s_root, _, _ = create_fish_entity(fish, parent=_ShimEntity(name="f_s"), scale=1.0, is_shiny=True)
         n_tree, n_parts = _serialize_entity(n_root, set())
@@ -880,7 +880,7 @@ def _extract_professions() -> list[dict[str, Any]]:
             "profession": "fishing",
             "rarity": fish.rarity,
             "xp": int(RARITY_XP.get(fish.rarity, 10)),
-            "biome": fish.biome,
+            "biome": "pinecrest_inn_pond" if fish.biome == "pond" else fish.biome,
             "description": fish.lore,
             "measure_label": "Length",
             "measure_unit": "cm",

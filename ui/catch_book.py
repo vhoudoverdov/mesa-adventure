@@ -25,7 +25,8 @@ from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name
 from assets.professions.cooking_visuals import create_dish_entity
 from assets.professions.alchemy import POTION_CATALOG, PotionSpec
 from assets.professions.alchemy_visuals import create_potion_entity
-from assets.professions.fishing import FISH_CATALOG, FishSpecies
+from assets.professions.fishing import FISH_CATALOG, HABITAT_NAMES, POND_CATALOG, FishSpecies
+from core.fish_pond import HYBRID_HINTS
 from assets.professions.fishing_visuals import create_fish_entity
 from assets.professions.forgecraft import FORGE_RECIPES, ForgeRecipe, catalyst_label
 from assets.professions.forgecraft_visuals import create_forge_entity
@@ -347,7 +348,7 @@ class CatchBookUI:
         )
 
     _CATALOG_BY_PROFESSION = {
-        "fishing": FISH_CATALOG,
+        "fishing": (*FISH_CATALOG, *POND_CATALOG),
         "mining": MINERAL_CATALOG,
         "herbalism": HERB_CATALOG,
         "cooking": DISH_CATALOG,
@@ -382,7 +383,7 @@ class CatchBookUI:
             return e.family.title()
         if isinstance(e, ForgeRecipe):
             return e.kind.title()
-        return BIOME_DISPLAY_NAMES.get(e.biome, e.biome.title())
+        return HABITAT_NAMES.get(e.biome) or BIOME_DISPLAY_NAMES.get(e.biome, e.biome.title())
 
     @staticmethod
     def _swatch_rgb(e) -> tuple[int, int, int]:
@@ -873,14 +874,14 @@ class CatchBookUI:
                 shown_name = f"Shiny {entry.name}" if (rec.has_shiny and self.show_shiny_variant) else entry.name
                 self.card_title.text = f"{shown_name}"
                 self.card_meta.text = (
-                    f"{RARITY_LABELS[entry.rarity]}  |  {BIOME_DISPLAY_NAMES[entry.biome]}  |  "
+                    f"{RARITY_LABELS[entry.rarity]}  |  {self._group_of(entry)}  |  "
                     f"ACTIVE: {pref_s}  |  CAUGHT: {rec.count} (SHINY: {rec.shiny_count})  |  BEST: {rec.best_cm:.1f} cm"
                 )
                 self.card_lore.text = f'"{entry.lore}"'
             else:
                 self.card_title.text = "???  (Undiscovered Fish)"
-                self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  HABITAT: {BIOME_DISPLAY_NAMES[entry.biome]}  |  ACTIVE: {pref_s}"
-                self.card_lore.text = "Cast your line [F] in this zone's waters to log this catch in your Catch Book."
+                self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  HABITAT: {self._group_of(entry)}  |  ACTIVE: {pref_s}"
+                self.card_lore.text = HYBRID_HINTS.get(entry.id, "Cast your line [F] in this zone's waters to log this catch in your Catch Book.")
         elif self.active_tab == "mining":
             assert isinstance(entry, MineralSpec)
             dep_lbl = DEPOSIT_TYPES[entry.deposit_type].label

@@ -464,7 +464,51 @@ FISH_CATALOG: tuple[FishSpecies, ...] = (
     ),
 )
 
-FISH_BY_ID: dict[str, FishSpecies] = {f.id: f for f in FISH_CATALOG}
+# Hybrids bred only in the Pinecrest Inn pond (`core.fish_pond`). Kept out of `FISH_CATALOG` so wild
+# casts, caravans, NPC chatter and explorer trades never see them.
+POND_CATALOG: tuple[FishSpecies, ...] = (
+    FishSpecies(
+        id="emberwhisker", name="Emberwhisker", biome="pond", rarity="uncommon", min_cm=22.0, max_cm=44.0, body_shape="whisker",
+        body_rgb=(228, 112, 48), belly_rgb=(250, 196, 120), fin_rgb=(150, 48, 40),
+        shiny_body_rgb=(255, 176, 60), shiny_fin_rgb=(255, 92, 150), preferred_phases=(),
+        lore="A sunfish's glow with a catfish's whiskers, warm as a banked coal.",
+    ),
+    FishSpecies(
+        id="dawnlance", name="Dawnlance", biome="pond", rarity="rare", min_cm=40.0, max_cm=86.0, body_shape="sleek",
+        body_rgb=(250, 188, 96), belly_rgb=(255, 232, 176), fin_rgb=(232, 92, 108),
+        shiny_body_rgb=(255, 236, 140), shiny_fin_rgb=(120, 220, 255), preferred_phases=(),
+        lore="Long as a gar and bright as sunrise, it noses along the pond wall.",
+    ),
+    FishSpecies(
+        id="mesa_sovereign", name="Mesa Sovereign", biome="pond", rarity="mythic", min_cm=70.0, max_cm=140.0, body_shape="titan",
+        body_rgb=(190, 60, 46), belly_rgb=(244, 190, 100), fin_rgb=(250, 204, 72),
+        shiny_body_rgb=(255, 210, 90), shiny_fin_rgb=(180, 120, 255), preferred_phases=(),
+        lore="Three canyon bloodlines in one crowned giant. Bramwell swears it looks at him.",
+    ),
+    FishSpecies(
+        id="pinecrest_char", name="Pinecrest Char", biome="pond", rarity="uncommon", min_cm=26.0, max_cm=52.0, body_shape="sleek",
+        body_rgb=(70, 128, 112), belly_rgb=(236, 150, 128), fin_rgb=(232, 236, 240),
+        shiny_body_rgb=(120, 224, 196), shiny_fin_rgb=(255, 190, 210), preferred_phases=(),
+        lore="Valley trout crossed with glacier char, speckled like the inn's mossy roof.",
+    ),
+    FishSpecies(
+        id="mossfrost_pike", name="Mossfrost Pike", biome="pond", rarity="rare", min_cm=45.0, max_cm=95.0, body_shape="sleek",
+        body_rgb=(88, 144, 96), belly_rgb=(202, 230, 214), fin_rgb=(150, 214, 240),
+        shiny_body_rgb=(150, 240, 170), shiny_fin_rgb=(214, 246, 255), preferred_phases=(),
+        lore="Green as a bass and pale-finned as a pike that remembers the ice.",
+    ),
+    FishSpecies(
+        id="reedreef_bowfin", name="Reedreef Bowfin", biome="pond", rarity="uncommon", min_cm=30.0, max_cm=62.0, body_shape="plump",
+        body_rgb=(96, 110, 72), belly_rgb=(246, 150, 70), fin_rgb=(60, 170, 170),
+        shiny_body_rgb=(180, 204, 92), shiny_fin_rgb=(90, 240, 230), preferred_phases=(),
+        lore="Marsh drab wearing reef orange, happiest among the lily roots.",
+    ),
+)
+
+# Catch Book / chat habitat label for species that belong to no biome.
+HABITAT_NAMES: dict[str, str] = {"pond": "Pinecrest Inn Pond"}
+
+FISH_BY_ID: dict[str, FishSpecies] = {f.id: f for f in (*FISH_CATALOG, *POND_CATALOG)}
 
 
 @dataclass
@@ -585,6 +629,7 @@ class FishingSession:
         self.pending_size: float = 0.0
         self.pending_shiny: bool = False
         self.last_result: CatchResult | None = None
+        self.from_pond: bool = False  # this line is in the inn pond, not wild water
 
     @property
     def is_active(self) -> bool:
@@ -593,6 +638,31 @@ class FishingSession:
     def cancel(self) -> None:
         self.state = self.IDLE
         self.pending_species = None
+        self.from_pond = False
+
+    def cast_pond(
+        self,
+        px: float,
+        pz: float,
+        target: tuple[float, float, float],
+        catch: tuple[FishSpecies, float, bool],
+        profile: PlayerProfile,
+        rng: random.Random | None = None,
+    ) -> str:
+        """Cast at a fish already swimming in the pond: the pond, not the cast, decides what bites."""
+        r = rng or random
+        self.bobber_x, self.bobber_y, self.bobber_z = target
+        self.cast_deg = math.degrees(math.atan2(target[0] - px, target[2] - pz))
+        self.biome = "pond"
+        self.pending_species, self.pending_size, self.pending_shiny = catch
+        stats = fishing_stats_for_level(profile.get_profession("fishing").level)
+        self.wait_duration = r.uniform(2.0, 9.0) * stats["wait_mult"]
+        base_win = {"common": 1.65, "uncommon": 1.45, "rare": 1.25, "mythic": 1.10}[catch[0].rarity]
+        self.bite_window = max(0.75, (base_win + stats["window_bonus_s"]) * r.uniform(0.65, 1.55))
+        self.timer = 0.0
+        self.state = self.WAITING
+        self.from_pond = True
+        return "Line cast into the inn pond... watch the bobber!"
 
     def try_cast(
         self,
@@ -605,6 +675,7 @@ class FishingSession:
         rng: random.Random | None = None,
         tool_tier: int | None = None,
     ) -> tuple[bool, str]:
+        self.from_pond = False
         target = find_cast_target(px, pz, facing_deg, world)
         if target is None:
             return False, "Walk closer to a river, bridge, or dock to cast [F]"
@@ -685,7 +756,7 @@ class FishingSession:
             rec = profile.get_record(sp.id)
             is_new, is_pb = rec.record_catch(sz, shiny, self.biome)
             eco = active_ecology()
-            if eco is not None:
+            if eco is not None and not self.from_pond:  # pond fish never thin wild waters
                 eco.note_harvest("fish", sp.biome, 1.0, sp.rarity)
 
             res = CatchResult(

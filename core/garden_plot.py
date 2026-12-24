@@ -20,10 +20,7 @@ from typing import Any
 from assets.items.cooking_items import add_ingredient_to_inventory
 from assets.professions.core import RARITY_XP
 from assets.professions.herbalism import HERB_BY_ID, can_gather_herb
-from core.history import DAYS_PER_SEASON, HOURS_PER_DAY
-
-SEASON_RENT_COPPER: int = 300
-SEASON_HOURS: float = DAYS_PER_SEASON * HOURS_PER_DAY
+from core.season_lease import SEASON_HOURS, SEASON_RENT_COPPER, SeasonLease, season_number
 
 # World (x, z) of each bed. Quests and other progress can unlock more by adding sites here.
 BED_SITES: tuple[tuple[float, float], ...] = ((18.0, 122.0),)
@@ -33,11 +30,6 @@ INTERACT_RADIUS: float = 1.9
 
 # Rarity -> game hours to ripen. Rarities missing here (mythic) cannot be planted.
 GROW_HOURS: dict[str, float] = {"common": 24.0, "uncommon": 48.0, "rare": 72.0}
-
-
-def season_number(total_hours: float) -> int:
-    """Count of whole seasons since Year 0, Day 0."""
-    return int(max(0.0, total_hours) // SEASON_HOURS)
 
 
 def plantable_herbs(inventory: Any) -> list[tuple[str, str, int]]:
@@ -88,51 +80,20 @@ class GardenBed:
         return 2 if left <= GROW_HOURS[HERB_BY_ID[self.herb_id].rarity] * 0.5 else 1
 
 
-class GardenPlot:
+class GardenPlot(SeasonLease):
     """The player's share of the inn garden."""
 
+    LABEL = "garden"
+    THING = "garden bed"
+
     def __init__(self) -> None:
-        self.unlocked: bool = False
-        self.paid_season: int = -1
-        self.welcomed: bool = False  # the free first season has been used
+        super().__init__()
         self.beds: list[GardenBed] = [GardenBed()]
-
-    # --- rent ----------------------------------------------------------------------------
-    def entry_fee(self, now: float) -> int:
-        """Copper due on saying yes: nothing the first time or while this season is already covered."""
-        if not self.welcomed or self.paid_season >= season_number(now):
-            return 0
-        return SEASON_RENT_COPPER
-
-    def agree(self, now: float, currency: Any = None) -> tuple[bool, str]:
-        """Bramwell hands over the bed, collecting `entry_fee` if there is one."""
-        if self.unlocked:
-            return False, "You already have a bed."
-        fee = self.entry_fee(now)
-        if fee:
-            if currency is None or not currency.can_afford(fee):
-                return False, f"The season's share is {fee}c - you don't have enough copper."
-            currency.spend(fee)
-        self.unlocked = self.welcomed = True
-        self.paid_season = max(self.paid_season, season_number(now))
-        return True, "The garden bed is yours."
 
     def surrender(self) -> None:
         """Hand the bed back: fees stop and whatever was growing stays behind."""
-        self.unlocked = False
+        super().surrender()
         self.beds = [GardenBed() for _ in self.beds]
-
-    def rent_due(self, now: float) -> bool:
-        return self.unlocked and season_number(now) > self.paid_season
-
-    def pay_rent(self, currency: Any, now: float) -> tuple[bool, str]:
-        if not self.rent_due(now):
-            return False, "The garden is already paid up for this season."
-        if not currency.can_afford(SEASON_RENT_COPPER):
-            return False, f"The season's share is {SEASON_RENT_COPPER}c - you don't have enough copper."
-        currency.spend(SEASON_RENT_COPPER)
-        self.paid_season = season_number(now)
-        return True, f"Paid Bramwell {SEASON_RENT_COPPER}c for this season's garden share."
 
     # --- beds ----------------------------------------------------------------------------
     def nearest_bed(self, px: float, pz: float) -> int | None:
@@ -175,9 +136,7 @@ class GardenPlot:
     # --- persistence ---------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
         return {
-            "unlocked": self.unlocked,
-            "paid_season": self.paid_season,
-            "welcomed": self.welcomed,
+            **self.lease_dict(),
             "beds": [{"herb_id": b.herb_id, "planted_at": round(b.planted_at, 4)} for b in self.beds],
         }
 
@@ -186,9 +145,7 @@ class GardenPlot:
         if not isinstance(data, dict):
             return
         try:
-            self.unlocked = bool(data.get("unlocked", False))
-            self.paid_season = int(data.get("paid_season", -1))
-            self.welcomed = bool(data.get("welcomed", self.unlocked))
+            self.load_lease(data)
             beds = []
             for raw in list(data.get("beds") or [])[: len(BED_SITES)]:
                 hid = str(raw.get("herb_id", ""))
