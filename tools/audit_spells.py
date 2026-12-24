@@ -249,7 +249,7 @@ def check_player_cast(sid: str, spell) -> None:
         return
     if getattr(spell, "is_song", False):  # sustained by a Bard, so a one-off cast has nothing to verify
         if is_learnable(sid):
-            warn("player cast", sid, "is learnable, but a learned song does nothing when cast (only a Bard sustains it)")
+            fail("player cast", sid, "is learnable, but a learned song does nothing when cast (only a Bard sustains it)")
         return
     foe = probe_foe(spell) or creature("ogre", "foe", 0.0, 3.0)
     if side == "harm":

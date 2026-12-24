@@ -4,6 +4,7 @@ Invariants:
   * A learned spell is held as a synthetic `InventoryItem` (category `spell`, never placed in a bag), so it
     spends charges exactly like a staff and `CombatController.cast_learned_spell` can reuse the staff path.
   * Monster-only spells are never learnable and never drop pages; of the Wizard rank only the five walls are.
+    Bard songs are neither: only a Bard holding an instrument can sustain one.
   * Pages come only from disenchanting gear that carries the spell. Bad-luck protection is per spell:
     every miss raises that spell's next page chance until it reaches 100%.
   * `roll_pages` never mutates the book; `commit_page_rolls` does (the Forge dry-runs with the same seed first).
@@ -32,7 +33,9 @@ LEARNABLE_WIZARD_SPELL_IDS: frozenset[str] = frozenset(
 LEARNABLE_SPELL_IDS: tuple[str, ...] = tuple(
     sid
     for sid, spell in SPELL_CATALOG.items()
-    if sid not in MONSTER_ONLY_SPELL_IDS and (spell.rank is not SpellRank.WIZARD or sid in LEARNABLE_WIZARD_SPELL_IDS)
+    if sid not in MONSTER_ONLY_SPELL_IDS
+    and not getattr(spell, "is_song", False)
+    and (spell.rank is not SpellRank.WIZARD or sid in LEARNABLE_WIZARD_SPELL_IDS)
 )
 _LEARNABLE: frozenset[str] = frozenset(LEARNABLE_SPELL_IDS)
 
