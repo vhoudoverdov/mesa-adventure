@@ -56,6 +56,21 @@ vec3 th_vary(vec3 c, float v) {
     return v < 0.0 ? mix(c, dark, -v) : mix(c, light, v);
 }
 
+// Grand Merchant Faire road: painted onto the terrain itself, so the ground can never poke through it.
+uniform int road_on;
+uniform vec2 road_center;
+
+// Signed distance to the road footprint (< 0 inside): the winding lane plus the central plaza.
+float road_distance(vec2 p) {
+    float x = p.x - road_center.x;
+    // Dead straight between the guide-rope fences (|x| <= 22, rails at z = +/-2.5); it only winds beyond them.
+    float bend = sin(x * 0.08) * 0.85 * smoothstep(23.0, 29.0, abs(x));
+    float lane = max(abs(p.y - road_center.y - bend) - 1.9, max(-29.0 - x, x - 43.0));
+    vec2 q = abs(p - road_center) - vec2(8.0, 3.8);
+    float plaza = max(q.x, q.y);
+    return min(lane, plaza);
+}
+
 vec3 terrain_detail(vec3 col, float shore_a) {
     // Slight height offset so cliff faces do not smear into straight streaks.
     vec2 p = wpos.xz + vec2(wpos.y * 0.61, -wpos.y * 0.43);
@@ -76,6 +91,13 @@ vec3 terrain_detail(vec3 col, float shore_a) {
     vec3 c = mix(col, sand_col, sand_w * 0.72);
     float wet_w = (1.0 - smoothstep(-0.02, 0.08, rel_wy)) * smoothstep(-0.26, -0.08, rel_wy) * flat_w;
     c = mix(c, c * 0.78, wet_w * 0.55);
+
+    if (road_on > 0) {
+        // Packed earth with a clean edge; it takes the same soft grain as the rest of the ground below.
+        float d = road_distance(wpos.xz);
+        float aa = max(fwidth(d), 0.001);
+        c = mix(c, vec3(132.0, 102.0, 72.0) / 255.0, 1.0 - smoothstep(-aa, aa, d));
+    }
 
     return mix(c, th_vary(c, v), detail_strength);
 }
@@ -128,6 +150,8 @@ _WATER_FRAGMENT = _build_fragment("water_detail")
 _default_input = dict(lit_with_shadows_shader.default_input)
 _default_input["detail_strength"] = 1.0
 _default_input["water_time"] = 0.0
+_default_input["road_on"] = 0
+_default_input["road_center"] = (0.0, 0.0)
 
 terrain_detail_shader = Shader(
     name="terrain_detail_shader",

@@ -1,5 +1,5 @@
 """GPU-accelerated Ursina 3D expansive multi-biome world builder:
-- Single-draw-call flat-shaded terrain & water
+- Single-draw-call smooth-shaded terrain & water
 - Sculpted multi-puff cumulus clouds tinted dynamically by time of day
 - Diverse multi-color, multi-size trees, broadleaf canopies, blooming saguaro cacti & wildflowers
 - Interactive 3D player-pitched Explorer Camps (A-frame tent, lantern, animated campfire, sitting log)
@@ -18,7 +18,7 @@ import zlib
 
 import numpy as np
 from ui.world_plate import PlateGroup
-from ursina import Entity, Mesh, Texture, Vec3, camera, color, destroy
+from ursina import Entity, Mesh, Texture, Vec2, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
@@ -136,6 +136,35 @@ def _ground_patch_weight(x: np.ndarray, z: np.ndarray) -> np.ndarray:
     n = 0.50 + 0.30 * np.sin(x * 0.21 + 0.4) * np.cos(z * 0.19 - 0.3) + 0.20 * np.sin(x * 0.47 - z * 0.41)
     t = np.clip((n - 0.30) / 0.40, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
+
+
+def _cliff_weight(y_pad: np.ndarray, step: float) -> np.ndarray:
+    """0..1 cliff-rock weight per grid vertex, from heights padded by one vertex on every side.
+
+    Each vertex averages its four surrounding cells, so rock colour fades into the ground instead of
+    switching triangle by triangle. The padding makes neighbouring chunks agree along their shared edge.
+    """
+    dx = y_pad[:, 1:] - y_pad[:, :-1]
+    dz = y_pad[1:, :] - y_pad[:-1, :]
+    sx = (dx[:-1, :] + dx[1:, :]) / (2.0 * step)
+    sz = (dz[:, :-1] + dz[:, 1:]) / (2.0 * step)
+    ny = 1.0 / np.sqrt(1.0 + sx * sx + sz * sz)
+    cell = np.clip((0.78 - ny) / 0.12, 0.0, 1.0)
+    vert = 0.25 * (cell[:-1, :-1] + cell[:-1, 1:] + cell[1:, :-1] + cell[1:, 1:])
+    # Averaging halves a one-cell-wide ledge, so boost it back to near full rock colour.
+    return np.clip(vert * 1.5, 0.0, 1.0)
+
+
+def _terrain_vertex_normals(y_pad: np.ndarray, step: float) -> np.ndarray:
+    """Smooth unit normal per grid vertex, from heights padded by one vertex on every side.
+
+    Lighting then fades across facets instead of switching triangle by triangle, and the padding
+    makes neighbouring chunks agree along their shared edge.
+    """
+    sx = (y_pad[1:-1, 2:] - y_pad[1:-1, :-2]) / (2.0 * step)
+    sz = (y_pad[2:, 1:-1] - y_pad[:-2, 1:-1]) / (2.0 * step)
+    n = np.stack([-sx, np.ones_like(sx), -sz], axis=-1)
+    return n / np.linalg.norm(n, axis=-1, keepdims=True)
 
 
 def _set_enabled(ent: Entity, vis: bool) -> None:
@@ -691,7 +720,7 @@ class WorldScene:
                     self._water_chunks[(cx_i, cz_i)] = res
 
     def _build_single_terrain_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float]:
-        """Build one flat-shaded terrain chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
+        """Build one smooth-shaded terrain chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
         span = _TERRAIN_GRID_SPAN
         sub_n = 40
         x0 = -234.0 + cx_i * span
@@ -701,7 +730,11 @@ class WorldScene:
         xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
         zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
         X, Z = np.meshgrid(xs, zs)
-        Y = sample_terrain_height(X, Z).astype(np.float32)
+        step = span / (sub_n - 1)
+        xs_pad = np.concatenate([[x0 - step], xs, [x1 + step]]).astype(np.float32)
+        zs_pad = np.concatenate([[z0 - step], zs, [z1 + step]]).astype(np.float32)
+        y_pad = sample_terrain_height(*np.meshgrid(xs_pad, zs_pad)).astype(np.float32)
+        Y = y_pad[1:-1, 1:-1]
         WY = sample_water_level(X, Z).astype(np.float32)
         WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW, WCIN = biome_weights(X, Z)
 
@@ -715,11 +748,6 @@ class WorldScene:
         p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
         p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
         p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
-
-        a00 = shore_a[:-1, :-1]
-        a10 = shore_a[:-1, 1:]
-        a01 = shore_a[1:, :-1]
-        a11 = shore_a[1:, 1:]
 
         # Contour-aligned quad diagonal flipping: align diagonal with the smoother water-relative elevation contour
         d_00_11 = np.abs(rel_wy[:-1, :-1] - rel_wy[1:, 1:])
@@ -735,177 +763,148 @@ class WorldScene:
         t2 = np.where(flip, t2_b, t2_a).reshape(-1, 3, 3)
         tris = np.concatenate([t1, t2], axis=0)
 
-        sa1_a = np.stack([a00, a01, a10], axis=2)
-        sa2_a = np.stack([a10, a01, a11], axis=2)
-        sa1_b = np.stack([a00, a01, a11], axis=2)
-        sa2_b = np.stack([a00, a11, a10], axis=2)
-        sa1 = np.where(flip_a, sa1_b, sa1_a).reshape(-1, 3)
-        sa2 = np.where(flip_a, sa2_b, sa2_a).reshape(-1, 3)
-        tri_shore_a = np.concatenate([sa1, sa2], axis=0).reshape(-1)
+        def corners(grid: np.ndarray) -> np.ndarray:
+            """Gather a per-vertex grid into `(triangles, 3, ...)`, in the same order as `tris`."""
+            g00, g10, g01, g11 = grid[:-1, :-1], grid[:-1, 1:], grid[1:, :-1], grid[1:, 1:]
+            flip_g = flip_a.reshape(flip_a.shape + (1,) * (grid.ndim - 2))
+            c1 = np.where(flip_g, np.stack([g00, g01, g11], axis=2), np.stack([g00, g01, g10], axis=2))
+            c2 = np.where(flip_g, np.stack([g00, g11, g10], axis=2), np.stack([g10, g01, g11], axis=2))
+            return np.concatenate([c1.reshape(-1, 3, *grid.shape[2:]), c2.reshape(-1, 3, *grid.shape[2:])], axis=0)
 
-        e1 = tris[:, 1] - tris[:, 0]
-        e2 = tris[:, 2] - tris[:, 0]
-        n = np.cross(e1, e2)
-        n_len = np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
-        n = n / n_len
-        n = np.where(n[:, 1:2] < 0, -n, n)
+        tri_shore_a = corners(shore_a).reshape(-1)
 
-        cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
-        cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
-        cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
-        cell_wt = (0.25 * (WT[:-1, :-1] + WT[:-1, 1:] + WT[1:, :-1] + WT[1:, 1:])).reshape(-1)
-        cell_wp = (0.25 * (WP[:-1, :-1] + WP[:-1, 1:] + WP[1:, :-1] + WP[1:, 1:])).reshape(-1)
-        cell_wd = (0.25 * (WD[:-1, :-1] + WD[:-1, 1:] + WD[1:, :-1] + WD[1:, 1:])).reshape(-1)
-        cell_wfen = (0.25 * (WFEN[:-1, :-1] + WFEN[:-1, 1:] + WFEN[1:, :-1] + WFEN[1:, 1:])).reshape(-1)
-        cell_wbad = (0.25 * (WBAD[:-1, :-1] + WBAD[:-1, 1:] + WBAD[1:, :-1] + WBAD[1:, 1:])).reshape(-1)
-        cell_wcoa = (0.25 * (WCOA[:-1, :-1] + WCOA[:-1, 1:] + WCOA[1:, :-1] + WCOA[1:, 1:])).reshape(-1)
-        cell_whol = (0.25 * (WHOL[:-1, :-1] + WHOL[:-1, 1:] + WHOL[1:, :-1] + WHOL[1:, 1:])).reshape(-1)
-        cell_wcal = (0.25 * (WCAL[:-1, :-1] + WCAL[:-1, 1:] + WCAL[1:, :-1] + WCAL[1:, 1:])).reshape(-1)
-        cell_wdf = (0.25 * (WDF[:-1, :-1] + WDF[:-1, 1:] + WDF[1:, :-1] + WDF[1:, 1:])).reshape(-1)
-        cell_wcw = (0.25 * (WCW[:-1, :-1] + WCW[:-1, 1:] + WCW[1:, :-1] + WCW[1:, 1:])).reshape(-1)
-        cell_wcin = (0.25 * (WCIN[:-1, :-1] + WCIN[:-1, 1:] + WCIN[1:, :-1] + WCIN[1:, 1:])).reshape(-1)
-        cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
-
-
-        wm = np.concatenate([cell_wm, cell_wm])
-        wv = np.concatenate([cell_wv, cell_wv])
-        wa = np.concatenate([cell_wa, cell_wa])
-        wt = np.concatenate([cell_wt, cell_wt])
-        wp = np.concatenate([cell_wp, cell_wp])
-        wd = np.concatenate([cell_wd, cell_wd])
-        wfen = np.concatenate([cell_wfen, cell_wfen])
-        wbad = np.concatenate([cell_wbad, cell_wbad])
-        wcoa = np.concatenate([cell_wcoa, cell_wcoa])
-        whol = np.concatenate([cell_whol, cell_whol])
-        wcal = np.concatenate([cell_wcal, cell_wcal])
-        wdf = np.concatenate([cell_wdf, cell_wdf])
-        wcw = np.concatenate([cell_wcw, cell_wcw])
-        wcin = np.concatenate([cell_wcin, cell_wcin])
-        wy = np.concatenate([cell_wy, cell_wy])
-
-        avg_y = tris[:, :, 1].mean(axis=1)
-        steep = n[:, 1] < 0.72
-        # Organic light/dark blend (replaces the old (i + j) & 1 checkerboard): smooth
-        # world-space noise plus a small per-facet jitter keeps the low-poly facets readable.
-        cx_t = tris[:, :, 0].mean(axis=1)
-        cz_t = tris[:, :, 2].mean(axis=1)
-        par = (
+        # Organic light/dark blend: smooth world-space noise, read per vertex like every colour input.
+        par = np.clip(
             0.5
-            + 0.22 * np.sin(cx_t * 0.137 + 1.3) * np.cos(cz_t * 0.151 - 0.7)
-            + 0.16 * np.sin(cx_t * 0.311 - cz_t * 0.287 + 2.1)
-            + 0.10 * np.sin(cx_t * 0.73 + cz_t * 0.61)
+            + 0.22 * np.sin(X * 0.137 + 1.3) * np.cos(Z * 0.151 - 0.7)
+            + 0.16 * np.sin(X * 0.311 - Z * 0.287 + 2.1)
+            + 0.10 * np.sin(X * 0.73 + Z * 0.61),
+            0.0,
+            1.0,
+        )[..., None]
+
+        # Colours are mixed per grid *vertex*, so the GPU feathers biome borders, cliff rock and snow lines
+        # across neighbouring facets instead of stepping along triangle or grid-cell edges.
+        wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw, wcin = (
+            w[..., None] for w in (WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW, WCIN)
         )
-        jitter = np.sin(cx_t * 12.9898 + cz_t * 78.233) * 43758.5453
-        par = np.clip(par + 0.18 * (jitter - np.floor(jitter) - 0.5), 0.0, 1.0)[:, None]
-        # Smooth per-triangle blends (shoreline sand/wet-bank is handled smoothly per-pixel in terrain_detail_shader)
-        c_mesa = (np.array([224.0, 134.0, 78.0]) * par + np.array([210.0, 120.0, 68.0]) * (1.0 - par))
-        c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
-        mesa_hi = np.clip((avg_y - 1.95) / 0.55, 0.0, 1.0)[:, None]
-        c_mesa = c_mesa * (1.0 - mesa_hi) + np.array([196.0, 86.0, 62.0]) * mesa_hi
+        vy = Y[..., None]
+        steep_w = _cliff_weight(y_pad, step)[..., None]
 
-        c_val = (np.array([72.0, 184.0, 108.0]) * par + np.array([60.0, 166.0, 96.0]) * (1.0 - par))
-        c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
-        val_snow = np.clip((avg_y - 2.45) / 0.70, 0.0, 1.0)[:, None]
-        c_val = c_val * (1.0 - val_snow) + np.array([232.0, 240.0, 250.0]) * val_snow
+        def shade(light: tuple[float, float, float], dark: tuple[float, float, float]) -> np.ndarray:
+            return np.array(light) * par + np.array(dark) * (1.0 - par)
 
-        c_alp = (np.array([234.0, 244.0, 255.0]) * par + np.array([216.0, 230.0, 248.0]) * (1.0 - par))
-        c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
+        def blend(base: np.ndarray, rgb, w: np.ndarray) -> np.ndarray:
+            return base * (1.0 - w) + np.asarray(rgb) * w
 
-        # Two-material ground patches (snow/grass, gold/sage, stone/gravel...) are mixed per *vertex*, so
-        # the GPU feathers each seam across neighbouring facets instead of stepping along triangle edges.
-        patch_w = _ground_patch_weight(tris[:, :, 0], tris[:, :, 2])[..., None]
+        c_mesa = blend(shade((224.0, 134.0, 78.0), (210.0, 120.0, 68.0)), (168.0, 76.0, 52.0), steep_w)
+        c_mesa = blend(c_mesa, (196.0, 86.0, 62.0), np.clip((vy - 1.95) / 0.55, 0.0, 1.0))
 
-        def patched(c_from: np.ndarray, c_to: np.ndarray) -> np.ndarray:
-            return c_from[:, None, :] * (1.0 - patch_w) + c_to[:, None, :] * patch_w
+        c_val = blend(shade((72.0, 184.0, 108.0), (60.0, 166.0, 96.0)), (112.0, 122.0, 138.0), steep_w)
+        c_val = blend(c_val, (232.0, 240.0, 250.0), np.clip((vy - 2.45) / 0.70, 0.0, 1.0))
+
+        c_alp = blend(shade((234.0, 244.0, 255.0), (216.0, 230.0, 248.0)), (114.0, 132.0, 160.0), steep_w)
+
+        # Two-material ground patches: snow/grass, gold/sage, stone/gravel...
+        patch_w = _ground_patch_weight(X, Z)[..., None]
 
         # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
-        c_tai_snow = (np.array([220.0, 232.0, 240.0]) * par + np.array([200.0, 216.0, 228.0]) * (1.0 - par))
-        c_tai_grass = (np.array([64.0, 124.0, 80.0]) * par + np.array([50.0, 104.0, 68.0]) * (1.0 - par))
-        c_tai = patched(c_tai_snow, c_tai_grass)
-        c_tai = np.where(steep[:, None, None], np.array([86.0, 102.0, 114.0]), c_tai)
+        c_tai = blend(
+            shade((220.0, 232.0, 240.0), (200.0, 216.0, 228.0)),
+            shade((64.0, 124.0, 80.0), (50.0, 104.0, 68.0)),
+            patch_w,
+        )
+        c_tai = blend(c_tai, (86.0, 102.0, 114.0), steep_w)
 
         # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
-        c_pra_gold = (np.array([196.0, 184.0, 86.0]) * par + np.array([182.0, 170.0, 76.0]) * (1.0 - par))
-        c_pra_sage = (np.array([154.0, 176.0, 82.0]) * par + np.array([140.0, 162.0, 74.0]) * (1.0 - par))
-        c_pra = patched(c_pra_gold, c_pra_sage)
+        c_pra = blend(
+            shade((196.0, 184.0, 86.0), (182.0, 170.0, 76.0)),
+            shade((154.0, 176.0, 82.0), (140.0, 162.0, 74.0)),
+            patch_w,
+        )
 
         # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
-        c_dwa_stone = (np.array([122.0, 124.0, 132.0]) * par + np.array([106.0, 110.0, 118.0]) * (1.0 - par))
-        c_dwa_gravel = (np.array([146.0, 126.0, 108.0]) * par + np.array([132.0, 112.0, 96.0]) * (1.0 - par))
-        c_dwa = patched(c_dwa_stone, c_dwa_gravel)
-        c_dwa = np.where(steep[:, None, None], np.array([76.0, 80.0, 90.0]), c_dwa)
-        dwa_hi = np.clip((avg_y - 3.30) / 0.65, 0.0, 1.0)[:, None, None]
-        c_dwa = c_dwa * (1.0 - dwa_hi) + np.array([156.0, 162.0, 172.0]) * dwa_hi
+        c_dwa = blend(
+            shade((122.0, 124.0, 132.0), (106.0, 110.0, 118.0)),
+            shade((146.0, 126.0, 108.0), (132.0, 112.0, 96.0)),
+            patch_w,
+        )
+        c_dwa = blend(c_dwa, (76.0, 80.0, 90.0), steep_w)
+        c_dwa = blend(c_dwa, (156.0, 162.0, 172.0), np.clip((vy - 3.30) / 0.65, 0.0, 1.0))
 
         # Lantern Fen: boggy dark peat & mossy marsh hummocks
-        c_fen_moss = (np.array([58.0, 116.0, 76.0]) * par + np.array([48.0, 98.0, 66.0]) * (1.0 - par))
-        c_fen_peat = (np.array([68.0, 76.0, 56.0]) * par + np.array([56.0, 64.0, 48.0]) * (1.0 - par))
-        c_fen = patched(c_fen_peat, c_fen_moss)
+        c_fen = blend(
+            shade((68.0, 76.0, 56.0), (56.0, 64.0, 48.0)),
+            shade((58.0, 116.0, 76.0), (48.0, 98.0, 66.0)),
+            patch_w,
+        )
 
         # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
-        c_bad = (np.array([196.0, 174.0, 140.0]) * par + np.array([180.0, 158.0, 126.0]) * (1.0 - par))
-        c_bad = np.where(steep[:, None], np.array([142.0, 114.0, 92.0]), c_bad)
+        c_bad = blend(shade((196.0, 174.0, 140.0), (180.0, 158.0, 126.0)), (142.0, 114.0, 92.0), steep_w)
 
         # Coral Cove: warm sunlit beach sand & coastal limestone dunes
-        c_coa = (np.array([232.0, 212.0, 154.0]) * par + np.array([218.0, 198.0, 142.0]) * (1.0 - par))
+        c_coa = shade((232.0, 212.0, 154.0), (218.0, 198.0, 142.0))
 
         # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
-        c_hol_moss = (np.array([68.0, 112.0, 118.0]) * par + np.array([56.0, 96.0, 104.0]) * (1.0 - par))
-        c_hol_viol = (np.array([96.0, 78.0, 128.0]) * par + np.array([82.0, 66.0, 112.0]) * (1.0 - par))
-        c_hol = patched(c_hol_moss, c_hol_viol)
+        c_hol = blend(
+            shade((68.0, 112.0, 118.0), (56.0, 96.0, 104.0)),
+            shade((96.0, 78.0, 128.0), (82.0, 66.0, 112.0)),
+            patch_w,
+        )
 
         # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
-        c_cal = (np.array([48.0, 44.0, 54.0]) * par + np.array([38.0, 34.0, 44.0]) * (1.0 - par))
-        c_cal = np.where(steep[:, None], np.array([66.0, 44.0, 46.0]), c_cal)
+        c_cal = blend(shade((48.0, 44.0, 54.0), (38.0, 34.0, 44.0)), (66.0, 44.0, 46.0), steep_w)
 
         # Dark Forest: rich medieval forest-green moss & chocolate-brown loam paths
-        c_df = (np.array([38.0, 102.0, 46.0]) * par + np.array([28.0, 84.0, 36.0]) * (1.0 - par))
-        c_df = np.where(steep[:, None], np.array([82.0, 56.0, 36.0]), c_df)
+        c_df = blend(shade((38.0, 102.0, 46.0), (28.0, 84.0, 36.0)), (82.0, 56.0, 36.0), steep_w)
 
         # Crownwatch Village: warm mossy highland meadow & weathered ochre earth
-        c_cw = (np.array([112.0, 138.0, 72.0]) * par + np.array([98.0, 124.0, 62.0]) * (1.0 - par))
-        c_cw = np.where(steep[:, None], np.array([154.0, 134.0, 92.0]), c_cw)
+        c_cw = blend(shade((112.0, 138.0, 72.0), (98.0, 124.0, 62.0)), (154.0, 134.0, 92.0), steep_w)
 
         # Cinderstead: charred ash-slate, scorched cobble, and sickly emerald-tinted crater earth
-        cin_r = np.hypot(cx_t - CINDERSTEAD_CENTER[0], cz_t - CINDERSTEAD_CENTER[1])
-        c_cin_ash = (np.array([86.0, 88.0, 90.0]) * par + np.array([68.0, 70.0, 72.0]) * (1.0 - par))
-        c_cin_soot = (np.array([62.0, 64.0, 62.0]) * par + np.array([50.0, 52.0, 52.0]) * (1.0 - par))
-        c_cin = patched(c_cin_ash, c_cin_soot)
-        crater_w = np.clip((9.8 - cin_r) / 2.6, 0.0, 1.0)[:, None, None]
-        c_cin_crater = np.array([66.0, 88.0, 64.0]) * par + np.array([48.0, 64.0, 48.0]) * (1.0 - par)
-        c_cin = c_cin * (1.0 - crater_w) + c_cin_crater[:, None, :] * crater_w
-        c_cin = np.where(steep[:, None, None], np.array([54.0, 52.0, 56.0]), c_cin)
+        cin_r = np.hypot(X - CINDERSTEAD_CENTER[0], Z - CINDERSTEAD_CENTER[1])
+        c_cin = blend(
+            shade((86.0, 88.0, 90.0), (68.0, 70.0, 72.0)),
+            shade((62.0, 64.0, 62.0), (50.0, 52.0, 52.0)),
+            patch_w,
+        )
+        c_cin = blend(c_cin, shade((66.0, 88.0, 64.0), (48.0, 64.0, 48.0)), np.clip((9.8 - cin_r) / 2.6, 0.0, 1.0)[..., None])
+        c_cin = blend(c_cin, (54.0, 52.0, 56.0), steep_w)
 
-        # (triangles, 3 vertices, rgb)
-        tri_rgb = (
-            c_mesa[:, None, :] * wm[:, None, None]
-            + c_val[:, None, :] * wv[:, None, None]
-            + c_alp[:, None, :] * wa[:, None, None]
-            + c_tai * wt[:, None, None]
-            + c_pra * wp[:, None, None]
-            + c_dwa * wd[:, None, None]
-            + c_fen * wfen[:, None, None]
-            + c_bad[:, None, :] * wbad[:, None, None]
-            + c_coa[:, None, :] * wcoa[:, None, None]
-            + c_hol * whol[:, None, None]
-            + c_cal[:, None, :] * wcal[:, None, None]
-            + c_df[:, None, :] * wdf[:, None, None]
-            + c_cw[:, None, :] * wcw[:, None, None]
-            + c_cin * wcin[:, None, None]
-        ) / 255.0
+        # (grid z, grid x, rgb)
+        rgb = (
+            c_mesa * wm
+            + c_val * wv
+            + c_alp * wa
+            + c_tai * wt
+            + c_pra * wp
+            + c_dwa * wd
+            + c_fen * wfen
+            + c_bad * wbad
+            + c_coa * wcoa
+            + c_hol * whol
+            + c_cal * wcal
+            + c_df * wdf
+            + c_cw * wcw
+            + c_cin * wcin
+        )
         # Gallowmere Cemetery: a distinct patch of cold, violet-grey grave earth
-        grave_w = cemetery_blend(cx_t, cz_t, inner=1.04, outer=1.34)[:, None, None]
-        grave_rgb = np.array([92.0, 80.0, 94.0]) * par + np.array([68.0, 60.0, 72.0]) * (1.0 - par)
-        tri_rgb = tri_rgb * (1.0 - grave_w) + grave_rgb[:, None, :] / 255.0 * grave_w
+        grave_w = cemetery_blend(X, Z, inner=1.04, outer=1.34)[..., None]
+        rgb = blend(rgb, shade((92.0, 80.0, 94.0), (68.0, 60.0, 72.0)), grave_w) / 255.0
 
         verts_flat = tris.reshape(-1, 3)
-        norms_flat = np.repeat(n, 3, axis=0)
+        norms_flat = corners(_terrain_vertex_normals(y_pad, step)).reshape(-1, 3)
         cols_rgba = np.empty((len(verts_flat), 4), dtype=np.float32)
-        cols_rgba[:, 0:3] = tri_rgb.reshape(-1, 3)
+        cols_rgba[:, 0:3] = corners(rgb).reshape(-1, 3)
         cols_rgba[:, 3] = tri_shore_a
         buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
         gn = make_packed_geom_node(buf, name=f"terrain_{cx_i}_{cz_i}")
         ent = Entity(parent=self.root, model=gn, shader=terrain_detail_shader, double_sided=True)
+        # Only chunks under the Faire road (see `road_distance` in terrain_shader) switch its paint on.
+        fx, fz = FAIRE_CENTER
+        if x1 > fx - 31.0 and x0 < fx + 45.0 and z1 > fz - 6.0 and z0 < fz + 6.0:
+            ent.set_shader_input("road_center", Vec2(fx, fz))
+            ent.set_shader_input("road_on", 1)
         return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
 
     def _build_single_water_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float] | None:
@@ -952,24 +951,30 @@ class WorldScene:
             0.0,
             1.0,
         )[:, None]
-        wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
-        wfen_all = np.concatenate([WFEN[wj, wi], WFEN[wj, wi]])
-        wcin_all = np.concatenate([WCIN[wj, wi], WCIN[wj, wi]])
+
+        def corners(grid: np.ndarray) -> np.ndarray:
+            """Per-vertex values for `t1` then `t2`, so ice/swamp/wyrd tints fade instead of stepping."""
+            c1 = np.stack([grid[wj, wi], grid[wj + 1, wi], grid[wj, wi + 1]], axis=1)
+            c2 = np.stack([grid[wj, wi + 1], grid[wj + 1, wi], grid[wj + 1, wi + 1]], axis=1)
+            return np.concatenate([c1, c2], axis=0)[..., None]
+
+        wa_v, wfen_v, wcin_v = corners(WA), corners(WFEN), corners(WCIN)
+        par_all = par_all[:, None, :]
         w_base = (np.array([44.0, 192.0, 224.0]) * par_all + np.array([34.0, 174.0, 208.0]) * (1.0 - par_all))
         w_ice = (np.array([134.0, 218.0, 248.0]) * par_all + np.array([114.0, 202.0, 238.0]) * (1.0 - par_all))
         w_swamp = (np.array([34.0, 52.0, 28.0]) * par_all + np.array([44.0, 48.0, 28.0]) * (1.0 - par_all))
         w_wyrd = (np.array([46.0, 124.0, 68.0]) * par_all + np.array([34.0, 98.0, 52.0]) * (1.0 - par_all))
-        tri_rgb = w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]
-        tri_rgb = tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]
-        tri_rgb = (tri_rgb * (1.0 - wcin_all[:, None]) + w_wyrd * wcin_all[:, None]) / 255.0
-        tri_alpha = 0.86 * (1.0 - wfen_all) + 0.98 * wfen_all
+        tri_rgb = w_base * (1.0 - wa_v) + w_ice * wa_v
+        tri_rgb = tri_rgb * (1.0 - wfen_v) + w_swamp * wfen_v
+        tri_rgb = (tri_rgb * (1.0 - wcin_v) + w_wyrd * wcin_v) / 255.0
+        tri_alpha = 0.86 * (1.0 - wfen_v) + 0.98 * wfen_v
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = np.zeros_like(verts_flat, dtype=np.float32)
         norms_flat[:, 1] = 1.0
         cols_rgba = np.empty((len(verts_flat), 4), dtype=np.float32)
-        cols_rgba[:, 0:3] = np.repeat(tri_rgb, 3, axis=0)
-        cols_rgba[:, 3] = np.repeat(tri_alpha, 3, axis=0)
+        cols_rgba[:, 0:3] = tri_rgb.reshape(-1, 3)
+        cols_rgba[:, 3] = tri_alpha.reshape(-1)
 
         buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
         gn = make_packed_geom_node(buf, name=f"water_{cx_i}_{cz_i}")
@@ -7485,24 +7490,12 @@ class WorldScene:
         saffron = (232, 152, 52)
         gold = (224, 182, 68)
         steel = (194, 206, 222)
-        dirt_a = (132, 102, 72)
 
         def _h(x: float, z: float) -> float:
             return float(sample_terrain_height(x, z))
 
-        # 1. Dirt & gravel faire trade road connecting Crownwatch West Gatehouse (x~105) through Faire to Dark Forest (x~34)
-        for rx in range(34, 106, 2):
-            if abs(float(rx) - fx) < 7.8:
-                continue  # covered by the central packed-earth plaza (zero coplanar slab overlap!)
-            rz = fz + math.sin((rx - fx) * 0.08) * 0.85
-            ry_l = _h(float(rx - 1), rz)
-            ry_r = _h(float(rx + 1), rz)
-            ry = max(_h(float(rx), rz), 0.5 * (ry_l + ry_r))
-            slope_z = math.degrees(math.atan2(ry_r - ry_l, 2.0))
-            self._box((float(rx), ry - 0.055, rz), (1.98, 0.24, 3.8), dirt_a, rot_z=slope_z, ground=True)
-        # Central packed-earth faire plaza widening around the pavilions (deepened bed prevents grass poke-through)
-        py0 = _h(fx, fz)
-        self._box((fx, py0 - 0.06, fz), (16.0, 0.24, 7.6), dirt_a, ground=True)
+        # 1. The faire trade road (Crownwatch West Gatehouse to Dark Forest) and its central plaza are
+        # painted by the terrain shader (`FAIRE_ROAD_STYLE`), so they need no geometry here.
 
         # Low timber posts & guide ropes lining the eastern and western faire approaches
         for side_z in (-2.5, 2.5):
