@@ -719,7 +719,7 @@ class AdeptFireball(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("cinder_flagellant",)
+        return ("cinder_flagellant", "magma")
 
     @property
     def description(self) -> str:

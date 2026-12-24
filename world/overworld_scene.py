@@ -4138,7 +4138,6 @@ class WorldScene:
         bone_ivory = (224, 214, 190)
         bone_shade = (188, 176, 152)
         socket_dark = (68, 56, 44)
-        dust_mound = (172, 150, 120)
 
         keep_clear = (
             (gx_b, gz_b, 6.5),
@@ -4174,10 +4173,11 @@ class WorldScene:
                 scale=sc,
             )
             kind = idx % 4
+            # Seat the bones straight on the sand (no pedestal): sink each pile until its lowest pieces touch.
+            piv.y = by - (0.12, 0.0, 0.05, 0.06)[kind] * sc
 
             if kind == 0:
                 # Half-buried horned beast skull
-                self._box((0.0, 0.08, 0.08), (1.58, 0.16, 1.78), dust_mound, parent=piv)
                 self._box((0.0, 0.42, -0.05), (0.88, 0.54, 0.84), bone_ivory, rot_x=6, parent=piv)
                 self._box((0.0, 0.60, 0.34), (0.96, 0.14, 0.24), bone_bright, rot_x=6, parent=piv)
                 self._box((0.0, 0.34, 0.58), (0.54, 0.32, 0.58), bone_ivory, rot_x=8, parent=piv)
@@ -4192,22 +4192,19 @@ class WorldScene:
                     self._box((sx * 1.02, 0.84, 0.04), (0.28, 0.11, 0.11), bone_bright, rot_z=sx * 48, rot_y=sx * -34, parent=piv)
 
             elif kind == 1:
-                # Half-buried curving spine / vertebra chain emerging from the dust
+                # Curving spine / vertebra chain lying on the sand
                 for vi in range(6):
                     vz = (vi - 2.5) * 0.48
                     vx = math.sin(vi * 0.65) * 0.24
-                    arch = math.sin((vi + 0.5) / 6.0 * math.pi)
-                    vy = 0.06 + arch * 0.34
-                    vs = 0.82 + arch * 0.36
+                    bulk = math.sin((vi + 0.5) / 6.0 * math.pi)  # thickest mid-spine
+                    vs = 0.82 + bulk * 0.36
+                    vy = 0.16 * vs
                     self._box((vx, vy, vz), (0.48 * vs, 0.34 * vs, 0.30 * vs), bone_ivory, rot_y=math.cos(vi * 0.65) * 14, parent=piv)
                     self._box((vx, vy + 0.26 * vs, vz), (0.14 * vs, 0.36 * vs, 0.18 * vs), bone_shade, rot_x=-14, parent=piv)
                     self._box((vx, vy + 0.04 * vs, vz), (0.82 * vs, 0.12 * vs, 0.16 * vs), bone_bright, rot_y=math.cos(vi * 0.65) * 14, parent=piv)
-                self._box((0.0, 0.07, -1.25), (0.92, 0.14, 0.82), dust_mound, parent=piv)
-                self._box((0.05, 0.07, 1.25), (0.88, 0.14, 0.78), dust_mound, parent=piv)
 
             elif kind == 2:
                 # Scattered long-bone / femur & skull pile
-                self._box((0.0, 0.07, 0.0), (1.88, 0.14, 1.78), dust_mound, parent=piv)
                 for fx, fy, fz, frot_y, frot_z, flen in (
                     (-0.18, 0.18, 0.04, 24.0, 6.0, 1.44),
                     (0.22, 0.24, -0.06, -46.0, -8.0, 1.32),
@@ -4225,7 +4222,6 @@ class WorldScene:
 
             else:
                 # Shattered ribcage fragment partially buried in badlands sand
-                self._box((0.0, 0.07, 0.0), (1.92, 0.14, 2.46), dust_mound, parent=piv)
                 for si in range(4):
                     sz = (si - 1.5) * 0.58
                     self._box((0.0, 0.18, sz), (0.36, 0.26, 0.34), bone_shade if si % 2 else bone_ivory, parent=piv)
@@ -4239,7 +4235,7 @@ class WorldScene:
                     self._box((0.60, 0.16 + rh * 0.38, rz), (0.20, rh, 0.20), bone_ivory, rot_z=24 - ri * 3, parent=piv)
                     if rh > 1.0:
                         self._box((0.26, 0.18 + rh * 0.74, rz), (0.48, 0.18, 0.18), bone_bright, rot_z=-18, parent=piv)
-                # Loose bone shards resting in the dust
+                # Loose bone shards resting on the sand
                 self._box((0.88, 0.13, 0.88), (0.54, 0.12, 0.14), bone_shade, rot_y=32, parent=piv)
                 self._box((-0.82, 0.13, 0.94), (0.42, 0.12, 0.14), bone_bright, rot_y=-48, parent=piv)
 

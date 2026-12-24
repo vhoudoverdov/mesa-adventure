@@ -15,6 +15,7 @@ class OzoneVisual:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
+        self.body = Entity(parent=self.body_pivot, y=-0.09)  # rests the lowest tier on the floor
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 2.3 + monster.home_z * 1.9) % 6.28
         self._was_flashing: bool = False
@@ -23,7 +24,7 @@ class OzoneVisual:
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
             ent = Entity(
-                parent=par or self.body_pivot,
+                parent=par or self.body,
                 model=model,
                 position=pos,
                 scale=scale,
@@ -39,15 +40,10 @@ class OzoneVisual:
         custard = (232, 198, 56)
         custard_mid = (218, 178, 46)
         top_toasted = (190, 136, 44)      # slightly browner toasted top (lighter than bottom caramel)
-        caramel_bottom = (64, 28, 12)     # even deeper dark brown caramel dragging along the floor
-        caramel_rim = (84, 38, 16)
         mouth_void = (52, 24, 12)
         eye_orange = (228, 104, 24)
         eye_glow = (255, 178, 68)
 
-        # Deep dark brown caramel pad on the very BOTTOM (no legs — slides across the floor on this!)
-        part((0.0, 0.035, 0.0), (1.10, 0.07, 1.06), caramel_bottom)
-        part((0.0, 0.08, 0.0), (1.02, 0.05, 0.98), caramel_rim)
 
         # Squat blocky trapezoid wedge tapering smoothly upward from wide base to slightly browner flat top
         part((0.0, 0.20, 0.0), (0.98, 0.22, 0.94), custard)
@@ -66,20 +62,11 @@ class OzoneVisual:
         part((0.23, 0.32, 0.47), (0.09, 0.08, 0.06), eye_orange)
 
         # Single continuous zig-zag mouth line across the lower front face
-        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.21, 0.48))
+        self.scoop_lip = Entity(parent=self.body, position=(0.0, 0.21, 0.48))
         for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
             z_rot = 38 if zi % 2 == 0 else -38
             part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), mouth_void, par=self.scoop_lip, rot=(0, 0, z_rot))
 
-        self.shadow = Entity(
-            parent=world_root,
-            model="cube",
-            scale=(0.94, 0.03, 0.94),
-            color=color.rgba32(18, 12, 8, 124),
-            shader=unlit_shader,
-            unlit=True,
-            position=(monster.x, monster.y + 0.03, monster.z),
-        )
         self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
         self.label_text = _plate_layer(
@@ -88,22 +75,20 @@ class OzoneVisual:
         )
 
     def destroy_all(self) -> None:
-        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
-            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
             return
 
         _set_enabled(self.root, True)
-        _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
         self.root.rotation_y = m.facing_deg
-        self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
             splat = min(1.0, m.death_timer / 0.40)
@@ -126,11 +111,11 @@ class OzoneVisual:
         if m.attack_swing_timer > 0.0:
             p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
             self.scoop_lip.rotation_x = -46.0 * p
-            self.scoop_lip.y = 0.12 + 0.14 * p
+            self.scoop_lip.y = 0.21 + 0.14 * p
             self.body_pivot.rotation_x = -14.0 * p
         else:
             self.scoop_lip.rotation_x = 0.0
-            self.scoop_lip.y = 0.12
+            self.scoop_lip.y = 0.21
             self.body_pivot.rotation_x = 0.0
 
         flashing = m.hit_flash_timer > 0.0
@@ -174,6 +159,7 @@ class InkBlotVisual:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
+        self.body = Entity(parent=self.body_pivot, y=-0.09)  # rests the lowest tier on the floor
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 2.7 + monster.home_z * 1.5) % 6.28
         self._was_flashing: bool = False
@@ -182,7 +168,7 @@ class InkBlotVisual:
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
             ent = Entity(
-                parent=par or self.body_pivot,
+                parent=par or self.body,
                 model=model,
                 position=pos,
                 scale=scale,
@@ -195,16 +181,12 @@ class InkBlotVisual:
                 self._parts.append((ent, rgb))
             return ent
 
-        ink_base = (8, 8, 12)
         ink_deep = (14, 14, 20)
         ink_mid = (22, 22, 30)
         ink_sheen = (34, 34, 46)
         eye_white = (248, 250, 255)
         eye_drip = (212, 218, 228)
 
-        # Ultra-dark glossy ink puddle base (slides across the deck)
-        part((0.0, 0.035, 0.0), (1.10, 0.07, 1.06), ink_base)
-        part((0.0, 0.08, 0.0), (1.02, 0.05, 0.98), ink_deep)
 
         # Squat blocky jet-black trapezoid wedge tapering upward
         part((0.0, 0.20, 0.0), (0.98, 0.22, 0.94), ink_deep)
@@ -220,20 +202,11 @@ class InkBlotVisual:
         part((0.20, 0.36, 0.482), (0.055, 0.05, 0.05), eye_drip, emissive=True)
 
         # Single continuous zig-zag mouth line across the lower front face (pale silver-white so it reads on jet-black!)
-        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.21, 0.48))
+        self.scoop_lip = Entity(parent=self.body, position=(0.0, 0.21, 0.48))
         for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
             z_rot = 38 if zi % 2 == 0 else -38
             part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), eye_drip, par=self.scoop_lip, rot=(0, 0, z_rot), emissive=True)
 
-        self.shadow = Entity(
-            parent=world_root,
-            model="cube",
-            scale=(0.94, 0.03, 0.94),
-            color=color.rgba32(6, 6, 10, 140),
-            shader=unlit_shader,
-            unlit=True,
-            position=(monster.x, monster.y + 0.03, monster.z),
-        )
         self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
         self.label_text = _plate_layer(
@@ -242,22 +215,20 @@ class InkBlotVisual:
         )
 
     def destroy_all(self) -> None:
-        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
-            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
             return
 
         _set_enabled(self.root, True)
-        _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
         self.root.rotation_y = m.facing_deg
-        self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
             splat = min(1.0, m.death_timer / 0.40)
@@ -317,6 +288,90 @@ class InkBlotVisual:
             _set_enabled(self.label_text, False)
 
 
+class MagmaVisual(InkBlotVisual):
+    """Lava-red Ooze with a basalt crust, glowing molten veins and yellow-orange eyes.
+
+    Shares Ink Blot's squat wedge silhouette, undulation and scooping attack (`InkBlotVisual.update`).
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self.body = Entity(parent=self.body_pivot, y=-0.09)  # rests the lowest tier on the floor
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.7) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        lava_deep = (164, 28, 16)
+        lava_mid = (200, 44, 18)
+        lava_top = (128, 26, 18)
+        molten = (255, 122, 24)
+        molten_hot = (255, 190, 48)
+        eye_yellow = (255, 224, 56)
+        eye_orange = (255, 140, 20)
+        mouth_glow = (255, 168, 40)
+
+
+        # Squat lava wedge under a darker, half-cooled cap
+        part((0.0, 0.20, 0.0), (0.98, 0.22, 0.94), lava_deep)
+        part((0.0, 0.40, 0.0), (0.90, 0.20, 0.86), lava_mid)
+        part((0.0, 0.56, 0.0), (0.82, 0.14, 0.78), lava_deep)
+        part((0.0, 0.65, 0.0), (0.76, 0.07, 0.72), lava_top)
+
+        # Molten pools bubbling through the cap
+        part((-0.14, 0.690, -0.08), (0.28, 0.025, 0.22), molten, emissive=True)
+        part((0.18, 0.690, 0.14), (0.18, 0.025, 0.16), molten_hot, emissive=True)
+        part((0.17, 0.695, -0.19), (0.10, 0.035, 0.10), molten_hot, emissive=True)
+
+        # Glowing veins down the flanks and back, each standing slightly proud of its tier
+        for side in (-1.0, 1.0):
+            part((side * 0.492, 0.20, 0.12), (0.022, 0.17, 0.07), molten, emissive=True)
+            part((side * 0.492, 0.15, -0.22), (0.022, 0.09, 0.16), molten_hot, emissive=True)
+            part((side * 0.452, 0.40, -0.06), (0.022, 0.17, 0.08), molten, emissive=True)
+        part((-0.18, 0.20, -0.472), (0.08, 0.17, 0.022), molten, emissive=True)
+        part((0.16, 0.40, -0.432), (0.07, 0.17, 0.022), molten_hot, emissive=True)
+
+        # Yellow eyes with orange melt dripping beneath
+        part((-0.17, 0.44, 0.46), (0.15, 0.13, 0.07), eye_yellow, rot=(0, 0, -8), emissive=True)
+        part((-0.17, 0.44, 0.502), (0.06, 0.07, 0.02), eye_orange, emissive=True)
+        part((-0.20, 0.35, 0.462), (0.055, 0.055, 0.05), eye_orange, emissive=True)
+
+        part((0.17, 0.45, 0.46), (0.15, 0.13, 0.07), eye_yellow, rot=(0, 0, 10), emissive=True)
+        part((0.17, 0.45, 0.502), (0.06, 0.07, 0.02), eye_orange, emissive=True)
+        part((0.20, 0.36, 0.462), (0.055, 0.05, 0.05), eye_orange, emissive=True)
+
+        # Zig-zag maw glowing from the heat inside
+        self.scoop_lip = Entity(parent=self.body, position=(0.0, 0.21, 0.48))
+        for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
+            z_rot = 38 if zi % 2 == 0 else -38
+            part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), mouth_glow, par=self.scoop_lip, rot=(0, 0, z_rot), emissive=True)
+
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(255, 186, 112), use_tags=False, enabled=False),
+            10,
+        )
+
+
 class QuicksilverVisual:
     """Gleaming liquid-chrome/mercury Ooze with a pure faceless liquid-metal dome,
     specular metallic highlights, and 50% split scaling.
@@ -326,6 +381,7 @@ class QuicksilverVisual:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
+        self.body = Entity(parent=self.body_pivot, y=-0.11)  # rests the lowest tier on the floor
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 2.3 + monster.home_z * 1.9) % 6.28
         self._was_flashing: bool = False
@@ -334,7 +390,7 @@ class QuicksilverVisual:
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
             ent = Entity(
-                parent=par or self.body_pivot,
+                parent=par or self.body,
                 model=model,
                 position=pos,
                 scale=scale,
@@ -353,10 +409,6 @@ class QuicksilverVisual:
         chrome_bright = (226, 236, 248)
         chrome_spec = (248, 252, 255)
 
-        # Wide gleaming liquid-mercury puddle base with beveled perimeter sheen
-        part((0.0, 0.032, 0.0), (1.18, 0.064, 1.14), chrome_deep)
-        part((0.0, 0.048, 0.0), (1.06, 0.056, 1.02), chrome_base, rot=(0, 45, 0))
-        part((0.0, 0.095, 0.0), (1.04, 0.06, 1.00), chrome_mid)
 
         # Faceless layered liquid-chrome dome tapering upward with beveled metallic contours
         part((0.0, 0.22, 0.0), (1.00, 0.22, 0.96), chrome_mid)
@@ -370,15 +422,6 @@ class QuicksilverVisual:
         part((-0.25, 0.49, 0.34), (0.20, 0.16, 0.10), chrome_spec, rot=(-14, 18, 0), emissive=True)
         part((0.26, 0.35, -0.29), (0.18, 0.13, 0.10), chrome_spec, rot=(12, -20, 0), emissive=True)
 
-        self.shadow = Entity(
-            parent=world_root,
-            model="cube",
-            scale=(1.00, 0.03, 1.00),
-            color=color.rgba32(36, 46, 62, 130),
-            shader=unlit_shader,
-            unlit=True,
-            position=(monster.x, monster.y + 0.03, monster.z),
-        )
         self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
         self.label_text = _plate_layer(
@@ -387,24 +430,21 @@ class QuicksilverVisual:
         )
 
     def destroy_all(self) -> None:
-        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
-            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
             return
 
         _set_enabled(self.root, True)
-        _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
         self.root.rotation_y = m.facing_deg
         b_sc = float(getattr(m, "body_scale", 1.0))
-        self.shadow.position = (m.x, m.y + 0.03, m.z)
-        self.shadow.scale = (1.00 * b_sc, 0.03, 1.00 * b_sc)
 
         if not m.alive:
             splat = min(1.0, m.death_timer / 0.40)
@@ -476,6 +516,7 @@ class CosmicTearVisual:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
+        self.body = Entity(parent=self.body_pivot, y=-0.09)  # rests the lowest tier on the floor
         self._parts: list[tuple[Entity, tuple[int, int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.5) % 6.28
         self._was_flashing: bool = False
@@ -490,7 +531,7 @@ class CosmicTearVisual:
                 col = color.rgba32(*rgba)
                 rgba_t = rgba
             ent = Entity(
-                parent=par or self.body_pivot,
+                parent=par or self.body,
                 model=model,
                 position=pos,
                 scale=scale,
@@ -504,7 +545,6 @@ class CosmicTearVisual:
             return ent
 
         # Larger (~1.22x) translucent deep-space membrane layers
-        void_base = (12, 8, 28, 224)
         neb_outer = (22, 12, 52, 182)
         neb_mid = (36, 18, 78, 168)
         neb_crown = (54, 24, 108, 158)
@@ -513,7 +553,6 @@ class CosmicTearVisual:
         neb_pink = (255, 118, 214)
         neb_cyan = (96, 232, 255)
 
-        part((0.0, 0.045, 0.0), (1.36, 0.09, 1.32), void_base)
         part((0.0, 0.24, 0.0), (1.24, 0.30, 1.20), neb_outer)
         part((0.0, 0.50, 0.0), (1.12, 0.26, 1.08), neb_mid)
         part((0.0, 0.72, 0.0), (0.98, 0.18, 0.94), neb_crown)
@@ -531,7 +570,7 @@ class CosmicTearVisual:
             part((sx, sy, sz), (s_sz, s_sz, s_sz), s_col, rot=(35, 45, 20), emissive=True)
 
         # Miniature golden-yellow ringed planet with a circular copper-amber ring floating inside the core!
-        self._planet_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.46, 0.0))
+        self._planet_pivot = Entity(parent=self.body, position=(0.0, 0.46, 0.0))
         part((0.0, 0.0, 0.0), (0.28, 0.28, 0.28), (255, 218, 54), par=self._planet_pivot, model="sphere", emissive=True)
         ring_tilt = Entity(parent=self._planet_pivot, rotation=(24, 0, 18))
         ring_col = (236, 118, 48)
@@ -572,20 +611,11 @@ class CosmicTearVisual:
         part((0.26, 0.46, 0.608), (0.065, 0.06, 0.05), neb_pink, emissive=True)
 
         # Glowing violet-pink zig-zag mouth line across the front
-        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.27, 0.60))
+        self.scoop_lip = Entity(parent=self.body, position=(0.0, 0.27, 0.60))
         for zi, zx in enumerate((-0.26, -0.156, -0.052, 0.052, 0.156, 0.26)):
             z_rot = 38 if zi % 2 == 0 else -38
             part((zx, 0.0, 0.02), (0.135, 0.036, 0.04), rift_glow, par=self.scoop_lip, rot=(0, 0, z_rot), emissive=True)
 
-        self.shadow = Entity(
-            parent=world_root,
-            model="cube",
-            scale=(1.22, 0.03, 1.22),
-            color=color.rgba32(18, 10, 36, 150),
-            shader=unlit_shader,
-            unlit=True,
-            position=(monster.x, monster.y + 0.03, monster.z),
-        )
         self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
         self.label_text = _plate_layer(
@@ -594,22 +624,20 @@ class CosmicTearVisual:
         )
 
     def destroy_all(self) -> None:
-        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
-            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
             return
 
         _set_enabled(self.root, True)
-        _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
         self.root.rotation_y = m.facing_deg
-        self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
             splat = min(1.0, m.death_timer / 0.42)
@@ -687,6 +715,7 @@ class SeaweedVisual:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
+        self.body = Entity(parent=self.body_pivot, y=-0.08)  # rests the lowest tier on the floor
         self._parts: list[tuple[Entity, tuple[int, int, int, int]]] = []
         self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.7) % 6.28
         self._was_flashing: bool = False
@@ -701,7 +730,7 @@ class SeaweedVisual:
                 col = color.rgba32(*rgba)
                 rgba_t = rgba
             ent = Entity(
-                parent=par or self.body_pivot,
+                parent=par or self.body,
                 model=model,
                 position=pos,
                 scale=scale,
@@ -715,7 +744,6 @@ class SeaweedVisual:
             return ent
 
         # Semi-translucent sea-green / kelp-emerald gelatinous Ooze membrane
-        kelp_base = (22, 86, 56, 222)
         kelp_outer = (34, 132, 82, 174)
         kelp_mid = (52, 168, 106, 158)
         kelp_crown = (76, 198, 132, 148)
@@ -723,14 +751,13 @@ class SeaweedVisual:
         eye_aqua = (134, 242, 224)
         mouth_col = (164, 248, 212)
 
-        part((0.0, 0.04, 0.0), (1.18, 0.08, 1.14), kelp_base)
         part((0.0, 0.21, 0.0), (1.08, 0.26, 1.04), kelp_outer)
         part((0.0, 0.44, 0.0), (0.98, 0.22, 0.94), kelp_mid)
         part((0.0, 0.62, 0.0), (0.86, 0.15, 0.82), kelp_crown)
         part((0.0, 0.72, 0.0), (0.76, 0.07, 0.72), (104, 218, 156, 152))
 
         # Bright coral-orange 5-pointed starfish suspended inside the translucent jelly!
-        self._starfish_pivot = Entity(parent=self.body_pivot, position=(0.04, 0.40, 0.02), rotation=(18, 12, -16))
+        self._starfish_pivot = Entity(parent=self.body, position=(0.04, 0.40, 0.02), rotation=(18, 12, -16))
         star_col = (252, 112, 62)
         star_center = (255, 164, 88)
         part((0.0, 0.0, 0.0), (0.12, 0.06, 0.12), star_center, par=self._starfish_pivot, emissive=True)
@@ -767,20 +794,11 @@ class SeaweedVisual:
         part((0.18, 0.47, 0.49), (0.14, 0.13, 0.07), eye_foam, rot=(0, 0, 10), emissive=True)
         part((0.21, 0.38, 0.512), (0.055, 0.05, 0.05), eye_aqua, emissive=True)
 
-        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.22, 0.51))
+        self.scoop_lip = Entity(parent=self.body, position=(0.0, 0.22, 0.51))
         for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
             z_rot = 38 if zi % 2 == 0 else -38
             part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), mouth_col, par=self.scoop_lip, rot=(0, 0, z_rot), emissive=True)
 
-        self.shadow = Entity(
-            parent=world_root,
-            model="cube",
-            scale=(1.04, 0.03, 1.04),
-            color=color.rgba32(18, 56, 38, 128),
-            shader=unlit_shader,
-            unlit=True,
-            position=(monster.x, monster.y + 0.03, monster.z),
-        )
         self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
         self.label_text = _plate_layer(
@@ -789,22 +807,20 @@ class SeaweedVisual:
         )
 
     def destroy_all(self) -> None:
-        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
-            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
             return
 
         _set_enabled(self.root, True)
-        _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
         self.root.rotation_y = m.facing_deg
-        self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
             splat = min(1.0, m.death_timer / 0.42)
@@ -970,15 +986,6 @@ class EctoplasmVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self.shadow = Entity(
-            parent=world_root,
-            model="cube",
-            scale=(1.2, 0.03, 1.2),
-            color=color.rgba32(4, 40, 14, 120),
-            shader=unlit_shader,
-            unlit=True,
-            position=(monster.x, monster.y + 0.03, monster.z),
-        )
         self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
         self.label_text = _plate_layer(
@@ -987,7 +994,7 @@ class EctoplasmVisual:
         )
 
     def destroy_all(self) -> None:
-        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
@@ -996,15 +1003,13 @@ class EctoplasmVisual:
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
-            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            for ent in (self.root, self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(ent, False)
             return
 
         _set_enabled(self.root, True)
-        _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
         self.root.rotation_y = m.facing_deg
-        self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
             # Dissipates: blocks spread outward and sink while the whole mass fades.

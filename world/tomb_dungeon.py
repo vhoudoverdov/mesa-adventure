@@ -1133,6 +1133,10 @@ class TombDungeon:
                     else:
                         keep_roster = []
 
+                    # Now and then a Magma ooze creeps in alongside the warband (own RNG so layouts don't shift)
+                    if archetype != "sun_sanctum" and random.Random(seed * 1009 + rid).random() < 0.22:
+                        keep_roster.append("magma")
+
                     for m_i, sp_id in enumerate(keep_roster[: len(spawn_slots)]):
                         mx, mz = spawn_slots[m_i]
                         if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):

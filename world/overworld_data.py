@@ -1705,6 +1705,10 @@ class WorldData:
             # Shattered Keep Gatehouse Guards: two armored Orc warriors standing sentinel before the ruined stronghold
             ("orc", "caldera_keep_guard_l", kp_x - 3.2, kp_z + 5.2, "aggressive", 14.0, 1264),
             ("orc", "caldera_keep_guard_r", kp_x + 3.2, kp_z + 5.2, "aggressive", -14.0, 1265),
+            # Obsidian Caldera Magma oozes (solitary, on the open basalt between the goblin packs and orcs)
+            ("magma", "caldera_magma_1", cal_x + 17.0, cal_z + 2.0, "aggressive", -90.0, 1266),
+            ("magma", "caldera_magma_2", cal_x - 5.0, cal_z - 17.0, "aggressive", 20.0, 1267),
+            ("magma", "caldera_magma_3", cal_x - 19.0, cal_z + 3.0, "aggressive", 95.0, 1268),
             # Petrified Badlands Humanoid Ogres (2x Orc size!) & Red-Caped Ogre Mage
             ("ogre", "badlands_ogre_1", bad_x + 10.5, bad_z - 8.5, "aggressive", -35.0, 1271),
             ("ogre", "badlands_ogre_2", bad_x + 14.8, bad_z - 5.2, "aggressive", -70.0, 1272),

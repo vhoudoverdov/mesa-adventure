@@ -120,6 +120,7 @@ from assets.monsters.visuals import oozes as _mod_oozes
 from assets.monsters.visuals.oozes import (
     OzoneVisual,
     InkBlotVisual,
+    MagmaVisual,
     EctoplasmVisual,
     QuicksilverVisual,
     CosmicTearVisual,
@@ -173,6 +174,7 @@ MONSTER_VISUAL_BUILDERS = {
     "echo_shade": EchoShadeVisual,
     "ozone": OzoneVisual,
     "ink_blot": InkBlotVisual,
+    "magma": MagmaVisual,
     "ectoplasm": EctoplasmVisual,
     "quicksilver": QuicksilverVisual,
     "cosmic_tear": CosmicTearVisual,

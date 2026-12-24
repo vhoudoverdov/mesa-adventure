@@ -328,7 +328,7 @@ def _spec(
     )
 
 
-# Authoritative taxonomy for every monster species in `MONSTER_TYPES` (all 72 registered entries).
+# Authoritative taxonomy for every monster species in `MONSTER_TYPES` (all 73 registered entries).
 # Existing monsters keep their hand-tuned `max_hp`/`attack_damage` as their canonical anchor at `base_level`;
 # spawning or scaling them to another level applies `level_scale_factors(base_level, level)` smoothly.
 MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
@@ -385,6 +385,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "dwarven_miner": _spec(12, 10, 14, role="standard"),
     "forestman": _spec(13, 11, 15, role="skirmisher"),
     "seer": _spec(14, 12, 16, role="caster"),
+    "magma": _spec(14, 12, 16, role="caster"),
     "runeforge_sentinel": _spec(14, 12, 16, role="brute", rank="elite"),
     "wyrd_hound": _spec(14, 12, 16, role="skirmisher"),
     # --- Tier III: Frontier & Ruins (Levels 15–24) — Heavy beasts, ruin cultists & armed humanoids ---
