@@ -132,6 +132,22 @@ def emit_bow_3d(emit: PartEmitter, item_obj: Any, *, orientation: str = "wiki") 
 # 2. Single & Twin Daggers (Dirk / Stiletto / Rondel / Kris)
 # ---------------------------------------------------------------------------------------------------------------------
 
+def _kris_wave(start: float, end: float, amp: float, wide: float, narrow: float, n: int = 10):
+    """Yield `(across, along, width, length, angle)` for short segments tracing a smooth tapering kris wave.
+
+    Many short legs, so neighbors differ by only a few degrees and read as one blade. The last item is
+    the point: a square turned 45 degrees, as wide as the blade it finishes.
+    """
+    pts = [(amp * math.sin(3.0 * math.pi * i / n), start + (end - start) * i / n) for i in range(n + 1)]
+    for i, ((a0, l0), (a1, l1)) in enumerate(zip(pts, pts[1:])):
+        da, dl = a1 - a0, l1 - l0
+        width = wide + (narrow - wide) * i / (n - 1)
+        yield (a0 + a1) * 0.5, (l0 + l1) * 0.5, width, math.hypot(da, dl) + 0.012, math.degrees(math.atan2(da, dl))
+    ang = math.degrees(math.atan2(da, dl))
+    side = narrow / math.sqrt(2.0)
+    yield a1, l1, side, side, ang + 45.0
+
+
 def emit_dagger_3d(emit: PartEmitter, item_obj: Any, *, orientation: str = "wiki", twin: bool = False) -> None:
     """Build a connected, zero-coplanar dagger (dirk, stiletto, rondel, or wavy kris)."""
     profile = _classify_dagger_profile(item_obj)
@@ -152,40 +168,50 @@ def emit_dagger_3d(emit: PartEmitter, item_obj: Any, *, orientation: str = "wiki
             emit((0.0, 0.0, 0.84), (0.028, 0.028, 0.14), hi_rgb, rot=(0.0, 0.0, 45.0))
         elif profile == "kris":
             emit((0.0, 0.0, 0.18), (0.22, 0.078, 0.060), h_rgb)
-            emit((0.025, 0.0, 0.34), (0.084, 0.042, 0.24), b_rgb, rot=(0.0, 14.0, 0.0))
-            emit((-0.025, 0.0, 0.52), (0.076, 0.028, 0.24), hi_rgb, rot=(0.0, -14.0, 0.0))
-            emit((0.015, 0.0, 0.70), (0.054, 0.042, 0.20), b_rgb, rot=(0.0, 10.0, 0.0))
+            for i, (x, z, w, length, ang) in enumerate(_kris_wave(0.21, 0.80, 0.022, 0.082, 0.050)):
+                emit((x, 0.0, z), (w, 0.040 if i % 2 else 0.032, length), b_rgb, rot=(0.0, ang, 0.0))
         else:  # dirk
             emit((0.0, 0.0, 0.18), (0.24, 0.074, 0.055), h_rgb)
             emit((-0.11, 0.0, 0.21), (0.075, 0.052, 0.050), h_rgb, rot=(0.0, -24.0, 0.0))
             emit((0.11, 0.0, 0.21), (0.075, 0.052, 0.050), h_rgb, rot=(0.0, 24.0, 0.0))
             emit((0.0, 0.0, 0.44), (0.088, 0.036, 0.48), b_rgb)
             emit((0.0, 0.0, 0.41), (0.032, 0.052, 0.36), fuller_c)
-            emit((0.0, 0.0, 0.73), (0.052, 0.022, 0.14), hi_rgb)
+            emit((0.0, 0.0, 0.68), (0.062, 0.022, 0.062), hi_rgb, rot=(0.0, 45.0, 0.0))  # point, as wide as the blade
         return
 
     def _emit_one(ox: float, oz: float, rz: float) -> None:
         # Build upright along +Y; when twin=True, offset cleanly in Z so crossed blades never co-plane!
-        emit((ox, 0.10, oz), (0.14, 0.11, 0.14), h_rgb, rot=(0.0, 0.0, rz))
-        emit((ox, 0.30, oz), (0.095, 0.34, 0.095), grip_c, rot=(0.0, 0.0, rz))
+        # `rz` leans the whole dagger about its guard (ox, 0.50): every part's center has to swing onto the
+        # leaning axis as well as rotate, or the blade breaks into a staircase of separate segments.
+        sin_z, cos_z = math.sin(math.radians(rz)), math.cos(math.radians(rz))
+        # The wiki viewer applies yaw after roll, so a 45-degree diamond section would swing a leaning
+        # blade off its axis: only upright daggers get it.
+        yaw = 0.0 if rz else 45.0
+
+        def _part(x: float, y: float, sc: tuple[float, float, float], rgb: RGB, *, ry: float = 0.0, bend: float = 0.0) -> None:
+            dy = y - 0.50
+            pos = (ox + x * cos_z + dy * sin_z, 0.50 + dy * cos_z - x * sin_z, oz)
+            emit(pos, sc, rgb, rot=(0.0, ry, rz + bend))
+
+        _part(0.0, 0.10, (0.14, 0.11, 0.14), h_rgb)
+        _part(0.0, 0.30, (0.095, 0.34, 0.095), grip_c)
         if profile == "rondel":
-            emit((ox, 0.50, oz), (0.26, 0.07, 0.26), h_rgb, rot=(0.0, 45.0, rz))
-            emit((ox, 0.96, oz), (0.095, 0.88, 0.095), b_rgb, rot=(0.0, 45.0, rz))
-            emit((ox, 1.46, oz), (0.056, 0.22, 0.056), hi_rgb, rot=(0.0, 45.0, rz))
+            _part(0.0, 0.50, (0.26, 0.07, 0.26), h_rgb, ry=yaw)
+            _part(0.0, 0.96, (0.095, 0.88, 0.095), b_rgb, ry=yaw)
+            _part(0.0, 1.46, (0.056, 0.22, 0.056), hi_rgb, ry=yaw)
         elif profile == "stiletto":
-            emit((ox, 0.50, oz), (0.34, 0.075, 0.11), h_rgb, rot=(0.0, 0.0, rz))
-            emit((ox, 1.02, oz), (0.078, 1.00, 0.078), b_rgb, rot=(0.0, 45.0, rz))
-            emit((ox, 1.56, oz), (0.046, 0.20, 0.046), hi_rgb, rot=(0.0, 45.0, rz))
+            _part(0.0, 0.50, (0.34, 0.075, 0.11), h_rgb)
+            _part(0.0, 1.02, (0.078, 1.00, 0.078), b_rgb, ry=yaw)
+            _part(0.0, 1.56, (0.046, 0.20, 0.046), hi_rgb, ry=yaw)
         elif profile == "kris":
-            emit((ox, 0.50, oz), (0.38, 0.09, 0.12), h_rgb, rot=(0.0, 0.0, rz))
-            emit((ox + 0.03, 0.74, oz), (0.15, 0.38, 0.076), b_rgb, rot=(0.0, 0.0, rz + 14.0))
-            emit((ox - 0.03, 1.04, oz), (0.13, 0.38, 0.056), hi_rgb, rot=(0.0, 0.0, rz - 14.0))
-            emit((ox + 0.02, 1.32, oz), (0.095, 0.30, 0.076), b_rgb, rot=(0.0, 0.0, rz + 10.0))
+            _part(0.0, 0.50, (0.38, 0.09, 0.12), h_rgb)
+            for i, (x, y, w, length, ang) in enumerate(_kris_wave(0.52, 1.46, 0.034, 0.15, 0.090)):
+                _part(x, y, (w, length, 0.076 if i % 2 else 0.064), b_rgb, bend=ang)
         else:  # dirk
-            emit((ox, 0.50, oz), (0.42, 0.09, 0.12), h_rgb, rot=(0.0, 0.0, rz))
-            emit((ox, 0.96, oz), (0.16, 0.86, 0.068), b_rgb, rot=(0.0, 0.0, rz))
-            emit((ox, 0.94, oz), (0.064, 0.70, 0.088), fuller_c, rot=(0.0, 0.0, rz))
-            emit((ox, 1.44, oz), (0.092, 0.22, 0.048), hi_rgb, rot=(0.0, 0.0, rz))
+            _part(0.0, 0.50, (0.42, 0.09, 0.12), h_rgb)
+            _part(0.0, 0.96, (0.16, 0.86, 0.068), b_rgb)
+            _part(0.0, 0.94, (0.064, 0.70, 0.088), fuller_c)
+            _part(0.0, 1.39, (0.113, 0.113, 0.048), hi_rgb, bend=45.0)  # point, as wide as the blade
 
     if twin:
         # Paired crossed daggers connected at their guards with stepped Z separation (>= 0.14u)
