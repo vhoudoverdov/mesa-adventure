@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mesa-adventure · Live Realm</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #171311; color: #f6ede0; font: 15px/1.5 "Plus Jakarta Sans", "Segoe UI", sans-serif; }
+  h1, h2, .big, button, .name { font-family: Fredoka, "Trebuchet MS", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 28px 24px 40px; display: flex; flex-direction: column; gap: 22px; }
+  a { color: #f0c264; }
+  h1 { font-size: 34px; } h1 span { color: #f0c264; } h2 { font-size: 19px; margin-bottom: 10px; }
+  .muted { color: #baa996; font-size: 13px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  #prices { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .card { background: #27201c; border: 1px solid #3f332a; border-radius: 16px; padding: 18px; }
+  .big { font-size: 22px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .value { font-size: 28px; font-weight: 700; }
+  svg { display: block; width: 100%; height: 68px; }
+  .columns { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  #feed-card { flex: 999 1 520px; min-width: 0; }
+  aside { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #5c4b3d; background: #211b18; color: #f6ede0; font-size: 15px; cursor: pointer; margin-right: 8px; }
+  button[aria-pressed="true"] { border-color: #e07a3d; background: #3d2a1e; color: #f0c264; }
+  ul { list-style: none; max-height: 720px; overflow-y: auto; margin-top: 12px; }
+  li { display: flex; gap: 14px; padding: 11px 0; border-top: 1px solid #3f332a; }
+  li > .muted { flex: 0 0 96px; }
+  li > div { min-width: 0; }
+  .who { color: #52c7bd; font-weight: 700; } .tag { color: #f0c264; font-weight: 700; font-size: 12px; text-transform: capitalize; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 8px 0; border-top: 1px solid #3f332a; } td:last-child { text-align: right; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="index.html">← Explorer's Guide</a></p>
+  <div>
+    <h1>Live <span>Realm</span></h1>
+    <p class="muted" id="status">Loading the realm…</p>
+  </div>
+  <div class="grid" id="stats"></div>
+  <section>
+    <h2>Market prices</h2>
+    <div class="grid" id="prices"></div>
+    <p class="muted">Dashed line marks the base price (1.00). Change is measured across the chart, up to 12 realm days.</p>
+  </section>
+  <div class="columns">
+    <section class="card" id="feed-card">
+      <button type="button" id="tab-chat" aria-pressed="true">Chat</button><button type="button" id="tab-chronicle" aria-pressed="false">Chronicle</button>
+      <ul id="feed"></ul>
+    </section>
+    <aside id="boards"></aside>
+  </div>
+</main>
+<script>
+"use strict";
+let data = null, view = "chat";
+const $ = (id) => document.getElementById(id);
+// The hourly job publishes to the `realm-data` branch; a local `run_realm.py --serve` serves its own feed.
+const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
+const FEED_URL = LOCAL ? "out/feed.json" : "https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/realm-data/feed.json";
+
+// All feed text goes in through textContent, never innerHTML.
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+function svgEl(tag, attrs) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+function priceTile([name, series]) {
+  const last = series.at(-1) ?? 1, change = series.length ? (last / series[0] - 1) * 100 : 0;
+  const lo = Math.min(0.6, ...series), hi = Math.max(1.55, ...series);
+  const y = (v) => (64 - (v - lo) / (hi - lo) * 60).toFixed(1);
+  const points = series.map((v, i) => `${(i * 300 / Math.max(1, series.length - 1)).toFixed(1)},${y(v)}`).join(" ");
+  const trend = Math.abs(change) < 0.5 ? "■ flat" : change > 0 ? `▲ ${change.toFixed(0)}% up` : `▼ ${(-change).toFixed(0)}% down`;
+  const chart = svgEl("svg", { viewBox: "0 0 300 68", preserveAspectRatio: "none", role: "img", "aria-label": `${name} price index, now ${last.toFixed(2)}` });
+  chart.append(
+    svgEl("line", { x1: 0, x2: 300, y1: y(1), y2: y(1), stroke: "#5c4b3d", "stroke-dasharray": "4 4" }),
+    svgEl("polyline", { points, fill: "none", stroke: "#e07a3d", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+  return el("div", { className: "card" },
+    el("div", { className: "row" }, el("span", { className: "name", textContent: name[0].toUpperCase() + name.slice(1) }), el("span", { className: "muted", textContent: trend })),
+    el("div", {}, el("span", { className: "value", textContent: last.toFixed(2) }), el("span", { className: "muted", textContent: " × base price" })),
+    chart);
+}
+
+function board(title, note, rows) {
+  const body = el("tbody", {}, ...rows.map(([a, b]) => el("tr", {}, el("td", { textContent: a }), el("td", { textContent: b }))));
+  return el("section", { className: "card" }, el("h2", { textContent: title }), el("p", { className: "muted", textContent: note }), el("table", {}, body));
+}
+
+function renderFeed() {
+  const chat = view === "chat";
+  $("tab-chat").setAttribute("aria-pressed", chat);
+  $("tab-chronicle").setAttribute("aria-pressed", !chat);
+  $("feed").replaceChildren(...(chat ? data.chat : data.chronicle).map((e) => el("li", {},
+    el("span", { className: "muted", textContent: `Day ${e.day + 1} · ${e.time}` }),
+    el("div", {},
+      chat ? el("span", { className: "who", textContent: e.who }) : el("span", { className: "tag", textContent: e.category }),
+      chat ? el("span", { className: "muted", textContent: ` · ${e.where}` }) : "",
+      el("div", { textContent: e.text })))));
+}
+
+function render() {
+  const d = data.date;
+  $("status").textContent = `A world that keeps running with no one playing. Last update ${new Date(data.generated_at * 1000).toLocaleTimeString()}.`;
+  const stats = [["Realm date", `Day ${d.day + 1} · ${d.time}`], ["Season", `${d.season[0].toUpperCase() + d.season.slice(1)}, year ${d.year + 1}`],
+    ["Days simulated", data.days_run], ["Pace", `${data.hours_per_real_hour} realm hours an hour`]];
+  $("stats").replaceChildren(...stats.map(([a, b]) => el("div", { className: "card" }, el("p", { className: "muted", textContent: a }), el("p", { className: "big", textContent: b }))));
+  $("prices").replaceChildren(...Object.entries(data.prices).map(priceTile));
+  $("boards").replaceChildren(
+    board("Guild standings", `Moots won, of ${data.moots} held`, data.guilds),
+    board("Notable explorers", "Deed score", data.deeds),
+    board("Tavern records", "The Pinecrest Inn", data.tavern));
+  renderFeed();
+}
+
+async function refresh() {
+  try {
+    const next = await (await fetch(FEED_URL, { cache: "no-store" })).json();
+    if (data && next.generated_at === data.generated_at) return;
+    data = next;
+    render();
+  } catch {
+    $("status").textContent = LOCAL ? "No feed yet. Run tools/live_realm/run_realm.py --serve from the repo root."
+      : "The realm has not published anything yet. Check back within the hour.";
+  }
+}
+
+$("tab-chat").onclick = () => { view = "chat"; if (data) renderFeed(); };
+$("tab-chronicle").onclick = () => { view = "chronicle"; if (data) renderFeed(); };
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
