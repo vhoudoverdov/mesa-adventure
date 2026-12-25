@@ -6275,6 +6275,8 @@ class MesaUrsinaApp:
             heal_amt = int(res.get("heal", 0))
             if heal_amt > 0 and self.combat.hp > 0:
                 self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
+            if res.get("opened_grates"):
+                self.tomb_scene.open_grate_barriers(res["opened_grates"])
             msg = str(res.get("message", ""))
             if msg:
                 self.set_toast(msg, 3.6)

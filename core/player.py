@@ -115,7 +115,7 @@ class ExplorerController:
         self.grounded: bool = True
         self.in_water: bool = False
         self.water_walking: bool = False  # Water Walking spell: stay on the surface, no wading slowdown
-        self._leap: tuple[float, float, float, float, float] | None = None  # from x/z, to x/z, progress
+        self._leap: tuple[float, float, float, float, float, float, float] | None = None  # from x/y/z, to x/y/z, progress
         self.ground_y: float = 0.0
         self.walk_phase: float = 0.0
         self.speed_ratio: float = 0.0
@@ -508,18 +508,22 @@ class ExplorerController:
 
     def start_leap(self, x: float, z: float) -> None:
         """Leap spell: arc to `(x, z)` over about half a second; input is ignored while airborne."""
-        self._leap = (self.x, self.z, x, z, 0.0)
+        if hasattr(self.world, "sample_ground_3d"):
+            ty, _ = self.world.sample_ground_3d(x, z, self.y)
+        else:
+            ty, _ = self.world.sample_ground(x, z)
+        self._leap = (self.x, self.y, self.z, x, float(ty), z, 0.0)
 
     def _step_leap(self, dt: float) -> None:
-        x0, z0, x1, z1, t = self._leap
+        x0, y0, z0, x1, y1, z1, t = self._leap
         t = min(1.0, t + dt / 0.55)
         if t >= 1.0:
             self._leap = None
             self.blink_to(x1, z1)
             return
-        self._leap = (x0, z0, x1, z1, t)
+        self._leap = (x0, y0, z0, x1, y1, z1, t)
         self.x, self.z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
-        self.y = self.ground_y + 2.4 * math.sin(math.pi * t)
+        self.y = y0 + (y1 - y0) * t + 2.4 * math.sin(math.pi * t)
         self.grounded = False
         self._sync_transforms()
 

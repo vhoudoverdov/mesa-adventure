@@ -66,6 +66,7 @@ class TombScene:
         self._portal_rings: list[Entity] = []
         self._portal_sparks: list[tuple[Entity, float, float, float]] = []
         self._door_barriers: dict[str, dict] = {}
+        self._grate_barrier_ents: dict[str, Entity] = {}
         self._astral_blinkers: list[list] = []
         self._astral_blink_accum: float = 0.0
         self._grotto_tide_plane: Entity | None = None
@@ -98,6 +99,7 @@ class TombScene:
         self._portal_rings.clear()
         self._portal_sparks.clear()
         self._door_barriers.clear()
+        self._grate_barrier_ents.clear()
         self._astral_blinkers.clear()
         self._astral_blink_accum = 0.0
         self._grotto_tide_plane = None
@@ -111,6 +113,13 @@ class TombScene:
         self._route_roots = None
         self._cutaway_hidden = frozenset()
         self._wall_scale.clear()
+
+    def open_grate_barriers(self, barrier_ids: list[str]) -> None:
+        """Hide/raise iron grate portcullises once unbarred from the inside."""
+        for bid in barrier_ids:
+            ent = self._grate_barrier_ents.get(bid)
+            if ent is not None:
+                ent.enabled = False
 
     def destroy(self) -> None:
         """Tear down the active room and root entity."""
@@ -335,6 +344,13 @@ class TombScene:
                     th = max(0.16, float(zn.y))
                     self._box(lit_b, (cx, th * 0.5, cz), (zw, th, zd), sand_dark)
                     self._box(lit_b, (cx, th - 0.02, cz), (zw - 0.14, 0.06, zd - 0.14), sand_mid)
+                elif zn.kind == "high_ledge":
+                    th = max(0.50, float(zn.y))
+                    body_h = th - 0.16
+                    # Stepped masonry plinth + proud cornice band + inset top deck (zero coplanar faces)
+                    self._box(lit_b, (cx, body_h * 0.5, cz), (zw, body_h, zd), sand_dark)
+                    self._box(lit_b, (cx, body_h + 0.07, cz), (zw + 0.08, 0.14, zd + 0.08), sand_trim)
+                    self._box(lit_b, (cx, th - 0.01, cz), (zw - 0.14, 0.02, zd - 0.14), sand_mid)
                 elif zn.kind == "sunken_pit":
                     self._box(self._ground_b, (cx, -0.44, cz), (zw, 0.06, zd), pit_floor_col)
                     # Retaining rim walls around the pit perimeter (flush with outer walkway at y=0.0)
@@ -1047,12 +1063,52 @@ class TombScene:
                 self._box(lit_b, (ix_spec.x, iy + 0.78, ix_spec.z), (1.12, 0.22, 1.12), sand_trim)
                 core_col = (248, 178, 56) if ix_spec.activated else (48, 44, 48)
                 self._box(unlit_b if ix_spec.activated else lit_b, (ix_spec.x, iy + 0.94, ix_spec.z), (0.58, 0.14, 0.58), core_col, emissive=ix_spec.activated)
-            elif ix_spec.kind == "alcove_lever":
+            elif ix_spec.kind in ("alcove_lever", "grate_latch"):
                 self._box(lit_b, (ix_spec.x, iy + 0.32, ix_spec.z), (0.64, 0.64, 0.64), sand_dark)
                 self._box(lit_b, (ix_spec.x, iy + 0.68, ix_spec.z), (0.74, 0.12, 0.74), sand_trim)
                 arm_tilt = -28 if ix_spec.activated else 28
                 self._box(lit_b, (ix_spec.x, iy + 0.96, ix_spec.z), (0.10, 0.62, 0.10), keep_iron, rot=(arm_tilt, 0, 0))
                 self._box(unlit_b, (ix_spec.x, iy + 1.24, ix_spec.z + (-0.14 if ix_spec.activated else 0.14)), (0.18, 0.18, 0.18), gold_inlay, emissive=True)
+
+        # 5c. Blink Iron-Grate Alcoves (solid stone flank walls + toggleable iron portcullis bars)
+        for gb in spec.grate_barriers:
+            gh = float(gb.height)
+            for smin_x, smax_x, smin_z, smax_z in gb.side_aabbs:
+                scx = 0.5 * (smin_x + smax_x)
+                scz = 0.5 * (smin_z + smax_z)
+                sw = max(0.2, smax_x - smin_x)
+                sd = max(0.2, smax_z - smin_z)
+                self._box(lit_b, (scx, gh * 0.5, scz), (sw, gh, sd), sand_dark)
+                self._box(lit_b, (scx, gh + 0.08, scz), (sw + 0.06, 0.16, sd + 0.06), sand_trim)
+
+            grate_ent = Entity(parent=self._room_root, enabled=(gb.barrier_id not in spec.opened_grates))
+            self._grate_barrier_ents[gb.barrier_id] = grate_ent
+            gcx = 0.5 * (gb.min_x + gb.max_x)
+            gcz = 0.5 * (gb.min_z + gb.max_z)
+            gw = max(0.2, gb.max_x - gb.min_x)
+            gd = max(0.2, gb.max_z - gb.min_z)
+            iron_col = (56, 62, 74) if is_astral else (44, 46, 52)
+            bar_h = gh - 0.22
+            if gw >= gd:
+                # Grate spans along X
+                n_bars = max(4, int(round(gw / 0.55)))
+                for bi in range(n_bars):
+                    bx = gb.min_x + 0.22 + (gw - 0.44) * (bi / max(1, n_bars - 1))
+                    self._box(grate_ent, (bx, bar_h * 0.5, gcz), (0.09, bar_h, 0.09), iron_col)
+                # Horizontal crossbars stepped proud of vertical bars (zero Z-fighting)
+                for hy in (1.15, 2.55):
+                    self._box(grate_ent, (gcx, hy, gcz), (gw - 0.06, 0.12, 0.15), iron_col)
+                self._box(grate_ent, (gcx, gh - 0.11, gcz), (gw + 0.04, 0.22, 0.24), sand_trim)
+            else:
+                # Grate spans along Z
+                n_bars = max(4, int(round(gd / 0.55)))
+                for bi in range(n_bars):
+                    bz = gb.min_z + 0.22 + (gd - 0.44) * (bi / max(1, n_bars - 1))
+                    self._box(grate_ent, (gcx, bar_h * 0.5, bz), (0.09, bar_h, 0.09), iron_col)
+                for hy in (1.15, 2.55):
+                    self._box(grate_ent, (gcx, hy, gcz), (0.15, 0.12, gd - 0.06), iron_col)
+                self._box(grate_ent, (gcx, gh - 0.11, gcz), (0.24, 0.22, gd + 0.04), sand_trim)
+            _batch_room_bucket(grate_ent, emissive=False)
 
         # 6. Weathered corner debris & hanging vines/tendrils
         for rx, rz, rsc, rrot in spec.rubble_coords:

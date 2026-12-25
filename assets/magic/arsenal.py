@@ -264,7 +264,7 @@ UTILITY: list[MagicAttack] = [
                  "Hardens the skin like granite, taking 2 off every physical blow.", support="stoneskin",
                  target="self_or_allies", duration=120.0, charges=3, element="earth", physical_reduction=2),
     SupportSpell("adept_blink", "Adept's Blink", _D, (120, 90, 255), (215, 205, 255),
-                 "Steps instantly a short way in the direction you face, stopping short of walls.", support="blink",
+                 "Steps instantly a short way in the direction you face, phasing through iron grates but stopping at solid walls.", support="blink",
                  charges=4, cooldown=4.0, reach=7.0),
     SupportSpell("adept_leap", "Adept's Leap", _D, (90, 170, 120), (205, 245, 215),
                  "Launches you in a long arc forward, able to reach up onto ledges.", support="leap",

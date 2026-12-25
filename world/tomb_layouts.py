@@ -214,6 +214,154 @@ class WallSconceSpec:
     lit: bool = True
 
 
+HIGH_LEDGE_Y: float = 2.35
+
+
+@dataclass(frozen=True)
+class GrateBarrierSpec:
+    """Floor-to-ceiling iron portcullis/cage grate enclosing a doorless wall alcove.
+
+    Blocks walking, Leap, melee swings, and mercenaries, while allowing Blink to phase
+    through the front iron bars and ranged attacks/spells to fire between them.
+    """
+
+    barrier_id: str
+    wall_dir: str  # "N" | "S" | "E" | "W" (the perimeter wall the alcove sits against)
+    min_x: float
+    max_x: float
+    min_z: float
+    max_z: float
+    height: float = 4.2
+    cell_min_x: float = 0.0
+    cell_max_x: float = 0.0
+    cell_min_z: float = 0.0
+    cell_max_z: float = 0.0
+    # Solid stone flank walls on the two sides perpendicular to the grate
+    side_aabbs: tuple[tuple[float, float, float, float], ...] = ()
+
+    def contains_cell(self, x: float, z: float, margin: float = 0.0) -> bool:
+        """True when `(x, z)` lies inside the enclosed alcove behind the grate."""
+        return (
+            (self.cell_min_x - margin) <= x <= (self.cell_max_x + margin)
+            and (self.cell_min_z - margin) <= z <= (self.cell_max_z + margin)
+        )
+
+
+def build_mobility_feature(
+    wall_dir: str,
+    kind: str,
+    hx: float,
+    hz: float,
+    barrier_id: str = "grate_0",
+) -> dict:
+    """Build geometry and spawn anchors for a Leap high-ledge or Blink iron-grate alcove.
+
+    Returns a dict with:
+      - ``floor_zone``: ``FloorZoneSpec | None`` (for ``leap_ledge``)
+      - ``grate_barrier``: ``GrateBarrierSpec | None`` (for ``blink_grate``)
+      - ``interactive``: ``RoomInteractiveSpec | None`` (inside ``grate_latch`` for ``blink_grate``)
+      - ``anchor``: ``(x, z, y, facing_deg)`` center spot facing into the room
+      - ``extra_slots``: ``list[tuple[float, float, float]]`` side spots ``(x, z, y)``
+      - ``footprint``: ``(min_x, max_x, min_z, max_z)`` clearing box for pillars/braziers/ore
+    """
+    depth = 3.2
+    half_span = 2.6 if kind == "leap_ledge" else 2.4
+    grate_thick = 0.36
+    side_thick = 0.36
+
+    if wall_dir == "N":
+        front = round(hz - depth, 2)
+        back = round(hz - 0.12, 2)
+        c_min_x, c_max_x = -half_span, half_span
+        c_min_z, c_max_z = front, back
+        ax, az, facing = 0.0, round(hz - depth * 0.48, 2), 180.0
+        extras = [(-1.35, az), (1.35, az)]
+        g_bounds = (-half_span, half_span, round(front - grate_thick * 0.5, 2), round(front + grate_thick * 0.5, 2))
+        sides = (
+            (round(-half_span - side_thick, 2), -half_span, front, back),
+            (half_span, round(half_span + side_thick, 2), front, back),
+        )
+        latch_pos = (round(half_span - 0.65, 2), round(front + 0.72, 2))
+        footprint = (-half_span - 1.1, half_span + 1.1, front - 1.0, hz)
+    elif wall_dir == "S":
+        front = round(-hz + depth, 2)
+        back = round(-hz + 0.12, 2)
+        c_min_x, c_max_x = -half_span, half_span
+        c_min_z, c_max_z = back, front
+        ax, az, facing = 0.0, round(-hz + depth * 0.48, 2), 0.0
+        extras = [(-1.35, az), (1.35, az)]
+        g_bounds = (-half_span, half_span, round(front - grate_thick * 0.5, 2), round(front + grate_thick * 0.5, 2))
+        sides = (
+            (round(-half_span - side_thick, 2), -half_span, back, front),
+            (half_span, round(half_span + side_thick, 2), back, front),
+        )
+        latch_pos = (round(half_span - 0.65, 2), round(front - 0.72, 2))
+        footprint = (-half_span - 1.1, half_span + 1.1, -hz, front + 1.0)
+    elif wall_dir == "E":
+        front = round(hx - depth, 2)
+        back = round(hx - 0.12, 2)
+        c_min_x, c_max_x = front, back
+        c_min_z, c_max_z = -half_span, half_span
+        ax, az, facing = round(hx - depth * 0.48, 2), 0.0, -90.0
+        extras = [(ax, -1.35), (ax, 1.35)]
+        g_bounds = (round(front - grate_thick * 0.5, 2), round(front + grate_thick * 0.5, 2), -half_span, half_span)
+        sides = (
+            (front, back, round(-half_span - side_thick, 2), -half_span),
+            (front, back, half_span, round(half_span + side_thick, 2)),
+        )
+        latch_pos = (round(front + 0.72, 2), round(half_span - 0.65, 2))
+        footprint = (front - 1.0, hx, -half_span - 1.1, half_span + 1.1)
+    else:  # "W"
+        front = round(-hx + depth, 2)
+        back = round(-hx + 0.12, 2)
+        c_min_x, c_max_x = back, front
+        c_min_z, c_max_z = -half_span, half_span
+        ax, az, facing = round(-hx + depth * 0.48, 2), 0.0, 90.0
+        extras = [(ax, -1.35), (ax, 1.35)]
+        g_bounds = (round(front - grate_thick * 0.5, 2), round(front + grate_thick * 0.5, 2), -half_span, half_span)
+        sides = (
+            (back, front, round(-half_span - side_thick, 2), -half_span),
+            (back, front, half_span, round(half_span + side_thick, 2)),
+        )
+        latch_pos = (round(front - 0.72, 2), round(half_span - 0.65, 2))
+        footprint = (-hx, front + 1.0, -half_span - 1.1, half_span + 1.1)
+
+    if kind == "leap_ledge":
+        fz = FloorZoneSpec("high_ledge", c_min_x, c_max_x, c_min_z, c_max_z, y=HIGH_LEDGE_Y, in_water=False)
+        return {
+            "floor_zone": fz,
+            "grate_barrier": None,
+            "interactive": None,
+            "anchor": (ax, az, HIGH_LEDGE_Y, facing),
+            "extra_slots": [(ex, ez, HIGH_LEDGE_Y) for ex, ez in extras],
+            "footprint": footprint,
+        }
+
+    gb = GrateBarrierSpec(
+        barrier_id=barrier_id,
+        wall_dir=wall_dir,
+        min_x=g_bounds[0],
+        max_x=g_bounds[1],
+        min_z=g_bounds[2],
+        max_z=g_bounds[3],
+        height=4.2,
+        cell_min_x=c_min_x,
+        cell_max_x=c_max_x,
+        cell_min_z=c_min_z,
+        cell_max_z=c_max_z,
+        side_aabbs=sides,
+    )
+    latch = RoomInteractiveSpec("grate_latch", latch_pos[0], latch_pos[1], "Unbar Iron Grate")
+    return {
+        "floor_zone": None,
+        "grate_barrier": gb,
+        "interactive": latch,
+        "anchor": (ax, az, 0.0, facing),
+        "extra_slots": [(ex, ez, 0.0) for ex, ez in extras],
+        "footprint": footprint,
+    }
+
+
 @dataclass(frozen=True)
 class FloorZoneSpec:
     """Axis-aligned floor elevation or water-channel zone.
@@ -224,7 +372,7 @@ class FloorZoneSpec:
     batches into static room geometry with zero extra draw calls.
     """
 
-    kind: str  # "water_channel" | "bridge" | "terrace" | "sunken_pit" | "stairs"
+    kind: str  # "water_channel" | "bridge" | "terrace" | "high_ledge" | "sunken_pit" | "stairs"
     min_x: float
     max_x: float
     min_z: float
@@ -368,7 +516,7 @@ def choose_room_shape(
 class RoomInteractiveSpec:
     """Lightweight event-driven interactive prop inside a tomb room (zero per-frame cost)."""
 
-    kind: str  # "camp_journal" | "cold_shrine" | "alcove_lever"
+    kind: str  # "camp_journal" | "cold_shrine" | "alcove_lever" | "grate_latch"
     x: float
     z: float
     label: str

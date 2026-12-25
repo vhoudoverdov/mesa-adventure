@@ -1347,8 +1347,11 @@ class Monster(ABC):
                 nx = self.x + self.vx * dt
                 nz = self.z + self.vz * dt
                 nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                gy_d = world.sample_ground(nx, nz)[0]
+                if getattr(self, "perched_on_ledge", False) and abs(gy_d - self.y) > 0.72:
+                    nx, nz, gy_d = self.x, self.z, self.y
                 self.x, self.z = nx, nz
-                self.y = world.sample_ground(self.x, self.z)[0]
+                self.y = gy_d
                 damp = math.exp(-8.0 * dt)
                 self.vx *= damp
                 self.vz *= damp
@@ -1521,7 +1524,14 @@ class Monster(ABC):
         dp = math.hypot(leader_x - self.x, leader_z - self.z)
         moved = False
         actual_step = 0.0
-        if dp > 22.0:
+        leader_y = world.sample_ground(leader_x, leader_z)[0]
+        iso_fn = world.is_isolated_location if hasattr(type(world), "is_isolated_location") else None
+        leader_isolated = (
+            bool(iso_fn(leader_x, leader_z, leader_y, self.x, self.z, self.y))
+            if iso_fn is not None
+            else (abs(leader_y - self.y) > 0.72)
+        )
+        if dp > 22.0 and not leader_isolated:
             self._follow_catching_up = False
             self._follow_vx = 0.0
             self._follow_vz = 0.0

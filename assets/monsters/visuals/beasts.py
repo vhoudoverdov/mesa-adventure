@@ -312,13 +312,13 @@ class HedgehogVisual(BadgerVisual):
         self.ball = Entity(parent=self.body_pivot, position=(0.0, 0.42, 0.0), enabled=False)
         self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
-        spine = (126, 86, 54)
-        spine_tip = (226, 202, 158)
+        spine = (102, 70, 46)
+        spine_tip = (176, 148, 114)
         face = (196, 148, 102)
         dark = (46, 34, 30)
         steel = (216, 228, 242)
         wood = (118, 76, 44)
-        hat_orange = (232, 122, 36)
+        hat_orange = (176, 98, 48)
         cream = (246, 228, 196)
         blush = (218, 138, 120)
         leather = (112, 68, 40)

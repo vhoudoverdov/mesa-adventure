@@ -144,7 +144,7 @@ class HistoryBookUI:
         self.date_text = _ui_layer(
             Text(
                 parent=self.root,
-                text="Year 0, Day 0 — 17:30  |  Crownwatch Library",
+                text="Year 0, Day 0, Spring  |  17:30  |  Crownwatch Library",
                 origin=(0, 0),
                 position=(0.0, 0.305, -0.25),
                 scale=0.68,

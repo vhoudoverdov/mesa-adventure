@@ -2614,6 +2614,149 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         rm.reset_room()
         self.assertTrue(all(not ix.activated for ix in rm.interactives))
 
+    def test_leap_blink_vaults_perched_side_rooms_and_mercenary_isolation(self) -> None:
+        """Verify distinct Leap high ledges & Blink iron-grate vaults, side-room perched enemies,
+        mercenary non-following, Vex unreachable refusal (requiring Fiddle/Disengage), and melee vs ranged rules."""
+        from collections import deque
+        from assets.combat.controller import CombatController, has_line_of_sight
+        from assets.items import get_item
+        from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, spawn_monster
+        from assets.weapons import InventoryStaffWeapon, InventorySwordWeapon
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+        from world.tomb_layouts import HIGH_LEDGE_Y, build_mobility_feature
+
+        # 1. Across generated tombs, perched-enemy rooms ONLY appear in side rooms (never on shortest path to Sanctum)
+        dungeon = TombDungeon.generate(num_rooms=25, seed=77, theme="sun_tomb")
+        sanctum = next(r for r in dungeon.rooms if r.archetype == "sun_sanctum")
+        # Recompute shortest path from Room 0 to Sanctum independently
+        q = deque([0])
+        parent = {0: -1}
+        while q:
+            cur = q.popleft()
+            if cur == sanctum.room_id:
+                break
+            for nxt in dungeon.get_room(cur).doors.values():
+                if nxt >= 0 and nxt not in parent:
+                    parent[nxt] = cur
+                    q.append(nxt)
+        main_path: set[int] = set()
+        node = sanctum.room_id
+        while node >= 0:
+            main_path.add(node)
+            node = parent[node]
+
+        perch_rooms = [r for r in dungeon.rooms if r.mobility_feature_kind in ("leap_perch", "blink_perch")]
+        vault_rooms = [r for r in dungeon.rooms if r.mobility_feature_kind in ("leap_vault", "blink_vault")]
+        self.assertGreaterEqual(len(perch_rooms), 1, "Expected at least one perched-enemy side room")
+        self.assertGreaterEqual(len(vault_rooms), 2, "Expected Leap and Blink optional treasure vaults")
+        for r in perch_rooms:
+            self.assertTrue(r.is_side_room)
+            self.assertNotIn(r.room_id, main_path, f"Perched room {r.room_id} must not lie on the main path")
+
+        # 2. Build controlled Leap ledge and Blink iron-grate rooms on a clean base room
+        base_rm = dungeon.get_room(0)
+        leap_feat = build_mobility_feature("N", "leap_ledge", base_rm.half_x, base_rm.half_z, barrier_id="g_leap")
+        blink_feat = build_mobility_feature("S", "blink_grate", base_rm.half_x, base_rm.half_z, barrier_id="g_blink")
+        base_rm.floor_zones = (leap_feat["floor_zone"],)
+        base_rm.grate_barriers = (blink_feat["grate_barrier"],)
+        base_rm.opened_grates.clear()
+        latch_ix = blink_feat["interactive"]
+        base_rm.interactives = [latch_ix]
+        rm_w = TombRoomWorldData(base_rm)
+
+        # 2a. Leap climbs the y=2.35 high ledge; Blink does NOT
+        start_z = base_rm.half_z - 4.4
+        leap_dest = CombatController._travel_destination(rm_w, 0.0, 0.0, start_z, facing_deg=0.0, reach=10.0, leap=True)
+        blink_dest = CombatController._travel_destination(rm_w, 0.0, 0.0, start_z, facing_deg=0.0, reach=7.0, leap=False)
+        self.assertAlmostEqual(rm_w.sample_ground(leap_dest[0], leap_dest[1])[0], HIGH_LEDGE_Y, places=2)
+        self.assertAlmostEqual(rm_w.sample_ground(blink_dest[0], blink_dest[1])[0], 0.0, places=2)
+
+        # 2b. Blink phases through the closed iron grate; Leap & walking stop outside it
+        g_start_z = -base_rm.half_z + 4.2
+        blink_g = CombatController._travel_destination(rm_w, 0.0, 0.0, g_start_z, facing_deg=180.0, reach=7.0, leap=False)
+        leap_g = CombatController._travel_destination(rm_w, 0.0, 0.0, g_start_z, facing_deg=180.0, reach=10.0, leap=True)
+        gb = blink_feat["grate_barrier"]
+        self.assertTrue(gb.contains_cell(blink_g[0], blink_g[1]), "Blink should land inside the iron-grate alcove")
+        self.assertFalse(gb.contains_cell(leap_g[0], leap_g[1]), "Leap must stop at the floor-to-ceiling iron grate")
+
+        # 2c. Grate latch is inside-only; activating it opens the grate and reset_room re-closes it
+        self.assertIsNone(rm_w.find_nearby_interactive(latch_ix.x, -base_rm.half_z + 4.0, trigger_radius=2.6))
+        self.assertIs(rm_w.find_nearby_interactive(latch_ix.x, latch_ix.z, trigger_radius=2.6), latch_ix)
+        res_open = dungeon.activate_room_interactive(base_rm.room_id, latch_ix)
+        self.assertIn("g_blink", res_open.get("opened_grates", []))
+        self.assertIn("g_blink", base_rm.opened_grates)
+        base_rm.reset_room()
+        self.assertNotIn("g_blink", base_rm.opened_grates)
+
+        # 3. Mercenary does NOT follow onto the Leap ledge or through the closed Blink grate
+        vex = spawn_monster("merc_rogue", "test_vex", x=0.0, z=0.0, y=0.0, temperament="ally")
+        vex.is_player_ally = True
+        ctrl = CombatController()
+        ax, az, ay, _ = leap_feat["anchor"]
+        for _ in range(30):
+            ctrl.update(0.05, ax, ay, az, [vex], rm_w)
+        self.assertLess(vex.y, 0.5, "Mercenary must not climb onto a Leap high ledge")
+        bx, bz, by, _ = blink_feat["anchor"]
+        for _ in range(30):
+            ctrl.update(0.05, bx, by, bz, [vex], rm_w)
+        self.assertFalse(gb.contains_cell(vex.x, vex.z), "Mercenary must not pass through a closed iron grate")
+
+        # 4. Locked & trapped chest on Leap ledge: Vex refuses ("unreachable"), Fiddle unlocks it
+        ledge_chest = spawn_monster(
+            "loot_chest",
+            "test_ledge_chest",
+            x=ax,
+            z=az,
+            y=ay,
+            temperament="passive",
+            is_locked=True,
+            trap=DEFAULT_LOCKED_CHEST_TRAP,
+        )
+        outcome, evs = ctrl.try_open_locked_chest(
+            ledge_chest,
+            mercenary=vex,
+            px=ax,
+            py=ay,
+            pz=az - 0.8,
+            monsters=[vex, ledge_chest],
+            world=rm_w,
+        )
+        self.assertEqual(outcome, "unreachable")
+        self.assertTrue(ledge_chest.is_locked)
+        self.assertLess(vex.y, 0.5, "Vex must not teleport onto the ledge when refusing")
+
+        # Adept's Fiddle / Wizard's Disengage works when player is on the ledge
+        disengage_item = get_item("staff_disengage") or get_item("wand_fiddle")
+        if disengage_item is not None:
+            ctrl.weapon = InventoryStaffWeapon(disengage_item)
+            ok_lock, _ = ctrl.try_cast_lockpick_spell(
+                ax, ay, az - 0.8, 0.0, [ledge_chest], world=rm_w, target=ledge_chest
+            )
+            self.assertTrue(ok_lock)
+            self.assertFalse(ledge_chest.is_locked)
+
+        # 5. Combat verticality & grate LOS: melee blocked, ranged/spells allowed, perched mob stays on ledge
+        perched_mob = spawn_monster("skeleton", "test_perch_skel", x=ax, z=az, y=ay, temperament="aggressive")
+        perched_mob.perched_on_ledge = True
+        caged_mob = spawn_monster("skeleton", "test_caged_skel", x=bx, z=bz, y=0.0, temperament="aggressive")
+        ctrl_melee = CombatController()
+        # Melee from floor directly below the ledge cannot hit perched_mob
+        hp_before = perched_mob.hp
+        ctrl_melee.try_attack(ax, 0.0, base_rm.half_z - 3.6, 0.0, [perched_mob], world=rm_w)
+        self.assertEqual(perched_mob.hp, hp_before, "Floor melee must not hit a perched enemy 2.35u above")
+        # Melee from outside the closed grate cannot hit caged_mob
+        ctrl_melee.cooldown_timer = 0.0
+        hp_caged = caged_mob.hp
+        ctrl_melee.try_attack(bx, 0.0, -base_rm.half_z + 3.8, 180.0, [caged_mob], world=rm_w)
+        self.assertEqual(caged_mob.hp, hp_caged, "Melee must not strike through a closed iron grate")
+        # Ranged / spell LOS passes through the iron grate
+        self.assertTrue(has_line_of_sight(rm_w, bx, -base_rm.half_z + 4.5, bx, bz, ignore_grates=True))
+        self.assertFalse(has_line_of_sight(rm_w, bx, -base_rm.half_z + 4.5, bx, bz, ignore_grates=False))
+        # Perched monster stays on its high ledge while chasing a floor-level player
+        for _ in range(30):
+            perched_mob.update_ai(0.05, 0.0, 0.0, rm_w, player_alive=True)
+        self.assertAlmostEqual(perched_mob.y, HIGH_LEDGE_Y, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()
