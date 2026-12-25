@@ -2207,6 +2207,48 @@ class CombatController:
         )
         return events
 
+    def _resolve_chain_jumps(
+        self,
+        bm: ChanneledBeam,
+        start_x: float,
+        start_z: float,
+        start_id: str,
+        candidates: list[tuple[str, float, float, float, object]],
+        *,
+        world=None,
+        check_ward: bool = False,
+    ) -> list[tuple[str, float, float, float, object]]:
+        """Greedily pick up to `max_chain_targets - 1` nearest valid jump targets within `chain_range`."""
+        max_jumps = max(0, int(getattr(bm, "max_chain_targets", 3)) - 1)
+        jump_range = float(getattr(bm, "chain_range", 6.5))
+        if max_jumps <= 0 or jump_range <= 0.0 or not candidates:
+            return []
+        visited = {start_id}
+        cur_x, cur_z = start_x, start_z
+        chosen: list[tuple[str, float, float, float, object]] = []
+        for _ in range(max_jumps):
+            best = None
+            best_dist = jump_range + 1e-6
+            for cand in candidates:
+                cid, cx, cy, cz, _obj = cand
+                if cid in visited:
+                    continue
+                d = math.hypot(cx - cur_x, cz - cur_z)
+                if d > best_dist:
+                    continue
+                if check_ward and self._warded(cur_x, cur_z, cx, cz):
+                    continue
+                if bm.breaks_on_los and not has_line_of_sight(world, cur_x, cur_z, cx, cz):
+                    continue
+                best = cand
+                best_dist = d
+            if best is None:
+                break
+            chosen.append(best)
+            visited.add(best[0])
+            cur_x, cur_z = best[1], best[3]
+        return chosen
+
     def _tick_player_beam(
         self,
         bm: ChanneledBeam,
@@ -2236,10 +2278,14 @@ class CombatController:
             or math.hypot(target.x - px, target.z - pz) > bm.max_range
         ):
             bm.alive = False
+            bm.chain_points = []
+            bm.chain_target_ids = []
             return
         spell_name = _SPELL_CATALOG[bm.spell_id].name
         if bm.breaks_on_los and not has_line_of_sight(world, px, pz, target.x, target.z):
             bm.alive = False
+            bm.chain_points = []
+            bm.chain_target_ids = []
             events.append(
                 CombatEvent(kind="alert", x=px, y=py + 1.4, z=pz, target_name=spell_name,
                             message=f"Your {spell_name} was disrupted by cover!")
@@ -2247,6 +2293,21 @@ class CombatController:
             return
         bm.ox, bm.oy, bm.oz = px, py + 1.38, pz
         bm.tx, bm.ty, bm.tz = target.x, target.y + 1.05, target.z
+        jump_candidates = [
+            (m.id, m.x, m.y + 1.05, m.z, m)
+            for m in monsters
+            if m.id != target.id
+            and m.alive
+            and not m.removed
+            and not m.is_player_ally
+            and m.is_spell_targetable
+            and m.species_id != "loot_chest"
+            and not getattr(m, "is_locked", False)
+        ]
+        jumps = self._resolve_chain_jumps(bm, target.x, target.z, target.id, jump_candidates, world=world)
+        chain_targets: list[Monster] = [target, *(c[4] for c in jumps)]
+        bm.chain_points = [(c[1], c[2], c[3]) for c in jumps]
+        bm.chain_target_ids = [m.id for m in chain_targets]
         bm.tick_timer = max(0.0, bm.tick_timer - dt)
         if bm.tick_timer > 0.0:
             return
@@ -2259,55 +2320,62 @@ class CombatController:
                             message=f"{target.name} resists your spell and cannot be broken!")
             )
             return
-        dmg = random.randint(bm.min_damage, bm.max_damage)
-        if self._try_reflect_magic(
-            target, caster_id="player", damage=dmg, damage_type=bm.damage_type, spell_label=spell_name,
-            px=px, py=py, pz=pz, monsters=monsters, events=events, player_effects=player_effects,
-        ):
-            return
-        actual, killed = target.take_damage(
-            self._elemental_scale(target, dmg, bm.damage_type, px, pz, events), px, pz, knockback=0.0
-        )
-        _threat.note_damage(target, _threat.PLAYER_ID, actual)
-        if killed:
-            bm.alive = False
-            if target.species_id == "loot_chest":
-                self.spawn_tomb_chest_items(target.x, target.y, target.z)
+        primary_killed = False
+        for t in chain_targets:
+            if not t.alive or t.removed:
+                continue
+            dmg = random.randint(bm.min_damage, bm.max_damage)
+            if self._try_reflect_magic(
+                t, caster_id="player", damage=dmg, damage_type=bm.damage_type, spell_label=spell_name,
+                px=px, py=py, pz=pz, monsters=monsters, events=events, player_effects=player_effects,
+            ):
+                continue
+            actual, killed = t.take_damage(
+                self._elemental_scale(t, dmg, bm.damage_type, px, pz, events), px, pz, knockback=0.0
+            )
+            _threat.note_damage(t, _threat.PLAYER_ID, actual)
+            if killed:
+                if t is target:
+                    primary_killed = True
+                if t.species_id == "loot_chest":
+                    self.spawn_tomb_chest_items(t.x, t.y, t.z)
+                else:
+                    self.total_defeated += 1
+                    dropped_c = roll_monster_currency_drop(t)
+                    if dropped_c > 0:
+                        self._spawn_coin_burst(t.x, t.y, t.z, dropped_c)
+                    self.spawn_monster_item_drop(t)
+                events.append(
+                    CombatEvent(
+                        kind="kill", damage=actual, damage_type=bm.damage_type,
+                        x=t.x, y=t.y + 1.5, z=t.z, target_name=t.name,
+                        message=f"Defeated {t.name} with {spell_name} (-{actual} dmg)!",
+                        monster_species_id=t.species_id, monster_level=t.level,
+                        monster_xp_reward=t.xp_reward,
+                    )
+                )
             else:
-                self.total_defeated += 1
-                dropped_c = roll_monster_currency_drop(target)
-                if dropped_c > 0:
-                    self._spawn_coin_burst(target.x, target.y, target.z, dropped_c)
-                self.spawn_monster_item_drop(target)
-            events.append(
-                CombatEvent(
-                    kind="kill", damage=actual, damage_type=bm.damage_type,
-                    x=target.x, y=target.y + 1.5, z=target.z, target_name=target.name,
-                    message=f"Defeated {target.name} with {spell_name} (-{actual} dmg)!",
-                    monster_species_id=target.species_id, monster_level=target.level,
-                    monster_xp_reward=target.xp_reward,
+                events.append(
+                    CombatEvent(
+                        kind="hit", damage=actual, damage_type=bm.damage_type,
+                        x=t.x, y=t.y + 1.5, z=t.z, target_name=t.name,
+                        message=f"{spell_name} electrocuted {t.name} for {actual} dmg ({t.hp}/{t.max_hp} HP)",
+                    )
                 )
-            )
-        else:
-            events.append(
-                CombatEvent(
-                    kind="hit", damage=actual, damage_type=bm.damage_type,
-                    x=target.x, y=target.y + 1.5, z=target.z, target_name=target.name,
-                    message=f"{spell_name} electrocuted {target.name} for {actual} dmg ({target.hp}/{target.max_hp} HP)",
+            for reactor, rule in evaluate_monster_reactions(
+                trigger="killed" if killed else "attacked",
+                subject=t,
+                monsters=monsters,
+                rules=self.reaction_rules,
+                biome_id=biome_id,
+                player_pos=(px, pz),
+            ):
+                events.append(
+                    CombatEvent(kind="alert", x=reactor.x, y=reactor.y + 1.6, z=reactor.z, target_name=reactor.name,
+                                message=rule.message or f"Nearby {reactor.name} reacts aggressively!")
                 )
-            )
-        for reactor, rule in evaluate_monster_reactions(
-            trigger="killed" if killed else "attacked",
-            subject=target,
-            monsters=monsters,
-            rules=self.reaction_rules,
-            biome_id=biome_id,
-            player_pos=(px, pz),
-        ):
-            events.append(
-                CombatEvent(kind="alert", x=reactor.x, y=reactor.y + 1.6, z=reactor.z, target_name=reactor.name,
-                            message=rule.message or f"Nearby {reactor.name} reacts aggressively!")
-            )
+        if primary_killed:
+            bm.alive = False
 
     def learned_spell_problem(self, entry) -> str:
         """Why the spellbook `entry` cannot be cast right now, or "" if it can."""
@@ -5875,36 +5943,62 @@ class CombatController:
                 continue
             bm.ox, bm.oy, bm.oz = owner.x, owner.y + 1.38, owner.z
             bm.tx, bm.ty, bm.tz = bx, by + 1.05, bz
+            primary_id = beam_ally.id if beam_ally is not None else "player"
+            party_candidates: list[tuple[str, float, float, float, object]] = []
+            if beam_ally is not None and not self.is_ko:
+                party_candidates.append(("player", px, py + 1.05, pz, "player"))
+            for am in monsters:
+                if (
+                    am.is_player_ally
+                    and am.alive
+                    and not am.removed
+                    and am.id != primary_id
+                    and getattr(am, "is_spell_targetable", True)
+                ):
+                    party_candidates.append((am.id, am.x, am.y + 1.05, am.z, am))
+            party_jumps = self._resolve_chain_jumps(
+                bm, bx, bz, primary_id, party_candidates, world=world, check_ward=True
+            )
+            bm.chain_points = [(c[1], c[2], c[3]) for c in party_jumps]
+            bm.chain_target_ids = [primary_id, *(c[0] for c in party_jumps)]
             if bm.tick_timer > 0.0:
                 bm.tick_timer = max(0.0, bm.tick_timer - dt)
-            if bm.tick_timer <= 0.0 and beam_ally is not None:
-                bm.tick_timer = bm.tick_interval
-                self._damage_party_ally(
-                    beam_ally,
-                    random.randint(bm.min_damage, bm.max_damage),
-                    bm.damage_type,
-                    f"{bm.owner_name}'s Chain Lightning",
-                    owner.x,
-                    owner.z,
-                    events,
-                    verb="electrocuted",
-                    src=owner,
+            if bm.tick_timer <= 0.0:
+                chain_party = [beam_ally if beam_ally is not None else "player", *(c[4] for c in party_jumps)]
+                can_hit_any = any(
+                    (t != "player") or (self.hurt_grace_timer <= 0.0 and not self.is_ko)
+                    for t in chain_party
                 )
-            elif bm.tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
-                bm.tick_timer = bm.tick_interval
-                dmg_roll = random.randint(bm.min_damage, bm.max_damage)
-                self._apply_player_damage(
-                    dmg_roll,
-                    f"{bm.owner_name}'s Chain Lightning",
-                    px,
-                    py,
-                    pz,
-                    monsters,
-                    events,
-                    verb="electrocuted",
-                    damage_type=bm.damage_type,
-                    player_effects=player_effects,
-                )
+                if can_hit_any:
+                    bm.tick_timer = bm.tick_interval
+                    for t in chain_party:
+                        if t == "player":
+                            if self.hurt_grace_timer <= 0.0 and not self.is_ko:
+                                dmg_roll = random.randint(bm.min_damage, bm.max_damage)
+                                self._apply_player_damage(
+                                    dmg_roll,
+                                    f"{bm.owner_name}'s Chain Lightning",
+                                    px,
+                                    py,
+                                    pz,
+                                    monsters,
+                                    events,
+                                    verb="electrocuted",
+                                    damage_type=bm.damage_type,
+                                    player_effects=player_effects,
+                                )
+                        elif t.alive and not t.removed:
+                            self._damage_party_ally(
+                                t,
+                                random.randint(bm.min_damage, bm.max_damage),
+                                bm.damage_type,
+                                f"{bm.owner_name}'s Chain Lightning",
+                                owner.x,
+                                owner.z,
+                                events,
+                                verb="electrocuted",
+                                src=owner,
+                            )
             if beam_ally is not None or not self.is_ko:
                 alive_beams.append(bm)
 

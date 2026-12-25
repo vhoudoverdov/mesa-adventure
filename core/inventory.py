@@ -473,6 +473,13 @@ class InventoryBag:
             return sum(1 for s in self.slots[: self.base_capacity] if s is not None and not is_paper_doll_item(s))
         return sum(1 for s in self.slots if s is not None)
 
+    @property
+    def free_slots(self) -> int:
+        """Number of grid slots available for new items (including hidden paper-doll gear slots)."""
+        if self.paper_doll:
+            return sum(1 for s in self.slots[: self.base_capacity] if s is None or is_paper_doll_item(s))
+        return sum(1 for s in self.slots[: self.base_capacity] if s is None)
+
     def _find_empty(self) -> int | None:
         """First empty grid slot; for paper-doll bags, a slot held by hidden equipped gear is freed by moving that gear off-grid."""
         for idx in range(self.base_capacity):
@@ -682,6 +689,10 @@ class Inventory:
     @property
     def used_slots(self) -> int:
         return self.active_bag.used_slots
+
+    @property
+    def free_slots(self) -> int:
+        return self.active_bag.free_slots
 
     @property
     def visible_capacity(self) -> int:

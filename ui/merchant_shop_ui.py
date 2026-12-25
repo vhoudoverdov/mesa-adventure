@@ -238,12 +238,12 @@ def is_bulk_purchasable_item(item: InventoryItem | None) -> bool:
 
 def inventory_capacity_for_item(inventory: Inventory, item: InventoryItem) -> int:
     """Return how many unit instances of `item` can fit into `inventory.active_bag` without overflow."""
-    slots = inventory.active_bag.slots
-    empty_slots = sum(1 for s in slots if s is None)
+    bag = inventory.active_bag
+    empty_slots = bag.free_slots
     if item.stackable:
         partial_room = sum(
             MAX_STACK_SIZE - s.quantity
-            for s in slots
+            for s in bag.slots
             if s is not None and s.stackable and s.item_id == item.item_id and s.quantity < MAX_STACK_SIZE
         )
         return partial_room + empty_slots * MAX_STACK_SIZE

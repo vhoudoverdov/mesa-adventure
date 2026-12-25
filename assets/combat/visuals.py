@@ -1296,66 +1296,84 @@ class _FlameHazardVisual:
 
 
 class _ShieldWallVisual:
-    """Wizard's Arcane Wall: a shimmering translucent pane framed by posts and drifting bands."""
+    """Wizard's Arcane Wall: a translucent purple pane framed by a clean outer border."""
 
     _HEIGHT = 2.4
+    _BORDER = 0.10
 
     def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
         self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z), rotation=(0.0, hazard.yaw_deg, 0.0))
         length, outer, inner = hazard.half_length * 2.0, hazard.color_rgb, hazard.core_rgb
+        b = self._BORDER
+        inner_h = self._HEIGHT - b * 2.0
 
         def slab(position, scale, rgb, alpha):
             return Entity(parent=self.root, model="cube", position=position, scale=scale,
                           color=color.rgba32(rgb[0], rgb[1], rgb[2], alpha), shader=unlit_shader, unlit=True)
 
-        self._pane = slab((0.0, self._HEIGHT * 0.5, 0.0), (0.08, self._HEIGHT, length), outer, 80)
+        self._pane = slab((0.0, self._HEIGHT * 0.5, 0.0), (0.08, inner_h, max(0.1, length - b)), outer, 80)
         self._pane.setDepthWrite(False)
-        for z in (-hazard.half_length, 0.0, hazard.half_length):
-            slab((0.0, self._HEIGHT * 0.5, z), (0.16, self._HEIGHT, 0.10), inner, 220)
-        slab((0.0, self._HEIGHT, 0.0), (0.16, 0.10, length), inner, 220)
-        self._bands = [slab((0.0, 0.0, 0.0), (0.12, 0.05, length), inner, 170) for _ in range(3)]
+        for z in (-hazard.half_length, hazard.half_length):
+            slab((0.0, self._HEIGHT * 0.5, z), (0.16, inner_h, b), inner, 220)
+        for y in (b * 0.5, self._HEIGHT - b * 0.5):
+            slab((0.0, y, 0.0), (0.16, b, length + b), inner, 220)
 
     def sync(self, hazard: GroundHazard, time_s: float) -> None:
         self.root.position = (hazard.x, hazard.y + 0.02, hazard.z)
         fade = min(1.0, hazard.age / 0.3, max(0.05, (hazard.max_age - hazard.age) / 0.8))
         self.root.scale_y = max(0.05, fade)
-        for i, band in enumerate(self._bands):
-            band.y = ((time_s * 0.45 + i / len(self._bands)) % 1.0) * self._HEIGHT
 
     def destroy_all(self) -> None:
         destroy(self.root)
 
 
 class _ChainLightningVisual:
-    """Persistent, violently vibrating yellow chain of lightning tethered between caster and player."""
+    """Persistent, violently vibrating yellow chain of lightning jumping between up to 3 targets."""
 
     _SEGMENTS = 12
+    _JUMP_SEGMENTS = 8
+    _MAX_LINKS = 3
 
     def __init__(self, beam: ChanneledBeam, world_root: Entity) -> None:
         self.root = Entity(parent=world_root)
-        self._outer_segs: list[Entity] = []
-        self._core_segs: list[Entity] = []
-        for _ in range(self._SEGMENTS):
-            self._outer_segs.append(
-                Entity(
-                    parent=self.root,
-                    model="cube",
-                    scale=(0.11, 0.11, 0.4),
-                    color=color.rgba32(255, 228, 42, 236),
-                    shader=unlit_shader,
-                    unlit=True,
+        self._links: list[tuple[list[Entity], list[Entity], Entity]] = []
+        for link_idx in range(self._MAX_LINKS):
+            n_seg = self._SEGMENTS if link_idx == 0 else self._JUMP_SEGMENTS
+            outer_segs: list[Entity] = []
+            core_segs: list[Entity] = []
+            for _ in range(n_seg):
+                outer_segs.append(
+                    Entity(
+                        parent=self.root,
+                        model="cube",
+                        scale=(0.11, 0.11, 0.4),
+                        color=color.rgba32(255, 228, 42, 236),
+                        shader=unlit_shader,
+                        unlit=True,
+                        enabled=(link_idx == 0),
+                    )
                 )
-            )
-            self._core_segs.append(
-                Entity(
-                    parent=self.root,
-                    model="cube",
-                    scale=(0.048, 0.048, 0.4),
-                    color=color.rgb32(255, 254, 222),
-                    shader=unlit_shader,
-                    unlit=True,
+                core_segs.append(
+                    Entity(
+                        parent=self.root,
+                        model="cube",
+                        scale=(0.048, 0.048, 0.4),
+                        color=color.rgb32(255, 254, 222),
+                        shader=unlit_shader,
+                        unlit=True,
+                        enabled=(link_idx == 0),
+                    )
                 )
+            end_spark = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.32, 0.32, 0.32),
+                color=color.rgba32(255, 246, 132, 236),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=(link_idx == 0),
             )
+            self._links.append((outer_segs, core_segs, end_spark))
         self._origin_spark = Entity(
             parent=self.root,
             model="cube",
@@ -1364,22 +1382,27 @@ class _ChainLightningVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self._target_spark = Entity(
-            parent=self.root,
-            model="cube",
-            scale=(0.32, 0.32, 0.32),
-            color=color.rgba32(255, 246, 132, 236),
-            shader=unlit_shader,
-            unlit=True,
-        )
 
-    def sync(self, beam: ChanneledBeam, time_s: float) -> None:
-        """Re-lay the lightning segments between the beam's current origin and target, jittered each call."""
-        ox, oy, oz = beam.ox, beam.oy, beam.oz
-        tx, ty, tz = beam.tx, beam.ty, beam.tz
+    def _sync_link(
+        self,
+        link_idx: int,
+        start: tuple[float, float, float],
+        end: tuple[float, float, float],
+        time_s: float,
+        pulse: float,
+        sp_sc: float,
+    ) -> None:
+        outer_segs, core_segs, end_spark = self._links[link_idx]
+        ox, oy, oz = start
+        tx, ty, tz = end
         dx, dy, dz = tx - ox, ty - oy, tz - oz
         dist = math.sqrt(dx * dx + dy * dy + dz * dz)
         if dist < 1e-3:
+            for e in outer_segs:
+                e.enabled = False
+            for e in core_segs:
+                e.enabled = False
+            end_spark.enabled = False
             return
         fx, fy, fz = dx / dist, dy / dist, dz / dist
 
@@ -1395,8 +1418,9 @@ class _ChainLightningVisual:
         uz = rx * fy - ry * fx
 
         amp = min(0.36, 0.14 + dist * 0.024)
+        phase = link_idx * 1.9
+        n = len(outer_segs)
         pts: list[tuple[float, float, float]] = []
-        n = self._SEGMENTS
         for i in range(n + 1):
             frac = i / float(n)
             bx = ox + dx * frac
@@ -1405,19 +1429,19 @@ class _ChainLightningVisual:
             if 0 < i < n:
                 env = math.sin(frac * math.pi)
                 lat = env * amp * (
-                    0.68 * math.sin(time_s * 44.0 + i * 2.15)
-                    + 0.32 * math.cos(time_s * 73.0 - i * 3.45)
+                    0.68 * math.sin(time_s * 44.0 + i * 2.15 + phase)
+                    + 0.32 * math.cos(time_s * 73.0 - i * 3.45 - phase)
                 )
                 vrt = env * amp * (
-                    0.62 * math.cos(time_s * 38.0 + i * 2.65)
-                    + 0.38 * math.sin(time_s * 61.0 + i * 1.95)
+                    0.62 * math.cos(time_s * 38.0 + i * 2.65 - phase)
+                    + 0.38 * math.sin(time_s * 61.0 + i * 1.95 + phase)
                 )
                 bx += rx * lat + ux * vrt
                 by += ry * lat + uy * vrt
                 bz += rz * lat + uz * vrt
             pts.append((bx, by, bz))
 
-        pulse = 0.86 + 0.30 * math.sin(time_s * 54.0)
+        width_scale = 1.0 if link_idx == 0 else 0.88
         for i in range(n):
             p0 = pts[i]
             p1 = pts[i + 1]
@@ -1429,22 +1453,42 @@ class _ChainLightningVisual:
             yaw = math.degrees(math.atan2(sdx, sdz))
             pitch = -math.degrees(math.atan2(sdy, max(1e-5, math.hypot(sdx, sdz))))
 
-            outer = self._outer_segs[i]
-            core = self._core_segs[i]
+            outer = outer_segs[i]
+            core = core_segs[i]
+            outer.enabled = True
+            core.enabled = True
             outer.position = (mx, my, mz)
             outer.rotation = (pitch, yaw, 0.0)
-            outer.scale = (0.11 * pulse, 0.11 * pulse, seg_len * 1.14)
+            outer.scale = (0.11 * pulse * width_scale, 0.11 * pulse * width_scale, seg_len * 1.14)
             core.position = (mx, my, mz)
             core.rotation = (pitch, yaw, 0.0)
-            core.scale = (0.048 * pulse, 0.048 * pulse, seg_len * 1.12)
+            core.scale = (0.048 * pulse * width_scale, 0.048 * pulse * width_scale, seg_len * 1.12)
 
+        end_spark.enabled = True
+        end_spark.position = (tx, ty, tz)
+        end_spark.rotation = (-time_s * 260.0 + link_idx * 35.0, time_s * 290.0, 20.0)
+        end_spark.scale = (sp_sc * 1.15, sp_sc * 1.15, sp_sc * 1.15)
+
+    def sync(self, beam: ChanneledBeam, time_s: float) -> None:
+        """Re-lay the lightning segments along the primary tether and any active chain jumps."""
+        pulse = 0.86 + 0.30 * math.sin(time_s * 54.0)
         sp_sc = 0.26 + 0.10 * math.sin(time_s * 48.0)
-        self._origin_spark.position = (ox, oy, oz)
+        self._origin_spark.position = (beam.ox, beam.oy, beam.oz)
         self._origin_spark.rotation = (time_s * 240.0, time_s * 310.0, 45.0)
         self._origin_spark.scale = (sp_sc, sp_sc, sp_sc)
-        self._target_spark.position = (tx, ty, tz)
-        self._target_spark.rotation = (-time_s * 260.0, time_s * 290.0, 20.0)
-        self._target_spark.scale = (sp_sc * 1.15, sp_sc * 1.15, sp_sc * 1.15)
+
+        nodes = [(beam.ox, beam.oy, beam.oz), (beam.tx, beam.ty, beam.tz), *getattr(beam, "chain_points", ())]
+        active_links = min(self._MAX_LINKS, max(0, len(nodes) - 1))
+        for k in range(self._MAX_LINKS):
+            if k < active_links:
+                self._sync_link(k, nodes[k], nodes[k + 1], time_s, pulse, sp_sc)
+            else:
+                outer_segs, core_segs, end_spark = self._links[k]
+                for e in outer_segs:
+                    e.enabled = False
+                for e in core_segs:
+                    e.enabled = False
+                end_spark.enabled = False
 
     def destroy_all(self) -> None:
         destroy(self.root)
