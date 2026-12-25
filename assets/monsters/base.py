@@ -239,6 +239,9 @@ class Monster(ABC):
         self._wander_x: float = x
         self._wander_z: float = z
         self._wander_wait: float = self._rng.uniform(0.8, 2.6)
+        # `(edge_x, edge_z, pond_x, pond_z)` of the water this animal walks down to, if it has one.
+        self.drink_spot: tuple[float, float, float, float] | None = None
+        self.is_drinking: bool = False
 
     @property
     @abstractmethod
@@ -1414,9 +1417,16 @@ class Monster(ABC):
             wdx = self._wander_x - self.x
             wdz = self._wander_z - self.z
             wdist = math.hypot(wdx, wdz)
+            spot = self.drink_spot
+            self.is_drinking = bool(spot) and wdist < 0.65 and (self._wander_x, self._wander_z) == spot[:2]
+            if self.is_drinking:
+                self.facing_deg = math.degrees(math.atan2(spot[2] - self.x, spot[3] - self.z))
             if wdist < 0.65:
                 self._wander_wait -= dt
-                if self._wander_wait <= 0.0:
+                if self._wander_wait <= 0.0 and spot and not self.is_drinking and self._rng.random() < 0.35:
+                    self._wander_x, self._wander_z = spot[0], spot[1]
+                    self._wander_wait = self._rng.uniform(5.0, 9.0)
+                elif self._wander_wait <= 0.0:
                     ang = self._rng.uniform(0.0, 2.0 * math.pi)
                     rad = self._rng.uniform(1.2, 4.2)
                     self._wander_x = self.home_x + math.cos(ang) * rad

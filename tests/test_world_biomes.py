@@ -63,7 +63,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         from assets.professions.fishing import FISH_CATALOG
         from world import overworld_data as od
 
-        for biome in sorted({f.biome for f in FISH_CATALOG}):
+        for biome in sorted({f.biome for f in FISH_CATALOG} - {"savannah"}):  # see test_far_shore
             cx, cz = getattr(od, f"{biome.upper()}_CENTER")
             xs, zs = np.meshgrid(np.arange(cx - 45, cx + 45.1, 1.0), np.arange(cz - 45, cz + 45.1, 1.0))
             depth = od.sample_water_level(xs, zs) - od.sample_terrain_height(xs, zs)
@@ -469,7 +469,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             {"crownwatch_library", "crownwatch_temple", "crownwatch_faire", "crownwatch_castle", "crownwatch_tailor", "crownwatch_tanner"},
         )
         # All landmarks must strictly be enterable tombs/dungeons or buildings (24 total: +Cinderstead Crater & Outskirts)
-        self.assertEqual(len(self.world.landmarks), 25)
+        self.assertEqual(len(self.world.landmarks), 26)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_campfire_accelerated_health_regeneration(self):

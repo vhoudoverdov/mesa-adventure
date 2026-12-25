@@ -989,6 +989,7 @@ class FullMapOverlay:
             ("SOUTHERN SEA", (farshore.CENTER_X, -105.0), (84, 190, 226), (0.50, 0.14)),
             ("WYRMFALL STRAND", (farshore.CENTER_X, -48.0), (232, 214, 168), (0.50, 0.04)),
             ("EMBER SAVANNAH", (farshore.CENTER_X, 45.0), (226, 188, 90), (0.50, 0.26)),
+            ("HEARTHWIND CAMP", farshore.CAMP_CENTER, (236, 214, 176), (0.50, 0.04)),
         ):
             mx, my = w2m(bx, bz)
             self._content_entities.append(

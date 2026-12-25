@@ -27,6 +27,7 @@ from assets.monsters import MONSTER_TYPES
 from assets.professions import alchemy, fishing, forgecraft, herbalism, mining
 from assets.professions.cooking import DISH_CATALOG
 from core.emergence import EmergenceManager
+from world import farshore_data as farshore
 from world.overworld_data import dominant_biome, sample_terrain_height, sample_water_level
 
 AUDIT = "progress"
@@ -52,6 +53,7 @@ def _water_biomes(step: float = 3.0, half: float = 260.0) -> set[str]:
             x, z = -half + i * step, -half + j * step
             if sample_terrain_height(x, z) < sample_water_level(x, z) - 0.04:
                 out.add(dominant_biome(x, z))
+    out.update(dominant_biome(px, pz) for px, pz, _r in farshore.PONDS)  # the Far Shore lies off this scan
     return out
 
 

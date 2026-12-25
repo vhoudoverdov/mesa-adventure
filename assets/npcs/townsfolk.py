@@ -72,6 +72,8 @@ class TownsfolkNPC:
     faction: str = "friendly"
     category: str = TOWNSFOLK_CATEGORY
     eye_rgb: tuple[int, int, int] | None = None
+    pelt: str = "tawny"  # clanfolk only: which animal they wear, and how
+    pelt_cut: str = "drape"
 
     # Runtime speech bubble state
     chat_text: str = ""
@@ -860,6 +862,57 @@ def make_farshore_residents(sample_y) -> list[TownsfolkNPC]:
                 "Say the word and we raise sail for Coral Cove.",
             ),
         ),
+    ]
+
+
+# Each clan member wears a different animal: (pelt, cut).
+_HEARTHWIND_PELTS = {
+    "hearthwind_tavra": ("tawny", "cape"),
+    "hearthwind_korrun": ("stripes", "drape"),
+    "hearthwind_peshka": ("shag", "cape"),
+    "hearthwind_nim": ("spots", "vest"),
+}
+
+
+def make_hearthwind_residents(sample_y) -> list[TownsfolkNPC]:
+    """The fur-clad clan of the Hearthwind Camp, and their angler down at the camp's waterhole."""
+    from world.farshore_data import CAMP_CENTER, CENTER_X
+
+    cx, cz = CAMP_CENTER
+    rows = (
+        ("hearthwind_tavra", "Hearthmother Tavra", "Keeper of the Fire", cx + 3.2, cz + 2.6, -130.0, (126, 92, 66), (214, 196, 168), (214, 212, 206), "braid", (176, 126, 92),
+         (
+             "Sit. Whoever walks in past the tusks gets a place by the fire before anyone asks their name.",
+             "We are the Hearthwind. The herds move, so we move. Stone houses are for people who expect the ground to stay kind.",
+             "The great drakes keep to the south grass this season. When they come north, we fold the felt and go.",
+         )),
+        ("hearthwind_korrun", "Korrun Longstride", "Spear of the Clan", cx + -9.5, cz + -6.0, 225.0, (92, 66, 48), (168, 128, 88), (40, 30, 26), "shoulder", (164, 112, 80),
+         (
+             "An ironhorn will let you walk under its chin. Strike it and it paws the dirt first: step aside, never back.",
+             "The little yellow hunters come in threes. Hit one and you have insulted the family.",
+             "In the tall grass, watch for grass that moves against the wind.",
+         )),
+        ("hearthwind_peshka", "Old Peshka", "Hide-Worker", cx + -6.0, cz + 10.0, 140.0, (146, 104, 72), (226, 214, 190), (188, 186, 180), "bun", (184, 136, 100),
+         (
+             "Roots out here are tough as sinew. Nothing short of a sunstone sickle cuts them clean.",
+             "Same with the stone. Bring a lesser pick and you will take home a blunt pick.",
+             "Every skin on that frame fed someone first. We waste nothing.",
+         )),
+        ("hearthwind_nim", "Nim Reedfoot", "Waterhole Angler", CENTER_X + 67.6, 66.0, -90.0,
+         (118, 98, 64), (188, 170, 138), (90, 52, 34), "parted", (172, 122, 86),
+         (
+             "Water is rare out here, so everything comes to it. Fish with one eye on the bank.",
+             "Lungfish by day, tigerfish at dawn and dusk. The old Sovereign rises when the light goes red.",
+             "Your little river rod would snap. Bring a Starweave Deep-Water Rod or just watch.",
+         )),
+    )
+    return [
+        TownsfolkNPC(
+            npc_id=nid, name=name, title=title, role="clanfolk", zone="overworld", x=x, y=float(sample_y(x, z)), z=z,
+            facing_deg=face, robe_primary_rgb=robe, robe_accent_rgb=accent, hair_rgb=hair, hair_style=style,
+            skin_rgb=skin, dialogue_lines=lines, pelt=_HEARTHWIND_PELTS[nid][0], pelt_cut=_HEARTHWIND_PELTS[nid][1],
+        )
+        for nid, name, title, x, z, face, robe, accent, hair, style, skin, lines in rows
     ]
 
 

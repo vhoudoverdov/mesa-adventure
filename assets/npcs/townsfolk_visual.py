@@ -20,6 +20,15 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
+# Clan pelts as (coat, markings, pale underside): tiger-like, hyena-like, ironhorn shag, lion-like.
+PELTS: dict[str, tuple[tuple[int, int, int], ...]] = {
+    "stripes": ((204, 118, 40), (38, 26, 22), (232, 212, 178)),
+    "spots": ((190, 154, 100), (58, 38, 26), (166, 112, 62)),
+    "shag": ((94, 66, 46), (62, 42, 30), (140, 108, 80)),
+    "tawny": ((190, 140, 76), (112, 68, 34), (226, 198, 142)),
+}
+
+
 class TownsfolkVisual:
     """Blocky 3D stationary humanoid NPC in long robes (carrying a book or relic) with nameplate & speech bubble."""
 
@@ -56,6 +65,8 @@ class TownsfolkVisual:
             self._build_jester(npc, part)
         elif npc.role == "necromancer":
             self._build_necromancer(npc, part)
+        elif npc.role == "clanfolk":
+            self._build_clanfolk(npc, part)
         else:
             # Boots peeking out under long floor-length robe hem
             part((-0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
@@ -343,6 +354,149 @@ class TownsfolkVisual:
         part((0.16, 0.58, 0.15), (0.04, 0.03, 0.04), toad_spot, par=self.head_pivot)
         part((-0.18, 0.46, 0.20), (0.05, 0.08, 0.05), toad_spot, par=self.head_pivot)
         part((-0.18, 0.51, 0.20), (0.12, 0.06, 0.12), (228, 146, 52), par=self.head_pivot)
+
+    def _build_clanfolk(self, npc: TownsfolkNPC, part) -> None:
+        """Bare head and arms for the heat, and an animal pelt worn in one of three cuts (`npc.pelt_cut`):
+        "drape" over one shoulder, "cape" across both, or an open "vest". `npc.pelt` picks the animal."""
+        base, mark, belly = PELTS[npc.pelt]
+        hide, skin, hair = npc.robe_primary_rgb, npc.skin_rgb, npc.hair_rgb
+        hair_dark = tuple(max(10, int(c * 0.78)) for c in hair)
+        leather, bone = (78, 52, 36), (232, 224, 202)
+        cut = npc.pelt_cut
+
+        def marks(cx, cy, z, w, h):
+            """The animal's markings on the face at depth `z` of a panel centred at (cx, cy), just proud of it."""
+            out = 1.0 if z > 0 else -1.0
+
+            def mark_box(fx, fy, sw, sh, rgb, roll=0.0, lift=0.008):
+                part((cx + fx * w, cy + fy * h, z + out * lift), (sw, sh, 0.016), rgb, rot=(0.0, 0.0, roll))
+
+            if npc.pelt == "stripes":  # tapered bands running in from both flanks, never meeting
+                for side in (-1.0, 1.0):
+                    for i, fy in enumerate((0.32, 0.04, -0.26)):
+                        fy += 0.07 if side > 0 else 0.0
+                        mark_box(side * 0.37, fy, w * 0.26, 0.050, mark, roll=side * (14.0 + 6 * i))
+                        mark_box(side * 0.17, fy - 0.05, w * 0.20, 0.026, mark, roll=side * (26.0 + 6 * i), lift=0.010)
+            elif npc.pelt == "spots":  # broken rosettes: a dark ring with a warm centre, and loose flecks between
+                for i, (fx, fy) in enumerate(((-0.30, 0.28), (0.16, 0.30), (-0.06, 0.00), (0.31, -0.08), (-0.31, -0.26), (0.10, -0.32))):
+                    size = 0.082 - 0.012 * (i % 3)
+                    mark_box(fx, fy, size, size * 0.85, mark, roll=20.0 * i)
+                    mark_box(fx, fy, size * 0.40, size * 0.36, belly, roll=20.0 * i, lift=0.014)
+                for fx, fy in ((-0.05, 0.36), (0.36, 0.18), (-0.36, 0.02), (0.14, -0.10), (-0.10, -0.20), (0.34, -0.34)):
+                    mark_box(fx, fy, 0.030, 0.030, mark, roll=45.0)
+            else:  # "shag" and "tawny": locks of hair hanging in staggered rows
+                heavy = npc.pelt == "shag"
+                for i in range(12 if heavy else 8):
+                    fx = (i % 4 - 1.5) * 0.23 + (0.08 if (i // 4) % 2 else -0.03)
+                    fy = 0.30 - (0.28 if heavy else 0.40) * (i // 4)
+                    rgb = (mark, base, belly)[i % 3] if heavy else (belly, mark)[i % 2]
+                    mark_box(fx, fy, w * (0.13 if heavy else 0.035), h * (0.30 if heavy else 0.18), rgb,
+                             roll=(i % 3 - 1) * 9.0, lift=0.008 + 0.004 * (i % 2))
+
+        def fringe(cy, half_w, half_d, drop):
+            """A ragged fur edge: uneven tufts hanging all round a hem."""
+            tones = (base, mark, base, belly) if npc.pelt != "tawny" else (base, belly, base, base)
+            for i in range(6):
+                x = -half_w + (i + 0.5) * half_w / 3.0
+                for sgn in (-1.0, 1.0):
+                    n = i + (2 if sgn < 0 else 0)
+                    part((x, cy - drop * (0.3 + 0.25 * (n % 3)), sgn * half_d), (half_w / 3.6, drop, 0.045),
+                         tones[n % 4], rot=(0.0, 0.0, (n % 3 - 1) * 14.0))
+
+        for sx in (-0.14, 0.14):
+            part((sx, 0.05, 0.03), (0.17, 0.10, 0.26), leather)  # moccasin
+            part((sx, 0.22, 0.0), (0.14, 0.26, 0.16), skin)  # bare shin
+            part((sx, 0.19, 0.0), (0.16, 0.035, 0.18), leather)  # lacing
+            part((sx, 0.36, 0.0), (0.17, 0.06, 0.19), base)  # fur garter
+
+        # Pelt kilt with a ragged edge: legs of the skin hang as points.
+        part((0.0, 0.62, 0.0), (0.54, 0.34, 0.36), base)
+        for i, x in enumerate((-0.21, -0.07, 0.07, 0.21)):
+            drop = 0.16 if i in (0, 3) else 0.08
+            part((x, 0.45 - drop * 0.5, 0.0), (0.11, drop, 0.33), mark if npc.pelt == "shag" and i % 2 else base)
+        fringe(0.47, 0.27, 0.172, 0.10)
+        marks(0.0, 0.62, 0.18, 0.54, 0.34)
+        marks(0.0, 0.62, -0.18, 0.54, 0.34)
+        part((0.0, 0.80, 0.0), (0.57, 0.07, 0.39), leather)  # belt
+        part((0.0, 0.80, 0.205), (0.09, 0.08, 0.03), bone)
+        part((0.0, 0.58, -0.24), (0.09, 0.34, 0.08), base, rot=(18.0, 0.0, 0.0))  # the tail, left on
+        part((0.0, 0.40, -0.30), (0.11, 0.12, 0.10), mark)
+
+        if cut == "vest":
+            part((0.0, 1.00, -0.01), (0.46, 0.34, 0.26), skin)
+            for sgn in (-1.0, 1.0):
+                part((sgn * 0.17, 1.00, 0.0), (0.16, 0.37, 0.32), base)
+                part((sgn * 0.095, 1.00, 0.165), (0.035, 0.37, 0.025), belly)  # turned edge
+            part((0.0, 1.00, -0.15), (0.20, 0.37, 0.04), base)
+            marks(0.0, 1.00, -0.17, 0.50, 0.37)
+            part((0.0, 1.10, 0.15), (0.13, 0.03, 0.02), leather)  # tie
+        else:
+            part((0.0, 1.00, 0.0), (0.46, 0.34, 0.28), skin if cut == "drape" else hide)
+
+        if cut == "drape":  # one whole pelt slung from the left shoulder, the right left bare
+            part((-0.09, 0.97, 0.0), (0.31, 0.32, 0.33), base)
+            part((0.10, 0.90, 0.0), (0.27, 0.16, 0.32), base)
+            marks(-0.05, 0.95, 0.166, 0.34, 0.30)
+            marks(-0.05, 0.95, -0.166, 0.34, 0.30)
+            part((-0.20, 1.17, 0.0), (0.26, 0.11, 0.38), base)  # the knot of the shoulder
+            for z in (0.20, -0.20):  # forepaws hanging from it, front and back
+                part((-0.22, 1.02, z), (0.09, 0.24, 0.05), base)
+                part((-0.22, 0.88, z), (0.11, 0.07, 0.07), mark)
+        elif cut == "cape":  # across both shoulders, falling to the knees behind
+            part((0.0, 1.17, -0.02), (0.68, 0.12, 0.40), base)
+            part((0.0, 0.82, -0.235), (0.58, 0.66, 0.06), base)
+            marks(0.0, 0.82, -0.265, 0.58, 0.66)
+            for sgn in (-1.0, 1.0):
+                part((sgn * 0.19, 1.00, 0.19), (0.10, 0.30, 0.05), base)  # forelegs crossed on the chest
+                part((sgn * 0.19, 0.83, 0.20), (0.11, 0.07, 0.06), mark)
+            part((0.0, 1.11, 0.20), (0.10, 0.08, 0.05), bone)  # claw clasp
+
+        if cut != "vest":  # the animal's own head rides the left shoulder, so there is no mistaking the skin
+            hx = -0.30
+            part((hx, 1.25, 0.05), (0.22, 0.15, 0.21), base)
+            part((hx, 1.215, 0.20), (0.13, 0.09, 0.10), belly)  # muzzle
+            part((hx, 1.248, 0.258), (0.055, 0.035, 0.022), leather)  # nose
+            for sgn in (-1.0, 1.0):
+                part((hx + sgn * 0.085, 1.355, 0.02), (0.06, 0.085, 0.04), mark, rot=(0.0, 0.0, sgn * 16.0))  # ear
+                part((hx + sgn * 0.055, 1.275, 0.158), (0.042, 0.016, 0.012), leather)  # closed eye
+                part((hx + sgn * 0.045, 1.165, 0.232), (0.020, 0.050, 0.020), bone)  # fang
+        if npc.pelt == "tawny" and cut != "vest":  # a lion keeps its mane
+            for i in range(7):
+                x = -0.27 + i * 0.09
+                for z in (0.185, -0.205):
+                    part((x, 1.11 - 0.035 * (i % 2), z + 0.008 * (i % 2)), (0.10, 0.17, 0.07),
+                         mark if i % 3 else (152, 102, 52), rot=(0.0, 0.0, (i - 3) * 7.0))
+
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.335, 1.08, 0.0))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.335, 1.08, 0.0))
+        for arm in (self.arm_l, self.arm_r):
+            part((0.0, -0.20, 0.0), (0.13, 0.42, 0.15), skin, par=arm)
+            part((0.0, -0.36, 0.0), (0.155, 0.11, 0.175), base, par=arm)  # fur bracer
+            part((0.0, -0.47, 0.02), (0.11, 0.11, 0.11), skin, par=arm)
+
+        # Bare head: a full head of hair, a leather headband and bone ornaments.
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
+        part((0.0, 0.19, 0.0), (0.38, 0.38, 0.38), skin, par=self.head_pivot)
+        eye_rgb = resolve_eye_rgb(npc.npc_id, npc.eye_rgb)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.092, 0.20, 0.197), (0.078, 0.060, 0.018), EYE_SCLERA_RGB, par=self.head_pivot)
+            part((sgn * 0.090, 0.20, 0.211), (0.044, 0.042, 0.014), eye_rgb, par=self.head_pivot)
+        part((0.0, 0.39, -0.01), (0.43, 0.12, 0.43), hair, par=self.head_pivot)
+        part((0.0, 0.23, -0.20), (0.42, 0.32, 0.07), hair, par=self.head_pivot)
+        part((0.0, 0.31, 0.0), (0.45, 0.04, 0.46), leather, par=self.head_pivot)  # headband
+        part((0.0, 0.31, 0.24), (0.06, 0.07, 0.03), bone, par=self.head_pivot)
+        for sgn in (-1.0, 1.0):
+            part((sgn * 0.20, 0.23, -0.01), (0.05, 0.22, 0.36), hair, par=self.head_pivot)
+        if npc.hair_style == "bun":
+            part((0.0, 0.50, -0.06), (0.20, 0.16, 0.20), hair_dark, par=self.head_pivot)
+            part((0.0, 0.50, -0.06), (0.34, 0.035, 0.035), bone, par=self.head_pivot, rot=(0.0, 20.0, 18.0))
+        elif npc.hair_style == "braid":
+            for sgn in (-1.0, 1.0):
+                part((sgn * 0.215, 0.02, 0.10), (0.085, 0.30, 0.09), hair_dark, par=self.head_pivot)
+                part((sgn * 0.215, -0.15, 0.10), (0.10, 0.05, 0.10), bone, par=self.head_pivot)
+        elif npc.hair_style == "shoulder":
+            part((0.0, 0.05, -0.22), (0.40, 0.30, 0.08), hair_dark, par=self.head_pivot)
+            part((0.13, 0.50, -0.12), (0.035, 0.24, 0.07), mark, par=self.head_pivot, rot=(-25.0, 0.0, 12.0))  # feather
 
     def _build_jester(self, npc: TownsfolkNPC, part) -> None:
         """Wandering jester-minstrel: harlequin motley tunic, striped hose, curled shoes, belled two-horn cap, a ruff,

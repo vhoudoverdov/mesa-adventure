@@ -86,7 +86,7 @@ def _monster_pools() -> list[PoolSpec]:
 
 _COLD = ("alpine", "taiga")
 _HOT = ("mesa", "badlands", "caldera")
-FISH_BIOMES: tuple[str, ...] = ("mesa", "valley", "alpine", "fen", "coast", "prairie", "taiga", "hollow", "cinderstead")
+FISH_BIOMES: tuple[str, ...] = ("mesa", "valley", "alpine", "fen", "coast", "prairie", "taiga", "hollow", "cinderstead", "savannah")
 HERB_BIOMES: tuple[str, ...] = (
     "mesa", "prairie", "valley", "alpine", "fen", "taiga", "dwarven", "hollow",
     "badlands", "coast", "caldera", "dark_forest", "crownwatch", "cinderstead",

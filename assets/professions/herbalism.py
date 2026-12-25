@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from assets.professions.core import RARITY_XP, PlayerProfile, shiny_bonus_now
 from core.ecology import active_ecology
+from world import farshore_data as farshore
 
 
 @dataclass(frozen=True)
@@ -599,6 +600,8 @@ def can_gather_herb(node: HerbNode, tool_tier: int) -> tuple[bool, str]:
     herbs require a Tier 2 / 3 / 4 Herbalism Sickle equipped.
     """
     req = int(getattr(node.spec, "required_tool_tier", 1) or 1)
+    if farshore.is_far(float(getattr(node, "x", 0.0))):
+        req = max(req, farshore.FAR_SHORE_TOOL_TIER)
     effective_tier = max(1, int(tool_tier))
     if effective_tier < req:
         from assets.items.tool_catalog import TOOL_TIER_NAMES

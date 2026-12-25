@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from assets.professions.core import RARITY_XP, PlayerProfile, shiny_bonus_now
 from core.ecology import active_ecology
+from world.farshore_data import FAR_SHORE_TOOL_TIER
 from world.overworld_data import WorldData, dominant_biome, sample_terrain_height, sample_water_level
 
 
@@ -30,9 +31,12 @@ class FishSpecies:
     shiny_fin_rgb: tuple[int, int, int]
     preferred_phases: tuple[str, ...]
     lore: str
+    tool_tier: int = 0                   # overrides the rarity-based rod tier when set
 
     @property
     def required_tool_tier(self) -> int:
+        if self.tool_tier:
+            return self.tool_tier
         return {"common": 1, "uncommon": 2, "rare": 3, "mythic": 4}.get(self.rarity, 1)
 
 
@@ -462,6 +466,58 @@ FISH_CATALOG: tuple[FishSpecies, ...] = (
         preferred_phases=("NIGHT", "SUNSET"),
         lore="Whiskered bottom-feeder mutated by Cinderstead's cracked cistern, trailing luminous viridian fins.",
     ),
+    # --- Ember Savannah waterholes (masterwork rod only) ---
+    FishSpecies(
+        id="dustwallow_lungfish",
+        name="Dustwallow Lungfish",
+        biome="savannah",
+        rarity="uncommon",
+        min_cm=52.0,
+        max_cm=104.0,
+        body_shape="whisker",
+        body_rgb=(146, 112, 70),
+        belly_rgb=(214, 184, 132),
+        fin_rgb=(110, 78, 48),
+        shiny_body_rgb=(96, 204, 170),
+        shiny_fin_rgb=(255, 214, 96),
+        preferred_phases=("DAY",),
+        lore="Sleeps out the dry months in baked mud, and wakes hungry when the waterhole fills.",
+        tool_tier=4,
+    ),
+    FishSpecies(
+        id="redtusk_tigerfish",
+        name="Redtusk Tigerfish",
+        biome="savannah",
+        rarity="rare",
+        min_cm=68.0,
+        max_cm=136.0,
+        body_shape="sleek",
+        body_rgb=(214, 160, 58),
+        belly_rgb=(246, 226, 170),
+        fin_rgb=(186, 52, 40),
+        shiny_body_rgb=(92, 62, 150),
+        shiny_fin_rgb=(255, 120, 90),
+        preferred_phases=("DAWN", "SUNSET"),
+        lore="Striped like the dry grass, with tusks that have taken lures, fingers and the occasional heron.",
+        tool_tier=4,
+    ),
+    FishSpecies(
+        id="sunwell_sovereign",
+        name="Sunwell Sovereign",
+        biome="savannah",
+        rarity="mythic",
+        min_cm=124.0,
+        max_cm=238.0,
+        body_shape="titan",
+        body_rgb=(172, 70, 44),
+        belly_rgb=(248, 196, 104),
+        fin_rgb=(252, 208, 84),
+        shiny_body_rgb=(255, 236, 180),
+        shiny_fin_rgb=(92, 226, 255),
+        preferred_phases=("SUNSET", "NIGHT"),
+        lore="The clans say one old fish keeps each waterhole from drying, and that nobody has landed it twice.",
+        tool_tier=4,
+    ),
 )
 
 # Hybrids bred only in the Pinecrest Inn pond (`core.fish_pond`). Kept out of `FISH_CATALOG` so wild
@@ -555,7 +611,7 @@ def roll_fish_catch(
     lookup_biome = biome_map.get(biome, biome)
     pool = [f for f in FISH_CATALOG if f.biome == lookup_biome]
     if not pool:
-        pool = list(FISH_CATALOG)
+        pool = [f for f in FISH_CATALOG if not f.tool_tier]
     if tool_tier is not None:
         tier_cap = max(1, int(tool_tier))
         eligible = [f for f in pool if f.required_tool_tier <= tier_cap]
@@ -685,6 +741,11 @@ class FishingSession:
         self.bobber_x, self.bobber_y, self.bobber_z = bx, by, bz
         self.cast_deg = math.degrees(math.atan2(bx - px, bz - pz))
         self.biome = dominant_biome(bx, bz)
+        if self.biome == "savannah" and tool_tier is not None and int(tool_tier) < FAR_SHORE_TOOL_TIER:
+            from assets.items.tool_catalog import TOOL_TIER_NAMES
+
+            rod = TOOL_TIER_NAMES["fishing_rod"][FAR_SHORE_TOOL_TIER]
+            return False, f"Savannah waterholes take a Tier {FAR_SHORE_TOOL_TIER} rod ({rod})!"
 
         prof = profile.get_profession("fishing")
         stats = fishing_stats_for_level(prof.level)
