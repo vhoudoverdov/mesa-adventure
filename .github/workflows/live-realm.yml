@@ -1,0 +1,61 @@
+name: Advance the Live Realm
+
+# Once an hour: load the saved world from the `realm-data` branch, play it forward with `main`'s code, save it back.
+# `wiki/realm.html` reads `feed.json` from that branch.
+on:
+  schedule:
+    - cron: "17 * * * *"  # off the hour, when GitHub's scheduler is less busy
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "live-realm"
+  cancel-in-progress: false
+
+jobs:
+  advance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight simulation dependency
+        run: pip install --quiet numpy
+
+      # Only a missing branch may start a new world. Any other failure stops the job, so a network error can
+      # never replace the saved realm with a fresh one.
+      - name: Restore the saved realm
+        run: |
+          mkdir -p realm-out
+          status=0
+          git ls-remote --exit-code --heads origin realm-data > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch --depth=1 origin realm-data
+            git archive FETCH_HEAD | tar -x -C realm-out
+            test -f realm-out/state.json
+          elif [ "$status" -ne 2 ]; then
+            echo "Could not check for the realm-data branch (git exit $status)."
+            exit "$status"
+          fi
+
+      - name: Advance the world
+        run: python tools/live_realm/run_realm.py --out realm-out
+
+      # The branch holds a single commit that is replaced each run, so old saves do not pile up in history.
+      - name: Publish to the realm-data branch
+        run: |
+          export GIT_INDEX_FILE="$RUNNER_TEMP/realm.index"
+          git --work-tree=realm-out add --all --force
+          tree=$(git write-tree)
+          commit=$(git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit-tree "$tree" -m "chore: advance the live realm")
+          git push --force origin "$commit:refs/heads/realm-data"
