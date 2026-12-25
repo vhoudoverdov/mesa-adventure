@@ -1,10 +1,15 @@
 """The Far Shore: the lost chart that gates the voyage, old-save delivery, and the region's separation."""
 from __future__ import annotations
 
+import random
 import unittest
 
 from core import far_shore
 from core.far_shore import FarShoreState
+from assets.professions.core import PlayerProfile
+from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target, roll_fish_catch
+from assets.professions.herbalism import can_gather_herb
+from assets.professions.mining import MiningSession
 from core.inventory import Inventory
 from world import farshore_data as farshore
 from world.overworld_data import START_SPOTS, VOYAGE_SPOTS, WorldData, sample_water_level
@@ -99,6 +104,56 @@ class TestFarRegion(unittest.TestCase):
         dragon = next(m for m in WorldData(seed=7).monsters if m.species_id == "green_dragon")
         flame = dragon._flame(dragon.x, dragon.y, dragon.z + 8.0)
         self.assertGreaterEqual(flame.damage, dragon.attack_damage)
+
+
+class TestHearthwind(unittest.TestCase):
+    def setUp(self) -> None:
+        self.world = WorldData(seed=7)
+
+    def test_waterholes_hold_castable_water_and_stand_clear(self) -> None:
+        for px, pz, r in farshore.PONDS:
+            self.assertEqual(farshore.biome_at(px, pz), "savannah")
+            self.assertLess(float(farshore.terrain_height(px, pz)), -0.5)
+            south = (px, pz - r - 1.0)
+            self.assertIsNotNone(find_cast_target(*south, 0.0, self.world), (px, pz))
+        for _species, x, z, _face in farshore.WILDLIFE_SPAWNS:
+            self.assertGreater(farshore.pond_distance(x, z), 1.0)
+
+    def test_savannah_water_takes_the_masterwork_rod(self) -> None:
+        px, pz, r = farshore.PONDS[0]
+        session, profile = FishingSession(), PlayerProfile()
+        ok, msg = session.try_cast(px, pz - r - 1.0, 0.0, self.world, "DAY", profile, tool_tier=3)
+        self.assertFalse(ok)
+        self.assertIn("Starweave", msg)
+        self.assertTrue(session.try_cast(px, pz - r - 1.0, 0.0, self.world, "DAY", profile, tool_tier=4)[0])
+        self.assertEqual(session.pending_species.biome, "savannah")
+        local = [f for f in FISH_CATALOG if f.biome == "savannah"]
+        self.assertEqual([f.required_tool_tier for f in local], [4, 4, 4])
+
+    def test_strand_casts_never_land_a_waterhole_fish(self) -> None:
+        for seed in range(200):
+            self.assertNotEqual(roll_fish_catch("farshore", "DAY", 20, rng=random.Random(seed))[0].biome, "savannah")
+
+    def test_savannah_herbs_and_ore_take_masterwork_tools(self) -> None:
+        herbs = [n for n in self.world.herb_nodes if farshore.is_far(n.x)]
+        veins = [d for d in self.world.ore_deposits if farshore.is_far(d.x)]
+        self.assertEqual((len(herbs), len(veins)), (len(farshore.HERB_NODES), len(farshore.ORE_NODES)))
+        for node in herbs:
+            self.assertFalse(can_gather_herb(node, 3)[0])
+            self.assertTrue(can_gather_herb(node, 4)[0])
+        for dep in veins:
+            self.assertFalse(MiningSession().try_start(dep.x, dep.z, [dep], PlayerProfile(), tool_tier=3)[0])
+            self.assertTrue(MiningSession().try_start(dep.x, dep.z, [dep], PlayerProfile(), tool_tier=4)[0])
+
+    def test_camp_is_level_dry_and_peopled(self) -> None:
+        cx, cz = farshore.CAMP_CENTER
+        for dx, dz in ((0.0, 0.0), (14.0, 0.0), (0.0, -14.0), (-14.0, 8.0)):
+            self.assertAlmostEqual(float(farshore.terrain_height(cx + dx, cz + dz)), farshore.CAMP_GROUND_Y, places=2)
+        clan = [n for n in self.world.overworld_npcs if n.role == "clanfolk"]
+        self.assertEqual(len(clan), 4)
+        for npc in clan:
+            self.assertGreater(npc.y, sample_water_level(npc.x, npc.z))
+        self.assertTrue(any(m.x > farshore.SPLIT_X and m.drink_spot for m in self.world.monsters))
 
 
 if __name__ == "__main__":

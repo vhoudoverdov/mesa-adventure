@@ -420,6 +420,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "shop_sites.py",
     "farshore_data.py",
     "farshore_props.py",
+    "hearthwind_props.py",
 )
 
 

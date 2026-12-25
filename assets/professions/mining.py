@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from assets.professions.core import RARITY_XP, PlayerProfile, shiny_bonus_now
 from core.ecology import active_ecology
+from world import farshore_data as farshore
 
 
 @dataclass(frozen=True)
@@ -699,6 +700,8 @@ class MiningSession:
             return False, "Walk next to an ore deposit (copper, silver, gold, quartz) to mine [F]"
 
         req_tier = DEPOSIT_TYPES.get(dep.deposit_type, DEPOSIT_TYPES["copper"]).required_tool_tier
+        if farshore.is_far(float(dep.x)):
+            req_tier = max(req_tier, farshore.FAR_SHORE_TOOL_TIER)
         if tool_tier is not None and int(tool_tier) < req_tier:
             from assets.items.tool_catalog import TOOL_TIER_NAMES
 

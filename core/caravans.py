@@ -253,7 +253,7 @@ class CaravanSim:
             pool = [h for h in HERB_CATALOG if h.biome == route.biome] or list(HERB_CATALOG)
             iid = f"ing_{self.rng.choice(pool).id}{sfx}"
         else:
-            pool = [f for f in FISH_CATALOG if f.biome == route.biome] or list(FISH_CATALOG)
+            pool = [f for f in FISH_CATALOG if f.biome == route.biome] or [f for f in FISH_CATALOG if not f.tool_tier]
             iid = f"ing_{self.rng.choice(pool).id}{sfx}"
         return make_inventory_item(iid, quantity=qty)
 

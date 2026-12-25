@@ -26,6 +26,47 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {"farshore": "WYRMFALL STRAND", "savannah"
 
 LANDING = (CENTER_X, -49.0, 0.0)  # (x, z, facing_deg): the beach at the head of the jetty, looking inland
 ORLAN_POS = (CENTER_X + 4.2, -50.5)
+# Waterholes: (x, z, radius of open water). Each is a sunken bowl whose surface sits at sea level.
+PONDS: tuple[tuple[float, float, float], ...] = (
+    (CENTER_X - 72.0, 10.0, 5.0),
+    (CENTER_X - 44.0, 58.0, 4.5),
+    (CENTER_X + 20.0, 42.0, 5.0),
+    (CENTER_X + 62.0, 4.0, 4.5),
+    (CENTER_X - 88.0, 84.0, 5.5),
+    (CENTER_X + 62.0, 66.0, 4.5),  # the camp's own water
+)
+POND_BANK = 6.0  # width of the slope from the plain down to the water's edge
+POND_DEPTH = 0.75
+FAR_SHORE_TOOL_TIER = 4  # everything gathered over here takes masterwork tools
+
+# The Hearthwind Camp, on the north-east edge of the savannah.
+CAMP_CENTER = (CENTER_X + 88.0, 92.0)
+CAMP_RADIUS = 20.0
+CAMP_GROUND_Y = 1.25
+CAMP_FIRE = (CAMP_CENTER[0], CAMP_CENTER[1])
+# (x, z, radius, yaw of the door) - round felt yurts, doors turned to the fire.
+YURTS: tuple[tuple[float, float, float, float], ...] = tuple(
+    (CAMP_CENTER[0] + dx, CAMP_CENTER[1] + dz, r, round(math.degrees(math.atan2(-dx, -dz)), 1))
+    for dx, dz, r in ((0.0, 12.5, 3.0), (11.5, 5.0, 2.4), (-11.0, 6.5, 2.2), (11.0, -8.0, 2.1), (-3.5, -13.0, 1.9))
+)
+# The tusk gate looks down the way in from the landing.
+CAMP_GATE_TOWARD = (CENTER_X + 69.0, 76.0)
+
+# Ore and herbs of the savannah: (node id, mineral deposit or herb id, x, z, scale, yaw).
+ORE_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
+    ("savannah_copper_1", "copper", CENTER_X - 92.0, 36.0, 1.14, 20.0),
+    ("savannah_silver_1", "silver", CENTER_X + 98.0, 30.0, 1.12, -35.0),
+    ("savannah_gold_1", "gold", CENTER_X - 100.0, 108.0, 1.16, 55.0),
+    ("savannah_sunstone_1", "sunstone", CENTER_X + 16.0, 126.0, 1.20, -10.0),
+)
+HERB_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
+    ("savannah_herb_1", "deadly_nightshade", CENTER_X - 76.0, 18.0, 1.10, 15.0),
+    ("savannah_herb_2", "canyon_poppy", CENTER_X + 27.0, 46.0, 1.08, -40.0),
+    ("savannah_herb_3", "fern_leaf_corydalis", CENTER_X - 50.0, 66.0, 1.10, 70.0),
+    ("savannah_herb_4", "extinguisher_moss", CENTER_X - 96.0, 90.0, 1.06, -5.0),
+    ("savannah_herb_5", "woodland_feverfew", CENTER_X + 70.0, 62.0, 1.08, 30.0),
+)
+
 JETTY_X, JETTY_Z, JETTY_HALF_X, JETTY_HALF_Z = CENTER_X - 3.0, -63.0, 1.5, 9.0
 JETTY_Y = 0.55
 # Orlan's sailboat at each post: (x, z, yaw). The cove one rides the realm's sea, off Orlan's headland.
@@ -90,7 +131,39 @@ def terrain_height(x, z):
     h = beach + dune + inland * swell
     edge = np.maximum(np.clip((np.abs(lx) - 118.0) / 24.0, 0.0, 1.0), np.clip((z - 118.0) / 24.0, 0.0, 1.0))
     edge = edge * np.clip(d / 20.0, 0.0, 1.0)  # no bluffs out at sea
-    return (h + 7.5 * edge * edge * (3.0 - 2.0 * edge))[()]
+    h = h + 7.5 * edge * edge * (3.0 - 2.0 * edge)
+    return _carve(x, z, h)[()]
+
+
+def _smooth(t):
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _carve(x, z, h):
+    """Level the camp ground and sink each waterhole into the plain."""
+    camp = _smooth((CAMP_RADIUS + 8.0 - np.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1])) / 8.0)
+    h = h * (1.0 - camp) + CAMP_GROUND_Y * camp
+    for px, pz, r in PONDS:
+        d = np.hypot(x - px, z - pz)
+        bowl = -POND_DEPTH * np.clip(1.0 - (d / r) ** 2, 0.0, 1.0)
+        h = np.where(d < r, bowl, h * _smooth((d - r) / POND_BANK))
+    return np.asarray(h)
+
+
+def pond_distance(x, z):
+    """Distance from `(x, z)` to the nearest waterhole's edge (negative over the water)."""
+    return np.minimum.reduce([np.hypot(x - px, z - pz) - r for px, pz, r in PONDS])[()]
+
+
+def drink_spot(x: float, z: float, reach: float = 34.0) -> tuple[float, float, float, float] | None:
+    """Where an animal living at `(x, z)` drinks: `(edge_x, edge_z, pond_x, pond_z)`, or None if too far."""
+    px, pz, r = min(PONDS, key=lambda p: math.hypot(x - p[0], z - p[1]) - p[2])
+    d = math.hypot(x - px, z - pz)
+    if d - r > reach or d < 1e-3:
+        return None
+    k = (r + 0.4) / d
+    return px + (x - px) * k, pz + (z - pz) * k, px, pz
 
 
 def water_level(x, z):
@@ -141,6 +214,11 @@ def ground_rgb(x: np.ndarray, z: np.ndarray, y: np.ndarray, par: np.ndarray, ste
     patch = (0.5 + 0.5 * np.sin(x * 0.093) * np.sin(z * 0.117 + 1.9))[..., None]
     grass = blend(grass, shade((178.0, 112.0, 62.0), (160.0, 98.0, 54.0)), np.clip((patch - 0.62) / 0.2, 0.0, 1.0))
     rgb = blend(sand, grass, np.clip((d - 17.0) / 7.0, 0.0, 1.0))
+    edge_d = np.asarray(pond_distance(x, z))[..., None]
+    rgb = blend(rgb, shade((112.0, 138.0, 66.0), (94.0, 120.0, 56.0)), np.clip((4.0 - edge_d) / 2.0, 0.0, 1.0))
+    rgb = blend(rgb, shade((128.0, 96.0, 68.0), (110.0, 82.0, 58.0)), np.clip((1.4 - edge_d) / 0.8, 0.0, 1.0))
+    trodden = np.clip((CAMP_RADIUS - 3.0 - np.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1])) / 4.0, 0.0, 1.0)
+    rgb = blend(rgb, shade((182.0, 146.0, 100.0), (166.0, 130.0, 88.0)), trodden[..., None])
     rock = shade((168.0, 90.0, 62.0), (138.0, 72.0, 52.0))
     return blend(rgb, rock, np.maximum(steep, np.clip((y[..., None] - 2.6) / 1.4, 0.0, 1.0)))
 
@@ -162,6 +240,8 @@ def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
                 continue
             if any(math.hypot(x - dx, z - dz) < 9.0 for dx, dz, _ in DRAGON_SPAWNS):
                 continue
+            if pond_distance(x, z) < 1.5 or math.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1]) < CAMP_RADIUS:
+                continue
             if any(math.hypot(x - ox, z - oz) < gap for _, ox, oz, _, _ in out):
                 continue
             out.append((kind, round(x, 2), round(z, 2), round(rng.uniform(*scale), 2), round(rng.uniform(0.0, 360.0), 1)))
@@ -175,6 +255,12 @@ def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
         ellipse = ((x - CENTER_X) / TALL_GRASS_HALF_X) ** 2 + ((z - sum(TALL_GRASS_Z) / 2) / (TALL_GRASS_Z[1] - TALL_GRASS_Z[0]) * 2) ** 2
         if ellipse <= 1.0:
             out.append(("tallgrass", round(x, 2), round(z, 2), round(rng.uniform(0.8, 1.25), 2), round(rng.uniform(0.0, 360.0), 1)))
+    for px, pz, r in PONDS:  # reed beds round each waterhole, left open on the south side for anglers
+        for _ in range(int(r * 6)):
+            a = rng.uniform(math.radians(-30.0), math.radians(210.0))
+            d = r + rng.uniform(-0.3, 1.1)
+            out.append(("reeds", round(px + math.cos(a) * d, 2), round(pz + math.sin(a) * d, 2),
+                        round(rng.uniform(0.7, 1.2), 2), round(rng.uniform(0.0, 360.0), 1)))
     return tuple(out)
 
 

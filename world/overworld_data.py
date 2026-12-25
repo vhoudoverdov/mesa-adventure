@@ -990,7 +990,7 @@ class WorldData:
 
     def _register_farshore(self) -> None:
         """The jetty, the boats, Orlan and the dragons of the expansion region."""
-        from assets.npcs.townsfolk import make_farshore_residents
+        from assets.npcs.townsfolk import make_farshore_residents, make_hearthwind_residents
 
         self.bridges.append(
             BridgeDeck(
@@ -998,11 +998,12 @@ class WorldData:
                 base_y=farshore.JETTY_Y, curve_amp=0.0,
             )
         )
-        for npc in make_farshore_residents(sample_terrain_height):
+        for npc in (*make_farshore_residents(sample_terrain_height), *make_hearthwind_residents(sample_terrain_height)):
             self.overworld_npcs.append(npc)
             self.colliders.append(CircleCollider(npc.x, npc.z, 0.38))
         for x, z, _yaw in (farshore.FAR_BOAT, farshore.COVE_BOAT):
             self.colliders.append(CircleCollider(x, z, 1.5))
+        self._register_hearthwind_camp()
         for idx, (x, z, facing) in enumerate(farshore.DRAGON_SPAWNS):
             self.monsters.append(
                 spawn_monster(
@@ -1027,6 +1028,30 @@ class WorldData:
                     facing_deg=facing,
                     seed=6300 + idx * 17,
                 )
+            )
+        for mon in self.monsters:
+            if farshore.is_far(mon.x):
+                mon.drink_spot = farshore.drink_spot(mon.x, mon.z)
+
+    def _register_hearthwind_camp(self) -> None:
+        """The clans' yurts, fire, landmark, and the savannah's ore and herb nodes."""
+        cx, cz = farshore.CAMP_CENTER
+        for x, z, r, _yaw in farshore.YURTS:
+            self.colliders.append(CircleCollider(x, z, r + 0.1))
+        fx, fz = farshore.CAMP_FIRE
+        self.campfires.append((fx, float(sample_terrain_height(fx, fz)), fz))
+        self.colliders.append(CircleCollider(fx, fz, 0.9))
+        self.landmarks.append(Landmark("hearthwind_camp", "Hearthwind Camp", "savannah", cx, cz, farshore.CAMP_RADIUS))
+        for dep_id, dep_type, x, z, scale, rot in farshore.ORE_NODES:
+            y = float(sample_terrain_height(x, z))
+            self.ore_deposits.append(
+                OreDeposit(id=dep_id, deposit_type=dep_type, biome="savannah", x=x, y=y, z=z, scale=scale, rot_deg=rot)
+            )
+            self.colliders.append(CircleCollider(x, z, 0.82 * scale))
+        for node_id, herb_id, x, z, scale, rot in farshore.HERB_NODES:
+            y = float(sample_terrain_height(x, z))
+            self.herb_nodes.append(
+                HerbNode(id=node_id, herb_id=herb_id, biome="savannah", x=x, y=y, z=z, scale=scale, rot_deg=rot)
             )
 
     def _register_dungeon_exterior_footprints(self) -> None:
