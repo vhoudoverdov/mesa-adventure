@@ -66,7 +66,7 @@ def _classify_dagger_profile(item_obj: Any) -> str:
         return "stiletto"
     if "rondel" in txt or "parrying" in txt or "main_gauche" in txt:
         return "rondel"
-    if "kris" in txt or "serpent" in txt or "fang" in txt or "flame" in txt or "viper" in txt:
+    if "kris" in txt:  # only a dagger named as a kris gets the wavy blade; fangs and the rest are straight
         return "kris"
     return "dirk"
 

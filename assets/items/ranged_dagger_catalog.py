@@ -186,7 +186,7 @@ DAGGER_SPECS: tuple[DaggerSpec, ...] = (
     ),
     DaggerSpec(
         "nightshade_twin_fangs", "Nightshade Twin Fangs", ItemRarity.RENOWNED, 560, (9, 12), (17, 22), 2.30, 0.31, 2.6, True,
-        "Curved dark-iron twin daggers grooved along the fuller to carry potent botanical venoms.",
+        "Dark-iron twin daggers grooved along the fuller to carry potent botanical venoms.",
         (82, 114, 86), (138, 76, 156),
         elemental_edge=("Nature", 3),
         stat_specs=(
