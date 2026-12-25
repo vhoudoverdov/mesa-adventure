@@ -230,11 +230,6 @@ def match_recipe(contents: dict[str, int]) -> tuple[DishSpec, int] | None:
     return None
 
 
-def cooking_stats_for_level(level: int) -> dict[str, float]:
-    lv = max(1, int(level))
-    return {"level": float(lv), "base_success": min(0.97, 0.70 + 0.04 * (lv - 1))}
-
-
 def cook_success_chance(level: int, dish: DishSpec) -> float:
     """Chance a recipe portion turns out edible; drops when under-leveled for the dish."""
     return max(0.45, min(0.97, 0.70 + 0.04 * (int(level) - dish.min_level)))

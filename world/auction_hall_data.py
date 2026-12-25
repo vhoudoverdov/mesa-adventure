@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 
 from assets.npcs.townsfolk import TownsfolkNPC, make_hall_auctioneer, make_hall_regulars
+from world.hall_collision import resolve_hall_collisions
 
 HALL_HALF_X: float = 7.0
 HALL_HALF_Z: float = 9.5
@@ -56,44 +57,8 @@ class AuctionHallWorldData:
         return 0.0, False
 
     def resolve_collisions(self, x: float, z: float, player_radius: float = 0.36, y: float = 0.0) -> tuple[float, float]:
-        r = player_radius
-        x = max(-HALL_HALF_X + r, min(HALL_HALF_X - r, x))
-        z = max(-HALL_HALF_Z + r, min(HALL_HALF_Z - r, z))
-        for min_x, max_x, min_z, max_z in self._aabbs:
-            cx = max(min_x, min(max_x, x))
-            cz = max(min_z, min(max_z, z))
-            dx, dz = x - cx, z - cz
-            d2 = dx * dx + dz * dz
-            if d2 < r * r:
-                if d2 > 1e-8:
-                    d = math.sqrt(d2)
-                    x += (dx / d) * (r - d)
-                    z += (dz / d) * (r - d)
-                else:
-                    pens = (abs(x - min_x), abs(max_x - x), abs(z - min_z), abs(max_z - z))
-                    m = min(pens)
-                    if m == pens[0]:
-                        x = min_x - r
-                    elif m == pens[1]:
-                        x = max_x + r
-                    elif m == pens[2]:
-                        z = min_z - r
-                    else:
-                        z = max_z + r
-        for npc in self.npcs:                                   # stationary NPC bodies
-            dx, dz = x - npc.x, z - npc.z
-            min_d = r + 0.36
-            d2 = dx * dx + dz * dz
-            if d2 < min_d * min_d:
-                if d2 > 1e-8:
-                    d = math.sqrt(d2)
-                    x += (dx / d) * (min_d - d)
-                    z += (dz / d) * (min_d - d)
-                else:
-                    z -= min_d
-        x = max(-HALL_HALF_X + r, min(HALL_HALF_X - r, x))
-        z = max(-HALL_HALF_Z + r, min(HALL_HALF_Z - r, z))
-        return x, z
+        """Keep a circle of `player_radius` inside the hall and out of its furniture and townsfolk."""
+        return resolve_hall_collisions(x, z, player_radius, HALL_HALF_X, HALL_HALF_Z, self._aabbs, self.npcs)
 
     def find_nearby_npc(self, x: float, z: float, radius: float = 2.6) -> TownsfolkNPC | None:
         best: TownsfolkNPC | None = None

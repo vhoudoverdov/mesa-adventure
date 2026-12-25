@@ -91,6 +91,7 @@ class PlagueScavenger(Humanoid):
         return 0.42
 
     def update_ai(self, dt: float, px: float, pz: float, world, player_alive: bool = True) -> int:
+        """Alternate between keeping clear and stepping in to throw, with a dagger fallback. Returns damage dealt."""
         dt = min(dt, 0.05)
         if self.bomb_cooldown_timer > 0.0:
             self.bomb_cooldown_timer = max(0.0, self.bomb_cooldown_timer - dt)

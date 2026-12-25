@@ -302,14 +302,6 @@ class LivingDungeonsSim:
         except Exception:
             return None
 
-    def adjacent_infestation_mult(self, biome_id: str) -> float:
-        """Return a mild monster-pressure multiplier (~0.85..1.18) for a biome from its linked dungeon."""
-        for spec in DUNGEON_SPECS:
-            if spec.adjacent_biome == biome_id:
-                inf = self.state(spec.dungeon_id).infestation
-                return _clamp(0.75 + 0.25 * inf, 0.85, 1.18)
-        return 1.0
-
     # --- Hourly simulation ----------------------------------------------------------------------------------
     def tick_hours(
         self,
@@ -409,6 +401,7 @@ class LivingDungeonsSim:
         item_market: Any | None = None,
         supply_bonus: float = 0.0,
     ) -> tuple[str, str] | None:
+        """Resolve one off-screen delve as a retreat, wipe or clear and apply its effect on the dungeon."""
         r = self.rng
         st = self.state(spec.dungeon_id)
         self.total_delves += 1

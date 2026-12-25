@@ -9,10 +9,6 @@ from __future__ import annotations
 from ursina import Entity, color
 
 
-def ingredient_icon_key(kind: str, species_id: str) -> str:
-    return f"ingredient_{kind}:{species_id}"
-
-
 def split_ingredient_key(icon_key: str) -> tuple[str, str] | None:
     base, sep, sid = str(icon_key).partition(":")
     if sep and base in ("ingredient_fish", "ingredient_herb", "ingredient_mineral") and sid:

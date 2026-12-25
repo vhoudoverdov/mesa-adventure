@@ -148,6 +148,7 @@ def _extract_model_palette(model_tree: dict[str, Any] | None, max_colors: int = 
 
 
 def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str, Any]) -> dict[str, Any]:
+    """Describe one monster class for the Wiki: stats, temperament, spells and meshes, found by introspection."""
     sig = inspect.signature(cls.__init__)
     temp_param = sig.parameters.get("temperament")
     default_temp = (

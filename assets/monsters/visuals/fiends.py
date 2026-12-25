@@ -6,12 +6,14 @@ from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
+from assets.monsters.visuals._common import _PartBuilder
 
 
-class BrimstoneImpVisual:
+class BrimstoneImpVisual(_PartBuilder):
     """Tiny vivid-crimson Fiend with curled dark horns, bat wings, forked tail, and glowing yellow eyes."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Brimstone Imp rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -22,20 +24,7 @@ class BrimstoneImpVisual:
         self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         skin_red = (218, 36, 40)
         skin_dark = (152, 20, 26)
@@ -116,6 +105,7 @@ class BrimstoneImpVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Brimstone Imp for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -186,10 +176,11 @@ class BrimstoneImpVisual:
             _set_enabled(self.label_text, False)
 
 
-class CobaltDemonVisual:
+class CobaltDemonVisual(_PartBuilder):
     """Pudgy, slightly taller cobalt-and-black Fiend: round belly, tiny black wings, heavy horns, yellow eyes."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Cobalt Demon rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -200,20 +191,7 @@ class CobaltDemonVisual:
         self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         skin_cobalt = (30, 82, 212)
         skin_deep = (16, 44, 138)
@@ -301,6 +279,7 @@ class CobaltDemonVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Cobalt Demon for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -385,10 +364,11 @@ class CobaltDemonVisual:
             _set_enabled(self.label_text, False)
 
 
-class SootImpVisual:
+class SootImpVisual(_PartBuilder):
     """Tiny jet-black Fiend with glowing cyan eyes, bat wings, curled horns, and a twitching forked tail."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Soot Imp rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -399,20 +379,7 @@ class SootImpVisual:
         self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         skin_black = (26, 24, 32)
         skin_deep = (16, 14, 20)
@@ -491,6 +458,7 @@ class SootImpVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Soot Imp for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -566,6 +534,7 @@ class SeerVisual:
     """Floating bulbous, veiny eldritch eyeball Fiend with a glowing golden iris and trailing optical tendrils."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Seer rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.orb_pivot = Entity(parent=self.root, position=(0.0, 1.42, 0.0))
@@ -655,6 +624,7 @@ class SeerVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Seer for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -721,6 +691,7 @@ class OverseerVisual:
     """Floating triad of 3 smaller eldritch eyeballs sharing one HP pool; eyes die & grow at 2/3 and 1/3 HP."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Overseer rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.cluster_pivot = Entity(parent=self.root, position=(0.0, 1.38, 0.0))
@@ -802,6 +773,7 @@ class OverseerVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Overseer for this frame: hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -902,6 +874,7 @@ class TesseractVisual:
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Tesseract rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.outer_pivot = Entity(parent=self.root, position=(0.0, 1.45, 0.0))
@@ -1043,6 +1016,7 @@ class TesseractVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Tesseract for this frame: hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1117,6 +1091,7 @@ class EchoShadeVisual:
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Echo Shade rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1195,6 +1170,7 @@ class EchoShadeVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Echo Shade for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1277,6 +1253,7 @@ class ArchTesseractVisual:
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Arch Tesseract rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.pivot = Entity(parent=self.root, position=(0.0, 1.85, 0.0))
@@ -1448,6 +1425,7 @@ class SconceCrawlerVisual:
     awakened, then unfolds 6 spindly blackened-iron spider legs and scuttles rapidly into melee."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Sconce Crawler rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.19
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
@@ -1542,6 +1520,7 @@ class SconceCrawlerVisual:
         )
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Sconce Crawler for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1650,6 +1629,7 @@ class MachineElfVisual:
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Machine Elf rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase: float = (abs(hash(monster.id)) % 100) * 0.19
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
@@ -1768,6 +1748,7 @@ class MachineElfVisual:
         )
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Machine Elf for this frame: hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):

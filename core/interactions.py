@@ -69,12 +69,12 @@ def _resolve_locked_chest_interaction(
         and getattr(active_mercenary, "can_pick_locks", False)
     ):
         hostiles_engaged = any(
-            getattr(m, "alive", False)
-            and not getattr(m, "removed", False)
-            and not getattr(m, "is_player_ally", False)
-            and getattr(m, "family", "") != "destructible"
-            and not getattr(m, "never_engages", False)
-            and getattr(m, "engaged", False)
+            m.alive
+            and not m.removed
+            and not m.is_player_ally
+            and m.family != "destructible"
+            and not m.never_engages
+            and m.engaged
             for m in (monsters or ())
         )
         if getattr(active_mercenary, "engaged", False) or hostiles_engaged:

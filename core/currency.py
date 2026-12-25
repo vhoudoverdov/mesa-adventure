@@ -154,18 +154,18 @@ def roll_monster_currency_drop(
     """
     from core.economy import scale_income
 
-    if getattr(monster, "species_id", "") == "loot_chest":
+    if monster.species_id == "loot_chest":
         return 0
-    if getattr(monster, "never_engages", False):
+    if monster.never_engages:
         return 0
-    if getattr(monster, "temperament", "passive") != "aggressive":
+    if monster.temperament != "aggressive":
         return 0
 
     r = rng or random
     if r.random() >= drop_chance:
         return 0
 
-    sp_id = getattr(monster, "species_id", "")
+    sp_id = monster.species_id
     if sp_id in ("ogre", "ogre_mage"):
         return scale_income(r.randint(15, 25))
     return scale_income(r.randint(1, 15))

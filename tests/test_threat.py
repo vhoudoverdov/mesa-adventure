@@ -1,4 +1,4 @@
-"""Threat / aggro: accumulation, decay, stickiness, taunt, stealth/flee purges, ally picks, nearest-first fallback."""
+"""Threat / aggro: accumulation, decay, stickiness, stealth/flee purges, ally picks, nearest-first fallback."""
 from __future__ import annotations
 
 import random
@@ -8,12 +8,19 @@ from types import SimpleNamespace
 from core import threat as T
 
 
+# The `Monster` fields the threat and damage paths read on every creature.
+_MONSTER_DEFAULTS = dict(
+    alive=True, removed=False, attack_range=2.0, is_player_ally=False, species_id="", family="",
+    element_wards={}, song_resist_bonus=0.0, stoneskin_timer=0.0, last_hit_phased=False,
+)
+
+
 def _mon(i="m1", x=0.0, z=0.0):
-    return SimpleNamespace(id=i, x=x, z=z, alive=True, removed=False, attack_range=2.0)
+    return SimpleNamespace(id=i, x=x, z=z, **_MONSTER_DEFAULTS)
 
 
 def _ally(i, x, z, **kw):
-    return SimpleNamespace(id=i, x=x, z=z, alive=True, removed=False, **kw)
+    return SimpleNamespace(**{**_MONSTER_DEFAULTS, "id": i, "x": x, "z": z, **kw})
 
 
 class TestThreat(unittest.TestCase):
@@ -49,14 +56,6 @@ class TestThreat(unittest.TestCase):
             for s in range(200)
         )
         self.assertGreater(stays, 125)  # ~70%: sticky but noise can still flip close calls
-
-    def test_taunt_breaks_lock_and_forces_eval(self):
-        m = _mon()
-        a, b = _ally("a", 2, 0), _ally("b", 2, 0.1)
-        m._tid, m._tt, m._tl = "a", 5.0, 5.0
-        T.taunt([m], "b")
-        self.assertEqual((m._tt, m._tl), (0.0, 0.0))
-        self.assertIs(T.choose_party_target(m, [a, b], 50, 50, True, 0.05, self.rng), b)
 
     def test_decay_prunes(self):
         m = _mon()
@@ -139,8 +138,8 @@ class TestThreat(unittest.TestCase):
 
     def test_ally_enemy_pick_nearest_and_sticky(self):
         ally = _ally("a", 0, 0)
-        h1 = SimpleNamespace(id="h1", x=2, z=0, alive=True, removed=False, level=1, attack_damage=2)
-        h2 = SimpleNamespace(id="h2", x=9, z=0, alive=True, removed=False, level=1, attack_damage=2)
+        h1 = _ally("h1", 2, 0, level=1, attack_damage=2)
+        h2 = _ally("h2", 9, 0, level=1, attack_damage=2)
         self.assertIs(T.choose_enemy(ally, [h1, h2], 0.05, self.rng), h1)
         h1.alive = False
         self.assertIs(T.choose_enemy(ally, [h2], 0.05, self.rng), h2)

@@ -92,6 +92,7 @@ class KeepSapper(Humanoid):
         return 0.36
 
     def update_ai(self, dt: float, px: float, pz: float, world, player_alive: bool = True) -> int:
+        """Alternate between sprinting clear and stepping in to lob bombs, with a melee fallback. Returns damage dealt."""
         dt = min(dt, 0.05)
         if self.bomb_cooldown_timer > 0.0:
             self.bomb_cooldown_timer = max(0.0, self.bomb_cooldown_timer - dt)

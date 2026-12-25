@@ -111,7 +111,7 @@ def _measure_text_entity_width(ent) -> float:
         if raw_w > 0.0:
             return raw_w * sx
     except Exception:
-        pass
+        note_swallowed()
     max_len = max((len(ln) for ln in txt.split("\n")), default=0)
     return max_len * 0.0145 * sx
 
@@ -274,6 +274,7 @@ def make_unmet_overlay(body: Entity, order: int) -> Entity:
 
 
 from ui.theme import ui_layer as _ui_layer
+from core.diagnostics import note_swallowed
 
 
 def raise_ui_layers(root: Entity, delta: int) -> None:
@@ -285,7 +286,7 @@ def raise_ui_layers(root: Entity, delta: int) -> None:
             if ent.getBinName() == "fixed":
                 ent.setBin("fixed", int(ent.getBinDrawOrder()) + delta)
         except Exception:
-            pass
+            note_swallowed()
         stack.extend(getattr(ent, "children", []) or [])
 
 
@@ -1802,6 +1803,7 @@ class InventoryUI:
             self._info_desc.text = desc_s
 
     def handle_right_click(self) -> None:
+        """Cancel a held split, or apply the right-click action of the slot under the pointer."""
         if self.pending_split is not None:
             if self.on_split_cancel is not None:
                 self.on_split_cancel()

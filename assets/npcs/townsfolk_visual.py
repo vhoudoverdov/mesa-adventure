@@ -10,6 +10,7 @@ from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk import EYE_SCLERA_RGB, TownsfolkNPC, resolve_eye_rgb
+from assets.monsters.visuals._common import _world_to_ui
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -19,22 +20,11 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
-def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
-    p_cam = camera.get_relative_point(scene, Point3(world_pos.x, world_pos.y, world_pos.z))
-    if p_cam.z <= 0.35:
-        return None
-    p2d = Point2()
-    if not camera.lens.project(p_cam, p2d):
-        return None
-    if abs(p2d.x) > 1.05 or abs(p2d.y) > 1.05:
-        return None
-    return (float(p2d.x) * window.aspect_ratio * 0.5, float(p2d.y) * 0.5)
-
-
 class TownsfolkVisual:
     """Blocky 3D stationary humanoid NPC in long robes (carrying a book or relic) with nameplate & speech bubble."""
 
     def __init__(self, npc: TownsfolkNPC, world_root: Entity, ui_root: Entity) -> None:
+        """Build a townsperson's robed rig and their nameplate and speech bubble."""
         self.npc = npc
         self.root = Entity(parent=world_root, position=(npc.x, npc.y, npc.z), rotation_y=npc.facing_deg)
         self.body_pivot = Entity(parent=self.root)

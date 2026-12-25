@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 from assets.magic import ArchmageChainLightning, ChanneledBeam, SpellSlot
 from assets.monsters.base import Fiend
@@ -140,6 +141,7 @@ class Overseer(Fiend):
         py: float,
         pz: float,
         player_alive: bool = True,
+        has_sight: Callable[[], bool] | None = None,
     ) -> list[ChanneledBeam]:
         """Begin channeling Archmage's Chain Lightning (5 casts, 5s duration) while engaged within range."""
         dt = min(dt, 0.05)
@@ -154,6 +156,8 @@ class Overseer(Fiend):
 
         dist_p = math.hypot(px - self.x, pz - self.z)
         if dist_p > float(self.channel_spell.cast_range):
+            return []
+        if has_sight is not None and not has_sight():  # asked last: a trace costs far more than the checks above
             return []
 
         self.channel_slot.uses_remaining = max(0, self.channel_slot.uses_remaining - 1)

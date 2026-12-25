@@ -16,6 +16,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from core.elements import parse_elemental_edges
+from core.diagnostics import note_swallowed
 
 
 def _wrap_deg(a: float) -> float:
@@ -541,7 +542,7 @@ def is_thrusting_item(item_id: str, item=None) -> bool:
     try:
         style = str((getattr(item, "stats", None) or {}).get("Style", ""))
     except Exception:
-        pass
+        note_swallowed()
     return style.strip().lower() == "thrusting"
 
 
@@ -878,13 +879,6 @@ class InventoryStaffWeapon(MeleeWeapon):
 
         return SPELL_CATALOG.get(sid)
 
-    def get_passive_spell(self):
-        if not self.passive_spell_id:
-            return None
-        from assets.magic import SPELL_CATALOG
-
-        return SPELL_CATALOG.get(self.passive_spell_id)
-
 
 _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "short_sword": (1, 5, 2.40, 0.42, 3.0, False),
@@ -1070,7 +1064,7 @@ def weapon_from_inventory_item(item) -> Weapon:
                     r_mn = int(getattr(cat, "min_damage", 0) or 0)
                     r_mx = int(getattr(cat, "max_damage", 0) or 0)
         except Exception:
-            pass
+            note_swallowed()
         r_mn = r_mn or 4
         r_mx = max(r_mn, r_mx or 8)
         is_fin = (sub == "dagger") or is_dw or any(tok in item_id for tok in ("dagger", "estoc", "rapier", "shamshir", "seax"))
@@ -1081,7 +1075,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             if "dexterity" in reqs and "strength" not in reqs:
                 is_fin = True
         except Exception:
-            pass
+            note_swallowed()
         wpn = InventorySwordWeapon(
             item_id,
             str(getattr(item, "name", item_id)),
@@ -1117,7 +1111,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             elif is_two_handed_item(item):
                 two_h = True
         except Exception:
-            pass
+            note_swallowed()
         r_mn = int(getattr(item, "rolled_min_damage", 0))
         r_mx = int(getattr(item, "rolled_max_damage", 0))
         if r_mn > 0 and r_mx >= r_mn:
@@ -1157,7 +1151,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             elif is_two_handed_item(item):
                 two_h = True
         except Exception:
-            pass
+            note_swallowed()
         if getattr(item, "ammo_type", ""):
             ammo_t = str(item.ammo_type)
         r_mn = int(getattr(item, "rolled_min_damage", 0))
@@ -1195,7 +1189,7 @@ def weapon_from_inventory_item(item) -> Weapon:
                     max_charges = int(getattr(cat, "max_charges", 0))
                 regen_s = float(getattr(cat, "charge_regen_seconds", 45.0))
         except Exception:
-            pass
+            note_swallowed()
         return InventoryStaffWeapon(
             item_id=item_id,
             name=str(getattr(item, "name", item_id)),

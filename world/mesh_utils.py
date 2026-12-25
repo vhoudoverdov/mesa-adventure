@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from core.entity_updates import run_entity_updates
+from core.diagnostics import note_swallowed
 
 _PACKED_VFORMAT = None
 _NAMED_MODEL_TRI_CACHE: dict[str, tuple[np.ndarray, np.ndarray | None]] = {}
@@ -151,7 +152,7 @@ def prune_scene_entities(dead_ids: set[int]) -> None:
 
         _u_scene.entities[:] = [ent for ent in _u_scene.entities if id(ent) not in dead_ids]
     except Exception:
-        pass
+        note_swallowed()
 
 
 def _bulk_destroy_subtree_entities(
@@ -196,7 +197,7 @@ def _bulk_destroy_subtree_entities(
             try:
                 col.remove()
             except Exception:
-                pass
+                note_swallowed()
         if collidables and e in collidables:
             collidables.discard(e)
         on_destroy = getattr(e, "on_destroy", None)
@@ -870,7 +871,7 @@ def destroy_scene_light(light: Any) -> None:
                 )
             ]
     except Exception:
-        pass
+        note_swallowed()
 
 
 _TEXT_FONT_FIX_INSTALLED: bool = False
@@ -899,7 +900,7 @@ def install_texture_del_fix() -> None:
         Texture.__init__ = _safe_texture_init
         _TEXTURE_DEL_FIX_INSTALLED = True
     except Exception:
-        pass
+        note_swallowed()
 
 
 def install_idle_entity_skip_fix() -> None:
@@ -931,6 +932,31 @@ def install_idle_entity_skip_fix() -> None:
     app.taskMgr.remove(app._update_task)
     app._update_task = app.taskMgr.add(_update, "update")
     app._idle_entity_skip = True
+
+
+def install_unchanged_enabled_skip() -> None:
+    """Make assigning `enabled` its current value free.
+
+    Stock Ursina stashes / unstashes the node on every assignment, and per-frame visibility code (HUD text,
+    nameplates, the sky) mostly re-assigns what is already there. The stash state is checked too, because
+    re-parenting can leave a node's stash out of step with its flag; entities with loose children still run
+    the full setter so the children follow.
+    """
+    from ursina import Entity
+
+    prop = Entity.enabled
+    if getattr(prop.fset, "_skips_unchanged", False):
+        return
+    full_set = prop.fset
+
+    def _set(self, value):
+        if (self.__dict__.get("_enabled") is value and not self.loose_children
+                and self.is_stashed() is not value):
+            return
+        full_set(self, value)
+
+    _set._skips_unchanged = True
+    Entity.enabled = property(prop.fget, _set)
 
 
 def install_text_font_cache_fix() -> None:
@@ -989,7 +1015,7 @@ def install_text_font_cache_fix() -> None:
         Text.resolution = property(_get_res, _set_res)
         _TEXT_FONT_FIX_INSTALLED = True
     except Exception:
-        pass
+        note_swallowed()
     install_texture_del_fix()
 
 
@@ -1010,3 +1036,20 @@ def flush_panda_state_caches(*, flush_geom_cache: bool = False) -> tuple[int, in
         return rs, ts
     except Exception:
         return 0, 0
+
+
+def lit_box(parent, pos, scale, rgb, rot=(0.0, 0.0, 0.0), emissive: bool = False):
+    """One cube prop part: shadow-lit, or unlit and full-bright when `emissive`."""
+    from ursina import Entity, color
+    from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+    return Entity(
+        parent=parent,
+        model="cube",
+        position=pos,
+        scale=scale,
+        rotation=rot,
+        color=color.rgb32(*rgb),
+        shader=unlit_shader if emissive else lit_with_shadows_shader,
+        unlit=emissive,
+    )

@@ -28,6 +28,7 @@ class InnLodgingUI:
         self._built: bool = False
 
     def _ensure_built(self) -> None:
+        """Build the inn's rent, buy and pantry cards on first use."""
         if self._built:
             return
         self._built = True
@@ -394,6 +395,7 @@ class TavernNoticeBoardUI:
         self.root.enabled = False
 
     def refresh(self, emergence, quest_log=None) -> None:
+        """Rebuild the notice board list from completed quests, offers and world pulses."""
         self._ensure_built()
         pulses = getattr(emergence, "active_pulses", [])
         if pulses:

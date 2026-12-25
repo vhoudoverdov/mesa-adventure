@@ -39,6 +39,7 @@ class StackSplitModal:
         self._btn_specs: dict[str, tuple[float, float, float, float, Entity, tuple[int, int, int, int], tuple[int, int, int, int]]] = {}
 
     def _ensure_built(self) -> None:
+        """Build the stack-split dialog (preview, number field, steppers and buttons) on first use."""
         if self._built:
             return
         self._built = True

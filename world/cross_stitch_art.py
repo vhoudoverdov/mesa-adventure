@@ -107,6 +107,7 @@ def _add_folk_border(grid: list[list[str]], primary: str = "b", accent: str = "R
 
 
 def _build_pattern_grid(theme: str) -> list[list[str]]:
+    """Return the stitch colour grid for one theme's picture."""
     g = _make_grid()
 
     if theme == "fruit_bowl":
@@ -400,80 +401,3 @@ def get_cross_stitch_texture(theme: str) -> Texture:
     tex = Texture(ptex)
     _SAMPLER_CACHE[key] = tex
     return tex
-
-
-def mount_cross_stitch_frame(
-    frame_lit_parent: Entity,
-    canvas_parent: Entity,
-    pos: tuple[float, float, float],
-    facing: str,
-    theme: str,
-    *,
-    width: float = 1.66,
-    height: float = 1.12,
-) -> Entity:
-    """Mount a Z-fighting-free carved oak frame (batched into `frame_lit_parent`) holding a
-    single textured cross-stitch sampler quad (parented to `canvas_parent`)."""
-    cx, cy, cz = pos
-    # Outward normal & Euler yaw so `quad` local +Z/-Z faces cleanly into the room
-    basis = {
-        "S": ((0.0, -1.0), 0.0),    # Mounted on North wall, facing South (-Z)
-        "N": ((0.0, 1.0), 180.0),   # Mounted on South wall, facing North (+Z)
-        "E": ((1.0, 0.0), -90.0),   # Mounted on West wall, facing East (+X)
-        "W": ((-1.0, 0.0), 90.0),   # Mounted on East wall, facing West (-X)
-    }
-    (nx, nz), yaw_deg = basis[facing]
-    ux, uz = (1.0, 0.0) if facing in ("N", "S") else (0.0, 1.0)
-
-    oak_outer = (76, 46, 26)
-    oak_inner = (118, 78, 42)
-    gold_fillet = (196, 158, 66)
-
-    def _fbox(u: float, v: float, n_off: float, su: float, sv: float, sn: float, rgb: tuple[int, int, int]) -> None:
-        wx = cx + u * ux + n_off * nx
-        wy = cy + v
-        wz = cz + u * uz + n_off * nz
-        sx, sz = (su, sn) if facing in ("N", "S") else (sn, su)
-        Entity(
-            parent=frame_lit_parent,
-            model="cube",
-            position=(wx, wy, wz),
-            scale=(sx, sv, sz),
-            color=color.rgb32(*rgb),
-            shader=lit_with_shadows_shader,
-        )
-
-    # 1. Solid dark backing recessed behind the linen (never coplanar with the front quad!)
-    _fbox(0.0, 0.0, 0.015, width - 0.06, height - 0.06, 0.025, oak_outer)
-
-    # 2. Four butt-jointed outer oak frame rails (zero corner Z-fighting!)
-    rail = 0.095
-    inner_w = width - 2.0 * rail
-    inner_h = height - 2.0 * rail
-    _fbox(0.0, (height - rail) * 0.5, 0.050, width, rail, 0.075, oak_outer)
-    _fbox(0.0, -(height - rail) * 0.5, 0.050, width, rail, 0.075, oak_outer)
-    _fbox(-(width - rail) * 0.5, 0.0, 0.050, rail, inner_h, 0.075, oak_inner)
-    _fbox((width - rail) * 0.5, 0.0, 0.050, rail, inner_h, 0.075, oak_inner)
-
-    # 3. Thin gilded inner mat fillet sitting proudly around the linen edges
-    mat_t = 0.028
-    _fbox(0.0, (inner_h - mat_t) * 0.5, 0.058, inner_w, mat_t, 0.022, gold_fillet)
-    _fbox(0.0, -(inner_h - mat_t) * 0.5, 0.058, inner_w, mat_t, 0.022, gold_fillet)
-    _fbox(-(inner_w - mat_t) * 0.5, 0.0, 0.058, mat_t, inner_h - 2.0 * mat_t, 0.022, gold_fillet)
-    _fbox((inner_w - mat_t) * 0.5, 0.0, 0.058, mat_t, inner_h - 2.0 * mat_t, 0.022, gold_fillet)
-
-    # 4. Single crisp textured cross-stitch quad cleanly proud of the backing (zero Z-fighting!)
-    tex = get_cross_stitch_texture(theme)
-    art_w = inner_w - 2.0 * mat_t + 0.008
-    art_h = inner_h - 2.0 * mat_t + 0.008
-    canvas = Entity(
-        parent=canvas_parent,
-        model="quad",
-        position=(cx + 0.048 * nx, cy, cz + 0.048 * nz),
-        scale=(art_w, art_h),
-        rotation=(0.0, yaw_deg, 0.0),
-        texture=tex,
-        color=color.white,
-        shader=lit_with_shadows_shader,
-    )
-    return canvas

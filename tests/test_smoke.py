@@ -84,7 +84,9 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             # 1b. Summoned companion buff strip shows a hover tooltip naming the active effect
             from types import SimpleNamespace
 
-            fake_summon = SimpleNamespace(name="Wisp", alive=True, removed=False, bless_timer=30.0)
+            idle = dict.fromkeys((f"{n}_timer" for n in ("regen", "haste", "enrage", "fervor", "fire_ward", "water_ward",
+                                                      "shadow_ward", "stop", "slow")), 0.0)
+            fake_summon = SimpleNamespace(name="Wisp", alive=True, removed=False, bless_timer=30.0, **idle)
             game.summon_buff_bars_ui.update([fake_summon], show_hud=True, anchor_x=0.0, anchor_y=0.0)
             bar0 = game.summon_buff_bars_ui._bars[0]
             self.assertTrue(bar0._tip_root.enabled)

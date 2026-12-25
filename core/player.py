@@ -101,6 +101,7 @@ class ExplorerController:
     """Articulated blocky explorer with smooth walk/sprint/jump physics and terrain shadow."""
 
     def __init__(self, world: WorldData, start_biome: str = "valley") -> None:
+        """Place the explorer at the starting biome's spot and build the articulated rig."""
         self.world = world
         spot = FAST_TRAVEL_SPOTS.get(start_biome, FAST_TRAVEL_SPOTS["valley"])
 
@@ -533,6 +534,7 @@ class ExplorerController:
         speed_multiplier: float = 1.0,
         frozen: bool = False,
     ) -> None:
+        """Apply camera-relative input, gravity, water and collisions for one frame, then update the rig."""
         dt = min(dt, 0.05)
         if frozen:
             self.vx = 0.0
@@ -667,6 +669,7 @@ class ExplorerController:
         self._sync_transforms()
 
     def _sync_transforms(self) -> None:
+        """Pose the rig from current state: walking, sitting, emotes, guarding, weapon carry and KO collapse."""
         from core.chat_commands import (
             BOW_DURATION,
             WAVE_DURATION,
@@ -877,10 +880,6 @@ class CameraRig:
     def mode(self) -> str:
         return "isometric"
 
-    @property
-    def mode_label(self) -> str:
-        return self.MODE_LABELS["isometric"]
-
     def _default_pitch(self) -> float:
         return self.DEFAULT_PITCH
 
@@ -942,6 +941,7 @@ class CameraRig:
         self.target_zoom = max(0.65, min(1.75, self.target_zoom * factor))
 
     def update(self, dt: float, player: ExplorerController, world: WorldData, allow_input: bool = True) -> None:
+        """Follow the player with the isometric camera, applying drag and zoom input and keeping it inside interiors."""
         dt = min(dt, 0.05)
         if not self._initialized:
             self.snap_to(player)

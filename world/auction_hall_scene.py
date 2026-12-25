@@ -63,6 +63,7 @@ class AuctionHallScene:
 
     # --- static geometry ---------------------------------------------------------------------------------------
     def _build(self, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build the auction hall's shell and furnishings into the lit and unlit batches."""
         hx, hz, cy = HALL_HALF_X, HALL_HALF_Z, HALL_CEIL_Y
         plaster, oak_dark, oak_mid, oak_warm = (178, 152, 118), (68, 44, 28), (114, 76, 46), (150, 100, 58)
         blue, gold, iron, glow = (40, 62, 120), (226, 182, 74), (44, 46, 54), (255, 214, 120)

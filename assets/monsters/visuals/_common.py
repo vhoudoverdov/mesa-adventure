@@ -43,7 +43,26 @@ def _set_enabled(ent: Entity, vis: bool) -> None:
         ent.enabled = vis
 
 
-class _CompactHumanoidVisual:
+class _PartBuilder:
+    """`_part` for visuals that rig cubes under `self.body_pivot` and tint the lit ones via `self._parts`."""
+
+    def _part(self, pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+        ent = Entity(
+            parent=par or self.body_pivot,
+            model="cube",
+            position=pos,
+            scale=scale,
+            rotation=rot,
+            color=color.rgb32(*rgb),
+            shader=unlit_shader if emissive else lit_with_shadows_shader,
+            unlit=emissive,
+        )
+        if not emissive:
+            self._parts.append((ent, rgb))
+        return ent
+
+
+class _CompactHumanoidVisual(_PartBuilder):
     """Shared animation, hit-flash/enrage tinting, and overhead HP bar base for blocky tomb humanoids/undead."""
 
     _HP_Y: float = 2.18
@@ -80,21 +99,6 @@ class _CompactHumanoidVisual:
             10,
         )
 
-    def _part(self, pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
-        ent = Entity(
-            parent=par or self.body_pivot,
-            model="cube",
-            position=pos,
-            scale=scale,
-            rotation=rot,
-            color=color.rgb32(*rgb),
-            shader=unlit_shader if emissive else lit_with_shadows_shader,
-            unlit=emissive,
-        )
-        if not emissive:
-            self._parts.append((ent, rgb))
-        return ent
-
     def destroy_all(self) -> None:
         for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
             destroy(ent)
@@ -103,6 +107,7 @@ class _CompactHumanoidVisual:
         pass
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Compact Humanoid for this frame: walk cycle, attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:

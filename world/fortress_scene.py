@@ -251,6 +251,7 @@ class FortressScene:
                     self._box((nc, yc, uc), (thick, blk_h, blk_u), shades[sh_i])
 
     def _build_architecture(self) -> None:
+        """Build the hollow-tree hall: floor, bark walls, stone dado and timbering."""
         hx, hz, cy = FORTRESS_HALF_X, FORTRESS_HALF_Z, FORTRESS_CEIL_Y
         bark = (86, 52, 30)
         bark_dark = (62, 36, 20)

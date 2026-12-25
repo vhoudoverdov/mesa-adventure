@@ -86,11 +86,6 @@ class TombScene:
         if load_initial:
             self.load_room(0)
 
-    def set_dungeon(self, dungeon: TombDungeon) -> None:
-        """Swap the active 25-room dungeon instance (e.g., Sunken Sun Tomb vs. Echoing Caverns)."""
-        self.dungeon = dungeon
-        self.load_room(0)
-
     def unload_room(self) -> None:
         """Destroy the currently built 3D room geometry while keeping `TombDungeon` progress intact."""
         if self._room_root is not None:
@@ -197,6 +192,7 @@ class TombScene:
         )
 
     def _build_room_geometry(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build one dungeon room: floor, elevation and water zones, walls, doors and theme dressing."""
         hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
         is_cavern = spec.theme == "echoing_caverns"
         is_ossuary = spec.theme == "the_ossuary"
@@ -475,6 +471,7 @@ class TombScene:
         top_h = max(0.8, wall_h - door_h)
 
         def build_wall(direction: str) -> None:
+            """Build one side of the room, split around its doorway when it has one."""
             has_door = direction in spec.doors
             target_id = spec.doors.get(direction)
             is_ns = direction in ("N", "S")
@@ -1116,6 +1113,7 @@ class TombScene:
         sand_trim: tuple[int, int, int],
         gold_inlay: tuple[int, int, int],
     ) -> None:
+        """Build the room's focal features according to each feature's kind."""
         for ff_idx, ff in enumerate(spec.focal_features):
             feat = ff.kind
             fx, fz = float(ff.x), float(ff.z)
@@ -1712,6 +1710,7 @@ class TombScene:
             win_w: float = 4.6,
             win_h: float = 2.25,
         ) -> None:
+            """Set a framed window onto space into an astral wall, layering the vista without z-fighting."""
             if is_ns:
                 self._box(lit_b, (wx, wy, wz), (win_w + 0.38, win_h + 0.36, 0.22), frame_chrome)
                 self._box(unlit_b, (wx, wy, wz + in_sign * 0.09), (win_w, win_h, 0.06), space_black, emissive=True)
@@ -2028,6 +2027,7 @@ class TombScene:
                 info["root"].scale_y = cur
 
     def update(self, time_s: float, sun_light, ambient_light, mining_session: MiningSession | None = None) -> None:
+        """Set the room's mood lighting and animate flames, water, doors and deposits."""
         if not self.root.enabled:
             return
 

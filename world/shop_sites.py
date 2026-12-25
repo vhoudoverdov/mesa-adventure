@@ -56,10 +56,6 @@ SITE_BY_ZONE: dict[str, ShopSite] = {s.zone_id: s for s in SHOP_SITES}
 SHOP_ZONE_IDS: tuple[str, ...] = tuple(s.zone_id for s in SHOP_SITES)
 
 
-def is_shop_zone(zone_id: str) -> bool:
-    return zone_id in SITE_BY_ZONE
-
-
 # --- the travelling jester --------------------------------------------------------------------------------------
 # (pretty biome name, x, z): flat clearings a few steps from each biome's fast-travel arrival.
 JESTER_STOPS: tuple[tuple[str, float, float], ...] = (

@@ -198,6 +198,8 @@ class PlayerProfile:
     currency: Currency = field(default_factory=Currency)
     show_enemy_health_bars: bool = False
     sun_shadows: bool = True
+    load_warning: str = field(default="", compare=False)   # not saved: why this profile is a fresh fallback
+    save_blocked: bool = field(default=False, compare=False)  # not saved: never overwrite an unbacked-up save
     hud_positions: dict[str, tuple[float, float]] = field(default_factory=dict)
     owned_tavern_room: int | None = None
     rented_tavern_room: int | None = None
@@ -229,9 +231,6 @@ class PlayerProfile:
     def bind_requirements(self) -> None:
         """Make equipping into `self.inventory` honour item level/stat requirements for this character."""
         self.inventory.requirement_provider = lambda: (self.level, self.allocated_stats)
-
-    def xp_to_next_level(self) -> int:
-        return xp_needed_for_next_level(self.level)
 
     def add_xp(self, amount: int) -> LevelUpResult:
         """Grant `amount` experience points (including 0) and apply any resulting level-ups."""
@@ -369,6 +368,7 @@ class PlayerProfile:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PlayerProfile:
+        """Rebuild a profile from saved JSON, filling defaults and migrating saves written by older versions."""
         prof = cls()
         prof.discovered_landmarks = set(str(x) for x in data.get("discovered_landmarks", []))
         for k, v in data.get("professions", {}).items():

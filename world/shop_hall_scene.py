@@ -53,6 +53,7 @@ class ShopHallScene:
         )
 
     def _build(self, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build the shop's shell, counter and windows, then dress it for the shop's theme."""
         th = _THEMES.get(self.data.site.theme, _THEMES["tudor_cloth"])
         hx, hz, cy = HALL_HALF_X, HALL_HALF_Z, HALL_CEIL_Y
         iron, gold = (44, 46, 54), th["trim"]
@@ -186,6 +187,7 @@ class ShopHallScene:
             box((bx + 0.16, 0.90, bz + 0.14), (0.22, 0.46, 0.22), cols[2 if side < 0 else 4], rot=(-10.0, 0.0, 12.0))
 
     def _dress_tudor_leather(self, box, glow, th) -> None:
+        """Furnish the tannery: jerkins, leather rolls, boots and bow rack."""
         hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
         iron, gold = (44, 46, 54), th["trim"]
         l_dk, l_mid, l_lt, l_tan = (74, 46, 28), (112, 70, 40), (146, 98, 56), (182, 134, 82)
@@ -253,6 +255,7 @@ class ShopHallScene:
         box((3.6, 0.94, -hz + 0.95), (0.36, 0.36, 0.24), l_tan, rot=(14.0, 20.0, 0.0))
 
     def _dress_lodge(self, box, glow, th) -> None:
+        """Furnish the trapper's lodge: log walls, balm flasks, field tools and pelts."""
         hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
         iron, wood_d, wood_m = (44, 46, 54), th["beam"], (132, 92, 54)
         fur_fox, fur_wolf, fur_snow = (182, 114, 62), (118, 116, 122), (228, 228, 236)
@@ -317,6 +320,7 @@ class ShopHallScene:
         box((3.6, 0.64, -hz + 1.05), (0.54, 0.24, 1.24), fur_wolf)
 
     def _dress_forge(self, box, glow, th) -> None:
+        """Furnish the forge: helms, plate stands, maces and coal bin."""
         hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
         iron, steel, steel_hi = (42, 44, 52), (128, 134, 148), (174, 180, 196)
         gold, bronze, wood_d = th["trim"], (196, 148, 68), (82, 54, 34)

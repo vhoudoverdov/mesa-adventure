@@ -6,12 +6,14 @@ from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Mage, Monster
 from assets.monsters.visuals._common import _CompactHumanoidVisual, _set_enabled, _plate_layer, _world_to_plate
+from assets.monsters.visuals._common import _PartBuilder
 
 
 class SkeletonVisual:
     """Cartoony, articulated 3D Skeleton (~same height as explorer, with skull, ribcage, and glowing eyes)."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Skeleton rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -139,6 +141,7 @@ class SkeletonVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Skeleton for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -281,6 +284,7 @@ class ZombieVisual:
     EYE_CALM: tuple[int, int, int] = (176, 232, 92)
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Zombie rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
@@ -430,6 +434,7 @@ class ZombieVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Zombie for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -624,6 +629,7 @@ class LichVisual(_CompactHumanoidVisual):
     _SHADOW_SZ = 0.74
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Lich rig under `world_root`."""
         super().__init__(monster, world_root, ui_root, label_rgb=(255, 226, 168))
         robe, deep, lining = self.ROBE, self.ROBE_DEEP, self.ROBE_LINING
         gold, glow, bone = self.GOLD, self.GLOW, self.BONE
@@ -778,6 +784,7 @@ class GravestepperVisual(ZombieVisual):
     EYE_CALM = (255, 226, 40)
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Gravestepper rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
@@ -942,6 +949,7 @@ class MageVisual:
     """Skeletal 3D Mage wearing a gleaming jeweled gold crown and flowing purple cape, casting arcane bolts."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Mage rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1105,6 +1113,7 @@ class MageVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Mage for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1241,6 +1250,7 @@ class UndeadClericVisual:
     """Armored skeletal Undead Cleric wearing steel plate mail, a cobalt clerical tabard, and a crested cleric helmet."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Undead Cleric rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1380,6 +1390,7 @@ class UndeadClericVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Undead Cleric for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1460,7 +1471,7 @@ class UndeadClericVisual:
             _set_enabled(self.label_text, False)
 
 
-class MummyVisual:
+class MummyVisual(_PartBuilder):
     """Shambling bandaged Undead corpse with weathered linen wraps, dangling strips, and glowing red eyes."""
 
     # Subclass hooks (see `EmbalmedVisual`): palette, overall scale, name-plate height and eye colour.
@@ -1477,6 +1488,7 @@ class MummyVisual:
     PLATE_Y: float = 2.15
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Mummy rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
@@ -1486,20 +1498,7 @@ class MummyVisual:
         self._was_enraged: bool = False
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         pal = self.PALETTE
         linen_light = pal["linen_light"]
@@ -1579,6 +1578,7 @@ class MummyVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Mummy for this frame: walk cycle, attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1757,6 +1757,7 @@ class GhostVisual:
     """Translucent, hunched incorporeal Undead spectre with ragged floating shroud and glowing eyes."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Ghost rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, position=(0.0, 0.35, 0.0))
@@ -1833,6 +1834,7 @@ class GhostVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Ghost for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1915,6 +1917,7 @@ class DrownedDeckhandVisual(_CompactHumanoidVisual):
     _SHADOW_SZ = 0.80
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Drowned Deckhand rig under `world_root`."""
         super().__init__(monster, world_root, ui_root, label_rgb=(176, 224, 218))
         # Exact ZombieVisual corpse-skin hues + salt-worn PirateVisual wardrobe
         skin = (118, 142, 152)
@@ -2002,6 +2005,7 @@ class DreadSkullVisual:
     void-violet crack veins, glowing eye sockets, hinged fanged jawbone, and orbiting shadow wisps."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Dread Skull rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.21
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
@@ -2114,6 +2118,7 @@ class DreadSkullVisual:
         )
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Dread Skull for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -2213,6 +2218,7 @@ class CandelabraWraithVisual:
     whose spectral pale-teal/violet flames visibly snuff out one by one as spells are cast."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Candelabra Wraith rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.23
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
@@ -2318,6 +2324,7 @@ class CandelabraWraithVisual:
         )
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Candelabra Wraith for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -2421,6 +2428,7 @@ class ZombieDwarfVisual:
     """Decayed, corpse-blue Zombie Dwarf wearing a dented miner's helmet and swinging a Pickaxe."""
 
     def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        """Build the Zombie Dwarf rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
@@ -2548,6 +2556,7 @@ class ZombieDwarfVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Zombie Dwarf for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)

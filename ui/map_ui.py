@@ -39,6 +39,7 @@ from world.overworld_data import (
 
 
 from ui.theme import ui_layer as _ui_layer
+from core.diagnostics import note_swallowed
 
 
 def compass_dir(yaw_deg: float) -> str:
@@ -98,7 +99,7 @@ def tomb_room_landmark_tags(rm: TombRoomSpec) -> tuple[str, ...]:
     if rm.return_portal_pos is not None:
         tags.append("portal")
     if any(
-        getattr(m, "species_id", "") == "loot_chest" and getattr(m, "alive", False) and not getattr(m, "removed", False)
+        m.species_id == "loot_chest" and m.alive and not m.removed
         for m in getattr(rm, "monsters", ())
     ):
         tags.append("chest")
@@ -447,6 +448,7 @@ class TombBlockMiniMap(_DraggableCornerPanel):
         self._has_compass: bool = True
 
     def _ensure_built(self) -> None:
+        """Build the dungeon minimap frame and compass on first use."""
         if self._built:
             return
         self._built = True
@@ -663,7 +665,7 @@ def _boost_layers(node: Entity) -> None:
             if name:
                 ch.setBin(name, int(ch.getBinDrawOrder()) + FULL_MAP_LAYER_BOOST)
         except Exception:
-            pass
+            note_swallowed()
         _boost_layers(ch)
 
 
@@ -683,6 +685,7 @@ class FullMapOverlay:
         self._content_entities: list[Entity] = []
 
     def _ensure_built(self) -> None:
+        """Build the full-screen map frame with its lock and close icons on first use."""
         if self._built:
             return
         self._built = True
@@ -853,6 +856,7 @@ class FullMapOverlay:
         pz: float,
         facing_deg: float = 0.0,
     ) -> None:
+        """Draw the whole dungeon's room grid with doors and the player's position and heading."""
         self._ensure_built()
         self.is_open = True
         self.root.enabled = True
@@ -920,6 +924,7 @@ class FullMapOverlay:
         pz: float,
         yaw_deg: float,
     ) -> None:
+        """Draw the realm map: biome regions, landmarks, camps and the player's position and heading."""
         self._ensure_built()
         self.is_open = True
         self.root.enabled = True
@@ -1118,6 +1123,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self._last_header: str = ""
 
     def _ensure_built(self) -> None:
+        """Build the minimap frame, terrain viewport, compass letters and blip pool on first use."""
         if self._built:
             return
         self._built = True
@@ -1303,6 +1309,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
         facing_deg: float,
         status_line: str = "",
     ) -> None:
+        """Scroll the terrain under the player, turn the arrow and reposition the nearby blips."""
         if not self.root.enabled:
             return
         self.update_drag()
@@ -1345,7 +1352,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
             if not dep.is_depleted:
                 add_blip(dep.x, dep.z, 0.007, (238, 204, 118))
         for m in world.monsters:
-            if not m.alive or m.removed or getattr(m, "never_engages", False):
+            if not m.alive or m.removed or m.never_engages:
                 continue
             angry = m.temperament == "aggressive" or m.engaged
             add_blip(m.x, m.z, 0.009, (255, 78, 66) if angry else (255, 214, 86))

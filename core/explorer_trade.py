@@ -15,6 +15,7 @@ from assets.items.quest_items import is_quest_item
 from core.currency import Currency, format_copper
 from core.economy import catalog_display_value
 from core.inventory import Inventory, InventoryItem
+from core.diagnostics import note_swallowed
 
 EXPLORER_INTERACT_RADIUS: float = 4.2
 TRADE_GRID_COLS: int = 5
@@ -255,6 +256,7 @@ def _roll_explorer_resource_offers(
         try:
             it = spec.to_inventory_item(quantity=offer_qty, rng=rng)
         except Exception:
+            note_swallowed()
             continue
         if it is not None:
             it.quantity = offer_qty
@@ -299,6 +301,7 @@ def _roll_explorer_ephemeral_items(
         try:
             it = spec.to_inventory_item(quantity=1, rng=rng)
         except Exception:
+            note_swallowed()
             continue
         if it is None:
             continue

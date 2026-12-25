@@ -39,6 +39,7 @@ class TavernBarVisuals:
     """Manages the seated bar camera, interactive 3D cider glass, and minimal bar HUD."""
 
     def __init__(self, scene_root: Entity) -> None:
+        """Build the cider glass and the seated bar view, hidden until the player sits."""
         self.scene_root = scene_root
         self._cam_blend = 0.0
         self._seat_z = 0.0

@@ -102,6 +102,7 @@ class CosmeticPet:
         ground: GroundFn,
         collide: CollideFn | None = None,
     ) -> None:
+        """Follow the player with easing, sidestepping when crowded, and animate the idle and moving poses."""
         dt = max(0.0, min(0.1, float(dt)))
         if dt <= 0.0:
             return
@@ -201,10 +202,6 @@ class CosmeticPet:
             self.y = self.ground_y + h
         else:
             self.y = self.ground_y
-
-    @property
-    def height_above_ground(self) -> float:
-        return self.y - self.ground_y
 
     @property
     def is_sitting(self) -> bool:

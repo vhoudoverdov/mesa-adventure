@@ -21,6 +21,7 @@ class PadlockToggleButton:
         base_order: int = 32,
         locked: bool = True,
     ) -> None:
+        """Build a clickable padlock whose shackle opens when unlocked."""
         self._size = float(size)
         self._locked = bool(locked)
         pos3 = (position[0], position[1], position[2] if len(position) > 2 else 0.0)

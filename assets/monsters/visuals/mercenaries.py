@@ -68,13 +68,13 @@ def _drop_merc_weapons(vis, style: str, elapsed: float) -> None:
 
 def _apply_merc_ko(vis, m: Monster, hip_h: float) -> None:
     """Pose a fallen mercenary rig: kneel-then-face-plant or backward-fall collapse, held while it lingers."""
-    style = str(getattr(m, "ko_style", "") or "")
+    style = str(m.ko_style or "")
     if not style:
         _drop_merc_weapons(vis, "kneel", float(m.death_timer))
         vis.body_pivot.rotation = (-90.0 * min(1.0, m.death_timer / 0.45), 0.0, 0.0)
         return
-    _drop_merc_weapons(vis, style, float(getattr(m, "ko_timer", 0.0)))
-    pose = compute_ko_pose(style, float(getattr(m, "ko_timer", 0.0)), hip_h=hip_h, prone_hip_h=0.22)
+    _drop_merc_weapons(vis, style, float(m.ko_timer))
+    pose = compute_ko_pose(style, float(m.ko_timer), hip_h=hip_h, prone_hip_h=0.22)
     apply_ko_pose(pose, vis.body_pivot, vis.leg_l, vis.leg_r, vis.arm_l, vis.arm_r)
 
 
@@ -89,6 +89,7 @@ class BarbarianMercenaryVisual:
     REVIVE_HALO_Y = 2.14  # clears the horned helm
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Barbarian Mercenary rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.17
         self._parts: list[list] = []
@@ -222,6 +223,7 @@ class BarbarianMercenaryVisual:
                 break
 
     def _sync_equipped_gear(self) -> None:
+        """Rebuild the weapon, off hand and armour parts when the mercenary's equipment snapshot changes."""
         key = _merc_equip_snapshot(self.monster)
         if key == self._equipped_key:
             return
@@ -339,6 +341,7 @@ class BarbarianMercenaryVisual:
         self._was_flashing = None
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Barbarian Mercenary for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
@@ -408,7 +411,7 @@ class BarbarianMercenaryVisual:
                 swing = -72.0 * math.sin(m.attack_swing_timer * 10.0) if m.attack_swing_timer > 0.0 else (stride * 24.0)
                 self.arm_r.rotation = (swing, 0.0, 0.0)
 
-        apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+        apply_raised_arm_pose(self.arm_l, m.shield_raise)
 
         flashing = m.hit_flash_timer > 0.0
         if flashing != self._was_flashing:
@@ -420,7 +423,7 @@ class BarbarianMercenaryVisual:
                     ent.color = color.rgb32(255, 138, 128) if flashing else color.rgb32(*rgb)
 
         if self._weapon_tip_fx is not None:
-            swing_t = max(0.0, min(1.0, float(getattr(m, "attack_swing_timer", 0.0)) / 0.30))
+            swing_t = max(0.0, min(1.0, float(m.attack_swing_timer) / 0.30))
             animate_staff_tip_fx(self._weapon_tip_fx, time_s, phase=self._phase, cast_t=swing_t, flashing=flashing)
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
@@ -474,6 +477,7 @@ class RogueMercenaryVisual:
     _DEFAULT_LEG_RGB = (20, 22, 28)
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Rogue Mercenary rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.21
         self._parts: list[list] = []
@@ -598,6 +602,7 @@ class RogueMercenaryVisual:
                 break
 
     def _sync_equipped_gear(self) -> None:
+        """Rebuild the weapon, off hand and armour parts when the mercenary's equipment snapshot changes."""
         key = _merc_equip_snapshot(self.monster)
         if key == self._equipped_key:
             return
@@ -715,6 +720,7 @@ class RogueMercenaryVisual:
         self._last_visual_mode = None
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Rogue Mercenary for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
@@ -760,7 +766,7 @@ class RogueMercenaryVisual:
             self.arm_l.rotation = (-stride * 24.0, 0.0, 0.0)
             swing = -72.0 * math.sin(m.attack_swing_timer * 11.0) if m.attack_swing_timer > 0.0 else (stride * 24.0)
             self.arm_r.rotation = (swing, 0.0, 0.0)
-        apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+        apply_raised_arm_pose(self.arm_l, m.shield_raise)
 
         # Solid opaque dark leather normally; translucent shadow-stealth ONLY when stealth_active triggers!
         in_stealth = bool(getattr(m, "stealth_active", False))
@@ -792,7 +798,7 @@ class RogueMercenaryVisual:
                     ent.color = color.rgb32(*rgb)
 
         if self._weapon_tip_fx is not None:
-            swing_t = max(0.0, min(1.0, float(getattr(m, "attack_swing_timer", 0.0)) / 0.30))
+            swing_t = max(0.0, min(1.0, float(m.attack_swing_timer) / 0.30))
             tip_alpha = (
                 105
                 if phased
@@ -864,6 +870,7 @@ class HedgeMageMercenaryVisual:
     REVIVE_HALO_Y = 2.48  # clears the tall hat
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Hedge Mage Mercenary rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.19
         self._parts: list[list] = []
@@ -1074,6 +1081,7 @@ class HedgeMageMercenaryVisual:
         return created
 
     def _sync_equipped_gear(self) -> None:
+        """Rebuild the weapon, off hand and armour parts when the mercenary's equipment snapshot changes."""
         key = _merc_equip_snapshot(self.monster)
         if key == self._equipped_key:
             return
@@ -1193,6 +1201,7 @@ class HedgeMageMercenaryVisual:
         self._last_visual_mode = None
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Hedge Mage Mercenary for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
@@ -1255,7 +1264,7 @@ class HedgeMageMercenaryVisual:
                 self.arm_l.rotation = (-104.0 + math.sin(time_s * 9.0) * 4.0, 0.0, 14.0)
             else:
                 self.arm_l.rotation = (-stride * 24.0, 0.0, 0.0)
-                apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+                apply_raised_arm_pose(self.arm_l, m.shield_raise)
         _set_enabled(self.notes_root, notes_on)
 
         # Crystal glow: slow pulse, bright flare while casting, gray flicker when a spell misfires
@@ -1353,6 +1362,7 @@ class BardMercenaryVisual:
     _DEFAULT_LEG_RGB = (62, 92, 54)
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Bard Mercenary rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.17
         self._parts: list[list] = []
@@ -1502,6 +1512,7 @@ class BardMercenaryVisual:
                 break
 
     def _sync_equipped_gear(self) -> None:
+        """Rebuild the weapon, off hand and armour parts when the mercenary's equipment snapshot changes."""
         key = _merc_equip_snapshot(self.monster)
         if key == self._equipped_key:
             return
@@ -1595,6 +1606,7 @@ class BardMercenaryVisual:
         self._last_visual_mode = None
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Bard Mercenary for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         self._sync_equipped_gear()
         self.root.position = (m.x, m.y, m.z)
@@ -1630,10 +1642,10 @@ class BardMercenaryVisual:
             aim = -76.0 if m.attack_swing_timer > 0.0 else (stride * 22.0 - 20.0)
             self.arm_r.rotation = (aim, 0.0, 0.0)
             self.arm_l.rotation = (-stride * 22.0, 0.0, 0.0)
-            apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+            apply_raised_arm_pose(self.arm_l, m.shield_raise)
 
         # Occasional lightweight fluttering musical notes above Lirael when singing
-        singing = bool(getattr(m, "active_song_id", ""))
+        singing = bool(m.active_song_id)
         for idx, note in enumerate(self._song_notes):
             if singing:
                 cycle = (time_s * 0.45 + self._phase + idx * 0.5) % 2.2

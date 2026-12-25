@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from core.currency import Currency, format_copper
 from core.economy import scale_income
+from core.diagnostics import note_swallowed
 
 
 QUEST_CATEGORIES: tuple[str, ...] = (
@@ -171,10 +172,6 @@ class Quest:
         """True when all objectives / condition are met (ready to turn in)."""
         return self.check_completed()
 
-    @property
-    def is_ready_to_turn_in(self) -> bool:
-        return self.status == "active" and self.check_completed()
-
     # Convenience accessors for single-objective / notice-board compatibility
     @property
     def primary_objective(self) -> QuestObjective | None:
@@ -203,10 +200,6 @@ class Quest:
     @property
     def author(self) -> str:
         return self.giver
-
-    @property
-    def reward_xp(self) -> int:
-        return self.xp_reward
 
     def progress_summary(self) -> str:
         if not self.objectives:
@@ -369,7 +362,7 @@ class QuestLog:
             try:
                 self.deed_hook(kind, int(amount))
             except Exception:
-                pass
+                note_swallowed()
 
     def has_active(self, quest_id: str | None = None, template_id: str | None = None) -> bool:
         for q in self.active():
@@ -530,22 +523,6 @@ class QuestLog:
             amount=1,
         )
 
-    def record_dungeon_complete(
-        self,
-        dungeon_id: str,
-        *,
-        dungeon_name: str | None = None,
-        biome_id: str | None = None,
-    ) -> tuple[list[Quest], list[Quest]]:
-        """Convenience dispatcher for completing a dungeon."""
-        return self.record_progress(
-            "complete_dungeon",
-            target_id=dungeon_id,
-            target_name=dungeon_name,
-            biome_id=biome_id,
-            amount=1,
-        )
-
     def turn_in(
         self,
         quest_id: str,
@@ -575,21 +552,6 @@ class QuestLog:
             reward_bits.append(f"+{q.xp_reward} XP")
         reward_str = f" ({', '.join(reward_bits)})" if reward_bits else ""
         return True, f"Turned in '{q.title}'{reward_str}!", q
-
-    def complete(self, quest_id: str) -> bool:
-        """Backwards-compatible completion helper that removes the quest from active quests."""
-        q = self.get(quest_id)
-        if q is None or q.completed or q.status == "turned_in":
-            return False
-        q.status = "turned_in"
-        q.completed = True
-        self.quests = [item for item in self.quests if item.quest_id != quest_id]
-        if quest_id not in self.completed_ids:
-            self.completed_ids.append(quest_id)
-            if len(self.completed_ids) > 200:
-                del self.completed_ids[:-200]
-        self.completed_counts[q.template_id] = self.completed_counts.get(q.template_id, 0) + 1
-        return True
 
     def to_dict(self) -> dict[str, Any]:
         return {

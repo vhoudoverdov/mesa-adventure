@@ -745,6 +745,7 @@ class EmergenceManager:
     """Coordinates persistent world events, NPC mental states, Inn Pantry, and Tavern Records."""
 
     def __init__(self, seed: int | None = None) -> None:
+        """Create every off-screen simulation the living world owns and wire their shared providers."""
         self.rng = random.Random(seed)
         self.world_events: list[str] = []
         self.npc_states: dict[str, NPCMentalState] = {}
@@ -1765,8 +1766,8 @@ class EmergenceManager:
         nearby = [
             m
             for m in monsters
-            if getattr(m, "alive", False)
-            and not getattr(m, "removed", False)
+            if m.alive
+            and not m.removed
             and ((m.x - px) ** 2 + (m.z - pz) ** 2) <= r2_lim
         ]
         if not nearby:
@@ -1783,7 +1784,7 @@ class EmergenceManager:
         # Diurnal vs. nocturnal critter rhythm (butterflies/squirrels rest longer at night; fireflies/moths dance livelier!)
         is_night = phase_name in ("NIGHT", "SUNSET")
         for m in nearby:
-            if getattr(m, "engaged", False) or not hasattr(m, "_wander_wait"):
+            if m.engaged or not hasattr(m, "_wander_wait"):
                 continue
             if is_night and m.species_id in ("butterfly", "squirrel"):
                 if m._wander_wait < 1.2:
@@ -1832,7 +1833,7 @@ class EmergenceManager:
                         break
 
         # Herd co-location (2 Hz, <=35u): horses naturally stay loosely co-located (~4-11u apart) without clumping!
-        horses = [m for m in nearby if m.species_id == "brown_horse" and not getattr(m, "engaged", False)]
+        horses = [m for m in nearby if m.species_id == "brown_horse" and not m.engaged]
         if len(horses) >= 2:
             for i, ha in enumerate(horses):
                 for hb in horses[i + 1 :]:
@@ -1888,6 +1889,7 @@ class EmergenceManager:
         }
 
     def load_dict(self, data: Any) -> None:
+        """Restore the living world from saved data, keeping defaults for anything missing or malformed."""
         if not isinstance(data, dict):
             return
         self.world_events = [str(e) for e in data.get("world_events", [])][-MAX_WORLD_EVENTS:]

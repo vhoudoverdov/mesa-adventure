@@ -1768,11 +1768,6 @@ class MMOSimulator:
             self._recent_idle.pop(0)
         return line, is_economy_dialogue(line, em_ctx)
 
-    def _generate_explorer_chat_line(self, sp: SimulatedPlayer, phase_name: str) -> str:
-        """Synthesize a fresh emergent line for `sp` combining local biome, personality, and world state."""
-        line, _ = self._generate_explorer_chat(sp, phase_name)
-        return line
-
     def explorer_say(
         self,
         sp: SimulatedPlayer,
@@ -1887,26 +1882,6 @@ class MMOSimulator:
                     )
                 )
         return reacted
-
-    def notify_local_player_wave(self, px: float, pz: float) -> str:
-        """Called when the local player presses [Y] to wave/say hi; nearby wanderers react!"""
-        b_name = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)].split()[0].title()
-        self.push_dialogue(sender="You", biome=b_name, text="waves! o/", rgb=(124, 242, 184))
-
-        replied = 0
-        for sp in self.players:
-            dist = math.hypot(sp.x - px, sp.z - pz)
-            if dist < 14.0:
-                # Turn toward player, do a happy little hop, and reply!
-                if sp.state not in ("fish_wait", "fish_bite"):
-                    sp.facing_deg = math.degrees(math.atan2(px - sp.x, pz - sp.z))
-                    if sp.grounded:
-                        sp.vy = 5.4
-                        sp.grounded = False
-                if replied < 2:
-                    self._say(sp, self.rng.choice(_WAVE_REPLY_LINES), duration=3.8, to_log=True)
-                    replied += 1
-        return "You waved to nearby explorers!"
 
     def notify_local_player_catch(
         self,
@@ -2036,6 +2011,7 @@ class MMOSimulator:
         local_is_fishing: bool = False,
         suppress_virtual_chat: bool = False,
     ) -> None:
+        """Advance the simulated explorers: movement, professions, emotes and staggered chat, cheaply for distant ones."""
         dt = min(dt, 0.05)
         self.elapsed += dt
         self._remote_chat_cooldown = max(0.0, self._remote_chat_cooldown - dt)

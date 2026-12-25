@@ -37,6 +37,7 @@ from typing import Any, Callable
 from core.currency import Currency, format_copper
 from core.economy import FOREST_TOLL_COPPER
 from core.explorer_trade import TRADE_GRID_SLOTS, ExplorerTradeSession, item_trade_value_copper
+from core.diagnostics import note_swallowed
 
 # --- Tunables ----------------------------------------------------------------------------------------------------
 FENCE_FEE_COPPER: int = FOREST_TOLL_COPPER + 30   # door fee: a little dearer than the Forestmen's toll
@@ -198,10 +199,6 @@ def hot_hours_left(item: Any) -> float:
     return max(0.0, until - now_hours())
 
 
-def is_hot(item: Any) -> bool:
-    return hot_hours_left(item) > 0.0
-
-
 def mark_hot(item: Any) -> float:
     """Stamp `item` hot; returns the hours of cooldown applied."""
     hrs = hot_hours_for(item)
@@ -237,7 +234,7 @@ def _thief_pool(t: Thief) -> list[tuple[str, int, str]]:
                     it = cat_map[iid]
                     out.append((iid, int(getattr(it, "value_copper", 0) or 0), _rarity_id(getattr(it, "rarity", "common"))))
         except Exception:  # pragma: no cover
-            pass
+            note_swallowed()
     # Sacred pieces never turn up on a back-corner shelf.
     return [r for r in out if r[1] > 0 and r[2] != "sacred"]
 
@@ -445,7 +442,7 @@ class BlackMarketSim:
                 try:
                     item_market.reinstate_item(InventoryItem.from_dict(dict(raw)), None)
                 except Exception:  # pragma: no cover - a bad row must not wedge the sim
-                    pass
+                    note_swallowed()
             self._returns = []
         if caravans is not None and hasattr(caravans, "pop_seized"):
             for c in caravans.pop_seized():
@@ -519,11 +516,6 @@ class BlackMarketSim:
         self.pass_until = self.clock_h + hours_until_dawn(time_of_day)
 
     # --- shelf -----------------------------------------------------------------------------------------------
-    def entry_by_uid(self, uid: str) -> dict[str, Any] | None:
-        for e in self.shelf:
-            if e["uid"] == uid:
-                return e
-        return None
 
     def thief_name(self, entry: dict[str, Any]) -> str:
         t = THIEF_BY_ID.get(str(entry.get("thief", "")))
@@ -734,7 +726,3 @@ class FenceTradeSession(ExplorerTradeSession):
         self.completed = True
         self.status_message = "Done. Those are hot: the Auction House will not take them for a while."
         return True, self.status_message
-
-
-def format_fee() -> str:
-    return format_copper(FENCE_FEE_COPPER)

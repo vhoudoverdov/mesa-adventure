@@ -218,6 +218,7 @@ class TavernDartsVisuals:
         camera.rotation = (pitch, yaw, 0.0)
 
     def update(self, dt: float, session: TavernDartsSession, currency: Currency) -> None:
+        """Drive the darts camera, crosshair, flying darts and score bars for the running session."""
         if not session.is_active:
             return
 

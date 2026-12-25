@@ -97,9 +97,6 @@ class CharacterProgression:
     allocated_stats: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
     focus: tuple[str, ...] = ()
 
-    def xp_to_next_level(self) -> int:
-        return xp_needed_for_next_level(self.level)
-
     def add_xp(self, amount: int) -> LevelUpResult:
         """Grant XP (>= 0), applying level-ups exactly like `PlayerProfile.add_xp` (1 stat point per level)."""
         gained = max(0, int(amount))
@@ -461,23 +458,6 @@ def monster_taxonomy_for(
     eff_hp = max(5.0, float(max_hp) + float(attack_damage) * 1.2)
     est_level = max(MIN_LEVEL, min(MAX_LEVEL, int(round(1.0 + math.log(eff_hp / 5.0) / math.log(1.045)))))
     return _spec(est_level, max(MIN_LEVEL, est_level - 1), min(MAX_LEVEL, est_level + 1), role=role, rank=rank)
-
-
-def monster_level_and_xp(
-    species_id: str,
-    *,
-    max_hp: int = 5,
-    attack_damage: int = 1,
-    never_engages: bool = False,
-) -> tuple[int, int]:
-    """Return `(monster_level, base_xp)` for `species_id`, falling back cleanly for custom subclasses."""
-    spec = monster_taxonomy_for(
-        species_id,
-        max_hp=max_hp,
-        attack_damage=attack_damage,
-        never_engages=never_engages,
-    )
-    return (spec.base_level, spec.base_xp)
 
 
 def scaled_monster_xp(base_xp: int, monster_level: int, player_level: int) -> int:

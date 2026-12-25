@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from assets.items.base import FishingRodItem, HerbalismSickleItem, ItemRarity, PickaxeItem
+from core.diagnostics import note_swallowed
 
 TOOL_TIER_LABELS: dict[int, str] = {
     1: "Tier 1 (Starter)",
@@ -220,7 +221,7 @@ def tool_tier_of_item(inv_item) -> int:
         if cat is not None:
             return max(1, int(getattr(cat, "tool_tier", 1) or 1))
     except Exception:
-        pass
+        note_swallowed()
     return 1
 
 

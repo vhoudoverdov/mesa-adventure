@@ -143,7 +143,7 @@ class Tesseract(Fiend):
         for m in monsters:
             if not m.alive or m.removed or m.never_engages or not m.is_spell_targetable or not self.is_friendly_monster(m):
                 continue
-            if getattr(m, "is_shadow_warded", False):
+            if m.is_shadow_warded:
                 continue
             d = math.hypot(m.x - self.x, m.z - self.z)
             if d <= best_d:

@@ -6,12 +6,14 @@ from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
+from assets.monsters.visuals._common import _PartBuilder
 
 
 class BadgerVisual:
     """Squat, stocky low-poly 3D Badger carrying a sharp 3-pronged Trident and an Iron-Rimmed Shield."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Badger rig under `world_root`, with its ground shadow."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -175,6 +177,7 @@ class BadgerVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Badger for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -301,6 +304,7 @@ class HedgehogVisual(BadgerVisual):
     """Low-poly Hedgehog Pikeman: thimble helmet and long pike, swapping to a spiny ball while curled."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Hedgehog rig under `world_root`, with its ground shadow."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -423,6 +427,7 @@ class BearVisual:
     _SNOUT_TAN = (114, 80, 52)
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Bear rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -539,6 +544,7 @@ class BearVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Bear for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -656,6 +662,7 @@ class MushroomVisual:
     """Short, plump blocky Mushroom Hollow creature with orbiting golden-yellow magic sparkles."""
 
     def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        """Build the Mushroom rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
@@ -762,6 +769,7 @@ class MushroomVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Mushroom for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -881,6 +889,7 @@ class RedSalamanderVisual:
     """Solitary aggressive crimson-and-black Lantern Fen salamander with slithering S-curve body & tail."""
 
     def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        """Build the Red Salamander rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -968,6 +977,7 @@ class RedSalamanderVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Red Salamander for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
@@ -1063,6 +1073,7 @@ class GoblinVisual:
     """Scrappy, agile green-skinned Caldera Goblin with long pointed ears, red eyes, shabby cloth rags, and a Small Club."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Goblin rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1185,6 +1196,7 @@ class GoblinVisual:
             destroy(e)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Goblin for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1266,6 +1278,7 @@ class OrcVisual:
     """Tall, broad-shouldered dark-green Caldera Orc clad in forged iron armor with red eyes, tusks, and a Large Sword."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Orc rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1399,6 +1412,7 @@ class OrcVisual:
             destroy(e)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Orc for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1498,6 +1512,7 @@ class HorseVisual:
     _EYE = (14, 14, 16)            # Glossy black eyes
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Horse rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1634,6 +1649,7 @@ class HorseVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Horse for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1743,10 +1759,11 @@ class BrownHorseVisual(HorseVisual):
     _EYE = (10, 10, 12)
 
 
-class ChapelGuardianVisual:
+class ChapelGuardianVisual(_PartBuilder):
     """Towering gray/dark-gray winged stone gargoyle wielding a massive double-bit Great Axe."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Chapel Guardian rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1756,20 +1773,7 @@ class ChapelGuardianVisual:
         self._was_enraged: bool = False
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         stone_hi = (146, 150, 158)
         stone_mid = (112, 116, 124)
@@ -1861,6 +1865,7 @@ class ChapelGuardianVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Chapel Guardian for this frame: walk cycle, attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1940,7 +1945,7 @@ class ChapelGuardianVisual:
             _set_enabled(self.label_text, False)
 
 
-class YetiVisual:
+class YetiVisual(_PartBuilder):
     """Towering woolly snow-white & frost-slate Alpine brute (~gargoyle size, unarmed pure melee)."""
 
     PLATE_Y: float = 2.55
@@ -1948,6 +1953,7 @@ class YetiVisual:
     SHADOW_SCALE: float = 1.38
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Yeti rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
@@ -1956,20 +1962,7 @@ class YetiVisual:
         self._was_flashing: bool = False
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         fur_bright = (238, 244, 250)
         fur_mid = (206, 218, 232)
@@ -2041,6 +2034,7 @@ class YetiVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Yeti for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed or dist2 > 70.0 * 70.0:
@@ -2127,6 +2121,7 @@ class YetiPatriarchVisual(YetiVisual):
     }
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Yeti Patriarch rig under `world_root`, with its ground shadow."""
         super().__init__(monster, world_root, ui_root)
         recolored: list[tuple[Entity, tuple[int, int, int]]] = []
         for ent, rgb in self._parts:
@@ -2195,10 +2190,11 @@ class YetiPatriarchVisual(YetiVisual):
                 part((kx * 0.10, -1.04, 0.28), (0.06, 0.08, 0.10), horn_ice, arm)
 
 
-class SnowWolfVisual:
+class SnowWolfVisual(_PartBuilder):
     """Sleek snow-white & silver-gray quadruped Alpine Snow Wolf with pointed ears & bushy tail."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Snow Wolf rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -2207,20 +2203,7 @@ class SnowWolfVisual:
         self._was_flashing: bool = False
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         fur_white = (234, 240, 248)
         fur_silver = (188, 198, 212)
@@ -2286,6 +2269,7 @@ class SnowWolfVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Snow Wolf for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed or dist2 > 68.0 * 68.0:

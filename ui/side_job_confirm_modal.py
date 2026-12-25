@@ -28,6 +28,7 @@ class SideJobConfirmModal:
         self.root = Entity(parent=camera.ui, position=(0.0, 0.03), enabled=False)
 
     def _ensure_built(self) -> None:
+        """Build the side-job confirmation dialog on first use."""
         if self._built:
             return
         self._built = True

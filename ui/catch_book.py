@@ -386,14 +386,6 @@ class CatchBookUI:
         return HABITAT_NAMES.get(e.biome) or BIOME_DISPLAY_NAMES.get(e.biome, e.biome.title())
 
     @staticmethod
-    def _swatch_rgb(e) -> tuple[int, int, int]:
-        for attr in ("body_rgb", "base_rgb", "petal_rgb", "broth_rgb", "color_rgb", "primary_rgb"):
-            v = getattr(e, attr, None)
-            if v is not None:
-                return tuple(v)
-        return (140, 120, 90)
-
-    @staticmethod
     def _short_name(e) -> str:
         if isinstance(e, PetSpec):
             return e.nickname
@@ -786,6 +778,7 @@ class CatchBookUI:
         self.refresh()
 
     def _rebuild_3d_specimen(self) -> None:
+        """Replace the rotating 3D specimen with the model for the selected entry."""
         if self._specimen_root is not None:
             destroy(self._specimen_root)
             self._specimen_root = None
@@ -993,6 +986,7 @@ class CatchBookUI:
         self._rebuild_3d_specimen()
 
     def update(self, dt: float, time_s: float) -> None:
+        """Drive the Catch Book studio camera, scrollbar dragging and specimen animation while it is open."""
         if not self.is_open:
             return
 

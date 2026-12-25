@@ -66,6 +66,7 @@ class LootChestVisual:
     """3D riveted metal treasure chest that bursts open with bouncing 3D loot when shattered."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Loot Chest rig under `world_root`, with its ground shadow, nameplate."""
         self.monster = monster
         self.world_root = world_root
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z), rotation_y=monster.facing_deg)

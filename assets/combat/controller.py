@@ -30,6 +30,7 @@ from core.emergence import (
     MonsterReactionRule,
     evaluate_monster_reactions,
 )
+from core.diagnostics import note_swallowed
 
 
 def has_line_of_sight(
@@ -193,7 +194,7 @@ class CombatController:
         r = rng or random
         self._scrounge_clock += dt
         for m in monsters:
-            if m.alive or getattr(m, "is_player_ally", False) or m.species_id == "loot_chest":
+            if m.alive or m.is_player_ally or m.species_id == "loot_chest":
                 continue
             if m.id in self._scrounge_seen_ids:
                 continue
@@ -371,9 +372,9 @@ class CombatController:
         hostiles_engaged = any(
             m.alive
             and not m.removed
-            and not getattr(m, "is_player_ally", False)
-            and getattr(m, "family", "") != "destructible"
-            and not getattr(m, "never_engages", False)
+            and not m.is_player_ally
+            and m.family != "destructible"
+            and not m.never_engages
             and m.engaged
             for m in monsters
         )
@@ -686,9 +687,9 @@ class CombatController:
                 )
 
             for m in monsters:
-                if not m.alive or m.removed or m is chest or not getattr(m, "is_spell_targetable", True):
+                if not m.alive or m.removed or m is chest or not m.is_spell_targetable:
                     continue
-                if math.hypot(m.x - cx, m.z - cz) <= stop_r + float(getattr(m, "collision_radius", 0.42)):
+                if math.hypot(m.x - cx, m.z - cz) <= stop_r + float(m.collision_radius):
                     if m.apply_stop(dur_s):
                         events.append(
                             CombatEvent(
@@ -724,9 +725,9 @@ class CombatController:
             for m in list(monsters):
                 if not m.alive or m.removed or m is chest or getattr(m, "is_locked", False):
                     continue
-                if math.hypot(m.x - cx, m.z - cz) <= nova_r + float(getattr(m, "collision_radius", 0.42)):
+                if math.hypot(m.x - cx, m.z - cz) <= nova_r + float(m.collision_radius):
                     actual, killed = m.take_damage(self._scale_hit_on(m, dmg, dmg_type, cx, cz, events), cx, cz, knockback=3.2)
-                    if getattr(m, "last_hit_phased", False):
+                    if m.last_hit_phased:
                         events.append(
                             CombatEvent(
                                 kind="miss",
@@ -740,12 +741,12 @@ class CombatController:
                             )
                         )
                     elif killed:
-                        if getattr(m, "is_player_ally", False):
+                        if m.is_player_ally:
                             self._finalize_dead_ally(m, events)
                         else:
                             is_chest = m.species_id == "loot_chest"
                             if not is_chest:
-                                if getattr(m, "family", "") != "critter":
+                                if m.family != "critter":
                                     self.total_defeated += 1
                                 dropped_c = roll_monster_currency_drop(m, rng=r)
                                 if dropped_c > 0:
@@ -765,7 +766,7 @@ class CombatController:
                                     message=f"{caster_label}'s {spell.name} defeated {m.name} (-{actual} dmg)!",
                                     monster_species_id=m.species_id,
                                     monster_level=m.level,
-                                    monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
+                                    monster_xp_reward=0 if m.is_player_ally else m.xp_reward,
                                 )
                             )
                     else:
@@ -858,7 +859,7 @@ class CombatController:
         if self.hp > 0 and not self.is_ko and math.hypot(px - cx, pz - cz) <= proj_r:
             targets.append((px, py + 0.9, pz))
         for m in monsters:
-            if m.alive and not m.removed and m is not chest and getattr(m, "is_spell_targetable", True):
+            if m.alive and not m.removed and m is not chest and m.is_spell_targetable:
                 if math.hypot(m.x - cx, m.z - cz) <= proj_r:
                     targets.append((m.x, m.y + 0.9, m.z))
         if not targets:
@@ -889,7 +890,7 @@ class CombatController:
 
     def _finalize_dead_ally(self, ally: Monster, events: list[CombatEvent]) -> None:
         """Handle mercenary death (the merc is marked fallen by `main`, keeping its gear; revived by Brother Aldric) or summon removal idempotently."""
-        if getattr(ally, "is_mercenary", False):
+        if ally.is_mercenary:
             if getattr(ally, "_death_dropped", False):
                 return
             ally._death_dropped = True
@@ -910,9 +911,9 @@ class CombatController:
                     message=f"{ally.name} has fallen in battle! Brother Aldric can revive them; their gear is kept.",
                 )
             )
-        elif getattr(ally, "is_summoned", False):
+        elif ally.is_summoned:
             # Same shrink-out used when a summon expires, instead of vanishing instantly.
-            if not getattr(ally, "is_dissipating", False):
+            if not ally.is_dissipating:
                 ally.begin_summon_dissipate()
                 for bm in self.beams:
                     if bm.owner_id == ally.id:
@@ -921,11 +922,11 @@ class CombatController:
     def _tick_dead_ally(self, ally: Monster, dt: float, events: list[CombatEvent]) -> None:
         """Advance a fallen companion: mercenaries play their KO collapse then linger; summons shrink away."""
         self._finalize_dead_ally(ally, events)
-        if getattr(ally, "is_mercenary", False):
+        if ally.is_mercenary:
             ally.ko_timer += max(0.0, float(dt))
             if ally.ko_timer >= ko_duration(ally.ko_style) + MERC_CORPSE_LINGER:
                 ally.removed = True
-        elif getattr(ally, "is_dissipating", False):
+        elif ally.is_dissipating:
             if ally.tick_summon_dissipate(dt):
                 ally.removed = True
 
@@ -953,8 +954,8 @@ class CombatController:
 
         Higher rarities are increasingly sporadic; elites and apex guardians have higher drop odds.
         """
-        sp_id = str(getattr(monster, "species_id", "") or "")
-        fam = str(getattr(monster, "family", "") or "")
+        sp_id = str(monster.species_id or "")
+        fam = str(monster.family or "")
         if sp_id == "loot_chest":
             return []
 
@@ -991,7 +992,7 @@ class CombatController:
             "runeforge_sentinel",
             "lich",
         }
-        m_lvl = int(getattr(monster, "level", 1) or 1)
+        m_lvl = int(monster.level or 1)
 
         if sp_id in apex_ids:
             chance = 1.0
@@ -1252,8 +1253,8 @@ class CombatController:
     def _monster_status_kill(self, m: Monster, events: list[CombatEvent], label: str, damage_type: str = "nature") -> None:
         """Pay out a monster that a poison tick just killed (loot + XP once; allies/charmed foes give nothing)."""
         m.status_killed = False
-        if getattr(m, "is_player_ally", False):
-            if getattr(m, "is_mercenary", False) or getattr(m, "is_summoned", False):
+        if m.is_player_ally:
+            if m.is_mercenary or m.is_summoned:
                 events.append(
                     CombatEvent(kind="hit", damage=0, damage_type=damage_type, x=m.x, y=m.y + 1.5, z=m.z,
                                 target_name=m.name, message=f"{m.name} succumbs to {label}!")
@@ -1289,7 +1290,7 @@ class CombatController:
             )
         if m.status_killed:
             self._monster_status_kill(m, events, "poison")
-        elif lost > 0 and not getattr(m, "is_player_ally", False):
+        elif lost > 0 and not m.is_player_ally:
             events.append(
                 CombatEvent(kind="hit", damage=lost, damage_type="nature", x=m.x, y=m.y + 1.5, z=m.z, target_name=m.name,
                             message=f"{m.name} writhes from poison for {lost} nature dmg ({m.hp}/{m.max_hp} HP)")
@@ -1355,7 +1356,7 @@ class CombatController:
             msg = f"{target.name} {detail or 'shrugs off ' + spell.name}! {note}"
         if kind == "charm" and ok:
             _threat.note_cc(target, _threat.PLAYER_ID)
-        elif ok and kind in ("frailty", "silence") and not getattr(target, "is_player_ally", False):
+        elif ok and kind in ("frailty", "silence") and not target.is_player_ally:
             target.engaged = True
             _threat.note_cc(target, _threat.PLAYER_ID)
         events.append(CombatEvent(kind="debuff", damage=0, damage_type="magic", x=target.x, y=target.y + 1.6, z=target.z,
@@ -1400,7 +1401,7 @@ class CombatController:
         if not self.weapon.consume_spell_charge():
             return
         note = f"[{self.weapon.current_charges}/{self.weapon.max_charges} charges]"
-        allies = [m for m in monsters if getattr(m, "is_player_ally", False) and m.alive and not m.removed
+        allies = [m for m in monsters if m.is_player_ally and m.alive and not m.removed
                   and math.hypot(m.x - px, m.z - pz) <= spell.cast_range]
         message = f"Cast {spell.name} {note}"
         if kind in ("heal_party", "heal_chain"):
@@ -1437,7 +1438,7 @@ class CombatController:
                 label = trap.name if trap is not None else ("Locked" if getattr(chest, "is_locked", False) else "Treasure")
                 events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.6, z=chest.z, target_name=chest.name,
                                           message=f"Detected: {label} ({chest.name}, {math.hypot(chest.x - px, chest.z - pz):.0f}u)"))
-            foes = sum(1 for m in monsters if m.alive and not m.removed and not getattr(m, "is_player_ally", False)
+            foes = sum(1 for m in monsters if m.alive and not m.removed and not m.is_player_ally
                        and m.species_id != "loot_chest" and math.hypot(m.x - px, m.z - pz) <= spell.reach)
             message = f"Cast {spell.name}: {len(chests)} chest(s) and {foes} foe(s) within {int(spell.reach)}u {note}"
         x, z = destination if destination is not None else (px, pz)
@@ -1466,9 +1467,9 @@ class CombatController:
     def _splash_monsters(self, bolt: MagicProjectile, monsters: list[Monster], events: list, *, exclude) -> None:
         """Impact burst of a player projectile: `splash_damage` to every other foe within `splash_radius`."""
         for m in monsters:
-            if m is exclude or not m.alive or m.removed or getattr(m, "is_player_ally", False) or getattr(m, "is_locked", False):
+            if m is exclude or not m.alive or m.removed or m.is_player_ally or getattr(m, "is_locked", False):
                 continue
-            if math.hypot(m.x - bolt.x, m.z - bolt.z) > bolt.splash_radius + float(getattr(m, "collision_radius", 0.45)):
+            if math.hypot(m.x - bolt.x, m.z - bolt.z) > bolt.splash_radius + float(m.collision_radius):
                 continue
             if not self._clear(bolt.x, bolt.z, m.x, m.z):
                 continue
@@ -1648,7 +1649,7 @@ class CombatController:
                 depleted_note = " (Depleted)" if rem <= 0 else ""
                 allies_here = [
                     am for am in monsters
-                    if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+                    if am.is_player_ally and am.alive and not am.removed
                 ]
                 res = tomb_dungeon.unwind_room(current_room_id, extra_allies=allies_here)
                 self.last_unwind_result = res
@@ -1848,7 +1849,7 @@ class CombatController:
                 allies_buffed = 0
                 c_range = max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
                 for am in monsters:
-                    if not getattr(am, "is_player_ally", False) or not am.alive or am.removed:
+                    if not am.is_player_ally or not am.alive or am.removed:
                         continue
                     if math.hypot(am.x - px, am.z - pz) <= c_range:
                         apply_beneficial_spell_to_monster(spell, am, rng=rng)
@@ -1994,9 +1995,9 @@ class CombatController:
                 )
             )
             for m in monsters:
-                if not m.alive or m.removed or getattr(m, "is_player_ally", False):
+                if not m.alive or m.removed or m.is_player_ally:
                     continue
-                if (math.hypot(m.x - px, m.z - pz) <= nova_r + float(getattr(m, "collision_radius", 0.45))
+                if (math.hypot(m.x - px, m.z - pz) <= nova_r + float(m.collision_radius)
                         and has_line_of_sight(world, px, pz, m.x, m.z)):
                     if getattr(m, "is_locked", False):
                         m.take_damage(dmg, px, pz, knockback=0.0)
@@ -2050,7 +2051,7 @@ class CombatController:
                                 message=f"Defeated {m.name} with {spell.name} (-{actual} dmg)!",
                                 monster_species_id=m.species_id,
                                 monster_level=m.level,
-                                monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
+                                monster_xp_reward=0 if m.is_player_ally else m.xp_reward,
                             )
                         )
                     else:
@@ -2201,8 +2202,8 @@ class CombatController:
             or target is None
             or not target.alive
             or target.removed
-            or getattr(target, "is_player_ally", False)
-            or not getattr(target, "is_spell_targetable", True)
+            or target.is_player_ally
+            or not target.is_spell_targetable
             or math.hypot(target.x - px, target.z - pz) > bm.max_range
         ):
             bm.alive = False
@@ -2395,7 +2396,7 @@ class CombatController:
                     if a_dt:
                         dmg_type = a_dt
             except Exception:
-                pass
+                note_swallowed()
             dmg = max(1, self.weapon.roll_damage(r) + ammo_bonus + ammo_armor_pierce + self.player_stats.ranged_damage_bonus)
 
             yaw_rad = math.radians(facing_deg)
@@ -2410,7 +2411,7 @@ class CombatController:
             best_m = None
             best_score = 1e9
             for m in monsters:
-                if not m.alive or m.removed or getattr(m, "is_player_ally", False):
+                if not m.alive or m.removed or m.is_player_ally:
                     continue
                 mdx = m.x - px
                 mdz = m.z - pz
@@ -2489,7 +2490,7 @@ class CombatController:
         hit_any = False
         alerted_messages: set[str] = set()
         for m in monsters:
-            if not m.alive or getattr(m, "is_player_ally", False):
+            if not m.alive or m.is_player_ally:
                 continue
             if (self.weapon.can_hit(px, pz, facing_deg, m.x, m.z, target_radius=m.collision_radius)
                     and has_line_of_sight(world, px, pz, m.x, m.z)):
@@ -2591,7 +2592,7 @@ class CombatController:
                             message=msg_k,
                             monster_species_id=m.species_id,
                             monster_level=m.level,
-                            monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
+                            monster_xp_reward=0 if m.is_player_ally else m.xp_reward,
                         )
                     )
                 else:
@@ -2695,7 +2696,7 @@ class CombatController:
 
     def _scale_hit_on(self, victim, dmg: int, damage_type: str | None, from_x: float, from_z: float, events: list) -> int:
         """Elemental scaling for a hit on any monster: party allies use incoming affinity + Song resist, hostiles the full hook."""
-        if getattr(victim, "is_player_ally", False):
+        if victim.is_player_ally:
             return scale_incoming_elemental(victim, dmg, damage_type)
         return self._elemental_scale(victim, dmg, damage_type, from_x, from_z, events)
 
@@ -2708,7 +2709,7 @@ class CombatController:
         """Walk a fighter whose view is blocked toward its target, sliding round the obstacle, instead of
         letting it hold a standoff distance behind cover forever."""
         dist = math.hypot(tx - x, tz - z)
-        speed = float(getattr(m, "move_speed", 0.0) or getattr(m, "RETREAT_SPEED", 0.0))  # planted snipers report 0
+        speed = float(m.move_speed or getattr(m, "RETREAT_SPEED", 0.0))  # planted snipers report 0
         if speed <= 0.0 or dist <= 1.2:
             return
         # A probe as wide as a bolt, and a short commitment once blocked, so a sniper does not dither at the edge
@@ -2741,6 +2742,7 @@ class CombatController:
         damage_type: str = "physical",
         player_effects=None,
     ) -> None:
+        """Damage the player after grace, resistances, armour, block and wards, logging the hit and any knock-out."""
         if dmg_in <= 0 or self.hurt_grace_timer > 0.0:
             return
         dt_l = (damage_type or "physical").lower().strip()
@@ -2845,17 +2847,6 @@ class CombatController:
             return True
         return cls._is_physical_damage(getattr(bolt, "damage_type", "magic"), getattr(bolt, "spell_id", ""))
 
-    @staticmethod
-    def apply_taunt(src_id: str, monsters: list[Monster], x: float, z: float, radius: float = 9.0) -> int:
-        """Taunt: big threat bump + forced re-evaluation (and switch-lock break) on hostiles within `radius`."""
-        hit = [
-            m for m in monsters
-            if m.alive and not m.removed and not getattr(m, "is_player_ally", False)
-            and math.hypot(m.x - x, m.z - z) <= radius
-        ]
-        _threat.taunt(hit, src_id)
-        return len(hit)
-
     def _damage_party_ally(
         self,
         ally: Monster,
@@ -2883,7 +2874,7 @@ class CombatController:
             src = next((h for h in hostiles if h.id == src), None)
         if src is not None and not isinstance(src, str) and getattr(src, "alive", False) and not getattr(src, "is_player_ally", False):
             _threat.note_hit_on(src, ally.id)
-        if getattr(ally, "last_hit_phased", False):
+        if ally.last_hit_phased:
             events.append(
                 CombatEvent(kind="miss", damage=0, damage_type=damage_type, x=ally.x, y=ally.y + 1.5, z=ally.z,
                             target_name=ally.name, message=f"{ally.name} phased through {source_name}!")
@@ -2917,7 +2908,7 @@ class CombatController:
         damage is never reflected (callers filter it first). A caster that is gone or dead absorbs nothing: the
         spell simply fizzles against the reflective hide.
         """
-        if not getattr(victim, "reflects_magic", False) or not victim.alive:
+        if not victim.reflects_magic or not victim.alive:
             return False
         dmg = max(1, int(damage))
         victim.hit_flash_timer = 0.24
@@ -2962,7 +2953,7 @@ class CombatController:
         if killed:
             if getattr(caster, "is_player_ally", False):
                 self._finalize_dead_ally(caster, events)
-            elif getattr(victim, "is_player_ally", False):
+            elif victim.is_player_ally:
                 self._handle_ally_kill(victim, caster, actual, damage_type, events, verb="reflected magic into")
         else:
             events.append(
@@ -3011,7 +3002,7 @@ class CombatController:
                 message=f"{ally.name} {verb} {victim.name} (-{actual_dmg} dmg)!",
                 monster_species_id=victim.species_id,
                 monster_level=victim.level,
-                monster_xp_reward=0 if getattr(victim, "is_player_ally", False) else victim.xp_reward,
+                monster_xp_reward=0 if victim.is_player_ally else victim.xp_reward,
             )
         )
 
@@ -3042,13 +3033,13 @@ class CombatController:
             self._tick_dead_ally(ally, dt, events)
             return
 
-        if getattr(ally, "is_dissipating", False):
+        if ally.is_dissipating:
             if ally.tick_summon_dissipate(dt):
                 ally.hp = 0
                 ally.removed = True
             return
 
-        if getattr(ally, "is_mercenary", False) and getattr(ally, "_stowed_ranged_item", None) is not None:
+        if ally.is_mercenary and getattr(ally, "_stowed_ranged_item", None) is not None:
             resumed = ally.try_resume_ranged_weapon()
             if resumed is not None:
                 events.append(
@@ -3063,7 +3054,7 @@ class CombatController:
                 )
 
         # Temporary summon expiry (Tesseract-style shrink-out dissipation rather than instant pop)
-        if getattr(ally, "is_summoned", False) and (getattr(ally, "summon_lifetime", None) or 0.0) > 0.0:
+        if ally.is_summoned and (ally.summon_lifetime or 0.0) > 0.0:
             ally.summon_lifetime -= dt
             if ally.summon_lifetime <= 0.0:
                 ally.begin_summon_dissipate()
@@ -3086,7 +3077,7 @@ class CombatController:
         ally.tick_summon_materialize(dt)
         ally.hit_flash_timer = max(0.0, ally.hit_flash_timer - dt)
         ally.tick_restorative_effects(dt)
-        if getattr(ally, "is_stopped", False):
+        if ally.is_stopped:
             ally.vx = 0.0
             ally.vz = 0.0
             return
@@ -3108,7 +3099,7 @@ class CombatController:
             ally.vz *= decay
 
         # Inverted support spells: cast healing / blessings / regen / wards on the PLAYER!
-        if hasattr(ally, "heal_spell") and hasattr(ally, "_heal_cd") and not getattr(ally, "is_silenced", False):
+        if hasattr(ally, "heal_spell") and hasattr(ally, "_heal_cd") and not ally.is_silenced:
             if ally._heal_cd > 0.0:
                 ally._heal_cd = max(0.0, ally._heal_cd - dt)
             sp = ally.heal_spell
@@ -3135,7 +3126,7 @@ class CombatController:
                     )
                 )
         for sp_attr, cd_attr in (("bless_spell", "_bless_cd"), ("regen_spell", "_regen_cd")):
-            if hasattr(ally, sp_attr) and hasattr(ally, cd_attr) and not getattr(ally, "is_silenced", False):
+            if hasattr(ally, sp_attr) and hasattr(ally, cd_attr) and not ally.is_silenced:
                 cd_val = float(getattr(ally, cd_attr))
                 if cd_val > 0.0:
                     setattr(ally, cd_attr, max(0.0, cd_val - dt))
@@ -3188,12 +3179,12 @@ class CombatController:
                 )
 
         # Spot nearest hostile enemy (even outside player leash!)
-        spot_range = max(float(getattr(ally, "spot_range", 14.0)), float(getattr(ally, "attack_range", 2.0)) + 1.0)
+        spot_range = max(float(getattr(ally, "spot_range", 14.0)), float(ally.attack_range) + 1.0)
         hostiles: list[Monster] = []
         best_enemy: Monster | None = None
         best_dist = 1e9
         for e in monsters:
-            if not e.alive or e.removed or getattr(e, "is_player_ally", False):
+            if not e.alive or e.removed or e.is_player_ally:
                 continue
             if getattr(e, "never_engages", False) or getattr(e, "family", "") == "destructible":
                 continue
@@ -3305,7 +3296,7 @@ class CombatController:
                                 message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — STOPPED for {int(round(dur_st))}s!",
                             )
                         )
-                elif getattr(ally, "is_mercenary", False) and hasattr(ally, "inventory"):
+                elif ally.is_mercenary and hasattr(ally, "inventory"):
                     eq_w = ally.inventory.get_equipped("weapon")
                     if (
                         eq_w is not None
@@ -3352,16 +3343,16 @@ class CombatController:
                 self.projectiles.append(p)
 
             reach = float(ally.attack_range) + float(best_enemy.collision_radius)
-            base_spd = float(getattr(ally, "move_speed", 3.0)) * float(getattr(ally, "slow_factor", 1.0))
+            base_spd = float(ally.move_speed) * float(ally.slow_factor)
             peers = living_allies if living_allies is not None else [ally]
             merc_ranged = (
                 ally.get_equipped_ranged_weapon()
-                if (getattr(ally, "is_mercenary", False) and hasattr(ally, "get_equipped_ranged_weapon"))
+                if (ally.is_mercenary and hasattr(ally, "get_equipped_ranged_weapon"))
                 else None
             )
             merc_staff = (
                 ally.get_equipped_staff_caster()
-                if (merc_ranged is None and getattr(ally, "is_mercenary", False) and hasattr(ally, "get_equipped_staff_caster"))
+                if (merc_ranged is None and ally.is_mercenary and hasattr(ally, "get_equipped_staff_caster"))
                 else None
             )
             if getattr(ally, "arcane_standoff_active", False) and hasattr(ally, "choose_cast"):
@@ -3417,7 +3408,7 @@ class CombatController:
                     follow_leash = float(getattr(ally, "follow_leash", 5.5))
                     dp = math.hypot(px - ally.x, pz - ally.z)
                     if melee_name is None and dp > follow_leash:
-                        spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
+                        spd = base_spd * (ally.haste_speed_multiplier if ally.is_hasted else 1.0)
                         step = min(spd * dt, dp - follow_leash * 0.85)
                         nx = ally.x + ((px - ally.x) / max(1e-4, dp)) * step
                         nz = ally.z + ((pz - ally.z) / max(1e-4, dp)) * step
@@ -3428,7 +3419,7 @@ class CombatController:
                     ally._out_of_ammo_warned = False
                     los_ok = has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)
                     if dist > reach * 0.88 or not los_ok:
-                        spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
+                        spd = base_spd * (ally.haste_speed_multiplier if ally.is_hasted else 1.0)
                         desired_stop = reach * 0.72 if los_ok else 1.5
                         step = min(spd * dt, max(0.0, dist - desired_stop))
                         if step > 0.0:
@@ -3483,7 +3474,7 @@ class CombatController:
                                     if a_dt:
                                         dmg_type = a_dt
                             except Exception:
-                                pass
+                                note_swallowed()
                             gear_st = getattr(ally, "_gear_stats", None)
                             dex_b = int(getattr(gear_st, "ranged_damage_bonus", 0)) if gear_st is not None else 0
                             dmg = max(
@@ -3491,8 +3482,8 @@ class CombatController:
                                 merc_ranged.roll_damage()
                                 + ammo_bonus
                                 + dex_b
-                                + int(getattr(ally, "bless_damage_bonus", 0))
-                                + int(getattr(ally, "enrage_damage_bonus", 0))
+                                + int(ally.bless_damage_bonus)
+                                + int(ally.enrage_damage_bonus)
                                 + ally.song_damage_for("ranged"),
                             )
                             f_rad = math.radians(ally.facing_deg)
@@ -3555,7 +3546,7 @@ class CombatController:
                         )
                         reach = float(ally.attack_range) + float(best_enemy.collision_radius)
                 if dist > reach * 0.88:
-                    spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
+                    spd = base_spd * (ally.haste_speed_multiplier if ally.is_hasted else 1.0)
                     step = min(spd * dt, dist - reach * 0.72)
                     nx = ally.x + (dx / dist) * step
                     nz = ally.z + (dz / dist) * step
@@ -3589,7 +3580,7 @@ class CombatController:
                     if hasattr(ally, "tick_arcane") and ally._rng.random() < 0.25:
                         ally._queue_speech("melee_fallback")
                         self._flush_hedge_mage_speech(ally, events)
-                    dmg = max(1, int(getattr(ally, "attack_damage", 2)) + ally.song_damage_for("melee"))
+                    dmg = max(1, int(ally.attack_damage) + ally.song_damage_for("melee"))
                     actual, killed = best_enemy.take_damage(best_enemy.soften_melee(dmg), ally.x, ally.z, knockback=1.8)
                     _threat.note_damage(best_enemy, ally.id, actual, ally)
                     if killed:
@@ -3682,13 +3673,13 @@ class CombatController:
         ally.y = gy
         actual_spd = math.hypot(ally.x - prev_ax, ally.z - prev_az) / max(1e-3, dt)
         if moved or actual_spd > 0.16:
-            ally_spd = max(0.5, float(getattr(ally, "move_speed", 3.2)))
+            ally_spd = max(0.5, float(ally.move_speed))
             target_sr = min(1.0, actual_spd / ally_spd)
-            prev_sr = float(getattr(ally, "speed_ratio", 0.0))
+            prev_sr = float(ally.speed_ratio)
             ally.speed_ratio = prev_sr + (target_sr - prev_sr) * (1.0 - math.exp(-10.0 * dt))
             ally.walk_phase = (ally.walk_phase + dt * (4.2 + actual_spd * 1.55)) % math.tau
         else:
-            ally.speed_ratio = max(0.0, float(getattr(ally, "speed_ratio", 0.0)) - dt * 6.5)
+            ally.speed_ratio = max(0.0, float(ally.speed_ratio) - dt * 6.5)
             wrapped_ph = ((ally.walk_phase + math.pi) % math.tau) - math.pi
             ally.walk_phase = wrapped_ph * math.exp(-6.5 * dt)
 
@@ -3902,7 +3893,7 @@ class CombatController:
         player_effects=None,
     ) -> None:
         """Resolve one `ArcaneCastPlan` of the Hedge-Mage: miscast flavor first, then the released spell's real effect."""
-        if getattr(ally, "is_silenced", False):
+        if ally.is_silenced:
             return
         from assets.monsters.mercenary import hedge_mage_spell_kind
 
@@ -3938,8 +3929,8 @@ class CombatController:
         gear_st = getattr(ally, "_gear_stats", None)
         bonus = (
             (int(getattr(gear_st, "spell_damage_bonus", 0)) if gear_st is not None else 0)
-            + int(getattr(ally, "bless_damage_bonus", 0))
-            + int(getattr(ally, "enrage_damage_bonus", 0))
+            + int(ally.bless_damage_bonus)
+            + int(ally.enrage_damage_bonus)
             + ally.song_damage_for("spell")
         )
         dmg_type = str(getattr(atk, "damage_type", "magic"))
@@ -3998,7 +3989,7 @@ class CombatController:
             for victim in hostiles:
                 if not victim.alive or victim.removed:
                     continue
-                if math.hypot(victim.x - ally.x, victim.z - ally.z) > blast_r + float(getattr(victim, "collision_radius", 0.45)):
+                if math.hypot(victim.x - ally.x, victim.z - ally.z) > blast_r + float(victim.collision_radius):
                     continue
                 actual, killed = victim.take_damage(
                     self._elemental_scale(victim, dmg, dmg_type, ally.x, ally.z, events), ally.x, ally.z, knockback=3.2
@@ -4108,7 +4099,7 @@ class CombatController:
         allies_near = [
             m
             for m in monsters
-            if m is not ally and getattr(m, "is_player_ally", False) and m.alive and not m.removed
+            if m is not ally and m.is_player_ally and m.alive and not m.removed
             and math.hypot(m.x - ally.x, m.z - ally.z) <= 8.0
         ]
         if on_player and kind in ("regen", "bless", "ward", "haste"):
@@ -4173,7 +4164,7 @@ class CombatController:
     def _merc_cast_staff_spell(self, ally, staff, enemy, events: list) -> bool:
         """Mercenary fires one charge of its staff's ranged spell (Magic Bolt family or Adept's Bolt) at `enemy`."""
         spell = staff.get_active_spell()
-        if spell is None or getattr(ally, "is_silenced", False) or not staff.consume_spell_charge():
+        if spell is None or ally.is_silenced or not staff.consume_spell_charge():
             return False
         rem, max_c = staff.current_charges, staff.max_charges
         depleted_note = " (Depleted)" if rem <= 0 else ""
@@ -4225,8 +4216,8 @@ class CombatController:
             1,
             base_dmg
             + spell_b
-            + int(getattr(ally, "bless_damage_bonus", 0))
-            + int(getattr(ally, "enrage_damage_bonus", 0))
+            + int(ally.bless_damage_bonus)
+            + int(ally.enrage_damage_bonus)
             + ally.song_damage_for("spell"),
         )
         if damage_override is not None:
@@ -4341,44 +4332,9 @@ class CombatController:
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
 
-        # Tick any in-flight multi-step chest trap sequences (e.g. delayed Archmage's Nova after Stop!)
-        if self.active_traps:
-            remaining_traps: list[ActiveChestTrapSequence] = []
-            for seq in self.active_traps:
-                if seq.chest.removed or self.is_ko:
-                    seq.chest.trap_active = False
-                    continue
-                seq.elapsed_s += dt
-                for idx, step in enumerate(seq.trap.steps):
-                    if idx not in seq.fired_indices and seq.elapsed_s >= step.delay_s:
-                        seq.fired_indices.add(idx)
-                        self._execute_trap_spell_step(
-                            seq.chest,
-                            step,
-                            px=px,
-                            py=py,
-                            pz=pz,
-                            monsters=monsters,
-                            world=world,
-                            events=events,
-                            player_effects=player_effects,
-                        )
-                if len(seq.fired_indices) < len(seq.trap.steps) and not self.is_ko:
-                    remaining_traps.append(seq)
-                else:
-                    seq.chest.trap_active = False
-            self.active_traps = remaining_traps
-            if self.is_ko:
-                return events
-        if self.room_entry_grace_timer > 0.0:
-            for m in monsters:
-                if not m.removed and getattr(m, "summon_materialize_timer", 0.0) > 0.0:
-                    m.tick_summon_materialize(dt)
-                if not m.removed and getattr(m, "is_dissipating", False):
-                    if m.tick_summon_dissipate(dt):
-                        m.hp = 0
-                        m.removed = True
-            self.room_entry_grace_timer = max(0.0, self.room_entry_grace_timer - dt)
+        if self._tick_traps(dt, monsters, player_effects, px, py, pz, world, events):
+            return events
+        if self._hold_for_room_grace(dt, monsters, events):
             return events
 
         engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
@@ -4388,7 +4344,7 @@ class CombatController:
                 for rm in monsters
                 if rm.alive
                 and not rm.removed
-                and not getattr(rm, "is_player_ally", False)
+                and not rm.is_player_ally
                 and any(
                     r.matches_reactor(rm.species_id) and (r.reaction != "aggro" or not getattr(rm, "engaged", False))
                     for r in engaged_rules
@@ -4408,7 +4364,7 @@ class CombatController:
                 self._tick_monster_status(m, dt, events)
         living_allies = [
             am for am in monsters
-            if getattr(am, "is_player_ally", False) and am.alive and not am.removed and not getattr(am, "is_dissipating", False)
+            if am.is_player_ally and am.alive and not am.removed and not am.is_dissipating
         ]
         if len(living_allies) > 1:
             living_allies.sort(key=lambda am: 0 if getattr(am, "is_mercenary", False) else 1)
@@ -4445,7 +4401,7 @@ class CombatController:
                     am.clear_song_aura()
         hostile_monsters = [
             hm for hm in monsters
-            if not getattr(hm, "is_player_ally", False)
+            if not hm.is_player_ally
         ]
         # Cheaply index enemy-summoned follower groups only when any hostile monster has `summoner_id` set
         enemy_followers_by_leader: dict[str, list[Monster]] = {}
@@ -4456,7 +4412,7 @@ class CombatController:
         )
         if has_enemy_followers:
             for hm in hostile_monsters:
-                if hm.alive and not hm.removed and not getattr(hm, "is_dissipating", False):
+                if hm.alive and not hm.removed and not hm.is_dissipating:
                     enemy_leaders_by_id[hm.id] = hm
             for hm in hostile_monsters:
                 sid = getattr(hm, "summoner_id", None)
@@ -4466,573 +4422,11 @@ class CombatController:
                     and sid != hm.id
                     and hm.alive
                     and not hm.removed
-                    and not getattr(hm, "is_dissipating", False)
+                    and not hm.is_dissipating
                 ):
                     enemy_followers_by_leader.setdefault(sid, []).append(hm)
         for m in list(monsters):
-            if m.removed:
-                continue
-            m.tick_shield_guard(dt)
-            if not getattr(m, "is_player_ally", False):
-                if not getattr(m, "_gcd_bound", False):
-                    m._gcd_bound = True
-                    m.cast_gcd = 0.0
-                    for _v in vars(m).values():
-                        if isinstance(_v, SpellSlot):
-                            _v.gcd_owner = m
-                elif m.cast_gcd > 0.0:
-                    m.cast_gcd = max(0.0, m.cast_gcd - dt)
-            if getattr(m, "summon_materialize_timer", 0.0) > 0.0 and not getattr(m, "is_player_ally", False):
-                m.tick_summon_materialize(dt)
-            if getattr(m, "is_dreading", False) and not getattr(m, "is_stopped", False) and not getattr(m, "is_dissipating", False):
-                m.tick_restorative_effects(dt)
-                m.step_dread(dt, world)
-                continue
-            if getattr(m, "is_player_ally", False):
-                self._update_player_ally(
-                    m,
-                    dt,
-                    px,
-                    py,
-                    pz,
-                    monsters,
-                    world,
-                    events,
-                    player_effects=player_effects,
-                    biome_id=biome_id,
-                    living_allies=living_allies,
-                )
-                continue
-            if getattr(m, "is_dissipating", False):
-                if m.tick_summon_dissipate(dt):
-                    m.hp = 0
-                    m.removed = True
-                continue
-            if m.alive and getattr(m, "is_summoned", False) and getattr(m, "summon_lifetime", None) is not None and m.summon_lifetime > 0.0:
-                m.summon_lifetime -= dt
-                if m.summon_lifetime <= 0.0:
-                    m.begin_summon_dissipate()
-                    for bm in self.beams:
-                        if bm.owner_id == m.id:
-                            bm.alive = False
-                    continue
-            if m.alive and getattr(m, "is_stopped", False):
-                if m.engaged:
-                    any_engaged = True
-                m.hit_flash_timer = max(0.0, m.hit_flash_timer - dt)
-                m.tick_restorative_effects(dt)
-                m.vx = 0.0
-                m.vz = 0.0
-                if hasattr(m, "channel_timer"):
-                    m.channel_timer = 0.0
-                for bm in self.beams:
-                    if bm.owner_id == m.id:
-                        bm.alive = False
-                continue
-            if m.alive and m.engaged:
-                any_engaged = True
-                if engaged_reactors and self.hp > 0:
-                    for reactor, rule in evaluate_monster_reactions(
-                        trigger="engaged_in_combat",
-                        subject=m,
-                        monsters=engaged_reactors,
-                        rules=engaged_rules,
-                        biome_id=biome_id,
-                        player_pos=(px, pz),
-                    ):
-                        alert_msg = rule.message or f"Nearby {reactor.name} joins the fray!"
-                        if alert_msg not in alerted_messages:
-                            alerted_messages.add(alert_msg)
-                            events.append(
-                                CombatEvent(
-                                    kind="alert",
-                                    x=reactor.x,
-                                    y=reactor.y + 1.6,
-                                    z=reactor.z,
-                                    target_name=reactor.name,
-                                    message=alert_msg,
-                                )
-                            )
-            elif m.alive:
-                # Skip off-screen movement/terrain AI beyond 68u (respawn timers on dead monsters still tick!)
-                dx_p = m.x - px
-                dz_p = m.z - pz
-                if (dx_p * dx_p + dz_p * dz_p) > active_r2:
-                    continue
-            if m.alive and m.evaluate_combat_flee(px, pz, monsters=hostile_monsters, player_alive=(self.hp > 0)):
-                _threat.clear(m)
-                mercy = bool(getattr(m, "kneels_for_mercy", False))
-                events.append(
-                    CombatEvent(
-                        kind="flee",
-                        x=m.x,
-                        y=m.y + 1.6,
-                        z=m.z,
-                        target_name=m.name,
-                        message=(
-                            f"{m.name} kneels and begs for mercy."
-                            if mercy
-                            else f"{m.name} flees from combat."
-                        ),
-                        is_mercy=mercy,
-                    )
-                )
-            target_ally: Monster | None = None
-            tx_ai, tz_ai = px, pz
-            if m.alive and living_allies and not getattr(m, "never_engages", False) and (m.engaged or m.temperament == "aggressive"):
-                # Threat-driven pick (staggered, sticky, RNG-flavoured); empty table == nearest party member.
-                m._channeling = any(bm.owner_id == m.id and bm.alive for bm in self.beams) if self.beams else False
-                target_ally = _threat.choose_party_target(m, living_allies, px, pz, self.hp > 0, dt, _THREAT_RNG)
-                if target_ally is not None:
-                    tx_ai, tz_ai = target_ally.x, target_ally.z
-            # Party-wide targeting: ranged attacks, spells, hazards, beams and novas aim at whichever party member
-            # (player, merc, companion or summon) the monster picked, not always the player.
-            if target_ally is not None and target_ally.alive:
-                tgt_x, tgt_y, tgt_z = target_ally.x, target_ally.y, target_ally.z
-                tgt_alive = True
-                tgt_label_ai = target_ally.name
-            else:
-                tgt_x, tgt_y, tgt_z = px, py, pz
-                tgt_alive = self.hp > 0
-                tgt_label_ai = "you"
-            enemy_leader = (
-                enemy_leaders_by_id.get(m.summoner_id)
-                if (enemy_followers_by_leader and getattr(m, "summoner_id", None) and m.summoner_id != m.id)
-                else None
-            )
-            if enemy_leader is not None and enemy_leader.alive and not enemy_leader.removed:
-                m.home_x, m.home_z = enemy_leader.x, enemy_leader.z
-                if not m.never_engages and not m.is_fleeing_combat and m.flee_timer <= 0.0:
-                    if enemy_leader.engaged and (self.hp > 0 or target_ally is not None):
-                        m.engaged = True
-                    elif (self.hp > 0 or target_ally is not None) and m.temperament == "aggressive" and math.hypot(tx_ai - m.x, tz_ai - m.z) <= m.sight_range:
-                        m.engaged = True
-            if (
-                enemy_leader is not None
-                and enemy_leader.alive
-                and not enemy_leader.removed
-                and m.alive
-                and not m.engaged
-                and m.flee_timer <= 0.0
-            ):
-                m.update_follower_follow(
-                    dt,
-                    enemy_leader.x,
-                    enemy_leader.z,
-                    enemy_followers_by_leader.get(enemy_leader.id, [m]),
-                    world,
-                )
-                dmg_in = 0
-            else:
-                ai_alive = self.hp > 0 or target_ally is not None
-                if hidden and target_ally is None:
-                    # Invisible: unengaged monsters never notice the player and engaged ones lose track beyond close range.
-                    if not m.engaged or math.hypot(tx_ai - m.x, tz_ai - m.z) > 3.2:
-                        m.engaged = False
-                        ai_alive = False
-                before_x, before_z = m.x, m.z
-                dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=ai_alive)
-                if ai_alive and m.engaged and m.alive and m.flee_timer <= 0.0:
-                    self._seek_sight(m, dt, before_x, before_z, tx_ai, tz_ai, world)
-                if dmg_in > 0 and not has_line_of_sight(world, m.x, m.z, tx_ai, tz_ai):
-                    dmg_in = 0  # the blow lands on the wall between them
-                pop_notice = getattr(m, "pop_notice", None)  # monster-side combat-log lines (e.g. Ectoplasm form shifts)
-                if pop_notice is not None:
-                    notice = pop_notice()
-                    if notice and math.hypot(m.x - px, m.z - pz) <= 24.0:
-                        events.append(CombatEvent(kind="debuff", damage_type="arcane", x=m.x, y=m.y + 1.8, z=m.z,
-                                                  target_name=m.name, message=notice))
-                if (
-                    enemy_leader is not None
-                    and m.alive
-                    and m.engaged
-                    and len(enemy_followers_by_leader.get(enemy_leader.id, ())) > 1
-                ):
-                    en_nudge_x, en_nudge_z = compute_combat_peer_nudge(
-                        m,
-                        tx_ai,
-                        tz_ai,
-                        float(m.attack_range) * 0.90,
-                        enemy_followers_by_leader[enemy_leader.id],
-                        dt,
-                    )
-                    if abs(en_nudge_x) > 1e-5 or abs(en_nudge_z) > 1e-5:
-                        nx_e, nz_e = world.resolve_collisions(
-                            m.x + en_nudge_x,
-                            m.z + en_nudge_z,
-                            player_radius=m.collision_radius,
-                        )
-                        m.x, m.z = nx_e, nz_e
-                        m.y = world.sample_ground(m.x, m.z)[0]
-            if m.alive and hasattr(m, "try_cast_summon"):
-                summoned_minions = m.try_cast_summon(dt, world, hostile_monsters + newly_spawned_monsters)
-                for sp_sum, minion in summoned_minions:
-                    minion.is_player_ally = False
-                    minion.is_summoned = True
-                    minion.summoner_id = m.id
-                    sx_m, sz_m = pick_companion_spawn_pos(
-                        m.x,
-                        m.z,
-                        m.facing_deg,
-                        monsters + newly_spawned_monsters,
-                        world=world,
-                        base_dist=2.2,
-                        collision_radius=minion.collision_radius,
-                    )
-                    if not has_line_of_sight(world, m.x, m.z, sx_m, sz_m):
-                        sx_m, sz_m = m.x, m.z  # never summon through a wall
-                    minion.x, minion.z = sx_m, sz_m
-                    minion.y = world.sample_ground(sx_m, sz_m)[0]
-                    minion.home_x, minion.home_z = sx_m, sz_m
-                    newly_spawned_monsters.append(minion)
-                    events.append(
-                        CombatEvent(
-                            kind="summon",
-                            damage=0,
-                            damage_type=str(getattr(sp_sum, "damage_type", "arcane")),
-                            x=sx_m,
-                            y=minion.y + 1.2,
-                            z=sz_m,
-                            target_name=minion.name,
-                            message=f"{m.name} summoned {minion.name}!",
-                        )
-                    )
-            if m.alive and hasattr(m, "sense_activity"):
-                m.sense_activity(dt, px, pz, monsters)
-            if m.alive:
-                m.tick_restorative_effects(dt)
-            if hasattr(m, "try_split") and m.alive:
-                split_clones = m.try_split(world)
-                if split_clones:
-                    newly_spawned_monsters.extend(split_clones)
-                    events.append(
-                        CombatEvent(
-                            kind="alert",
-                            x=m.x,
-                            y=m.y + 1.2,
-                            z=m.z,
-                            target_name=m.name,
-                            message=f"{m.name} split into two!",
-                        )
-                    )
-            if hasattr(m, "try_cast_haste") and m.alive:
-                haste_casts = m.try_cast_haste(dt, hostile_monsters)
-                for sp, ally in haste_casts:
-                    tgt_label = "itself" if ally is m else ally.name
-                    events.append(
-                        CombatEvent(
-                            kind="buff",
-                            x=ally.x,
-                            y=ally.y + 1.8,
-                            z=ally.z,
-                            target_name=ally.name,
-                            message=f"{m.name} cast {sp.name} on {tgt_label}!",
-                        )
-                    )
-            if hasattr(m, "try_cast_nova") and m.alive:
-                nova_casts = m.try_cast_nova(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
-                for sp, nova_dmg in nova_casts:
-                    events.append(
-                        CombatEvent(
-                            kind="nova",
-                            damage=nova_dmg,
-                            damage_type=sp.damage_type,
-                            x=m.x,
-                            y=m.y + 0.35,
-                            z=m.z,
-                            target_name=m.name,
-                            message=f"{m.name} erupted with {sp.name}!",
-                        )
-                    )
-                    if nova_dmg > 0:
-                        zone_r = float(getattr(sp, "zone_radius", 0.0))
-                        if (self.hp > 0 and math.hypot(px - m.x, pz - m.z) <= zone_r and not self._warded(m.x, m.z, px, pz)
-                                and self._clear(m.x, m.z, px, pz)):
-                            self._apply_player_damage(
-                                nova_dmg,
-                                f"{m.name}'s Nova",
-                                px,
-                                py,
-                                pz,
-                                monsters,
-                                events,
-                                verb="blasted",
-                                damage_type=sp.damage_type,
-                                player_effects=player_effects,
-                            )
-                        for am in living_allies:
-                            if (math.hypot(am.x - m.x, am.z - m.z) <= zone_r and not self._warded(m.x, m.z, am.x, am.z)
-                                    and self._clear(m.x, m.z, am.x, am.z)):
-                                self._damage_party_ally(am, nova_dmg, sp.damage_type, f"{m.name}'s Nova", m.x, m.z, events, src=m)
-            if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
-                chant_casts = m.try_cast_archmage_war_chant(dt, hostile_monsters)
-                for sp, allies in chant_casts:
-                    tag = "ENRAGED" if "enrage" in sp.id else "HASTED"
-                    ally_summary = f"{len(allies)} allies" if len(allies) > 1 else allies[0].name
-                    events.append(
-                        CombatEvent(
-                            kind="buff",
-                            x=m.x,
-                            y=m.y + 2.6,
-                            z=m.z,
-                            target_name=ally_summary,
-                            message=f"{m.name} cast {sp.name} on {ally_summary} — {tag}!",
-                        )
-                    )
-            if hasattr(m, "try_cast_ally_buff") and m.alive:
-                buffed_allies = m.try_cast_ally_buff(dt, hostile_monsters)
-                sp_name = getattr(getattr(m, "buff_spell", None), "name", "Adept's Enrage")
-                for ally in buffed_allies:
-                    events.append(
-                        CombatEvent(
-                            kind="buff",
-                            x=ally.x,
-                            y=ally.y + 3.4,
-                            z=ally.z,
-                            target_name=ally.name,
-                            message=f"{m.name} cast {sp_name} on {ally.name} — ENRAGED!",
-                        )
-                    )
-            if hasattr(m, "try_cast_fervor") and m.alive:
-                fervor_casts = m.try_cast_fervor(dt, hostile_monsters)
-                for sp, ally in fervor_casts:
-                    events.append(
-                        CombatEvent(
-                            kind="buff",
-                            x=ally.x,
-                            y=ally.y + 2.35,
-                            z=ally.z,
-                            target_name=ally.name,
-                            message=f"{m.name} cast {sp.name} on {ally.name} — INSPIRED!",
-                        )
-                    )
-            if hasattr(m, "try_cast_stop") and m.alive:
-                p_stopped = bool(player_effects is not None and getattr(player_effects, "is_stopped", False))
-                stop_cast = m.try_cast_stop(
-                    dt,
-                    px,
-                    pz,
-                    living_allies,
-                    player_alive=(self.hp > 0),
-                    player_is_stopped=p_stopped,
-                )
-                if stop_cast is not None:
-                    sp_s, tgt_kind, tgt_ally = stop_cast
-                    dur_s = int(round(float(getattr(sp_s, "buff_duration", 5.0))))
-                    stopped_ally = tgt_kind == "ally" and tgt_ally is not None and tgt_ally.alive
-                    sx, sz = (tgt_ally.x, tgt_ally.z) if stopped_ally else (px, pz)
-                    if self._warded(m.x, m.z, sx, sz):
-                        events.append(self._ward_event(sx, py + 1.65, sz, m.name))
-                    elif stopped_ally:
-                        tgt_ally.apply_stop(float(getattr(sp_s, "buff_duration", 5.0)))
-                        events.append(
-                            CombatEvent(
-                                kind="debuff",
-                                x=tgt_ally.x,
-                                y=tgt_ally.y + 1.6,
-                                z=tgt_ally.z,
-                                target_name=tgt_ally.name,
-                                message=f"{m.name} cast {sp_s.name} on {tgt_ally.name} — STOPPED in place for {dur_s}s!",
-                            )
-                        )
-                    else:
-                        if player_effects is not None:
-                            player_effects.apply_spell(sp_s, caster_name=m.name, is_debuff=True)
-                        events.append(
-                            CombatEvent(
-                                kind="debuff",
-                                x=px,
-                                y=py + 1.65,
-                                z=pz,
-                                target_name="player",
-                                message=f"{m.name} cast {sp_s.name} on you — STOPPED in place for {dur_s}s!",
-                            )
-                        )
-            if hasattr(m, "try_cast_debuff") and m.alive:
-                debuff_casts = m.try_cast_debuff(dt, px, pz, player_alive=(self.hp > 0))
-                for sp in debuff_casts:
-                    # Adept's Slow hits anyone but the caster: a player ally standing nearer than the player is hexed instead.
-                    slow_victim = None
-                    if getattr(sp, "id", "") == "adept_slow":
-                        d_player = math.hypot(px - m.x, pz - m.z)
-                        for al in living_allies or ():
-                            if al is m or not al.alive or al.removed or not getattr(al, "is_spell_targetable", True):
-                                continue
-                            d_al = math.hypot(al.x - m.x, al.z - m.z)
-                            if d_al < d_player and d_al <= float(sp.cast_range):
-                                slow_victim, d_player = al, d_al
-                    if slow_victim is not None:
-                        from core.spell_targeting import apply_slow_to_monster
-
-                        apply_slow_to_monster(sp, slow_victim)
-                        events.append(
-                            CombatEvent(
-                                kind="debuff",
-                                x=slow_victim.x,
-                                y=slow_victim.y + 1.6,
-                                z=slow_victim.z,
-                                target_name=slow_victim.name,
-                                message=f"{m.name} cast {sp.name} on {slow_victim.name} (-50% move speed for {int(round(sp.buff_duration))}s)!",
-                            )
-                        )
-                        continue
-                    if player_effects is not None:
-                        player_effects.apply_spell(sp, caster_name=m.name, is_debuff=True)
-                    events.append(
-                        CombatEvent(
-                            kind="debuff",
-                            x=px,
-                            y=py + 1.65,
-                            z=pz,
-                            target_name=m.name,
-                            message=f"{m.name} cast {sp.name} on you (-50% move speed for {int(round(sp.buff_duration))}s)!",
-                        )
-                    )
-            if m.status_slots and m.alive:
-                self._monster_status_casts(m, dt, tgt_x, tgt_y, tgt_z, tgt_alive, target_ally, living_allies, player_effects, world, events)
-            if hasattr(m, "try_cast_ward") and m.alive:
-                ward_casts = m.try_cast_ward(dt, hostile_monsters)
-                for sp, ally in ward_casts:
-                    tgt_label = "itself" if ally is m else ally.name
-                    events.append(
-                        CombatEvent(
-                            kind="buff",
-                            x=ally.x,
-                            y=ally.y + 2.0,
-                            z=ally.z,
-                            target_name=ally.name,
-                            message=f"{m.name} cast {sp.name} on {tgt_label}!",
-                        )
-                    )
-            if hasattr(m, "try_cast_restorative") and m.alive:
-                restorative_casts = m.try_cast_restorative(dt, hostile_monsters)
-                for sp, ally, healed_amt in restorative_casts:
-                    tgt_label = "itself" if ally is m else ally.name
-                    if sp.effect_type == "healing":
-                        msg = f"{m.name} cast {sp.name} on {tgt_label} (+{healed_amt} HP)"
-                    elif sp.effect_type == "regen":
-                        msg = f"{m.name} cast {sp.name} on {tgt_label} (Regen 2m)"
-                    else:
-                        msg = f"{m.name} cast {sp.name} on {tgt_label} (Blessed 10m)"
-                    events.append(
-                        CombatEvent(
-                            kind="buff",
-                            x=ally.x,
-                            y=ally.y + 2.4,
-                            z=ally.z,
-                            target_name=ally.name,
-                            message=msg,
-                        )
-                    )
-            first_new_bolt = len(self.projectiles)
-            if m.alive and m.loadout_slots and has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z):
-                gy_l, _ = world.sample_ground(tgt_x, tgt_z)
-                extra_bolts, extra_zones = m.try_cast_loadout(dt, tgt_x, gy_l, tgt_z, player_alive=tgt_alive)
-                self.projectiles.extend(extra_bolts)
-                for hz in extra_zones:
-                    if not self._add_enemy_hazard(m, hz, events):
-                        continue
-                    events.append(CombatEvent(kind="hazard", damage_type=hz.damage_type, x=hz.x, y=hz.y + 0.1, z=hz.z,
-                                              target_name=m.name,
-                                              message=f"{m.name} cast {_SPELL_CATALOG[hz.spell_id].name} beneath {tgt_label_ai}!"))
-            if hasattr(m, "try_cast_ground_hazard") and m.alive:
-                gy_p, _ = world.sample_ground(tgt_x, tgt_z)
-                new_hazards = m.try_cast_ground_hazard(dt, tgt_x, gy_p, tgt_z, player_alive=tgt_alive)
-                for hz in new_hazards:
-                    if not self._add_enemy_hazard(m, hz, events):
-                        continue
-                    events.append(
-                        CombatEvent(
-                            kind="hazard",
-                            damage_type=hz.damage_type,
-                            x=hz.x,
-                            y=hz.y + 0.1,
-                            z=hz.z,
-                            target_name=m.name,
-                            message=f"{m.name} cast {_SPELL_CATALOG[hz.spell_id].name} beneath {tgt_label_ai}!",
-                        )
-                    )
-            if hasattr(m, "try_cast_channel") and m.alive:
-                if has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z) and not self._warded(m.x, m.z, tgt_x, tgt_z):
-                    new_beams = m.try_cast_channel(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
-                else:
-                    # Keep cooldown & channel timer ticking even when occluded
-                    if hasattr(m, "channel_slot"):
-                        m.channel_slot.tick(dt)
-                    new_beams = []
-                for bm in new_beams:
-                    bm.target_ally_id = target_ally.id if target_ally is not None else None
-                    self.beams.append(bm)
-                    events.append(
-                        CombatEvent(
-                            kind="channel",
-                            damage_type=bm.damage_type,
-                            x=bm.ox,
-                            y=bm.oy,
-                            z=bm.oz,
-                            target_name=m.name,
-                            message=f"{m.name} began channeling Archmage's Chain Lightning on {tgt_label_ai}!",
-                        )
-                    )
-            if hasattr(m, "try_ranged_attack") and m.alive:
-                ranged_projs = m.try_ranged_attack(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
-                if ranged_projs:
-                    self.projectiles.extend(ranged_projs)
-            if hasattr(m, "try_cast_spell") and m.alive:
-                spell_projs = m.try_cast_spell(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
-                if spell_projs:
-                    self.projectiles.extend(spell_projs)
-            new_bolts = m.pop_projectiles()
-            if new_bolts:
-                self.projectiles.extend(new_bolts)
-            if target_ally is not None:
-                for orb in self.projectiles[first_new_bolt:]:
-                    if orb.homing_speed > 0.0:
-                        orb.homing_target_id = target_ally.id
-            if dmg_in > 0:
-                if target_ally is not None and target_ally.alive:
-                    if target_ally.stoneskin_timer > 0.0:
-                        dmg_in = max(1, dmg_in - target_ally.stoneskin_reduction)
-                    actual_a, killed_a = target_ally.take_damage(dmg_in, m.x, m.z, knockback=1.2)
-                    _threat.note_hit_on(m, target_ally.id)
-                    if getattr(target_ally, "last_hit_phased", False):
-                        events.append(
-                            CombatEvent(
-                                kind="miss",
-                                damage=0,
-                                damage_type="physical",
-                                x=target_ally.x,
-                                y=target_ally.y + 1.5,
-                                z=target_ally.z,
-                                target_name=target_ally.name,
-                                message=f"{target_ally.name} phased through {m.name}'s attack!",
-                            )
-                        )
-                    else:
-                        events.append(
-                            CombatEvent(
-                                kind="hit",
-                                damage=actual_a,
-                                damage_type="physical",
-                                x=target_ally.x,
-                                y=target_ally.y + 1.5,
-                                z=target_ally.z,
-                                target_name=target_ally.name,
-                                message=f"{m.name} struck {target_ally.name} for -{actual_a} HP ({target_ally.hp}/{target_ally.max_hp})",
-                            )
-                        )
-                else:
-                    self._apply_player_damage(
-                        dmg_in,
-                        m.name,
-                        px,
-                        py,
-                        pz,
-                        monsters,
-                        events,
-                        verb="struck",
-                        player_effects=player_effects,
-                    )
+            any_engaged = self._update_monster(biome_id, dt, monsters, player_effects, px, py, pz, world, active_r2, alerted_messages, enemy_followers_by_leader, enemy_leaders_by_id, engaged_reactors, engaged_rules, events, hidden, hostile_monsters, living_allies, m, newly_spawned_monsters, any_engaged)
 
         if newly_spawned_monsters:
             monsters.extend(newly_spawned_monsters)
@@ -5042,15 +4436,1098 @@ class CombatController:
 
         alive_bolts: list[MagicProjectile] = []
         for bolt in self.projectiles:
-            if not bolt.alive:
+            self._step_projectile(biome_id, dt, monsters, player_effects, px, py, pz, world, alerted_messages, alive_bolts, events, hostile_monsters, living_allies, bolt)
+        self.projectiles = alive_bolts
+
+        # Update persistent ground hazards (enemy-owned hurts player; player-owned hurts monsters!)
+        alive_hazards: list[GroundHazard] = []
+        self._update_hazards(dt, monsters, player_effects, px, py, pz, alive_hazards, events, hostile_monsters, living_allies)
+        self.hazards = alive_hazards
+
+        # Update persistent channeled beams (a monster's hits the party only; the player's hits its one target)
+        monster_by_id = {m.id: m for m in monsters}
+        alive_beams: list[ChanneledBeam] = []
+        self._update_beams(biome_id, dt, monsters, player_effects, px, py, pz, world, alive_beams, events, monster_by_id)
+        self.beams = alive_beams
+
+        self._update_loot(currency, dt, px, py, pz, world, events)
+
+        self._update_torvald_scrounge(
+            dt,
+            monsters,
+            [am for am in living_allies if am.is_mercenary and am.alive and not am.removed],
+            any_engaged or any(getattr(am, "engaged", False) for am in living_allies),
+            events,
+        )
+
+        passive_regen_ok = (
+            (not getattr(world, "is_dungeon_world", False))
+            if allow_passive_regen is None
+            else bool(allow_passive_regen)
+        )
+        if passive_regen_ok and not any_engaged and self.hp < self.max_hp:
+            regen_interval = self.CAMPFIRE_REGEN_INTERVAL_S if resting_near_campfire else self.DEFAULT_REGEN_INTERVAL_S
+            regen_interval = max(0.8, regen_interval / max(0.5, self.player_stats.regen_speed_multiplier))
+            self.out_of_combat_timer += dt
+            if self.out_of_combat_timer >= regen_interval:
+                self.out_of_combat_timer = 0.0
+                self.hp = min(self.max_hp, self.hp + 1)
+        elif not passive_regen_ok:
+            self.out_of_combat_timer = 0.0
+
+        # Mercenary overworld & explorer-campfire regeneration: matches the player's healing rate
+        # on the overworld (and faster near explorer campfires), never passively inside tombs!
+        has_campfire_check = hasattr(world, "is_near_campfire")
+        for am in living_allies:
+            if not am.is_mercenary or not am.alive or am.removed:
                 continue
-            if bolt.age == 0.0 and not bolt.from_player:
-                # A muzzle offset can reach past a wall the caster is hugging: start such a bolt at the caster.
-                owner = next((o for o in monsters if o.id == bolt.owner_id), None)
-                if owner is not None and not has_line_of_sight(world, owner.x, owner.z, bolt.x, bolt.z):
-                    bolt.x, bolt.z = owner.x, owner.z
-            bolt.age += dt
-            if bolt.age >= bolt.max_age:
+            merc_near_campfire = bool(
+                passive_regen_ok and has_campfire_check and world.is_near_campfire(am.x, am.z, radius=4.0)
+            )
+            if passive_regen_ok and not any_engaged and not am.engaged and am.hp < am.max_hp:
+                merc_stats = getattr(am, "_gear_stats", None)
+                merc_regen_mult = float(getattr(merc_stats, "regen_speed_multiplier", 1.0)) if merc_stats is not None else 1.0
+                if merc_near_campfire:
+                    am.out_of_combat_regen_timer = 0.0
+                    merc_interval = max(0.8, self.CAMPFIRE_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
+                    am.campfire_regen_timer = float(getattr(am, "campfire_regen_timer", 0.0)) + dt
+                    if am.campfire_regen_timer >= merc_interval:
+                        am.campfire_regen_timer = 0.0
+                        am.hp = min(am.max_hp, am.hp + 1)
+                else:
+                    am.campfire_regen_timer = 0.0
+                    merc_interval = max(0.8, self.DEFAULT_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
+                    am.out_of_combat_regen_timer = float(getattr(am, "out_of_combat_regen_timer", 0.0)) + dt
+                    if am.out_of_combat_regen_timer >= merc_interval:
+                        am.out_of_combat_regen_timer = 0.0
+                        am.hp = min(am.max_hp, am.hp + 1)
+            else:
+                am.campfire_regen_timer = 0.0
+                am.out_of_combat_regen_timer = 0.0
+
+        return events
+
+    def _tick_traps(self, dt, monsters, player_effects, px, py, pz, world, events) -> bool:
+        """Run in-flight chest trap sequences. True ends the frame because the player went down."""
+        # Tick any in-flight multi-step chest trap sequences (e.g. delayed Archmage's Nova after Stop!)
+        if self.active_traps:
+            remaining_traps: list[ActiveChestTrapSequence] = []
+            for seq in self.active_traps:
+                if seq.chest.removed or self.is_ko:
+                    seq.chest.trap_active = False
+                    continue
+                seq.elapsed_s += dt
+                for idx, step in enumerate(seq.trap.steps):
+                    if idx not in seq.fired_indices and seq.elapsed_s >= step.delay_s:
+                        seq.fired_indices.add(idx)
+                        self._execute_trap_spell_step(
+                            seq.chest,
+                            step,
+                            px=px,
+                            py=py,
+                            pz=pz,
+                            monsters=monsters,
+                            world=world,
+                            events=events,
+                            player_effects=player_effects,
+                        )
+                if len(seq.fired_indices) < len(seq.trap.steps) and not self.is_ko:
+                    remaining_traps.append(seq)
+                else:
+                    seq.chest.trap_active = False
+            self.active_traps = remaining_traps
+            if self.is_ko:
+                return True
+        return False
+
+    def _hold_for_room_grace(self, dt, monsters, events) -> bool:
+        """While the room-entry grace lasts only summon animations run. True ends the frame."""
+        if self.room_entry_grace_timer > 0.0:
+            for m in monsters:
+                if not m.removed and m.summon_materialize_timer > 0.0:
+                    m.tick_summon_materialize(dt)
+                if not m.removed and m.is_dissipating:
+                    if m.tick_summon_dissipate(dt):
+                        m.hp = 0
+                        m.removed = True
+            self.room_entry_grace_timer = max(0.0, self.room_entry_grace_timer - dt)
+            return True
+        return False
+
+    def _update_monster(self, biome_id, dt, monsters, player_effects, px, py, pz, world, active_r2, alerted_messages, enemy_followers_by_leader, enemy_leaders_by_id, engaged_reactors, engaged_rules, events, hidden, hostile_monsters, living_allies, m, newly_spawned_monsters, any_engaged):
+        """One creature's frame: timers, ally or enemy AI, its spells and its blow."""
+        if m.removed:
+            return any_engaged
+        m.tick_shield_guard(dt)
+        if not m.is_player_ally:
+            if not getattr(m, "_gcd_bound", False):
+                m._gcd_bound = True
+                m.cast_gcd = 0.0
+                for _v in vars(m).values():
+                    if isinstance(_v, SpellSlot):
+                        _v.gcd_owner = m
+            elif m.cast_gcd > 0.0:
+                m.cast_gcd = max(0.0, m.cast_gcd - dt)
+        if m.summon_materialize_timer > 0.0 and not m.is_player_ally:
+            m.tick_summon_materialize(dt)
+        if m.is_dreading and not m.is_stopped and not m.is_dissipating:
+            m.tick_restorative_effects(dt)
+            m.step_dread(dt, world)
+            return any_engaged
+        if m.is_player_ally:
+            self._update_player_ally(
+                m,
+                dt,
+                px,
+                py,
+                pz,
+                monsters,
+                world,
+                events,
+                player_effects=player_effects,
+                biome_id=biome_id,
+                living_allies=living_allies,
+            )
+            return any_engaged
+        if m.is_dissipating:
+            if m.tick_summon_dissipate(dt):
+                m.hp = 0
+                m.removed = True
+            return any_engaged
+        if m.alive and m.is_summoned and m.summon_lifetime is not None and m.summon_lifetime > 0.0:
+            m.summon_lifetime -= dt
+            if m.summon_lifetime <= 0.0:
+                m.begin_summon_dissipate()
+                for bm in self.beams:
+                    if bm.owner_id == m.id:
+                        bm.alive = False
+                return any_engaged
+        if m.alive and m.is_stopped:
+            if m.engaged:
+                any_engaged = True
+            m.hit_flash_timer = max(0.0, m.hit_flash_timer - dt)
+            m.tick_restorative_effects(dt)
+            m.vx = 0.0
+            m.vz = 0.0
+            if hasattr(m, "channel_timer"):
+                m.channel_timer = 0.0
+            for bm in self.beams:
+                if bm.owner_id == m.id:
+                    bm.alive = False
+            return any_engaged
+        if m.alive and m.engaged:
+            any_engaged = True
+            if engaged_reactors and self.hp > 0:
+                for reactor, rule in evaluate_monster_reactions(
+                    trigger="engaged_in_combat",
+                    subject=m,
+                    monsters=engaged_reactors,
+                    rules=engaged_rules,
+                    biome_id=biome_id,
+                    player_pos=(px, pz),
+                ):
+                    alert_msg = rule.message or f"Nearby {reactor.name} joins the fray!"
+                    if alert_msg not in alerted_messages:
+                        alerted_messages.add(alert_msg)
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=reactor.x,
+                                y=reactor.y + 1.6,
+                                z=reactor.z,
+                                target_name=reactor.name,
+                                message=alert_msg,
+                            )
+                        )
+        elif m.alive:
+            # Skip off-screen movement/terrain AI beyond 68u (respawn timers on dead monsters still tick!)
+            dx_p = m.x - px
+            dz_p = m.z - pz
+            if (dx_p * dx_p + dz_p * dz_p) > active_r2:
+                return any_engaged
+        if m.alive and m.evaluate_combat_flee(px, pz, monsters=hostile_monsters, player_alive=(self.hp > 0)):
+            _threat.clear(m)
+            mercy = bool(getattr(m, "kneels_for_mercy", False))
+            events.append(
+                CombatEvent(
+                    kind="flee",
+                    x=m.x,
+                    y=m.y + 1.6,
+                    z=m.z,
+                    target_name=m.name,
+                    message=(
+                        f"{m.name} kneels and begs for mercy."
+                        if mercy
+                        else f"{m.name} flees from combat."
+                    ),
+                    is_mercy=mercy,
+                )
+            )
+        target_ally: Monster | None = None
+        tx_ai, tz_ai = px, pz
+        if m.alive and living_allies and not m.never_engages and (m.engaged or m.temperament == "aggressive"):
+            # Threat-driven pick (staggered, sticky, RNG-flavoured); empty table == nearest party member.
+            m._channeling = any(bm.owner_id == m.id and bm.alive for bm in self.beams) if self.beams else False
+            target_ally = _threat.choose_party_target(m, living_allies, px, pz, self.hp > 0, dt, _THREAT_RNG)
+            if target_ally is not None:
+                tx_ai, tz_ai = target_ally.x, target_ally.z
+        # Party-wide targeting: ranged attacks, spells, hazards, beams and novas aim at whichever party member
+        # (player, merc, companion or summon) the monster picked, not always the player.
+        if target_ally is not None and target_ally.alive:
+            tgt_x, tgt_y, tgt_z = target_ally.x, target_ally.y, target_ally.z
+            tgt_alive = True
+            tgt_label_ai = target_ally.name
+        else:
+            tgt_x, tgt_y, tgt_z = px, py, pz
+            tgt_alive = self.hp > 0
+            tgt_label_ai = "you"
+        enemy_leader = (
+            enemy_leaders_by_id.get(m.summoner_id)
+            if (enemy_followers_by_leader and m.summoner_id and m.summoner_id != m.id)
+            else None
+        )
+        if enemy_leader is not None and enemy_leader.alive and not enemy_leader.removed:
+            m.home_x, m.home_z = enemy_leader.x, enemy_leader.z
+            if not m.never_engages and not m.is_fleeing_combat and m.flee_timer <= 0.0:
+                if enemy_leader.engaged and (self.hp > 0 or target_ally is not None):
+                    m.engaged = True
+                elif (self.hp > 0 or target_ally is not None) and m.temperament == "aggressive" and math.hypot(tx_ai - m.x, tz_ai - m.z) <= m.sight_range:
+                    m.engaged = True
+        if (
+            enemy_leader is not None
+            and enemy_leader.alive
+            and not enemy_leader.removed
+            and m.alive
+            and not m.engaged
+            and m.flee_timer <= 0.0
+        ):
+            m.update_follower_follow(
+                dt,
+                enemy_leader.x,
+                enemy_leader.z,
+                enemy_followers_by_leader.get(enemy_leader.id, [m]),
+                world,
+            )
+            dmg_in = 0
+        else:
+            ai_alive = self.hp > 0 or target_ally is not None
+            if hidden and target_ally is None:
+                # Invisible: unengaged monsters never notice the player and engaged ones lose track beyond close range.
+                if not m.engaged or math.hypot(tx_ai - m.x, tz_ai - m.z) > 3.2:
+                    m.engaged = False
+                    ai_alive = False
+            before_x, before_z = m.x, m.z
+            dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=ai_alive)
+            if ai_alive and m.engaged and m.alive and m.flee_timer <= 0.0:
+                self._seek_sight(m, dt, before_x, before_z, tx_ai, tz_ai, world)
+            if dmg_in > 0 and not has_line_of_sight(world, m.x, m.z, tx_ai, tz_ai):
+                dmg_in = 0  # the blow lands on the wall between them
+            pop_notice = getattr(m, "pop_notice", None)  # monster-side combat-log lines (e.g. Ectoplasm form shifts)
+            if pop_notice is not None:
+                notice = pop_notice()
+                if notice and math.hypot(m.x - px, m.z - pz) <= 24.0:
+                    events.append(CombatEvent(kind="debuff", damage_type="arcane", x=m.x, y=m.y + 1.8, z=m.z,
+                                              target_name=m.name, message=notice))
+            if (
+                enemy_leader is not None
+                and m.alive
+                and m.engaged
+                and len(enemy_followers_by_leader.get(enemy_leader.id, ())) > 1
+            ):
+                en_nudge_x, en_nudge_z = compute_combat_peer_nudge(
+                    m,
+                    tx_ai,
+                    tz_ai,
+                    float(m.attack_range) * 0.90,
+                    enemy_followers_by_leader[enemy_leader.id],
+                    dt,
+                )
+                if abs(en_nudge_x) > 1e-5 or abs(en_nudge_z) > 1e-5:
+                    nx_e, nz_e = world.resolve_collisions(
+                        m.x + en_nudge_x,
+                        m.z + en_nudge_z,
+                        player_radius=m.collision_radius,
+                    )
+                    m.x, m.z = nx_e, nz_e
+                    m.y = world.sample_ground(m.x, m.z)[0]
+        first_new_bolt = self._cast_monster_spells(dt, events, hostile_monsters, living_allies, m, monsters, newly_spawned_monsters, player_effects, px, py, pz, world, target_ally, tgt_alive, tgt_label_ai, tgt_x, tgt_y, tgt_z)
+        if hasattr(m, "try_ranged_attack") and m.alive:
+            ranged_projs = m.try_ranged_attack(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
+            if ranged_projs:
+                self.projectiles.extend(ranged_projs)
+        if hasattr(m, "try_cast_spell") and m.alive:
+            spell_projs = m.try_cast_spell(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
+            if spell_projs:
+                self.projectiles.extend(spell_projs)
+        new_bolts = m.pop_projectiles()
+        if new_bolts:
+            self.projectiles.extend(new_bolts)
+        if target_ally is not None:
+            for orb in self.projectiles[first_new_bolt:]:
+                if orb.homing_speed > 0.0:
+                    orb.homing_target_id = target_ally.id
+        self._apply_monster_hit(events, m, monsters, player_effects, px, py, pz, dmg_in, target_ally)
+        return any_engaged
+
+    def _cast_monster_spells(self, dt, events, hostile_monsters, living_allies, m, monsters, newly_spawned_monsters, player_effects, px, py, pz, world, target_ally, tgt_alive, tgt_label_ai, tgt_x, tgt_y, tgt_z):
+        """Give a creature its chance at each kind of spell it knows."""
+        if m.alive and hasattr(m, "try_cast_summon"):
+            summoned_minions = m.try_cast_summon(dt, world, hostile_monsters + newly_spawned_monsters)
+            for sp_sum, minion in summoned_minions:
+                minion.is_player_ally = False
+                minion.is_summoned = True
+                minion.summoner_id = m.id
+                sx_m, sz_m = pick_companion_spawn_pos(
+                    m.x,
+                    m.z,
+                    m.facing_deg,
+                    monsters + newly_spawned_monsters,
+                    world=world,
+                    base_dist=2.2,
+                    collision_radius=minion.collision_radius,
+                )
+                if not has_line_of_sight(world, m.x, m.z, sx_m, sz_m):
+                    sx_m, sz_m = m.x, m.z  # never summon through a wall
+                minion.x, minion.z = sx_m, sz_m
+                minion.y = world.sample_ground(sx_m, sz_m)[0]
+                minion.home_x, minion.home_z = sx_m, sz_m
+                newly_spawned_monsters.append(minion)
+                events.append(
+                    CombatEvent(
+                        kind="summon",
+                        damage=0,
+                        damage_type=str(getattr(sp_sum, "damage_type", "arcane")),
+                        x=sx_m,
+                        y=minion.y + 1.2,
+                        z=sz_m,
+                        target_name=minion.name,
+                        message=f"{m.name} summoned {minion.name}!",
+                    )
+                )
+        if m.alive and hasattr(m, "sense_activity"):
+            m.sense_activity(dt, px, pz, monsters)
+        if m.alive:
+            m.tick_restorative_effects(dt)
+        if hasattr(m, "try_split") and m.alive:
+            split_clones = m.try_split(world)
+            if split_clones:
+                newly_spawned_monsters.extend(split_clones)
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=m.x,
+                        y=m.y + 1.2,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{m.name} split into two!",
+                    )
+                )
+        if hasattr(m, "try_cast_haste") and m.alive:
+            haste_casts = m.try_cast_haste(dt, hostile_monsters)
+            for sp, ally in haste_casts:
+                tgt_label = "itself" if ally is m else ally.name
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        x=ally.x,
+                        y=ally.y + 1.8,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message=f"{m.name} cast {sp.name} on {tgt_label}!",
+                    )
+                )
+        if hasattr(m, "try_cast_nova") and m.alive:
+            nova_casts = m.try_cast_nova(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
+            for sp, nova_dmg in nova_casts:
+                events.append(
+                    CombatEvent(
+                        kind="nova",
+                        damage=nova_dmg,
+                        damage_type=sp.damage_type,
+                        x=m.x,
+                        y=m.y + 0.35,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{m.name} erupted with {sp.name}!",
+                    )
+                )
+                if nova_dmg > 0:
+                    zone_r = float(getattr(sp, "zone_radius", 0.0))
+                    if (self.hp > 0 and math.hypot(px - m.x, pz - m.z) <= zone_r and not self._warded(m.x, m.z, px, pz)
+                            and self._clear(m.x, m.z, px, pz)):
+                        self._apply_player_damage(
+                            nova_dmg,
+                            f"{m.name}'s Nova",
+                            px,
+                            py,
+                            pz,
+                            monsters,
+                            events,
+                            verb="blasted",
+                            damage_type=sp.damage_type,
+                            player_effects=player_effects,
+                        )
+                    for am in living_allies:
+                        if (math.hypot(am.x - m.x, am.z - m.z) <= zone_r and not self._warded(m.x, m.z, am.x, am.z)
+                                and self._clear(m.x, m.z, am.x, am.z)):
+                            self._damage_party_ally(am, nova_dmg, sp.damage_type, f"{m.name}'s Nova", m.x, m.z, events, src=m)
+        if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
+            chant_casts = m.try_cast_archmage_war_chant(dt, hostile_monsters)
+            for sp, allies in chant_casts:
+                tag = "ENRAGED" if "enrage" in sp.id else "HASTED"
+                ally_summary = f"{len(allies)} allies" if len(allies) > 1 else allies[0].name
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        x=m.x,
+                        y=m.y + 2.6,
+                        z=m.z,
+                        target_name=ally_summary,
+                        message=f"{m.name} cast {sp.name} on {ally_summary} — {tag}!",
+                    )
+                )
+        if hasattr(m, "try_cast_ally_buff") and m.alive:
+            buffed_allies = m.try_cast_ally_buff(dt, hostile_monsters)
+            sp_name = getattr(getattr(m, "buff_spell", None), "name", "Adept's Enrage")
+            for ally in buffed_allies:
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        x=ally.x,
+                        y=ally.y + 3.4,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message=f"{m.name} cast {sp_name} on {ally.name} — ENRAGED!",
+                    )
+                )
+        if hasattr(m, "try_cast_fervor") and m.alive:
+            fervor_casts = m.try_cast_fervor(dt, hostile_monsters)
+            for sp, ally in fervor_casts:
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        x=ally.x,
+                        y=ally.y + 2.35,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message=f"{m.name} cast {sp.name} on {ally.name} — INSPIRED!",
+                    )
+                )
+        if hasattr(m, "try_cast_stop") and m.alive:
+            p_stopped = bool(player_effects is not None and getattr(player_effects, "is_stopped", False))
+            stop_cast = m.try_cast_stop(
+                dt,
+                px,
+                pz,
+                living_allies,
+                player_alive=(self.hp > 0),
+                player_is_stopped=p_stopped,
+            )
+            if stop_cast is not None:
+                sp_s, tgt_kind, tgt_ally = stop_cast
+                dur_s = int(round(float(getattr(sp_s, "buff_duration", 5.0))))
+                stopped_ally = tgt_kind == "ally" and tgt_ally is not None and tgt_ally.alive
+                sx, sz = (tgt_ally.x, tgt_ally.z) if stopped_ally else (px, pz)
+                if self._warded(m.x, m.z, sx, sz):
+                    events.append(self._ward_event(sx, py + 1.65, sz, m.name))
+                elif stopped_ally:
+                    tgt_ally.apply_stop(float(getattr(sp_s, "buff_duration", 5.0)))
+                    events.append(
+                        CombatEvent(
+                            kind="debuff",
+                            x=tgt_ally.x,
+                            y=tgt_ally.y + 1.6,
+                            z=tgt_ally.z,
+                            target_name=tgt_ally.name,
+                            message=f"{m.name} cast {sp_s.name} on {tgt_ally.name} — STOPPED in place for {dur_s}s!",
+                        )
+                    )
+                else:
+                    if player_effects is not None:
+                        player_effects.apply_spell(sp_s, caster_name=m.name, is_debuff=True)
+                    events.append(
+                        CombatEvent(
+                            kind="debuff",
+                            x=px,
+                            y=py + 1.65,
+                            z=pz,
+                            target_name="player",
+                            message=f"{m.name} cast {sp_s.name} on you — STOPPED in place for {dur_s}s!",
+                        )
+                    )
+        if hasattr(m, "try_cast_debuff") and m.alive:
+            debuff_casts = m.try_cast_debuff(dt, px, pz, player_alive=(self.hp > 0))
+            for sp in debuff_casts:
+                # Adept's Slow hits anyone but the caster: a player ally standing nearer than the player is hexed instead.
+                slow_victim = None
+                if getattr(sp, "id", "") == "adept_slow":
+                    d_player = math.hypot(px - m.x, pz - m.z)
+                    for al in living_allies or ():
+                        if al is m or not al.alive or al.removed or not getattr(al, "is_spell_targetable", True):
+                            continue
+                        d_al = math.hypot(al.x - m.x, al.z - m.z)
+                        if d_al < d_player and d_al <= float(sp.cast_range):
+                            slow_victim, d_player = al, d_al
+                if slow_victim is not None:
+                    from core.spell_targeting import apply_slow_to_monster
+
+                    apply_slow_to_monster(sp, slow_victim)
+                    events.append(
+                        CombatEvent(
+                            kind="debuff",
+                            x=slow_victim.x,
+                            y=slow_victim.y + 1.6,
+                            z=slow_victim.z,
+                            target_name=slow_victim.name,
+                            message=f"{m.name} cast {sp.name} on {slow_victim.name} (-50% move speed for {int(round(sp.buff_duration))}s)!",
+                        )
+                    )
+                    continue
+                if player_effects is not None:
+                    player_effects.apply_spell(sp, caster_name=m.name, is_debuff=True)
+                events.append(
+                    CombatEvent(
+                        kind="debuff",
+                        x=px,
+                        y=py + 1.65,
+                        z=pz,
+                        target_name=m.name,
+                        message=f"{m.name} cast {sp.name} on you (-50% move speed for {int(round(sp.buff_duration))}s)!",
+                    )
+                )
+        if m.status_slots and m.alive:
+            self._monster_status_casts(m, dt, tgt_x, tgt_y, tgt_z, tgt_alive, target_ally, living_allies, player_effects, world, events)
+        if hasattr(m, "try_cast_ward") and m.alive:
+            ward_casts = m.try_cast_ward(dt, hostile_monsters)
+            for sp, ally in ward_casts:
+                tgt_label = "itself" if ally is m else ally.name
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        x=ally.x,
+                        y=ally.y + 2.0,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message=f"{m.name} cast {sp.name} on {tgt_label}!",
+                    )
+                )
+        if hasattr(m, "try_cast_restorative") and m.alive:
+            restorative_casts = m.try_cast_restorative(dt, hostile_monsters)
+            for sp, ally, healed_amt in restorative_casts:
+                tgt_label = "itself" if ally is m else ally.name
+                if sp.effect_type == "healing":
+                    msg = f"{m.name} cast {sp.name} on {tgt_label} (+{healed_amt} HP)"
+                elif sp.effect_type == "regen":
+                    msg = f"{m.name} cast {sp.name} on {tgt_label} (Regen 2m)"
+                else:
+                    msg = f"{m.name} cast {sp.name} on {tgt_label} (Blessed 10m)"
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        x=ally.x,
+                        y=ally.y + 2.4,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message=msg,
+                    )
+                )
+        first_new_bolt = len(self.projectiles)
+        if m.alive and m.loadout_slots:
+            gy_l, _ = world.sample_ground(tgt_x, tgt_z)
+            extra_bolts, extra_zones = m.try_cast_loadout(
+                dt, tgt_x, gy_l, tgt_z, player_alive=tgt_alive,
+                has_sight=lambda: has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z),
+            )
+            self.projectiles.extend(extra_bolts)
+            for hz in extra_zones:
+                if not self._add_enemy_hazard(m, hz, events):
+                    continue
+                events.append(CombatEvent(kind="hazard", damage_type=hz.damage_type, x=hz.x, y=hz.y + 0.1, z=hz.z,
+                                          target_name=m.name,
+                                          message=f"{m.name} cast {_SPELL_CATALOG[hz.spell_id].name} beneath {tgt_label_ai}!"))
+        if hasattr(m, "try_cast_ground_hazard") and m.alive:
+            gy_p, _ = world.sample_ground(tgt_x, tgt_z)
+            new_hazards = m.try_cast_ground_hazard(dt, tgt_x, gy_p, tgt_z, player_alive=tgt_alive)
+            for hz in new_hazards:
+                if not self._add_enemy_hazard(m, hz, events):
+                    continue
+                events.append(
+                    CombatEvent(
+                        kind="hazard",
+                        damage_type=hz.damage_type,
+                        x=hz.x,
+                        y=hz.y + 0.1,
+                        z=hz.z,
+                        target_name=m.name,
+                        message=f"{m.name} cast {_SPELL_CATALOG[hz.spell_id].name} beneath {tgt_label_ai}!",
+                    )
+                )
+        if hasattr(m, "try_cast_channel") and m.alive:
+            new_beams = m.try_cast_channel(
+                dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive,
+                has_sight=lambda: (has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z)
+                                   and not self._warded(m.x, m.z, tgt_x, tgt_z)),
+            )
+            for bm in new_beams:
+                bm.target_ally_id = target_ally.id if target_ally is not None else None
+                self.beams.append(bm)
+                events.append(
+                    CombatEvent(
+                        kind="channel",
+                        damage_type=bm.damage_type,
+                        x=bm.ox,
+                        y=bm.oy,
+                        z=bm.oz,
+                        target_name=m.name,
+                        message=f"{m.name} began channeling Archmage's Chain Lightning on {tgt_label_ai}!",
+                    )
+                )
+        return first_new_bolt
+
+    def _apply_monster_hit(self, events, m, monsters, player_effects, px, py, pz, dmg_in, target_ally):
+        """Resolve the blow a creature landed this frame on the player or a companion."""
+        if dmg_in > 0:
+            if target_ally is not None and target_ally.alive:
+                if target_ally.stoneskin_timer > 0.0:
+                    dmg_in = max(1, dmg_in - target_ally.stoneskin_reduction)
+                actual_a, killed_a = target_ally.take_damage(dmg_in, m.x, m.z, knockback=1.2)
+                _threat.note_hit_on(m, target_ally.id)
+                if target_ally.last_hit_phased:
+                    events.append(
+                        CombatEvent(
+                            kind="miss",
+                            damage=0,
+                            damage_type="physical",
+                            x=target_ally.x,
+                            y=target_ally.y + 1.5,
+                            z=target_ally.z,
+                            target_name=target_ally.name,
+                            message=f"{target_ally.name} phased through {m.name}'s attack!",
+                        )
+                    )
+                else:
+                    events.append(
+                        CombatEvent(
+                            kind="hit",
+                            damage=actual_a,
+                            damage_type="physical",
+                            x=target_ally.x,
+                            y=target_ally.y + 1.5,
+                            z=target_ally.z,
+                            target_name=target_ally.name,
+                            message=f"{m.name} struck {target_ally.name} for -{actual_a} HP ({target_ally.hp}/{target_ally.max_hp})",
+                        )
+                    )
+            else:
+                self._apply_player_damage(
+                    dmg_in,
+                    m.name,
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    events,
+                    verb="struck",
+                    player_effects=player_effects,
+                )
+
+    def _step_projectile(self, biome_id, dt, monsters, player_effects, px, py, pz, world, alerted_messages, alive_bolts, events, hostile_monsters, living_allies, bolt):
+        """Move one projectile a frame and resolve whatever it strikes."""
+        if not bolt.alive:
+            return
+        if bolt.age == 0.0 and not bolt.from_player:
+            # A muzzle offset can reach past a wall the caster is hugging: start such a bolt at the caster.
+            owner = next((o for o in monsters if o.id == bolt.owner_id), None)
+            if owner is not None and not has_line_of_sight(world, owner.x, owner.z, bolt.x, bolt.z):
+                bolt.x, bolt.z = owner.x, owner.z
+        bolt.age += dt
+        if bolt.age >= bolt.max_age:
+            bolt.alive = False
+            if getattr(bolt, "dissipate_fx", False):
+                events.append(
+                    CombatEvent(
+                        kind="entropic_dissipate",
+                        damage=0,
+                        damage_type=bolt.damage_type,
+                        x=bolt.x,
+                        y=bolt.y,
+                        z=bolt.z,
+                        target_name=bolt.owner_name,
+                        message="",
+                    )
+                )
+            return
+        homing_spd = float(getattr(bolt, "homing_speed", 0.0))
+        if homing_spd > 0.0 and not bolt.from_player:
+            prey = next((a for a in living_allies if a.id == bolt.homing_target_id and a.alive), None)
+            hx, hy, hz_ = (prey.x, prey.y, prey.z) if prey is not None else (px, py, pz)
+            hdx = hx - bolt.x
+            hdy = (hy + 1.05) - bolt.y
+            hdz = hz_ - bolt.z
+            hdist = math.sqrt(hdx * hdx + hdy * hdy + hdz * hdz)
+            if hdist > 1e-4:
+                bolt.vx = (hdx / hdist) * homing_spd
+                bolt.vy = (hdy / hdist) * homing_spd
+                bolt.vz = (hdz / hdist) * homing_spd
+        if getattr(bolt, "gravity", 0.0) > 0.0:
+            bolt.vy -= bolt.gravity * dt
+        # Move in short steps so a fast bolt cannot jump clean over a thin wall.
+        hops = max(1, int(math.ceil(math.hypot(bolt.vx, bolt.vz) * dt / 0.30)))
+        for hop in range(hops):
+            last_x, last_z = bolt.x, bolt.z
+            bolt.x += bolt.vx * dt / hops
+            bolt.y += bolt.vy * dt / hops
+            bolt.z += bolt.vz * dt / hops
+            if hop < hops - 1:
+                hx_, hz2 = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
+                if math.hypot(hx_ - bolt.x, hz2 - bolt.z) > 0.05:
+                    break
+
+        if (not bolt.from_player and bolt.owner_id != "player" and not any(a.id == bolt.owner_id for a in living_allies)
+                and self._warded(bolt.x - bolt.vx * dt, bolt.z - bolt.vz * dt, bolt.x, bolt.z)):
+            bolt.alive = False
+            events.append(self._ward_event(bolt.x, bolt.y, bolt.z, bolt.owner_name))
+            return
+
+        rx, rz = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
+        gy, _ = world.sample_ground(bolt.x, bolt.z)
+        if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05 or bolt.y <= gy + 0.05:
+            bolt.alive = False
+            if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05:
+                bolt.x, bolt.z = last_x, last_z
+            if getattr(bolt, "dissipate_fx", False):
+                events.append(
+                    CombatEvent(
+                        kind="entropic_dissipate",
+                        damage=0,
+                        damage_type=bolt.damage_type,
+                        x=bolt.x,
+                        y=max(gy + 0.25, bolt.y),
+                        z=bolt.z,
+                        target_name=bolt.owner_name,
+                        message="",
+                    )
+                )
+            if getattr(bolt, "is_explosive", False):
+                ey = max(gy + 0.18, bolt.y)
+                events.append(
+                    CombatEvent(
+                        kind="explosion",
+                        damage=bolt.damage,
+                        damage_type=bolt.damage_type,
+                        x=bolt.x,
+                        y=ey,
+                        z=bolt.z,
+                        target_name=bolt.owner_name,
+                        message="",
+                    )
+                )
+                splash_r = float(getattr(bolt, "splash_radius", 0.0))
+                burst_dmg = int(getattr(bolt, "splash_damage", 0)) or bolt.damage
+                if bolt.from_player and int(getattr(bolt, "splash_damage", 0)) > 0:
+                    self._splash_monsters(bolt, monsters, events, exclude=None)
+                if (not bolt.from_player and splash_r > 0.0 and math.hypot(bolt.x - px, bolt.z - pz) <= splash_r
+                        and abs(ey - (py + 0.6)) <= 1.8 and self._clear(bolt.x, bolt.z, px, pz)):
+                    self._apply_player_damage(
+                        burst_dmg,
+                        bolt.owner_name,
+                        px,
+                        py,
+                        pz,
+                        monsters,
+                        events,
+                        verb="blasted",
+                        damage_type=bolt.damage_type,
+                        player_effects=player_effects,
+                    )
+                if not bolt.from_player and splash_r > 0.0:
+                    for am in living_allies:
+                        if (
+                            am.alive
+                            and not am.removed
+                            and math.hypot(bolt.x - am.x, bolt.z - am.z) <= splash_r
+                            and self._clear(bolt.x, bolt.z, am.x, am.z)
+                            and abs(ey - (am.y + 0.6)) <= 1.8
+                        ):
+                            self._damage_party_ally(am, burst_dmg, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
+            return
+
+        if bolt.from_player:
+            hit_monster = None
+            for m in monsters:
+                if not m.alive or m.removed or m.is_player_ally:
+                    continue
+                hit_r = bolt.radius + float(m.collision_radius) + 0.22
+                if math.hypot(bolt.x - m.x, bolt.z - m.z) <= hit_r and abs(bolt.y - (m.y + 1.0)) <= 1.35:
+                    hit_monster = m
+                    break
+            if hit_monster is not None:
+                bolt.alive = False
+                self.out_of_combat_timer = 0.0
+                b_dt = str(getattr(bolt, "damage_type", "magic") or "magic").lower().strip()
+                is_phys_proj = self._is_physical_projectile(bolt)
+                if is_phys_proj:
+                    phase_chance = float(getattr(hit_monster, "physical_phase_chance", 0.0))
+                    if phase_chance > 0.0 and random.random() < phase_chance:
+                        hit_monster.engaged = True
+                        events.append(
+                            CombatEvent(
+                                kind="miss",
+                                damage=0,
+                                damage_type=bolt.damage_type,
+                                x=hit_monster.x,
+                                y=hit_monster.y + 1.5,
+                                z=hit_monster.z,
+                                target_name=hit_monster.name,
+                                message=f"{hit_monster.name} phased right through {bolt.owner_name}'s shot!",
+                            )
+                        )
+                        return
+                    miss_chance = float(getattr(hit_monster, "incorporeal_miss_chance", 0.0))
+                    if miss_chance > 0.0 and b_dt != "bludgeoning" and random.random() < miss_chance:
+                        hit_monster.engaged = True
+                        events.append(
+                            CombatEvent(
+                                kind="miss",
+                                damage=0,
+                                damage_type=bolt.damage_type,
+                                x=hit_monster.x,
+                                y=hit_monster.y + 1.5,
+                                z=hit_monster.z,
+                                target_name=hit_monster.name,
+                                message=f"{bolt.owner_name}'s shot passed right through {hit_monster.name}!",
+                            )
+                        )
+                        return
+                if getattr(hit_monster, "is_locked", False):
+                    hit_monster.take_damage(1, bolt.x, bolt.z, knockback=0.0)
+                    resist_msg = (
+                        f"{hit_monster.name} resists the shot and cannot be broken!"
+                        if is_phys_proj
+                        else f"{hit_monster.name} resists your spell and cannot be broken!"
+                    )
+                    events.append(
+                        CombatEvent(
+                            kind="alert",
+                            damage=0,
+                            damage_type=bolt.damage_type,
+                            x=hit_monster.x,
+                            y=hit_monster.y + 1.35,
+                            z=hit_monster.z,
+                            target_name=hit_monster.name,
+                            message=resist_msg,
+                        )
+                    )
+                    return
+                if not is_phys_proj and self._try_reflect_magic(
+                    hit_monster,
+                    caster_id=bolt.owner_id,
+                    damage=bolt.damage,
+                    damage_type=bolt.damage_type,
+                    spell_label=str(bolt.spell_id).replace("_", " ").title(),
+                    px=px,
+                    py=py,
+                    pz=pz,
+                    monsters=monsters,
+                    events=events,
+                    player_effects=player_effects,
+                ):
+                    return
+                if int(getattr(bolt, "splash_damage", 0)) > 0:
+                    events.append(CombatEvent(kind="explosion", damage=bolt.damage, damage_type=bolt.damage_type,
+                                              x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
+                    self._splash_monsters(bolt, monsters, events, exclude=hit_monster)
+                bolt_raw_dmg = int(bolt.damage)
+                pct = float(getattr(bolt, "current_hp_pct", 0.0))
+                if pct > 0.0:
+                    cap = _SPELL_CATALOG["archmage_entropic_decay"].FOE_DAMAGE_CAP
+                    bolt_raw_dmg = max(1, min(cap, int(hit_monster.hp * pct)))
+                undead_bonus = int(getattr(bolt, "ammo_undead_bonus", 0) or 0)
+                if undead_bonus > 0 and str(getattr(hit_monster, "family", "") or "").lower() == "undead":
+                    bolt_raw_dmg += undead_bonus
+                bolt_hit_dmg = self._elemental_scale(hit_monster, bolt_raw_dmg, bolt.damage_type, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, events)
+                actual, killed = hit_monster.take_damage(bolt_hit_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
+                if not killed:
+                    a_stat = str(getattr(bolt, "ammo_status", "") or "").strip().lower()
+                    a_ch = float(getattr(bolt, "ammo_status_chance", 0.0) or 0.0)
+                    if a_stat and a_ch > 0.0 and random.random() < a_ch:
+                        if a_stat == "slow" and hasattr(hit_monster, "apply_slow"):
+                            hit_monster.apply_slow(4.0, speed_multiplier=0.58)
+                        elif a_stat == "poison" and not _status.is_status_immune(hit_monster, "poison"):
+                            if hit_monster.apply_poison(5.0, 2.0, 1.0, owner_id=bolt.owner_id or "player"):
+                                events.append(
+                                    CombatEvent(kind="debuff", x=hit_monster.x, y=hit_monster.y + 1.6, z=hit_monster.z,
+                                                target_name=hit_monster.name,
+                                                message=f"{hit_monster.name} is POISONED by your arrow (2/s for 5s)!")
+                                )
+                if getattr(bolt, "drain", False) and actual > 0:
+                    if bolt.owner_id == "player":
+                        self.hp = min(self.max_hp, self.hp + actual)
+                    else:
+                        drinker = next((a for a in living_allies if a.id == bolt.owner_id), None)
+                        if drinker is not None:
+                            drinker.apply_heal(actual)
+                from_ally = bolt.owner_id != "player"
+                if not getattr(hit_monster, "is_player_ally", False):
+                    _src = next((a for a in living_allies if a.id == bolt.owner_id), None) if from_ally else None
+                    _threat.note_damage(hit_monster, bolt.owner_id or _threat.PLAYER_ID, actual, _src)
+                dmg_lbl = bolt.damage_type if is_phys_proj else "magic"
+                if killed:
+                    is_chest = hit_monster.species_id == "loot_chest"
+                    if not is_chest:
+                        self.total_defeated += 1
+                        dropped_c = roll_monster_currency_drop(hit_monster)
+                        if dropped_c > 0:
+                            self._spawn_coin_burst(hit_monster.x, hit_monster.y, hit_monster.z, dropped_c)
+                        self.spawn_monster_item_drop(hit_monster)
+                    else:
+                        self.spawn_tomb_chest_items(hit_monster.x, hit_monster.y, hit_monster.z)
+                    if is_chest:
+                        msg_k = f"Shattered {hit_monster.name}! Treasure bursts onto the floor!"
+                    elif from_ally:
+                        msg_k = f"{bolt.owner_name} defeated {hit_monster.name} (-{actual} {dmg_lbl} dmg)!"
+                    else:
+                        msg_k = f"Defeated {hit_monster.name} with {bolt.owner_name} (-{actual} {dmg_lbl} dmg)!"
+                    events.append(
+                        CombatEvent(
+                            kind="kill",
+                            damage=actual,
+                            damage_type=bolt.damage_type,
+                            x=hit_monster.x,
+                            y=hit_monster.y + 1.5,
+                            z=hit_monster.z,
+                            target_name=hit_monster.name,
+                            message=msg_k,
+                            monster_species_id=hit_monster.species_id,
+                            monster_level=hit_monster.level,
+                            monster_xp_reward=0 if getattr(hit_monster, "is_player_ally", False) else hit_monster.xp_reward,
+                        )
+                    )
+                else:
+                    if from_ally:
+                        hit_msg = f"{bolt.owner_name} shot {hit_monster.name} for {actual} {dmg_lbl} damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
+                    elif is_phys_proj:
+                        hit_msg = f"Shot {hit_monster.name} with {bolt.owner_name} for {actual} {dmg_lbl} damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
+                    else:
+                        hit_msg = f"Blasted {hit_monster.name} for {actual} magic damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
+                    events.append(
+                        CombatEvent(
+                            kind="hit",
+                            damage=actual,
+                            damage_type=bolt.damage_type,
+                            x=hit_monster.x,
+                            y=hit_monster.y + 1.5,
+                            z=hit_monster.z,
+                            target_name=hit_monster.name,
+                            message=hit_msg,
+                        )
+                    )
+                if not killed:
+                    self._apply_bolt_status(bolt, hit_monster, events)
+                react_hits = evaluate_monster_reactions(
+                    trigger="attacked",
+                    subject=hit_monster,
+                    monsters=monsters,
+                    rules=self.reaction_rules,
+                    biome_id=biome_id,
+                    player_pos=(px, pz),
+                )
+                if killed:
+                    react_hits.extend(
+                        evaluate_monster_reactions(
+                            trigger="killed",
+                            subject=hit_monster,
+                            monsters=monsters,
+                            rules=self.reaction_rules,
+                            biome_id=biome_id,
+                            player_pos=(px, pz),
+                        )
+                    )
+                for reactor, rule in react_hits:
+                    alert_msg = rule.message or f"Nearby {reactor.name} reacts aggressively!"
+                    if alert_msg not in alerted_messages:
+                        alerted_messages.add(alert_msg)
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=reactor.x,
+                                y=reactor.y + 1.6,
+                                z=reactor.z,
+                                target_name=reactor.name,
+                                message=alert_msg,
+                            )
+                        )
+                return
+        else:
+            # Enemy projectile: check living player allies first, then player
+            hit_ally = None
+            for am in living_allies:
+                if not am.alive or am.removed:
+                    continue
+                hr_a = bolt.radius + float(getattr(am, "collision_radius", 0.45)) + 0.18
+                if math.hypot(bolt.x - am.x, bolt.z - am.z) <= hr_a and abs(bolt.y - (am.y + 1.0)) <= 1.25:
+                    hit_ally = am
+                    break
+            if hit_ally is not None:
+                bolt.alive = False
+                if int(getattr(bolt, "splash_damage", 0)) > 0:
+                    events.append(CombatEvent(kind="explosion", damage=bolt.damage, damage_type=bolt.damage_type,
+                                              x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
+                    blast_r = float(bolt.splash_radius)
+                    for am in living_allies:
+                        if am is not hit_ally and am.alive and not am.removed and math.hypot(am.x - bolt.x, am.z - bolt.z) <= blast_r:
+                            self._damage_party_ally(am, bolt.splash_damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
+                    if math.hypot(px - bolt.x, pz - bolt.z) <= blast_r:
+                        self._apply_player_damage(bolt.splash_damage, bolt.owner_name, px, py, pz, monsters, events,
+                                                  verb="blasted", damage_type=bolt.damage_type, player_effects=player_effects)
+                if not self._is_physical_projectile(bolt) and self._try_reflect_magic(
+                    hit_ally,
+                    caster_id=bolt.owner_id,
+                    damage=bolt.damage,
+                    damage_type=bolt.damage_type,
+                    spell_label=str(bolt.spell_id).replace("_", " ").title(),
+                    px=px,
+                    py=py,
+                    pz=pz,
+                    monsters=monsters,
+                    events=events,
+                    player_effects=player_effects,
+                ):
+                    return
+                pct = float(getattr(bolt, "current_hp_pct", 0.0))
+                raw_ally_dmg = max(1, int(hit_ally.hp * pct)) if pct > 0.0 else bolt.damage
+                ally_bolt_dmg = raw_ally_dmg if self._is_physical_projectile(bolt) else scale_incoming_elemental(hit_ally, raw_ally_dmg, bolt.damage_type)
+                actual_a, _ = hit_ally.take_damage(ally_bolt_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=1.0)
+                if getattr(hit_ally, "last_hit_phased", False):
+                    events.append(
+                        CombatEvent(
+                            kind="miss",
+                            damage=0,
+                            damage_type=bolt.damage_type,
+                            x=hit_ally.x,
+                            y=hit_ally.y + 1.5,
+                            z=hit_ally.z,
+                            target_name=hit_ally.name,
+                            message=f"{hit_ally.name} phased through {bolt.owner_name}'s {bolt.spell_id}!",
+                        )
+                    )
+                else:
+                    events.append(
+                        CombatEvent(
+                            kind="hit",
+                            damage=actual_a,
+                            damage_type=bolt.damage_type,
+                            x=hit_ally.x,
+                            y=hit_ally.y + 1.5,
+                            z=hit_ally.z,
+                            target_name=hit_ally.name,
+                            message=f"{bolt.owner_name} blasted {hit_ally.name} for -{actual_a} HP ({hit_ally.hp}/{hit_ally.max_hp})",
+                        )
+                    )
+                if hit_ally.alive:
+                    self._apply_bolt_status(bolt, hit_ally, events)
+                return
+            if math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
                 bolt.alive = False
                 if getattr(bolt, "dissipate_fx", False):
                     events.append(
@@ -5065,431 +5542,44 @@ class CombatController:
                             message="",
                         )
                     )
-                continue
-            homing_spd = float(getattr(bolt, "homing_speed", 0.0))
-            if homing_spd > 0.0 and not bolt.from_player:
-                prey = next((a for a in living_allies if a.id == bolt.homing_target_id and a.alive), None)
-                hx, hy, hz_ = (prey.x, prey.y, prey.z) if prey is not None else (px, py, pz)
-                hdx = hx - bolt.x
-                hdy = (hy + 1.05) - bolt.y
-                hdz = hz_ - bolt.z
-                hdist = math.sqrt(hdx * hdx + hdy * hdy + hdz * hdz)
-                if hdist > 1e-4:
-                    bolt.vx = (hdx / hdist) * homing_spd
-                    bolt.vy = (hdy / hdist) * homing_spd
-                    bolt.vz = (hdz / hdist) * homing_spd
-            if getattr(bolt, "gravity", 0.0) > 0.0:
-                bolt.vy -= bolt.gravity * dt
-            # Move in short steps so a fast bolt cannot jump clean over a thin wall.
-            hops = max(1, int(math.ceil(math.hypot(bolt.vx, bolt.vz) * dt / 0.30)))
-            for hop in range(hops):
-                last_x, last_z = bolt.x, bolt.z
-                bolt.x += bolt.vx * dt / hops
-                bolt.y += bolt.vy * dt / hops
-                bolt.z += bolt.vz * dt / hops
-                if hop < hops - 1:
-                    hx_, hz2 = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
-                    if math.hypot(hx_ - bolt.x, hz2 - bolt.z) > 0.05:
-                        break
-
-            if (not bolt.from_player and bolt.owner_id != "player" and not any(a.id == bolt.owner_id for a in living_allies)
-                    and self._warded(bolt.x - bolt.vx * dt, bolt.z - bolt.vz * dt, bolt.x, bolt.z)):
-                bolt.alive = False
-                events.append(self._ward_event(bolt.x, bolt.y, bolt.z, bolt.owner_name))
-                continue
-
-            rx, rz = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
-            gy, _ = world.sample_ground(bolt.x, bolt.z)
-            if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05 or bolt.y <= gy + 0.05:
-                bolt.alive = False
-                if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05:
-                    bolt.x, bolt.z = last_x, last_z
-                if getattr(bolt, "dissipate_fx", False):
-                    events.append(
-                        CombatEvent(
-                            kind="entropic_dissipate",
-                            damage=0,
-                            damage_type=bolt.damage_type,
-                            x=bolt.x,
-                            y=max(gy + 0.25, bolt.y),
-                            z=bolt.z,
-                            target_name=bolt.owner_name,
-                            message="",
-                        )
-                    )
                 if getattr(bolt, "is_explosive", False):
-                    ey = max(gy + 0.18, bolt.y)
                     events.append(
                         CombatEvent(
                             kind="explosion",
                             damage=bolt.damage,
                             damage_type=bolt.damage_type,
                             x=bolt.x,
-                            y=ey,
+                            y=bolt.y,
                             z=bolt.z,
                             target_name=bolt.owner_name,
                             message="",
                         )
                     )
-                    splash_r = float(getattr(bolt, "splash_radius", 0.0))
-                    burst_dmg = int(getattr(bolt, "splash_damage", 0)) or bolt.damage
-                    if bolt.from_player and int(getattr(bolt, "splash_damage", 0)) > 0:
-                        self._splash_monsters(bolt, monsters, events, exclude=None)
-                    if (not bolt.from_player and splash_r > 0.0 and math.hypot(bolt.x - px, bolt.z - pz) <= splash_r
-                            and abs(ey - (py + 0.6)) <= 1.8 and self._clear(bolt.x, bolt.z, px, pz)):
-                        self._apply_player_damage(
-                            burst_dmg,
-                            bolt.owner_name,
-                            px,
-                            py,
-                            pz,
-                            monsters,
-                            events,
-                            verb="blasted",
-                            damage_type=bolt.damage_type,
-                            player_effects=player_effects,
-                        )
-                    if not bolt.from_player and splash_r > 0.0:
-                        for am in living_allies:
-                            if (
-                                am.alive
-                                and not am.removed
-                                and math.hypot(bolt.x - am.x, bolt.z - am.z) <= splash_r
-                                and self._clear(bolt.x, bolt.z, am.x, am.z)
-                                and abs(ey - (am.y + 0.6)) <= 1.8
-                            ):
-                                self._damage_party_ally(am, burst_dmg, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
-                continue
+                if int(getattr(bolt, "splash_damage", 0)) > 0:
+                    for am in living_allies:
+                        if am.alive and not am.removed and math.hypot(am.x - bolt.x, am.z - bolt.z) <= float(bolt.splash_radius):
+                            self._damage_party_ally(am, bolt.splash_damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
+                pct = float(getattr(bolt, "current_hp_pct", 0.0))
+                hit_dmg = max(1, int(self.hp * pct)) if pct > 0.0 else bolt.damage
+                self._apply_player_damage(
+                    hit_dmg,
+                    bolt.owner_name,
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    events,
+                    verb="withered" if pct > 0.0 else "blasted",
+                    damage_type=bolt.damage_type,
+                    player_effects=player_effects,
+                )
+                self._apply_bolt_status(bolt, "player", events, player_effects=player_effects)
+                return
 
-            if bolt.from_player:
-                hit_monster = None
-                for m in monsters:
-                    if not m.alive or m.removed or getattr(m, "is_player_ally", False):
-                        continue
-                    hit_r = bolt.radius + float(getattr(m, "collision_radius", 0.45)) + 0.22
-                    if math.hypot(bolt.x - m.x, bolt.z - m.z) <= hit_r and abs(bolt.y - (m.y + 1.0)) <= 1.35:
-                        hit_monster = m
-                        break
-                if hit_monster is not None:
-                    bolt.alive = False
-                    self.out_of_combat_timer = 0.0
-                    b_dt = str(getattr(bolt, "damage_type", "magic") or "magic").lower().strip()
-                    is_phys_proj = self._is_physical_projectile(bolt)
-                    if is_phys_proj:
-                        phase_chance = float(getattr(hit_monster, "physical_phase_chance", 0.0))
-                        if phase_chance > 0.0 and random.random() < phase_chance:
-                            hit_monster.engaged = True
-                            events.append(
-                                CombatEvent(
-                                    kind="miss",
-                                    damage=0,
-                                    damage_type=bolt.damage_type,
-                                    x=hit_monster.x,
-                                    y=hit_monster.y + 1.5,
-                                    z=hit_monster.z,
-                                    target_name=hit_monster.name,
-                                    message=f"{hit_monster.name} phased right through {bolt.owner_name}'s shot!",
-                                )
-                            )
-                            continue
-                        miss_chance = float(getattr(hit_monster, "incorporeal_miss_chance", 0.0))
-                        if miss_chance > 0.0 and b_dt != "bludgeoning" and random.random() < miss_chance:
-                            hit_monster.engaged = True
-                            events.append(
-                                CombatEvent(
-                                    kind="miss",
-                                    damage=0,
-                                    damage_type=bolt.damage_type,
-                                    x=hit_monster.x,
-                                    y=hit_monster.y + 1.5,
-                                    z=hit_monster.z,
-                                    target_name=hit_monster.name,
-                                    message=f"{bolt.owner_name}'s shot passed right through {hit_monster.name}!",
-                                )
-                            )
-                            continue
-                    if getattr(hit_monster, "is_locked", False):
-                        hit_monster.take_damage(1, bolt.x, bolt.z, knockback=0.0)
-                        resist_msg = (
-                            f"{hit_monster.name} resists the shot and cannot be broken!"
-                            if is_phys_proj
-                            else f"{hit_monster.name} resists your spell and cannot be broken!"
-                        )
-                        events.append(
-                            CombatEvent(
-                                kind="alert",
-                                damage=0,
-                                damage_type=bolt.damage_type,
-                                x=hit_monster.x,
-                                y=hit_monster.y + 1.35,
-                                z=hit_monster.z,
-                                target_name=hit_monster.name,
-                                message=resist_msg,
-                            )
-                        )
-                        continue
-                    if not is_phys_proj and self._try_reflect_magic(
-                        hit_monster,
-                        caster_id=bolt.owner_id,
-                        damage=bolt.damage,
-                        damage_type=bolt.damage_type,
-                        spell_label=str(bolt.spell_id).replace("_", " ").title(),
-                        px=px,
-                        py=py,
-                        pz=pz,
-                        monsters=monsters,
-                        events=events,
-                        player_effects=player_effects,
-                    ):
-                        continue
-                    if int(getattr(bolt, "splash_damage", 0)) > 0:
-                        events.append(CombatEvent(kind="explosion", damage=bolt.damage, damage_type=bolt.damage_type,
-                                                  x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
-                        self._splash_monsters(bolt, monsters, events, exclude=hit_monster)
-                    bolt_raw_dmg = int(bolt.damage)
-                    pct = float(getattr(bolt, "current_hp_pct", 0.0))
-                    if pct > 0.0:
-                        cap = _SPELL_CATALOG["archmage_entropic_decay"].FOE_DAMAGE_CAP
-                        bolt_raw_dmg = max(1, min(cap, int(hit_monster.hp * pct)))
-                    undead_bonus = int(getattr(bolt, "ammo_undead_bonus", 0) or 0)
-                    if undead_bonus > 0 and str(getattr(hit_monster, "family", "") or "").lower() == "undead":
-                        bolt_raw_dmg += undead_bonus
-                    bolt_hit_dmg = self._elemental_scale(hit_monster, bolt_raw_dmg, bolt.damage_type, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, events)
-                    actual, killed = hit_monster.take_damage(bolt_hit_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
-                    if not killed:
-                        a_stat = str(getattr(bolt, "ammo_status", "") or "").strip().lower()
-                        a_ch = float(getattr(bolt, "ammo_status_chance", 0.0) or 0.0)
-                        if a_stat and a_ch > 0.0 and random.random() < a_ch:
-                            if a_stat == "slow" and hasattr(hit_monster, "apply_slow"):
-                                hit_monster.apply_slow(4.0, speed_multiplier=0.58)
-                            elif a_stat == "poison" and not _status.is_status_immune(hit_monster, "poison"):
-                                if hit_monster.apply_poison(5.0, 2.0, 1.0, owner_id=bolt.owner_id or "player"):
-                                    events.append(
-                                        CombatEvent(kind="debuff", x=hit_monster.x, y=hit_monster.y + 1.6, z=hit_monster.z,
-                                                    target_name=hit_monster.name,
-                                                    message=f"{hit_monster.name} is POISONED by your arrow (2/s for 5s)!")
-                                    )
-                    if getattr(bolt, "drain", False) and actual > 0:
-                        if bolt.owner_id == "player":
-                            self.hp = min(self.max_hp, self.hp + actual)
-                        else:
-                            drinker = next((a for a in living_allies if a.id == bolt.owner_id), None)
-                            if drinker is not None:
-                                drinker.apply_heal(actual)
-                    from_ally = bolt.owner_id != "player"
-                    if not getattr(hit_monster, "is_player_ally", False):
-                        _src = next((a for a in living_allies if a.id == bolt.owner_id), None) if from_ally else None
-                        _threat.note_damage(hit_monster, bolt.owner_id or _threat.PLAYER_ID, actual, _src)
-                    dmg_lbl = bolt.damage_type if is_phys_proj else "magic"
-                    if killed:
-                        is_chest = hit_monster.species_id == "loot_chest"
-                        if not is_chest:
-                            self.total_defeated += 1
-                            dropped_c = roll_monster_currency_drop(hit_monster)
-                            if dropped_c > 0:
-                                self._spawn_coin_burst(hit_monster.x, hit_monster.y, hit_monster.z, dropped_c)
-                            self.spawn_monster_item_drop(hit_monster)
-                        else:
-                            self.spawn_tomb_chest_items(hit_monster.x, hit_monster.y, hit_monster.z)
-                        if is_chest:
-                            msg_k = f"Shattered {hit_monster.name}! Treasure bursts onto the floor!"
-                        elif from_ally:
-                            msg_k = f"{bolt.owner_name} defeated {hit_monster.name} (-{actual} {dmg_lbl} dmg)!"
-                        else:
-                            msg_k = f"Defeated {hit_monster.name} with {bolt.owner_name} (-{actual} {dmg_lbl} dmg)!"
-                        events.append(
-                            CombatEvent(
-                                kind="kill",
-                                damage=actual,
-                                damage_type=bolt.damage_type,
-                                x=hit_monster.x,
-                                y=hit_monster.y + 1.5,
-                                z=hit_monster.z,
-                                target_name=hit_monster.name,
-                                message=msg_k,
-                                monster_species_id=hit_monster.species_id,
-                                monster_level=hit_monster.level,
-                                monster_xp_reward=0 if getattr(hit_monster, "is_player_ally", False) else hit_monster.xp_reward,
-                            )
-                        )
-                    else:
-                        if from_ally:
-                            hit_msg = f"{bolt.owner_name} shot {hit_monster.name} for {actual} {dmg_lbl} damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
-                        elif is_phys_proj:
-                            hit_msg = f"Shot {hit_monster.name} with {bolt.owner_name} for {actual} {dmg_lbl} damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
-                        else:
-                            hit_msg = f"Blasted {hit_monster.name} for {actual} magic damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
-                        events.append(
-                            CombatEvent(
-                                kind="hit",
-                                damage=actual,
-                                damage_type=bolt.damage_type,
-                                x=hit_monster.x,
-                                y=hit_monster.y + 1.5,
-                                z=hit_monster.z,
-                                target_name=hit_monster.name,
-                                message=hit_msg,
-                            )
-                        )
-                    if not killed:
-                        self._apply_bolt_status(bolt, hit_monster, events)
-                    react_hits = evaluate_monster_reactions(
-                        trigger="attacked",
-                        subject=hit_monster,
-                        monsters=monsters,
-                        rules=self.reaction_rules,
-                        biome_id=biome_id,
-                        player_pos=(px, pz),
-                    )
-                    if killed:
-                        react_hits.extend(
-                            evaluate_monster_reactions(
-                                trigger="killed",
-                                subject=hit_monster,
-                                monsters=monsters,
-                                rules=self.reaction_rules,
-                                biome_id=biome_id,
-                                player_pos=(px, pz),
-                            )
-                        )
-                    for reactor, rule in react_hits:
-                        alert_msg = rule.message or f"Nearby {reactor.name} reacts aggressively!"
-                        if alert_msg not in alerted_messages:
-                            alerted_messages.add(alert_msg)
-                            events.append(
-                                CombatEvent(
-                                    kind="alert",
-                                    x=reactor.x,
-                                    y=reactor.y + 1.6,
-                                    z=reactor.z,
-                                    target_name=reactor.name,
-                                    message=alert_msg,
-                                )
-                            )
-                    continue
-            else:
-                # Enemy projectile: check living player allies first, then player
-                hit_ally = None
-                for am in living_allies:
-                    if not am.alive or am.removed:
-                        continue
-                    hr_a = bolt.radius + float(getattr(am, "collision_radius", 0.45)) + 0.18
-                    if math.hypot(bolt.x - am.x, bolt.z - am.z) <= hr_a and abs(bolt.y - (am.y + 1.0)) <= 1.25:
-                        hit_ally = am
-                        break
-                if hit_ally is not None:
-                    bolt.alive = False
-                    if int(getattr(bolt, "splash_damage", 0)) > 0:
-                        events.append(CombatEvent(kind="explosion", damage=bolt.damage, damage_type=bolt.damage_type,
-                                                  x=bolt.x, y=bolt.y, z=bolt.z, target_name=bolt.owner_name, message=""))
-                        blast_r = float(bolt.splash_radius)
-                        for am in living_allies:
-                            if am is not hit_ally and am.alive and not am.removed and math.hypot(am.x - bolt.x, am.z - bolt.z) <= blast_r:
-                                self._damage_party_ally(am, bolt.splash_damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
-                        if math.hypot(px - bolt.x, pz - bolt.z) <= blast_r:
-                            self._apply_player_damage(bolt.splash_damage, bolt.owner_name, px, py, pz, monsters, events,
-                                                      verb="blasted", damage_type=bolt.damage_type, player_effects=player_effects)
-                    if not self._is_physical_projectile(bolt) and self._try_reflect_magic(
-                        hit_ally,
-                        caster_id=bolt.owner_id,
-                        damage=bolt.damage,
-                        damage_type=bolt.damage_type,
-                        spell_label=str(bolt.spell_id).replace("_", " ").title(),
-                        px=px,
-                        py=py,
-                        pz=pz,
-                        monsters=monsters,
-                        events=events,
-                        player_effects=player_effects,
-                    ):
-                        continue
-                    pct = float(getattr(bolt, "current_hp_pct", 0.0))
-                    raw_ally_dmg = max(1, int(hit_ally.hp * pct)) if pct > 0.0 else bolt.damage
-                    ally_bolt_dmg = raw_ally_dmg if self._is_physical_projectile(bolt) else scale_incoming_elemental(hit_ally, raw_ally_dmg, bolt.damage_type)
-                    actual_a, _ = hit_ally.take_damage(ally_bolt_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=1.0)
-                    if getattr(hit_ally, "last_hit_phased", False):
-                        events.append(
-                            CombatEvent(
-                                kind="miss",
-                                damage=0,
-                                damage_type=bolt.damage_type,
-                                x=hit_ally.x,
-                                y=hit_ally.y + 1.5,
-                                z=hit_ally.z,
-                                target_name=hit_ally.name,
-                                message=f"{hit_ally.name} phased through {bolt.owner_name}'s {bolt.spell_id}!",
-                            )
-                        )
-                    else:
-                        events.append(
-                            CombatEvent(
-                                kind="hit",
-                                damage=actual_a,
-                                damage_type=bolt.damage_type,
-                                x=hit_ally.x,
-                                y=hit_ally.y + 1.5,
-                                z=hit_ally.z,
-                                target_name=hit_ally.name,
-                                message=f"{bolt.owner_name} blasted {hit_ally.name} for -{actual_a} HP ({hit_ally.hp}/{hit_ally.max_hp})",
-                            )
-                        )
-                    if hit_ally.alive:
-                        self._apply_bolt_status(bolt, hit_ally, events)
-                    continue
-                if math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
-                    bolt.alive = False
-                    if getattr(bolt, "dissipate_fx", False):
-                        events.append(
-                            CombatEvent(
-                                kind="entropic_dissipate",
-                                damage=0,
-                                damage_type=bolt.damage_type,
-                                x=bolt.x,
-                                y=bolt.y,
-                                z=bolt.z,
-                                target_name=bolt.owner_name,
-                                message="",
-                            )
-                        )
-                    if getattr(bolt, "is_explosive", False):
-                        events.append(
-                            CombatEvent(
-                                kind="explosion",
-                                damage=bolt.damage,
-                                damage_type=bolt.damage_type,
-                                x=bolt.x,
-                                y=bolt.y,
-                                z=bolt.z,
-                                target_name=bolt.owner_name,
-                                message="",
-                            )
-                        )
-                    if int(getattr(bolt, "splash_damage", 0)) > 0:
-                        for am in living_allies:
-                            if am.alive and not am.removed and math.hypot(am.x - bolt.x, am.z - bolt.z) <= float(bolt.splash_radius):
-                                self._damage_party_ally(am, bolt.splash_damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
-                    pct = float(getattr(bolt, "current_hp_pct", 0.0))
-                    hit_dmg = max(1, int(self.hp * pct)) if pct > 0.0 else bolt.damage
-                    self._apply_player_damage(
-                        hit_dmg,
-                        bolt.owner_name,
-                        px,
-                        py,
-                        pz,
-                        monsters,
-                        events,
-                        verb="withered" if pct > 0.0 else "blasted",
-                        damage_type=bolt.damage_type,
-                        player_effects=player_effects,
-                    )
-                    self._apply_bolt_status(bolt, "player", events, player_effects=player_effects)
-                    continue
+        alive_bolts.append(bolt)
 
-            alive_bolts.append(bolt)
-        self.projectiles = alive_bolts
-
-        # Update persistent ground hazards (enemy-owned hurts player; player-owned hurts monsters!)
-        alive_hazards: list[GroundHazard] = []
+    def _update_hazards(self, dt, monsters, player_effects, px, py, pz, alive_hazards, events, hostile_monsters, living_allies):
+        """Advance ground hazards and damage whoever stands in them."""
         for hz in self.hazards:
             if not hz.alive:
                 continue
@@ -5516,9 +5606,9 @@ class CombatController:
                     for m in monsters:
                         if _hz_wall and hz.victim_timers.get(m.id, 0.0) > 1e-6:
                             continue
-                        if not m.alive or m.removed or getattr(m, "is_player_ally", False) or getattr(m, "is_locked", False):
+                        if not m.alive or m.removed or m.is_player_ally or getattr(m, "is_locked", False):
                             continue
-                        if (hz.covers(m.x, m.z, float(getattr(m, "collision_radius", 0.45))) and abs(m.y - hz.y) <= 1.8
+                        if (hz.covers(m.x, m.z, float(m.collision_radius)) and abs(m.y - hz.y) <= 1.8
                                 and self._clear(hz.x, hz.z, m.x, m.z)):
                             if _hz_wall:
                                 hz.victim_timers[m.id] = hz.tick_interval
@@ -5561,7 +5651,7 @@ class CombatController:
                                         message=f"Defeated {m.name} with {_hz_name} (-{actual} {hz.damage_type} dmg)!",
                                         monster_species_id=m.species_id,
                                         monster_level=m.level,
-                                        monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
+                                        monster_xp_reward=0 if m.is_player_ally else m.xp_reward,
                                     )
                                 )
                             else:
@@ -5588,13 +5678,13 @@ class CombatController:
                     for m in list(monsters):
                         if not m.alive or m.removed or getattr(m, "is_locked", False) or m.id == hz.owner_id:
                             continue
-                        if (hz.covers(m.x, m.z, float(getattr(m, "collision_radius", 0.45))) and abs(m.y - hz.y) <= 1.8
+                        if (hz.covers(m.x, m.z, float(m.collision_radius)) and abs(m.y - hz.y) <= 1.8
                                 and self._clear(hz.x, hz.z, m.x, m.z)):
                             actual, killed = m.take_damage(
                                 self._scale_hit_on(m, hz.damage, hz.damage_type, hz.x, hz.z, events), hz.x, hz.z, knockback=0.5
                             )
                             if killed:
-                                if getattr(m, "is_player_ally", False):
+                                if m.is_player_ally:
                                     self._finalize_dead_ally(m, events)
                                 else:
                                     events.append(
@@ -5609,7 +5699,7 @@ class CombatController:
                                             message=f"{hz.owner_name} defeated {m.name} (-{actual} dmg)!",
                                             monster_species_id=m.species_id,
                                             monster_level=m.level,
-                                            monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
+                                            monster_xp_reward=0 if m.is_player_ally else m.xp_reward,
                                         )
                                     )
                             elif actual > 0:
@@ -5663,11 +5753,9 @@ class CombatController:
                 ally_tick = hz.tick_interval if hit_any else 0.0
             hz.ally_tick_timer = ally_tick
             alive_hazards.append(hz)
-        self.hazards = alive_hazards
 
-        # Update persistent channeled beams (a monster's hits the party only; the player's hits its one target)
-        monster_by_id = {m.id: m for m in monsters}
-        alive_beams: list[ChanneledBeam] = []
+    def _update_beams(self, biome_id, dt, monsters, player_effects, px, py, pz, world, alive_beams, events, monster_by_id):
+        """Advance channeled beams and apply their damage ticks."""
         for bm in self.beams:
             if not bm.alive:
                 continue
@@ -5756,8 +5844,9 @@ class CombatController:
                 )
             if beam_ally is not None or not self.is_ko:
                 alive_beams.append(bm)
-        self.beams = alive_beams
 
+    def _update_loot(self, currency, dt, px, py, pz, world, events):
+        """Fly dropped items and coins along their arcs and collect the ones the player reaches."""
         # Update real dropped tomb-chest items using the exact same fountain-arc & floor-bounce physics as LootChest
         for drop in self.item_drops:
             if drop.picked_up:
@@ -5838,58 +5927,3 @@ class CombatController:
                     message=f"+{format_copper(picked_total)}",
                 )
             )
-
-        self._update_torvald_scrounge(
-            dt,
-            monsters,
-            [am for am in living_allies if getattr(am, "is_mercenary", False) and am.alive and not am.removed],
-            any_engaged or any(getattr(am, "engaged", False) for am in living_allies),
-            events,
-        )
-
-        passive_regen_ok = (
-            (not getattr(world, "is_dungeon_world", False))
-            if allow_passive_regen is None
-            else bool(allow_passive_regen)
-        )
-        if passive_regen_ok and not any_engaged and self.hp < self.max_hp:
-            regen_interval = self.CAMPFIRE_REGEN_INTERVAL_S if resting_near_campfire else self.DEFAULT_REGEN_INTERVAL_S
-            regen_interval = max(0.8, regen_interval / max(0.5, self.player_stats.regen_speed_multiplier))
-            self.out_of_combat_timer += dt
-            if self.out_of_combat_timer >= regen_interval:
-                self.out_of_combat_timer = 0.0
-                self.hp = min(self.max_hp, self.hp + 1)
-        elif not passive_regen_ok:
-            self.out_of_combat_timer = 0.0
-
-        # Mercenary overworld & explorer-campfire regeneration: matches the player's healing rate
-        # on the overworld (and faster near explorer campfires), never passively inside tombs!
-        has_campfire_check = hasattr(world, "is_near_campfire")
-        for am in living_allies:
-            if not getattr(am, "is_mercenary", False) or not am.alive or am.removed:
-                continue
-            merc_near_campfire = bool(
-                passive_regen_ok and has_campfire_check and world.is_near_campfire(am.x, am.z, radius=4.0)
-            )
-            if passive_regen_ok and not any_engaged and not am.engaged and am.hp < am.max_hp:
-                merc_stats = getattr(am, "_gear_stats", None)
-                merc_regen_mult = float(getattr(merc_stats, "regen_speed_multiplier", 1.0)) if merc_stats is not None else 1.0
-                if merc_near_campfire:
-                    am.out_of_combat_regen_timer = 0.0
-                    merc_interval = max(0.8, self.CAMPFIRE_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
-                    am.campfire_regen_timer = float(getattr(am, "campfire_regen_timer", 0.0)) + dt
-                    if am.campfire_regen_timer >= merc_interval:
-                        am.campfire_regen_timer = 0.0
-                        am.hp = min(am.max_hp, am.hp + 1)
-                else:
-                    am.campfire_regen_timer = 0.0
-                    merc_interval = max(0.8, self.DEFAULT_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
-                    am.out_of_combat_regen_timer = float(getattr(am, "out_of_combat_regen_timer", 0.0)) + dt
-                    if am.out_of_combat_regen_timer >= merc_interval:
-                        am.out_of_combat_regen_timer = 0.0
-                        am.hp = min(am.max_hp, am.hp + 1)
-            else:
-                am.campfire_regen_timer = 0.0
-                am.out_of_combat_regen_timer = 0.0
-
-        return events

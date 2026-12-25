@@ -100,6 +100,7 @@ class AuctionHouseUI:
         self._built = False
 
     def _ensure_built(self) -> None:
+        """Build the auction window (list, detail and sell columns) on first use."""
         if self._built:
             return
         self._built = True
@@ -467,6 +468,7 @@ class AuctionHouseUI:
         return lines[:7]
 
     def _paint_detail(self) -> None:
+        """Fill the detail column for the selected row and show only the buttons that apply to it."""
         r = self._selected()
         for b in (self._b_min, self._b_dec, self._b_inc, self._b_inc2, self._b_bid, self._b_buy, self._b_cancel,
                   self._b_list, self._b_watch, *self._sb):

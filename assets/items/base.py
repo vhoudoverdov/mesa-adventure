@@ -483,20 +483,6 @@ class LegArmorItem(ArmorItem, ABC):
     armor_slot: str = "legs"
 
 
-class HandArmorItem(ArmorItem, ABC):
-    """Item > Armor > Hand Armor (cloth mitts, leather gloves, Fighter gauntlets)."""
-
-    subtype: str = "hand_armor"
-    armor_slot: str = "hands"
-
-
-class FootArmorItem(ArmorItem, ABC):
-    """Item > Armor > Foot Armor (slippers, leather boots, Fighter sabatons)."""
-
-    subtype: str = "foot_armor"
-    armor_slot: str = "feet"
-
-
 class ShieldItem(Item, ABC):
     """Item > Armor > Shield — one-handed defensive off-hand armor incompatible with two-handed weapons.
 

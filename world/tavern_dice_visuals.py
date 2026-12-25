@@ -68,6 +68,7 @@ class _Die3D:
         pip_rgb: tuple[int, int, int],
         size: float = 0.145,
     ) -> None:
+        """Build one die with pips on all six faces."""
         self.size = size
         self.root = Entity(parent=parent)
         self.cube = Entity(
@@ -272,6 +273,7 @@ class TavernDiceVisuals:
         camera.rotation = (pitch, yaw, 0.0)
 
     def update(self, dt: float, session: TavernDiceSession, currency: Currency) -> None:
+        """Drive the dice camera, tumbling and held dice, hold badges and score bars."""
         if not session.is_active:
             return
 

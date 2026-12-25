@@ -4,9 +4,9 @@ Design invariants (keep when editing):
 - State lives on the entities as lazy attributes (``_threat`` dict, ``_tt`` timer, ``_tid`` target id, ``_tw`` last
   eval period); nothing is allocated per frame and nothing is persisted. The table holds ~1-6 entries.
 - Entity ids are strings; the player is the sentinel ``PLAYER_ID``.
-- Threat is *added* at events the controller already handles (damage, heals, taunts/CC, being hit) via ``note_*``.
+- Threat is *added* at events the controller already handles (damage, heals, CC, being hit) via ``note_*``.
 - Target re-evaluation is **periodic and staggered** (``EVAL_MIN``-``EVAL_MAX`` s, jittered per entity) except on forced
-  events (target gone, taunt). Between evaluations the cached target id is resolved with a tiny linear scan.
+  events (target gone). Between evaluations the cached target id is resolved with a tiny linear scan.
 - With an empty table the proximity seed makes the pick the nearest candidate, i.e. the pre-threat behaviour.
 - Switching needs the challenger to beat the current target by ``STICK_MELEE`` / ``STICK_RANGED`` (MMO 110%/130% rule),
   per-evaluation noise flips close calls, ``threat_stubbornness`` skips a switch, ``threat_fickleness`` picks a random
@@ -40,7 +40,6 @@ DEFAULT_STUBBORN = 0.12
 DEFAULT_FICKLE = 0.10
 HIT_BACK_BONUS = 4.0    # the monster hit this entity: mild stickiness, never dominant
 CC_THREAT = 30.0
-TAUNT_THREAT = 400.0
 
 ROLE_THREAT_MULT = {"tank": 1.5, "melee": 1.0, "ranged": 0.9, "caster": 0.8, "support": 0.5}
 # Default attractiveness of a target role to a monster (monsters may override with ``threat_bias``).
@@ -72,7 +71,7 @@ def _table(m) -> dict:
 
 def add(m, src_id: str, amount: float) -> None:
     """Add raw threat for ``src_id`` on monster ``m``."""
-    if amount <= 0.0 or src_id is None or getattr(m, "id", None) == src_id:
+    if amount <= 0.0 or src_id is None or m.id == src_id:
         return
     t = _table(m)
     t[src_id] = t.get(src_id, 0.0) + amount
@@ -101,7 +100,7 @@ def note_heal(healer_id: str, amount: float, healed_id: str, hostiles, healer=No
     amt = float(amount) * HEAL_FACTOR
     for m in hostiles:
         t = getattr(m, "_threat", None)
-        if t and healed_id in t and m.alive and not getattr(m, "is_player_ally", False):
+        if t and healed_id in t and m.alive and not m.is_player_ally:
             add(m, healer_id, amt)
             owner = getattr(healer, "summoner_id", None)
             if owner:
@@ -110,14 +109,6 @@ def note_heal(healer_id: str, amount: float, healed_id: str, hostiles, healer=No
 
 def note_cc(victim, src_id: str, amount: float = CC_THREAT) -> None:
     add(victim, src_id, amount)
-
-
-def taunt(victims, src_id: str, amount: float = TAUNT_THREAT) -> None:
-    """Big threat bump and an immediate re-evaluation (the taunt override)."""
-    for m in victims:
-        add(m, src_id, amount)
-        m._tt = 0.0
-        m._tl = 0.0  # a taunt breaks the switch lock
 
 
 def note_hit_on(attacker, victim_id: str) -> None:
@@ -175,7 +166,7 @@ def _seed(d: float) -> float:
 
 
 def _reach(m) -> float:
-    return max(MELEE_DIST, float(getattr(m, "attack_range", 2.0)) + 0.5)
+    return max(MELEE_DIST, float(m.attack_range) + 0.5)
 
 
 def _tick(m, dt: float) -> bool:
@@ -272,11 +263,6 @@ def choose_party_target(m, allies, px: float, pz: float, player_alive: bool, dt:
     else:
         m._tt = period
     return choice[2]
-
-
-def clear_stale_player(hostiles) -> None:
-    """Call when the player respawns/KO is acknowledged."""
-    forget(PLAYER_ID, hostiles)
 
 
 # ----------------------------------------------------------------------------------------------------------------- allies

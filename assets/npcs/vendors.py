@@ -22,6 +22,7 @@ import math
 import zlib
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
+from core.diagnostics import note_swallowed
 
 WEEK_DAYS: int = 7
 
@@ -213,7 +214,7 @@ def note_consignment_sold(vendor_id: str, item_id: str) -> None:
         try:
             _CONSIGN_SOLD(vendor_id, item_id)
         except Exception:
-            pass
+            note_swallowed()
 
 
 def guild_rank(p: VendorProfile) -> int | None:
@@ -255,11 +256,6 @@ def profile_for_shop(shop_id: str) -> VendorProfile | None:
 
 def vendor_for_npc(npc_id: str) -> VendorProfile | None:
     return VENDOR_PROFILES.get(npc_id)
-
-
-def vendors_for_biome(biome: str) -> list[VendorProfile]:
-    """Vendors whose herb supply comes from `biome` (their shelves and prices follow its ecology pool)."""
-    return [p for p in _PROFILES if p.home_biome and p.home_biome == biome]
 
 
 def supply_chronicle_line(ecology_line: str) -> str | None:
@@ -518,17 +514,13 @@ def build_vendor_stock(p: VendorProfile, rng: Any = None, epoch: int | None = No
                 out.append(cat.to_inventory_item(rng=rng) if rng is not None else cat.to_inventory_item())
                 have.add(cid)
         except Exception:
+            note_swallowed()
             continue
     return out
 
 
 def vendor_item_ids(p: VendorProfile, epoch: int | None = None) -> set[str]:
     return {str(it.id) for it in vendor_stock_items(p, epoch)}
-
-
-def vendors_selling(item_id: str, epoch: int | None = None) -> list[str]:
-    """Vendor ids whose current shelf holds `item_id` (used by remarks / the wiki)."""
-    return [vid for vid, p in VENDOR_PROFILES.items() if item_id in vendor_item_ids(p, epoch)]
 
 
 # --- pricing ----------------------------------------------------------------------------------------------------
@@ -566,10 +558,6 @@ def _is_home_herb(p: VendorProfile, item: Any) -> bool:
 
     spec = HERB_BY_ID.get(hid)
     return spec is not None and spec.biome == p.home_biome
-
-
-def specialties(p: VendorProfile) -> tuple[str, ...]:
-    return tuple(sorted({c for c in p.categories}))
 
 
 # --- the travelling jester --------------------------------------------------------------------------------------
@@ -613,7 +601,7 @@ def vendor_remark(vendor_id: str, rng: Any, guild_name: str = "", stop_label: st
             it = rng.choice(fresh)
             choices.append(f"Fresh in this week: a {it.name}. Only the one, so do not dawdle.")
     except Exception:
-        pass
+        note_swallowed()
     cons = consigned_ids(vendor_id)
     if cons:
         try:
@@ -623,7 +611,7 @@ def vendor_remark(vendor_id: str, rng: Any, guild_name: str = "", stop_label: st
             if cat is not None:
                 choices.append(f"I won a {cat.name} at the Crownwatch auction. It is on my shelf, priced fair.")
         except Exception:
-            pass
+            note_swallowed()
     if p.home_biome:
         place = home_place_label(vendor_id) or p.home_biome
         ab = home_herb_abundance(p)
@@ -641,9 +629,3 @@ def vendor_remark(vendor_id: str, rng: Any, guild_name: str = "", stop_label: st
     if p.blurb:
         choices.append(f"I deal in {p.blurb}. Nothing else, and I do it properly.")
     return rng.choice(choices) if choices else None
-
-
-def _pool_ids_reagents() -> tuple[str, ...]:
-    from assets.professions.alchemy import VENDOR_REAGENT_IDS
-
-    return VENDOR_REAGENT_IDS

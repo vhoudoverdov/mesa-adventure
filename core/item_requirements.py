@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from core.stats import BASE_STAT_VALUE, STAT_KEYS, STAT_LABELS
+from core.diagnostics import note_swallowed
 
 RARITY_LEVEL_FLOOR: dict[str, int] = {"common": 1, "magic": 5, "renowned": 10, "sacred": 20}
 MAX_ITEM_LEVEL: int = 99
@@ -99,7 +100,7 @@ def _catalog_stats(item) -> Mapping[str, str]:
         if cat is not None:
             return cat.stats
     except Exception:
-        pass
+        note_swallowed()
     return getattr(item, "stats", {}) or {}
 
 
@@ -113,7 +114,7 @@ def _spell_rank(spell_id: str) -> int:
         if sp is not None:
             return int(sp.rank.value[2])
     except Exception:
-        pass
+        note_swallowed()
     return 0
 
 
@@ -147,7 +148,7 @@ def _weapon_requirements(item) -> ItemRequirements:
 
         two_handed = two_handed or is_two_handed_item(item)
     except Exception:
-        pass
+        note_swallowed()
     rank = _spell_rank(item.spell_id)
 
     if sub == "staff":

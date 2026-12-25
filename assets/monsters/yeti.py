@@ -6,7 +6,8 @@ from assets.monsters.base import Beast
 
 class Yeti(Beast):
     """Rare, towering woolly white-and-slate Alpine brute roughly the size of a Chapel Guardian.
-    Always aggressive, wields no weapons and casts no spells, attacking purely with crushing melee strikes.
+    Always aggressive and wields no weapon: crushing melee strikes, plus a couple of Frost Bursts from
+    `assets/monsters/loadouts.py`.
     """
 
     native_biomes: tuple[str, ...] = ("alpine",)

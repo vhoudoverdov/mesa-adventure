@@ -23,19 +23,7 @@ from assets.npcs.mmo_sim import (
     wrap_all_chat_messages,
 )
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
-
-
-def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
-    """Project a 3D world point to crisp Ursina camera.ui 2D coordinates, or None if behind/offscreen."""
-    p_cam = camera.get_relative_point(scene, Point3(world_pos.x, world_pos.y, world_pos.z))
-    if p_cam.z <= 0.35:
-        return None
-    p2d = Point2()
-    if not camera.lens.project(p_cam, p2d):
-        return None
-    if abs(p2d.x) > 1.05 or abs(p2d.y) > 1.05:
-        return None
-    return (float(p2d.x) * window.aspect_ratio * 0.5, float(p2d.y) * 0.5)
+from assets.monsters.visuals._common import _world_to_ui
 
 
 def _dim(rgb, f: float) -> tuple[int, int, int]:
@@ -63,6 +51,7 @@ class WandererVisual:
     """3D articulated explorer rig + fishing rod/bobber + crisp screen-space nameplate & speech bubble."""
 
     def __init__(self, sim_player: SimulatedPlayer, world_root: Entity, ui_root: Entity) -> None:
+        """Build one explorer's rig (limbs, clothing or catalog gear, sitting pose), nameplate and speech bubble."""
         self.sp = sim_player
         self._ui_root = ui_root
         prof = sim_player.profile
@@ -569,6 +558,7 @@ class WandererVisual:
         _set_enabled(self.bubble_text, False)
 
     def update(self, time_s: float, sim_elapsed: float, show_ui: bool) -> None:
+        """Pose the explorer for this frame (walking, fishing, mining, emotes) and place their nameplate and bubble."""
         sp = self.sp
         if getattr(sp, "in_tavern", False):
             _set_enabled(self.root, False)
@@ -794,6 +784,7 @@ class MMOVisuals:
     _TAB_ORDER: tuple[str, ...] = ("all", "dialogue", "economy", "combat")
 
     def __init__(self, sim: MMOSimulator) -> None:
+        """Create the explorer rig pool and the movable chat box with its tabs and lock toggle."""
         self.sim = sim
         self.world_root = Entity()
         self.ui_root = PlateGroup(parent=camera.ui)
@@ -1457,11 +1448,6 @@ class MMOVisuals:
         if not visible:
             self._clear_streamed_wanderers()
             _set_enabled(self.ui_root, False)
-
-    def toggle_chat_box(self) -> bool:
-        """Backward-compatible toggle between compact and off."""
-        self.set_chat_mode("off" if self.show_chat_box else "compact")
-        return self.show_chat_box
 
     def _refresh_chat_lines(self) -> None:
         w, _, n_lines, max_chars = self._current_chat_dims()

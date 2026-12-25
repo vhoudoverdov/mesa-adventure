@@ -352,6 +352,7 @@ class MarketSim:
         return out
 
     def _step_hour(self) -> None:
+        """One market hour: expire shocks, add gathered supply, consume demand and move prices."""
         rng = self.rng
         g = self.goods
         # Expire shocks.

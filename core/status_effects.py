@@ -63,10 +63,6 @@ def is_status_spell(spell) -> bool:
     return status_kind(spell) != ""
 
 
-def is_instant_status_spell(spell) -> bool:
-    return status_kind(spell) in INSTANT_STATUS_KINDS
-
-
 # ------------------------------------------------------------------ immunities
 _IMMUNE_FAMILIES: dict[str, tuple[str, ...]] = {
     "poison": ("undead",),
@@ -77,15 +73,15 @@ _IMMUNE_FAMILIES: dict[str, tuple[str, ...]] = {
 
 def is_status_immune(monster, kind: str) -> bool:
     """True when `monster` can never be afflicted by `kind` (mindless undead, un-targetable props, ...)."""
-    if monster is None or not getattr(monster, "alive", True):
+    if monster is None or not monster.alive:
         return True
-    if not bool(getattr(monster, "is_spell_targetable", True)) or bool(getattr(monster, "is_locked", False)):
+    if not bool(monster.is_spell_targetable) or bool(getattr(monster, "is_locked", False)):
         return True
-    if str(getattr(monster, "family", "")).lower() in _IMMUNE_FAMILIES.get(kind, ()):
+    if str(monster.family).lower() in _IMMUNE_FAMILIES.get(kind, ()):
         return True
-    if kind in ("sleep", "dread", "charm") and bool(getattr(monster, "never_engages", False)):
+    if kind in ("sleep", "dread", "charm") and bool(monster.never_engages):
         return True
-    if kind in (getattr(monster, "song_immunities", ()) or ()):
+    if kind in (monster.song_immunities or ()):
         return True
     return False
 
@@ -94,11 +90,11 @@ def charm_block_reason(monster) -> str:
     """Why `monster` cannot be charmed (`""` when it can)."""
     if is_status_immune(monster, "charm"):
         return "cannot be charmed"
-    if str(getattr(monster, "monster_rank", "standard")).lower() in CHARM_BOSS_RANKS or getattr(monster, "WORLD_BOSS", False):
+    if str(monster.monster_rank).lower() in CHARM_BOSS_RANKS or getattr(monster, "WORLD_BOSS", False):
         return "is too mighty to charm"
-    if bool(getattr(monster, "is_mercenary", False)):
+    if bool(monster.is_mercenary):
         return "has a will of its own"
-    if str(getattr(monster, "family", "")).lower() == "critter":
+    if str(monster.family).lower() == "critter":
         return "is too small to be worth charming"
     return ""
 
@@ -114,7 +110,7 @@ def apply_status_to_monster(spell, target, *, caster_id: str = "player", origin:
         return False, ""
     dur = float(getattr(spell, "poison_duration", 0.0) or getattr(spell, "buff_duration", 0.0) or 0.0)
     if kind == "dispel":
-        names = cleanse_monster(target) if not hostile and bool(getattr(target, "is_player_ally", False)) else dispel_monster(target)
+        names = cleanse_monster(target) if not hostile and bool(target.is_player_ally) else dispel_monster(target)
         return True, ", ".join(names) if names else "nothing to strip"
     if is_status_immune(target, kind):
         return False, "is immune"
@@ -149,7 +145,7 @@ def dispel_monster(monster) -> list[str]:
         if float(getattr(monster, attr, 0.0) or 0.0) > 0.0:
             setattr(monster, attr, 0.0)
             removed.append(labels[attr])
-    for element, ward in (getattr(monster, "element_wards", None) or {}).items():
+    for element, ward in (monster.element_wards or {}).items():
         if ward[0] > 0.0:
             ward[0] = 0.0
             removed.append(f"Ward: {element.title()}")
@@ -159,7 +155,7 @@ def dispel_monster(monster) -> list[str]:
     ):
         if hasattr(monster, attr):
             setattr(monster, attr, reset)
-    if float(getattr(monster, "charm_timer", 0.0) or 0.0) > 0.0 and hasattr(monster, "break_charm"):
+    if float(monster.charm_timer or 0.0) > 0.0 and hasattr(monster, "break_charm"):
         monster.break_charm()
         removed.append("Charm")
     return removed
@@ -178,7 +174,7 @@ def cleanse_monster(monster) -> list[str]:
             removed.append(label)
     if hasattr(monster, "slow_speed_multiplier"):
         monster.slow_speed_multiplier = 1.0
-    if float(getattr(monster, "charm_timer", 0.0) or 0.0) > 0.0 and hasattr(monster, "break_charm"):
+    if float(monster.charm_timer or 0.0) > 0.0 and hasattr(monster, "break_charm"):
         monster.break_charm()
         removed.append("Charm")
     return removed

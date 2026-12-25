@@ -28,7 +28,7 @@ def vendor_bundle_size(item: InventoryItem | None) -> int:
             if cat is not None:
                 return max(1, int(getattr(cat, "vendor_bundle_size", 50)))
         except Exception:
-            pass
+            note_swallowed()
         return 50
     return 1
 
@@ -384,6 +384,7 @@ from ui.npc_context_menu_ui import (
     NpcContextMenuUI,
     NpcMenuOption,
 )
+from core.diagnostics import note_swallowed
 
 
 class MerchantDialogUI(NpcContextMenuUI):
@@ -1346,6 +1347,7 @@ class MerchantShopUI:
                 self._info_desc.text = "Click an item to buy  |  Drag/double-click pack item to sell"
 
     def _update_hover_tooltip(self, dt: float) -> None:
+        """Show the tooltip for the hovered shop item, with a Ctrl-compare card against equipped gear."""
         from ursina import color, mouse, window
         from assets.items import parse_item_rarity
         from ui.inventory_ui import raise_tooltip_layers_once

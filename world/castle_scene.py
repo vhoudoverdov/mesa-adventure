@@ -304,6 +304,7 @@ class CastleScene:
     # Ground floor: entry hall + wings
     # ------------------------------------------------------------------------------------------------------
     def _build_great_hall(self) -> None:
+        """Build the great hall and its wings: floors, carpet, stairs and walls."""
         y0, top = MAIN_Y - 0.3, GALLERY_Y + 14.0
         # Floors (hall + wings, non-overlapping patches)
         self._floor(-22.0, 22.0, -20.0, -6.0, MAIN_Y, HALL_FLOOR)
@@ -519,6 +520,7 @@ class CastleScene:
     # West up: Barracks & Training Yard
     # ------------------------------------------------------------------------------------------------------
     def _build_barracks(self) -> None:
+        """Build the upper barracks: bunks, footlockers, beams and weapon rack."""
         fy, top = UPPER_Y, UPPER_Y + 14.0
         x0, x1, z0, z1 = -36.0, -10.0, 16.0, 34.0
         self._floor(x0, x1, z0, 25.0, fy, BARRACKS_FLOOR)
@@ -601,6 +603,7 @@ class CastleScene:
     # East up: The Crown & Tankard (drinks only)
     # ------------------------------------------------------------------------------------------------------
     def _build_tavern(self) -> None:
+        """Build the castle tavern: walls, bar, kegs, tables and stools."""
         fy, top = UPPER_Y, UPPER_Y + 14.0
         x0, x1, z0, z1 = 10.0, 30.0, 16.0, 30.0
         self._floor(x0, x1, z0, z1, fy, TAVERN_PLANK, plank=True)
@@ -684,6 +687,7 @@ class CastleScene:
     # West down: the dark Undercroft (future tomb behind the sealed door)
     # ------------------------------------------------------------------------------------------------------
     def _build_undercroft(self) -> None:
+        """Build the undercroft: vault piers, the Catacombs gate and the sealed tomb door."""
         fy, top = LOWER_Y, LOWER_Y + 14.0
         x0, x1, z0, z1 = -48.0, -30.0, -14.0, 10.0
         self._floor(x0, x1, z0, z1, fy, CELLAR_FLOOR, tile=1.5)
@@ -756,6 +760,7 @@ class CastleScene:
     # East down: the Undercroft Market
     # ------------------------------------------------------------------------------------------------------
     def _build_market(self) -> None:
+        """Build the lower market: runner, merchant counters and canopies."""
         fy, top = LOWER_Y, LOWER_Y + 14.0
         x0, x1, z0, z1 = 30.0, 48.0, -14.0, 10.0
         self._floor(x0, x1, z0, z1, fy, MARKET_FLOOR, tile=1.5)

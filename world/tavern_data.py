@@ -679,6 +679,7 @@ class TavernWorldData:
             self._floor2_boxes.append(BoxCollider(nx - 0.38, nx + 0.38, nz - 0.38, nz + 0.38))
 
     def _spawn_npcs(self) -> None:
+        """Seat the innkeeper and a random handful of patrons."""
         # 1. Innkeeper Bramwell behind the bar counter (gently paces the bar)
         self.npcs.append(
             TavernNPC(

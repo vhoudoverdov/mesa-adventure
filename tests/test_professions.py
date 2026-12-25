@@ -62,6 +62,16 @@ class TestProfessions(MesaWorldTestCase):
             self.assertTrue(loaded.get_record("mirage_koi").has_shiny)
             self.assertIn("arch", loaded.discovered_landmarks)
 
+    def test_unreadable_save_is_copied_aside_before_it_can_be_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "save.json"
+            p.write_text('{"inventory": ', encoding="utf-8")
+            loaded = load_profile(p)
+            self.assertIn("could not be read", loaded.load_warning)
+            self.assertTrue(save_profile(loaded, p))
+            (backup,) = Path(tmp).glob("save.unreadable-*.json")
+            self.assertEqual(backup.read_text(encoding="utf-8"), '{"inventory": ')
+
     def test_fishing_cast_bite_catch_flow(self) -> None:
         s1 = fishing_stats_for_level(1)
         s8 = fishing_stats_for_level(8)
