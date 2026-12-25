@@ -162,6 +162,10 @@ class ChanneledBeam:
     core_rgb: tuple[int, int, int] = (255, 254, 214)
     from_player: bool = False  # player-cast tether: damages the monster `target_id` instead of the party
     target_id: str | None = None
+    max_chain_targets: int = 3
+    chain_range: float = 6.5
+    chain_points: list[tuple[float, float, float]] = field(default_factory=list)
+    chain_target_ids: list[str] = field(default_factory=list)
 
 
 # Elements for spells whose `damage_type` does not already name one (buffs, wards, summons, utility, time magic).
@@ -2395,6 +2399,14 @@ class ArchmageChainLightning(NonProjectileSpell):
         return 17.5
 
     @property
+    def max_chain_targets(self) -> int:
+        return 3
+
+    @property
+    def chain_range(self) -> float:
+        return 6.5
+
+    @property
     def cooldown(self) -> float:
         return 9.0
 
@@ -2438,7 +2450,7 @@ class ArchmageChainLightning(NonProjectileSpell):
     def description(self) -> str:
         return (
             "Roots the caster in place to channel a violently crackling tether of golden lightning "
-            "straight into a hapless target."
+            "into a target, jumping to up to two nearby enemies (up to 3 targets total)."
         )
 
     def spawn_beam(
@@ -2470,6 +2482,8 @@ class ArchmageChainLightning(NonProjectileSpell):
             max_range=self.max_tether_range,
             color_rgb=self.color_rgb,
             core_rgb=self.core_rgb,
+            max_chain_targets=self.max_chain_targets,
+            chain_range=self.chain_range,
         )
 
 

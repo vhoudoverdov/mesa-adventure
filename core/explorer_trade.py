@@ -14,7 +14,7 @@ from typing import Any, Sequence
 from assets.items.quest_items import is_quest_item
 from core.currency import Currency, format_copper
 from core.economy import catalog_display_value
-from core.inventory import Inventory, InventoryItem
+from core.inventory import Inventory, InventoryItem, is_paper_doll_item
 from core.diagnostics import note_swallowed
 
 EXPLORER_INTERACT_RADIUS: float = 4.2
@@ -571,10 +571,13 @@ class ExplorerTradeSession:
 
     def _can_player_fit_explorer_items(self) -> bool:
         """Simulate whether the player's active bag can hold the incoming items after removing offered ones."""
-        slots = self.player_inventory.active_bag.slots
+        bag = self.player_inventory.active_bag
+        slots = bag.slots[: bag.base_capacity]
         offered_indices = {idx for idx, _ in self.player_offer.items if idx is not None}
         empty_after = sum(
-            1 for i, it in enumerate(slots) if it is None or i in offered_indices
+            1
+            for i, it in enumerate(slots)
+            if it is None or i in offered_indices or (bag.paper_doll and is_paper_doll_item(it))
         )
         return empty_after >= len(self.explorer_offer.items)
 

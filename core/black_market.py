@@ -679,9 +679,16 @@ class FenceTradeSession(ExplorerTradeSession):
         return False, r.choice(DECLINE_LINES)
 
     def _can_player_fit_explorer_items(self) -> bool:
-        slots = self.player_inventory.active_bag.slots
+        from core.inventory import is_paper_doll_item
+
+        bag = self.player_inventory.active_bag
+        slots = bag.slots[: bag.base_capacity]
         offered = {idx for idx, _ in self.player_offer.items if idx is not None}
-        empty_after = sum(1 for i, it in enumerate(slots) if it is None or i in offered)
+        empty_after = sum(
+            1
+            for i, it in enumerate(slots)
+            if it is None or i in offered or (bag.paper_doll and is_paper_doll_item(it))
+        )
         return empty_after >= len(self.selected)
 
     def execute_trade(self) -> tuple[bool, str]:

@@ -1614,6 +1614,73 @@ class TestPlayerChainLightning(MesaWorldTestCase):
         combat._tick_player_beam(combat.beams[0], 10.0, 0.0, 0.0, 0.0, [foe], events)
         self.assertFalse(combat.is_channeling)
 
+    def test_chain_lightning_jumps_to_nearby_enemies_up_to_three_total(self) -> None:
+        from assets.monsters import LootChest
+        from assets.monsters.ogre import Ogre
+        from core.spellbook import Spellbook
+
+        book = Spellbook()
+        book.learn("archmage_chain_lightning")
+        combat = CombatController()
+        combat.player_stats = dataclasses.replace(combat.player_stats, magic=999)
+
+        foe1 = Ogre("ogre_1", 0.0, 6.0, 0.0)
+        foe2 = Ogre("ogre_2", 3.0, 6.0, 0.0)   # 3u from foe1 -> jump 1
+        foe3 = Ogre("ogre_3", 6.0, 6.0, 0.0)   # 3u from foe2 -> jump 2 (3rd total)
+        foe4 = Ogre("ogre_4", 9.0, 6.0, 0.0)   # 3u from foe3 -> capped at 3, must NOT be hit
+        far = Ogre("ogre_far", 0.0, 20.0, 0.0) # out of chain range
+        ally = Ogre("ally_1", 1.5, 6.0, 0.0)
+        ally.is_player_ally = True
+        chest = LootChest("chest_1", 1.0, 6.0, 0.0)
+        for m in (foe1, foe2, foe3, foe4, far, ally):
+            m.hp = 500
+        monsters = [foe1, foe2, foe3, foe4, far, ally, chest]
+
+        combat.cast_learned_spell(book.entries["archmage_chain_lightning"], 0.0, 0.0, 0.0, 0.0, monsters, target=foe1)
+        bm = combat.beams[0]
+        events: list = []
+        combat._tick_player_beam(bm, 0.1, 0.0, 0.0, 0.0, monsters, events)
+
+        self.assertEqual(bm.chain_target_ids, ["ogre_1", "ogre_2", "ogre_3"])
+        self.assertEqual(len(bm.chain_points), 2)
+        self.assertLess(foe1.hp, 500)
+        self.assertLess(foe2.hp, 500)
+        self.assertLess(foe3.hp, 500)
+        self.assertEqual(foe4.hp, 500)
+        self.assertEqual(far.hp, 500)
+        self.assertEqual(ally.hp, 500)
+        self.assertTrue(chest.alive)
+
+    def test_monster_chain_lightning_jumps_to_nearby_party_allies_up_to_three_total(self) -> None:
+        from assets.monsters.ogre import Ogre
+        from assets.monsters.overseer import Overseer
+
+        combat = CombatController()
+        combat.hp = combat.max_hp = 200
+        combat.hurt_grace_timer = 0.0
+        caster = Overseer("ov_1", 0.0, 8.0, 0.0)
+        ally1 = Ogre("ally_1", 2.0, 0.0, 0.0)
+        ally2 = Ogre("ally_2", 4.0, 0.0, 0.0)
+        ally3 = Ogre("ally_3", 6.0, 0.0, 0.0)  # 4th party member -> must NOT be hit
+        for a in (ally1, ally2, ally3):
+            a.is_player_ally = True
+            a.hp = 200
+        monsters = [caster, ally1, ally2, ally3]
+        monster_by_id = {m.id: m for m in monsters}
+
+        bm = caster.channel_spell.spawn_beam(caster.id, caster.name, (0.0, 1.38, 8.0), (0.0, 1.05, 0.0), seq=1)
+        combat.beams.append(bm)
+        alive_beams: list = []
+        events: list = []
+        combat._update_beams(None, 0.1, monsters, None, 0.0, 0.0, 0.0, None, alive_beams, events, monster_by_id)
+
+        self.assertEqual(bm.chain_target_ids, ["player", "ally_1", "ally_2"])
+        self.assertEqual(len(bm.chain_points), 2)
+        self.assertLess(combat.hp, 200)
+        self.assertLess(ally1.hp, 200)
+        self.assertLess(ally2.hp, 200)
+        self.assertEqual(ally3.hp, 200)
+
 
 class TestLockSpells(MesaWorldTestCase):
     def _chest(self):

@@ -1598,6 +1598,56 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(ok_exact)
         self.assertEqual(full_inv.get_slot(full_inv.capacity - 1).quantity, MAX_STACK_SIZE)
 
+    def test_vendor_purchase_counts_paper_doll_equipped_slots_as_free(self) -> None:
+        """Equipped paper-doll gear sitting in grid slots 0..24 must not block vendor purchases."""
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from core.currency import Currency
+        from core.inventory import MAX_STACK_SIZE, Inventory, is_paper_doll_item
+        from ui.merchant_shop_ui import (
+            inventory_capacity_for_item,
+            max_purchasable_quantity,
+            purchase_merchant_item,
+        )
+
+        inv = Inventory()
+        inv.set_paper_doll(True)
+        # Fill slots 0..2 with equipped paper-doll gear, and slots 3..24 with normal backpack items
+        chest_id = next(k for k, v in ITEM_CATALOG.items() if v.category == "armor")
+        equipped_ids = ("short_sword", chest_id, "forestmans_shield")
+        for idx, item_id in enumerate(equipped_ids):
+            eq = make_inventory_item(item_id)
+            inv.active_bag.set(idx, eq)
+            ok_eq, _ = inv.equip_slot(idx)
+            self.assertTrue(ok_eq)
+            self.assertTrue(is_paper_doll_item(eq))
+        for idx in range(len(equipped_ids), inv.visible_capacity):
+            inv.active_bag.set(idx, make_inventory_item("short_sword"))
+
+        # All 25 raw grid indices are non-None, yet 3 visible grid slots are free (hidden equipped gear)
+        self.assertEqual(inv.used_slots, inv.visible_capacity - 3)
+        self.assertEqual(inv.free_slots, 3)
+
+        rod = make_inventory_item("longsword")
+        potion = make_inventory_item("pot_minor_healing_d")
+        purse = Currency(100_000)
+
+        self.assertEqual(inventory_capacity_for_item(inv, rod), 3)
+        self.assertEqual(inventory_capacity_for_item(inv, potion), 3 * MAX_STACK_SIZE)
+        self.assertEqual(max_purchasable_quantity(rod, inv, purse), 1)
+
+        # Purchasing 3 non-stackable items succeeds by moving hidden equipped gear off-grid
+        for expected_used in (inv.visible_capacity - 2, inv.visible_capacity - 1, inv.visible_capacity):
+            ok, msg = purchase_merchant_item(rod, inv, purse)
+            self.assertTrue(ok, msg)
+            self.assertEqual(inv.used_slots, expected_used)
+
+        # Now the 25 visible grid slots are genuinely full (equipped gear lives off-grid at 25+)
+        self.assertEqual(inv.free_slots, 0)
+        self.assertEqual(inventory_capacity_for_item(inv, rod), 0)
+        ok_full, msg_full = purchase_merchant_item(rod, inv, purse)
+        self.assertFalse(ok_full)
+        self.assertIn("full", msg_full.lower())
+
     def test_ranged_weapon_schema_and_faire_bolt_bundles(self):
         """Verify 1H/2H RangedWeaponItem & AmmoItem schema, Crossbow + Bolts items, and Faire 50-bolt bundle purchases."""
         from assets.items import (

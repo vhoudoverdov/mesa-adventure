@@ -219,10 +219,9 @@ def _scene_parts(kind, outer, inner, height, model, ally) -> list[dict[str, Any]
     if base in ("field", "wall"):
         return [model, *_zone_scene(base, element, outer, inner)]
     if kind == "shield":
-        pane = [_cube((0, 0.85, 1.0), (2.6, 1.7, 0.06), outer[:3] + [0.28])]
-        pane += [_cube((x, 0.85, 1.0), (0.09, 1.7, 0.12), inner) for x in (-1.3, 0.0, 1.3)]
-        pane.append(_cube((0, 1.7, 1.0), (2.69, 0.09, 0.12), inner))
-        pane += [_cube((0, 0.0, 1.0), (2.6, 0.04, 0.09), inner[:3] + [0.7], an={"cycle": 2.2, "rise": 1.7}, phase=i / 3) for i in range(3)]
+        pane = [_cube((0, 0.85, 1.0), (2.51, 1.52, 0.06), outer[:3] + [0.28])]
+        pane += [_cube((x, 0.85, 1.0), (0.09, 1.52, 0.12), inner) for x in (-1.3, 1.3)]
+        pane += [_cube((0, y, 1.0), (2.69, 0.09, 0.12), inner) for y in (0.045, 1.655)]
         fire = _rgba((244, 122, 26))
         attack = _group(_missile("fire", fire, _rgba((255, 220, 110))), r=(0, 180, 0),
                         an={"cycle": 1.8, "win": [0.0, 0.55], "from": [0.2, 1.0, 3.0], "to": [0.1, 0.95, 1.15]})
