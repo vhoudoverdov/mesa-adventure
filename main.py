@@ -122,7 +122,18 @@ from core import merc_roster, merc_wages
 from core.fish_pond import MAX_STOCK, MIN_STOCK, stockable_fish
 from core.pond_site import POND_CENTER
 from core.garden_plot import BED_SITES, SEASON_RENT_COPPER, plantable_herbs
-from core.merc_errand import MercErrand, errand_fee, format_clock, in_combat, is_outdoors
+from core.merc_errand import (
+    ErrandOption,
+    MercErrand,
+    auction_claim_summary,
+    auction_errand_fee,
+    errand_fee,
+    format_clock,
+    in_combat,
+    is_outdoors,
+    merc_free_bag_slots,
+    package_errand_fee,
+)
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
@@ -418,8 +429,6 @@ class MesaUrsinaApp:
         self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
-        self.inventory_ui.set_quest_errand_callback(self._start_merc_errand)
-        self.inventory_ui.set_rent_errand_callback(self._start_rent_errand)
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
         self.candlelight_vis = CandlelightOrbVisual()
@@ -762,6 +771,8 @@ class MesaUrsinaApp:
         self.side_job_modal = SideJobConfirmModal()
         self.modals.register("side_job_confirm", self.side_job_modal, close_on_zone_change=True)
         self.mercenary_inv_ui.on_drop_outside = self._on_merc_drop_outside
+        self.mercenary_inv_ui.on_errand_select = self._start_errand_by_key
+        self.mercenary_inv_ui.on_errands_refresh = self._sync_errand_button
         self.inventory_ui.on_shift_click_slot = self._open_player_split_modal
         self.inventory_ui.on_split_cancel = self._cancel_pending_split
         self.mercenary_inv_ui.on_shift_click_slot = self._open_merc_split_modal
@@ -1142,115 +1153,305 @@ class MesaUrsinaApp:
         self._maybe_mercenary_remark(pending[1], **pending[2])
 
     # ------------------------------------------------------------------------------------------
-    # Mercenary quest turn-in errand (core/merc_errand.py)
+    # Mercenary errands (core/merc_errand.py) — unified on the Mercenary sheet's Errands tab ([O])
     # ------------------------------------------------------------------------------------------
-    def _errand_button_state(self) -> tuple[bool, bool, str]:
-        """(visible, enabled, label) for the Quest Log page's mercenary-errand button."""
-        merc = self.active_mercenary
-        merc_ok = merc is not None and merc.alive and not merc.removed
-        errand = self._errand
-        if (not merc_ok and errand is None) or (errand is not None and errand.departing):
-            return False, False, ""
-        ready = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
-        if not ready:
-            return False, False, ""
-        if errand is not None:
-            nm = str(getattr(errand.merc, "name", "Mercenary")).split()[0]
-            if errand.state == "waiting":
-                return True, False, f"{nm} is waiting to return - head outdoors"
-            return True, False, f"{nm} is away on an errand ({format_clock(errand.remaining_s)})"
-        nm = str(merc.name).split()[0]
-        fee = errand_fee([q.reward_copper for q in ready])
-        n = len(ready)
-        if not is_outdoors(self.current_zone):
-            return True, False, f"Go outdoors to send {nm} ({n} ready, {format_copper(fee)})"
-        if in_combat(merc, self.world_data.monsters):
-            return True, False, f"{nm} can't leave during combat"
-        return True, True, f"Send {nm} to turn in {n} quest{'s' if n != 1 else ''} - {format_copper(fee)}"
-
-    def _sync_errand_button(self) -> None:
-        vis, ok, label = self._errand_button_state()
-        self.inventory_ui.set_quest_errand_state(visible=vis, enabled=ok, label=label)
-        vis, ok, label = self._rent_errand_button_state()
-        self.inventory_ui.set_rent_errand_state(visible=vis, enabled=ok, label=label)
-
-    def _rent_errand_button_state(self) -> tuple[bool, bool, str]:
-        """(visible, enabled, label) for the "send the mercenary to pay rent" button."""
-        due = self._leases_due()
-        if not due:
-            return False, False, ""
-        merc = self.active_mercenary
-        if self._errand is not None:
-            if self._errand.departing:
-                return False, False, ""
-            nm = str(getattr(self._errand.merc, "name", "Mercenary")).split()[0]
-            return True, False, f"Rent due - {nm} is on an errand"
-        if merc is None or not merc.alive or merc.removed:
-            return False, False, ""
-        nm = str(merc.name).split()[0]
-        rents = [SEASON_RENT_COPPER] * len(due)
-        total = sum(rents) + errand_fee(rents)
-        if not is_outdoors(self.current_zone):
-            return True, False, f"Go outdoors to send {nm} with the rent"
-        if in_combat(merc, self.world_data.monsters):
-            return True, False, f"{nm} can't leave during combat"
-        return True, True, f"Send {nm} to pay rent - {format_copper(total)}"
-
     def _leases_due(self) -> list:
         now = self.world_history.calendar.total_hours
         return [lease for lease in (self.profile.garden, self.profile.pond) if lease.rent_due(now)]
 
-    def _start_rent_errand(self) -> None:
-        """Pay every due season share through the mercenary, plus the trip fee."""
-        vis, ok, label = self._rent_errand_button_state()
+    def _build_errand_options(self) -> tuple[str, tuple[int, int, int], list[ErrandOption]]:
+        """Build `(status_text, status_rgb, options)` for the Mercenary sheet's Errands tab."""
         merc = self.active_mercenary
-        if not vis or not ok or merc is None:
-            self.set_toast(label or "There is no rent to send.", 2.8)
-            return
-        due = self._leases_due()
-        rents = [SEASON_RENT_COPPER] * len(due)
-        fee = errand_fee(rents)
-        first = merc.name.split()[0]
-        if not self.profile.currency.can_afford(sum(rents) + fee):
-            self.set_toast(f"You need {format_copper(sum(rents) + fee)} for the rent and {first}'s fee.", 3.2)
-            return
-        for lease in due:
-            lease.pay_rent(self.profile.currency, self.world_history.calendar.total_hours)
-        self.profile.currency.spend(fee)
-        note = f"{first} takes the rent to Bramwell ({format_copper(fee)} fee)."
-        self._send_merc_away(merc, MercErrand.start(merc, 1, fee, kind="rent"), note)
+        merc_ok = merc is not None and merc.alive and not merc.removed
+        errand = self._errand
+        if errand is not None and not errand.departing:
+            nm = str(getattr(errand.merc, "name", "Mercenary")).split()[0]
+            if errand.state == "waiting":
+                return f"{nm} is waiting to return - head outdoors.", (246, 206, 108), []
+            return f"{nm} is away on an errand ({format_clock(errand.remaining_s)}).", (246, 206, 108), []
+        if not merc_ok or (errand is not None and errand.departing):
+            return "", (222, 206, 172), []
+
+        if not merc.inventory.active_bag.paper_doll:
+            merc.inventory.set_paper_doll(True)
+
+        nm = str(merc.name).split()[0]
+        outdoors = is_outdoors(self.current_zone)
+        fighting = in_combat(merc, self.world_data.monsters)
+        global_block: str | None = None
+        if not outdoors:
+            global_block = f"Head outdoors to dispatch {nm}."
+        elif fighting:
+            global_block = f"{nm} can't leave during combat."
+
+        single_opts: list[ErrandOption] = []
+
+        ready_quests = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
+        if ready_quests:
+            q_fee = errand_fee([q.reward_copper for q in ready_quests])
+            can_pay = self.profile.currency.can_afford(q_fee)
+            ok = global_block is None and can_pay
+            sub = global_block or ("Not enough coin" if not can_pay else "Turn in completed quests for rewards & XP")
+            single_opts.append(
+                ErrandOption(
+                    key="quests",
+                    title="Turn in quests",
+                    cost_copper=q_fee,
+                    fee_copper=q_fee,
+                    subtitle=sub,
+                    enabled=ok,
+                )
+            )
+
+        ah = self.profile.emergence.item_market.auction
+        if ah.claims:
+            ah_copper, ah_items, ah_slots = auction_claim_summary(ah.claims)
+            ah_fee = auction_errand_fee(ah.claims)
+            if ah_fee > 0:
+                free_slots = merc_free_bag_slots(merc)
+                has_space = free_slots >= ah_slots
+                can_pay = self.profile.currency.can_afford(ah_fee)
+                ok = global_block is None and has_space and can_pay
+                if global_block is not None:
+                    sub = global_block
+                elif not has_space:
+                    sub = f"Needs {ah_slots} free merc bag slot{'s' if ah_slots != 1 else ''} ({free_slots} free)"
+                elif not can_pay:
+                    sub = "Not enough coin"
+                elif ah_copper > 0 and ah_items > 0:
+                    sub = f"Collect {format_copper(ah_copper)} & {ah_items} item{'s' if ah_items != 1 else ''} into merc bag"
+                elif ah_items > 0:
+                    sub = f"Collect {ah_items} item{'s' if ah_items != 1 else ''} into merc bag"
+                else:
+                    sub = f"Collect {format_copper(ah_copper)} in auction proceeds"
+                single_opts.append(
+                    ErrandOption(
+                        key="auction",
+                        title="Collect from Auction House",
+                        cost_copper=ah_fee,
+                        fee_copper=ah_fee,
+                        subtitle=sub,
+                        enabled=ok,
+                    )
+                )
+
+        due_leases = self._leases_due()
+        if due_leases:
+            rents = [SEASON_RENT_COPPER] * len(due_leases)
+            r_fee = errand_fee(rents)
+            r_total = sum(rents) + r_fee
+            can_pay = self.profile.currency.can_afford(r_total)
+            ok = global_block is None and can_pay
+            sub = global_block or (
+                "Not enough coin"
+                if not can_pay
+                else f"Pay Bramwell's rent ({format_copper(sum(rents))} + {format_copper(r_fee)} fee)"
+            )
+            single_opts.append(
+                ErrandOption(
+                    key="rent",
+                    title="Pay rent",
+                    cost_copper=r_total,
+                    fee_copper=r_fee,
+                    subtitle=sub,
+                    enabled=ok,
+                )
+            )
+
+        options = list(single_opts)
+        if len(single_opts) >= 2:
+            pkg_fee = package_errand_fee([o.fee_copper for o in single_opts])
+            rent_principal = sum(o.cost_copper - o.fee_copper for o in single_opts)
+            pkg_total = rent_principal + pkg_fee
+            ah_space_block = next(
+                (
+                    o.subtitle
+                    for o in single_opts
+                    if o.key == "auction"
+                    and not o.enabled
+                    and global_block is None
+                    and self.profile.currency.can_afford(o.cost_copper)
+                ),
+                None,
+            )
+            can_pay = self.profile.currency.can_afford(pkg_total)
+            ok = global_block is None and ah_space_block is None and can_pay
+            if global_block is not None:
+                sub = global_block
+            elif ah_space_block is not None:
+                sub = ah_space_block
+            elif not can_pay:
+                sub = "Not enough coin"
+            else:
+                saved = sum(o.fee_copper for o in single_opts) - pkg_fee
+                if saved > 0:
+                    sub = f"All {len(single_opts)} tasks in one trip (save {format_copper(saved)})"
+                else:
+                    sub = f"All {len(single_opts)} tasks in one trip"
+            options.append(
+                ErrandOption(
+                    key="all",
+                    title="Handle all errands",
+                    cost_copper=pkg_total,
+                    fee_copper=pkg_fee,
+                    subtitle=sub,
+                    enabled=ok,
+                    is_package=True,
+                )
+            )
+
+        if global_block is not None:
+            status_rgb = (246, 178, 108) if not outdoors else (246, 118, 108)
+            return global_block, status_rgb, options
+        if options:
+            return f"Dispatch {nm} on your behalf for a fee.", (222, 206, 172), options
+        return f"{nm} is standing by.", (201, 182, 140), options
+
+    def _sync_errand_button(self) -> None:
+        status_text, status_rgb, options = self._build_errand_options()
+        self.mercenary_inv_ui.set_errands_state(status_text, options, status_rgb=status_rgb)
+
+    def _start_rent_errand(self) -> None:
+        self._start_errand_by_key("rent")
 
     def _start_merc_errand(self) -> None:
-        """Pay the fee, have the mercenary turn in every completed quest, then fade out for a while."""
-        vis, ok, _lbl = self._errand_button_state()
+        self._start_errand_by_key("quests")
+
+    def _start_errand_by_key(self, key: str) -> None:
+        """Dispatch the mercenary on one errand (`quests`, `auction`, `rent`) or all available (`all`)."""
         merc = self.active_mercenary
-        if not vis or not ok or merc is None or self._errand is not None:
-            self.set_toast(_lbl or "Your mercenary can't run errands right now.", 2.8)
+        if merc is None or not merc.alive or merc.removed or self._errand is not None:
+            self.set_toast("Your mercenary can't run errands right now.", 2.8)
             return
-        ready = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
-        fee_quote = errand_fee([q.reward_copper for q in ready])
-        if not self.profile.currency.can_afford(fee_quote):
-            self.set_toast(f"{merc.name.split()[0]} wants {format_copper(fee_quote)} for the trip - you cannot afford it.", 3.2)
+        _st, _rgb, options = self._build_errand_options()
+        opt = next((o for o in options if o.key == key), None)
+        if opt is None:
+            self.set_toast("That errand is not available right now.", 2.8)
             return
-        em = self.profile.emergence
-        turned_rewards: list[int] = []
-        xp_total = 0
-        for q in ready:
-            reward = int(q.reward_copper)
-            done, _msg, _q = em.turn_in_notice(q.quest_id, self.quest_log, self.profile.currency)
-            if done:
-                turned_rewards.append(reward)
-                xp_total += int(em.last_claimed_xp)
-        if not turned_rewards:
-            self.set_toast("Nothing could be turned in right now.", 2.8)
+        if not opt.enabled:
+            self.set_toast(opt.subtitle or "Your mercenary can't run errands right now.", 3.0)
             return
-        fee = errand_fee(turned_rewards)
-        self.profile.currency.spend(fee)  # rewards were just paid out, so this always succeeds
-        self._award_experience(xp_total, persist=False)
+
+        include = {"quests", "auction", "rent"} if key == "all" else {key}
         first = merc.name.split()[0]
-        n = len(turned_rewards)
-        note = f"{first} takes {n} completed quest{'s' if n != 1 else ''} to be turned in ({format_copper(fee)} fee)."
-        self._send_merc_away(merc, MercErrand.start(merc, n, fee), note)
+
+        ready_quests = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"] if "quests" in include else []
+        ah = self.profile.emergence.item_market.auction
+        has_ah = ("auction" in include) and bool(ah.claims)
+        due_leases = self._leases_due() if "rent" in include else []
+
+        if has_ah:
+            _c, _n, ah_slots = auction_claim_summary(ah.claims)
+            free_slots = merc_free_bag_slots(merc)
+            if free_slots < ah_slots:
+                self.set_toast(
+                    f"{first} needs {ah_slots} free bag slot{'s' if ah_slots != 1 else ''} to collect auction items.",
+                    3.2,
+                )
+                self._sync_errand_button()
+                return
+
+        if not self.profile.currency.can_afford(opt.cost_copper):
+            self.set_toast(f"You need {format_copper(opt.cost_copper)} to dispatch {first}.", 3.2)
+            self._sync_errand_button()
+            return
+
+        tasks: list[str] = []
+        units = 0
+        rent_copper = 0
+        if ready_quests:
+            tasks.append("quests")
+            units += len(ready_quests)
+        if has_ah:
+            tasks.append("auction")
+            units += 1
+        if due_leases:
+            tasks.append("rent")
+            units += 1
+            rent_copper = SEASON_RENT_COPPER * len(due_leases)
+
+        if not tasks:
+            self.set_toast("Nothing could be handled right now.", 2.8)
+            self._sync_errand_button()
+            return
+
+        total_fee = int(opt.fee_copper)
+        self.profile.currency.spend(rent_copper + total_fee)
+        kind = "all" if (key == "all" and len(tasks) >= 2) else tasks[0]
+        errand = MercErrand.start(
+            merc,
+            max(1, units),
+            total_fee,
+            kind=kind,
+            tasks=tuple(tasks),
+            rent_copper=rent_copper,
+        )
+        depart_desc = {
+            "quests": "turn in your quests",
+            "auction": "collect from the Auction House",
+            "rent": "pay Bramwell's rent",
+            "all": "handle your errands",
+        }.get(kind, "handle your errands")
+        note = f"{first} heads out to {depart_desc} ({format_copper(total_fee)} fee)."
+        self._send_merc_away(merc, errand, note)
+
+    def _complete_merc_errand_tasks(self, merc, errand: MercErrand) -> list[str]:
+        """Execute deferred errand tasks when the mercenary returns and return human-readable outcome notes."""
+        outcomes: list[str] = []
+        tasks = errand.tasks or (("quests", "auction", "rent") if errand.kind == "all" else (errand.kind,))
+
+        if "quests" in tasks:
+            ready_quests = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
+            if ready_quests:
+                em = self.profile.emergence
+                turned_rewards: list[int] = []
+                xp_total = 0
+                for q in ready_quests:
+                    reward = int(q.reward_copper)
+                    done, _msg, _q = em.turn_in_notice(q.quest_id, self.quest_log, self.profile.currency)
+                    if done:
+                        turned_rewards.append(reward)
+                        xp_total += int(em.last_claimed_xp)
+                if turned_rewards:
+                    self._award_experience(xp_total, persist=False)
+                    n_q = len(turned_rewards)
+                    q_total = sum(turned_rewards)
+                    parts = [format_copper(q_total)] if q_total > 0 else []
+                    if xp_total > 0:
+                        parts.append(f"{xp_total} XP")
+                    suffix = f" ({', '.join(parts)})" if parts else ""
+                    outcomes.append(f"turned in {n_q} quest{'s' if n_q != 1 else ''}{suffix}")
+
+        if "auction" in tasks:
+            ah = self.profile.emergence.item_market.auction
+            if ah.claims:
+                ah_copper, ah_names = ah.collect(lambda it: merc.inventory.add_item(it) is not None)
+                if ah_copper > 0:
+                    self.profile.currency.add(ah_copper)
+                if ah_copper > 0 or ah_names:
+                    ah_parts: list[str] = []
+                    if ah_copper > 0:
+                        ah_parts.append(format_copper(ah_copper))
+                    if ah_names:
+                        ah_parts.append(f"{len(ah_names)} item{'s' if len(ah_names) != 1 else ''}")
+                    outcomes.append("collected " + " & ".join(ah_parts) + " from the Auction House")
+
+        if "rent" in tasks:
+            from core.currency import Currency
+
+            carried = Currency(errand.rent_copper)
+            due_leases = self._leases_due()
+            paid_count = 0
+            for lease in due_leases:
+                ok_r, _rmsg = lease.pay_rent(carried, self.world_history.calendar.total_hours)
+                if ok_r:
+                    paid_count += 1
+            if carried.total_copper > 0:
+                self.profile.currency.add(carried.total_copper)
+            if paid_count > 0:
+                outcomes.append("paid Bramwell's rent")
+
+        return outcomes
 
     def _send_merc_away(self, merc, errand: MercErrand, note: str) -> None:
         if self.mercenary_inv_ui.visible:
@@ -1281,7 +1482,7 @@ class MesaUrsinaApp:
 
     def _update_merc_errand(self, dt: float) -> None:
         errand = self._errand
-        if self.inventory_ui.is_open:
+        if self.mercenary_inv_ui.visible:
             self._errand_ui_accum += dt
             if self._errand_ui_accum >= 0.25:
                 self._errand_ui_accum = 0.0
@@ -1290,6 +1491,11 @@ class MesaUrsinaApp:
             return
         merc = errand.merc
         if errand.merc_in_world and (merc is None or not merc.alive or merc.removed):
+            if errand.state == "leaving" and not errand.departing:
+                refund = int(errand.fee) + int(errand.rent_copper)
+                if refund > 0:
+                    self.profile.currency.add(refund)
+                    self.inventory_ui.refresh_currency()
             self._errand = None  # mercenary fell while fading out/in
             if merc is not None and not merc.alive:
                 self._on_merc_fallen(merc)
@@ -1319,13 +1525,22 @@ class MesaUrsinaApp:
             if merc not in self.world_data.monsters:
                 self.world_data.monsters.append(merc)
             first = merc.name.split()[0]
-            self.set_toast(f"{first} is back from the errand.", 3.0)
-            task = "paying Bramwell" if errand.kind == "rent" else "turning in your quests"
-            self.mmo.push_combat(f"{first} returns from {task}.", rgb=(142, 242, 168))
+            outcomes = self._complete_merc_errand_tasks(merc, errand)
+            if outcomes:
+                summary = f"{first} returned: " + "; ".join(outcomes) + "."
+                self.set_toast(summary, 3.8)
+                self.mmo.push_combat(summary, rgb=(142, 242, 168))
+            else:
+                self.set_toast(f"{first} is back from the errand.", 3.0)
+                task = errand.return_task_text()
+                self.mmo.push_combat(f"{first} returns from {task}.", rgb=(142, 242, 168))
             self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), "All squared away. Miss me?", rgb=self._merc_chat_rgb())
             merc.speech_text = "All squared away. Miss me?"
             merc.speech_until = self.elapsed + 4.0
+            self.inventory_ui.refresh_currency()
+            self._refresh_quest_log_ui()
             self._sync_errand_button()
+            self.persist()
         elif event == "back":
             merc.errand_fade = 1.0
             self._errand = None
@@ -1478,6 +1693,7 @@ class MesaUrsinaApp:
             self.mercenary_inv_ui.hide()
         else:
             self.mercenary_inv_ui.show(merc)
+            self._sync_errand_button()
 
     @property
     def is_profession_busy(self) -> bool:

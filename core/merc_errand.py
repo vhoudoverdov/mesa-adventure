@@ -1,10 +1,12 @@
-"""Mercenary errands: paid quest turn-ins and garden-rent trips for players with a hired mercenary.
+"""Mercenary errands: paid quest turn-ins, auction house collection, and rent trips.
 
-The player pays a fee (from the Quest Log page) and the mercenary turns in every completed quest on
-their behalf, then vanishes ("Be right back...") for a while. The model is removed from the world,
-the mercenary health bar shows an hourglass in a different colour, and after the timer expires the
-mercenary fades back in beside the player -- but only once the player is *outdoors* (overworld). If the
-player is indoors/in a tomb when the timer ends, the errand waits (state ``waiting``) until they exit.
+From the Mercenary sheet's Errands tab ([O]), the player can dispatch their hired mercenary to
+handle available tasks (individually or bundled as a discounted package) for a fee. The mercenary
+completes the task(s), then vanishes ("Be right back...") for a while. The model is removed from
+the world, the mercenary health bar shows an hourglass in a different colour, and after the timer
+expires the mercenary fades back in beside the player -- but only once the player is *outdoors*
+(overworld). If the player is indoors/in a tomb when the timer ends, the errand waits (state
+``waiting``) until they exit.
 
 This module is pure logic (no Ursina) so it is unit-testable headless. `main.py` owns the state
 (`Game._errand`), removes/restores the mercenary from the monster lists and drives the visuals; the
@@ -24,6 +26,11 @@ PER_QUEST_DURATION_S: float = 30.0
 MAX_DURATION_S: float = 300.0
 FEE_FRACTION: float = 0.25  # of each quest's copper reward
 MIN_FEE_PER_QUEST: int = 20  # copper
+AUCTION_FEE_FRACTION: float = 0.10  # of pending auction copper proceeds/refunds
+AUCTION_FEE_PER_ITEM: int = 20  # copper per pending auction item claim
+MIN_FEE_AUCTION: int = 20  # minimum copper fee for an auction collection errand
+PACKAGE_FEE_DISCOUNT: float = 0.20  # 20% fee discount when bundling 2+ errands in one trip
+VALID_KINDS: tuple[str, ...] = ("quests", "auction", "rent", "all")
 
 LEAVING = "leaving"
 AWAY = "away"
@@ -33,9 +40,69 @@ RETURNING = "returning"
 OUTDOOR_ZONE = "overworld"
 
 
+@dataclass(frozen=True)
+class ErrandOption:
+    """One dispatchable option rendered on the Mercenary sheet's Errands tab."""
+
+    key: str  # "quests", "auction", "rent", or "all"
+    title: str
+    cost_copper: int  # total copper paid by the player (errand fee, plus rent when applicable)
+    fee_copper: int  # mercenary's fee portion
+    subtitle: str
+    enabled: bool
+    is_package: bool = False
+
+
 def errand_fee(reward_coppers: list[int] | tuple[int, ...]) -> int:
     """Total copper fee for turning in quests that pay `reward_coppers` each."""
     return sum(max(MIN_FEE_PER_QUEST, int(round(max(0, int(r)) * FEE_FRACTION))) for r in reward_coppers)
+
+
+def auction_claim_summary(claims: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None) -> tuple[int, int, int]:
+    """Return `(copper_total, item_count, slots_needed)` for pending Auction House claims."""
+    copper_total = 0
+    item_count = 0
+    slots_needed = 0
+    for c in claims or ():
+        if not isinstance(c, dict):
+            continue
+        kind = c.get("kind")
+        if kind == "copper":
+            copper_total += max(0, int(c.get("amount", 0) or 0))
+        elif kind == "item" and isinstance(c.get("item"), dict):
+            item_count += 1
+            item_d = c["item"]
+            qty = max(1, int(item_d.get("quantity", 1) or 1))
+            if bool(item_d.get("stackable", False)):
+                slots_needed += (qty + 98) // 99
+            else:
+                slots_needed += 1
+    return copper_total, item_count, slots_needed
+
+
+def auction_errand_fee(claims: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None) -> int:
+    """Copper fee for sending the mercenary to collect pending Auction House profits & items."""
+    copper_total, item_count, _slots = auction_claim_summary(claims)
+    if copper_total <= 0 and item_count <= 0:
+        return 0
+    raw = int(round(copper_total * AUCTION_FEE_FRACTION)) + AUCTION_FEE_PER_ITEM * item_count
+    return max(MIN_FEE_AUCTION, raw)
+
+
+def package_errand_fee(task_fees: list[int] | tuple[int, ...]) -> int:
+    """Bundled mercenary fee when dispatching multiple errands in one trip (discounted)."""
+    fees = [max(0, int(f)) for f in task_fees if int(f) > 0]
+    if len(fees) <= 1:
+        return sum(fees)
+    return max(MIN_FEE_PER_QUEST, int(round(sum(fees) * (1.0 - PACKAGE_FEE_DISCOUNT))))
+
+
+def merc_free_bag_slots(merc: Any) -> int:
+    """Number of free backpack slots on `merc` (excluding off-grid equipped paper-doll gear)."""
+    inv = getattr(merc, "inventory", None)
+    if inv is None:
+        return 0
+    return max(0, int(inv.visible_capacity) - int(inv.used_slots))
 
 
 def errand_duration(quest_count: int) -> float:
@@ -78,7 +145,13 @@ class MercErrand:
     state: str = LEAVING
     fade_t: float = 0.0  # seconds elapsed within the current leaving/returning fade
     departing: bool = False  # unpaid wages: fade out for good (never persisted as an errand)
-    kind: str = "quests"  # "quests" turn-in, or "rent" (Bramwell's garden share)
+    kind: str = "quests"  # "quests", "auction", "rent", or "all"
+    tasks: tuple[str, ...] = ()  # concrete task keys to complete upon return ("quests", "auction", "rent")
+    rent_copper: int = 0  # prepaid rent principal carried to Bramwell (refunded if unused)
+
+    def __post_init__(self) -> None:
+        if not self.tasks and not self.departing:
+            self.tasks = ("quests", "auction", "rent") if self.kind == "all" else (self.kind,)
 
     @classmethod
     def depart(cls, merc: Any) -> "MercErrand":
@@ -86,9 +159,32 @@ class MercErrand:
         return cls(merc=merc, total_s=0.0, remaining_s=0.0, departing=True)
 
     @classmethod
-    def start(cls, merc: Any, quest_count: int, fee: int, kind: str = "quests") -> "MercErrand":
+    def start(
+        cls,
+        merc: Any,
+        quest_count: int,
+        fee: int,
+        kind: str = "quests",
+        *,
+        tasks: tuple[str, ...] | list[str] | None = None,
+        rent_copper: int = 0,
+    ) -> "MercErrand":
         dur = errand_duration(quest_count)
-        return cls(merc=merc, total_s=dur, remaining_s=dur, fee=int(fee), quest_count=int(quest_count), kind=kind)
+        resolved_tasks = (
+            tuple(t for t in tasks if t in ("quests", "auction", "rent"))
+            if tasks is not None
+            else (("quests", "auction", "rent") if kind == "all" else (kind,))
+        )
+        return cls(
+            merc=merc,
+            total_s=dur,
+            remaining_s=dur,
+            fee=int(fee),
+            quest_count=int(quest_count),
+            kind=kind,
+            tasks=resolved_tasks,
+            rent_copper=max(0, int(rent_copper)),
+        )
 
     # --- queries -------------------------------------------------------------------------
     @property
@@ -114,6 +210,15 @@ class MercErrand:
         if self.total_s <= 0.0:
             return 1.0
         return max(0.0, min(1.0, 1.0 - self.remaining_s / self.total_s))
+
+    def return_task_text(self) -> str:
+        if self.kind == "rent":
+            return "paying Bramwell"
+        if self.kind == "auction":
+            return "collecting from the Auction House"
+        if self.kind == "all":
+            return "running your errands"
+        return "turning in your quests"
 
     def label(self, short_name: str) -> str:
         if self.state == WAITING:
@@ -165,6 +270,8 @@ class MercErrand:
             "fee": int(self.fee),
             "quest_count": int(self.quest_count),
             "kind": self.kind,
+            "tasks": list(self.tasks),
+            "rent_copper": int(self.rent_copper),
         }
 
     @classmethod
@@ -177,6 +284,12 @@ class MercErrand:
         try:
             total = max(1.0, float(data.get("total_s", BASE_DURATION_S)))
             remaining = max(0.0, min(total, float(data.get("remaining_s", total))))
+            kind = data.get("kind") if data.get("kind") in VALID_KINDS else "quests"
+            raw_tasks = data.get("tasks")
+            if isinstance(raw_tasks, list):
+                tasks = tuple(str(t) for t in raw_tasks if str(t) in ("quests", "auction", "rent"))
+            else:
+                tasks = ("quests", "auction", "rent") if kind == "all" else (kind,)
             return cls(
                 merc=merc,
                 total_s=total,
@@ -184,7 +297,9 @@ class MercErrand:
                 fee=max(0, int(data.get("fee", 0))),
                 quest_count=max(0, int(data.get("quest_count", 0))),
                 state=state,
-                kind="rent" if data.get("kind") == "rent" else "quests",
+                kind=kind,
+                tasks=tasks,
+                rent_copper=max(0, int(data.get("rent_copper", 0))),
             )
         except (TypeError, ValueError):
             return None

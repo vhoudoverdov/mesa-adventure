@@ -901,6 +901,10 @@ WINGED_HELM_IDS: frozenset[str] = frozenset({
     "gilded_oath_bascinet",
     "rune_etched_barbute",
 })
+#: Elite winged fighter helms that sport twin swept-back Imperial Hussar halo-wing crests.
+HUSSAR_WINGED_HELM_IDS: frozenset[str] = frozenset({
+    "vermilion_knight_helm",
+})
 
 
 def head_hides_side_hair(eq_head) -> bool:
@@ -1017,12 +1021,34 @@ def build_head_armor_overlays(
             box((0.0, top_y - 0.052, 0.0), (w + 0.06, 0.046, d + 0.06), acc)
 
         if has_wings:
-            # Swept heraldic side wings angled cleanly outside the helm walls
             wing_w = fw if shape in ("armet", "close_helm") else w
-            for side in (-1.0, 1.0):
-                wx = side * (wing_w * 0.5 + 0.065)
-                box((wx, cap_y + 0.07, -0.03), (0.045, 0.24, 0.16), acc_hi, rot=(-16.0, 0.0, side * -26.0))
-                box((wx + side * 0.045, cap_y + 0.18, -0.08), (0.035, 0.16, 0.10), acc, rot=(-22.0, 0.0, side * -34.0))
+            if iid in HUSSAR_WINGED_HELM_IDS:
+                # Imperial Hussar twin swept-back halo-wing crests with serrated crimson-and-black vanes
+                ember = (min(255, int(pr[0] * 1.24 + 10)), min(255, int(pr[1] * 1.45 + 18)), min(255, int(pr[2] * 1.35 + 10)))
+                box((0.0, cap_top - 0.04, 0.0), (wing_w + 0.036, 0.052, fd + 0.036), acc_hi)
+                box((0.0, cap_top + 0.115, -0.02), (0.054, 0.048, fd * 0.62), p_hi)
+                for side in (-1.0, 1.0):
+                    # Temple socket anchored into helm wall
+                    box((side * (wing_w * 0.5 + 0.022), cap_y - 0.005, -0.04), (0.074, 0.145, 0.16), acc_hi)
+                    # 3-segment curved obsidian crescent spine arching behind the crown
+                    box((side * (wing_w * 0.5 + 0.056), cap_y + 0.095, -0.14), (0.054, 0.24, 0.084), acc, rot=(-32.0, side * 10.0, side * -18.0))
+                    box((side * (wing_w * 0.5 + 0.084), cap_y + 0.240, -0.215), (0.050, 0.23, 0.080), acc_hi, rot=(-12.0, side * 8.0, side * -10.0))
+                    box((side * (wing_w * 0.5 + 0.060), cap_y + 0.370, -0.195), (0.046, 0.19, 0.074), acc, rot=(24.0, side * 4.0, side * 12.0))
+                    # 5 serrated stepped vanes fanning outward along the halo spine
+                    for dx, dy, dz, sx, sy, sz, rx, rz, col in (
+                        (0.084, 0.055, -0.195, 0.028, 0.068, 0.18, -18.0, -18.0, pr),
+                        (0.108, 0.148, -0.245, 0.032, 0.068, 0.21, -8.0, -14.0, p_hi),
+                        (0.114, 0.240, -0.280, 0.034, 0.068, 0.23, 4.0, -10.0, ember),
+                        (0.100, 0.332, -0.272, 0.030, 0.068, 0.21, 18.0, -2.0, p_hi),
+                        (0.066, 0.410, -0.238, 0.026, 0.062, 0.18, 34.0, 12.0, acc_hi),
+                    ):
+                        box((side * (wing_w * 0.5 + dx), cap_y + dy, dz), (sx, sy, sz), col, rot=(rx, side * 8.0, side * rz))
+            else:
+                # Swept heraldic side wings angled cleanly outside the helm walls
+                for side in (-1.0, 1.0):
+                    wx = side * (wing_w * 0.5 + 0.065)
+                    box((wx, cap_y + 0.07, -0.03), (0.045, 0.24, 0.16), acc_hi, rot=(-16.0, 0.0, side * -26.0))
+                    box((wx + side * 0.045, cap_y + 0.18, -0.08), (0.035, 0.16, 0.10), acc, rot=(-22.0, 0.0, side * -34.0))
 
     elif style == "robe":
         if shape in WIZARD_HAT_SHAPES or iid in WIZARD_HAT_IDS:

@@ -5,7 +5,15 @@ import unittest
 
 from assets.professions.core import PlayerProfile
 from core import merc_errand as me
-from core.merc_errand import MercErrand, errand_duration, errand_fee
+from core.merc_errand import (
+    MercErrand,
+    auction_claim_summary,
+    auction_errand_fee,
+    errand_duration,
+    errand_fee,
+    merc_free_bag_slots,
+    package_errand_fee,
+)
 
 
 class _FakeMerc:
@@ -83,6 +91,57 @@ class TestMercErrand(unittest.TestCase):
         data = prof.to_dict()
         data["mercenary_data"] = None
         self.assertIsNone(PlayerProfile.from_dict(data).merc_errand)
+
+    def test_auction_claim_summary_and_fee(self) -> None:
+        self.assertEqual(auction_claim_summary([]), (0, 0, 0))
+        self.assertEqual(auction_errand_fee([]), 0)
+        claims = [
+            {"kind": "copper", "amount": 500, "label": "Sold: Sword"},
+            {"kind": "item", "item": {"item_id": "longsword", "name": "Longsword", "stackable": False, "quantity": 1}},
+            {"kind": "item", "item": {"item_id": "herb_mint", "name": "Mint", "stackable": True, "quantity": 120}},
+        ]
+        copper, items, slots = auction_claim_summary(claims)
+        self.assertEqual((copper, items, slots), (500, 2, 3))
+        self.assertEqual(auction_errand_fee(claims), 50 + 40)
+        # Small copper-only claim hits minimum fee floor
+        self.assertEqual(auction_errand_fee([{"kind": "copper", "amount": 50}]), me.MIN_FEE_AUCTION)
+
+    def test_package_errand_fee_discounts_multi_task_trips(self) -> None:
+        self.assertEqual(package_errand_fee([100]), 100)
+        self.assertEqual(package_errand_fee([100, 50]), 120)
+        self.assertLess(package_errand_fee([100, 50]), 150)
+
+    def test_merc_free_bag_slots_ignores_equipped_paper_doll_gear(self) -> None:
+        from types import SimpleNamespace
+        from assets.items import make_inventory_item
+        from core.inventory import Inventory
+
+        inv = Inventory()
+        inv.set_paper_doll(True)
+        merc = SimpleNamespace(inventory=inv)
+        cap = inv.visible_capacity
+        self.assertEqual(merc_free_bag_slots(merc), cap)
+        slot = inv.add_item(make_inventory_item("longsword"))
+        self.assertEqual(merc_free_bag_slots(merc), cap - 1)
+        inv.equip_slot(slot)
+        self.assertEqual(merc_free_bag_slots(merc), cap)
+
+    def test_errand_kinds_roundtrip_and_return_text(self) -> None:
+        for kind in ("quests", "auction", "rent", "all"):
+            e = MercErrand.start(
+                _FakeMerc(),
+                quest_count=2,
+                fee=80,
+                kind=kind,
+                tasks=("quests", "auction") if kind == "all" else (kind,),
+                rent_copper=250 if kind == "rent" else 0,
+            )
+            loaded = MercErrand.from_dict(e.to_dict(), _FakeMerc())
+            assert loaded is not None
+            self.assertEqual(loaded.kind, kind)
+            self.assertEqual(loaded.tasks, e.tasks)
+            self.assertEqual(loaded.rent_copper, e.rent_copper)
+            self.assertTrue(len(loaded.return_task_text()) > 0)
 
 
 class TestMercWages(unittest.TestCase):

@@ -422,8 +422,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from assets.items import ARMOR_CATALOG, ITEM_CATALOG, ItemRarity, make_inventory_item
         from core.inventory import default_starter_inventory
 
-        # 1. Exactly 80 common non-magic armor pieces: 10 each across all 8 categories
-        self.assertEqual(len(ARMOR_CATALOG), 92)
+        # 1. Exactly 80 common non-magic armor pieces: 10 each across all 8 categories (+ set pieces)
+        self.assertEqual(len(ARMOR_CATALOG), 97)
         by_sub = Counter(it.subtype for it in ARMOR_CATALOG.values() if not getattr(it, "set_id", ""))
         expected_subs = (
             "caster_helm",
@@ -475,9 +475,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from assets.items.pet_catalog import DROP_ONLY_PET_CATALOG, RARE_PET_CATALOG
 
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG) + len(DROP_ONLY_PET_CATALOG) + len(RARE_PET_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 440)  # +6 cosmetic familiar charms (pet_catalog)
+        self.assertEqual(len(wiki_data["items"]), 445)  # +6 cosmetic familiar charms (pet_catalog)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
-        self.assertEqual(len(armor_wiki), 198)
+        self.assertEqual(len(armor_wiki), 203)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
 
@@ -509,11 +509,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_pool("faire_armor")
-        self.assertEqual(len(armor_stock), 187)
+        self.assertEqual(len(armor_stock), 192)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
         self.assertEqual(len(get_merchant_pool("faire_weapons")), 76)
 
-        # Pagination slices 166 items into 7 pages: 25 x 6, 16 (with clamping)
+        # Pagination slices 192 items into 8 pages: 25 x 7, 17 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
         p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
         p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
@@ -521,7 +521,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
         self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (8, 0, 1, 2, 3, 4, 7))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 12])
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 17])
         # Weapon stock (76 items) spans four pages
         _, _, w_tot = paginate_merchant_stock(get_merchant_pool("faire_weapons"), 0)
         self.assertEqual(w_tot, 4)
