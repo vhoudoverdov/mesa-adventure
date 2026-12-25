@@ -601,6 +601,9 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         cal.advance_hours(24.0 * (DAYS_PER_YEAR - 1))
         self.assertEqual((cal.year, cal.day), (1, 0))
         self.assertEqual(cal.format_short(), "Y1 D0 01:30")
+        self.assertEqual(cal.format_full(), "Year 1, Day 0, Spring  |  01:30")
+        cal.advance_hours(24.0 * 33)
+        self.assertEqual(cal.format_full(), "Year 1, Day 33, Summer  |  01:30")
 
         # 2. WorldHistory records session chronicle entries, filters by category, and receives EmergenceManager beats
         hist = WorldHistory(start_hour=12.0)

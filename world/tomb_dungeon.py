@@ -21,12 +21,15 @@ from assets.professions.mining import OreDeposit
 from world.indoor_cutaway import CUTAWAY_MARGIN
 from world.overworld_data import CircleCollider
 from world.tomb_layouts import (
+    HIGH_LEDGE_Y,
     FloorZoneSpec,
     FocalFeatureSpec,
+    GrateBarrierSpec,
     PillarSpec,
     RoomInteractiveSpec,
     WallFeatureSpec,
     WallSconceSpec,
+    build_mobility_feature,
     choose_room_shape,
     collect_layout_colliders,
     generate_room_layout,
@@ -605,6 +608,10 @@ class TombRoomSpec:
     wall_sconces: tuple[WallSconceSpec, ...] = ()
     focal_features: tuple[FocalFeatureSpec, ...] = ()
     floor_zones: tuple[FloorZoneSpec, ...] = ()
+    grate_barriers: tuple[GrateBarrierSpec, ...] = ()
+    opened_grates: set[str] = field(default_factory=set)
+    is_side_room: bool = False
+    mobility_feature_kind: str = ""  # "" | "leap_vault" | "blink_vault" | "leap_perch" | "blink_perch"
     wall_features: tuple[WallFeatureSpec, ...] = ()
     shape_profile: str = "square"
     interactives: list[RoomInteractiveSpec] = field(default_factory=list)
@@ -615,16 +622,18 @@ class TombRoomSpec:
         repr=False,
     )
 
-    def __post_init__(self) -> None:
-        if not self.pillars and self.pillar_coords:
-            self.pillars = tuple(
-                PillarSpec(px, pz, "intact", has_torch=(self.theme != "astral_realm"))
-                for px, pz in self.pillar_coords
-            )
-        if not self.focal_features and self.center_feature != "none" and self.layout_id == "classic_vault":
-            self.focal_features = (FocalFeatureSpec(self.center_feature, 0.0, 0.0),)
-        if not self._initial_monster_spawns:
-            self._initial_monster_spawns = [
+    def _snapshot_initial_spawns(self) -> None:
+        self._initial_monster_spawns = []
+        for m in self.monsters:
+            if m.is_player_ally:
+                continue
+            extra: dict = {}
+            if getattr(m, "was_locked", False):
+                extra["is_locked"] = True
+                extra["trap"] = getattr(m, "trap", DEFAULT_LOCKED_CHEST_TRAP)
+            if getattr(m, "perched_on_ledge", False):
+                extra["_perched_on_ledge"] = True
+            self._initial_monster_spawns.append(
                 (
                     m.species_id,
                     m.id,
@@ -634,15 +643,20 @@ class TombRoomSpec:
                     m.temperament,
                     float(m._initial_facing_deg),
                     int(m._spawn_seed),
-                    (
-                        {"is_locked": True, "trap": getattr(m, "trap", DEFAULT_LOCKED_CHEST_TRAP)}
-                        if getattr(m, "was_locked", False)
-                        else {}
-                    ),
+                    extra,
                 )
-                for m in self.monsters
-                if not m.is_player_ally
-            ]
+            )
+
+    def __post_init__(self) -> None:
+        if not self.pillars and self.pillar_coords:
+            self.pillars = tuple(
+                PillarSpec(px, pz, "intact", has_torch=(self.theme != "astral_realm"))
+                for px, pz in self.pillar_coords
+            )
+        if not self.focal_features and self.center_feature != "none" and self.layout_id == "classic_vault":
+            self.focal_features = (FocalFeatureSpec(self.center_feature, 0.0, 0.0),)
+        if not self._initial_monster_spawns:
+            self._snapshot_initial_spawns()
 
     def reset_room(self) -> list[Monster]:
         """Reset monster presence, monster health, puzzles, deposits, and door seals to initial state.
@@ -655,8 +669,11 @@ class TombRoomSpec:
             for m in self.monsters
             if m.is_player_ally and m.alive and not m.removed
         ]
-        self.monsters = [
-            spawn_monster(
+        respawned: list[Monster] = []
+        for (sp_id, mid, hx, hz, hy, temp, fdeg, s_seed, extra_kw) in self._initial_monster_spawns:
+            kw = dict(extra_kw)
+            perched = bool(kw.pop("_perched_on_ledge", False))
+            m = spawn_monster(
                 species_id=sp_id,
                 monster_id=mid,
                 x=hx,
@@ -665,10 +682,13 @@ class TombRoomSpec:
                 temperament=temp,
                 facing_deg=fdeg,
                 seed=s_seed,
-                **extra_kw,
+                **kw,
             )
-            for (sp_id, mid, hx, hz, hy, temp, fdeg, s_seed, extra_kw) in self._initial_monster_spawns
-        ]
+            if perched:
+                m.perched_on_ledge = True
+            respawned.append(m)
+        self.monsters = respawned
+        self.opened_grates.clear()
         for p in self.puzzles:
             p.solved = False
         for ix in self.interactives:
@@ -917,6 +937,7 @@ class TombDungeon:
 
         # 4. Compute BFS depth from Room 0 to pick the deepest chamber as the Grand Sun Sanctum
         depths = [-1] * n
+        parents = [-1] * n
         depths[0] = 0
         queue = [0]
         head = 0
@@ -926,10 +947,19 @@ class TombDungeon:
             for nxt in doors_map[cur].values():
                 if nxt >= 0 and depths[nxt] == -1:
                     depths[nxt] = depths[cur] + 1
+                    parents[nxt] = cur
                     queue.append(nxt)
 
         deepest_id = max(range(1, n), key=lambda rid: (depths[rid], -len(doors_map[rid])))
         max_depth = max(1, max(depths))
+
+        # Reconstruct shortest path from Room 0 to Grand Sanctum so perched-enemy rooms
+        # are strictly placed in optional side branches (never hard-blocking main progression).
+        main_path_ids: set[int] = set()
+        cur_p = deepest_id
+        while cur_p >= 0:
+            main_path_ids.add(cur_p)
+            cur_p = parents[cur_p]
 
         # 5. Construct rich themed RoomSpecs for all 25 rooms
         rooms: list[TombRoomSpec] = []
@@ -1286,11 +1316,190 @@ class TombDungeon:
                     ],
                     lighting_style=layout.lighting_style,
                     light_mult=layout.light_mult,
+                    is_side_room=(rid != 0 and rid != deepest_id and rid not in main_path_ids),
                 )
             )
 
+        cls._apply_mobility_features(rooms, main_path_ids, seed=seed, theme=theme)
+
         # The dungeon compass is always active as a persistent HUD feature (never looted from chests).
         return cls(rooms=rooms, seed=seed, compass_room_id=None, theme=theme)
+
+    @classmethod
+    def _apply_mobility_features(
+        cls,
+        rooms: list[TombRoomSpec],
+        main_path_ids: set[int],
+        *,
+        seed: int,
+        theme: str,
+    ) -> None:
+        """Install Leap high-ledge & Blink iron-grate treasure vaults, plus side-room perched enemies.
+
+        Uses a dedicated RNG so all existing room/monster seeds stay deterministic and unchanged.
+        Perched-enemy rooms are strictly limited to side rooms (`rid not in main_path_ids`).
+        """
+        theme_salt = sum(ord(ch) * (i + 1) for i, ch in enumerate(theme))
+        mrng = random.Random(((seed & 0xFFFFFFFF) ^ 0x4D4F4249) + theme_salt * 31)
+
+        def _eligible_walls(rm: TombRoomSpec) -> list[str]:
+            if rm.room_id == 0 or rm.archetype == "sun_sanctum":
+                return []
+            if rm.half_x < 8.6 or rm.half_z < 8.6:
+                return []
+            if rm.layout_id in ("split_terrace", "canal_bridge", "sunken_arena"):
+                return []
+            return [w for w in CARDINAL_DIRS if w not in rm.doors]
+
+        def _install(rm: TombRoomSpec, wall_dir: str, geom_kind: str, mode: str) -> None:
+            feat = build_mobility_feature(
+                wall_dir=wall_dir,
+                kind=geom_kind,
+                hx=rm.half_x,
+                hz=rm.half_z,
+                barrier_id=f"{theme}_r{rm.room_id:02d}_grate",
+            )
+            fp_min_x, fp_max_x, fp_min_z, fp_max_z = feat["footprint"]
+
+            def _in_fp(x: float, z: float) -> bool:
+                return fp_min_x <= x <= fp_max_x and fp_min_z <= z <= fp_max_z
+
+            # Clear overlapping pillars, braziers, rubble, and ore veins from the alcove/ledge footprint
+            rm.pillars = tuple(p for p in rm.pillars if not _in_fp(p.x, p.z))
+            rm.pillar_coords = tuple((p.x, p.z) for p in rm.pillars if p.state == "intact")
+            rm.brazier_coords = tuple((bx, bz) for (bx, bz) in rm.brazier_coords if not _in_fp(bx, bz))
+            rm.rubble_coords = tuple(r for r in rm.rubble_coords if not _in_fp(float(r[0]), float(r[1])))
+            rm.ore_deposits = [od for od in rm.ore_deposits if not _in_fp(od.x, od.z)]
+            # Push any existing ground monsters out of the newly installed footprint
+            for m in rm.monsters:
+                if _in_fp(m.x, m.z):
+                    if wall_dir == "N":
+                        m.z = round(fp_min_z - 0.8, 2)
+                    elif wall_dir == "S":
+                        m.z = round(fp_max_z + 0.8, 2)
+                    elif wall_dir == "E":
+                        m.x = round(fp_min_x - 0.8, 2)
+                    else:
+                        m.x = round(fp_max_x + 0.8, 2)
+                    m.home_x, m.home_z = m.x, m.z
+
+            if feat["floor_zone"] is not None:
+                rm.floor_zones = (*rm.floor_zones, feat["floor_zone"])
+            if feat["grate_barrier"] is not None:
+                rm.grate_barriers = (*rm.grate_barriers, feat["grate_barrier"])
+            if feat["interactive"] is not None:
+                rm.interactives.append(feat["interactive"])
+
+            ax, az, ay, afacing = feat["anchor"]
+            has_locked_chest = any(getattr(m, "is_locked", False) for m in rm.monsters)
+            if mode == "vault":
+                rm.mobility_feature_kind = "leap_vault" if geom_kind == "leap_ledge" else "blink_vault"
+                is_locked = (not has_locked_chest) and (mrng.random() < 0.55)
+                chest_kw = {"is_locked": True, "trap": DEFAULT_LOCKED_CHEST_TRAP} if is_locked else {}
+                rm.monsters.append(
+                    spawn_monster(
+                        species_id="loot_chest",
+                        monster_id=f"{theme}_r{rm.room_id:02d}_mobility_chest",
+                        x=ax,
+                        z=az,
+                        y=ay,
+                        temperament="passive",
+                        facing_deg=afacing,
+                        seed=seed + rm.room_id * 193 + 7,
+                        **chest_kw,
+                    )
+                )
+            else:
+                rm.mobility_feature_kind = "leap_perch" if geom_kind == "leap_ledge" else "blink_perch"
+                # Prefer relocating an existing ranged/caster combat monster in this room onto the perch
+                # (keeps theme rosters and per-room species caps intact).
+                combat_in_room = [
+                    m
+                    for m in rm.monsters
+                    if m.family not in NON_REQUIRED_ROOM_FAMILIES and not m.is_player_ally
+                ]
+                perch_mob = next(
+                    (
+                        m
+                        for m in combat_in_room
+                        if hasattr(m, "try_ranged_attack") or hasattr(m, "try_cast_spell")
+                    ),
+                    combat_in_room[0] if combat_in_room else None,
+                )
+                if perch_mob is not None:
+                    perch_mob.x = ax
+                    perch_mob.z = az
+                    perch_mob.y = ay
+                    perch_mob.home_x = ax
+                    perch_mob.home_z = az
+                    perch_mob.facing_deg = afacing
+                    perch_mob._initial_facing_deg = afacing
+                else:
+                    fallback_sp = next(
+                        (
+                            m.species_id
+                            for other_rm in rooms
+                            for m in other_rm.monsters
+                            if m.family not in NON_REQUIRED_ROOM_FAMILIES and not m.is_player_ally
+                        ),
+                        "mage",
+                    )
+                    perch_mob = spawn_monster(
+                        species_id=fallback_sp,
+                        monster_id=f"{theme}_r{rm.room_id:02d}_perched_0",
+                        x=ax,
+                        z=az,
+                        y=ay,
+                        temperament="aggressive",
+                        facing_deg=afacing,
+                        seed=seed + rm.room_id * 211 + 13,
+                    )
+                    rm.monsters.append(perch_mob)
+                if geom_kind == "leap_ledge":
+                    perch_mob.perched_on_ledge = True
+                # Bonus reward chest beside the perched enemy (50% locked & trapped if room has no other locked chest)
+                if mrng.random() < 0.65 and feat["extra_slots"]:
+                    cx, cz, cy_c = feat["extra_slots"][0]
+                    is_locked = (not has_locked_chest) and (mrng.random() < 0.50)
+                    chest_kw = {"is_locked": True, "trap": DEFAULT_LOCKED_CHEST_TRAP} if is_locked else {}
+                    rm.monsters.append(
+                        spawn_monster(
+                            species_id="loot_chest",
+                            monster_id=f"{theme}_r{rm.room_id:02d}_perch_chest",
+                            x=cx,
+                            z=cz,
+                            y=cy_c,
+                            temperament="passive",
+                            facing_deg=afacing,
+                            seed=seed + rm.room_id * 223 + 17,
+                            **chest_kw,
+                        )
+                    )
+
+            rm._snapshot_initial_spawns()
+
+        eligible_side = [rm for rm in rooms if rm.is_side_room and _eligible_walls(rm)]
+        eligible_any = [rm for rm in rooms if _eligible_walls(rm)]
+        used_ids: set[int] = set()
+
+        # 1. Perched-enemy rooms strictly in side rooms (1 to 3 per tomb, alternating Leap ledge / Blink grate)
+        mrng.shuffle(eligible_side)
+        perch_target = min(len(eligible_side), max(1, len(eligible_side) // 4)) if eligible_side else 0
+        for idx, rm in enumerate(eligible_side[:perch_target]):
+            walls = _eligible_walls(rm)
+            geom_kind = "leap_ledge" if (idx % 2 == 0) else "blink_grate"
+            _install(rm, mrng.choice(walls), geom_kind, "perch")
+            used_ids.add(rm.room_id)
+
+        # 2. Optional Leap & Blink treasure vaults (at least 1 of each when rooms are available)
+        vault_cands = [rm for rm in eligible_any if rm.room_id not in used_ids]
+        mrng.shuffle(vault_cands)
+        vault_target = min(len(vault_cands), max(2, len(vault_cands) // 5)) if vault_cands else 0
+        for idx, rm in enumerate(vault_cands[:vault_target]):
+            walls = _eligible_walls(rm)
+            geom_kind = "leap_ledge" if (idx % 2 == 0) else "blink_grate"
+            _install(rm, mrng.choice(walls), geom_kind, "vault")
+            used_ids.add(rm.room_id)
 
     @classmethod
     def _grow_room_grid(cls, coord_to_id, coords, doors_map, n, reserved_outside, rng):
@@ -1999,6 +2208,18 @@ class TombDungeon:
                 "message": f"Cold Shrine kindled — warm light fills the room (+{heal_amt} HP)!",
             }
 
+        if ix.kind == "grate_latch":
+            opened: list[str] = []
+            for gb in rm.grate_barriers:
+                if gb.barrier_id not in rm.opened_grates:
+                    rm.opened_grates.add(gb.barrier_id)
+                    opened.append(gb.barrier_id)
+            return {
+                "kind": "grate_latch",
+                "opened_grates": opened,
+                "message": "Unbarred the iron grate from the inside — the portcullis lifts!",
+            }
+
         if ix.kind == "alcove_lever":
             locked = next(
                 (m for m in rm.monsters if m.alive and not m.removed and getattr(m, "is_locked", False)),
@@ -2148,8 +2369,51 @@ class TombRoomWorldData:
             in_water = True
         return floor_y, in_water
 
-    def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
-        """Clamp explorer inside room walls and push cleanly out of pillars, centerpieces, and ore veins."""
+    @staticmethod
+    def _push_out_aabb(
+        x: float,
+        z: float,
+        radius: float,
+        min_x: float,
+        max_x: float,
+        min_z: float,
+        max_z: float,
+    ) -> tuple[float, float]:
+        """Push a circle `(x, z, radius)` cleanly out of an axis-aligned rectangle."""
+        cx = max(min_x, min(max_x, x))
+        cz = max(min_z, min(max_z, z))
+        dx = x - cx
+        dz = z - cz
+        d2 = dx * dx + dz * dz
+        if d2 >= radius * radius:
+            return x, z
+        if d2 > 1e-8:
+            d = math.sqrt(d2)
+            push = radius - d
+            return x + (dx / d) * push, z + (dz / d) * push
+        # Center is inside the box: push out along the shortest axis
+        pen_l = abs(x - min_x) + radius
+        pen_r = abs(max_x - x) + radius
+        pen_b = abs(z - min_z) + radius
+        pen_t = abs(max_z - z) + radius
+        m = min(pen_l, pen_r, pen_b, pen_t)
+        if m == pen_l:
+            return min_x - radius, z
+        if m == pen_r:
+            return max_x + radius, z
+        if m == pen_b:
+            return x, min_z - radius
+        return x, max_z + radius
+
+    def resolve_collisions(
+        self,
+        x: float,
+        z: float,
+        player_radius: float = 0.35,
+        *,
+        ignore_grates: bool = False,
+    ) -> tuple[float, float]:
+        """Clamp explorer inside room walls and push cleanly out of pillars, centerpieces, ore veins, and grates."""
         hx, hz = self.spec.half_x, self.spec.half_z
         x = max(-hx + player_radius + 0.25, min(hx - player_radius - 0.25, x))
         z = max(-hz + player_radius + 0.25, min(hz - player_radius - 0.25, z))
@@ -2163,10 +2427,40 @@ class TombRoomWorldData:
                 push = min_d - d
                 x += (dx / d) * push
                 z += (dz / d) * push
+        for gb in self.spec.grate_barriers:
+            # Stone side-flank walls are always solid (block walking, Leap, and Blink)
+            for smin_x, smax_x, smin_z, smax_z in gb.side_aabbs:
+                x, z = self._push_out_aabb(x, z, player_radius, smin_x, smax_x, smin_z, smax_z)
+            # Front iron portcullis blocks walking/Leap/melee unless opened or phased through by Blink
+            if not ignore_grates and gb.barrier_id not in self.spec.opened_grates:
+                x, z = self._push_out_aabb(x, z, player_radius, gb.min_x, gb.max_x, gb.min_z, gb.max_z)
         # Re-clamp inside room walls after collider push-outs
         x = max(-hx + player_radius + 0.25, min(hx - player_radius - 0.25, x))
         z = max(-hz + player_radius + 0.25, min(hz - player_radius - 0.25, z))
         return x, z
+
+    def resolve_blink_collisions(self, x: float, z: float, player_radius: float = 0.45) -> tuple[float, float]:
+        """Collision check for Adept's Blink: phases through iron grates while stopping at solid walls."""
+        return self.resolve_collisions(x, z, player_radius=player_radius, ignore_grates=True)
+
+    def is_isolated_location(
+        self,
+        tx: float,
+        tz: float,
+        ty: float,
+        fx: float,
+        fz: float,
+        fy: float,
+    ) -> bool:
+        """Return True if `(tx, tz, ty)` cannot be walked to from `(fx, fz, fy)` (requires Leap or Blink)."""
+        if abs(ty - fy) > 0.72:
+            return True
+        for gb in self.spec.grate_barriers:
+            if gb.barrier_id in self.spec.opened_grates:
+                continue
+            if gb.contains_cell(tx, tz) != gb.contains_cell(fx, fz):
+                return True
+        return False
 
     def find_nearby_door(self, px: float, pz: float, trigger_radius: float = 2.45) -> tuple[str, int] | None:
         """Return `(direction, target_room_id)` if explorer is standing near one of this room's doors."""
@@ -2192,6 +2486,14 @@ class TombRoomWorldData:
         for ix in self.spec.interactives:
             if ix.activated and ix.kind != "camp_journal":
                 continue
+            if ix.kind == "grate_latch":
+                # Inside-only latch: explorer must be inside the barred alcove to unbar it
+                inside_any = any(
+                    gb.barrier_id not in self.spec.opened_grates and gb.contains_cell(px, pz, margin=0.35)
+                    for gb in self.spec.grate_barriers
+                )
+                if not inside_any:
+                    continue
             d2 = (px - ix.x) ** 2 + (pz - ix.z) ** 2
             if d2 <= best_d2:
                 best_d2 = d2

@@ -90,7 +90,7 @@ class WorldCalendar:
         return f"Y{self.year} D{self.day} {format_hour_hm(self.hour)}"
 
     def format_full(self) -> str:
-        return f"Year {self.year}, Day {self.day} — {format_hour_hm(self.hour)}"
+        return f"Year {self.year}, Day {self.day}, {self.season.capitalize()}  |  {format_hour_hm(self.hour)}"
 
 
 @dataclass(frozen=True)

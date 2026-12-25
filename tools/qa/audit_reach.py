@@ -20,7 +20,7 @@ if __package__ in (None, ""):
 from tools.qa.common import Finding, main_for
 from tools.qa.zones import Reach, Zone, dungeon_themes, interiors, overworld, tomb_rooms
 
-from assets.combat.controller import has_line_of_sight
+from assets.combat.controller import CombatController, has_line_of_sight
 
 AUDIT = "reach"
 MONSTER_RANGE = 2.6
@@ -86,6 +86,31 @@ def _can_strike(zone: Zone, reach: Reach, pos) -> bool:
     return False
 
 
+def _mobility_reaches(zone: Zone, reach: Reach, pos, target_y: float, radius: float) -> bool:
+    """True when Leap or Blink from some walkable spot in `reach` lands within `radius` of `pos` (at `target_y`)."""
+    r2 = radius * radius
+    for x, y, z in reach.points:
+        d = math.hypot(pos[0] - x, pos[1] - z)
+        if d > 10.5 or d < 0.5:
+            continue
+        facing = math.degrees(math.atan2(pos[0] - x, pos[1] - z))
+        for is_leap, spell_reach in ((True, 10.0), (False, 7.0)):
+            lx, lz = CombatController._travel_destination(zone.data, x, y, z, facing, spell_reach, is_leap)
+            if (lx - pos[0]) ** 2 + (lz - pos[1]) ** 2 <= r2:
+                ly, _ = zone.data.sample_ground(lx, lz)
+                if abs(ly - target_y) <= 0.72:
+                    return True
+    return False
+
+
+def _is_mobility_isolated(zone: Zone, pos, target_y: float) -> bool:
+    """True when `pos` sits on an intentional Leap high ledge or inside a closed Blink iron-grate alcove."""
+    iso = getattr(zone.data, "is_isolated_location", None)
+    if iso is None:
+        return False
+    return bool(iso(pos[0], pos[1], target_y, 0.0, 0.0, 0.0))
+
+
 def check_zone(zone: Zone, reach: Reach, prefix: str) -> list[Finding]:
     out: list[Finding] = []
     counts: dict[str, int] = {}
@@ -94,6 +119,15 @@ def check_zone(zone: Zone, reach: Reach, prefix: str) -> list[Finding]:
         if pos is None:
             continue
         label = f"{prefix}/{_label(thing)}"
+        my = float(getattr(thing, "y", 0.0))
+        if kind == "monster" and _is_mobility_isolated(zone, pos, my):
+            if not _mobility_reaches(zone, reach, pos, my, radius):
+                counts[f"{kind}|{label}"] = counts.get(f"{kind}|{label}", 0) + 1
+            elif not getattr(thing, "floats", False):
+                rx, rz = zone.resolve(pos[0], pos[1], my)
+                if math.hypot(rx - pos[0], rz - pos[1]) > 0.75:
+                    counts[f"embedded|{label}"] = counts.get(f"embedded|{label}", 0) + 1
+            continue
         # Stationary perches (wall sconces, rafters) are fought from below, so height is ignored for monsters.
         y = None if kind == "monster" else getattr(thing, "y", None)
         if not (reach.near(pos[0], pos[1], radius, y) or (kind == "npc" and _offers_npc(zone.data, reach, thing))):
@@ -133,7 +167,10 @@ def check_tombs(seeds) -> list[Finding]:
                     if not reach.near(dx, dz, 2.4):
                         results.append(Finding(AUDIT, "door", f"{prefix}/{direction}", f"cut off in {zone.name}"))
                 for prop in getattr(spec, "interactives", ()):
-                    if not reach.near(prop.x, prop.z, 2.4):
+                    if prop.kind == "grate_latch":
+                        if not _mobility_reaches(zone, reach, (prop.x, prop.z), 0.0, 2.4):
+                            results.append(Finding(AUDIT, "interactive", f"{prefix}/{prop.kind}", f"in {zone.name}"))
+                    elif not reach.near(prop.x, prop.z, 2.4):
                         results.append(Finding(AUDIT, "interactive", f"{prefix}/{prop.kind}", f"in {zone.name}"))
                 for finding in results:
                     found.setdefault(finding.key, Finding(finding.audit, finding.code, finding.subject,

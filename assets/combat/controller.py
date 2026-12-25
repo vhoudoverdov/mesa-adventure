@@ -42,6 +42,7 @@ def has_line_of_sight(
     z1: float,
     probe_radius: float = 0.14,
     step: float = 0.30,
+    ignore_grates: bool = True,
 ) -> bool:
     """Return True if the horizontal segment `(x0, z0) -> (x1, z1)` is clear of world obstacles/pillars."""
     if world is None or not hasattr(world, "resolve_collisions"):
@@ -56,13 +57,17 @@ def has_line_of_sight(
     end_d = dist - 0.45
     if end_d <= start_d:
         return True
+    blink_walls = world.resolve_blink_collisions if (ignore_grates and hasattr(type(world), "resolve_blink_collisions")) else None
     steps = max(1, int(math.ceil((end_d - start_d) / max(0.1, step))))
     for i in range(steps + 1):
         d = start_d + (end_d - start_d) * (i / float(steps))
         t = d / dist
         sx = x0 + dx * t
         sz = z0 + dz * t
-        rx, rz = world.resolve_collisions(sx, sz, player_radius=probe_radius)
+        if blink_walls is not None:
+            rx, rz = blink_walls(sx, sz, player_radius=probe_radius)
+        else:
+            rx, rz = world.resolve_collisions(sx, sz, player_radius=probe_radius)
         if math.hypot(rx - sx, rz - sz) > 0.04:
             return False
     return True
@@ -384,6 +389,18 @@ class CombatController:
             outcome = "in_combat" if ("combat" in reason.lower()) else "unavailable"
             events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.3, z=chest.z, target_name=chest.name, message=reason))
             return outcome, events
+
+        # Mercenaries cannot follow onto Blink/Leap-only ledges or behind closed iron grates
+        iso_fn = world.is_isolated_location if (world is not None and hasattr(type(world), "is_isolated_location")) else None
+        chest_isolated = (
+            bool(iso_fn(chest.x, chest.z, chest.y, mercenary.x, mercenary.z, mercenary.y))
+            if iso_fn is not None
+            else (abs(chest.y - mercenary.y) > 0.72)
+        )
+        if chest_isolated:
+            msg = f"{mercenary.name} cannot reach {chest.name} here — cast Adept's Fiddle or Wizard's Disengage instead!"
+            events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.3, z=chest.z, target_name=chest.name, message=msg))
+            return "unreachable", events
 
         # Position Vex right beside the chest's front clasp to work the tumblers
         f_rad = math.radians(chest.facing_deg)
@@ -1366,26 +1383,37 @@ class CombatController:
 
     @staticmethod
     def _travel_destination(world, px: float, py: float, pz: float, facing_deg: float, reach: float, leap: bool):
-        """Furthest spot up to `reach` ahead that Blink (walkable all the way) or Leap (clear sight, may climb) reaches."""
+        """Furthest spot up to `reach` ahead that Blink (phases through grates, stays level) or Leap (arcs up ledges) reaches."""
         dx, dz = math.sin(math.radians(facing_deg)), math.cos(math.radians(facing_deg))
-        ground = getattr(world, "sample_ground_3d", None)
-        walls = getattr(world, "resolve_collisions_3d", None)
+        ground = world.sample_ground_3d if (world is not None and hasattr(type(world), "sample_ground_3d")) else None
+        walls = world.resolve_collisions_3d if (world is not None and hasattr(type(world), "resolve_collisions_3d")) else None
+        blink_walls = world.resolve_blink_collisions if (world is not None and hasattr(type(world), "resolve_blink_collisions")) else None
         best, height = (px, pz), py
         for i in range(1, int(reach / 0.5) + 1):
             x, z = px + dx * i * 0.5, pz + dz * i * 0.5
             if world is None:
                 best = (x, z)
                 continue
-            rx, rz = walls(x, z, height, player_radius=0.45) if walls else world.resolve_collisions(x, z, player_radius=0.45)
+            if not leap and blink_walls is not None:
+                rx, rz = blink_walls(x, z, player_radius=0.45)
+            elif walls is not None:
+                rx, rz = walls(x, z, height, player_radius=0.45)
+            else:
+                rx, rz = world.resolve_collisions(x, z, player_radius=0.45)
             if math.hypot(rx - x, rz - z) > 0.05:
                 break
             gy, wet = ground(x, z, height) if ground else world.sample_ground(x, z)
             if leap:
-                if gy - py <= 1.6 and not wet:
+                if gy - py <= 2.8 and not wet:
                     best = (x, z)
             else:
                 if gy - height > 0.72:
                     break
+                # Blink can phase through iron grates mid-step, but must land clear of them.
+                if blink_walls is not None:
+                    lx, lz = walls(x, z, gy, player_radius=0.45) if walls else world.resolve_collisions(x, z, player_radius=0.45)
+                    if math.hypot(lx - x, lz - z) > 0.05:
+                        continue
                 best, height = (x, z), gy
         return best
 
@@ -2493,8 +2521,9 @@ class CombatController:
         for m in monsters:
             if not m.alive or m.is_player_ally:
                 continue
-            if (self.weapon.can_hit(px, pz, facing_deg, m.x, m.z, target_radius=m.collision_radius)
-                    and has_line_of_sight(world, px, pz, m.x, m.z)):
+            if (abs(m.y - py) <= 1.5
+                    and self.weapon.can_hit(px, pz, facing_deg, m.x, m.z, target_radius=m.collision_radius)
+                    and has_line_of_sight(world, px, pz, m.x, m.z, ignore_grates=False)):
                 hit_any = True
                 self.out_of_combat_timer = 0.0
                 # Phasing monsters (e.g. Echo Shade) have a high chance to phase through physical weapons
@@ -2727,8 +2756,11 @@ class CombatController:
         nx, nz = world.resolve_collisions(x + ux * step, z + uz * step, player_radius=radius)
         if math.hypot(nx - x, nz - z) < step * 0.35:  # pressed head-on: sidestep along the obstacle
             nx, nz = world.resolve_collisions(x - uz * step, z + ux * step, player_radius=radius)
+        gy = world.sample_ground(nx, nz)[0]
+        if abs(gy - m.y) > 0.72:
+            return
         m.x, m.z = nx, nz
-        m.y = world.sample_ground(nx, nz)[0]
+        m.y = gy
 
     def _apply_player_damage(
         self,
@@ -3552,6 +3584,13 @@ class CombatController:
                     nx = ally.x + (dx / dist) * step
                     nz = ally.z + (dz / dist) * step
                     nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                    gy_c = (
+                        world.sample_ground_3d(nx, nz, ally.y)[0]
+                        if hasattr(type(world), "sample_ground_3d")
+                        else world.sample_ground(nx, nz)[0]
+                    )
+                    if gy_c - ally.y > 0.72:
+                        nx, nz = ally.x, ally.z
                     moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
                     ally.x, ally.z = nx, nz
                 if len(peers) > 1:
@@ -3569,13 +3608,21 @@ class CombatController:
                             ally.z + nudge_z,
                             player_radius=ally.collision_radius,
                         )
+                        gy_c = (
+                            world.sample_ground_3d(nx, nz, ally.y)[0]
+                            if hasattr(type(world), "sample_ground_3d")
+                            else world.sample_ground(nx, nz)[0]
+                        )
+                        if gy_c - ally.y > 0.72:
+                            nx, nz = ally.x, ally.z
                         if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
                             moved = True
                         ally.x, ally.z = nx, nz
                         dist = max(1e-4, math.hypot(best_enemy.x - ally.x, best_enemy.z - ally.z))
 
                 if (dist <= reach + 0.15 and ally.attack_cooldown_timer <= 0.0
-                        and has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)):
+                        and abs(best_enemy.y - ally.y) <= 1.5
+                        and has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z, ignore_grates=False)):
                     ally.attack_cooldown_timer = ally.attack_cooldown
                     ally.attack_swing_timer = 0.30
                     if hasattr(ally, "tick_arcane") and ally._rng.random() < 0.25:
@@ -3607,7 +3654,13 @@ class CombatController:
             follow_leash = float(getattr(ally, "follow_leash", 5.5))
             peers = living_allies if living_allies is not None else [ally]
             dp = math.hypot(px - ally.x, pz - ally.z)
-            if dp > 22.0:
+            iso_fn = world.is_isolated_location if hasattr(type(world), "is_isolated_location") else None
+            player_isolated = (
+                bool(iso_fn(px, pz, py, ally.x, ally.z, ally.y))
+                if iso_fn is not None
+                else (abs(py - ally.y) > 0.72)
+            )
+            if dp > 22.0 and not player_isolated:
                 # Re-sync into spread formation beside player if separated across obstacles
                 ally._follow_catching_up = False
                 ally._follow_vx = 0.0
@@ -3632,7 +3685,7 @@ class CombatController:
                         player_radius=ally.collision_radius,
                     )
                 ally.x, ally.z = nx, nz
-            else:
+            elif not player_isolated or dp <= 22.0:
                 step_x, step_z, new_facing = compute_follower_follow_step(
                     ally,
                     px,
@@ -3657,11 +3710,13 @@ class CombatController:
                             ally.z + step_z,
                             player_radius=ally.collision_radius,
                         )
-                    # Guard against sudden vertical cliff step-up in multi-level interiors
+                    # Guard against sudden vertical cliff step-up (multi-level interiors & Leap ledges)
                     if hasattr(type(world), "sample_ground_3d"):
                         gy_cand, _ = world.sample_ground_3d(nx, nz, ally.y)
-                        if gy_cand - ally.y > 0.72:
-                            nx, nz = ally.x, ally.z
+                    else:
+                        gy_cand, _ = world.sample_ground(nx, nz)
+                    if gy_cand - ally.y > 0.72:
+                        nx, nz = ally.x, ally.z
                     if math.hypot(nx - ally.x, nz - ally.z) < math.hypot(step_x, step_z) * 0.25:
                         ally._follow_vx *= 0.35
                         ally._follow_vz *= 0.35
@@ -4721,8 +4776,11 @@ class CombatController:
             dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=ai_alive)
             if ai_alive and m.engaged and m.alive and m.flee_timer <= 0.0:
                 self._seek_sight(m, dt, before_x, before_z, tx_ai, tz_ai, world)
-            if dmg_in > 0 and not has_line_of_sight(world, m.x, m.z, tx_ai, tz_ai):
-                dmg_in = 0  # the blow lands on the wall between them
+            if dmg_in > 0 and (
+                abs(m.y - tgt_y) > 1.5
+                or not has_line_of_sight(world, m.x, m.z, tx_ai, tz_ai, ignore_grates=False)
+            ):
+                dmg_in = 0  # the blow lands on the wall/grate or vertical gap between them
             pop_notice = getattr(m, "pop_notice", None)  # monster-side combat-log lines (e.g. Ectoplasm form shifts)
             if pop_notice is not None:
                 notice = pop_notice()
@@ -4749,8 +4807,10 @@ class CombatController:
                         m.z + en_nudge_z,
                         player_radius=m.collision_radius,
                     )
-                    m.x, m.z = nx_e, nz_e
-                    m.y = world.sample_ground(m.x, m.z)[0]
+                    gy_e = world.sample_ground(nx_e, nz_e)[0]
+                    if abs(gy_e - m.y) <= 0.72:
+                        m.x, m.z = nx_e, nz_e
+                        m.y = gy_e
         first_new_bolt = self._cast_monster_spells(dt, events, hostile_monsters, living_allies, m, monsters, newly_spawned_monsters, player_effects, px, py, pz, world, target_ally, tgt_alive, tgt_label_ai, tgt_x, tgt_y, tgt_z)
         if hasattr(m, "try_ranged_attack") and m.alive:
             ranged_projs = m.try_ranged_attack(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
@@ -5173,6 +5233,7 @@ class CombatController:
                 bolt.vz = (hdz / hdist) * homing_spd
         if getattr(bolt, "gravity", 0.0) > 0.0:
             bolt.vy -= bolt.gravity * dt
+        proj_walls = world.resolve_blink_collisions if hasattr(type(world), "resolve_blink_collisions") else world.resolve_collisions
         # Move in short steps so a fast bolt cannot jump clean over a thin wall.
         hops = max(1, int(math.ceil(math.hypot(bolt.vx, bolt.vz) * dt / 0.30)))
         for hop in range(hops):
@@ -5181,7 +5242,7 @@ class CombatController:
             bolt.y += bolt.vy * dt / hops
             bolt.z += bolt.vz * dt / hops
             if hop < hops - 1:
-                hx_, hz2 = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
+                hx_, hz2 = proj_walls(bolt.x, bolt.z, player_radius=bolt.radius)
                 if math.hypot(hx_ - bolt.x, hz2 - bolt.z) > 0.05:
                     break
 
@@ -5191,7 +5252,7 @@ class CombatController:
             events.append(self._ward_event(bolt.x, bolt.y, bolt.z, bolt.owner_name))
             return
 
-        rx, rz = world.resolve_collisions(bolt.x, bolt.z, player_radius=bolt.radius)
+        rx, rz = proj_walls(bolt.x, bolt.z, player_radius=bolt.radius)
         gy, _ = world.sample_ground(bolt.x, bolt.z)
         if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05 or bolt.y <= gy + 0.05:
             bolt.alive = False
