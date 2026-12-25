@@ -24,6 +24,8 @@ class GreenDragon(Beast):
     FLAME_INTERVAL: float = 0.085
     FLAME_SPEED: float = 11.0
     FLAME_SWEEP_DEG: float = 17.0
+    # Per flame, as a share of the bite. The sweep and the player's hurt grace let only one or two flames of a breath land.
+    FLAME_DAMAGE_SCALE: float = 1.25
 
     def __init__(
         self,
@@ -149,7 +151,7 @@ class GreenDragon(Beast):
             vx=fx * self.FLAME_SPEED,
             vy=(py + 0.8 - oy) / flight,
             vz=fz * self.FLAME_SPEED,
-            damage=max(1, self.attack_damage // 6),
+            damage=max(1, int(self.attack_damage * self.FLAME_DAMAGE_SCALE)),
             damage_type="fire",
             radius=0.45,
             max_age=1.35,

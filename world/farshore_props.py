@@ -31,10 +31,40 @@ def populate_farshore(scene) -> None:
     _sailboat(scene, far.COVE_BOAT[0], far.COVE_WATER_Y, far.COVE_BOAT[1], far.COVE_BOAT[2])
 
 
+def _blades(scene, x, y, z, yaw, rgb_at: int, clump):
+    """Thin bent blades, the prairie's winter grass shape. `clump` lists each blade's (right, forward, height)."""
+    from ursina import Entity, color
+    from ursina.shaders import lit_with_shadows_shader
+
+    from world.overworld_scene import _unit_grass_blade_model  # lazy: that module imports this one
+
+    parent = scene._static_parent(x, z)
+    if getattr(parent, "_is_skip_static", False):  # already baked in the prop cache
+        return
+    blade = _unit_grass_blade_model()
+    s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+    for b, (lx, lz, h) in enumerate(clump):
+        Entity(
+            parent=parent,
+            model=blade,
+            position=(x + lx * c + lz * s, y, z - lx * s + lz * c),
+            scale=(0.07, h, h * 0.6),
+            rotation=(0.0, yaw + b * 137.0, 0.0),  # each blade droops its own way
+            color=color.rgb32(*_GRASS[(rgb_at + b) % 3]),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+
+
 def _tuft(scene, i, x, y, z, k, yaw):
-    for b, (ox, oz, h) in enumerate(((0.0, 0.0, 0.62), (0.16, 0.07, 0.44), (-0.14, -0.08, 0.50))):
-        _place(scene, x, y, z, yaw, (ox * k, 0.5 * h * k, oz * k), (0.055 * k, h * k, 0.055 * k), _GRASS[(i + b) % 3],
-               rot_z=(b - 1) * 14.0)
+    _blades(scene, x, y, z, yaw, i, [(ox * k, oz * k, h * k) for ox, oz, h in ((0.0, 0.0, 0.66), (0.07, 0.03, 0.48), (-0.06, -0.04, 0.56))])
+
+
+def _tallgrass(scene, i, x, y, z, k, yaw):
+    """A head-high clump, thick enough to lose a snake in."""
+    clump = ((0.0, 0.0, 1.90), (0.30, 0.14, 1.45), (-0.27, -0.18, 1.60), (0.09, -0.31, 1.20),
+             (-0.16, 0.27, 1.30), (0.22, -0.12, 1.70), (-0.05, 0.10, 1.55))
+    _blades(scene, x, y, z, yaw, i, [(ox * k, oz * k, h * k) for ox, oz, h in clump])
 
 
 def _bones(scene, i, x, y, z, k, yaw):
@@ -84,4 +114,4 @@ def _sailboat(scene, x: float, water_y: float, z: float, yaw: float):
     part((0.0, 4.66, 0.32), (0.05, 0.22, 0.55), (196, 72, 58))  # pennant
 
 
-_BUILDERS = {"tuft": _tuft, "bones": _bones}
+_BUILDERS = {"tuft": _tuft, "tallgrass": _tallgrass, "bones": _bones}

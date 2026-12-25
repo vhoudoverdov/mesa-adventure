@@ -1845,6 +1845,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
             "sara", "petrified_golem", "dweller", "embalmed", "gravestepper", "congregation",
             "rotten", "lich", "revenant",
+            "ember_cobra", "grass_python", "scavenger", "ironhorn",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars

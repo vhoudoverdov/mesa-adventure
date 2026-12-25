@@ -174,6 +174,22 @@ MONSTER_LORE: dict[str, str] = {
         "A full-grown green dragon of the far southern savannah, where it is nothing special. It bites, and it "
         "plants its feet to sweep the grass with fire."
     ),
+    "ember_cobra": (
+        "A hooded cobra as long as a longboat. It rears back before it spits, and both its spit and its bite "
+        "carry venom."
+    ),
+    "scavenger": (
+        "A hulking, spotted carrion dog of the savannah. Where one sees you the whole pack comes, from more than "
+        "one side."
+    ),
+    "ironhorn": (
+        "A vast horned grazer with a hide like plate. Leave it be and it ignores you; strike it and it paws the "
+        "ground, then charges in a straight line."
+    ),
+    "grass_python": (
+        "A giant constrictor that lies unseen in the tall grass far inland. It waits for you to walk close, then "
+        "strikes and throws a coil round you."
+    ),
     "badger": (
         "A squat, fearless woodland badger patrolling grassy meadows with a sharp trident "
         "and an iron-rimmed shield."
