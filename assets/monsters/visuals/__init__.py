@@ -65,6 +65,7 @@ from assets.monsters.visuals.undead import (
 )
 from assets.monsters.visuals import beasts as _mod_beasts
 from assets.monsters.visuals.dragons import GreenDragonVisual
+from assets.monsters.visuals.savannah import EmberCobraVisual, GrassPythonVisual, IronhornVisual, ScavengerVisual
 from assets.monsters.visuals.beasts import (
     BadgerVisual,
     HedgehogVisual,
@@ -191,6 +192,10 @@ MONSTER_VISUAL_BUILDERS = {
     "profaned_seraph": ProfanedSeraphVisual,
     "drowned_abbot": DrownedAbbotVisual,
     "green_dragon": GreenDragonVisual,
+    "ember_cobra": EmberCobraVisual,
+    "grass_python": GrassPythonVisual,
+    "ironhorn": IronhornVisual,
+    "scavenger": ScavengerVisual,
     "last_dweller": LastDwellerVisual,
     "machine_elf": MachineElfVisual,
     "echo_shade": EchoShadeVisual,

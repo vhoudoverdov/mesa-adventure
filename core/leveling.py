@@ -367,6 +367,10 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     # --- Tier II: Wilds (Levels 6–14) — Overworld fauna, oozes & early dungeon denizens ---
     "badger": _spec(6, 5, 8, role="skirmisher"),
     "green_dragon": _spec(63, 61, 66, role="brute", rank="elite"),  # Far Shore regular mob
+    "ember_cobra": _spec(62, 60, 65, role="caster", rank="elite"),
+    "scavenger": _spec(60, 58, 63, role="skirmisher"),
+    "ironhorn": _spec(64, 62, 66, role="brute", rank="elite"),
+    "grass_python": _spec(63, 61, 66, role="standard", rank="elite"),
     "hedgehog": _spec(6, 5, 8, role="standard"),
     "red_salamander": _spec(6, 5, 8, role="standard"),
     "snow_wolf": _spec(7, 6, 9, role="skirmisher"),

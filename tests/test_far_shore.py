@@ -65,6 +65,41 @@ class TestFarRegion(unittest.TestCase):
             self.assertEqual(farshore.biome_at(m.x, m.z), "savannah")
             self.assertGreaterEqual(m.level, 60)
 
+    def test_savannah_wildlife_stands_clear_and_pythons_hide_in_tall_grass(self) -> None:
+        world = WorldData(seed=7)
+        counts = {"ember_cobra": 3, "scavenger": 7, "ironhorn": 3, "grass_python": 4}
+        for species, count in counts.items():
+            found = [m for m in world.monsters if m.species_id == species]
+            self.assertEqual(len(found), count, species)
+            for m in found:
+                self.assertEqual(farshore.biome_at(m.x, m.z), "savannah")
+                self.assertGreaterEqual(m.level, 58)
+        tall = [(x, z) for kind, x, z, _k, _yaw in farshore.SCENERY if kind == "tallgrass"]
+        for species, x, z, _facing in farshore.WILDLIFE_SPAWNS:
+            if species == "grass_python":
+                self.assertGreater(sum((x - gx) ** 2 + (z - gz) ** 2 < 16.0 for gx, gz in tall), 3)
+
+    def test_scavengers_answer_their_pack_and_ironhorns_wait_to_be_struck(self) -> None:
+        world = WorldData(seed=7)
+        pack = [m for m in world.monsters if m.species_id == "scavenger"][:4]
+        lead = pack[0]
+        lead.engaged = True
+        for m in pack[1:]:
+            m.sense_activity(0.05, lead.x, lead.z - 8.0, world.monsters)
+            self.assertTrue(m.engaged)
+        horn = next(m for m in world.monsters if m.species_id == "ironhorn")
+        horn.update_ai(0.05, horn.x, horn.z - 9.0, world)
+        self.assertFalse(horn.is_charging)
+        horn.take_damage(1, horn.x, horn.z - 9.0, knockback=0.0)
+        start = (horn.x, horn.z)
+        dealt = sum(horn.update_ai(0.05, start[0], start[1] - 9.0, world) for _ in range(60))
+        self.assertEqual(dealt, horn.attack_damage * horn.CHARGE_DAMAGE_MULTIPLIER)
+
+    def test_one_dragon_flame_is_a_serious_hit_through_resistance(self) -> None:
+        dragon = next(m for m in WorldData(seed=7).monsters if m.species_id == "green_dragon")
+        flame = dragon._flame(dragon.x, dragon.y, dragon.z + 8.0)
+        self.assertGreaterEqual(flame.damage, dragon.attack_damage)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1015,6 +1015,19 @@ class WorldData:
                     seed=6100 + idx * 17,
                 )
             )
+        for idx, (species, x, z, facing) in enumerate(farshore.WILDLIFE_SPAWNS):
+            self.monsters.append(
+                spawn_monster(
+                    species_id=species,
+                    monster_id=f"farshore_{species}_{idx + 1}",
+                    x=x,
+                    z=z,
+                    y=float(sample_terrain_height(x, z)),
+                    temperament="passive" if species == "ironhorn" else "aggressive",
+                    facing_deg=facing,
+                    seed=6300 + idx * 17,
+                )
+            )
 
     def _register_dungeon_exterior_footprints(self) -> None:
         """Make every shared tomb/dungeon exterior's doorframe, pillars & flanking masonry solid,

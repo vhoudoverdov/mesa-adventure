@@ -11,6 +11,7 @@ from pathlib import Path
 
 from world import atmosphere
 from world.atmosphere import sample_sky_state
+from core import astral, weather_fronts
 from assets.combat import CombatController
 from assets.magic import MAGIC_CATALOG, MagicAttack, MagicBolt, MagicProjectile, SpellSlot, SporeBolt
 from assets.monsters import (
@@ -149,4 +150,9 @@ def get_shared_emergence_year_run():
 
 class MesaWorldTestCase(unittest.TestCase):
     def setUp(self) -> None:
+        # A game booted by an earlier test leaves its sky and weather active, which scales elemental damage.
+        for module, name in ((astral, "astral"), (weather_fronts, "weather_fronts")):
+            setter = getattr(module, f"set_active_{name}")
+            self.addCleanup(setter, getattr(module, f"active_{name}")())
+            setter(None)
         self.world = clone_world_data()

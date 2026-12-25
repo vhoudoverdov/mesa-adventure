@@ -39,6 +39,29 @@ DRAGON_SPAWNS: tuple[tuple[float, float, float], ...] = (  # (x, z, facing_deg)
     (CENTER_X + 21.0, -13.0, 220.0),
 )
 
+# The rest of the savannah's wildlife, further inland: (species, x, z, facing_deg).
+WILDLIFE_SPAWNS: tuple[tuple[str, float, float, float], ...] = (
+    ("ember_cobra", CENTER_X - 30.0, 24.0, 150.0),
+    ("ember_cobra", CENTER_X + 8.0, 34.0, 185.0),
+    ("ember_cobra", CENTER_X + 34.0, 20.0, 210.0),
+    ("scavenger", CENTER_X - 58.0, 30.0, 120.0),
+    ("scavenger", CENTER_X - 55.0, 33.0, 135.0),
+    ("scavenger", CENTER_X - 60.0, 35.0, 150.0),
+    ("scavenger", CENTER_X - 54.0, 28.0, 105.0),
+    ("scavenger", CENTER_X + 57.0, 38.0, 230.0),
+    ("scavenger", CENTER_X + 61.0, 41.0, 245.0),
+    ("scavenger", CENTER_X + 54.0, 42.0, 215.0),
+    ("ironhorn", CENTER_X - 24.0, 56.0, 80.0),
+    ("ironhorn", CENTER_X + 6.0, 62.0, 200.0),
+    ("ironhorn", CENTER_X + 34.0, 54.0, 300.0),
+    ("grass_python", CENTER_X - 34.0, 88.0, 160.0),
+    ("grass_python", CENTER_X - 4.0, 100.0, 190.0),
+    ("grass_python", CENTER_X + 26.0, 84.0, 220.0),
+    ("grass_python", CENTER_X + 40.0, 104.0, 200.0),
+)
+TALL_GRASS_Z = (72.0, 116.0)  # the deep meadow where the pythons lie
+TALL_GRASS_HALF_X = 62.0
+
 
 def is_far(x) -> bool:
     """True when `x` (scalar or array) lies on the Far Shore."""
@@ -146,6 +169,12 @@ def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
 
     scatter("bones", 14, -52.0, 40.0, 8.0, (0.8, 1.4))
     scatter("tuft", 900, -36.0, 128.0, 1.6, (0.7, 1.4))
+    for _ in range(2600):  # the tall meadow: thick, with no spacing rule and nothing cleared for what hides in it
+        x = rng.uniform(CENTER_X - TALL_GRASS_HALF_X, CENTER_X + TALL_GRASS_HALF_X)
+        z = rng.uniform(*TALL_GRASS_Z)
+        ellipse = ((x - CENTER_X) / TALL_GRASS_HALF_X) ** 2 + ((z - sum(TALL_GRASS_Z) / 2) / (TALL_GRASS_Z[1] - TALL_GRASS_Z[0]) * 2) ** 2
+        if ellipse <= 1.0:
+            out.append(("tallgrass", round(x, 2), round(z, 2), round(rng.uniform(0.8, 1.25), 2), round(rng.uniform(0.0, 360.0), 1)))
     return tuple(out)
 
 

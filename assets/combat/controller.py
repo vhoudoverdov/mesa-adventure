@@ -4993,7 +4993,8 @@ class CombatController:
                         y=py + 1.65,
                         z=pz,
                         target_name=m.name,
-                        message=f"{m.name} cast {sp.name} on you (-50% move speed for {int(round(sp.buff_duration))}s)!",
+                        message=getattr(m, "debuff_line", None)
+                        or f"{m.name} cast {sp.name} on you (-50% move speed for {int(round(sp.buff_duration))}s)!",
                     )
                 )
         if m.status_slots and m.alive:
