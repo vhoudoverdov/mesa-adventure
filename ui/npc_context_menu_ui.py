@@ -67,6 +67,7 @@ class NpcContextMenuUI:
         self.root = Entity(parent=camera.ui, position=(0.0, 0.0, 0.0), enabled=False)
 
     def _ensure_built(self) -> None:
+        """Build the NPC context menu and its row pool on first use."""
         if self._built:
             return
         self._built = True

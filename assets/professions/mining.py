@@ -741,6 +741,7 @@ class MiningSession:
         rng: random.Random | None = None,
         allow_failure: bool = True,
     ) -> tuple[str, MiningResult | None]:
+        """Swing at the vein: collect ore on a well-timed strike, else spoil it. Returns `(message, result or None)`."""
         if self.state == self.CHIPPING:
             self.cancel()
             return "Swung too early—the rock didn't fracture cleanly.", None

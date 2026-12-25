@@ -9,26 +9,6 @@ class RedSalamander(Beast):
 
     native_biomes: tuple[str, ...] = ("fen",)
 
-    def __init__(
-        self,
-        monster_id: str,
-        x: float,
-        z: float,
-        y: float = 0.0,
-        temperament: str = "aggressive",
-        facing_deg: float = 0.0,
-        seed: int = 0,
-    ) -> None:
-        super().__init__(
-            monster_id=monster_id,
-            x=x,
-            z=z,
-            y=y,
-            temperament=temperament,
-            facing_deg=facing_deg,
-            seed=seed,
-        )
-
     @property
     def species_id(self) -> str:
         return "red_salamander"

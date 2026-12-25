@@ -793,6 +793,7 @@ class SaraVisual:
     """Small black-and-brown mottled tortoiseshell cat (Sara) residing in The Pinecrest Inn."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Sara rig under `world_root`, with its ground shadow."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -987,6 +988,7 @@ class LanternTurtleVisual:
     """Peaceful moss-shelled Lantern Fen turtle carrying a warm glowing lantern-fungus crest on its back."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Lantern Turtle rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._phase = (abs(hash(monster.id)) % 100) * 0.23
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []

@@ -1061,6 +1061,7 @@ class WorldData:
             _ = placed
 
     def _register_layout(self) -> None:
+        """Declare each biome's landmarks, campfires, bridges, colliders and gathering sites."""
         # 1. RED-ROCK MESA CANYON (South-Central: around (0, 2))
         bz = 3.6
         bx = -1.2 - 2.3 * math.sin(bz * 0.19) - 0.06 * bz

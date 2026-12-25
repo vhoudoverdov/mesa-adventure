@@ -376,7 +376,7 @@ class EcologySim:
         """Cheap reconciler (call ~1 Hz): count newly dead wild monsters. Returns kills recorded."""
         n = 0
         for m in monsters:
-            if m.alive or getattr(m, "is_player_ally", False) or getattr(m, "is_summoned", False):
+            if m.alive or m.is_player_ally or m.is_summoned:
                 continue
             if getattr(m, "WORLD_BOSS", False):
                 continue
@@ -387,9 +387,9 @@ class EcologySim:
                 continue
             self._seen_dead.add(mid)
             if self.note_monster_kill(
-                m.species_id, mid, getattr(m, "home_x", m.x), getattr(m, "home_z", m.z),
-                getattr(m, "temperament", "passive"), getattr(m, "_initial_facing_deg", 0.0),
-                getattr(m, "_spawn_seed", 0),
+                m.species_id, mid, m.home_x, m.home_z,
+                m.temperament, m._initial_facing_deg,
+                m._spawn_seed,
             ):
                 n += 1
         if len(self._seen_dead) > 512:
@@ -495,8 +495,6 @@ class EcologySim:
         return lines
 
     # --- talk -----------------------------------------------------------------------------------------------
-    def depleted_labels(self) -> list[str]:
-        return [p.spec.label for p in self.pools.values() if p.pop / p.spec.cap < BAND_DEPLETED]
 
     def sample_rumor(self, rng: random.Random | None = None) -> str | None:
         """One passing ecology remark (None while the realm is in a quiet, nominal state)."""
@@ -513,16 +511,6 @@ class EcologySim:
         elif self.season_idx == 0 and self.kind_abundance("herb") > 1.05:
             opts.append("the spring bloom has the herb patches heavy with blossom")
         return r.choice(opts) if opts else None
-
-    def describe(self) -> list[str]:
-        """Plain-text status lines (chat command / debugging)."""
-        lines = [f"Season: {self.season}"]
-        for kind in KINDS:
-            parts = [
-                f"{p.spec.ident}={p.pop / p.spec.cap:.2f}" for p in self.pools.values() if p.spec.kind == kind
-            ]
-            lines.append(f"{kind}: " + " ".join(parts))
-        return lines
 
     # --- persistence ----------------------------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:

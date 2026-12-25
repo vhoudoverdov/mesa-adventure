@@ -6,13 +6,15 @@ from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
+from assets.monsters.visuals._common import _PartBuilder
 
 
-class BarnacledHulkVisual:
+class BarnacledHulkVisual(_PartBuilder):
     """Giant, hulking barnacle-encrusted crab extrapolated from CrabVisual with 6 articulated legs,
     tall eye stalks, calcareous barnacle clusters, and massive swinging melee pincers."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Barnacled Hulk rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
@@ -22,20 +24,7 @@ class BarnacledHulkVisual:
         self._was_enraged: bool = False
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         shell_red = (168, 56, 44)      # Deep weathered crab-red carapace
         shell_dark = (116, 36, 32)     # Heavy armored underside & leg chitin
@@ -116,6 +105,7 @@ class BarnacledHulkVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Barnacled Hulk for this frame: walk cycle, attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:

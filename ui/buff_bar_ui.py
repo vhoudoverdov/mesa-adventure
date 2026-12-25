@@ -76,6 +76,7 @@ class ActiveBuffBarUI:
         )
 
     def _ensure_slots(self, count: int) -> None:
+        """Grow the pool of buff icons to `count` (capped), each with every glyph variant prebuilt."""
         target = min(self._MAX_SLOTS, max(0, count))
         while len(self._slots) < target:
             slot_root = Entity(parent=self.root, enabled=False)
@@ -222,6 +223,7 @@ class ActiveBuffBarUI:
         anchor_y: float = -0.376,
         tip_label: str = "",
     ) -> None:
+        """Show one icon and timer per active effect at the anchor, with a tooltip for the hovered one."""
         self._last_anchor_x = anchor_x
         self._last_anchor_y = anchor_y
         if not show_hud:
@@ -352,6 +354,7 @@ class PlayerHealthBarUI:
     """Draggable Warcraft-style red Player Health Bar with a Padlock icon toggle."""
 
     def __init__(self, parent: Entity, base_x: float = 0.0, base_y: float = -0.452) -> None:
+        """Build the draggable, lockable player health bar."""
         self._bar_w: float = 0.328
         self._panel_w: float = 0.382
         self._panel_h: float = 0.044
@@ -497,9 +500,9 @@ class PlayerHealthBarUI:
 def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
     """Build a live `PlayerEffectManager` snapshot of a mercenary's active buffs and debuffs."""
     mgr = PlayerEffectManager()
-    if merc is None or not getattr(merc, "alive", False):
+    if merc is None or not merc.alive:
         return mgr
-    if float(getattr(merc, "bless_timer", 0.0)) > 0.0:
+    if float(merc.bless_timer) > 0.0:
         t = float(merc.bless_timer)
         mgr.active["merc_bless"] = ActiveSpellEffect(
             spell_id="merc_bless",
@@ -513,7 +516,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(226, 246, 255),
             icon_style="blue_cross",
         )
-    if float(getattr(merc, "regen_timer", 0.0)) > 0.0:
+    if float(merc.regen_timer) > 0.0:
         t = float(merc.regen_timer)
         mgr.active["merc_regen"] = ActiveSpellEffect(
             spell_id="merc_regen",
@@ -527,7 +530,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(210, 255, 224),
             icon_style="green_cross",
         )
-    if float(getattr(merc, "haste_timer", 0.0)) > 0.0:
+    if float(merc.haste_timer) > 0.0:
         t = float(merc.haste_timer)
         mgr.active["merc_haste"] = ActiveSpellEffect(
             spell_id="merc_haste",
@@ -541,7 +544,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(255, 246, 186),
             icon_style="blue_cross",
         )
-    if float(getattr(merc, "enrage_timer", 0.0)) > 0.0:
+    if float(merc.enrage_timer) > 0.0:
         t = float(merc.enrage_timer)
         mgr.active["merc_enrage"] = ActiveSpellEffect(
             spell_id="merc_enrage",
@@ -555,7 +558,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(255, 196, 146),
             icon_style="red_orb",
         )
-    if float(getattr(merc, "fervor_timer", 0.0)) > 0.0:
+    if float(merc.fervor_timer) > 0.0:
         t = float(merc.fervor_timer)
         mgr.active["merc_fervor"] = ActiveSpellEffect(
             spell_id="merc_fervor",
@@ -569,7 +572,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(255, 206, 186),
             icon_style="red_cross",
         )
-    if float(getattr(merc, "fire_ward_timer", 0.0)) > 0.0:
+    if float(merc.fire_ward_timer) > 0.0:
         t = float(merc.fire_ward_timer)
         mgr.active["merc_ward_fire"] = ActiveSpellEffect(
             spell_id="merc_ward_fire",
@@ -583,7 +586,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(255, 226, 174),
             icon_style="ward_ring",
         )
-    if float(getattr(merc, "water_ward_timer", 0.0)) > 0.0:
+    if float(merc.water_ward_timer) > 0.0:
         t = float(merc.water_ward_timer)
         mgr.active["merc_ward_water"] = ActiveSpellEffect(
             spell_id="merc_ward_water",
@@ -597,7 +600,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(204, 240, 255),
             icon_style="ward_ring",
         )
-    if float(getattr(merc, "shadow_ward_timer", 0.0)) > 0.0:
+    if float(merc.shadow_ward_timer) > 0.0:
         t = float(merc.shadow_ward_timer)
         mgr.active["merc_ward_shadow"] = ActiveSpellEffect(
             spell_id="merc_ward_shadow",
@@ -625,7 +628,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(214, 232, 255),
             icon_style="bandit_mask",
         )
-    if float(getattr(merc, "stop_timer", 0.0)) > 0.0:
+    if float(merc.stop_timer) > 0.0:
         t = float(merc.stop_timer)
         mgr.active["merc_stop"] = ActiveSpellEffect(
             spell_id="archmage_stop",
@@ -642,7 +645,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             aura_style="overhead_clock",
             is_time_stop=True,
         )
-    if float(getattr(merc, "slow_timer", 0.0)) > 0.0:
+    if float(merc.slow_timer) > 0.0:
         t = float(merc.slow_timer)
         mgr.active["merc_slow"] = ActiveSpellEffect(
             spell_id="merc_slow",
@@ -810,7 +813,7 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
 
     def update_mercenary(self, merc, *, show_hud: bool = True) -> None:
         """Update visibility, drag position, orange HP fill, label, and buff/debuff strip."""
-        alive = merc is not None and bool(getattr(merc, "alive", False)) and not bool(getattr(merc, "removed", False))
+        alive = merc is not None and bool(merc.alive) and not bool(merc.removed)
         vis = show_hud and alive
         if self.root.enabled != vis:
             self.root.enabled = vis
@@ -821,7 +824,7 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
         self._set_errand_mode(False)
 
         super().update(merc.hp, merc.max_hp, rested=False)
-        short_name = str(getattr(merc, "name", "Mercenary")).split()[0]
+        short_name = str(merc.name).split()[0]
         hp_lbl = f"{short_name} · {merc.hp} / {merc.max_hp} HP"
         if self._last_hp_label != hp_lbl:
             self._last_hp_label = hp_lbl
@@ -938,6 +941,7 @@ class PlayerSpellAuraVisual:
         return active[slot_idx], slot_p
 
     def update(self, effects: PlayerEffectManager, px: float, py: float, pz: float, time_s: float, visible: bool = True) -> None:
+        """Animate the aura around the player for each active effect's style in turn."""
         active = effects.active_list()
         # Candlelight is a lasting orb (`ui/candlelight.py`), not a turn in the aura cycle
         active = [e for e in active if e.aura_style != "candlelight"]

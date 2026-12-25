@@ -94,11 +94,6 @@ class PaintColor(Enum):
     def rgb(self) -> tuple[int, int, int]:
         return self.value[1]
 
-    @property
-    def hex(self) -> str:
-        r, g, b = self.value[1]
-        return f"#{r:02x}{g:02x}{b:02x}"
-
 
 def _redmean_dist_sq(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
     """Perceptually weighted RGB distance squared (low-cost redmean approximation)."""

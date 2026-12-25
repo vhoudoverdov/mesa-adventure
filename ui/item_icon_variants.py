@@ -167,6 +167,7 @@ def _deco_head(p: _Pen, deco: int, top: float, mid: float, w: float, a, l) -> No
 
 
 def _head(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
+    """Draw a head-armour icon for the given class, silhouette and decoration."""
     d, l = _dk(m), _lt(m)
     top, mid, w = 0.030, 0.0, 0.044
     if cls == "caster":
@@ -244,6 +245,7 @@ def _deco_chest(p: _Pen, deco: int, a, l) -> None:
 
 
 def _chest(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
+    """Draw a chest-armour icon for the given class, silhouette and decoration."""
     d, l = _dk(m), _lt(m)
     if cls == "caster":
         if sil == 0:  # long robe
@@ -323,6 +325,7 @@ def _deco_legs(p: _Pen, deco: int, a, l) -> None:
 
 
 def _legs(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
+    """Draw a leg-armour icon for the given class, silhouette and decoration."""
     d, l = _dk(m), _lt(m)
     if cls == "caster":
         if sil == 0:  # long skirt

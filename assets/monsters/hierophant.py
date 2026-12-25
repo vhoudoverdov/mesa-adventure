@@ -191,7 +191,7 @@ class Hierophant(Humanoid):
             return []
 
         # Only inspire un-inspired allies in the room
-        target = next((m for m in others if not getattr(m, "is_fervor_inspired", False)), None)
+        target = next((m for m in others if not m.is_fervor_inspired), None)
         if target is None:
             return []
 

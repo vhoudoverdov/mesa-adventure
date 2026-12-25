@@ -186,6 +186,7 @@ class MercenaryHireUI:
         self._built: bool = False
 
     def _ensure_built(self) -> None:
+        """Build the hiring window's fixed frame on first use."""
         if self._built:
             return
         self._built = True
@@ -341,6 +342,7 @@ class MercenaryHireUI:
         self.refresh()
 
     def refresh(self) -> None:
+        """Redraw the hire cards, prices and replacement confirmation for the current mercenary and purse."""
         self._ensure_built()
         self._clear_dynamic()
         cur = self._get_current_merc()
@@ -640,6 +642,7 @@ class MercenaryInventoryUI:
         self._tab_tip_root: Entity | None = None
 
     def _ensure_built(self) -> None:
+        """Build the mercenary's bag and stats window on first use."""
         if self._built:
             return
         self._built = True
@@ -931,10 +934,6 @@ class MercenaryInventoryUI:
                 return key
         return None
 
-    @property
-    def show_stats(self) -> bool:
-        return self.tab == "stats"
-
     def set_tab(self, key: str) -> bool:
         """Show the Equipment, Character (stats) or Inventory page of the mercenary panel."""
         self._ensure_built()
@@ -1041,6 +1040,7 @@ class MercenaryInventoryUI:
             self.refresh()
 
     def _update_tooltip(self, dt: float) -> None:
+        """Show the item tooltip for the mercenary slot under the pointer."""
         from ui.inventory_ui import raise_tooltip_layers_once
 
         raise_tooltip_layers_once(self)

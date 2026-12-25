@@ -417,6 +417,7 @@ class MiningVisuals:
         self._showcase_key: tuple[str, bool] | None = None
 
     def update(self, session: MiningSession, px: float, py: float, pz: float, time_s: float) -> None:
+        """Animate the pickaxe, ore glow and chips to match the mining session's state."""
         if not session.is_active or session.target_deposit is None:
             self.root.enabled = False
             return

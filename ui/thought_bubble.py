@@ -26,6 +26,7 @@ class ProfessionThoughtBubble:
     """Floating white thought bubble above the explorer's head showing a Fishing or Mining icon."""
 
     def __init__(self, parent: Entity) -> None:
+        """Build the thought bubble and the icon for each profession."""
         self.root = Entity(parent=parent, enabled=False)
         self.bubble_pivot = Entity(parent=self.root)
         self._kind: str | None = None

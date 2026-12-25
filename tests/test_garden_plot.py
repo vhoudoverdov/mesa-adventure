@@ -125,7 +125,8 @@ class TestRentErrand(unittest.TestCase):
 
     def test_combat_check(self) -> None:
         calm = SimpleNamespace(engaged=False)
-        foe = SimpleNamespace(alive=True, engaged=True)
+        foe = SimpleNamespace(
+            alive=True, engaged=True, removed=False, is_player_ally=False, family="beast", never_engages=False)
         self.assertFalse(in_combat(calm, []))
         self.assertTrue(in_combat(calm, [foe]))
         self.assertTrue(in_combat(SimpleNamespace(engaged=True), []))

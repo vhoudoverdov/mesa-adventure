@@ -113,6 +113,7 @@ class BellShrineScene:
                 self._box((sx, 0.07, sz), (0.24, 0.08, 0.24), iron, parent=self._elev_platform)
 
     def _build_upper_belfry(self) -> None:
+        """Build the flooded belfry level: walkways, elevator pit, altar and walls."""
         hx, hz, cy = BELL_SHRINE_HALF_X, BELL_SHRINE_HALF_Z, BELL_SHRINE_CEIL_Y
         lit, unlit = self._upper_lit, self._upper_unlit
         stone_dk = (30, 36, 32)
@@ -515,6 +516,7 @@ class BellShrineScene:
             self.root = None
 
     def update(self, dt: float, elapsed: float) -> None:
+        """Animate the elevator ride and the shrine's ambient effects."""
         if not self.root.enabled:
             return
 

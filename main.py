@@ -25,7 +25,12 @@ from typing import TYPE_CHECKING
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, destroy, held_keys, mouse, scene, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
-from world.mesh_utils import install_idle_entity_skip_fix, install_text_font_cache_fix, install_texture_del_fix
+from world.mesh_utils import (
+    install_idle_entity_skip_fix,
+    install_text_font_cache_fix,
+    install_texture_del_fix,
+    install_unchanged_enabled_skip,
+)
 from ui.catch_book import CatchBookUI
 from ui.cooking_ui import CookingUI
 from assets.combat import CombatController
@@ -176,6 +181,7 @@ from world.overworld_data import (
 )
 from world.overworld_scene import WorldScene
 from world.season_palette import shelter_for_season
+from core.diagnostics import note_swallowed
 
 
 TIME_PRESETS = [
@@ -185,6 +191,7 @@ TIME_PRESETS = [
     (22.2, "Starlit Night"),
 ]
 
+SAVE_MIN_INTERVAL_S: float = 1.0  # `persist` writes at most this often; see `MesaUrsinaApp.persist`
 TIME_SPEEDS = [
     (0.015, "LIVE"),   # ~26.7 minutes per full 24h cycle (unhurried, gradual sky shifts)
     (0.15, "BRISK"),   # ~2.7 minutes per full cycle
@@ -242,14 +249,18 @@ class MesaUrsinaApp:
     """Top-level Ursina game coordinator tying together overworld, Tomb zone, explorer, Fishing, Mining, Catch Book, and HUD."""
 
     def __init__(self, args: argparse.Namespace) -> None:
+        """Load the save and build the world, player, systems and UI, then enter whatever zone the arguments ask for."""
         install_fixed_lit_shader()
         install_ui_font()
         install_text_font_cache_fix()
         install_idle_entity_skip_fix()
+        install_unchanged_enabled_skip()
 
         self.args = args
         self.save_path: Path | None = None if args.no_save else DEFAULT_SAVE_PATH
         self.profile = load_profile(self.save_path)
+        self._save_pending = False
+        self._last_save_at = float("-inf")
         self.profile.get_profession("fishing")
         self.profile.get_profession("mining")
         self.profile.get_profession("herbalism")
@@ -777,7 +788,7 @@ class MesaUrsinaApp:
             previous_exit = getattr(base_app, "exitFunc", None)
 
             def _save_on_exit() -> None:
-                self.persist()
+                self.persist(flush=True)
                 if previous_exit is not None:
                     previous_exit()
 
@@ -832,6 +843,14 @@ class MesaUrsinaApp:
             self.enter_tomb(theme="sun_tomb")
         elif args.catch_book:
             self.toggle_catch_book()
+
+        if self.profile.load_warning:
+            self.set_toast(self.profile.load_warning, 12.0)
+
+    @property
+    def is_hud_unobstructed(self) -> bool:
+        """True when the HUD is switched on and no full-screen view (help, Catch Book, world map) covers it."""
+        return self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
 
     @property
     def is_indoor_safe_zone(self) -> bool:
@@ -918,42 +937,6 @@ class MesaUrsinaApp:
             self.tavern_bar_vis = None
 
     @property
-    def sun_tomb_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("sun_tomb")
-
-    @property
-    def caverns_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("echoing_caverns")
-
-    @property
-    def ossuary_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("the_ossuary")
-
-    @property
-    def keep_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("shattered_keep")
-
-    @property
-    def grotto_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("smugglers_grotto")
-
-    @property
-    def astral_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("astral_realm")
-
-    @property
-    def chapel_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("forsaken_chapel")
-
-    @property
-    def fane_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("desecrated_fane")
-
-    @property
-    def catacombs_dungeon(self) -> TombDungeon:
-        return self._get_dungeon("crownwatch_catacombs")
-
-    @property
     def tomb_scene(self) -> TombScene:
         return self.zones.get_scene("tomb", create=True)
 
@@ -1008,7 +991,7 @@ class MesaUrsinaApp:
             ):
                 base.graphicsEngine.renderFrame()
         except Exception:
-            pass
+            note_swallowed()
         try:
             return fn()
         finally:
@@ -1494,6 +1477,7 @@ class MesaUrsinaApp:
         return self.fishing.is_active or self.mining.is_active
 
     def _build_hud(self) -> None:
+        """Create the permanent HUD: health bars, toast banner, contextual hint pill and status readouts."""
         self.hud_root = Entity(parent=camera.ui)
         self._status_line: str = ""
 
@@ -1676,6 +1660,7 @@ class MesaUrsinaApp:
         self._refresh_fast_travel_ui()
 
     def _ensure_exit_confirm_ui(self) -> None:
+        """Build the quit-confirmation dialog the first time it is needed."""
         if self._exit_confirm_built:
             return
         self._exit_confirm_built = True
@@ -1796,7 +1781,7 @@ class MesaUrsinaApp:
     def _confirm_exit_game(self) -> None:
         self.show_exit_confirm = False
         self.exit_confirm_root.enabled = False
-        self.persist()
+        self.persist(flush=True)
         application.quit()
 
     def _refresh_fast_travel_ui(self) -> None:
@@ -1926,7 +1911,33 @@ class MesaUrsinaApp:
                 changed = True
         return changed
 
-    def persist(self) -> None:
+    def persist(self, flush: bool = False) -> None:
+        """Copy live state into the profile, then save it, writing at most once per `SAVE_MIN_INTERVAL_S`.
+
+        The profile is always current on return. Inside the window only the disk write is deferred; `update`
+        performs it when the window ends. Pass `flush=True` where the process may stop before then (quit,
+        restart, update).
+        """
+        self._sync_profile()
+        if not flush and time.monotonic() - self._last_save_at < SAVE_MIN_INTERVAL_S:
+            self._save_pending = True
+            return
+        self._write_save()
+
+    def _flush_pending_save(self) -> None:
+        """Write a deferred save once the throttle window has passed."""
+        if self._save_pending and time.monotonic() - self._last_save_at >= SAVE_MIN_INTERVAL_S:
+            self._sync_profile()
+            self._write_save()
+
+    def _write_save(self) -> None:
+        """Write the profile to disk now."""
+        self._save_pending = False
+        self._last_save_at = time.monotonic()
+        save_profile(self.profile, self.save_path)
+
+    def _sync_profile(self) -> None:
+        """Gather state that lives outside the profile (mercenary, purses, kills, calendar) into it."""
         self._capture_hud_positions()
         errand = getattr(self, "_errand", None)
         if errand is not None and errand.departing:
@@ -1954,7 +1965,6 @@ class MesaUrsinaApp:
         if history is not None:
             history.calendar.sync_hour(self.time_of_day)
             self.profile.world_history = history.to_dict()
-        save_profile(self.profile, self.save_path)
 
     def _open_auction_house(self) -> None:
         em = self.profile.emergence
@@ -2659,14 +2669,8 @@ class MesaUrsinaApp:
         """Zone into the cozy two-story interior of The Pinecrest Inn."""
         self.enter_interior("tavern")
 
-    def exit_tavern(self) -> None:
-        self.exit_interior("tavern")
-
     def enter_library(self) -> None:
         self.enter_interior("library")
-
-    def exit_library(self) -> None:
-        self.exit_interior("library")
 
     def enter_temple(self) -> None:
         self.enter_interior("temple")
@@ -2676,7 +2680,7 @@ class MesaUrsinaApp:
 
     def _on_merc_fallen(self, merc) -> None:
         """A hired merc died: keep level/gear/bag in the roster as *fallen* (Brother Aldric can revive them)."""
-        if merc is not None and getattr(merc, "species_id", None):
+        if merc is not None and merc.species_id:
             merc_roster.store(self.profile.merc_roster, merc, fallen=True)
         self.active_mercenary = None
         self.profile.mercenary_data = None
@@ -2891,6 +2895,17 @@ class MesaUrsinaApp:
             self.persist()
         return res
 
+    def _note_room_cleared(self) -> None:
+        """Tell the living-dungeon sim the first time the player kills off a tomb room's last hostile."""
+        room_id = self.tomb_scene.current_room_id
+        if room_id in self.tomb_dungeon.cleared_rooms:
+            return
+        if any(m.alive and not m.removed and not m.is_player_ally and m.species_id != "loot_chest"
+               for m in self.active_monsters):
+            return
+        self.tomb_dungeon.cleared_rooms.add(room_id)
+        self.profile.emergence.living_dungeons.note_player_room_clear(self.active_dungeon_theme)
+
     def _award_monster_kill_xp(self, ev) -> LevelUpResult:
         """Compute level-scaled XP for a defeated monster and award it (even if 0)."""
         amt = scaled_monster_xp(
@@ -3058,7 +3073,7 @@ class MesaUrsinaApp:
             if not m.alive or m.removed:
                 continue
             m_h = max(1.1, float(getattr(m, "height", getattr(m, "body_height", 1.75)) or 1.75))
-            m_r = max(0.45, float(getattr(m, "radius", getattr(m, "collision_radius", 0.55)) or 0.55))
+            m_r = max(0.45, float(getattr(m, "radius", m.collision_radius) or 0.55))
             self._project_world_actor(projected, aspect, m, m.x, m.y, m.z, m_h, m_r)
 
         if self.current_zone == "tavern" and self.tavern_data is not None:
@@ -3139,7 +3154,7 @@ class MesaUrsinaApp:
         for m in self.active_monsters:
             if not m.alive or m.removed:
                 continue
-            if tgt_type != "any" and not getattr(m, "is_player_ally", False):
+            if tgt_type != "any" and not m.is_player_ally:
                 continue
             m_h = max(1.1, float(getattr(m, "height", getattr(m, "body_height", 1.75)) or 1.75))
             m_r = max(0.45, float(getattr(m, "radius", 0.55) or 0.55))
@@ -3298,7 +3313,7 @@ class MesaUrsinaApp:
                 return
             allies_here = [
                 am for am in self.active_monsters
-                if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+                if am.is_player_ally and am.alive and not am.removed
             ]
             res = self.tomb_dungeon.unwind_room(self.tomb_scene.current_room_id, extra_allies=allies_here)
             self._apply_unwind_result(res)
@@ -3368,7 +3383,7 @@ class MesaUrsinaApp:
             if str(getattr(spell, "target_type", "") or "").lower() == "all_allies":
                 c_range = max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
                 for am in self.active_monsters:
-                    if not getattr(am, "is_player_ally", False) or not am.alive or am.removed:
+                    if not am.is_player_ally or not am.alive or am.removed:
                         continue
                     if math.hypot(am.x - self.player.x, am.z - self.player.z) <= c_range:
                         apply_beneficial_spell_to_monster(spell, am)
@@ -3399,6 +3414,7 @@ class MesaUrsinaApp:
             self.set_toast(msg, 2.4)  # refusals (requirements, full pack) stay visible
 
     def _on_inventory_consume(self, slot_idx: int) -> None:
+        """Use the consumable in a pack slot: food, potion or other item effect."""
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
@@ -3845,6 +3861,14 @@ class MesaUrsinaApp:
             )
         )
         self.mmo.notify_local_player_emote("wave", self.player.x, self.player.z)
+        if self.current_zone == "tavern":
+            self._tavern_patrons_wave_back()
+
+    def _tavern_patrons_wave_back(self) -> None:
+        """Let nearby inn patrons answer the player's wave."""
+        _, replies = self.tavern_data.wave_at_npcs(self.player.x, self.player.y, self.player.z, self.elapsed)
+        for npc, line in replies:
+            self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(248, 226, 168))
 
     def _on_explorer_wave(self, _sp) -> None:
         self._perform_wave_emote()
@@ -4211,14 +4235,8 @@ class MesaUrsinaApp:
     def enter_fortress(self) -> None:
         self.enter_interior("fortress")
 
-    def exit_fortress(self) -> None:
-        self.exit_interior("fortress")
-
     def enter_castle(self) -> None:
         self.enter_interior("castle")
-
-    def exit_castle(self) -> None:
-        self.exit_interior("castle")
 
     def _open_fortress_chest(self) -> None:
         if self.fortress_data.chest_looted:
@@ -4751,6 +4769,7 @@ class MesaUrsinaApp:
             self.catch_book.open_book()
 
     def _handle_fish_button(self) -> None:
+        """Cast or reel, depending on the fishing session's state, and hand out the catch."""
         if not self.fishing.is_active:
             if self.profile.inventory.get_equipped("profession", "fishing_rod") is None:
                 self.set_toast("Equip a Fishing Rod in your inventory [I] (double-click) to fish!", 2.6)
@@ -5467,7 +5486,7 @@ class MesaUrsinaApp:
 
         pos = (self.player.x, self.player.y, self.player.z)
         foes = sorted(
-            (m for m in self.active_monsters if m.alive and not m.removed and not getattr(m, "is_player_ally", False)),
+            (m for m in self.active_monsters if m.alive and not m.removed and not m.is_player_ally),
             key=lambda m: (m.x - self.player.x) ** 2 + (m.z - self.player.z) ** 2,
         )
         for foe in foes:
@@ -5675,7 +5694,7 @@ class MesaUrsinaApp:
             return None
         if any(
             m.alive and not m.is_player_ally and not isinstance(m, LootChest)
-            and not (getattr(m, "kneels_for_mercy", False) and getattr(m, "is_fleeing_combat", False))
+            and not (getattr(m, "kneels_for_mercy", False) and m.is_fleeing_combat)
             for m in spec.monsters
         ):
             return None
@@ -6392,6 +6411,56 @@ class MesaUrsinaApp:
             elif key in ("n", "escape"):
                 self._cancel_exit_confirm()
             return
+        if self._input_tavern_games(key):
+            return
+
+        if self.combat.is_ko:
+            if self._pending_spell_target is not None:
+                self._cancel_spell_targeting()
+            if key in ("space", "enter", "return", "r"):
+                self._acknowledge_ko_respawn()
+            elif key == "p":
+                out_p = self.save_screenshot()
+                self.set_toast(f"Saved screenshot: {out_p.name}")
+            return
+
+        if self._input_modals(key):
+            return
+
+        if self._input_targeting(key):
+            return
+
+        if self._input_windows(key):
+            return
+
+        if self._input_screens(key):
+            return
+
+        if self._input_right_click(key):
+            return
+        if self.show_help:
+            return
+
+        if key in ("enter", "return") and not self.catch_book.is_open and not self.full_map.is_open and not self.tavern_dice.is_active and not self.tavern_darts.is_active and not self.tavern_bar.is_active:
+            self.mmo_vis.open_chat_input()
+            return
+
+        self._input_world(key)
+
+    def _input_tavern_games(self, key) -> bool:
+        """Darts, the bar stool and Poker Dice each take all input while active. True when consumed."""
+        if self._input_tavern_darts(key):
+            return
+
+        if self._input_tavern_bar(key):
+            return
+
+        if self._input_tavern_dice(key):
+            return
+        return False
+
+    def _input_tavern_darts(self, key) -> bool:
+        """Keys while throwing darts. True when consumed."""
         if self.tavern_darts.is_active:
             if key == "escape":
                 self.stop_tavern_darts()
@@ -6410,8 +6479,11 @@ class MesaUrsinaApp:
             elif key == "p":
                 out_p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {out_p.name}")
-            return
+            return True
+        return False
 
+    def _input_tavern_bar(self, key) -> bool:
+        """Keys while seated at the bar. True when consumed."""
         if self.tavern_bar.is_active:
             if key == "escape":
                 self.stop_tavern_bar()
@@ -6430,15 +6502,18 @@ class MesaUrsinaApp:
                     or self.mmo_vis.is_pointer_over_chat()
                     or self.inn_lodging_ui.is_open
                 ):
-                    return
+                    return True
                 self.tavern_bar.take_sip()
             elif key == "r":
                 self.inn_lodging_ui.open(self.tavern_data, self.profile.currency)
             elif key == "p":
                 out_p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {out_p.name}")
-            return
+            return True
+        return False
 
+    def _input_tavern_dice(self, key) -> bool:
+        """Keys while playing Poker Dice. True when consumed."""
         if self.tavern_dice.is_active:
             if key == "escape":
                 self.stop_tavern_dice()
@@ -6465,47 +6540,40 @@ class MesaUrsinaApp:
             elif key == "p":
                 out_p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {out_p.name}")
-            return
+            return True
+        return False
 
-        if self.combat.is_ko:
-            if self._pending_spell_target is not None:
-                self._cancel_spell_targeting()
-            if key in ("space", "enter", "return", "r"):
-                self._acknowledge_ko_respawn()
-            elif key == "p":
-                out_p = self.save_screenshot()
-                self.set_toast(f"Saved screenshot: {out_p.name}")
-            return
-
+    def _input_modals(self, key) -> bool:
+        """Chat entry, confirm dialogs and reading overlays. True when consumed."""
         if self.mmo_vis.is_chat_input_active:
             _consumed, submitted = self.mmo_vis.handle_chat_key(key)
             if submitted is not None:
                 self._submit_chat_input(submitted)
-            return
+            return True
 
         if self.discard_modal.is_open:
             self.discard_modal.handle_input(key)
-            return
+            return True
 
         if self.story_note_ui.is_open:
             self.story_note_ui.handle_input(key)
-            return
+            return True
 
         if self.letter_ui.is_open:
             self.letter_ui.handle_input(key)
-            return
+            return True
 
         if self.disenchant_modal.is_open:
             self.disenchant_modal.handle_input(key)
-            return
+            return True
 
         if self.side_job_modal.is_open:
             self.side_job_modal.handle_input(key)
-            return
+            return True
 
         if self.split_modal.is_open:
             self.split_modal.handle_input(key)
-            return
+            return True
 
         if (
             key in ("left mouse down", "double click")
@@ -6515,123 +6583,147 @@ class MesaUrsinaApp:
         ):
             # A merc item is picked up on the cursor: clicking the world drops (discards) it.
             self.mercenary_inv_ui.drop_selected_outside()
-            return
+            return True
+        return False
 
+    def _input_targeting(self, key) -> bool:
+        """Spell aiming, a held stack split, and Tab focus. True when consumed."""
         if self._pending_spell_target is not None:
             if key == "right mouse down" and self.spell_bar_ui.is_pointer_over() and self._aim_action_slot():
                 self._rmb_on_bar = True
-                return
+                return True
             if key in ("escape", "right mouse down"):
                 self._cancel_spell_targeting(toast=f"Cancelled {self._pending_spell_target.spell_name}.")
-                return
+                return True
             if key in ("left mouse down", "double click"):
                 self._resolve_spell_target_click()
                 self._split_click_suppress_until = time.monotonic() + 0.08
-                return
+                return True
 
         if self.pending_split is not None:
             if key in ("escape", "right mouse down"):
                 self._cancel_pending_split()
-                return
+                return True
             if key in ("left mouse down", "double click"):
                 if time.monotonic() < self._split_click_suppress_until:
-                    return
+                    return True
                 if self.inventory_ui.is_open and self.inventory_ui.panel_locked:
                     pslot = self.inventory_ui._slot_at_cursor()
                     if pslot is not None:
                         self._place_split_in_player_slot(pslot)
-                        return
+                        return True
                 if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.panel_locked:
                     mslot = self.mercenary_inv_ui.slot_at_cursor()
                     if mslot is not None:
                         self._place_split_in_merc_slot(mslot)
-                        return
+                        return True
                 if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over():
                     self._sell_pending_split()
-                    return
+                    return True
                 if not self.inventory_ui.is_pointer_over() and not self.mercenary_inv_ui.is_pointer_over():
                     self._cancel_pending_split()
                     self._split_click_suppress_until = time.monotonic() + 0.08
-                return
+                return True
 
         if key in ("left mouse down", "left mouse up", "double click") and time.monotonic() < self._split_click_suppress_until:
-            return
+            return True
 
         if key == "tab":
             # Confirm dialogs returned above; the help overlay and fast-travel list cover any window behind them.
             if not self.show_help and not self.show_fast_travel:
                 self.tab_focus.cycle()
-            return
+            return True
+        return False
 
+    def _input_windows(self, key) -> bool:
+        """Route a key to whichever window or context menu is open. True when consumed."""
         if self.explorer_menu_ui.is_open:
             if key == "escape":
                 self.explorer_menu_ui.close()
-                return
+                return True
             if len(key) == 1 and key.isdigit() and self.explorer_menu_ui.handle_input(key):
-                return
+                return True
             if key == "left mouse down":
                 if self.explorer_menu_ui.handle_click():
-                    return
+                    return True
 
         if self.explorer_trade_ui.is_open:
             if key == "escape":
                 self.explorer_trade_ui.close()
-                return
+                return True
             if key == "left mouse down" and self.explorer_trade_ui.is_pointer_over():
                 if self.explorer_trade_ui.handle_click():
-                    return
+                    return True
 
         if self.auction_ui.is_open:
             self.auction_ui.handle_input(key)
-            return
+            return True
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
-            return
+            return True
         if self.spellbook_ui.is_open:
             if not (key == "left mouse down" and self.spell_bar_ui.press()):
                 self.spellbook_ui.handle_input(key)
-            return
+            return True
         if self.cleric_dialog_ui.is_open:
             if self.cleric_dialog_ui.handle_input(key):
-                return
+                return True
         if self.merchant_dialog_ui.is_open:
             if self.merchant_dialog_ui.handle_input(key):
-                return
+                return True
         if self.npc_menu_ui.is_open:
             if self.npc_menu_ui.handle_input(key):
-                return
+                return True
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.confirm_slot is not None:
             self.merchant_shop_ui.handle_input(key)
-            return
+            return True
         if self.cooking_ui.is_open:
             if key in ("escape", "f"):
                 self.cooking_ui.close()
-                return
+                return True
             if key == "left mouse down" and self.cooking_ui.handle_click():
-                return
+                return True
         if self.inventory_ui.is_open and not self.full_map.is_open and key in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
             if self.inventory_ui.handle_input(key):
-                return
+                return True
         if self.merchant_shop_ui.is_open:
             self.merchant_shop_ui.handle_input(key)
-            return
+            return True
         if self.mercenary_hire_ui.visible:
             if key == "escape":
                 self.mercenary_hire_ui.hide()
             else:
                 self.mercenary_hire_ui.handle_key(key)
-            return
+            return True
         if self.fortress_notes_ui.is_open:
             if key in ("escape", "f"):
                 self.fortress_notes_ui.close()
-            return
+            return True
         if self.forestman_toll_ui.is_open:
             self.forestman_toll_ui.handle_input(key)
-            return
+            return True
         if self.fence_fee_ui.is_open:
             self.fence_fee_ui.handle_input(key)
+            return True
+
+        if self._input_inn_lodging(key):
             return
 
+        if self.stash_ui.is_open:
+            if key in ("escape", "i"):
+                self.stash_ui.close()
+            return True
+
+        if self.notice_board_ui.is_open:
+            if key in ("escape", "f"):
+                self.notice_board_ui.close()
+            elif key in ("1", "2", "3", "4", "5"):
+                self._handle_notice_board_slot(int(key) - 1)
+            return True
+        return False
+
+    def _input_inn_lodging(self, key) -> bool:
+        """Rent, buy and pantry keys on the innkeeper's lodging panel. True when consumed."""
         if self.inn_lodging_ui.is_open:
             if key == "escape":
                 self.inn_lodging_ui.close()
@@ -6687,50 +6779,41 @@ class MesaUrsinaApp:
                     inn.chat_text = msg
                     inn.chat_until = self.elapsed + 5.5
                     self.mmo.push_dialogue(inn.name, "Tavern", msg, rgb=(166, 244, 184))
-            return
+            return True
+        return False
 
-        if self.stash_ui.is_open:
-            if key in ("escape", "i"):
-                self.stash_ui.close()
-            return
-
-        if self.notice_board_ui.is_open:
-            if key in ("escape", "f"):
-                self.notice_board_ui.close()
-            elif key in ("1", "2", "3", "4", "5"):
-                self._handle_notice_board_slot(int(key) - 1)
-            return
-
+    def _input_screens(self, key) -> bool:
+        """Escape, fast travel, Catch Book, map, help and window toggles. True when consumed."""
         if key == "escape":
             if self.show_fast_travel:
                 self.toggle_fast_travel()
-                return
+                return True
             if self.catch_book.is_open:
                 self.toggle_catch_book()
-                return
+                return True
             if self.full_map.is_open:
                 self.toggle_full_map()
-                return
+                return True
             if self.mercenary_inv_ui.visible:
                 self.toggle_mercenary_inventory()
-                return
+                return True
             if self.inventory_ui.is_open:
                 self.inventory_ui.close()
-                return
+                return True
             if self.show_help:
                 self.show_help = False
                 self.help_root.enabled = False
-                return
+                return True
             if self.mmo_vis.is_chat_expanded:
                 self.mmo_vis.set_chat_mode("compact")
                 self.set_toast("Chat: Compact", 1.4)
-                return
+                return True
             self.open_exit_confirm()
-            return
+            return True
 
         if key == "u":
             self.toggle_fast_travel()
-            return
+            return True
 
         if self.show_fast_travel:
             if key in ("up arrow", "w"):
@@ -6747,11 +6830,11 @@ class MesaUrsinaApp:
                 self._refresh_fast_travel_ui()
             elif key in ("enter", "return", "space"):
                 self._select_fast_travel(self._ft_keys[self._ft_selected])
-            return
+            return True
 
         if key == "c":
             self.toggle_catch_book()
-            return
+            return True
 
         if self.catch_book.is_open:
             if key in ("up arrow", "w"):
@@ -6785,52 +6868,55 @@ class MesaUrsinaApp:
             elif key == "p":
                 p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {p.name}")
-            return
+            return True
 
         if key == "m":
             self.cycle_map_mode()
-            return
+            return True
 
         if self.full_map.is_open:
             if key == "p":
                 out_p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {out_p.name}")
-            return
+            return True
 
         if key in ("h", "?", "/"):
             self.show_help = not self.show_help
             if self.show_help:
                 self._ensure_help_ui()
             self.help_root.enabled = self.show_help
-            return
+            return True
 
         if key == "f1":
             self.show_hud = not self.show_hud
             self.hud_root.enabled = self.show_hud
-            return
+            return True
 
         if key == "i":
             self.toggle_inventory()
-            return
+            return True
 
         if key == "o":
             self.toggle_mercenary_inventory()
-            return
+            return True
 
         if key == "l":
             self.toggle_spellbook()
-            return
+            return True
+        return False
 
+    def _input_right_click(self, key) -> bool:
+        """Right click on the action bar, windows and buffs. True when consumed."""
         if key == "right mouse down":
             if self.spell_bar_ui.is_pointer_over() and self._aim_action_slot():
                 self._rmb_on_bar = True
-                return
+                return True
             if self.explorer_trade_ui.is_open and self.explorer_trade_ui.handle_right_click():
-                return
+                return True
             if self.cooking_ui.is_open and self.cooking_ui.handle_right_click():
-                return
+                return True
             if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.handle_right_click():
-                return
+                return True
             handled_buff, cancelled_buff = self.buff_bar_ui.handle_right_click(self.player_effects)
             if handled_buff:
                 if cancelled_buff is not None:
@@ -6844,17 +6930,14 @@ class MesaUrsinaApp:
                         visible=(not self.catch_book.is_open and not self.full_map.is_open),
                     )
                     self.set_toast(f"Removed {cancelled_buff.name}.", 2.0)
-                return
+                return True
             if self.inventory_ui.is_open:
                 self.inventory_ui.handle_right_click()
-                return
-        if self.show_help:
-            return
+                return True
+        return False
 
-        if key in ("enter", "return") and not self.catch_book.is_open and not self.full_map.is_open and not self.tavern_dice.is_active and not self.tavern_darts.is_active and not self.tavern_bar.is_active:
-            self.mmo_vis.open_chat_input()
-            return
-
+    def _input_world(self, key):
+        """Gameplay keys: contextual action, attacks, action slots, stances, camera, time and toggles."""
         if key == "f":
             self._handle_contextual_action()
         elif key == "e" and self.current_zone == "tavern":
@@ -6982,7 +7065,7 @@ class MesaUrsinaApp:
         if self.updater.is_running:
             self.set_toast("Update check already in progress...", 2.2)
             return
-        self.persist()
+        self.persist(flush=True)
         if self.updater.start():
             self.set_toast("Checking for updates on origin/main...", 4.0)
 
@@ -7056,10 +7139,12 @@ class MesaUrsinaApp:
                 held_keys[k] = 0
 
     def update(self) -> None:
+        """Per-frame entry point: services, world clock, gameplay, effects, the current zone and the HUD."""
         self._release_held_keys_on_focus_loss()
         dt = max(1e-4, min(0.05, utime.dt))
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
+        self._flush_pending_save()
         self.spellbook_ui.update()  # hover description
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
@@ -7073,14 +7158,14 @@ class MesaUrsinaApp:
         if upd_res is not None:
             self.set_toast(upd_res.message, 4.5)
             if upd_res.should_restart:
-                self.persist()
+                self.persist(flush=True)
                 self._pending_restart_timer = 2.0
 
         if self._pending_restart_timer is not None:
             self._pending_restart_timer -= dt
             if self._pending_restart_timer <= 0.0:
                 self._pending_restart_timer = None
-                self.persist()
+                self.persist(flush=True)
                 spawn_restarted_game(self.repo_dir)
                 application.quit()
                 return
@@ -7101,6 +7186,36 @@ class MesaUrsinaApp:
             self.catch_book.update(dt, self.elapsed)
             return
 
+        self._tick_world_clock(dt)
+
+        if self.combat.is_ko:
+            self._update_ko_sequence(dt)
+            # The full combat-visual update is skipped while KO'd; keep the held weapon falling to the ground.
+            self.combat_vis.update_ko_weapon(
+                self.combat, self.player, self.player.x, self.player.y, self.player.z, self.player.facing_deg
+            )
+
+        self._sync_staff_charge_cursor()
+
+        self._tick_gameplay(dt)
+
+        charge_dt = dt * getattr(self, "player_stats", CharacterStats()).charge_regen_multiplier
+        refreshed_staves = self.profile.inventory.tick_staff_charges(charge_dt)
+        if refreshed_staves and self.inventory_ui.is_open:
+            self.inventory_ui.refresh()
+        if self.profile.spellbook.tick(charge_dt) and self.spellbook_ui.is_open:
+            self.spellbook_ui.refresh()
+        self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
+        self.atmo.blood_moon = self.profile.emergence.blood_moon.intensity
+        sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
+        self._tick_zone(dt, sky)
+
+        self._tick_player_effects(dt)
+
+        self._tick_hud(dt, sky)
+
+    def _tick_world_clock(self, dt):
+        """Weekly rollover and the in-game clock with everything that ages along it."""
         # Advance day/night clock and decay unattended player-pitched camps (expire after 6 in-game hours away)
         # The travelling jester moves on at each realm-week boundary (one int compare per frame).
         _wk = _week_of(self.world_history.calendar.year, self.world_history.calendar.day)
@@ -7159,15 +7274,8 @@ class MesaUrsinaApp:
                             self.atmo.remove_campfire_light(fire_xy[0], fire_xy[1])
                     self.persist()
 
-        if self.combat.is_ko:
-            self._update_ko_sequence(dt)
-            # The full combat-visual update is skipped while KO'd; keep the held weapon falling to the ground.
-            self.combat_vis.update_ko_weapon(
-                self.combat, self.player, self.player.x, self.player.y, self.player.z, self.player.facing_deg
-            )
-
-        self._sync_staff_charge_cursor()
-
+    def _tick_gameplay(self, dt):
+        """Movement, professions and combat, frozen while a blocking screen is up."""
         if (
             not self.show_help
             and not self.show_fast_travel
@@ -7258,86 +7366,7 @@ class MesaUrsinaApp:
                 allow_passive_regen=(self.current_zone == "overworld"),
             )
             self.combat_vis.trigger_events(combat_events)
-            for ev in combat_events:
-                if ev.kind == "hit" and ev.message:
-                    self.mmo.push_combat(ev.message, rgb=(168, 224, 255))
-                    from assets.monsters.mercenary import is_fiend_or_alien_monster
-
-                    if is_fiend_or_alien_monster(ev.target_name):
-                        self._maybe_mercenary_remark("spot_fiend_alien", chance=0.32, cooldown_s=20.0)
-                elif ev.kind == "kill" and ev.message:
-                    self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
-                    cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
-                    if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
-                        self._award_monster_kill_xp(ev)
-                        bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
-                        if bonus_c > 0:
-                            self.profile.currency.add(bonus_c)
-                            self.inventory_ui.refresh_currency()
-                            self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
-                        prog_q, done_notices = self.quest_log.record_monster_defeat(
-                            getattr(ev, "monster_species_id", None),
-                            species_name=ev.target_name,
-                            biome_id=cur_b,
-                            amount=1,
-                        )
-                        if prog_q:
-                            self._refresh_quest_log_ui()
-                            self.persist()
-                        if done_notices:
-                            q = done_notices[0]
-                            self.set_toast(f"Quest Complete: {q.title}! {story_quests.turn_in_verb(self.quest_log, q)} {q.turn_in_label} to turn in.", 3.6)
-                    else:
-                        self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
-                elif ev.kind == "alert" and ev.message:
-                    self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
-                    if ev.monster_species_id != "merc_hedge_mage":  # Fennick's casting flavor is combat-log only
-                        self.set_toast(ev.message, 3.0)
-                if ev.kind == "player_ko":
-                    self._ensure_ko_ui().text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
-                    self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes
-                    self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
-                elif ev.kind == "player_hurt":
-                    self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
-                elif ev.kind == "buff":
-                    self.mmo.push_combat(ev.message, rgb=(255, 118, 86))
-                elif ev.kind == "debuff":
-                    self.mmo.push_combat(ev.message, rgb=(246, 206, 108))
-                elif ev.kind == "hazard":
-                    self.mmo.push_combat(ev.message, rgb=(192, 128, 255))
-                elif ev.kind == "channel":
-                    self.mmo.push_combat(ev.message, rgb=(255, 232, 84))
-                elif ev.kind == "nova":
-                    self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
-                elif ev.kind == "ranged_shot" and ev.message:
-                    self.mmo.push_combat(ev.message, rgb=(226, 214, 178))
-                    if self.mercenary_inv_ui.visible:
-                        self.mercenary_inv_ui.refresh()
-                elif ev.kind == "flee":
-                    self.mmo.push_combat(ev.message, rgb=(246, 214, 134))
-                    if getattr(ev, "is_mercy", False):
-                        self._maybe_mercenary_remark("enemy_mercy", chance=0.65, cooldown_s=8.0)
-                    else:
-                        self._maybe_mercenary_remark("enemy_flee", chance=0.60, cooldown_s=8.0)
-                elif ev.kind == "merc_lay_low":
-                    self._maybe_mercenary_remark("town_lay_low", chance=0.85, cooldown_s=14.0)
-                elif ev.kind == "merc_speak" and ev.message:
-                    # Combat-quirk remark from a caster mercenary (`message` is the dialogue event key).
-                    self._maybe_mercenary_remark(ev.message, chance=0.6, cooldown_s=25.0)
-                elif ev.kind == "coin_pickup":
-                    self.persist()
-                    self.inventory_ui.refresh_currency()
-                    loot_label = format_copper_long(ev.damage) if ev.damage > 0 else ev.message
-                    self.mmo.push_combat(f"Looted {loot_label}", rgb=(255, 224, 118))
-                elif ev.kind == "summon" and ev.message:
-                    self.mmo.push_combat(ev.message, rgb=(162, 232, 255))
-                    self.set_toast(ev.message, 3.2)
-                elif ev.kind == "merc_died":
-                    if self.mercenary_inv_ui.visible:
-                        self.toggle_mercenary_inventory()
-                    self._on_merc_fallen(self.active_mercenary)
-                    self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
-                    self.set_toast(ev.message, 4.5)
+            self._handle_combat_events(combat_events)
 
             self._sync_player_weapon_grip()
             self.combat_vis.update(
@@ -7358,261 +7387,381 @@ class MesaUrsinaApp:
             )
             self._check_landmarks()
 
-        charge_dt = dt * getattr(self, "player_stats", CharacterStats()).charge_regen_multiplier
-        refreshed_staves = self.profile.inventory.tick_staff_charges(charge_dt)
-        if refreshed_staves and self.inventory_ui.is_open:
-            self.inventory_ui.refresh()
-        if self.profile.spellbook.tick(charge_dt) and self.spellbook_ui.is_open:
-            self.spellbook_ui.refresh()
-        self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
-        self.atmo.blood_moon = self.profile.emergence.blood_moon.intensity
-        sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
-        if self.current_zone == "tomb":
-            self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
-            self.tomb_scene.update_cutaway(
-                self.cam_rig.yaw_deg, (camera.x, camera.z), (self.player.x, self.player.z), dt=dt
-            )
-            self.mmo_vis.update_chat_only(
-                show_chat=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open)
-            )
-        elif self.current_zone == "tavern":
-            if self.tavern_bar.is_active:
-                self.tavern_bar.update(dt)
-                if self.tavern_bar_vis is not None:
-                    self.tavern_bar_vis.update(dt, self.tavern_bar)
-            if self.tavern_dice.is_active:
-                finished = self.tavern_dice.update(dt, self.profile.currency)
-                if finished:
-                    em = self.profile.emergence
-                    opp_st = em.get_npc_state(self.tavern_dice.opponent_npc_id)
-                    wager = self.tavern_dice.wager_copper
-                    if self.tavern_dice.outcome == "win":
-                        opp_st.adjust_purse(-wager)
-                        opp_st.remember(f"lost {wager}c at Poker Dice" if wager > 0 else "lost a friendly hand of Poker Dice", mood_delta=-0.22)
-                    elif self.tavern_dice.outcome == "lose":
-                        opp_st.adjust_purse(wager)
-                        opp_st.remember(f"won {wager}c at Poker Dice" if wager > 0 else "won a friendly hand of Poker Dice", mood_delta=0.28)
-                    if em.records.record_dice_outcome(self.tavern_dice.outcome, holder="You"):
-                        em.record_event(f"You set a new {em.records.dice_best_streak}-win Poker Dice streak at The Pinecrest Inn")
-                    self.persist()
-                    self.inventory_ui.refresh_currency()
-                    opp = next((n for n in self.tavern_data.npcs if n.npc_id == self.tavern_dice.opponent_npc_id), None)
-                    if opp is not None and self.tavern_dice.opponent_reaction:
-                        opp.chat_text = self.tavern_dice.opponent_reaction
-                        opp.chat_until = self.elapsed + 5.5
-                        self.mmo.push_dialogue(opp.name, "Tavern", opp.chat_text, rgb=(255, 228, 152))
-                self.tavern_dice_vis.update(dt, self.tavern_dice, self.profile.currency)
-            if self.tavern_darts.is_active:
-                finished_d = self.tavern_darts.update(dt, self.profile.currency)
-                if finished_d:
-                    em = self.profile.emergence
-                    if em.records.record_darts_score(self.tavern_darts.player_score, holder="You"):
-                        em.record_event(f"You set a new Pinecrest Darts record of {self.tavern_darts.player_score} points")
-                    self.persist()
-                    self.inventory_ui.refresh_currency()
-                    self.mmo.push_dialogue(
-                        "Darts",
-                        "Tavern",
-                        self.tavern_darts.outcome_text,
-                        rgb=(255, 228, 152),
+    def _handle_combat_events(self, combat_events):
+        """Turn the frame's combat events into log lines, toasts, rewards and mercenary remarks."""
+        for ev in combat_events:
+            if ev.kind == "hit" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(168, 224, 255))
+                from assets.monsters.mercenary import is_fiend_or_alien_monster
+
+                if is_fiend_or_alien_monster(ev.target_name):
+                    self._maybe_mercenary_remark("spot_fiend_alien", chance=0.32, cooldown_s=20.0)
+            elif ev.kind == "kill" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
+                cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+                if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
+                    self._award_monster_kill_xp(ev)
+                    if self.current_zone == "tomb":
+                        self._note_room_cleared()
+                    bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
+                    if bonus_c > 0:
+                        self.profile.currency.add(bonus_c)
+                        self.inventory_ui.refresh_currency()
+                        self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
+                    prog_q, done_notices = self.quest_log.record_monster_defeat(
+                        getattr(ev, "monster_species_id", None),
+                        species_name=ev.target_name,
+                        biome_id=cur_b,
+                        amount=1,
                     )
-                self.tavern_darts_vis.update(dt, self.tavern_darts, self.profile.currency)
-            spoken = self.tavern_data.update(
-                dt,
-                self.elapsed,
-                self.player.x,
-                self.player.y,
-                self.player.z,
-                player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
-            )
-            for npc, line in spoken:
-                is_econ = npc.role == "visitor" and bool(getattr(npc, "last_line_is_economy", False))
-                self.mmo.push_dialogue(
-                    npc.name,
-                    "Tavern",
-                    line,
-                    rgb=None if is_econ else (248, 226, 168),
-                    is_economy=is_econ,
-                )
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.tavern_scene.update(
-                dt,
-                self.elapsed,
-                self.atmo.sun_light,
-                self.atmo.ambient_light,
-                show_ui=ui_ok,
-                player_y=self.player.y,
-                time_of_day=self.time_of_day,
-            )
-            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
+                    if prog_q:
+                        self._refresh_quest_log_ui()
+                        self.persist()
+                    if done_notices:
+                        q = done_notices[0]
+                        self.set_toast(f"Quest Complete: {q.title}! {story_quests.turn_in_verb(self.quest_log, q)} {q.turn_in_label} to turn in.", 3.6)
+                else:
+                    self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
+            elif ev.kind == "alert" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
+                if ev.monster_species_id != "merc_hedge_mage":  # Fennick's casting flavor is combat-log only
+                    self.set_toast(ev.message, 3.0)
+            if ev.kind == "player_ko":
+                self._ensure_ko_ui().text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
+                self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes
+                self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
+            elif ev.kind == "player_hurt":
+                self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
+            elif ev.kind == "buff":
+                self.mmo.push_combat(ev.message, rgb=(255, 118, 86))
+            elif ev.kind == "debuff":
+                self.mmo.push_combat(ev.message, rgb=(246, 206, 108))
+            elif ev.kind == "hazard":
+                self.mmo.push_combat(ev.message, rgb=(192, 128, 255))
+            elif ev.kind == "channel":
+                self.mmo.push_combat(ev.message, rgb=(255, 232, 84))
+            elif ev.kind == "nova":
+                self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
+            elif ev.kind == "ranged_shot" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(226, 214, 178))
+                if self.mercenary_inv_ui.visible:
+                    self.mercenary_inv_ui.refresh()
+            elif ev.kind == "flee":
+                self.mmo.push_combat(ev.message, rgb=(246, 214, 134))
+                if getattr(ev, "is_mercy", False):
+                    self._maybe_mercenary_remark("enemy_mercy", chance=0.65, cooldown_s=8.0)
+                else:
+                    self._maybe_mercenary_remark("enemy_flee", chance=0.60, cooldown_s=8.0)
+            elif ev.kind == "merc_lay_low":
+                self._maybe_mercenary_remark("town_lay_low", chance=0.85, cooldown_s=14.0)
+            elif ev.kind == "merc_speak" and ev.message:
+                # Combat-quirk remark from a caster mercenary (`message` is the dialogue event key).
+                self._maybe_mercenary_remark(ev.message, chance=0.6, cooldown_s=25.0)
+            elif ev.kind == "coin_pickup":
+                self.persist()
+                self.inventory_ui.refresh_currency()
+                loot_label = format_copper_long(ev.damage) if ev.damage > 0 else ev.message
+                self.mmo.push_combat(f"Looted {loot_label}", rgb=(255, 224, 118))
+            elif ev.kind == "summon" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(162, 232, 255))
+                self.set_toast(ev.message, 3.2)
+            elif ev.kind == "merc_died":
+                if self.mercenary_inv_ui.visible:
+                    self.toggle_mercenary_inventory()
+                self._on_merc_fallen(self.active_mercenary)
+                self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
+                self.set_toast(ev.message, 4.5)
+
+    def _tick_zone(self, dt, sky):
+        """Per-zone simulation, lighting and visuals for wherever the player is standing."""
+        if self.current_zone == "tomb":
+            self._tick_zone_tomb(dt)
+        elif self.current_zone == "tavern":
+            self._tick_zone_tavern(dt)
         elif self.current_zone == "library":
-            self._apply_zone_static_lighting()
-            self.library_scene.update(
-                self.elapsed,
-                time_of_day=self.time_of_day,
-                show_ui=(not self.history_book_ui.is_open and not self.inventory_ui.is_open),
-            )
-            self.history_book_ui.update()
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
+            self._tick_zone_library()
         elif self.current_zone == "auction_hall":
-            self._apply_zone_static_lighting()
-            self.auction_hall_scene.update(
+            self._tick_zone_auction_hall(dt)
+        elif self.current_zone in SITE_BY_ZONE:
+            self._tick_zone_shop(dt)
+        elif self.current_zone == "temple":
+            self._tick_zone_temple()
+        elif self.current_zone == "fortress":
+            self._tick_zone_fortress()
+        elif self.current_zone == "castle":
+            self._tick_zone_castle()
+        elif self.current_zone == "bell_shrine":
+            self._tick_zone_bell_shrine(dt)
+        else:
+            self._tick_zone_overworld(dt, sky)
+
+    def _tick_zone_bell_shrine(self, dt):
+        """Frame update while the player is in the bell shrine."""
+        from ursina import scene as u_scene
+
+        arrived = self.bell_shrine_data.tick_elevator(dt)
+        if arrived == "arrived_lower":
+            self.set_toast("Arrived in the Sunken Undercroft — deep beneath Lantern Fen.", 3.6)
+        elif arrived == "arrived_upper":
+            self.set_toast("Returned to the Sunken Bell-Shrine Belfry.", 3.0)
+
+        if self.bell_shrine_data.is_riding_elevator:
+            self.bell_shrine_data.elevator_platform.keep_passengers_aboard(
+                player=self.player,
+                companions=self.active_monsters,
+            )
+            u_scene.fog_color = color.rgb32(10, 14, 12)
+            u_scene.fog_density = 0.055
+            self.atmo.sun_light.color = color.rgb32(72, 92, 82)
+            self.atmo.ambient_light.color = color.rgb32(34, 44, 38)
+        elif self.bell_shrine_data.level == "lower":
+            u_scene.fog_color = color.rgb32(10, 18, 18)
+            u_scene.fog_density = 0.036
+            self.atmo.sun_light.color = color.rgb32(76, 108, 102)
+            self.atmo.ambient_light.color = color.rgb32(38, 52, 50)
+        else:
+            u_scene.fog_color = color.rgb32(14, 20, 16)
+            u_scene.fog_density = 0.032
+            self.atmo.sun_light.color = color.rgb32(96, 114, 98)
+            self.atmo.ambient_light.color = color.rgb32(48, 58, 48)
+        self.bell_shrine_scene.update(dt, self.elapsed)
+        ui_ok = self.is_hud_unobstructed
+        self.mmo_vis.update_chat_only(show_chat=ui_ok, time_s=self.elapsed)
+
+    def _tick_zone_castle(self):
+        """Frame update while the player is in the castle."""
+        from ursina import scene as u_scene
+
+        u_scene.fog_density = 0.0
+        profile = self.castle_data.light_profile(self.player.x, self.player.z)
+        sun_rgb, amb_rgb = {
+            "dark": ((92, 86, 110), (46, 44, 58)),
+            "warm": ((244, 212, 168), (150, 124, 98)),
+        }.get(profile, ((216, 210, 200), (128, 126, 134)))
+        self.atmo.sun_light.color = color.rgb32(*sun_rgb)
+        self.atmo.ambient_light.color = color.rgb32(*amb_rgb)
+        room_lbl = self.castle_data.room_label(self.player.x, self.player.z)
+        if room_lbl and room_lbl != self._castle_room_lbl:
+            if self._castle_room_lbl:
+                self.set_toast(room_lbl, 2.0)
+            self._castle_room_lbl = room_lbl
+        ui_ok = self.is_hud_unobstructed
+        if self.castle_scene is not None:
+            self.castle_scene.update(self.elapsed, show_ui=ui_ok and not self.inventory_ui.is_open)
+        self.mmo_vis.update_chat_only(show_chat=ui_ok)
+
+    def _tick_zone_fortress(self):
+        """Frame update while the player is in the fortress."""
+        self._apply_zone_static_lighting()
+        _fence_open = self.profile.emergence.black_market.is_open(self.time_of_day)
+        self.fortress_data.fence_open = _fence_open
+        _fs = self.fortress_scene
+        if _fs is not None:
+            _fs.set_fence_open(_fence_open)
+        ui_ok = self.is_hud_unobstructed
+        self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
+
+    def _tick_zone_temple(self):
+        """Frame update while the player is in the temple."""
+        self._apply_zone_static_lighting()
+        self.temple_scene.update(
+            self.elapsed,
+            time_of_day=self.time_of_day,
+            show_ui=(not self.cleric_dialog_ui.is_open and not self.inventory_ui.is_open),
+        )
+        ui_ok = self.is_hud_unobstructed
+        self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.cleric_dialog_ui.is_open))
+
+    def _tick_zone_shop(self, dt):
+        """Frame update while the player is in the shop."""
+        self._apply_zone_static_lighting()
+        _shop_scene = self.zones.get_scene(self.current_zone, create=False)
+        if _shop_scene is not None:
+            _shop_scene.update(
                 self.elapsed,
                 time_of_day=self.time_of_day,
-                show_ui=(not self.auction_ui.is_open and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
-                auction=self.profile.emergence.item_market.auction,
+                show_ui=(not self.merchant_shop_ui.is_open and not self.merchant_dialog_ui.is_open
+                         and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
                 dt=dt,
             )
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.auction_ui.is_open))
-        elif self.current_zone in SITE_BY_ZONE:
-            self._apply_zone_static_lighting()
-            _shop_scene = self.zones.get_scene(self.current_zone, create=False)
-            if _shop_scene is not None:
-                _shop_scene.update(
-                    self.elapsed,
-                    time_of_day=self.time_of_day,
-                    show_ui=(not self.merchant_shop_ui.is_open and not self.merchant_dialog_ui.is_open
-                             and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
-                    dt=dt,
+        ui_ok = self.is_hud_unobstructed
+        self.mmo_vis.update_chat_only(show_chat=ui_ok)
+
+    def _tick_zone_auction_hall(self, dt):
+        """Frame update while the player is in the auction hall."""
+        self._apply_zone_static_lighting()
+        self.auction_hall_scene.update(
+            self.elapsed,
+            time_of_day=self.time_of_day,
+            show_ui=(not self.auction_ui.is_open and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
+            auction=self.profile.emergence.item_market.auction,
+            dt=dt,
+        )
+        ui_ok = self.is_hud_unobstructed
+        self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.auction_ui.is_open))
+
+    def _tick_zone_library(self):
+        """Frame update while the player is in the library."""
+        self._apply_zone_static_lighting()
+        self.library_scene.update(
+            self.elapsed,
+            time_of_day=self.time_of_day,
+            show_ui=(not self.history_book_ui.is_open and not self.inventory_ui.is_open),
+        )
+        self.history_book_ui.update()
+        ui_ok = self.is_hud_unobstructed
+        self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
+
+    def _tick_zone_tavern(self, dt):
+        """Frame update while the player is in the tavern."""
+        if self.tavern_bar.is_active:
+            self.tavern_bar.update(dt)
+            if self.tavern_bar_vis is not None:
+                self.tavern_bar_vis.update(dt, self.tavern_bar)
+        if self.tavern_dice.is_active:
+            finished = self.tavern_dice.update(dt, self.profile.currency)
+            if finished:
+                em = self.profile.emergence
+                opp_st = em.get_npc_state(self.tavern_dice.opponent_npc_id)
+                wager = self.tavern_dice.wager_copper
+                if self.tavern_dice.outcome == "win":
+                    opp_st.adjust_purse(-wager)
+                    opp_st.remember(f"lost {wager}c at Poker Dice" if wager > 0 else "lost a friendly hand of Poker Dice", mood_delta=-0.22)
+                elif self.tavern_dice.outcome == "lose":
+                    opp_st.adjust_purse(wager)
+                    opp_st.remember(f"won {wager}c at Poker Dice" if wager > 0 else "won a friendly hand of Poker Dice", mood_delta=0.28)
+                if em.records.record_dice_outcome(self.tavern_dice.outcome, holder="You"):
+                    em.record_event(f"You set a new {em.records.dice_best_streak}-win Poker Dice streak at The Pinecrest Inn")
+                self.persist()
+                self.inventory_ui.refresh_currency()
+                opp = next((n for n in self.tavern_data.npcs if n.npc_id == self.tavern_dice.opponent_npc_id), None)
+                if opp is not None and self.tavern_dice.opponent_reaction:
+                    opp.chat_text = self.tavern_dice.opponent_reaction
+                    opp.chat_until = self.elapsed + 5.5
+                    self.mmo.push_dialogue(opp.name, "Tavern", opp.chat_text, rgb=(255, 228, 152))
+            self.tavern_dice_vis.update(dt, self.tavern_dice, self.profile.currency)
+        if self.tavern_darts.is_active:
+            finished_d = self.tavern_darts.update(dt, self.profile.currency)
+            if finished_d:
+                em = self.profile.emergence
+                if em.records.record_darts_score(self.tavern_darts.player_score, holder="You"):
+                    em.record_event(f"You set a new Pinecrest Darts record of {self.tavern_darts.player_score} points")
+                self.persist()
+                self.inventory_ui.refresh_currency()
+                self.mmo.push_dialogue(
+                    "Darts",
+                    "Tavern",
+                    self.tavern_darts.outcome_text,
+                    rgb=(255, 228, 152),
                 )
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=ui_ok)
-        elif self.current_zone == "temple":
-            self._apply_zone_static_lighting()
-            self.temple_scene.update(
-                self.elapsed,
-                time_of_day=self.time_of_day,
-                show_ui=(not self.cleric_dialog_ui.is_open and not self.inventory_ui.is_open),
+            self.tavern_darts_vis.update(dt, self.tavern_darts, self.profile.currency)
+        spoken = self.tavern_data.update(
+            dt,
+            self.elapsed,
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
+        )
+        for npc, line in spoken:
+            is_econ = npc.role == "visitor" and bool(getattr(npc, "last_line_is_economy", False))
+            self.mmo.push_dialogue(
+                npc.name,
+                "Tavern",
+                line,
+                rgb=None if is_econ else (248, 226, 168),
+                is_economy=is_econ,
             )
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.cleric_dialog_ui.is_open))
-        elif self.current_zone == "fortress":
-            self._apply_zone_static_lighting()
-            _fence_open = self.profile.emergence.black_market.is_open(self.time_of_day)
-            self.fortress_data.fence_open = _fence_open
-            _fs = self.fortress_scene
-            if _fs is not None:
-                _fs.set_fence_open(_fence_open)
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
-        elif self.current_zone == "castle":
-            from ursina import scene as u_scene
+        ui_ok = self.is_hud_unobstructed
+        self.tavern_scene.update(
+            dt,
+            self.elapsed,
+            self.atmo.sun_light,
+            self.atmo.ambient_light,
+            show_ui=ui_ok,
+            player_y=self.player.y,
+            time_of_day=self.time_of_day,
+        )
+        self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
 
-            u_scene.fog_density = 0.0
-            profile = self.castle_data.light_profile(self.player.x, self.player.z)
-            sun_rgb, amb_rgb = {
-                "dark": ((92, 86, 110), (46, 44, 58)),
-                "warm": ((244, 212, 168), (150, 124, 98)),
-            }.get(profile, ((216, 210, 200), (128, 126, 134)))
-            self.atmo.sun_light.color = color.rgb32(*sun_rgb)
-            self.atmo.ambient_light.color = color.rgb32(*amb_rgb)
-            room_lbl = self.castle_data.room_label(self.player.x, self.player.z)
-            if room_lbl and room_lbl != self._castle_room_lbl:
-                if self._castle_room_lbl:
-                    self.set_toast(room_lbl, 2.0)
-                self._castle_room_lbl = room_lbl
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            if self.castle_scene is not None:
-                self.castle_scene.update(self.elapsed, show_ui=ui_ok and not self.inventory_ui.is_open)
-            self.mmo_vis.update_chat_only(show_chat=ui_ok)
-        elif self.current_zone == "bell_shrine":
-            from ursina import scene as u_scene
+    def _tick_zone_tomb(self, dt):
+        """Frame update while the player is in the tomb."""
+        self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
+        self.tomb_scene.update_cutaway(
+            self.cam_rig.yaw_deg, (camera.x, camera.z), (self.player.x, self.player.z), dt=dt
+        )
+        self.mmo_vis.update_chat_only(
+            show_chat=(self.is_hud_unobstructed)
+        )
 
-            arrived = self.bell_shrine_data.tick_elevator(dt)
-            if arrived == "arrived_lower":
-                self.set_toast("Arrived in the Sunken Undercroft — deep beneath Lantern Fen.", 3.6)
-            elif arrived == "arrived_upper":
-                self.set_toast("Returned to the Sunken Bell-Shrine Belfry.", 3.0)
+    def _tick_zone_overworld(self, dt, sky):
+        """Ecology, props, townsfolk, wandering explorers and the Blood Moon outdoors."""
+        # Dusk/Night 'Toll of the Greenwood' encounter near passive Forestmen when carrying >= 30c
+        if (
+            (self.time_of_day >= 18.0 or self.time_of_day < 6.0)
+            and self.elapsed >= self._last_toll_until
+            and self.profile.currency.total_copper >= 30
+            and not self.forestman_toll_ui.is_open
+            and not self.show_help
+            and not self.full_map.is_open
+            and not self.inventory_ui.is_open
+            and dominant_biome(self.player.x, self.player.z) == "dark_forest"
+        ):
+            for fm in self.world_data.monsters:
+                if fm.alive and not fm.engaged and fm.species_id == "forestman":
+                    if math.hypot(fm.x - self.player.x, fm.z - self.player.z) <= 5.2:
+                        self._last_toll_until = self.elapsed + 240.0
+                        self._toll_demander_id = fm.id
+                        self.forestman_toll_ui.open()
+                        break
 
-            if self.bell_shrine_data.is_riding_elevator:
-                self.bell_shrine_data.elevator_platform.keep_passengers_aboard(
-                    player=self.player,
-                    companions=self.active_monsters,
-                )
-                u_scene.fog_color = color.rgb32(10, 14, 12)
-                u_scene.fog_density = 0.055
-                self.atmo.sun_light.color = color.rgb32(72, 92, 82)
-                self.atmo.ambient_light.color = color.rgb32(34, 44, 38)
-            elif self.bell_shrine_data.level == "lower":
-                u_scene.fog_color = color.rgb32(10, 18, 18)
-                u_scene.fog_density = 0.036
-                self.atmo.sun_light.color = color.rgb32(76, 108, 102)
-                self.atmo.ambient_light.color = color.rgb32(38, 52, 50)
-            else:
-                u_scene.fog_color = color.rgb32(14, 20, 16)
-                u_scene.fog_density = 0.032
-                self.atmo.sun_light.color = color.rgb32(96, 114, 98)
-                self.atmo.ambient_light.color = color.rgb32(48, 58, 48)
-            self.bell_shrine_scene.update(dt, self.elapsed)
-            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=ui_ok, time_s=self.elapsed)
-        else:
-            # Dusk/Night 'Toll of the Greenwood' encounter near passive Forestmen when carrying >= 30c
-            if (
-                (self.time_of_day >= 18.0 or self.time_of_day < 6.0)
-                and self.elapsed >= self._last_toll_until
-                and self.profile.currency.total_copper >= 30
-                and not self.forestman_toll_ui.is_open
-                and not self.show_help
-                and not self.full_map.is_open
-                and not self.inventory_ui.is_open
-                and dominant_biome(self.player.x, self.player.z) == "dark_forest"
-            ):
-                for fm in self.world_data.monsters:
-                    if fm.alive and not fm.engaged and fm.species_id == "forestman":
-                        if math.hypot(fm.x - self.player.x, fm.z - self.player.z) <= 5.2:
-                            self._last_toll_until = self.elapsed + 240.0
-                            self._toll_demander_id = fm.id
-                            self.forestman_toll_ui.open()
-                            break
+        ppos = (self.player.x, self.player.z)
+        self.profile.emergence.tick_ecology_spawns(
+            dt, self.world_data.monsters, self._ecology_respawn, avoid=ppos,
+        )
+        self.profile.emergence.tick_local_ecosystem(
+            dt,
+            self.player.x,
+            self.player.z,
+            self.world_data.monsters,
+            campfires=self.world_data.campfires,
+            phase_name=sky.phase_name,
+        )
+        self._apply_season()
+        self.world_scene.update(
+            dt,
+            self.elapsed,
+            sky=sky,
+            mining_session=self.mining,
+            player_pos=ppos,
+            show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
+            view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
+        )
+        suppress_vchat = (
+            self.merchant_dialog_ui.is_open
+            or self.merchant_shop_ui.is_open
+            or self.inn_lodging_ui.is_open
+            or self.forestman_toll_ui.is_open
+            or any(m.engaged and m.alive for m in self.world_data.monsters)
+        )
+        self.mmo.update(
+            dt,
+            self.player.x,
+            self.player.z,
+            sky.phase_name,
+            local_is_fishing=(self.fishing.state != FishingSession.IDLE),
+            suppress_virtual_chat=suppress_vchat,
+        )
+        if self.current_zone == "overworld":
+            self._update_blood_moon(dt)
+        self.mmo_vis.update(
+            self.elapsed,
+            ui_visible=(self.is_hud_unobstructed),
+            player_pos=ppos,
+        )
 
-            ppos = (self.player.x, self.player.z)
-            self.profile.emergence.tick_ecology_spawns(
-                dt, self.world_data.monsters, self._ecology_respawn, avoid=ppos,
-            )
-            self.profile.emergence.tick_local_ecosystem(
-                dt,
-                self.player.x,
-                self.player.z,
-                self.world_data.monsters,
-                campfires=self.world_data.campfires,
-                phase_name=sky.phase_name,
-            )
-            self._apply_season()
-            self.world_scene.update(
-                dt,
-                self.elapsed,
-                sky=sky,
-                mining_session=self.mining,
-                player_pos=ppos,
-                show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
-                view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
-            )
-            suppress_vchat = (
-                self.merchant_dialog_ui.is_open
-                or self.merchant_shop_ui.is_open
-                or self.inn_lodging_ui.is_open
-                or self.forestman_toll_ui.is_open
-                or any(m.engaged and m.alive for m in self.world_data.monsters)
-            )
-            self.mmo.update(
-                dt,
-                self.player.x,
-                self.player.z,
-                sky.phase_name,
-                local_is_fishing=(self.fishing.state != FishingSession.IDLE),
-                suppress_virtual_chat=suppress_vchat,
-            )
-            if self.current_zone == "overworld":
-                self._update_blood_moon(dt)
-            self.mmo_vis.update(
-                self.elapsed,
-                ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open),
-                player_pos=ppos,
-            )
-
+    def _tick_player_effects(self, dt):
+        """Advance spell effects and draw their aura, candlelight and buff bar."""
         # Tick active player spell effects (Bless, Regen, etc.), orbiting aura FX, & bottom-of-screen Buff Bar HUD
         regen_hp, expired_spells = self.player_effects.tick(dt)
         if expired_spells:
@@ -7665,6 +7814,8 @@ class MesaUrsinaApp:
             visible=(not self.catch_book.is_open and not self.full_map.is_open),
         )
 
+    def _tick_hud(self, dt, sky):
+        """Status line, health bars, minimaps, toast, contextual hint and open windows."""
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
         if self.show_hud or self.full_map.is_open:
             self._hud_refresh_accum += dt
@@ -7691,17 +7842,17 @@ class MesaUrsinaApp:
                     self.combat.max_hp,
                     rested=(self.elapsed < self.well_rested_until),
                 )
-            _merc_hud = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            _merc_hud = self.is_hud_unobstructed
             if self._errand is not None and self.active_mercenary is None:
                 self.merc_health_bar_ui.update_errand(self._errand, show_hud=_merc_hud)
             else:
                 self.merc_health_bar_ui.update_mercenary(self.active_mercenary, show_hud=_merc_hud)
-            _sum_hud = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            _sum_hud = self.is_hud_unobstructed
             _sx, _sy = self.merc_health_bar_ui.buff_anchor
             self.summon_buff_bars_ui.update(
                 [
                     m for m in self.active_monsters
-                    if getattr(m, "is_summoned", False) and getattr(m, "is_player_ally", False) and m is not self.active_mercenary
+                    if m.is_summoned and m.is_player_ally and m is not self.active_mercenary
                 ],
                 show_hud=_sum_hud,
                 anchor_x=_sx,

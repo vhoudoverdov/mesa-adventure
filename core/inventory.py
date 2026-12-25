@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.icon_variants import split_icon_variant, variant_family, with_icon_variant
+from core.diagnostics import note_swallowed
 
 DEFAULT_BAG_SLOTS: int = 25  # 5x5 grid
 MAX_STACK_SIZE: int = 99     # max quantity per stackable inventory slot
@@ -37,7 +38,7 @@ def get_item_ammo_type(item: InventoryItem | None) -> str:
                 if ca:
                     return ca
         except Exception:
-            pass
+            note_swallowed()
         return (item.subtype or item.item_id or "").strip().lower()
     try:
         from assets.items import AmmoItem, get_item
@@ -46,7 +47,7 @@ def get_item_ammo_type(item: InventoryItem | None) -> str:
         if isinstance(cat_item, AmmoItem):
             return (cat_item.ammo_type or "").strip().lower()
     except Exception:
-        pass
+        note_swallowed()
     return ""
 
 
@@ -64,7 +65,7 @@ def is_dual_wield_item(item: InventoryItem | None) -> bool:
         if cat_item is not None and bool(getattr(cat_item, "is_dual_wield", False)):
             return True
     except Exception:
-        pass
+        note_swallowed()
     return False
 
 
@@ -84,7 +85,7 @@ def is_two_handed_item(item: InventoryItem | None) -> bool:
         if cat_item is not None and bool(getattr(cat_item, "is_two_handed", False)):
             return True
     except Exception:
-        pass
+        note_swallowed()
     return False
 
 

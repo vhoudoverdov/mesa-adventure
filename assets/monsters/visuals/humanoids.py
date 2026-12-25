@@ -7,12 +7,14 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from core.blocking import apply_raised_arm_pose
 from assets.monsters.visuals._common import _CompactHumanoidVisual, _set_enabled, _plate_layer, _world_to_plate
+from assets.monsters.visuals._common import _PartBuilder
 
 
 class DwarvenMinerVisual:
     """Stout, bearded blocky Dwarven Miner wearing an iron headlamp helmet and wielding a Pickaxe."""
 
     def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        """Build the Dwarven Miner rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
@@ -138,6 +140,7 @@ class DwarvenMinerVisual:
         destroy(self.label_text)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Dwarven Miner for this frame: walk cycle, attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -255,6 +258,7 @@ class OgreVisual:
     SHADOW_SCALE: float = 1.18
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Ogre rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
@@ -414,6 +418,7 @@ class OgreVisual:
             destroy(e)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Ogre for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -450,7 +455,7 @@ class OgreVisual:
             _set_enabled(self.label_text, False)
             return
 
-        enraged = bool(getattr(m, "is_enraged", False))
+        enraged = bool(m.is_enraged)
         speed = math.hypot(m.vx, m.vz)
         stride_freq = 9.5 if enraged else 6.4
         stride = math.sin(time_s * stride_freq + self._phase) * min(1.0, speed / 2.2)
@@ -544,6 +549,7 @@ class OgreWarlordVisual(OgreVisual):
     }
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Ogre Warlord rig under `world_root`, with its ground shadow."""
         super().__init__(monster, world_root, ui_root)
         recolored: list[tuple[Entity, tuple[int, int, int]]] = []
         for ent, rgb in self._parts:
@@ -620,6 +626,7 @@ class OgreMageVisual:
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Ogre Mage rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root, scale=0.55)
@@ -772,6 +779,7 @@ class OgreMageVisual:
             destroy(e)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Ogre Mage for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -859,6 +867,7 @@ class PirateVisual:
     """Always-aggressive buccaneer with a wooden peg leg, tricorn hat, varied colored shoulder parrot, and Cutlass."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Pirate rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -994,6 +1003,7 @@ class PirateVisual:
             destroy(e)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        """Animate the Pirate for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         if m.removed:
             _set_enabled(self.root, False)
@@ -1077,6 +1087,7 @@ class _DarkForestHumanoidVisual:
     """Shared blocky flat-shaded Humanoid rig for Forestman and Crownwatch Escort Guard."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity, variant: str) -> None:
+        """Build the Dark Forest Humanoid rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self._variant = variant
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
@@ -1235,6 +1246,7 @@ class _DarkForestHumanoidVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Dark Forest Humanoid for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1272,7 +1284,7 @@ class _DarkForestHumanoidVisual:
             self.arm_r.rotation_x = -82.0 + math.sin(p * math.pi) * 110.0
         else:
             self.arm_r.rotation_x = stride * 18.0 - (24.0 if m.engaged else 0.0)
-        apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+        apply_raised_arm_pose(self.arm_l, m.shield_raise)
         self.head_pivot.rotation_y = math.sin(time_s * 1.4 + self._phase) * 7.0
 
         flashing = m.hit_flash_timer > 0.0
@@ -1316,10 +1328,11 @@ class CrownwatchGuardVisual(_DarkForestHumanoidVisual):
         super().__init__(monster, world_root, ui_root, variant="crownwatch_guard")
 
 
-class AcolyteVisual:
+class AcolyteVisual(_PartBuilder):
     """Hunched, skeleton-sized Undead cultist in crimson-red and gold robes with a pitch-black obscured face and two glowing red eyes (unarmed)."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Acolyte rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1330,20 +1343,7 @@ class AcolyteVisual:
         self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         crimson = (148, 22, 32)
         crimson_d = (104, 14, 22)
@@ -1423,6 +1423,7 @@ class AcolyteVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Acolyte for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1491,10 +1492,11 @@ class AcolyteVisual:
             _set_enabled(self.label_text, False)
 
 
-class HierophantVisual:
+class HierophantVisual(_PartBuilder):
     """Upright Undead cult leader in black-and-gold robes, obscured shadow face with glowing red eyes, carrying a yellow tome."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Hierophant rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1505,20 +1507,7 @@ class HierophantVisual:
         self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         robe_black = (24, 24, 30)
         robe_deep = (14, 14, 20)
@@ -1600,6 +1589,7 @@ class HierophantVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Hierophant for this frame: hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1676,10 +1666,11 @@ class HierophantVisual:
             _set_enabled(self.label_text, False)
 
 
-class CenserBearerVisual:
+class CenserBearerVisual(_PartBuilder):
     """Hooded charcoal-and-crimson Forsaken Chapel Undead wielding a heavy chained brass censer flail."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Censer Bearer rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -1690,20 +1681,7 @@ class CenserBearerVisual:
         self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
-            ent = Entity(
-                parent=par or self.body_pivot,
-                model="cube",
-                position=pos,
-                scale=scale,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=unlit_shader if emissive else lit_with_shadows_shader,
-                unlit=emissive,
-            )
-            if not emissive:
-                self._parts.append((ent, rgb))
-            return ent
+        part = self._part
 
         robe_charcoal = (40, 36, 44)
         robe_dark = (26, 24, 30)
@@ -1791,6 +1769,7 @@ class CenserBearerVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Censer Bearer for this frame: attack swing, hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -1867,6 +1846,7 @@ class SeaHagVisual(_CompactHumanoidVisual):
     _SHADOW_SZ = 0.84
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Sea Hag rig under `world_root`, with its ground shadow."""
         super().__init__(monster, world_root, ui_root, label_rgb=(176, 242, 224))
         skin = (214, 174, 138)       # Normal weathered human skin tone
         skin_shad = (176, 138, 108)  # Wrinkled brow / hooked nose / bony chin shadow
@@ -2027,6 +2007,7 @@ class KeepSapperVisual(_CompactHumanoidVisual):
     _SHADOW_SZ = 0.56
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Keep Sapper rig under `world_root`."""
         super().__init__(monster, world_root, ui_root, label_rgb=(255, 212, 134))
         self.body_pivot.scale = 0.80  # Smaller yet than regular Goblins!
         skin = (98, 166, 72)
@@ -2148,6 +2129,7 @@ class BannerShamanVisual(_CompactHumanoidVisual):
     _SHADOW_SZ = 1.12
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Banner Shaman rig under `world_root`."""
         super().__init__(monster, world_root, ui_root, label_rgb=(178, 244, 174))
         # Exact OrcVisual dark forest-green skin + animal-fur & elemental witch-doctor palette
         skin = (52, 102, 46)
@@ -2379,7 +2361,7 @@ class RuneforgeSentinelVisual(_CompactHumanoidVisual):
                 self._part((0.0, -0.55, 0.78), (0.34, 0.16, 0.14), rune_cyan, par=ap, emissive=True)
 
     def _animate_custom(self, time_s: float, stride: float) -> None:
-        spd = 7.5 if getattr(self.monster, "is_enraged", False) else 3.8
+        spd = 7.5 if self.monster.is_enraged else 3.8
         pulse = 1.0 + 0.16 * math.sin(time_s * spd + self._phase)
         self._furnace_core.scale = (0.22 * pulse, 0.22 * pulse, 0.05)
 
@@ -2396,6 +2378,7 @@ class CongregationVisual:
     LAYOUT = ((0.0, 0.0), (-1.24, 0.80), (1.24, 0.80), (-1.00, -0.92), (1.00, -0.92))
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Congregation rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
@@ -2465,6 +2448,7 @@ class CongregationVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Congregation for this frame: hit flash, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:

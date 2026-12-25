@@ -21,6 +21,7 @@ class ExplorerNotesModalUI:
         self._cards: list[tuple[Text, Text]] = []
 
     def _ensure_built(self) -> None:
+        """Build the explorers' notes window on first use."""
         if self._built:
             return
         self._built = True
@@ -180,6 +181,7 @@ class ForestmanTollUI:
         self._built: bool = False
 
     def _ensure_built(self) -> None:
+        """Build the Forestman toll dialog on first use."""
         if self._built:
             return
         self._built = True

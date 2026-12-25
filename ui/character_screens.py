@@ -408,6 +408,7 @@ class StatsPage:
     _PLUS_SZ: float = 0.032
 
     def __init__(self, parent: Entity) -> None:
+        """Build the level and XP bar and the attribute rows with their spend buttons."""
         from core.stats import STAT_KEYS, STAT_LABELS
 
         self.root = Entity(parent=parent, enabled=False)
@@ -760,6 +761,7 @@ class QuestLogPage:
     _SB_DN_Y: float = -0.282
 
     def __init__(self, parent: Entity) -> None:
+        """Build the quest list, its scrollbar, the expanded quest view and the errand buttons."""
         self.root = Entity(parent=parent, enabled=False)
         self._header = _txt(self.root, "ACTIVE QUESTS", (-0.25, 0.292), 0.66, (246, 206, 108), 56)
         self._quest_log = None
@@ -888,10 +890,6 @@ class QuestLogPage:
             and abs(mx - self._ERRAND_X) <= self._ERRAND_W * 0.5
             and abs(my - self._ERRAND_Y) <= self._ERRAND_H * 0.5
         )
-
-    @property
-    def scroll_offset(self) -> int:
-        return self._scroll_offset
 
     @property
     def max_scroll(self) -> int:

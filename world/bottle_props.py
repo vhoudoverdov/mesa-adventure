@@ -11,6 +11,7 @@ import math
 
 from ursina import Entity, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
+from world.mesh_utils import lit_box
 
 BOTTLE_STYLES: tuple[str, ...] = (
     "round_elixir",      # 1. Classic bulbous stoppered potion vial with brass collar & cork
@@ -26,25 +27,7 @@ BOTTLE_STYLES: tuple[str, ...] = (
 )
 
 
-def _bbox(
-    parent: Entity,
-    pos: tuple[float, float, float],
-    scale: tuple[float, float, float],
-    rgb: tuple[int, int, int],
-    *,
-    rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    emissive: bool = False,
-) -> Entity:
-    return Entity(
-        parent=parent,
-        model="cube",
-        position=pos,
-        scale=scale,
-        rotation=rot,
-        color=color.rgb32(*rgb),
-        shader=unlit_shader if emissive else lit_with_shadows_shader,
-        unlit=emissive,
-    )
+_bbox = lit_box
 
 
 def _lighter(rgb: tuple[int, int, int], boost: int = 42) -> tuple[int, int, int]:

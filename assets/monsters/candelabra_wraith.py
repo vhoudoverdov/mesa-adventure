@@ -161,6 +161,7 @@ class CandelabraWraith(Undead):
         world,
         player_alive: bool = True,
     ) -> bool:
+        """Hover-strafe and cast while candles remain, then close in and bash with the frame. Returns melee damage dealt."""
         if self.cast_flash_timer > 0.0:
             self.cast_flash_timer = max(0.0, self.cast_flash_timer - dt)
 

@@ -12,6 +12,7 @@ class OzoneVisual:
     """Small squat yellow-and-brown flan-like pudding Humanoid with melted eyes and a scooping mouth."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Ozone rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -79,6 +80,7 @@ class OzoneVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Ozone for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -219,6 +221,7 @@ class InkBlotVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Ink Blot for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -295,6 +298,7 @@ class MagmaVisual(InkBlotVisual):
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Magma rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -434,6 +438,7 @@ class QuicksilverVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Quicksilver for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -513,6 +518,7 @@ class CosmicTearVisual:
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Cosmic Tear rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -628,6 +634,7 @@ class CosmicTearVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Cosmic Tear for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -712,6 +719,7 @@ class SeaweedVisual:
     """Semi-translucent sea-green jelly Ooze with a bright coral-orange starfish and colorful shells suspended inside."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Seaweed rig under `world_root`, with its ground shadow, health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -811,6 +819,7 @@ class SeaweedVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Seaweed for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         m = self.monster
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if m.removed:
@@ -930,6 +939,7 @@ class EctoplasmVisual:
     HOVER_CORE = 0.22
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        """Build the Ectoplasm rig under `world_root`, with its health bar, nameplate."""
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
@@ -998,6 +1008,7 @@ class EctoplasmVisual:
             destroy(ent)
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Ectoplasm for this frame: attack swing, hit flash, enrage tint, health bar, nameplate."""
         from world.fog_gate import swirling_fog_uv_offset
 
         m = self.monster

@@ -9,6 +9,7 @@ import math
 
 from ursina import Entity, Mesh, Vec3, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
+from core.diagnostics import note_swallowed
 
 Rgb = tuple[int, int, int]
 Profile = tuple[tuple[float, float], ...]  # (radius, height) pairs, bottom / centre first
@@ -82,7 +83,7 @@ def _model(name: str, profile: Profile, sides: int) -> str | Mesh:
             _MODEL_CACHE[name] = name
             return name
     except Exception:
-        pass
+        note_swallowed()
     return mesh
 
 

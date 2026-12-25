@@ -25,8 +25,9 @@ class FakeMonster:
     def __init__(self, mid: str, x: float, z: float, level: int, family: str = "undead", alive: bool = True) -> None:
         self.id, self.x, self.z, self.level = mid, x, z, level
         self.family, self.alive, self.removed = family, alive, False
-        self.is_player_ally = False
+        self.is_player_ally = self.is_summoned = False
         self.species_id = "skeleton"
+        self.temperament, self._initial_facing_deg, self._spawn_seed = "aggressive", 0.0, 0
 
 
 class TestClock(unittest.TestCase):

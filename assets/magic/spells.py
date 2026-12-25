@@ -738,7 +738,14 @@ class AdeptFireball(MagicBolt):
         bolt.splash_damage = self.SPLASH_DAMAGE
 
 
-class ArchmageFlameField(MagicAttack):
+class NonProjectileSpell(MagicAttack):
+    """A spell the combat controller resolves itself (buffs, beams, hazards, utility), so `cast` launches nothing."""
+
+    def cast(self, owner_id, owner_name, origin, target, seq: int = 1, rng: random.Random | None = None) -> list[MagicProjectile]:
+        return []
+
+
+class ArchmageFlameField(NonProjectileSpell):
     """Archmage-rank circle of burning ground: hurts only while a body stands in it."""
 
     @property
@@ -839,9 +846,6 @@ class ArchmageFlameField(MagicAttack):
             color_rgb=self.color_rgb,
             core_rgb=self.core_rgb,
         )
-
-    def cast(self, owner_id, owner_name, origin, target, seq: int = 1, rng: random.Random | None = None) -> list[MagicProjectile]:
-        return []
 
 
 class WizardFlameWall(ArchmageFlameField):
@@ -1080,7 +1084,7 @@ class AdeptHolyBolt(HolyBolt):
         )
 
 
-class ArchmageSmite(MagicAttack):
+class ArchmageSmite(NonProjectileSpell):
     """Archmage-rank holy judgement: 50% chance to instantly KO a single small undead target.
 
     A large white cross appears over the victim's head, then its body is enveloped in white light. Only
@@ -1184,19 +1188,8 @@ class ArchmageSmite(MagicAttack):
         r = rng or random
         return r.random() < self.KO_CHANCE
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class AdeptEnrage(MagicAttack):
+class AdeptEnrage(NonProjectileSpell):
     """Adept-rank war-chant buff cast by Ogre Mages to enrage nearby allied Ogres."""
 
     @property
@@ -1275,17 +1268,6 @@ class AdeptEnrage(MagicAttack):
     def description(self) -> str:
         return "A crimson shamanic battle-chant that surges through nearby allies, kindling fierce strength and swiftness."
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
-
 
 class SporeBolt(MagicBolt):
     """Golden-yellow spore magic bolt cast by Mushroom Hollow mushroom monsters."""
@@ -1307,7 +1289,7 @@ class SporeBolt(MagicBolt):
         return ("mushroom",)
 
 
-class RestorativeSpell(MagicAttack):
+class RestorativeSpell(NonProjectileSpell):
     """Base class for restorative & blessing spells that can target either the caster or an ally."""
 
     @property
@@ -1329,17 +1311,6 @@ class RestorativeSpell(MagicAttack):
     @property
     def target_type(self) -> str:
         return "self_or_allies"
-
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
 
 class ApprenticeHeal(RestorativeSpell):
@@ -2161,7 +2132,7 @@ class AdeptBolt(MagicAttack):
         ]
 
 
-class AdeptSlow(MagicAttack):
+class AdeptSlow(NonProjectileSpell):
     """Adept-rank hex cast on any target other than the caster, slowing movement speed by 50% for 5 seconds."""
 
     @property
@@ -2254,19 +2225,8 @@ class AdeptSlow(MagicAttack):
             "Drags down a foe with syrupy astral mire, turning brisk strides into a heavy, laboured trudge."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class AdeptVoid(MagicAttack):
+class AdeptVoid(NonProjectileSpell):
     """Adept-rank ground hazard cast by Ink Blots, tearing open a nebulous black-hole void on the floor."""
 
     @property
@@ -2386,19 +2346,8 @@ class AdeptVoid(MagicAttack):
             core_rgb=self.core_rgb,
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class ArchmageChainLightning(MagicAttack):
+class ArchmageChainLightning(NonProjectileSpell):
     """Archmage-rank channeled lightning tether cast by the Overseer (3 casts, 5s channel, heavy lightning/sec)."""
 
     @property
@@ -2523,19 +2472,8 @@ class ArchmageChainLightning(MagicAttack):
             core_rgb=self.core_rgb,
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class ApprenticeHaste(MagicAttack):
+class ApprenticeHaste(NonProjectileSpell):
     """Apprentice-rank speed buff cast by split Quicksilver oozes on themselves or allied monsters (3 charges)."""
 
     @property
@@ -2624,19 +2562,8 @@ class ApprenticeHaste(MagicAttack):
             "Surrounds an ally in briskly rising cyan wind-ribbons that lend sudden, darting speed."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class ApprenticeCandlelight(MagicAttack):
+class ApprenticeCandlelight(NonProjectileSpell):
     """Apprentice-rank utility light: a warm orb hovering over the caster's shoulder for 5 minutes.
 
     The orb and the light it casts are drawn by `ui/candlelight.py`; the spell has no combat stats.
@@ -2703,17 +2630,6 @@ class ApprenticeCandlelight(MagicAttack):
     def description(self) -> str:
         return "Kindles a golden orb above your shoulder that lights your surroundings for 5 minutes."
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
-
 
 class AdeptIlluminate(ApprenticeCandlelight):
     """Adept-rank Candlelight: the same shoulder orb, larger, brighter and reaching further.
@@ -2746,7 +2662,7 @@ class AdeptIlluminate(ApprenticeCandlelight):
         return "Raises a blazing golden orb above your shoulder that floods a wide circle with light for 5 minutes."
 
 
-class ArchmageNova(MagicAttack):
+class ArchmageNova(NonProjectileSpell):
     """Archmage-rank radial cosmic shockwave erupted by a Cosmic Tear around itself."""
 
     @property
@@ -2832,19 +2748,8 @@ class ArchmageNova(MagicAttack):
             "scouring everything within arm's reach."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class ArchmageHaste(MagicAttack):
+class ArchmageHaste(NonProjectileSpell):
     """Archmage-rank multi-target haste chant that accelerates all nearby allied monsters in a single cast."""
 
     @property
@@ -2922,19 +2827,8 @@ class ArchmageHaste(MagicAttack):
             "in a sudden blur of motion."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class ArchmageEnrage(MagicAttack):
+class ArchmageEnrage(NonProjectileSpell):
     """Archmage-rank multi-target battle-frenzy chant that enrages all nearby allied monsters in a single cast."""
 
     @property
@@ -3010,17 +2904,6 @@ class ArchmageEnrage(MagicAttack):
         return (
             "Ignites every nearby ally at once with a roaring war-chant of untamed fury and blistering speed."
         )
-
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
 
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
@@ -3134,7 +3017,7 @@ class ArchmageEntropicDecay(MagicAttack):
         ]
 
 
-class SummonSpell(MagicAttack, ABC):
+class SummonSpell(NonProjectileSpell, ABC):
     """Base class for companion-summoning spells (`Apprentice` -> `Wizard`).
 
     Summons a player-friendly instance of an existing `MONSTER_TYPES` species that
@@ -3174,17 +3057,6 @@ class SummonSpell(MagicAttack, ABC):
     @property
     def cast_range(self) -> float:
         return 4.0
-
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
     def spawn_summon(
         self,
@@ -3464,7 +3336,7 @@ class ArchmageShamblingWake(SummonSpell):
         return None
 
 
-class ArchmageStop(MagicAttack):
+class ArchmageStop(NonProjectileSpell):
     """Archmage-rank time-magic hex that completely stops one enemy target in place for 5 seconds."""
 
     is_time_stop: bool = True
@@ -3568,19 +3440,8 @@ class ArchmageStop(MagicAttack):
             "leaving them stranded in suspended time."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class WizardPortal(MagicAttack):
+class WizardPortal(NonProjectileSpell):
     """Wizard-rank instant teleport that whisks the whole party to Crownwatch Temple (a swirl of blue plays first)."""
 
     @property
@@ -3653,19 +3514,8 @@ class WizardPortal(MagicAttack):
             "or the Crownwatch Catacombs."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class WizardUnwind(MagicAttack):
+class WizardUnwind(NonProjectileSpell):
     """Wizard-rank temporal incantation that rewinds the party to the previous dungeon chamber and resets the unwound room."""
 
     @property
@@ -3737,19 +3587,8 @@ class WizardUnwind(MagicAttack):
             "chamber as the room behind snaps back to how you found it."
         )
 
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
-
-class LockSpell(MagicAttack):
+class LockSpell(NonProjectileSpell):
     """Utility spells that only target locked treasure chests or locked doors (never monsters, players, or critters).
 
     Every attempt springs the chest's trap, whether or not the lock yields. Doors carry no traps.
@@ -3800,17 +3639,6 @@ class LockSpell(MagicAttack):
 
     def can_cast_on(self, caster_faction: str, target_faction: str, *, is_manual_player: bool = False) -> bool:
         return False
-
-    def cast(
-        self,
-        owner_id: str,
-        owner_name: str,
-        origin: tuple[float, float, float],
-        target: tuple[float, float, float],
-        seq: int = 1,
-        rng: random.Random | None = None,
-    ) -> list[MagicProjectile]:
-        return []
 
 
 class AdeptFiddle(LockSpell):
@@ -3892,7 +3720,7 @@ class WizardDisengage(LockSpell):
 # ---------------------------------------------------------------------------
 
 
-class _AfflictionSpell(MagicAttack):
+class _AfflictionSpell(NonProjectileSpell):
     """Shared shape of the instant, targeted status spells (no projectile): a timed debuff on one target."""
 
     STATUS: str = ""
@@ -3944,9 +3772,6 @@ class _AfflictionSpell(MagicAttack):
     @property
     def persistent_fx(self) -> bool:
         return True
-
-    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
-        return []
 
 
 class ApprenticeEnvenom(MagicBolt):
@@ -4020,7 +3845,7 @@ class ApprenticeEnvenom(MagicBolt):
         )
 
 
-class ArchmageVenomMist(MagicAttack):
+class ArchmageVenomMist(NonProjectileSpell):
     """Archmage-rank ground cloud of green miasma: everything standing in it is poisoned for as long as it lingers."""
 
     @property
@@ -4145,9 +3970,6 @@ class ArchmageVenomMist(MagicAttack):
             color_rgb=self.color_rgb,
             core_rgb=self.core_rgb,
         )
-
-    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
-        return []
 
 
 class AdeptHexOfFrailty(_AfflictionSpell):
@@ -4415,7 +4237,7 @@ class ArchmageCharm(_AfflictionSpell):
         )
 
 
-class ApprenticeDispel(MagicAttack):
+class ApprenticeDispel(NonProjectileSpell):
     """Apprentice-rank unravelling: strips an enemy's enchantments, or washes the afflictions off a friend."""
 
     @property
@@ -4501,14 +4323,11 @@ class ApprenticeDispel(MagicAttack):
             "from foes or washing curses and hexes from allies."
         )
 
-    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
-        return []
-
 
 # =============================================================================
 # Bardic Song Spells (Persistent party-wide buffs cast via musical instruments)
 # =============================================================================
-class SongSpell(MagicAttack):
+class SongSpell(NonProjectileSpell):
     """Base class for persistent Bardic Song spells cast through Musical Instrument trinkets.
 
     Unlike timed Wards, a Song has no finite duration: once performed by a Bard mercenary it
@@ -4605,9 +4424,6 @@ class SongSpell(MagicAttack):
 
     def can_cast_on(self, caster_faction: str, target_faction: str, *, is_manual_player: bool = False) -> bool:
         return caster_faction == target_faction
-
-    def cast(self, owner_id, owner_name, origin, target, seq=1, rng=None) -> list[MagicProjectile]:
-        return []
 
 
 class ApprenticeSongVigor(SongSpell):

@@ -9,6 +9,7 @@ from ursina import Entity, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from assets.items.sword_catalog import get_sword_visual
+from core.diagnostics import note_swallowed
 
 
 @dataclass(frozen=True)
@@ -218,7 +219,7 @@ def is_staff_weapon_id(weapon_id: str | None) -> bool:
         if cat_it is not None and (getattr(cat_it, "subtype", "") or "").lower() == "staff":
             return True
     except Exception:
-        pass
+        note_swallowed()
     return False
 
 
@@ -234,7 +235,7 @@ def is_mace_weapon_id(weapon_id: str | None) -> bool:
         if cat_it is not None and (getattr(cat_it, "subtype", "") or "").lower() == "mace":
             return True
     except Exception:
-        pass
+        note_swallowed()
     return "mace" in wid
 
 
@@ -252,7 +253,7 @@ def is_dual_wield_weapon_id(weapon_id: str | None) -> bool:
         if cat_it is not None and bool(getattr(cat_it, "is_dual_wield", False)):
             return True
     except Exception:
-        pass
+        note_swallowed()
     return False
 
 

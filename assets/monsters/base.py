@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import random
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from assets.magic import MagicProjectile
 from core.status_effects import FRAILTY_DAMAGE_BONUS, SLEEP_WAKE_BONUS
@@ -96,6 +96,7 @@ class Monster(ABC):
         facing_deg: float = 0.0,
         seed: int = 0,
     ) -> None:
+        """Set up position, level taxonomy, combat timers and status effects. `temperament` must be passive or aggressive."""
         if temperament not in ("passive", "aggressive"):
             raise ValueError(f"Unsupported monster temperament: {temperament!r}")
 
@@ -669,7 +670,7 @@ class Monster(ABC):
 
     def is_friendly_monster(self, other: Monster) -> bool:
         """True if `other` fights on the same side as `self` (enemies never treat player allies/mercenaries as allies)."""
-        return bool(getattr(other, "is_player_ally", False)) == bool(getattr(self, "is_player_ally", False))
+        return bool(other.is_player_ally) == bool(getattr(self, "is_player_ally", False))
 
     def tick_summon_materialize(self, dt: float) -> None:
         """Advance the reverse-Tesseract summon materialization timer (`0.05 -> 1.0` scale)."""
@@ -731,7 +732,7 @@ class Monster(ABC):
                 or not m.alive
                 or m.removed
                 or m.never_engages
-                or getattr(m, "family", "") in ("critter", "destructible")
+                or m.family in ("critter", "destructible")
                 or not m.is_spell_targetable
                 or not self.is_friendly_monster(m)
             ):
@@ -1013,8 +1014,20 @@ class Monster(ABC):
                 self._loadout.append(slot)
         return self._loadout
 
-    def try_cast_loadout(self, dt: float, tx: float, ty: float, tz: float, player_alive: bool = True) -> tuple[list, list]:
-        """Cast at most one ready loadout spell; returns `(projectiles, hazards)`."""
+    def try_cast_loadout(
+        self,
+        dt: float,
+        tx: float,
+        ty: float,
+        tz: float,
+        player_alive: bool = True,
+        has_sight: Callable[[], bool] | None = None,
+    ) -> tuple[list, list]:
+        """Cast at most one ready loadout spell; returns `(projectiles, hazards)`.
+
+        `has_sight` is asked only when a spell is ready and in range, because a line-of-sight trace is far
+        costlier than every other check here. Cooldowns tick either way.
+        """
         slots = self.loadout_slots
         for slot in slots:
             slot.tick(dt)
@@ -1025,6 +1038,8 @@ class Monster(ABC):
             spell = slot.attack
             if not slot.can_cast or dist > spell.cast_range or dist < 2.0:
                 continue
+            if has_sight is not None and not has_sight():
+                return [], []
             slot.uses_remaining -= 1
             for other in slots:
                 other.cooldown_timer = max(other.cooldown_timer, 4.0)
@@ -1102,11 +1117,11 @@ class Monster(ABC):
             if m is not self
             and m.alive
             and not m.removed
-            and getattr(m, "is_spell_targetable", True)
+            and m.is_spell_targetable
             and (not exclude_never_engages or not m.never_engages)
             and self.is_friendly_monster(m)
-            and getattr(m, "family", "") != "critter"
-            and getattr(m, "species_id", "") != "loot_chest"
+            and m.family != "critter"
+            and m.species_id != "loot_chest"
             and math.hypot(m.x - self.x, m.z - self.z) <= chant_range
         ]
         if not allies:
@@ -1691,7 +1706,7 @@ def pick_companion_spawn_pos(
     radii = (base_dist, base_dist + 0.90)
     active_others = [
         m for m in existing_monsters
-        if m is not None and m.alive and not m.removed and not getattr(m, "is_dissipating", False)
+        if m is not None and m.alive and not m.removed and not m.is_dissipating
     ]
 
     best_pos = (
@@ -1716,7 +1731,7 @@ def pick_companion_spawn_pos(
             min_peer_gap = 1e9
             clear_enough = True
             for other in active_others:
-                other_r = float(getattr(other, "collision_radius", 0.45))
+                other_r = float(other.collision_radius)
                 req = 1.05 + collision_radius + other_r
                 gap = math.hypot(cx - other.x, cz - other.z)
                 if gap < min_peer_gap:
@@ -2065,7 +2080,7 @@ def sync_player_allies_to_zone(
     allies: list[Monster] = []
 
     def _collect(m: Monster | None) -> None:
-        if m is not None and getattr(m, "is_dissipating", False):
+        if m is not None and m.is_dissipating:
             m.hp = 0
             m.removed = True
             return
@@ -2073,7 +2088,7 @@ def sync_player_allies_to_zone(
             m is None
             or not m.alive
             or m.removed
-            or not getattr(m, "is_player_ally", False)
+            or not m.is_player_ally
             or m.id in seen_ids
         ):
             return
@@ -2107,7 +2122,7 @@ def sync_player_allies_to_zone(
 
     for idx, ally in enumerate(allies):
         fwd_off, right_off = formation_offsets[idx % len(formation_offsets)]
-        ref_y = float(getattr(ally, "y", 0.0))
+        ref_y = float(ally.y)
         if hasattr(type(dest_world), "resolve_collisions_3d"):
             mx, mz = dest_world.resolve_collisions_3d(
                 player_x + fx * fwd_off + rx * right_off,

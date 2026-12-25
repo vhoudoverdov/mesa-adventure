@@ -47,12 +47,12 @@ def in_combat(merc: Any, monsters: Any) -> bool:
     if getattr(merc, "engaged", False):
         return True
     return any(
-        getattr(m, "alive", False)
-        and not getattr(m, "removed", False)
-        and not getattr(m, "is_player_ally", False)
-        and getattr(m, "family", "") != "destructible"
-        and not getattr(m, "never_engages", False)
-        and getattr(m, "engaged", False)
+        m.alive
+        and not m.removed
+        and not m.is_player_ally
+        and m.family != "destructible"
+        and not m.never_engages
+        and m.engaged
         for m in (monsters or ())
     )
 

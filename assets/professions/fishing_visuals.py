@@ -391,6 +391,7 @@ class FishingVisuals:
     """Manages live 3D Ursina entities for the explorer's rod, bobber, splash, bite alert, and caught fish."""
 
     def __init__(self) -> None:
+        """Build the rod, line segments, bobber, bite alert and ripple cubes, all hidden until a cast."""
         self.root = Entity(enabled=False)
 
         # Connected staff-like wooden fishing rod (handle grip, brass ferrule/reel, straight shaft & slightly crooked tapered tip)
@@ -490,6 +491,7 @@ class FishingVisuals:
             sp.enabled = False
 
     def update(self, session: FishingSession, px: float, py: float, pz: float, time_s: float) -> None:
+        """Pose the rod, line, bobber and catch to match the fishing session's state."""
         if not session.is_active:
             self.root.enabled = False
             self._clear_caught_fish()

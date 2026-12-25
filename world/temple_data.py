@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 from assets.npcs.townsfolk import TownsfolkNPC, make_crownwatch_temple_cleric
+from world.hall_collision import resolve_hall_collisions
 
 TEMPLE_HALF_X: float = 8.5
 TEMPLE_HALF_Z: float = 12.0
@@ -65,61 +66,9 @@ class TempleWorldData:
     def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
         return 0.0, False
 
-    def resolve_collisions(
-        self,
-        x: float,
-        z: float,
-        player_radius: float = 0.36,
-        y: float = 0.0,
-    ) -> tuple[float, float]:
-        r = player_radius
-        x = max(-TEMPLE_HALF_X + r, min(TEMPLE_HALF_X - r, x))
-        z = max(-TEMPLE_HALF_Z + r, min(TEMPLE_HALF_Z - r, z))
-
-        for min_x, max_x, min_z, max_z in self._aabbs:
-            cx = max(min_x, min(max_x, x))
-            cz = max(min_z, min(max_z, z))
-            dx = x - cx
-            dz = z - cz
-            d2 = dx * dx + dz * dz
-            if d2 < r * r:
-                if d2 > 1e-8:
-                    d = math.sqrt(d2)
-                    push = r - d
-                    x += (dx / d) * push
-                    z += (dz / d) * push
-                else:
-                    pen_l = abs(x - min_x)
-                    pen_r = abs(max_x - x)
-                    pen_b = abs(z - min_z)
-                    pen_t = abs(max_z - z)
-                    m = min(pen_l, pen_r, pen_b, pen_t)
-                    if m == pen_l:
-                        x = min_x - r
-                    elif m == pen_r:
-                        x = max_x + r
-                    elif m == pen_b:
-                        z = min_z - r
-                    else:
-                        z = max_z + r
-
-        for npc in self.npcs:
-            dx = x - npc.x
-            dz = z - npc.z
-            min_d = r + 0.36
-            d2 = dx * dx + dz * dz
-            if d2 < min_d * min_d:
-                if d2 > 1e-8:
-                    d = math.sqrt(d2)
-                    push = min_d - d
-                    x += (dx / d) * push
-                    z += (dz / d) * push
-                else:
-                    z -= min_d
-
-        x = max(-TEMPLE_HALF_X + r, min(TEMPLE_HALF_X - r, x))
-        z = max(-TEMPLE_HALF_Z + r, min(TEMPLE_HALF_Z - r, z))
-        return x, z
+    def resolve_collisions(self, x: float, z: float, player_radius: float = 0.36, y: float = 0.0) -> tuple[float, float]:
+        """Keep a circle of `player_radius` inside the hall and out of its furniture and townsfolk."""
+        return resolve_hall_collisions(x, z, player_radius, TEMPLE_HALF_X, TEMPLE_HALF_Z, self._aabbs, self.npcs)
 
     def find_nearby_npc(self, x: float, z: float, radius: float = 2.8) -> TownsfolkNPC | None:
         best: TownsfolkNPC | None = None

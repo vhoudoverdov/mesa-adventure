@@ -12,6 +12,7 @@ import math
 
 from ursina import Entity, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
+from world.mesh_utils import lit_box
 
 # (outer_robe_rgb, inner_tunic_rgb, trim_gold_rgb, halo_rgb, accent_gem_rgb)
 StatuePalette = tuple[
@@ -68,25 +69,7 @@ STATUE_VARIANTS: tuple[str, ...] = (
 )
 
 
-def _sbox(
-    parent: Entity,
-    pos: tuple[float, float, float],
-    scale: tuple[float, float, float],
-    rgb: tuple[int, int, int],
-    *,
-    rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    emissive: bool = False,
-) -> Entity:
-    return Entity(
-        parent=parent,
-        model="cube",
-        position=pos,
-        scale=scale,
-        rotation=rot,
-        color=color.rgb32(*rgb),
-        shader=unlit_shader if emissive else lit_with_shadows_shader,
-        unlit=emissive,
-    )
+_sbox = lit_box
 
 
 def _mute(rgb: tuple[int, int, int], factor: float) -> tuple[int, int, int]:

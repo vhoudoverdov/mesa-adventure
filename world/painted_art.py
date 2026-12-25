@@ -25,6 +25,7 @@ from ursina import Entity, Texture, color
 from ursina.shaders import lit_with_shadows_shader
 
 from world.cross_stitch_art import _GRID_H, _GRID_W, _PAL, CROSS_STITCH_THEMES, _build_pattern_grid
+from core.diagnostics import note_swallowed
 
 ART_STYLES: tuple[str, ...] = ("oil", "mosaic")
 
@@ -261,7 +262,7 @@ def get_art_texture(style: str, theme: str) -> Texture:
                 hdr = int(u8.shape[0]).to_bytes(4, "little") + int(u8.shape[1]).to_bytes(4, "little")
                 cfile.write_bytes(zlib.compress(hdr + u8.tobytes(), level=1))
             except Exception:
-                pass
+                note_swallowed()
     tex = _to_texture(rgb, f"art_{style}_{key_theme}")
     _ART_CACHE[key] = tex
     return tex

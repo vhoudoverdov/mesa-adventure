@@ -18,6 +18,7 @@ from core.economy import MERCENARY_COST_SCALE
 from core.inventory import Inventory, InventoryItem
 from core.leveling import CharacterProgression
 from core.stats import BASE_STAT_VALUE, STAT_KEYS, CharacterStats, compute_character_stats
+from core.diagnostics import note_swallowed
 
 
 @dataclass(frozen=True)
@@ -868,10 +869,6 @@ class Mercenary(Humanoid, ABC):
         return self.attack_damage
 
     @property
-    def chase_speed(self) -> float:
-        return self.move_speed
-
-    @property
     def defense(self) -> int:
         total = 0
         for bag in self.inventory.bags:
@@ -969,6 +966,7 @@ class Mercenary(Humanoid, ABC):
             try:
                 w = weapon_from_inventory_item(it)
             except Exception:
+                note_swallowed()
                 continue
             if isinstance(w, RangedWeapon) or not isinstance(w, MeleeWeapon):
                 continue
@@ -1547,6 +1545,7 @@ class HedgeMageMercenary(Mercenary):
         seed: int = 0,
         inventory: Inventory | None = None,
     ) -> None:
+        """Hire the hedge mage: give a starting staff if none is carried and set up slow spell pools and remark timers."""
         if inventory is None:
             from assets.items import make_inventory_item
 
@@ -1644,9 +1643,6 @@ class HedgeMageMercenary(Mercenary):
         return 0.46
 
     # --- grimoire ----------------------------------------------------------
-    @property
-    def known_spell_ids(self) -> tuple[str, ...]:
-        return tuple(self.spell_slots.keys())
 
     def damage_charges(self) -> int:
         """Total remaining uses across his offensive spell pools."""

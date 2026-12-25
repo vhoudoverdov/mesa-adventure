@@ -129,7 +129,7 @@ class Acolyte(Humanoid):
         if not any(m.engaged or m.hp < m.max_hp for m in candidates):
             return []
 
-        target = next((m for m in candidates if not getattr(m, "is_shadow_warded", False)), None)
+        target = next((m for m in candidates if not m.is_shadow_warded), None)
         if target is None:
             return []
 

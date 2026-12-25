@@ -330,56 +330,10 @@ class VirtualExplorerSim:
         dom_act = max(act_counts.items(), key=lambda kv: kv[1])[0] if act_counts else "trade"
         return top_biome, top_n, dom_act
 
-    def sample_crowd_rumor(self, rng: random.Random | None = None) -> str | None:
-        """Short rumor summarizing where the realm's virtual explorers are gathering."""
-        summary = self.crowd_summary()
-        if summary is None:
-            return None
-        biome, count, dom_act = summary
-        if count < max(6, self.pool_size // 12):
-            return None
-        pretty = BIOME_PRETTY.get(biome, biome.replace("_", " ").title())
-        r = rng or self.rng
-        role_word = {
-            "mine": "prospectors",
-            "fish": "anglers",
-            "herb": "foragers",
-            "hunt": "hunters",
-            "trade": "traders",
-        }.get(dom_act, "explorers")
-        frac = count / max(1, len(self.explorers))
-        share_word = "half" if frac >= 0.45 else ("a third of" if frac >= 0.28 else "a good many of")
-        templates = (
-            f"word is {share_word} the {role_word} in the realm are out in {pretty} right now",
-            f"travelers say {pretty} is packed with {role_word} today",
-            f"saw a steady stream of {role_word} heading toward {pretty} since dawn",
-        )
-        return r.choice(templates)
-
     def pop_chat_candidate(self) -> VirtualChatCandidate | None:
         if not self.pending_chats:
             return None
         return self.pending_chats.pop(0)
-
-    def pick_reply_peer(
-        self,
-        exclude_handle: str,
-        biome: str,
-        rng: random.Random | None = None,
-    ) -> VirtualExplorer | None:
-        """Pick a second chat-eligible virtual explorer for a brief 2-beat micro-exchange."""
-        r = rng or self.rng
-        same_biome = [
-            ex for ex in self.explorers
-            if ex.chat_eligible and ex.handle != exclude_handle and ex.current_biome == biome
-        ]
-        if same_biome:
-            return r.choice(same_biome)
-        others = [
-            ex for ex in self.explorers
-            if ex.chat_eligible and ex.handle != exclude_handle
-        ]
-        return r.choice(others) if others else None
 
     def tick_hours(
         self,
@@ -440,6 +394,7 @@ class VirtualExplorerSim:
         res: VirtualTickResult,
         hod: float | None = None,
     ) -> None:
+        """One game hour for one virtual explorer: delve absence, gathering or trading, purse drift and migration."""
         if ex.away_hours > 0.0:
             # Underground on a delve crew: no gathering, migrating or chatting until they return.
             ex.away_hours = max(0.0, ex.away_hours - 1.0)
@@ -566,6 +521,7 @@ class VirtualExplorerSim:
         depleted_biome: bool,
         rng: random.Random,
     ) -> VirtualChatCandidate | None:
+        """Queue a chat line about this explorer's hour, preferring notice claims, then migration, then price news."""
         pretty_cur = BIOME_PRETTY.get(ex.current_biome, ex.current_biome.replace("_", " ").title())
 
         # Priority 1: Just claimed a stale Pinecrest Notice Board posting

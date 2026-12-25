@@ -730,6 +730,7 @@ class FishingSession:
         rng: random.Random | None = None,
         allow_failure: bool = True,
     ) -> tuple[str, CatchResult | None]:
+        """Reel in: land the biting fish, or end the cast if it was early or late. Returns `(message, catch or None)`."""
         if self.state == self.WAITING:
             self.cancel()
             return "Reeled in early—no bite yet.", None

@@ -33,11 +33,12 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         moved = abs(sim.players[1].x - init_pos[0]) + abs(sim.players[1].z - init_pos[1])
         self.assertGreater(moved, 1.0)
 
-        # Waving near Mesa logs our wave & triggers nearby replies in overhead speech bubbles
-        sim.notify_local_player_wave(2.3, -1.2)
-        self.assertTrue(any(m.sender == "You" for m in sim.chat_log))
-        speaking = [p for p in sim.players if p.speech_text and p.speech_until > sim.elapsed]
-        self.assertGreaterEqual(len(speaking), 1)
+        # Waving near a wanderer gets a wave back
+        near = sim.players[1]
+        near.in_tavern, near.state = False, "idle"
+        reacted = sim.notify_local_player_emote("wave", near.x, near.z, reciprocate_chance=1.0)
+        self.assertIn(near, reacted)
+        self.assertEqual(near.active_emote, "wave")
 
         # Catching a non-shiny personal-best logs our catch & triggers cheers from nearby wanderers
         sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, False, is_new_pb=True)
@@ -1378,7 +1379,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
             objectives=[QuestObjective(text="Complete Sunken Sun Tomb", target=1, kind="complete_dungeon", target_id="sun_tomb")],
         )
         self.assertTrue(ql.accept(dungeon_q))
-        _, done_d = ql.record_dungeon_complete("sun_tomb")
+        _, done_d = ql.record_progress("complete_dungeon", target_id="sun_tomb")
         self.assertEqual([q.quest_id for q in done_d], ["q_sun_tomb"])
         ok_d, _, _ = ql.turn_in("q_sun_tomb")
         self.assertTrue(ok_d)
@@ -1620,16 +1621,6 @@ class TestAccumPersistence(unittest.TestCase):
         em2.load_dict(em.to_dict())
         self.assertAlmostEqual(em2._pulse_hours_accum, 7.25)
         self.assertAlmostEqual(em2._arc_hours_accum, 3.5)
-
-    def test_crowd_rumor_has_no_hardcoded_valley(self) -> None:
-        from core.virtual_explorers import VirtualExplorerSim
-
-        sim = VirtualExplorerSim(seed=3)
-        for ex in sim.explorers:
-            ex.current_biome = "taiga"
-        rumor = sim.sample_crowd_rumor()
-        self.assertIsNotNone(rumor)
-        self.assertNotIn("in the valley", rumor)
 
 
 class TestSavedCalendar(unittest.TestCase):

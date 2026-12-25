@@ -312,13 +312,6 @@ class PlayerEffectManager:
     def total_shiny_bonus(self) -> float:
         return sum(e.shiny_bonus for e in self.active.values())
 
-    def spell_cooldown_multiplier(self) -> float:
-        mult = 1.0
-        for e in self.active.values():
-            if e.spell_cd_mult != 1.0:
-                mult *= e.spell_cd_mult
-        return max(0.4, min(1.6, mult))
-
     def total_damage_bonus(self) -> int:
         return sum(e.damage_bonus for e in self.active.values())
 

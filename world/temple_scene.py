@@ -22,6 +22,7 @@ from world.temple_data import (
     TEMPLE_HALF_Z,
     TempleWorldData,
 )
+from world.mesh_utils import lit_box
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
@@ -48,27 +49,10 @@ class TempleScene:
             TownsfolkVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
         ]
 
-    def _box(
-        self,
-        parent: Entity,
-        pos: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        rgb: tuple[int, int, int],
-        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
-        emissive: bool = False,
-    ) -> Entity:
-        return Entity(
-            parent=parent,
-            model="cube",
-            position=pos,
-            scale=scale,
-            rotation=rot,
-            color=color.rgb32(*rgb),
-            shader=unlit_shader if emissive else lit_with_shadows_shader,
-            unlit=emissive,
-        )
+    _box = staticmethod(lit_box)
 
     def _build_architecture(self, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build the temple shell: flagstones, mortared walls, banners and door."""
         hx, hz, cy = TEMPLE_HALF_X, TEMPLE_HALF_Z, TEMPLE_CEIL_Y
         stone_light = (196, 198, 204)
         stone_mid = (162, 166, 174)

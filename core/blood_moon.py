@@ -118,16 +118,16 @@ def local_level_band(monsters: Iterable[Any], x: float, z: float, radius: float 
     lo = hi = None
     r2 = radius * radius
     for m in monsters:
-        if getattr(m, "removed", False) or not getattr(m, "alive", True) or is_blood_moon_monster(m):
+        if m.removed or not m.alive or is_blood_moon_monster(m):
             continue
-        if getattr(m, "family", "") in ("critter", "destructible") or getattr(m, "is_player_ally", False):
+        if m.family in ("critter", "destructible") or m.is_player_ally:
             continue
-        if str(getattr(m, "id", "")).startswith("world_boss") or getattr(m, "species_id", "") == "loot_chest":
+        if str(m.id).startswith("world_boss") or m.species_id == "loot_chest":
             continue
-        dx, dz = getattr(m, "x", 0.0) - x, getattr(m, "z", 0.0) - z
+        dx, dz = m.x - x, m.z - z
         if dx * dx + dz * dz > r2:
             continue
-        lvl = int(getattr(m, "level", 0) or 0)
+        lvl = int(m.level or 0)
         if lvl <= 0:
             continue
         lo = lvl if lo is None else min(lo, lvl)

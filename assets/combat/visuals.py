@@ -119,6 +119,7 @@ class _MagicProjectileVisual:
     """Glowing spinning 3D arcane projectile rendered for any `MagicProjectile` (extensible by `spell_id`)."""
 
     def __init__(self, proj: MagicProjectile, world_root: Entity) -> None:
+        """Build the model for one projectile: a shape per spell (bolt, spear, orb, sky strike, ammunition) in its palette."""
         self.spell_id: str = proj.spell_id
         self.last_pos: tuple[float, float, float] = (proj.x, proj.y, proj.z)
         palette = _SPELL_PROJECTILE_PALETTES.get(proj.spell_id)
@@ -980,6 +981,7 @@ class _CosmicNovaVisual:
             )
 
     def update(self, dt: float) -> bool:
+        """Grow and fade the nova. Returns False once it has expired and been destroyed."""
         self.age += dt
         if self.age >= self.duration:
             destroy(self.root)
@@ -1054,6 +1056,7 @@ class _VoidHazardVisual:
     """Nebulous pitch-black gaping maw / black-hole void expanse on the ground (Adept's Void)."""
 
     def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
+        """Build the void pool: a jagged black disc, an inner funnel rim, shadow wisps and inward-spiralling motes."""
         self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z))
         r = max(0.8, float(hazard.radius))
         self.radius = r
@@ -1358,6 +1361,7 @@ class _ChainLightningVisual:
         )
 
     def sync(self, beam: ChanneledBeam, time_s: float) -> None:
+        """Re-lay the lightning segments between the beam's current origin and target, jittered each call."""
         ox, oy, oz = beam.ox, beam.oy, beam.oz
         tx, ty, tz = beam.tx, beam.ty, beam.tz
         dx, dy, dz = tx - ox, ty - oy, tz - oz
@@ -1505,6 +1509,7 @@ class _WorldItemDropVisual:
     """3D dropped inventory item resting on a tomb floor with a subtle rarity-tinted aura."""
 
     def __init__(self, drop, world_root: Entity) -> None:
+        """Build a dropped item: a rarity-tinted floor beacon under a small model chosen by item category."""
         from assets.items import parse_item_rarity
 
         self.root = Entity(parent=world_root, position=(drop.x, drop.y, drop.z))
@@ -1656,6 +1661,7 @@ class _GroundItemCalloutOverlay:
         self._last_drop_ident: tuple[Any, int] | None = None
 
     def update(self, drop, *, show_ui: bool) -> None:
+        """Float the stat pane and its connector line over the nearest landed drop, or hide them."""
         if not show_ui or drop is None or drop.picked_up or not drop.landed:
             _set_enabled(self.root, False)
             return
@@ -1756,6 +1762,7 @@ class CombatVisualManager:
     """Renders the player's equipped 3D weapon swing, slash trail, active zone monsters, and damage popups."""
 
     def __init__(self) -> None:
+        """Create the roots and pools for the held weapon, slash arc, sparks and the per-object combat visuals."""
         self.world_root = Entity()
         self.ui_root = Entity(parent=camera.ui)
 
@@ -1970,43 +1977,6 @@ class CombatVisualManager:
             destroy(self._status_glyphs.pop(gkey))
         self._frozen_monster_times.pop(mid, None)
 
-    def clear_monsters(self) -> None:
-        for vis in self._monster_visuals.values():
-            self._destroy_monster_visual(vis)
-        self._monster_visuals.clear()
-        for bars in self._restorative_auras.values():
-            for bar in bars:
-                destroy(bar)
-        self._restorative_auras.clear()
-        self._restorative_aura_mode.clear()
-        for rings in self._ward_ring_auras.values():
-            for ring in rings:
-                destroy(ring)
-        self._ward_ring_auras.clear()
-        for cross in self._fervor_cross_auras.values():
-            destroy(cross)
-        self._fervor_cross_auras.clear()
-        for haste_root in self._haste_arrow_auras.values():
-            destroy(haste_root)
-        self._haste_arrow_auras.clear()
-        for slow_root, _ in self._slow_arrow_auras.values():
-            destroy(slow_root)
-        self._slow_arrow_auras.clear()
-        for clk_root in self._stop_clock_auras.values():
-            destroy(clk_root)
-        self._stop_clock_auras.clear()
-        for notes in self._song_note_auras.values():
-            for note in notes:
-                destroy(note)
-        self._song_note_auras.clear()
-        for glyph in self._status_glyphs.values():
-            destroy(glyph)
-        self._status_glyphs.clear()
-        self._frozen_monster_times.clear()
-        self._frozen_player_time = None
-        self.clear_projectiles()
-        self.clear_popups()
-
     def clear_projectiles(self) -> None:
         for bvis in self._bolt_visuals.values():
             bvis.destroy_all()
@@ -2163,6 +2133,7 @@ class CombatVisualManager:
         facing_deg: float,
         player: object | None = None,
     ) -> None:
+        """Pose the held weapon (and off hand) for this frame: rest, swing, thrust, smite, wave or KO."""
         rad = math.radians(facing_deg)
         right_x, right_z = math.cos(rad), -math.sin(rad)
         fwd_x, fwd_z = math.sin(rad), math.cos(rad)
@@ -2456,6 +2427,7 @@ class CombatVisualManager:
         player_is_stopped: bool = False,
         player: object | None = None,
     ) -> None:
+        """Sync every combat visual with the controller's state: weapon, creatures, projectiles, hazards, drops and popups."""
         # 1. Sync active zone monster visuals (avoid rebuilding set when monster list is unchanged!)
         if len(self._monster_visuals) > 0:
             active_ids = {m.id for m in monsters if not m.removed}
@@ -2476,7 +2448,7 @@ class CombatVisualManager:
             if not in_vis_range:
                 existing = self._monster_visuals.get(m.id)
                 if existing is not None:
-                    if dist2 > (evict_r * evict_r) and not getattr(m, "is_player_ally", False):
+                    if dist2 > (evict_r * evict_r) and not m.is_player_ally:
                         self._evict_monster_visual(m.id)
                         continue
                     _set_enabled(existing.root, False)
@@ -2516,7 +2488,7 @@ class CombatVisualManager:
                 mon_plate.enabled = bool(self.ui_root.enabled)
                 new_vis = builder(m, self.world_root, mon_plate)
                 new_vis._name_plate = mon_plate
-                if not getattr(m, "is_mercenary", False) and m.species_id not in (
+                if not m.is_mercenary and m.species_id not in (
                     "ectoplasm",
                     "loot_chest",
                     "machine_elf",
@@ -2526,7 +2498,7 @@ class CombatVisualManager:
 
                     batch_rig_static_bones(new_vis)
                 self._monster_visuals[m.id] = new_vis
-            if m.alive and getattr(m, "is_stopped", False):
+            if m.alive and m.is_stopped:
                 vis_time_s = self._frozen_monster_times.setdefault(m.id, time_s)
             else:
                 self._frozen_monster_times.pop(m.id, None)
@@ -2537,20 +2509,20 @@ class CombatVisualManager:
             set_active_plate(getattr(m_vis, "_name_plate", None))
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
             self._sync_revive_halo(m, m_vis, dt)
-            if not m.alive and not getattr(m, "removed", False):
+            if not m.alive and not m.removed:
                 # Fallen bodies must rest ON the terrain (never clip through) until they disappear.
                 _vis_root = getattr(m_vis, "root", None)
                 _vis_piv = getattr(m_vis, "body_pivot", None)
                 if _vis_root is not None and _vis_piv is not None:
                     rest_on_ground(_vis_root, _vis_piv)
-            if getattr(m, "is_dissipating", False):
+            if m.is_dissipating:
                 for ui_attr in ("hp_bg", "hp_fill", "label_text"):
                     ui_ent = getattr(m_vis, ui_attr, None)
                     if ui_ent is not None:
                         _set_enabled(ui_ent, False)
-            _apply_errand_fade(m_vis, float(getattr(m, "errand_fade", 1.0)), time_s)
-            mat_s = float(getattr(m, "summon_transition_scale", getattr(m, "summon_materialize_scale", 1.0)))
-            if (m.alive or getattr(m, "is_dissipating", False)) and mat_s < 0.999:
+            _apply_errand_fade(m_vis, float(m.errand_fade), time_s)
+            mat_s = float(m.summon_transition_scale)
+            if (m.alive or m.is_dissipating) and mat_s < 0.999:
                 m_vis._was_materializing = True
                 m_vis.root.scale = (mat_s, mat_s, mat_s)
                 sh_ent = getattr(m_vis, "shadow", None)
@@ -2745,13 +2717,13 @@ class CombatVisualManager:
         """Render lightweight orbiting vertical bars for Heal (blue), Regen (green), and Bless (light blue)."""
         if not m.alive:
             mode = ""
-        elif getattr(m, "is_heal_flashing", False):
+        elif m.is_heal_flashing:
             mode = "heal"
-        elif getattr(m, "is_enraged", False):
+        elif m.is_enraged:
             mode = "enrage"
-        elif getattr(m, "is_regenerating", False):
+        elif m.is_regenerating:
             mode = "regen"
-        elif getattr(m, "is_blessed", False):
+        elif m.is_blessed:
             mode = "bless"
         else:
             mode = ""
@@ -2792,7 +2764,7 @@ class CombatVisualManager:
                 style_orbit_bar(bar, mode, i)
                 bar.color = c1 if i % 2 == 0 else c2
 
-        rad = max(0.76, float(getattr(m, "collision_radius", 0.42)) + 0.36)
+        rad = max(0.76, float(m.collision_radius) + 0.36)
         for i, bar in enumerate(bars):
             _set_enabled(bar, True)
             pose_orbit_bar(bar, mode, i, len(bars), m.x, m.y, m.z, time_s, rad)
@@ -2800,7 +2772,7 @@ class CombatVisualManager:
     def _sync_song_notes(self, m: Monster, vis: object, time_s: float) -> None:
         """Flutter two Bardic Song notes above any living party ally under a Song (Lirael's own rig draws hers itself)."""
         notes = self._song_note_auras.get(m.id)
-        singing = bool(m.alive and getattr(m, "active_song_id", "") and not getattr(vis, "_song_notes", None))
+        singing = bool(m.alive and m.active_song_id and not getattr(vis, "_song_notes", None))
         if not singing:
             if notes is not None:
                 for note in notes:
@@ -2815,7 +2787,7 @@ class CombatVisualManager:
                 Entity(parent=root, model="cube", position=(0.030, 0.085, 0.0), scale=(0.022, 0.16, 0.025), color=col, shader=unlit_shader, unlit=True)
                 notes.append(root)
             self._song_note_auras[m.id] = notes
-        rad = max(0.42, float(getattr(m, "collision_radius", 0.42)))
+        rad = max(0.42, float(m.collision_radius))
         top = 1.88 + max(0.0, rad - 0.44) * 2.4  # larger bodies (gargoyle, bear) lift the notes above their heads
         phase = (zlib.crc32(str(m.id).encode("utf-8")) % 97) * 0.07
         for idx, note in enumerate(notes):
@@ -2835,9 +2807,9 @@ class CombatVisualManager:
 
     def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
         """Render rising ward rings on monsters protected by Shadow Ward (violet), Water Ward (azure), or Fire Ward (crimson)."""
-        is_shadow = bool(m.alive and getattr(m, "is_shadow_warded", False))
-        is_water = bool(m.alive and getattr(m, "is_water_warded", False))
-        is_fire = bool(m.alive and getattr(m, "is_fire_warded", False))
+        is_shadow = bool(m.alive and m.is_shadow_warded)
+        is_water = bool(m.alive and m.is_water_warded)
+        is_fire = bool(m.alive and m.is_fire_warded)
         active = is_shadow or is_water or is_fire
         rings = self._ward_ring_auras.get(m.id)
         if not active:
@@ -2878,7 +2850,7 @@ class CombatVisualManager:
 
     def _sync_fervor_aura(self, m: Monster, time_s: float) -> None:
         """Render a glowing crimson-red cross hovering above the head of a monster inspired by Adept's Fervor."""
-        active = bool(m.alive and getattr(m, "is_fervor_inspired", False))
+        active = bool(m.alive and m.is_fervor_inspired)
         cross = self._fervor_cross_auras.get(m.id)
         if not active:
             if cross is not None:
@@ -2894,7 +2866,7 @@ class CombatVisualManager:
 
     def _sync_haste_aura(self, m: Monster, time_s: float) -> None:
         """Render 4 crisp geometric upward-pointing cyan arrows rising briskly on hasted monsters."""
-        active = bool(m.alive and getattr(m, "is_hasted", False))
+        active = bool(m.alive and m.is_hasted)
         hroot = self._haste_arrow_auras.get(m.id)
         if not active:
             if hroot is not None:
@@ -2903,7 +2875,7 @@ class CombatVisualManager:
 
         if hroot is None:
             hroot = Entity(parent=self.world_root, enabled=False)
-            rad = max(0.76, float(getattr(m, "collision_radius", 0.44)) + 0.34)
+            rad = max(0.76, float(m.collision_radius) + 0.34)
             for ax, az, rot_y in ((rad, 0.0, 90), (-rad, 0.0, -90), (0.0, rad, 0), (0.0, -rad, 180)):
                 ar = Entity(parent=hroot, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
                 build_arrow_glyph(
@@ -2921,7 +2893,7 @@ class CombatVisualManager:
 
     def _sync_slow_aura(self, m: Monster, time_s: float) -> None:
         """Render 4 crisp geometric downward-pointing orange arrows descending on slowed monsters (matching player Slow)."""
-        active = bool(m.alive and getattr(m, "is_slowed", False))
+        active = bool(m.alive and m.is_slowed)
         entry = self._slow_arrow_auras.get(m.id)
         if not active:
             if entry is not None:
@@ -2930,7 +2902,7 @@ class CombatVisualManager:
 
         if entry is None:
             sroot = Entity(parent=self.world_root, enabled=False)
-            rad = max(0.76, float(getattr(m, "collision_radius", 0.44)) + 0.34)
+            rad = max(0.76, float(m.collision_radius) + 0.34)
             parts_groups: list[list[Entity]] = []
             for ax, az, rot_y in ((rad, 0.0, 90), (-rad, 0.0, -90), (0.0, rad, 0), (0.0, -rad, 180)):
                 ar = Entity(parent=sroot, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
@@ -2961,7 +2933,7 @@ class CombatVisualManager:
 
     def _sync_status_auras(self, m: Monster, time_s: float) -> None:
         """Poison bubbles, frailty shards, silence seal, sleep Zs, dread eyes and charm hearts over afflicted monsters."""
-        hy = float(getattr(m, "overhead_fx_height", 2.34))
+        hy = float(m.overhead_fx_height)
         for kind, attr in self._STATUS_GLYPH_ATTRS:
             key = (m.id, kind)
             glyph = self._status_glyphs.get(key)
@@ -2977,7 +2949,7 @@ class CombatVisualManager:
 
     def _sync_stop_clock_aura(self, m: Monster) -> None:
         """Suspend a completely frozen white-and-black analog clock above a stopped target's head."""
-        active = bool(m.alive and float(getattr(m, "stop_timer", 0.0)) > 0.0)  # Lullaby shows Zs instead of the clock
+        active = bool(m.alive and float(m.stop_timer) > 0.0)  # Lullaby shows Zs instead of the clock
         clk = self._stop_clock_auras.get(m.id)
         if not active:
             if clk is not None:
@@ -2989,6 +2961,6 @@ class CombatVisualManager:
             self._stop_clock_auras[m.id] = clk
 
         _set_enabled(clk, True)
-        hy = float(getattr(m, "overhead_fx_height", 2.34))
+        hy = float(m.overhead_fx_height)
         clk.position = (m.x, m.y + hy, m.z)
         clk.rotation = (0.0, 0.0, 0.0)

@@ -138,21 +138,13 @@ def affinity_for(species_id: str, family: str = "") -> dict[Element, float]:
     return {el: mult for el, mult in out.items() if abs(mult - 1.0) > 1e-9}
 
 
-def weaknesses_for(species_id: str, family: str = "") -> dict[Element, float]:
-    return {el: m for el, m in affinity_for(species_id, family).items() if m > 1.0}
-
-
-def resistances_for(species_id: str, family: str = "") -> dict[Element, float]:
-    return {el: m for el, m in affinity_for(species_id, family).items() if m < 1.0}
-
-
 def monster_affinity(monster) -> dict[Element, float]:
-    return affinity_for(getattr(monster, "species_id", ""), getattr(monster, "family", ""))
+    return affinity_for(monster.species_id, monster.family)
 
 
 def _frail_peel(monster, mult: float) -> float:
     """Hex of Frailty strips most of a resistance: the multiplier moves 75% of the way back to 1.0."""
-    if mult < 1.0 and float(getattr(monster, "frailty_timer", 0.0) or 0.0) > 0.0:
+    if mult < 1.0 and float(monster.frailty_timer or 0.0) > 0.0:
         return mult + (1.0 - mult) * 0.75
     return mult
 
@@ -180,10 +172,10 @@ def incoming_elemental_multiplier(ally, damage_type: str | None) -> float:
     if el is None or ally is None:
         return 1.0
     mult = float(monster_affinity(ally).get(el, 1.0))
-    ward = (getattr(ally, "element_wards", None) or {}).get(el.value)
+    ward = (ally.element_wards or {}).get(el.value)
     if ward and ward[0] > 0.0:
         mult *= 1.0 - min(0.75, 0.25 * ward[1])
-    song_res = float(getattr(ally, "song_resist_bonus", 0.0) or 0.0)
+    song_res = float(ally.song_resist_bonus or 0.0)
     if song_res > 0.0 and el.value in SONG_RESIST_ELEMENTS:
         mult *= 1.0 - min(0.75, song_res)
     return mult
@@ -273,26 +265,26 @@ def apply_elemental_hit(
     el = element_of(damage_type)
     hook_note = ""
     response = getattr(monster, "magic_hit_response", None)  # form-shifters (Ectoplasm) react to magic by form
-    if response is not None and getattr(monster, "alive", True):
+    if response is not None and monster.alive:
         dmg, hook_note = response(dmg, damage_type)
-    if el is None or monster is None or not getattr(monster, "alive", True):
+    if el is None or monster is None or not monster.alive:
         return ElementalHit(dmg, 1.0, hook_note)
     mult = _frail_peel(monster, float(monster_affinity(monster).get(el, 1.0)))
     scaled = max(1, int(round(dmg * mult))) if mult != 1.0 else dmg
-    name = str(getattr(monster, "name", "the foe"))
+    name = str(monster.name)
     notes: list[str] = []
     if mult > 1.0:
         notes.append(f"{name} is weak to {ELEMENT_LABELS[el]}! (x{mult:g})")
     elif mult < 1.0:
         notes.append(f"{name} resists {ELEMENT_LABELS[el]} (x{mult:g})")
     if el is Element.HOLY:
-        fam = str(getattr(monster, "family", "")).lower()
+        fam = str(monster.family).lower()
         if fam == "undead" and mult > 1.0:
             r = rng or random
-            if r.random() < TURN_UNDEAD_CHANCE and not getattr(monster, "is_player_ally", False):
+            if r.random() < TURN_UNDEAD_CHANCE and not monster.is_player_ally:
                 monster.trigger_flee(from_x, from_z, duration=TURN_UNDEAD_SECONDS)
                 notes.append(f"{name} is Turned and flees the holy light!")
-        elif fam == "fiend" and mult > 1.0 and not getattr(monster, "is_player_ally", False):
+        elif fam == "fiend" and mult > 1.0 and not monster.is_player_ally:
             _banish(monster)
             notes.append(f"{name} is Banished: its enchantments are stripped and it staggers!")
     if hook_note:
@@ -305,7 +297,7 @@ def _banish(monster) -> None:
     for attr in ("enrage_timer", "haste_timer", "bless_timer", "fervor_timer", "shadow_ward_timer", "water_ward_timer", "fire_ward_timer"):
         if hasattr(monster, attr):
             setattr(monster, attr, 0.0)
-    getattr(monster, "element_wards", {}).clear()
+    monster.element_wards.clear()
     if hasattr(monster, "slow_timer"):
         monster.slow_timer = max(float(monster.slow_timer), BANISH_SLOW_SECONDS)
-        monster.slow_speed_multiplier = min(float(getattr(monster, "slow_speed_multiplier", 1.0)), BANISH_SLOW_MULT)
+        monster.slow_speed_multiplier = min(float(monster.slow_speed_multiplier), BANISH_SLOW_MULT)

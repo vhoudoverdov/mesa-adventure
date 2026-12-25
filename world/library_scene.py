@@ -25,6 +25,7 @@ from world.library_data import (
 )
 from world.book_rows import BookRowMeshBuilder, get_book_atlas, pick_row_window
 from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
+from world.mesh_utils import lit_box
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
@@ -66,25 +67,7 @@ class LibraryScene:
         )
         release_static_mesh_buffers(mesh)
 
-    def _box(
-        self,
-        parent: Entity,
-        pos: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        rgb: tuple[int, int, int],
-        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
-        emissive: bool = False,
-    ) -> Entity:
-        return Entity(
-            parent=parent,
-            model="cube",
-            position=pos,
-            scale=scale,
-            rotation=rot,
-            color=color.rgb32(*rgb),
-            shader=unlit_shader if emissive else lit_with_shadows_shader,
-            unlit=emissive,
-        )
+    _box = staticmethod(lit_box)
 
     def _add_bookshelf(
         self,
@@ -196,6 +179,7 @@ class LibraryScene:
                     cur_y += st_t + 0.004
 
     def _build_architecture(self, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build the library shell: flagstones, carpet, walls, wainscot and roof beams."""
         hx, hz, cy = LIBRARY_HALF_X, LIBRARY_HALF_Z, LIBRARY_CEIL_Y
         stone_a = (116, 114, 110)
         stone_b = (104, 102, 98)

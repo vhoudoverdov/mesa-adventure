@@ -38,6 +38,7 @@ import math
 import random
 from dataclasses import dataclass
 from typing import Any
+from core.diagnostics import note_swallowed
 
 # --- Bounds ------------------------------------------------------------------------------------------------
 ITEM_FACTOR_MIN = 0.55           # the taste multiplier never takes more than ~45% off ...
@@ -526,6 +527,7 @@ class ItemMarket:
                 try:
                     inv = make_inventory_item(ids[i % len(ids)], rng=self.rng)
                 except Exception:
+                    note_swallowed()
                     continue
                 self.lots.append(self._make_lot(inv, self.rng.choice(PATRONS).patron_id))
         self.lots.sort(key=lambda l: -l.value)
@@ -592,6 +594,7 @@ class ItemMarket:
         return mod_t, roll_t, aff
 
     def _step_hour(self) -> None:
+        """One market hour: age fads, drift collector tastes, make virtual trades and cool listed lots."""
         rng = self.rng
         # 1. Fads age out; a new one occasionally starts (at most two at once).
         for ad in self.fads:

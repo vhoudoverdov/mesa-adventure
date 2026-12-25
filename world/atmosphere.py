@@ -478,6 +478,7 @@ class AtmosphereController:
         campfire_coords: list[tuple[float, float, float]],
         shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]],
     ) -> None:
+        """Create the sky, sun, moon, stars, clouds of light and campfire and shrine lights."""
         self._outdoor_enabled: bool = True
         self.shadows_enabled: bool = True  # the player's [F2] setting (`PlayerProfile.sun_shadows`)
         self.blood_moon: float = 0.0  # 0..1 Blood Moon redness, set each frame by `main.py` (core/blood_moon.py)
@@ -693,6 +694,7 @@ class AtmosphereController:
         return dome, mesh, elevs
 
     def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
+        """Set sky, sun, moon, fog and campfire light for the time of day and the biome around `anchor_pos`."""
         if not self._outdoor_enabled:
             h_bucket = int((time_of_day % 24.0) * 4.0)
             if self._cached_indoor_sky is None or h_bucket != self._cached_indoor_hour_bucket:

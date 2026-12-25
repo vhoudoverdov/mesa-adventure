@@ -114,6 +114,7 @@ class ExplorerTradeUI:
         self._cmp_root: Any = None
 
     def _ensure_built(self) -> None:
+        """Build the trade window (their offer above, yours below, coin and confirm buttons) on first use."""
         if self._built:
             return
         self._built = True
@@ -685,6 +686,7 @@ class ExplorerTradeUI:
             self._confirm_text.color = color.rgb32(182, 166, 144)
 
     def update(self) -> None:
+        """Per-frame upkeep of an open trade: window dragging, dragging items back out and hover state."""
         if not self.is_open or self.session is None:
             return
         from ursina import mouse, window
@@ -779,6 +781,7 @@ class ExplorerTradeUI:
         return True
 
     def handle_click(self) -> bool:
+        """Route a left click to the close, cancel, confirm, coin or shelf control under the pointer. True if used."""
         if not self.is_open or self.session is None:
             return False
         from ursina import mouse

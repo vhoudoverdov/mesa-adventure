@@ -113,6 +113,7 @@ from world.overworld_data import (
     sample_terrain_height,
     sample_water_level,
 )
+from core.diagnostics import note_swallowed
 
 
 CHUNK_SIZE = 34.0
@@ -251,7 +252,7 @@ def _unit_cone_model(sides: int = 7) -> str | Mesh:
             _UNIT_CONE_CACHE[sides] = name
             return name
     except Exception:
-        pass
+        note_swallowed()
     return _flat_cone_mesh(sides=sides, radius=1.0, height=1.0)
 
 
@@ -291,7 +292,7 @@ def _unit_ellipsoid_model(segs: int = 8, rings: int = 4) -> str | Mesh:
             _UNIT_ELLIPSOID_CACHE[key] = name
             return name
     except Exception:
-        pass
+        note_swallowed()
     return _faceted_ellipsoid_mesh(1.0, 1.0, 1.0, segs=segs, rings=rings)
 
 
@@ -423,6 +424,7 @@ class WorldScene:
     """Constructs and animates the expansive Ursina 3D world backed by WorldData."""
 
     def __init__(self, world_data: WorldData, initial_pos: tuple[float, float] = (0.0, 0.0)) -> None:
+        """Set up terrain and prop streaming, clouds, fixtures and effects, from the prop cache when it is current."""
         self.data = world_data
         self.root = Entity()
         self._skip_static_props: bool = False
@@ -674,7 +676,7 @@ class WorldScene:
                     json.dump({"chunks": manifest, "colliders": static_colliders or []}, mfh)
                 os.replace(tmp_m, fin_m)
             except Exception:
-                pass
+                note_swallowed()
 
         if chunk_roots:
             _bulk_destroy_subtree_entities(chunk_roots, recursive=True, deferred_dead_ids=dead_ids)
@@ -1200,6 +1202,7 @@ class WorldScene:
         palette_idx: int = 0,
         tall_tiers: bool = False,
     ) -> None:
+        """Plant one pine (trunk, root flare and needle tiers), skipping spots under water."""
         ty = float(sample_terrain_height(tx, tz))
         if ty < float(sample_water_level(tx, tz)) + 0.14:
             return
@@ -2074,6 +2077,25 @@ class WorldScene:
         self._clouds.append((piv, speed, up_batch, under_batch))
 
     def _populate_props(self) -> None:
+        """Place every biome's static props, in order.
+
+        The builders share one generator and draw from it in turn, so reordering them moves scattered props.
+        """
+        rng = self._props_mesa()
+        self._props_borderlands(rng)
+        self._props_valley(rng)
+        self._props_alpine(rng)
+        self._props_taiga(rng)
+        self._props_prairie(rng)
+        self._props_dwarven(rng)
+        self._props_fen(rng)
+        self._props_badlands(rng)
+        self._props_coast(rng)
+        self._props_hollow(rng)
+        self._props_caldera(rng)
+
+    def _props_mesa(self):
+        """Scatter the props of the Red-Rock Mesa."""
         # =====================================================================
         # 1. RED-ROCK MESA CANYON (South-Central: around (0, 2))
         # =====================================================================
@@ -2216,11 +2238,10 @@ class WorldScene:
             (-26.7, -23.7, 20.0, False),
         ):
             self._add_longhorn_skull(sx, sz, rot_deg=rot_d, with_ribs=ribs)
+        return rng
 
-        # =====================================================================
-        # 2. SCENIC TRANSITIONAL BORDERLANDS (Mixed Foothill Trees)
-        # =====================================================================
-
+    def _props_borderlands(self, rng):
+        """Scatter the props of the mixed foothill trees between biomes."""
         # Transitional pines & warm autumn broadleaf trees along the Prairie -> Valley & Prairie -> Alpine foothills
         for k in range(30):
             tx = float(rng.uniform(-22.0, 30.0))
@@ -2237,6 +2258,8 @@ class WorldScene:
             sc = float(rng.uniform(0.70, 1.85))
             self._add_pine(tx, tz, sc=sc, snow=(tx > 86.0), palette_idx=k, tall_tiers=(sc > 1.35))
 
+    def _props_valley(self, rng):
+        """Scatter the props of the Emerald Pine Valley."""
         # =====================================================================
         # 3. EMERALD PINE VALLEY (Far North: around (-6, 82))
         # =====================================================================
@@ -2320,6 +2343,8 @@ class WorldScene:
             fz = vz + float(rng.uniform(-18.0, 22.0))
             self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.45)), variant=k % 3)
 
+    def _props_alpine(self, rng):
+        """Scatter the props of the Alpine Snow Peaks."""
         # =====================================================================
         # 4. ALPINE SNOW PEAKS (Far East-NE: around (82, 54))
         # =====================================================================
@@ -2675,9 +2700,12 @@ class WorldScene:
             fz = az + float(rng.uniform(-18.0, 20.0))
             self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.35)), variant=3)
 
+    def _props_taiga(self, rng):
+        """Scatter the props of the Boreal Taiga."""
         # =====================================================================
         # 5. BOREAL TAIGA (Far SE: snow-covered forest extending South from Alpine Peaks!)
         # =====================================================================
+        ax, az = ALPINE_CENTER  # the spruce corridor runs down from the Alpine peaks
         tx, tz = TAIGA_CENTER
         t_creek_x = tx + 1.8 + 2.6 * math.sin(-1.5 * 0.16)
         t_bridge_y = WATER_LEVEL_TAIGA + 0.44
@@ -2754,6 +2782,8 @@ class WorldScene:
             fz = tz + float(rng.uniform(-24.0, 24.0))
             self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.30)), variant=3)
 
+    def _props_prairie(self, rng):
+        """Scatter the props of the Golden Prairie."""
         # =====================================================================
         # 6. GOLDEN PRAIRIE (Oregon-Trail wildflower grassland separating Mesa from cooler biomes!)
         # =====================================================================
@@ -2874,6 +2904,8 @@ class WorldScene:
                 continue
             self._add_broadleaf_tree(tx_p, tz_p, sc=float(rng.uniform(0.85, 1.45)), palette_idx=(0 if k % 2 == 0 else 3))
 
+    def _props_dwarven(self, rng):
+        """Scatter the props of the Dwarven Mountains."""
         # =====================================================================
         # 7. DWARVEN MOUNTAINS (Expansive SW Mountain Range ~2x Mesa size!)
         # =====================================================================
@@ -2997,6 +3029,8 @@ class WorldScene:
             r_rgb = (96, 100, 110) if k % 3 == 0 else ((122, 116, 110) if k % 3 == 1 else (78, 82, 92))
             self._box((rx_d, ry_d + 0.16 * rsc, rz_d), (0.68 * rsc, 0.36 * rsc, 0.56 * rsc), r_rgb, rot_y=float(rng.uniform(0, 180)))
 
+    def _props_fen(self, rng):
+        """Scatter the props of the Lantern Fen."""
         # =====================================================================
         # 8. LANTERN FEN (NW: Boardwalk Network, Stilt-House, Sunken Bell-Shrine, Bog-Witch Clearing & Mist)
         # =====================================================================
@@ -3103,6 +3137,8 @@ class WorldScene:
                 if k % 3 == 0:
                     self._box((lpx, WATER_LEVEL_FEN + 0.11, lpz), (0.22, 0.12, 0.22), (248, 178, 214), emissive=True)
 
+    def _props_badlands(self, rng):
+        """Scatter the props of the Petrified Badlands."""
         # =====================================================================
         # 9. PETRIFIED BADLANDS (West: Fossilized Forest & Steaming Geyser Basin)
         # =====================================================================
@@ -3144,6 +3180,8 @@ class WorldScene:
                 self._box((mx_o + side * 0.10, my_o + 1.56, mz_o), (0.42, 0.38, 0.46), (236, 228, 206), rot_y=side * -22)
                 self._box((mx_o + side * 0.10, my_o + 1.58, mz_o + 0.22), (0.24, 0.10, 0.08), (255, 178, 56), emissive=True)
 
+    def _props_coast(self, rng):
+        """Scatter the props of the Coral Cove."""
         # =====================================================================
         # 10. CORAL COVE (South: Lighthouse, Fishing Pier, Shipwreck & Coral)
         # =====================================================================
@@ -3384,6 +3422,8 @@ class WorldScene:
         gr_piv_u = Entity(parent=self._static_parent(gr_x, gr_z, emissive=True), position=(gr_x, gr_y, gr_z), rotation_y=GROTTO_EXTERIOR_ROT)
         emit_smugglers_grotto_exterior(self._make_exterior_emitter(gr_piv, gr_piv_u))
 
+    def _props_hollow(self, rng):
+        """Scatter the props of the Mushroom Hollow."""
         # =====================================================================
         # 11. MUSHROOM HOLLOW (SE: Bioluminescent Giant Toadstools & Stone Circle)
         # =====================================================================
@@ -3460,6 +3500,8 @@ class WorldScene:
             if k % 3 == 0:
                 self._add_ground_mushroom((gx_o + 0.30, gy_o + 0.01, gz_o + 0.24), 0.22, 0.10, 0.28, cap_rgb)
 
+    def _props_caldera(self, rng):
+        """Scatter the props of the Obsidian Caldera."""
         # =====================================================================
         # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Emberforge & Shattered Keep)
         # =====================================================================
@@ -5793,6 +5835,7 @@ class WorldScene:
             curb_minus: tuple[tuple[float, float], ...] = (),
             curb_plus: tuple[tuple[float, float], ...] = (),
         ) -> None:
+            """Lay one straight run of fen boardwalk: piles, stringers and planks."""
             # Recessed dark sub-deck stringer beams + submerged swamp pilings (strictly below deck planks)
             y_joist_c = fen_by - 0.085
             joist_h = 0.090  # y in [fen_by - 0.130, fen_by - 0.040]
@@ -7175,6 +7218,7 @@ class WorldScene:
             edge_inset: float = 0.030,
             skip_center_rect: tuple[float, float, float, float] | None = None,
         ) -> None:
+            """Lay one pad of Crownwatch paving: grout bed, stones and optional curbs."""
             # Recessed dark stone-grout bed: y in [sy - 0.030, sy + 0.050]
             self._box((cx, sy + 0.010, cz), (sx_pad, 0.080, sz_pad), grout_rgb, ground=True)
             if run_axis == "z":
@@ -8641,6 +8685,7 @@ class WorldScene:
         show_npc_ui: bool = True,
         view_scale: float = 1.0,
     ) -> None:
+        """Stream chunks, cull distant props and animate the overworld's live effects around the player."""
         px, pz = player_pos
         if self._stale_props or self._stale_terrain:
             self._refresh_stale_chunk()

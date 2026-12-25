@@ -46,6 +46,8 @@ from world.tavern_data import (
     TavernWindow,
     TavernWorldData,
 )
+from assets.monsters.visuals._common import _world_to_ui
+from world.mesh_utils import lit_box
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
@@ -60,22 +62,11 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
-def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
-    p_cam = camera.get_relative_point(scene, Point3(world_pos.x, world_pos.y, world_pos.z))
-    if p_cam.z <= 0.35:
-        return None
-    p2d = Point2()
-    if not camera.lens.project(p_cam, p2d):
-        return None
-    if abs(p2d.x) > 1.05 or abs(p2d.y) > 1.05:
-        return None
-    return (float(p2d.x) * window.aspect_ratio * 0.5, float(p2d.y) * 0.5)
-
-
 class TavernNPCVisual:
     """Articulated blocky 3D tavern character + crisp screen-space nameplate & speech bubble."""
 
     def __init__(self, npc: TavernNPC, world_root: Entity, ui_root: Entity) -> None:
+        """Build a tavern patron's rig, nameplate and speech bubble."""
         self.npc = npc
         self.root = Entity(parent=world_root)
         self.body_pivot = Entity(parent=self.root)
@@ -292,6 +283,7 @@ class TavernWindowVisual:
     """Recessed exterior window diorama with simulated live Emerald Valley vistas & sliding curtains."""
 
     def __init__(self, win: TavernWindow, parent: Entity) -> None:
+        """Build one guest-room window and the live sky, stars and clouds seen through it."""
         self.win = win
         self._phase = float(win.room_number) * 1.73
         self._north_view = win.facing == "S"  # North outer wall looks North toward Alpine Peaks
@@ -756,27 +748,10 @@ class TavernScene:
         ]
         self._synced_occupancy_version = self.data.occupancy_version
 
-    def _box(
-        self,
-        parent: Entity,
-        pos: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        rgb: tuple[int, int, int],
-        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
-        emissive: bool = False,
-    ) -> Entity:
-        return Entity(
-            parent=parent,
-            model="cube",
-            position=pos,
-            scale=scale,
-            rotation=rot,
-            color=color.rgb32(*rgb),
-            shader=unlit_shader if emissive else lit_with_shadows_shader,
-            unlit=emissive,
-        )
+    _box = staticmethod(lit_box)
 
     def _build_architecture(self, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build the inn: both floors, walls, stairs, bar and fittings."""
         hx, hz = TAVERN_HALF_X, TAVERN_HALF_Z
         y1, y2, cy = FLOOR1_Y, FLOOR2_Y, CEIL_Y
 

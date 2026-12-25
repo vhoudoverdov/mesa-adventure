@@ -631,8 +631,8 @@ class TombRoomSpec:
                     float(m.home_z),
                     float(m.y),
                     m.temperament,
-                    float(getattr(m, "_initial_facing_deg", m.facing_deg)),
-                    int(getattr(m, "_spawn_seed", 0)),
+                    float(m._initial_facing_deg),
+                    int(m._spawn_seed),
                     (
                         {"is_locked": True, "trap": getattr(m, "trap", DEFAULT_LOCKED_CHEST_TRAP)}
                         if getattr(m, "was_locked", False)
@@ -640,7 +640,7 @@ class TombRoomSpec:
                     ),
                 )
                 for m in self.monsters
-                if not getattr(m, "is_player_ally", False)
+                if not m.is_player_ally
             ]
 
     def reset_room(self) -> list[Monster]:
@@ -652,7 +652,7 @@ class TombRoomSpec:
         preserved_allies = [
             m
             for m in self.monsters
-            if getattr(m, "is_player_ally", False) and m.alive and not m.removed
+            if m.is_player_ally and m.alive and not m.removed
         ]
         self.monsters = [
             spawn_monster(
@@ -686,8 +686,8 @@ class TombRoomSpec:
             1
             for m in self.monsters
             if m.alive
-            and not getattr(m, "is_player_ally", False)
-            and getattr(m, "family", "") not in NON_REQUIRED_ROOM_FAMILIES
+            and not m.is_player_ally
+            and m.family not in NON_REQUIRED_ROOM_FAMILIES
         )
 
     @property
@@ -759,6 +759,7 @@ class TombDungeon:
         self.theme: str = theme
         self.compass_room_id: int | None = compass_room_id
         self.has_compass: bool = True
+        self.cleared_rooms: set[int] = set()  # rooms already reported to the living-dungeon sim this delve
         self._by_grid: dict[tuple[int, int], TombRoomSpec] = {(r.grid_x, r.grid_z): r for r in rooms}
         self.room_history: list[tuple[int, str]] = []
 
@@ -791,7 +792,7 @@ class TombDungeon:
         seen_ids: set[str] = set()
         all_allies: list[Monster] = []
         for ally in list(extracted_allies) + list(extra_allies or ()):
-            if ally is None or not ally.alive or ally.removed or not getattr(ally, "is_player_ally", False):
+            if ally is None or not ally.alive or ally.removed or not ally.is_player_ally:
                 continue
             if ally.id in seen_ids:
                 continue
@@ -845,13 +846,6 @@ class TombDungeon:
             return "Crownwatch Catacombs"
         return "Sunken Sun Tomb"
 
-    def obtain_compass(self) -> bool:
-        """Unlock the per-dungeon Tomb Compass (resets whenever a new TombDungeon is generated)."""
-        if self.has_compass:
-            return False
-        self.has_compass = True
-        return True
-
     def get_room(self, room_id: int) -> TombRoomSpec:
         return self.rooms[room_id]
 
@@ -870,9 +864,6 @@ class TombDungeon:
         if tgt.visited:
             return False
         return True
-
-    def room_at_grid(self, gx: int, gz: int) -> TombRoomSpec | None:
-        return self._by_grid.get((gx, gz))
 
     def explored_rooms(self) -> list[TombRoomSpec]:
         return [r for r in self.rooms if r.visited]
@@ -907,37 +898,7 @@ class TombDungeon:
         doors_map[0]["S"] = OVERWORLD_EXIT_ID
         reserved_outside = (0, -1)
 
-        # 2. Grow a connected N-block 2D dungeon polyomino via randomized branching frontier
-        for rid in range(1, n):
-            candidates: list[tuple[int, str, int, int]] = []
-            weights: list[float] = []
-            for u, (ux, uz) in enumerate(coords):
-                if len(doors_map[u]) >= 4:
-                    continue
-                for d in CARDINAL_DIRS:
-                    if d in doors_map[u]:
-                        continue
-                    ox, oz = DIR_OFFSETS[d]
-                    nx, nz = ux + ox, uz + oz
-                    if (nx, nz) == reserved_outside or (nx, nz) in coord_to_id:
-                        continue
-                    # Count already-occupied neighbors (favor branching corridors over one solid blob)
-                    adj_n = sum(
-                        1 for ad in CARDINAL_DIRS
-                        if (nx + DIR_OFFSETS[ad][0], nz + DIR_OFFSETS[ad][1]) in coord_to_id
-                    )
-                    w = 3.2 if adj_n == 1 else (1.4 if adj_n == 2 else 0.45)
-                    # Gently encourage north/sideways growth while keeping the map compact
-                    if abs(nx) <= 4 and -1 <= nz <= 7:
-                        w *= 1.6
-                    candidates.append((u, d, nx, nz))
-                    weights.append(w)
-
-            u, d, nx, nz = rng.choices(candidates, weights=weights, k=1)[0]
-            coords.append((nx, nz))
-            coord_to_id[(nx, nz)] = rid
-            doors_map[u][d] = rid
-            doors_map[rid][DIR_OPPOSITE[d]] = u
+        cls._grow_room_grid(coord_to_id, coords, doors_map, n, reserved_outside, rng)
 
         # 3. Add extra loop doors between spatially adjacent grid blocks (~40% of remaining pairs)
         adj_pairs: list[tuple[int, str, int]] = []
@@ -1115,508 +1076,23 @@ class TombDungeon:
                     ]
                 rng.shuffle(spawn_slots)
                 if theme == "shattered_keep":
-                    # Volcanic Shattered Keep holds cohesive Orc & Goblin warbands: Banner Shamans, Sappers, Orcs & Goblins!
-                    if archetype == "sun_sanctum":
-                        keep_roster = ["banner_shaman", "keep_sapper", "orc", "goblin"]
-                    elif depth >= 4 and rid % 3 == 0:
-                        keep_roster = ["banner_shaman", "orc", "keep_sapper"]
-                    elif rid % 5 == 1:
-                        keep_roster = ["banner_shaman", "orc", "goblin"]
-                    elif rid % 5 == 2:
-                        keep_roster = ["keep_sapper", "orc", "orc"]
-                    elif rid % 5 == 3:
-                        keep_roster = ["banner_shaman", "keep_sapper", "goblin"]
-                    elif rid % 5 == 4:
-                        keep_roster = ["keep_sapper", "goblin", "goblin"]
-                    elif rng.random() < 0.85:
-                        keep_roster = [rng.choice(["banner_shaman", "keep_sapper", "orc"]), rng.choice(["keep_sapper", "orc", "goblin"])]
-                    else:
-                        keep_roster = []
-
-                    # Now and then a Magma ooze creeps in alongside the warband (own RNG so layouts don't shift)
-                    if archetype != "sun_sanctum" and random.Random(seed * 1009 + rid).random() < 0.22:
-                        keep_roster.append("magma")
-
-                    for m_i, sp_id in enumerate(keep_roster[: len(spawn_slots)]):
-                        mx, mz = spawn_slots[m_i]
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
-                            continue
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id=sp_id,
-                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament="aggressive",
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 31 + m_i,
-                            )
-                        )
+                    cls._spawn_shattered_keep(seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "the_ossuary":
-                    # The Ossuary holds Petrified Badlands guardians: Petrified Golems, Dread Skulls, Ogres & Ogre Mages!
-                    if archetype == "sun_sanctum":
-                        ossuary_roster = ["petrified_golem", "ogre_mage", "dread_skull"]
-                    elif rid % 5 == 1:
-                        ossuary_roster = ["petrified_golem", "dread_skull"]
-                    elif rid % 5 == 2:
-                        ossuary_roster = ["ogre_mage", "ogre", "dread_skull"]
-                    elif rid % 5 == 3:
-                        ossuary_roster = ["dread_skull", "dread_skull", "ogre"]
-                    elif rid % 5 == 4:
-                        ossuary_roster = ["petrified_golem", "ogre_mage"]
-                    elif rng.random() < 0.88:
-                        ossuary_roster = [
-                            rng.choice(["petrified_golem", "ogre", "ogre_mage"]),
-                            rng.choice(["dread_skull", "ogre", "dread_skull"]),
-                        ]
-                    else:
-                        ossuary_roster = []
-
-                    for m_i, sp_id in enumerate(ossuary_roster[: len(spawn_slots)]):
-                        mx, mz = spawn_slots[m_i]
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
-                            continue
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id=sp_id,
-                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament="aggressive",
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 37 + m_i,
-                            )
-                        )
+                    cls._spawn_the_ossuary(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "smugglers_grotto":
-                    # Tidal sea-cavern filled with Barnacled Hulks, Sea Hags, Drowned Deckhands, Pirates, Seaweed & Crabs!
-                    if archetype == "sun_sanctum":
-                        grotto_roster = ["barnacled_hulk", "sea_hag", "drowned_deckhand", "seaweed"]
-                    elif rid % 4 == 0:
-                        grotto_roster = ["barnacled_hulk", "sea_hag", "seaweed"]
-                    elif rid % 4 == 1:
-                        grotto_roster = ["drowned_deckhand", "sea_hag", "seaweed"]
-                    elif rid % 4 == 2:
-                        grotto_roster = ["pirate", "drowned_deckhand", "seaweed", "crab"]
-                    else:
-                        grotto_roster = (
-                            ["barnacled_hulk", "pirate", "crab"]
-                            if rng.random() < 0.65
-                            else ["sea_hag", "drowned_deckhand", "seaweed"]
-                        )
-
-                    hostile_grotto = {"pirate", "barnacled_hulk", "sea_hag", "drowned_deckhand"}
-                    for m_i, sp_id in enumerate(grotto_roster[: len(spawn_slots)]):
-                        mx, mz = spawn_slots[m_i]
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.6):
-                            continue
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id=sp_id,
-                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament="aggressive" if sp_id in hostile_grotto else "passive",
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 37 + m_i,
-                            )
-                        )
+                    cls._spawn_smugglers_grotto(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "astral_realm":
-                    # Astral Realm: Overseer & Tesseract (Fiend) + Ozone, Ink Blot, Quicksilver & Cosmic Tear (Ooze)
-                    clear_slots = [
-                        (mx, mz)
-                        for mx, mz in spawn_slots
-                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
-                    ]
-                    if clear_slots:
-                        room_species: list[str] = []
-                        if archetype == "sun_sanctum":
-                            room_species = ["arch_tesseract", "cosmic_tear", "overseer"][: len(clear_slots)]
-                        elif rid in (4, 8):
-                            room_species = ["quicksilver", "ozone", "ink_blot"][: len(clear_slots)]
-                        elif rid in (6, 15):
-                            room_species = ["echo_shade", "ozone", "ink_blot"][: len(clear_slots)]
-                        elif rid in (12, 18):
-                            room_species = ["cosmic_tear", "quicksilver", "tesseract"][: len(clear_slots)]
-                        elif rng.random() < 0.88:
-                            deep_room = rid >= 9
-                            fiend_pool = ["overseer", "tesseract", "echo_shade"] if deep_room else ["overseer", "echo_shade"]
-                            ooze_pool = (
-                                ["ozone", "ink_blot", "quicksilver", "cosmic_tear"]
-                                if deep_room
-                                else ["ozone", "ink_blot", "quicksilver"]
-                            )
-                            if len(clear_slots) >= 2 and rng.random() < 0.56:
-                                room_species.append(rng.choice(fiend_pool))
-                                n_oz = 2 if (len(clear_slots) >= 3 and rng.random() < 0.55) else 1
-                                for _ in range(n_oz):
-                                    room_species.append(rng.choice(ooze_pool))
-                            else:
-                                n_oz = 2 if (len(clear_slots) >= 2 and rng.random() < 0.58) else 1
-                                for _ in range(n_oz):
-                                    room_species.append(rng.choice(ooze_pool))
-                        if (
-                            archetype != "sun_sanctum"
-                            and room_species
-                            and len(room_species) < len(clear_slots)
-                            and "machine_elf" not in room_species
-                            and (rid in (3, 10) or rid % 5 == 2)
-                        ):
-                            room_species.append("machine_elf")
-                        for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
-                            rm_monsters.append(
-                                spawn_monster(
-                                    species_id=sp_id,
-                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                    x=round(mx, 2),
-                                    z=round(mz, 2),
-                                    y=0.0,
-                                    temperament="aggressive",
-                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                    seed=seed + rid * 41 + m_i,
-                                )
-                            )
+                    cls._spawn_astral_realm(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "forsaken_chapel":
-                    # Populated with Forsaken Chapel denizens:
-                    # Acolytes, Hierophants, Censer-Bearers, Candelabra Wraiths, Sconce-Crawlers,
-                    # Brimstone Imps (<= 1/room), Soot Imps, Seers, and Chapel Guardians.
-                    n_mobs = 4 if archetype == "sun_sanctum" else (3 if rng.random() < 0.56 else (2 if rng.random() < 0.85 else 1))
-                    clear_slots: list[tuple[float, float]] = [
-                        (mx, mz)
-                        for mx, mz in spawn_slots[: max(n_mobs, 1)]
-                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
-                    ]
-                    if n_mobs > 0 and clear_slots:
-                        if archetype == "sun_sanctum":
-                            # High Altar: Censer-Bearer vanguard, Candelabra Wraith, Hierophant, plus Sconce-Crawler ambush!
-                            room_species = ["censer_bearer", "candelabra_wraith", "hierophant", "sconce_crawler"][: len(clear_slots)]
-                        else:
-                            room_species = []
-                            # Candelabra Wraith: floating tarnished-brass candelabra whose 5 candles snuff as it casts
-                            if rng.random() < 0.36:
-                                room_species.append("candelabra_wraith")
-                            # Sconce-Crawler: disguised 3-candle votive dish that unfolds iron spider legs on approach
-                            if len(room_species) < len(clear_slots) and rng.random() < 0.42:
-                                room_species.append("sconce_crawler")
-                            # Brimstone Imps show up somewhat commonly (~34% of rooms), always solitary w.r.t. other Brimstone Imps
-                            has_brimstone = False
-                            if len(room_species) < len(clear_slots) and rng.random() < 0.34:
-                                room_species.append("brimstone_imp")
-                                has_brimstone = True
-                            # Soot Imps: playful black imps that can pair with a Brimstone Imp for hijinx OR spawn independently
-                            if len(room_species) < len(clear_slots):
-                                soot_chance = 0.40 if has_brimstone else 0.22
-                                if rng.random() < soot_chance:
-                                    room_species.append("soot_imp")
-                            # Seer: uncommon floating eldritch eyeball (at most 1 per room)
-                            if len(room_species) < len(clear_slots) and rng.random() < 0.16:
-                                room_species.append("seer")
-                            # Chapel Guardian: winged stone gargoyle (can spawn with other monsters, NEVER with another gargoyle!)
-                            if len(room_species) < len(clear_slots) and rng.random() < 0.24:
-                                room_species.append("chapel_guardian")
-                            # Fill remaining slots with Acolytes, Censer-Bearers, Sconce-Crawlers, and Hierophants
-                            while len(room_species) < len(clear_slots):
-                                is_last = len(room_species) == len(clear_slots) - 1
-                                if is_last and len(clear_slots) >= 2 and "hierophant" not in room_species and rng.random() < 0.45:
-                                    room_species.append("hierophant")
-                                else:
-                                    room_species.append(
-                                        rng.choices(
-                                            ["acolyte", "censer_bearer", "sconce_crawler", "candelabra_wraith"],
-                                            weights=[0.38, 0.32, 0.16, 0.14],
-                                            k=1,
-                                        )[0]
-                                    )
-                            rng.shuffle(room_species)
-
-                        for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
-                            rm_monsters.append(
-                                spawn_monster(
-                                    species_id=sp_id,
-                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                    x=round(mx, 2),
-                                    z=round(mz, 2),
-                                    y=0.0,
-                                    temperament="aggressive",
-                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                    seed=seed + rid * 43 + m_i,
-                                )
-                            )
-                    # Ambient Church Mice: random groups of 1-3 skittering around Forsaken Chapel rooms
-                    if rid > 0 and rng.random() < 0.56:
-                        n_mice = rng.randint(1, 3)
-                        base_mx = rng.uniform(-hx + 2.4, hx - 2.4)
-                        base_mz = rng.uniform(-hz + 2.4, hz - 2.4)
-                        if _is_clear_of_doors(base_mx, base_mz, hx, hz, rm_doors, clearance=2.2):
-                            for mi in range(n_mice):
-                                mx_m = max(-hx + 1.6, min(hx - 1.6, base_mx + rng.uniform(-0.85, 0.85)))
-                                mz_m = max(-hz + 1.6, min(hz - 1.6, base_mz + rng.uniform(-0.85, 0.85)))
-                                rm_monsters.append(
-                                    spawn_monster(
-                                        species_id="church_mouse",
-                                        monster_id=f"{theme}_r{rid:02d}_church_mouse_{mi}",
-                                        x=round(mx_m, 2),
-                                        z=round(mz_m, 2),
-                                        y=0.0,
-                                        temperament="passive",
-                                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                        seed=seed + rid * 71 + mi * 13,
-                                    )
-                                )
+                    cls._spawn_forsaken_chapel(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "crownwatch_catacombs":
-                    # Crownwatch Catacombs: end-game Dwellers, acid-vial-throwing Embalmed, star-sniping Gravesteppers
-                    # and form-shifting Ectoplasm oozes are the common enemies, in mixed groups of 1-5; a stationary
-                    # Crimson Congregation (five tiny pleading acolytes buffing the room) sporadically joins, max one per room.
-                    if archetype == "sun_sanctum":
-                        n_dwellers = rng.randint(3, 5)
-                    else:
-                        n_dwellers = rng.choices([1, 2, 3, 4, 5], weights=[0.30, 0.28, 0.22, 0.12, 0.08], k=1)[0]
-                    dweller_slots = list(spawn_slots) + [
-                        (-hx * 0.64, -hz * 0.04),
-                        (hx * 0.64, hz * 0.04),
-                        (hx * 0.04, hz * 0.64),
-                        (-hx * 0.04, -hz * 0.64),
-                    ]
-                    # Sporadic Crimson Congregation: at most ONE per room (never the entry room), on its own RNG.
-                    cong_rng = random.Random(seed * 104729 + rid * 211)
-                    want_congregation = bool(rid > 0 and cong_rng.random() < (0.5 if archetype == "sun_sanctum" else 0.20))
-                    if want_congregation:
-                        n_dwellers = min(n_dwellers, 4)  # keep the room at <= 5 monsters in total
-                    placed = 0
-                    used_slots: list[tuple[float, float]] = []
-                    # Separate RNG so the Dweller/Embalmed split never perturbs the dungeon layout rolls.
-                    mix_rng = random.Random(seed * 7919 + rid * 131)
-                    # Rooms hold one end-game species or a mix: the three mobs spawn independently.
-                    room_mix = mix_rng.choices(
-                        ["dweller", "embalmed", "gravestepper", "ectoplasm", "mixed"],
-                        weights=[0.22, 0.16, 0.16, 0.16, 0.30],
-                        k=1,
-                    )[0]
-                    for mx, mz in dweller_slots:
-                        if placed >= n_dwellers:
-                            break
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
-                            continue
-                        if room_mix != "mixed":
-                            species = room_mix
-                        else:
-                            species = mix_rng.choice(("dweller", "embalmed", "gravestepper", "ectoplasm"))
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id=species,
-                                monster_id=f"{theme}_r{rid:02d}_{species}_{placed}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament="aggressive",
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 47 + placed,
-                            )
-                        )
-                        used_slots.append((mx, mz))
-                        placed += 1
-                    if want_congregation:
-                        free = [
-                            (mx, mz)
-                            for mx, mz in reversed(dweller_slots)
-                            if (mx, mz) not in used_slots and _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
-                        ]
-                        if free:
-                            cx, cz = free[0]
-                            rm_monsters.append(
-                                spawn_monster(
-                                    species_id="congregation",
-                                    monster_id=f"{theme}_r{rid:02d}_congregation_0",
-                                    x=round(cx, 2),
-                                    z=round(cz, 2),
-                                    y=0.0,
-                                    temperament="aggressive",
-                                    facing_deg=round(cong_rng.uniform(-180.0, 180.0), 1),
-                                    seed=seed + rid * 61,
-                                )
-                            )
+                    cls._spawn_crownwatch_catacombs(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "desecrated_fane":
-                    # Desecrated Fane: eerie drowned belfry haunted by elusive geometric Machine Elves
-                    clear_slots = [
-                        (mx, mz)
-                        for mx, mz in spawn_slots
-                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
-                    ]
-                    if clear_slots:
-                        if archetype == "sun_sanctum":
-                            n_elves = min(2, len(clear_slots))
-                        elif rid in (2, 7, 13) or rng.random() < 0.45:
-                            n_elves = 2 if (len(clear_slots) >= 2 and depth >= 4 and rng.random() < 0.35) else 1
-                        else:
-                            n_elves = 0
-                        for m_i, (mx, mz) in enumerate(clear_slots[:n_elves]):
-                            rm_monsters.append(
-                                spawn_monster(
-                                    species_id="machine_elf",
-                                    monster_id=f"{theme}_r{rid:02d}_machine_elf_{m_i}",
-                                    x=round(mx, 2),
-                                    z=round(mz, 2),
-                                    y=0.0,
-                                    temperament="aggressive",
-                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                    seed=seed + rid * 53 + m_i,
-                                )
-                            )
-                        # Cobalt Demons: pudgy magic-reflecting fiends lurk in the remaining free spots
-                        # (never in the entry narthex; the Sanctum is always guarded by one).
-                        demon_slots = clear_slots[n_elves:]
-                        if rid > 0 and demon_slots:
-                            if archetype == "sun_sanctum":
-                                n_demons = 1
-                            elif rng.random() < 0.42:
-                                n_demons = 2 if (len(demon_slots) >= 2 and depth >= 4 and rng.random() < 0.30) else 1
-                            else:
-                                n_demons = 0
-                            for d_i, (mx, mz) in enumerate(demon_slots[:n_demons]):
-                                rm_monsters.append(
-                                    spawn_monster(
-                                        species_id="cobalt_demon",
-                                        monster_id=f"{theme}_r{rid:02d}_cobalt_demon_{d_i}",
-                                        x=round(mx, 2),
-                                        z=round(mz, 2),
-                                        y=0.0,
-                                        temperament="aggressive",
-                                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                        seed=seed + rid * 59 + d_i,
-                                    )
-                                )
+                    cls._spawn_desecrated_fane(seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "echoing_caverns":
-                    # Echoing Caverns (Sunken Runeforge Hold of Ironpeak):
-                    # Depth-paced Dwarven ecosystem led by Zombie Dwarves (>=14 across the 25 rooms),
-                    # Crazed Dwarven Miners, Sconce Crawlers, Keep Sappers, Cobalt Demons, and
-                    # awakened Runeforge Sentinels guarding the deep smelter vaults & Eternal Anvil!
-                    clear_slots = [
-                        (mx, mz)
-                        for mx, mz in spawn_slots
-                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
-                    ]
-                    if archetype == "sun_sanctum":
-                        sanctum_roster = ["runeforge_sentinel", "zombie_dwarf", "zombie_dwarf"]
-                        for m_i, (mx, mz) in enumerate(clear_slots[: len(sanctum_roster)]):
-                            sp_id = sanctum_roster[m_i]
-                            rm_monsters.append(
-                                spawn_monster(
-                                    species_id=sp_id,
-                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                    x=round(mx, 2),
-                                    z=round(mz, 2),
-                                    y=0.0,
-                                    temperament="aggressive",
-                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                    seed=seed + rid * 31 + m_i,
-                                )
-                            )
-                    elif rid > 0 and clear_slots:
-                        r_dens = rng.random()
-                        if depth >= 4:
-                            n_mon = 3 if r_dens < 0.34 else (2 if r_dens < 0.84 else 1)
-                        elif depth >= 2:
-                            n_mon = 2 if r_dens < 0.62 else (1 if r_dens < 0.92 else 0)
-                        else:
-                            n_mon = 2 if r_dens < 0.35 else (1 if r_dens < 0.88 else 0)
-                        has_sentinel_in_room = False
-                        for m_i, (mx, mz) in enumerate(clear_slots[:n_mon]):
-                            if m_i == 0:
-                                # Guarantee strong Zombie Dwarf backbone across the hold
-                                sp_id = (
-                                    "zombie_dwarf"
-                                    if rng.random() < 0.72
-                                    else ("dwarven_miner" if depth <= 3 else "cobalt_demon")
-                                )
-                            else:
-                                if depth >= 4:
-                                    pool = ["zombie_dwarf", "keep_sapper", "cobalt_demon", "dwarven_miner"]
-                                    wts = [0.38, 0.20, 0.22, 0.20]
-                                    if not has_sentinel_in_room:
-                                        pool.append("runeforge_sentinel")
-                                        wts.append(0.24)
-                                    sp_id = rng.choices(pool, weights=wts, k=1)[0]
-                                elif depth >= 2:
-                                    sp_id = rng.choices(
-                                        ["zombie_dwarf", "dwarven_miner", "sconce_crawler", "cobalt_demon"],
-                                        weights=[0.46, 0.24, 0.18, 0.12],
-                                        k=1,
-                                    )[0]
-                                else:
-                                    sp_id = rng.choices(
-                                        ["zombie_dwarf", "sconce_crawler", "dwarven_miner"],
-                                        weights=[0.62, 0.22, 0.16],
-                                        k=1,
-                                    )[0]
-                            if sp_id == "runeforge_sentinel":
-                                has_sentinel_in_room = True
-                            rm_monsters.append(
-                                spawn_monster(
-                                    species_id=sp_id,
-                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                    x=round(mx, 2),
-                                    z=round(mz, 2),
-                                    y=0.0,
-                                    temperament="aggressive",
-                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                    seed=seed + rid * 31 + m_i,
-                                )
-                            )
+                    cls._spawn_echoing_caverns(seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 else:
-                    r_dens = rng.random()
-                    if archetype == "sun_sanctum":
-                        n_mon = 3
-                    else:
-                        n_mon = 3 if r_dens < 0.38 else (2 if r_dens < 0.86 else (1 if r_dens < 0.96 else 0))
-
-                    valid_slots = [
-                        (mx, mz)
-                        for mx, mz in spawn_slots[:n_mon]
-                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
-                    ]
-                    has_cleric_in_room = False
-                    for m_i, (mx, mz) in enumerate(valid_slots):
-                        if True:
-                            # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon;
-                            # Undead Clerics can spawn alone occasionally but strongly prefer multi-monster rooms to buff/heal allies.
-                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.70) else "passive"
-                            cleric_w = 0.0 if has_cleric_in_room else (0.12 if len(valid_slots) >= 2 else 0.03)
-                            if archetype == "sun_sanctum":
-                                sp_id = ("mummy", "ghost", "undead_cleric", "mage")[min(m_i, 3)]
-                            elif archetype in ("obelisk_chamber", "sunken_mosaic"):
-                                sp_id = rng.choices(
-                                    ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
-                                    weights=[0.22, 0.23, 0.19, 0.17, 0.09, cleric_w],
-                                    k=1,
-                                )[0]
-                            elif archetype in ("catacomb_vault", "oasis_grotto"):
-                                sp_id = rng.choices(
-                                    ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
-                                    weights=[0.25, 0.21, 0.18, 0.21, 0.07, cleric_w],
-                                    k=1,
-                                )[0]
-                            else:
-                                sp_id = rng.choices(
-                                    ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
-                                    weights=[0.21, 0.21, 0.21, 0.19, 0.08, cleric_w],
-                                    k=1,
-                                )[0]
-                            if sp_id == "undead_cleric":
-                                has_cleric_in_room = True
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id=sp_id,
-                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament=temp,
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 31 + m_i,
-                            )
-                        )
+                    cls._spawn_sun_tomb(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
 
             # Sunken Sun Tomb density: usually one more dead in each ordinary chamber, again with their own
             # RNG so the base roster and room layouts above stay as they were.
@@ -1698,50 +1174,7 @@ class TombDungeon:
             # Final Room (Sanctum of the Sun Idol): spawn a breakable Metal Loot Chest + Return Portal to Room 0!
             return_portal_pos: tuple[float, float] | None = None
             if archetype == "sun_sanctum":
-                # Pick two prominent clear spotlight spots on non-door axes first (with clean diagonal fallbacks)
-                preferred_spots: list[tuple[float, float]] = []
-                for d_key, pt in (
-                    ("N", (0.0, 5.4)),
-                    ("S", (0.0, -5.4)),
-                    ("E", (5.4, 0.0)),
-                    ("W", (-5.4, 0.0)),
-                ):
-                    if d_key not in rm_doors:
-                        preferred_spots.append(pt)
-                preferred_spots.extend([(-7.4, 0.0), (7.4, 0.0), (0.0, 5.8), (0.0, -5.8)])
-
-                chosen_spots: list[tuple[float, float]] = []
-                for sx, sz in preferred_spots:
-                    if not _is_clear_of_doors(sx, sz, hx, hz, rm_doors, clearance=3.2):
-                        continue
-                    if any((sx - px) ** 2 + (sz - pz) ** 2 < 2.6 ** 2 for px, pz in pillars):
-                        continue
-                    if any((sx - bx) ** 2 + (sz - bz) ** 2 < 2.2 ** 2 for bx, bz in braziers):
-                        continue
-                    if any((sx - cx) ** 2 + (sz - cz) ** 2 < 4.0 ** 2 for cx, cz in chosen_spots):
-                        continue
-                    chosen_spots.append((sx, sz))
-                    if len(chosen_spots) == 2:
-                        break
-
-                chest_x, chest_z = chosen_spots[0] if len(chosen_spots) >= 1 else (0.0, 5.4)
-                portal_x, portal_z = chosen_spots[1] if len(chosen_spots) >= 2 else (-5.6, 0.0)
-                return_portal_pos = (round(portal_x, 2), round(portal_z, 2))
-
-                # Face the chest toward the Golden Sun Idol / room center
-                chest_yaw = math.degrees(math.atan2(-chest_x, -chest_z))
-                rm_monsters.append(
-                    spawn_monster(
-                        species_id="loot_chest",
-                        monster_id=f"{theme}_r{rid:02d}_loot_chest",
-                        x=round(chest_x, 2),
-                        z=round(chest_z, 2),
-                        y=0.0,
-                        temperament="passive",
-                        facing_deg=round(chest_yaw, 1),
-                        seed=seed + rid * 97,
-                    )
-                )
+                return_portal_pos = cls._furnish_sanctum(seed, theme, braziers, hx, hz, pillars, rid, rm_doors, rm_monsters, return_portal_pos)
             elif rid > 0:
                 # Sporadic locked & trapped chest (low chance in non-entry, non-final tomb rooms;
                 # dedicated per-room RNG keeps all existing room/monster seeds unchanged).
@@ -1794,7 +1227,7 @@ class TombDungeon:
             # Gently push any monster spawn clear of toppled pillars or off-center focal colliders
             for m in rm_monsters:
                 mx, mz = float(m.x), float(m.z)
-                mrad = float(getattr(m, "collision_radius", 0.55)) + 0.15
+                mrad = float(m.collision_radius) + 0.15
                 for _ in range(2):
                     for ox, oz, orad in layout_colliders:
                         dx = mx - ox
@@ -1856,6 +1289,620 @@ class TombDungeon:
 
         # The dungeon compass is always active as a persistent HUD feature (never looted from chests).
         return cls(rooms=rooms, seed=seed, compass_room_id=None, theme=theme)
+
+    @classmethod
+    def _grow_room_grid(cls, coord_to_id, coords, doors_map, n, reserved_outside, rng):
+        """Grow the connected polyomino of rooms by randomized branching."""
+        # 2. Grow a connected N-block 2D dungeon polyomino via randomized branching frontier
+        for rid in range(1, n):
+            candidates: list[tuple[int, str, int, int]] = []
+            weights: list[float] = []
+            for u, (ux, uz) in enumerate(coords):
+                if len(doors_map[u]) >= 4:
+                    continue
+                for d in CARDINAL_DIRS:
+                    if d in doors_map[u]:
+                        continue
+                    ox, oz = DIR_OFFSETS[d]
+                    nx, nz = ux + ox, uz + oz
+                    if (nx, nz) == reserved_outside or (nx, nz) in coord_to_id:
+                        continue
+                    # Count already-occupied neighbors (favor branching corridors over one solid blob)
+                    adj_n = sum(
+                        1 for ad in CARDINAL_DIRS
+                        if (nx + DIR_OFFSETS[ad][0], nz + DIR_OFFSETS[ad][1]) in coord_to_id
+                    )
+                    w = 3.2 if adj_n == 1 else (1.4 if adj_n == 2 else 0.45)
+                    # Gently encourage north/sideways growth while keeping the map compact
+                    if abs(nx) <= 4 and -1 <= nz <= 7:
+                        w *= 1.6
+                    candidates.append((u, d, nx, nz))
+                    weights.append(w)
+
+            u, d, nx, nz = rng.choices(candidates, weights=weights, k=1)[0]
+            coords.append((nx, nz))
+            coord_to_id[(nx, nz)] = rid
+            doors_map[u][d] = rid
+            doors_map[rid][DIR_OPPOSITE[d]] = u
+
+    @classmethod
+    def _furnish_sanctum(cls, seed, theme, braziers, hx, hz, pillars, rid, rm_doors, rm_monsters, return_portal_pos):
+        """Place the guardian and hoard of the final sanctum room."""
+        # Pick two prominent clear spotlight spots on non-door axes first (with clean diagonal fallbacks)
+        preferred_spots: list[tuple[float, float]] = []
+        for d_key, pt in (
+            ("N", (0.0, 5.4)),
+            ("S", (0.0, -5.4)),
+            ("E", (5.4, 0.0)),
+            ("W", (-5.4, 0.0)),
+        ):
+            if d_key not in rm_doors:
+                preferred_spots.append(pt)
+        preferred_spots.extend([(-7.4, 0.0), (7.4, 0.0), (0.0, 5.8), (0.0, -5.8)])
+
+        chosen_spots: list[tuple[float, float]] = []
+        for sx, sz in preferred_spots:
+            if not _is_clear_of_doors(sx, sz, hx, hz, rm_doors, clearance=3.2):
+                continue
+            if any((sx - px) ** 2 + (sz - pz) ** 2 < 2.6 ** 2 for px, pz in pillars):
+                continue
+            if any((sx - bx) ** 2 + (sz - bz) ** 2 < 2.2 ** 2 for bx, bz in braziers):
+                continue
+            if any((sx - cx) ** 2 + (sz - cz) ** 2 < 4.0 ** 2 for cx, cz in chosen_spots):
+                continue
+            chosen_spots.append((sx, sz))
+            if len(chosen_spots) == 2:
+                break
+
+        chest_x, chest_z = chosen_spots[0] if len(chosen_spots) >= 1 else (0.0, 5.4)
+        portal_x, portal_z = chosen_spots[1] if len(chosen_spots) >= 2 else (-5.6, 0.0)
+        return_portal_pos = (round(portal_x, 2), round(portal_z, 2))
+
+        # Face the chest toward the Golden Sun Idol / room center
+        chest_yaw = math.degrees(math.atan2(-chest_x, -chest_z))
+        rm_monsters.append(
+            spawn_monster(
+                species_id="loot_chest",
+                monster_id=f"{theme}_r{rid:02d}_loot_chest",
+                x=round(chest_x, 2),
+                z=round(chest_z, 2),
+                y=0.0,
+                temperament="passive",
+                facing_deg=round(chest_yaw, 1),
+                seed=seed + rid * 97,
+            )
+        )
+        return return_portal_pos
+
+    @classmethod
+    def _spawn_shattered_keep(cls, seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one shattered keep room with its monsters."""
+        # Volcanic Shattered Keep holds cohesive Orc & Goblin warbands: Banner Shamans, Sappers, Orcs & Goblins!
+        if archetype == "sun_sanctum":
+            keep_roster = ["banner_shaman", "keep_sapper", "orc", "goblin"]
+        elif depth >= 4 and rid % 3 == 0:
+            keep_roster = ["banner_shaman", "orc", "keep_sapper"]
+        elif rid % 5 == 1:
+            keep_roster = ["banner_shaman", "orc", "goblin"]
+        elif rid % 5 == 2:
+            keep_roster = ["keep_sapper", "orc", "orc"]
+        elif rid % 5 == 3:
+            keep_roster = ["banner_shaman", "keep_sapper", "goblin"]
+        elif rid % 5 == 4:
+            keep_roster = ["keep_sapper", "goblin", "goblin"]
+        elif rng.random() < 0.85:
+            keep_roster = [rng.choice(["banner_shaman", "keep_sapper", "orc"]), rng.choice(["keep_sapper", "orc", "goblin"])]
+        else:
+            keep_roster = []
+
+        # Now and then a Magma ooze creeps in alongside the warband (own RNG so layouts don't shift)
+        if archetype != "sun_sanctum" and random.Random(seed * 1009 + rid).random() < 0.22:
+            keep_roster.append("magma")
+
+        for m_i, sp_id in enumerate(keep_roster[: len(spawn_slots)]):
+            mx, mz = spawn_slots[m_i]
+            if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                continue
+            rm_monsters.append(
+                spawn_monster(
+                    species_id=sp_id,
+                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                    x=round(mx, 2),
+                    z=round(mz, 2),
+                    y=0.0,
+                    temperament="aggressive",
+                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                    seed=seed + rid * 31 + m_i,
+                )
+            )
+
+    @classmethod
+    def _spawn_the_ossuary(cls, seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one the ossuary room with its monsters."""
+        # The Ossuary holds Petrified Badlands guardians: Petrified Golems, Dread Skulls, Ogres & Ogre Mages!
+        if archetype == "sun_sanctum":
+            ossuary_roster = ["petrified_golem", "ogre_mage", "dread_skull"]
+        elif rid % 5 == 1:
+            ossuary_roster = ["petrified_golem", "dread_skull"]
+        elif rid % 5 == 2:
+            ossuary_roster = ["ogre_mage", "ogre", "dread_skull"]
+        elif rid % 5 == 3:
+            ossuary_roster = ["dread_skull", "dread_skull", "ogre"]
+        elif rid % 5 == 4:
+            ossuary_roster = ["petrified_golem", "ogre_mage"]
+        elif rng.random() < 0.88:
+            ossuary_roster = [
+                rng.choice(["petrified_golem", "ogre", "ogre_mage"]),
+                rng.choice(["dread_skull", "ogre", "dread_skull"]),
+            ]
+        else:
+            ossuary_roster = []
+
+        for m_i, sp_id in enumerate(ossuary_roster[: len(spawn_slots)]):
+            mx, mz = spawn_slots[m_i]
+            if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                continue
+            rm_monsters.append(
+                spawn_monster(
+                    species_id=sp_id,
+                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                    x=round(mx, 2),
+                    z=round(mz, 2),
+                    y=0.0,
+                    temperament="aggressive",
+                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                    seed=seed + rid * 37 + m_i,
+                )
+            )
+
+    @classmethod
+    def _spawn_smugglers_grotto(cls, seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one smugglers grotto room with its monsters."""
+        # Tidal sea-cavern filled with Barnacled Hulks, Sea Hags, Drowned Deckhands, Pirates, Seaweed & Crabs!
+        if archetype == "sun_sanctum":
+            grotto_roster = ["barnacled_hulk", "sea_hag", "drowned_deckhand", "seaweed"]
+        elif rid % 4 == 0:
+            grotto_roster = ["barnacled_hulk", "sea_hag", "seaweed"]
+        elif rid % 4 == 1:
+            grotto_roster = ["drowned_deckhand", "sea_hag", "seaweed"]
+        elif rid % 4 == 2:
+            grotto_roster = ["pirate", "drowned_deckhand", "seaweed", "crab"]
+        else:
+            grotto_roster = (
+                ["barnacled_hulk", "pirate", "crab"]
+                if rng.random() < 0.65
+                else ["sea_hag", "drowned_deckhand", "seaweed"]
+            )
+
+        hostile_grotto = {"pirate", "barnacled_hulk", "sea_hag", "drowned_deckhand"}
+        for m_i, sp_id in enumerate(grotto_roster[: len(spawn_slots)]):
+            mx, mz = spawn_slots[m_i]
+            if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.6):
+                continue
+            rm_monsters.append(
+                spawn_monster(
+                    species_id=sp_id,
+                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                    x=round(mx, 2),
+                    z=round(mz, 2),
+                    y=0.0,
+                    temperament="aggressive" if sp_id in hostile_grotto else "passive",
+                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                    seed=seed + rid * 37 + m_i,
+                )
+            )
+
+    @classmethod
+    def _spawn_astral_realm(cls, seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one astral realm room with its monsters."""
+        # Astral Realm: Overseer & Tesseract (Fiend) + Ozone, Ink Blot, Quicksilver & Cosmic Tear (Ooze)
+        clear_slots = [
+            (mx, mz)
+            for mx, mz in spawn_slots
+            if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
+        ]
+        if clear_slots:
+            room_species: list[str] = []
+            if archetype == "sun_sanctum":
+                room_species = ["arch_tesseract", "cosmic_tear", "overseer"][: len(clear_slots)]
+            elif rid in (4, 8):
+                room_species = ["quicksilver", "ozone", "ink_blot"][: len(clear_slots)]
+            elif rid in (6, 15):
+                room_species = ["echo_shade", "ozone", "ink_blot"][: len(clear_slots)]
+            elif rid in (12, 18):
+                room_species = ["cosmic_tear", "quicksilver", "tesseract"][: len(clear_slots)]
+            elif rng.random() < 0.88:
+                deep_room = rid >= 9
+                fiend_pool = ["overseer", "tesseract", "echo_shade"] if deep_room else ["overseer", "echo_shade"]
+                ooze_pool = (
+                    ["ozone", "ink_blot", "quicksilver", "cosmic_tear"]
+                    if deep_room
+                    else ["ozone", "ink_blot", "quicksilver"]
+                )
+                if len(clear_slots) >= 2 and rng.random() < 0.56:
+                    room_species.append(rng.choice(fiend_pool))
+                    n_oz = 2 if (len(clear_slots) >= 3 and rng.random() < 0.55) else 1
+                    for _ in range(n_oz):
+                        room_species.append(rng.choice(ooze_pool))
+                else:
+                    n_oz = 2 if (len(clear_slots) >= 2 and rng.random() < 0.58) else 1
+                    for _ in range(n_oz):
+                        room_species.append(rng.choice(ooze_pool))
+            if (
+                archetype != "sun_sanctum"
+                and room_species
+                and len(room_species) < len(clear_slots)
+                and "machine_elf" not in room_species
+                and (rid in (3, 10) or rid % 5 == 2)
+            ):
+                room_species.append("machine_elf")
+            for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id=sp_id,
+                        monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                        x=round(mx, 2),
+                        z=round(mz, 2),
+                        y=0.0,
+                        temperament="aggressive",
+                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                        seed=seed + rid * 41 + m_i,
+                    )
+                )
+
+    @classmethod
+    def _spawn_forsaken_chapel(cls, seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one forsaken chapel room with its monsters."""
+        # Populated with Forsaken Chapel denizens:
+        # Acolytes, Hierophants, Censer-Bearers, Candelabra Wraiths, Sconce-Crawlers,
+        # Brimstone Imps (<= 1/room), Soot Imps, Seers, and Chapel Guardians.
+        n_mobs = 4 if archetype == "sun_sanctum" else (3 if rng.random() < 0.56 else (2 if rng.random() < 0.85 else 1))
+        clear_slots: list[tuple[float, float]] = [
+            (mx, mz)
+            for mx, mz in spawn_slots[: max(n_mobs, 1)]
+            if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
+        ]
+        if n_mobs > 0 and clear_slots:
+            if archetype == "sun_sanctum":
+                # High Altar: Censer-Bearer vanguard, Candelabra Wraith, Hierophant, plus Sconce-Crawler ambush!
+                room_species = ["censer_bearer", "candelabra_wraith", "hierophant", "sconce_crawler"][: len(clear_slots)]
+            else:
+                room_species = []
+                # Candelabra Wraith: floating tarnished-brass candelabra whose 5 candles snuff as it casts
+                if rng.random() < 0.36:
+                    room_species.append("candelabra_wraith")
+                # Sconce-Crawler: disguised 3-candle votive dish that unfolds iron spider legs on approach
+                if len(room_species) < len(clear_slots) and rng.random() < 0.42:
+                    room_species.append("sconce_crawler")
+                # Brimstone Imps show up somewhat commonly (~34% of rooms), always solitary w.r.t. other Brimstone Imps
+                has_brimstone = False
+                if len(room_species) < len(clear_slots) and rng.random() < 0.34:
+                    room_species.append("brimstone_imp")
+                    has_brimstone = True
+                # Soot Imps: playful black imps that can pair with a Brimstone Imp for hijinx OR spawn independently
+                if len(room_species) < len(clear_slots):
+                    soot_chance = 0.40 if has_brimstone else 0.22
+                    if rng.random() < soot_chance:
+                        room_species.append("soot_imp")
+                # Seer: uncommon floating eldritch eyeball (at most 1 per room)
+                if len(room_species) < len(clear_slots) and rng.random() < 0.16:
+                    room_species.append("seer")
+                # Chapel Guardian: winged stone gargoyle (can spawn with other monsters, NEVER with another gargoyle!)
+                if len(room_species) < len(clear_slots) and rng.random() < 0.24:
+                    room_species.append("chapel_guardian")
+                # Fill remaining slots with Acolytes, Censer-Bearers, Sconce-Crawlers, and Hierophants
+                while len(room_species) < len(clear_slots):
+                    is_last = len(room_species) == len(clear_slots) - 1
+                    if is_last and len(clear_slots) >= 2 and "hierophant" not in room_species and rng.random() < 0.45:
+                        room_species.append("hierophant")
+                    else:
+                        room_species.append(
+                            rng.choices(
+                                ["acolyte", "censer_bearer", "sconce_crawler", "candelabra_wraith"],
+                                weights=[0.38, 0.32, 0.16, 0.14],
+                                k=1,
+                            )[0]
+                        )
+                rng.shuffle(room_species)
+
+            for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id=sp_id,
+                        monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                        x=round(mx, 2),
+                        z=round(mz, 2),
+                        y=0.0,
+                        temperament="aggressive",
+                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                        seed=seed + rid * 43 + m_i,
+                    )
+                )
+        # Ambient Church Mice: random groups of 1-3 skittering around Forsaken Chapel rooms
+        if rid > 0 and rng.random() < 0.56:
+            n_mice = rng.randint(1, 3)
+            base_mx = rng.uniform(-hx + 2.4, hx - 2.4)
+            base_mz = rng.uniform(-hz + 2.4, hz - 2.4)
+            if _is_clear_of_doors(base_mx, base_mz, hx, hz, rm_doors, clearance=2.2):
+                for mi in range(n_mice):
+                    mx_m = max(-hx + 1.6, min(hx - 1.6, base_mx + rng.uniform(-0.85, 0.85)))
+                    mz_m = max(-hz + 1.6, min(hz - 1.6, base_mz + rng.uniform(-0.85, 0.85)))
+                    rm_monsters.append(
+                        spawn_monster(
+                            species_id="church_mouse",
+                            monster_id=f"{theme}_r{rid:02d}_church_mouse_{mi}",
+                            x=round(mx_m, 2),
+                            z=round(mz_m, 2),
+                            y=0.0,
+                            temperament="passive",
+                            facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                            seed=seed + rid * 71 + mi * 13,
+                        )
+                    )
+
+    @classmethod
+    def _spawn_crownwatch_catacombs(cls, seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one crownwatch catacombs room with its monsters."""
+        # Crownwatch Catacombs: end-game Dwellers, acid-vial-throwing Embalmed, star-sniping Gravesteppers
+        # and form-shifting Ectoplasm oozes are the common enemies, in mixed groups of 1-5; a stationary
+        # Crimson Congregation (five tiny pleading acolytes buffing the room) sporadically joins, max one per room.
+        if archetype == "sun_sanctum":
+            n_dwellers = rng.randint(3, 5)
+        else:
+            n_dwellers = rng.choices([1, 2, 3, 4, 5], weights=[0.30, 0.28, 0.22, 0.12, 0.08], k=1)[0]
+        dweller_slots = list(spawn_slots) + [
+            (-hx * 0.64, -hz * 0.04),
+            (hx * 0.64, hz * 0.04),
+            (hx * 0.04, hz * 0.64),
+            (-hx * 0.04, -hz * 0.64),
+        ]
+        # Sporadic Crimson Congregation: at most ONE per room (never the entry room), on its own RNG.
+        cong_rng = random.Random(seed * 104729 + rid * 211)
+        want_congregation = bool(rid > 0 and cong_rng.random() < (0.5 if archetype == "sun_sanctum" else 0.20))
+        if want_congregation:
+            n_dwellers = min(n_dwellers, 4)  # keep the room at <= 5 monsters in total
+        placed = 0
+        used_slots: list[tuple[float, float]] = []
+        # Separate RNG so the Dweller/Embalmed split never perturbs the dungeon layout rolls.
+        mix_rng = random.Random(seed * 7919 + rid * 131)
+        # Rooms hold one end-game species or a mix: the three mobs spawn independently.
+        room_mix = mix_rng.choices(
+            ["dweller", "embalmed", "gravestepper", "ectoplasm", "mixed"],
+            weights=[0.22, 0.16, 0.16, 0.16, 0.30],
+            k=1,
+        )[0]
+        for mx, mz in dweller_slots:
+            if placed >= n_dwellers:
+                break
+            if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                continue
+            if room_mix != "mixed":
+                species = room_mix
+            else:
+                species = mix_rng.choice(("dweller", "embalmed", "gravestepper", "ectoplasm"))
+            rm_monsters.append(
+                spawn_monster(
+                    species_id=species,
+                    monster_id=f"{theme}_r{rid:02d}_{species}_{placed}",
+                    x=round(mx, 2),
+                    z=round(mz, 2),
+                    y=0.0,
+                    temperament="aggressive",
+                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                    seed=seed + rid * 47 + placed,
+                )
+            )
+            used_slots.append((mx, mz))
+            placed += 1
+        if want_congregation:
+            free = [
+                (mx, mz)
+                for mx, mz in reversed(dweller_slots)
+                if (mx, mz) not in used_slots and _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
+            ]
+            if free:
+                cx, cz = free[0]
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id="congregation",
+                        monster_id=f"{theme}_r{rid:02d}_congregation_0",
+                        x=round(cx, 2),
+                        z=round(cz, 2),
+                        y=0.0,
+                        temperament="aggressive",
+                        facing_deg=round(cong_rng.uniform(-180.0, 180.0), 1),
+                        seed=seed + rid * 61,
+                    )
+                )
+
+    @classmethod
+    def _spawn_desecrated_fane(cls, seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one desecrated fane room with its monsters."""
+        # Desecrated Fane: eerie drowned belfry haunted by elusive geometric Machine Elves
+        clear_slots = [
+            (mx, mz)
+            for mx, mz in spawn_slots
+            if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
+        ]
+        if clear_slots:
+            if archetype == "sun_sanctum":
+                n_elves = min(2, len(clear_slots))
+            elif rid in (2, 7, 13) or rng.random() < 0.45:
+                n_elves = 2 if (len(clear_slots) >= 2 and depth >= 4 and rng.random() < 0.35) else 1
+            else:
+                n_elves = 0
+            for m_i, (mx, mz) in enumerate(clear_slots[:n_elves]):
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id="machine_elf",
+                        monster_id=f"{theme}_r{rid:02d}_machine_elf_{m_i}",
+                        x=round(mx, 2),
+                        z=round(mz, 2),
+                        y=0.0,
+                        temperament="aggressive",
+                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                        seed=seed + rid * 53 + m_i,
+                    )
+                )
+            # Cobalt Demons: pudgy magic-reflecting fiends lurk in the remaining free spots
+            # (never in the entry narthex; the Sanctum is always guarded by one).
+            demon_slots = clear_slots[n_elves:]
+            if rid > 0 and demon_slots:
+                if archetype == "sun_sanctum":
+                    n_demons = 1
+                elif rng.random() < 0.42:
+                    n_demons = 2 if (len(demon_slots) >= 2 and depth >= 4 and rng.random() < 0.30) else 1
+                else:
+                    n_demons = 0
+                for d_i, (mx, mz) in enumerate(demon_slots[:n_demons]):
+                    rm_monsters.append(
+                        spawn_monster(
+                            species_id="cobalt_demon",
+                            monster_id=f"{theme}_r{rid:02d}_cobalt_demon_{d_i}",
+                            x=round(mx, 2),
+                            z=round(mz, 2),
+                            y=0.0,
+                            temperament="aggressive",
+                            facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                            seed=seed + rid * 59 + d_i,
+                        )
+                    )
+
+    @classmethod
+    def _spawn_echoing_caverns(cls, seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one echoing caverns room with its monsters."""
+        # Echoing Caverns (Sunken Runeforge Hold of Ironpeak):
+        # Depth-paced Dwarven ecosystem led by Zombie Dwarves (>=14 across the 25 rooms),
+        # Crazed Dwarven Miners, Sconce Crawlers, Keep Sappers, Cobalt Demons, and
+        # awakened Runeforge Sentinels guarding the deep smelter vaults & Eternal Anvil!
+        clear_slots = [
+            (mx, mz)
+            for mx, mz in spawn_slots
+            if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
+        ]
+        if archetype == "sun_sanctum":
+            sanctum_roster = ["runeforge_sentinel", "zombie_dwarf", "zombie_dwarf"]
+            for m_i, (mx, mz) in enumerate(clear_slots[: len(sanctum_roster)]):
+                sp_id = sanctum_roster[m_i]
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id=sp_id,
+                        monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                        x=round(mx, 2),
+                        z=round(mz, 2),
+                        y=0.0,
+                        temperament="aggressive",
+                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                        seed=seed + rid * 31 + m_i,
+                    )
+                )
+        elif rid > 0 and clear_slots:
+            r_dens = rng.random()
+            if depth >= 4:
+                n_mon = 3 if r_dens < 0.34 else (2 if r_dens < 0.84 else 1)
+            elif depth >= 2:
+                n_mon = 2 if r_dens < 0.62 else (1 if r_dens < 0.92 else 0)
+            else:
+                n_mon = 2 if r_dens < 0.35 else (1 if r_dens < 0.88 else 0)
+            has_sentinel_in_room = False
+            for m_i, (mx, mz) in enumerate(clear_slots[:n_mon]):
+                if m_i == 0:
+                    # Guarantee strong Zombie Dwarf backbone across the hold
+                    sp_id = (
+                        "zombie_dwarf"
+                        if rng.random() < 0.72
+                        else ("dwarven_miner" if depth <= 3 else "cobalt_demon")
+                    )
+                else:
+                    if depth >= 4:
+                        pool = ["zombie_dwarf", "keep_sapper", "cobalt_demon", "dwarven_miner"]
+                        wts = [0.38, 0.20, 0.22, 0.20]
+                        if not has_sentinel_in_room:
+                            pool.append("runeforge_sentinel")
+                            wts.append(0.24)
+                        sp_id = rng.choices(pool, weights=wts, k=1)[0]
+                    elif depth >= 2:
+                        sp_id = rng.choices(
+                            ["zombie_dwarf", "dwarven_miner", "sconce_crawler", "cobalt_demon"],
+                            weights=[0.46, 0.24, 0.18, 0.12],
+                            k=1,
+                        )[0]
+                    else:
+                        sp_id = rng.choices(
+                            ["zombie_dwarf", "sconce_crawler", "dwarven_miner"],
+                            weights=[0.62, 0.22, 0.16],
+                            k=1,
+                        )[0]
+                if sp_id == "runeforge_sentinel":
+                    has_sentinel_in_room = True
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id=sp_id,
+                        monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                        x=round(mx, 2),
+                        z=round(mz, 2),
+                        y=0.0,
+                        temperament="aggressive",
+                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                        seed=seed + rid * 31 + m_i,
+                    )
+                )
+
+    @classmethod
+    def _spawn_sun_tomb(cls, seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):
+        """Populate one sun tomb room with its monsters."""
+        r_dens = rng.random()
+        if archetype == "sun_sanctum":
+            n_mon = 3
+        else:
+            n_mon = 3 if r_dens < 0.38 else (2 if r_dens < 0.86 else (1 if r_dens < 0.96 else 0))
+
+        valid_slots = [
+            (mx, mz)
+            for mx, mz in spawn_slots[:n_mon]
+            if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
+        ]
+        has_cleric_in_room = False
+        for m_i, (mx, mz) in enumerate(valid_slots):
+            if True:
+                # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon;
+                # Undead Clerics can spawn alone occasionally but strongly prefer multi-monster rooms to buff/heal allies.
+                temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.70) else "passive"
+                cleric_w = 0.0 if has_cleric_in_room else (0.12 if len(valid_slots) >= 2 else 0.03)
+                if archetype == "sun_sanctum":
+                    sp_id = ("mummy", "ghost", "undead_cleric", "mage")[min(m_i, 3)]
+                elif archetype in ("obelisk_chamber", "sunken_mosaic"):
+                    sp_id = rng.choices(
+                        ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
+                        weights=[0.22, 0.23, 0.19, 0.17, 0.09, cleric_w],
+                        k=1,
+                    )[0]
+                elif archetype in ("catacomb_vault", "oasis_grotto"):
+                    sp_id = rng.choices(
+                        ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
+                        weights=[0.25, 0.21, 0.18, 0.21, 0.07, cleric_w],
+                        k=1,
+                    )[0]
+                else:
+                    sp_id = rng.choices(
+                        ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
+                        weights=[0.21, 0.21, 0.21, 0.19, 0.08, cleric_w],
+                        k=1,
+                    )[0]
+                if sp_id == "undead_cleric":
+                    has_cleric_in_room = True
+            rm_monsters.append(
+                spawn_monster(
+                    species_id=sp_id,
+                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                    x=round(mx, 2),
+                    z=round(mz, 2),
+                    y=0.0,
+                    temperament=temp,
+                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                    seed=seed + rid * 31 + m_i,
+                )
+            )
 
     def sanctum_direction_hint(self, from_room_id: int) -> str:
         """Return a readable compass & distance hint from `from_room_id` toward the deepest Sanctum."""
