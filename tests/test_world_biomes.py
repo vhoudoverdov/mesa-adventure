@@ -714,7 +714,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         # Machine Elves, Cobalt Demons and Revenants haunt Desecrated Fane (alongside loot chests)
         combat_monsters = [m for rm in fane.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_monsters), 0)
-        self.assertEqual({m.species_id for m in combat_monsters}, {"machine_elf", "cobalt_demon", "revenant"})
+        self.assertEqual({m.species_id for m in combat_monsters}, {"machine_elf", "cobalt_demon", "revenant", "drowned_abbot"})
         # Pudgy magic-reflecting Cobalt Demons guard the Sanctum but never the entry narthex
         self.assertTrue(any(m.species_id == "cobalt_demon" for m in sanctum.monsters))
         self.assertFalse(any(m.species_id == "cobalt_demon" for m in fane.get_room(0).monsters))

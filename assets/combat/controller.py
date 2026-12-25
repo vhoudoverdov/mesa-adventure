@@ -11,6 +11,7 @@ from assets.magic import ChanneledBeam, GroundHazard, LockSpell, MagicProjectile
 # Cap (seconds) on the player staff/wand spell cooldown so 10s+ spells never lock out the weapon.
 PLAYER_SPELL_CD_CAP: float = 3.0
 from assets.monsters import ChestTrap, LootChest, Monster, TrapSpellStep
+from assets.monsters.tomb_bosses import TOMB_BOSS_SPECIES
 from assets.monsters.base import (
     COMPANION_FORMATION_OFFSETS,
     compute_combat_peer_nudge,
@@ -977,7 +978,7 @@ class CombatController:
             reagent_drops.append(self.spawn_ground_item(inv_hide, monster.x, monster.y, monster.z, rng=r))
         if fam == "critter":
             return reagent_drops
-        apex_ids = {"arch_tesseract", "yeti"}
+        apex_ids = {"arch_tesseract", "yeti", *TOMB_BOSS_SPECIES}
         catacomb_ids = {"dweller", "embalmed", "gravestepper", "ectoplasm", "congregation"}
         elite_ids = {
             "ogre",

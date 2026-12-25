@@ -154,16 +154,16 @@ ELEMENT_LINES: list[MagicAttack] = [
     ),
     *_element_line(
         "earth", (146, 104, 58), (232, 204, 144),
-        ("apprentice_stone_shard", "Apprentice's Stone Shard", "Snaps a chip of flint at the target.", ("petrified_golem",)),
-        ("adept_boulder", "Adept's Boulder", "Heaves a boulder that breaks apart on impact, pelting anything beside the target.", ("petrified_golem",)),
-        ("archmage_quake", "Archmage's Quake", "Shakes a broad circle of ground so hard that it batters anyone standing there.", ("runeforge_sentinel",)),
+        ("apprentice_stone_shard", "Apprentice's Stone Shard", "Snaps a chip of flint at the target.", ("petrified_golem", "petrified_titan")),
+        ("adept_boulder", "Adept's Boulder", "Heaves a boulder that breaks apart on impact, pelting anything beside the target.", ("petrified_golem", "petrified_titan")),
+        ("archmage_quake", "Archmage's Quake", "Shakes a broad circle of ground so hard that it batters anyone standing there.", ("runeforge_sentinel", "anvil_warden")),
         ("wizard_spike_wall", "Wizard's Spike Wall", "Drives a long row of stone spikes up through the ground.", ()),
     ),
     *_element_line(
         "shadow", (88, 40, 132), (184, 140, 240),
         ("apprentice_shadow_bolt", "Apprentice's Shadow Bolt", "Looses a dart of cold darkness.", ("lich",)),
-        ("adept_shadow_burst", "Adept's Shadow Burst", "Lobs a knot of darkness that bursts over the target and its neighbours.", ("lich",)),
-        ("archmage_umbral_field", "Archmage's Umbral Field", "Pools hungry shadow over a broad circle of ground.", ("dread_skull",)),
+        ("adept_shadow_burst", "Adept's Shadow Burst", "Lobs a knot of darkness that bursts over the target and its neighbours.", ("lich", "profaned_seraph")),
+        ("archmage_umbral_field", "Archmage's Umbral Field", "Pools hungry shadow over a broad circle of ground.", ("dread_skull", "last_dweller")),
         ("wizard_shadow_wall", "Wizard's Shadow Wall", "Draws up a long curtain of darkness that gnaws whoever stands inside it.", ()),
     ),
     *_element_line(

@@ -14,4 +14,12 @@ LOADOUTS: dict[str, tuple[tuple[str, int], ...]] = {
     "dread_skull": (("archmage_umbral_field", 1),),
     "arch_tesseract": (("adept_arcane_burst", 2),),
     "machine_elf": (("archmage_arcane_field", 1),),
+    # Sanctum bosses
+    "sun_pharaoh": (("apprentice_ember_bolt", 4),),
+    "anvil_warden": (("archmage_quake", 2),),
+    "petrified_titan": (("adept_boulder", 2), ("apprentice_stone_shard", 4)),
+    "shattered_sentinel": (("adept_fireball", 2),),
+    "drowned_captain": (("apprentice_tidal_bolt", 5),),
+    "profaned_seraph": (("adept_shadow_burst", 3),),
+    "last_dweller": (("archmage_umbral_field", 2),),
 }

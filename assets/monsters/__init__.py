@@ -9,6 +9,16 @@ from __future__ import annotations
 
 from assets.monsters.acolyte import Acolyte
 from assets.monsters.arch_tesseract import ArchTesseract
+from assets.monsters.tomb_bosses import (
+    SunPharaoh,
+    AnvilWarden,
+    PetrifiedTitan,
+    ShatteredSentinel,
+    DrownedCaptain,
+    ProfanedSeraph,
+    DrownedAbbot,
+    LastDweller,
+)
 from assets.monsters.badger import Badger
 from assets.monsters.base import Aquatic, Beast, Critter, Fiend, Humanoid, Monster, Ooze, Undead
 from assets.monsters.bear import Bear
@@ -133,6 +143,14 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "overseer": Overseer,
     "tesseract": Tesseract,
     "arch_tesseract": ArchTesseract,
+    "sun_pharaoh": SunPharaoh,
+    "anvil_warden": AnvilWarden,
+    "petrified_titan": PetrifiedTitan,
+    "shattered_sentinel": ShatteredSentinel,
+    "drowned_captain": DrownedCaptain,
+    "profaned_seraph": ProfanedSeraph,
+    "drowned_abbot": DrownedAbbot,
+    "last_dweller": LastDweller,
     "machine_elf": MachineElf,
     "echo_shade": EchoShade,
     "badger": Badger,
@@ -261,6 +279,14 @@ __all__ = [
     "Overseer",
     "Tesseract",
     "ArchTesseract",
+    "SunPharaoh",
+    "AnvilWarden",
+    "PetrifiedTitan",
+    "ShatteredSentinel",
+    "DrownedCaptain",
+    "ProfanedSeraph",
+    "DrownedAbbot",
+    "LastDweller",
     "MachineElf",
     "EchoShade",
     "Badger",

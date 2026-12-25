@@ -549,7 +549,7 @@ class ApprenticeTidalBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("seaweed", "sea_hag")
+        return ("seaweed", "sea_hag", "drowned_captain")
 
     @property
     def description(self) -> str:
@@ -605,7 +605,7 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage", "acolyte", "tesseract", "arch_tesseract", "banner_shaman", "candelabra_wraith", "revenant")
+        return ("ogre_mage", "acolyte", "tesseract", "arch_tesseract", "banner_shaman", "candelabra_wraith", "revenant", "drowned_abbot")
 
     @property
     def description(self) -> str:
@@ -653,7 +653,7 @@ class ApprenticeEmberBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("brimstone_imp",)
+        return ("brimstone_imp", "sun_pharaoh")
 
     @property
     def description(self) -> str:
@@ -719,7 +719,7 @@ class AdeptFireball(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("cinder_flagellant", "magma")
+        return ("cinder_flagellant", "magma", "shattered_sentinel")
 
     @property
     def description(self) -> str:
@@ -2311,7 +2311,7 @@ class AdeptVoid(NonProjectileSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ink_blot", "revenant")
+        return ("ink_blot", "revenant", "drowned_abbot")
 
     @property
     def description(self) -> str:
@@ -3321,7 +3321,7 @@ class ArchmageShamblingWake(SummonSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("revenant",)
+        return ("revenant", "drowned_abbot",)
 
     @property
     def max_uses(self) -> int:
@@ -4007,7 +4007,7 @@ class AdeptHexOfFrailty(_AfflictionSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("sea_hag", "lich", "revenant")
+        return ("sea_hag", "lich", "revenant", "drowned_abbot")
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
@@ -4166,7 +4166,7 @@ class AdeptDread(_AfflictionSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("acolyte", "revenant")
+        return ("acolyte", "revenant", "drowned_abbot")
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
