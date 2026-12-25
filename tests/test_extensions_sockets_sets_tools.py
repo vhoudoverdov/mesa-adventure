@@ -223,6 +223,62 @@ class TestForestmanItemSet(unittest.TestCase):
         huge_ent = SimpleNamespace(text="Huge", scale_x=0.60, width=2.0)
         self.assertAlmostEqual(compute_tooltip_width(huge_ent), TOOLTIP_MAX_W)
 
+    def test_vermilion_knight_regalia_five_piece_set_bonuses_and_tooltip(self) -> None:
+        from ui.inventory_ui import TOOLTIP_MAX_LINE_CHARS, format_item_tooltip_lines
+
+        self.assertIn("vermilion_knight", ITEM_SET_CATALOG)
+        spec = ITEM_SET_CATALOG["vermilion_knight"]
+        self.assertEqual(spec.name, "Vermilion Knight Regalia")
+        self.assertEqual(len(spec.item_ids), 5)
+
+        inv = Inventory()
+        piece_ids = (
+            "vermilion_knight_helm",
+            "vermilion_knight_cuirass",
+            "vermilion_knight_greaves",
+            "vermilion_knight_gauntlets",
+            "vermilion_knight_sabatons",
+        )
+        for iid in piece_ids:
+            slot = inv.add_item(make_inventory_item(iid, rng=random.Random(17)))
+            inv.equip_slot(slot)
+
+        counts = equipped_set_counts(inv)
+        self.assertEqual(counts.get("vermilion_knight"), 5)
+        bonuses = active_set_bonuses(inv)
+        self.assertEqual(len(bonuses), 1)
+        self.assertEqual(len(bonuses[0][2]), 4)  # 2pc, 3pc, 4pc, 5pc all unlocked
+
+        stats = compute_character_stats(inv)
+        # Strength: base 10 + 2 (2pc) + 3 (4pc) + 4 (5pc) = 19
+        self.assertEqual(stats.strength, 19)
+        # Vitality: base 10 + 3 (3pc) + 4 (5pc) = 17
+        self.assertEqual(stats.vitality, 17)
+        # Armor: 12 + 15 + 12 + 9 + 9 = 57 base + 4 (2pc) + 6 (4pc) = 67
+        self.assertEqual(stats.armor_rating, 67)
+        self.assertEqual(stats.bonus_resist_all, 2)
+        self.assertEqual(stats.bonus_max_hp, 26)
+        self.assertAlmostEqual(stats.bonus_attack_speed_pct, 0.04, places=3)
+        self.assertAlmostEqual(stats.bonus_regen_pct, 0.12, places=3)
+
+        helm = inv.get_equipped("armor", "head")
+        lines = format_item_tooltip_lines(helm, owner_inventory=inv)
+        self.assertTrue(any("Set: Vermilion Knight Regalia (5/5)" in ln for ln in lines))
+        for ln in lines:
+            self.assertLessEqual(len(ln), TOOLTIP_MAX_LINE_CHARS, f"Tooltip line too wide: {ln!r}")
+
+        # Verify Imperial Hussar winged helm produces elaborate multi-part 3D overlays on rigs
+        from assets.monsters.visuals.equipment import build_head_armor_overlays
+
+        emitted: list[tuple] = []
+        build_head_armor_overlays(
+            lambda pos, sc, rgb, parent=None, rot=(0.0, 0.0, 0.0): emitted.append((pos, sc, rgb, rot)),
+            helm,
+            None,
+            "explorer",
+        )
+        self.assertGreaterEqual(len(emitted), 20)
+
 
 if __name__ == "__main__":
     unittest.main()

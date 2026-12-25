@@ -1,4 +1,4 @@
-"""Offscreen smoke test: the mercenary quest turn-in errand end to end (Quest Log button -> fade -> away -> return).
+"""Offscreen smoke test: unified mercenary errands tab ([O] -> green arrow tab -> fade -> away -> return).
 
 Run on demand (boots real Ursina offscreen, ~15s):
     python -m unittest -q -b tests/test_merc_errand_smoke.py
@@ -29,8 +29,13 @@ class TestMercErrandSmoke(unittest.TestCase):
             game.world_data.monsters.append(merc)
 
             page = game.inventory_ui.quest_page
+            self.assertFalse(hasattr(page, "_errand_root"))  # removed from Quest Log
+
+            game.mercenary_inv_ui.show(merc)
+            self.assertTrue(game.mercenary_inv_ui.set_tab("errands"))
+            epage = game.mercenary_inv_ui.errands_page
             game._sync_errand_button()
-            self.assertFalse(page._errand_visible)  # no completed quests yet
+            self.assertEqual(len(epage.options), 0)  # no errands yet
 
             q = Quest(
                 quest_id="q_errand_smoke",
@@ -45,15 +50,54 @@ class TestMercErrandSmoke(unittest.TestCase):
             game.quest_log.record_gather("herb", amount=1)
             game.profile.currency.add(1000)
             game._sync_errand_button()
-            self.assertTrue(page._errand_visible and page._errand_enabled)
+            self.assertEqual(len(epage.options), 1)
+            self.assertEqual(epage.options[0].key, "quests")
+            self.assertEqual(epage.options[0].title, "Turn in quests")
+            self.assertTrue(epage.options[0].enabled)
 
-            # Indoors the button stays visible but disabled
+            # Indoors the option stays visible but disabled
             game.current_zone = "tavern"
             game._sync_errand_button()
-            self.assertTrue(page._errand_visible and not page._errand_enabled)
+            self.assertEqual(len(epage.options), 1)
+            self.assertFalse(epage.options[0].enabled)
             game.current_zone = "overworld"
             game._sync_errand_button()
-            self.assertTrue(page._errand_enabled)
+            self.assertTrue(epage.options[0].enabled)
+
+            # Add Auction House claims (profits + unsold item): both individual & bundled package options appear
+            from assets.items import make_inventory_item
+
+            ah = game.profile.emergence.item_market.auction
+            saved_claims = list(ah.claims)
+            unsold_sword = make_inventory_item("longsword")
+            ah.claims.clear()
+            ah.claims.append({"kind": "copper", "amount": 500, "label": "Sold: Test"})
+            ah.claims.append({"kind": "item", "item": unsold_sword.to_dict(), "label": "Longsword (unsold)"})
+            game._sync_errand_button()
+            by_key = {o.key: o for o in epage.options}
+            self.assertEqual(set(by_key.keys()), {"quests", "auction", "all"})
+            self.assertTrue(by_key["auction"].enabled)
+            self.assertTrue(by_key["all"].enabled)
+            self.assertLess(by_key["all"].fee_copper, by_key["quests"].fee_copper + by_key["auction"].fee_copper)
+
+            # If merc bag is full, auction and package options are blocked while quests stays enabled
+            fillers = []
+            while me.merc_free_bag_slots(merc) > 0:
+                s = merc.inventory.add_item(make_inventory_item("longsword"))
+                if s is None:
+                    break
+                fillers.append(s)
+            game._sync_errand_button()
+            by_key = {o.key: o for o in epage.options}
+            self.assertTrue(by_key["quests"].enabled)
+            self.assertFalse(by_key["auction"].enabled)
+            self.assertFalse(by_key["all"].enabled)
+            for s in fillers:
+                merc.inventory.remove_slot(s)
+            game._sync_errand_button()
+            by_key = {o.key: o for o in epage.options}
+            self.assertTrue(by_key["all"].enabled)
+            pkg_fee = by_key["all"].fee_copper
 
             # Stealth-style ghosting: parts turn translucent and tinted, then fully restore
             merc.errand_fade = 0.4
@@ -69,13 +113,17 @@ class TestMercErrandSmoke(unittest.TestCase):
             self.assertAlmostEqual(vis._parts[0][0].color.a, 1.0, places=2)
 
             before = game.profile.currency.total_copper
-            page._errand_root.enabled = True
-            game._start_merc_errand()
-            self.assertIsNone(game.quest_log.get("q_errand_smoke"))  # turned in
+            game._start_errand_by_key("all")
+            # Outcomes are deferred until the mercenary returns — only the upfront fee is charged now!
+            self.assertIsNotNone(game.quest_log.get("q_errand_smoke"))
+            self.assertEqual(len(ah.claims), 2)
+            self.assertFalse(any(it is not None and it.item_id == "longsword" for it in merc.inventory.active_bag.slots))
             self.assertIsNotNone(game._errand)
-            self.assertEqual(game._errand.fee, 100)
+            self.assertEqual(game._errand.kind, "all")
+            self.assertEqual(game._errand.tasks, ("quests", "auction"))
+            self.assertEqual(game._errand.fee, pkg_fee)
             self.assertEqual(game._errand.state, me.LEAVING)
-            self.assertEqual(game.profile.currency.total_copper, before + 400 - 100)
+            self.assertEqual(game.profile.currency.total_copper, before - pkg_fee)
 
             # Fade out -> merc leaves the world, errand HUD shows the hourglass bar
             for _ in range(40):
@@ -102,11 +150,16 @@ class TestMercErrandSmoke(unittest.TestCase):
             game._update_merc_errand(5.0)
             self.assertIsNone(game.active_mercenary)
 
-            # Back outside: the merc fades in beside the player
+            # Back outside: the merc fades in beside the player and delivers all deferred outcomes!
             game.current_zone = "overworld"
             game._update_merc_errand(0.1)
             self.assertIs(game.active_mercenary, merc)
             self.assertIn(merc, game.world_data.monsters)
+            self.assertIsNone(game.quest_log.get("q_errand_smoke"))  # turned in on return
+            self.assertEqual(len(ah.claims), 0)  # auction collected on return
+            self.assertTrue(any(it is not None and it.item_id == "longsword" for it in merc.inventory.active_bag.slots))
+            self.assertEqual(game.profile.currency.total_copper, before - pkg_fee + 400 + 500)
+            ah.claims[:] = saved_claims
             self.assertLess(merc.errand_fade, 0.5)
             for _ in range(20):
                 game._update_merc_errand(0.1)

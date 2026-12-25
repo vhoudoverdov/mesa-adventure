@@ -28,6 +28,7 @@ from assets.monsters.mercenary import (
 )
 from assets.items.quest_items import is_quest_item
 from core.currency import Currency, format_copper
+from core.merc_errand import ErrandOption
 from core.monster_effects import MonsterEffectsView
 from core.stats import STAT_SHORT
 from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
@@ -566,6 +567,186 @@ class MercenaryHireUI:
 
 
 # ---------------------------------------------------------------------------
+# Mercenary Errands Page (4th tab on MercenaryInventoryUI)
+# ---------------------------------------------------------------------------
+
+
+class MercenaryErrandsPage:
+    """Unified errand dispatch page on the Mercenary character sheet (`[O]` -> green arrow tab)."""
+
+    _CARD_W: float = 0.490
+    _CARD_H: float = 0.106
+    _CARD_STEP: float = 0.120
+    _CARD_TOP_Y: float = 0.162
+
+    def __init__(self, parent: Entity, on_select: Callable[[str], None]) -> None:
+        self.root = Entity(parent=parent, enabled=False)
+        self._on_select = on_select
+        self._last_key: tuple | None = None
+        self._cards: list[Entity] = []
+        self.options: tuple[ErrandOption, ...] = ()
+
+        self._header = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="MERCENARY ERRANDS",
+                position=(-0.245, 0.292),
+                scale=0.66,
+                color=color.rgb32(246, 206, 108),
+                use_tags=False,
+            ),
+            56,
+        )
+        self._status = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="",
+                position=(-0.245, 0.248),
+                scale=0.50,
+                color=color.rgb32(222, 206, 172),
+                use_tags=False,
+            ),
+            56,
+        )
+        self._empty_root = Entity(parent=self.root, enabled=True)
+        _ui_layer(
+            ThemedText(
+                parent=self._empty_root,
+                text="No errands available",
+                position=(0.0, 0.055),
+                origin=(0, 0),
+                scale=0.78,
+                color=color.rgb32(201, 182, 140),
+                use_tags=False,
+            ),
+            56,
+        )
+        _ui_layer(
+            ThemedText(
+                parent=self._empty_root,
+                text="Complete quests or check Auction House outcomes\nto dispatch your mercenary.",
+                position=(0.0, -0.015),
+                origin=(0, 0),
+                scale=0.50,
+                color=color.rgb32(172, 154, 120),
+                use_tags=False,
+            ),
+            56,
+        )
+        self._footer = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="Your mercenary will be away while completing errands.",
+                position=(0.0, -0.326),
+                origin=(0, 0),
+                scale=0.48,
+                color=color.rgb32(201, 182, 140),
+                use_tags=False,
+            ),
+            55,
+        )
+
+    def _clear_cards(self) -> None:
+        for ent in self._cards:
+            destroy(ent)
+        self._cards.clear()
+
+    def set_state(
+        self,
+        status_text: str,
+        options: list[ErrandOption] | tuple[ErrandOption, ...],
+        *,
+        status_rgb: tuple[int, int, int] = (222, 206, 172),
+    ) -> None:
+        opts = tuple(options)
+        key = (status_text, status_rgb, opts)
+        if key == self._last_key:
+            return
+        self._last_key = key
+        self.options = opts
+        self._status.text = status_text
+        self._status.color = color.rgb32(*status_rgb)
+        self._clear_cards()
+        self._empty_root.enabled = len(opts) == 0
+
+        for i, opt in enumerate(opts):
+            yc = self._CARD_TOP_Y - i * self._CARD_STEP
+            card = Entity(parent=self.root, position=(0.0, yc))
+            self._cards.append(card)
+            if opt.enabled:
+                border_rgba = (232, 192, 86, 250) if opt.is_package else (106, 224, 134, 245)
+                fill_rgba = (66, 108, 54, 248) if opt.is_package else (54, 96, 58, 245)
+                title_rgb = (255, 246, 214) if opt.is_package else (238, 252, 232)
+                cost_rgb = (246, 206, 108)
+                sub_rgb = (206, 232, 196)
+            else:
+                border_rgba = (94, 72, 50, 230)
+                fill_rgba = (60, 44, 32, 228)
+                title_rgb = (164, 146, 118)
+                cost_rgb = (156, 138, 108)
+                sub_rgb = (212, 152, 114)
+
+            _ui_layer(
+                Entity(
+                    parent=card,
+                    model="quad",
+                    scale=(self._CARD_W + 0.008, self._CARD_H + 0.008),
+                    color=color.rgba32(*border_rgba),
+                ),
+                52,
+            )
+            bg = _ui_layer(
+                Entity(
+                    parent=card,
+                    model="quad",
+                    scale=(self._CARD_W, self._CARD_H),
+                    color=color.rgba32(*fill_rgba),
+                    collider="box",
+                ),
+                53,
+            )
+            opt_key = opt.key
+            bg.on_click = lambda _k=opt_key: self._on_select(_k)
+
+            _ui_layer(
+                ThemedText(
+                    parent=card,
+                    text=opt.title,
+                    position=(-self._CARD_W * 0.5 + 0.018, 0.020),
+                    origin=(-0.5, 0.0),
+                    scale=0.60,
+                    color=color.rgb32(*title_rgb),
+                    use_tags=False,
+                ),
+                56,
+            )
+            _ui_layer(
+                ThemedText(
+                    parent=card,
+                    text=format_copper(opt.cost_copper),
+                    position=(self._CARD_W * 0.5 - 0.018, 0.020),
+                    origin=(0.5, 0.0),
+                    scale=0.56,
+                    color=color.rgb32(*cost_rgb),
+                    use_tags=False,
+                ),
+                56,
+            )
+            _ui_layer(
+                ThemedText(
+                    parent=card,
+                    text=opt.subtitle,
+                    position=(-self._CARD_W * 0.5 + 0.018, -0.022),
+                    origin=(-0.5, 0.0),
+                    scale=0.47,
+                    color=color.rgb32(*sub_rgb),
+                    use_tags=False,
+                ),
+                56,
+            )
+
+
+# ---------------------------------------------------------------------------
 # Mercenary Inventory UI ([O] key — left-side companion to InventoryUI)
 # ---------------------------------------------------------------------------
 
@@ -625,6 +806,13 @@ class MercenaryInventoryUI:
         px, py = self._PANEL_POS
         self._root = Entity(parent=camera.ui, position=(px, py), enabled=False)
         self.on_close = None
+        self.on_errand_select: Callable[[str], None] | None = None
+        self.on_errands_refresh: Callable[[], None] | None = None
+        self._errands_state: tuple[str, tuple[int, int, int], tuple[ErrandOption, ...]] = (
+            "",
+            (222, 206, 172),
+            (),
+        )
         self.tab: str = "inventory"
         self._built: bool = False
         self._slot_centers: list[tuple[float, float]] = []
@@ -723,6 +911,9 @@ class MercenaryInventoryUI:
         self.stats_page = StatsPage(self._root)
         self._effects_view = MonsterEffectsView()
         self.stats_page.effects = self._effects_view
+        self.errands_page = MercenaryErrandsPage(self._root, on_select=self._on_errand_option_click)
+        st_txt, st_rgb, st_opts = self._errands_state
+        self.errands_page.set_state(st_txt, st_opts, status_rgb=st_rgb)
         self.tab: str = "inventory"
         self._build_tab_strip()
 
@@ -870,13 +1061,14 @@ class MercenaryInventoryUI:
             76,
         )
 
-    # -- Equipment / Character / Inventory tab strip (docked under the panel, like the player's) --
-    _TAB_ORDER: tuple[str, ...] = ("inventory", "equipment", "stats")
+    # -- Equipment / Character / Inventory / Errands tab strip (docked under the panel, like the player's) --
+    _TAB_ORDER: tuple[str, ...] = ("inventory", "equipment", "stats", "errands")
     _TAB_BTN: float = 0.064
     _TAB_STEP: float = 0.080
 
     def _build_tab_strip(self) -> None:
         defs = {k: (lbl, c) for k, lbl, c in TAB_DEFS}
+        defs["errands"] = ("Errands", (78, 104, 84))
         n = len(self._TAB_ORDER)
         self._tab_y = -self._PANEL_H * 0.5 - 0.050
         x0 = -(n - 1) * self._TAB_STEP * 0.5
@@ -934,8 +1126,26 @@ class MercenaryInventoryUI:
                 return key
         return None
 
+    def set_errands_state(
+        self,
+        status_text: str,
+        options: list[ErrandOption] | tuple[ErrandOption, ...],
+        *,
+        status_rgb: tuple[int, int, int] = (222, 206, 172),
+    ) -> None:
+        """Update the Errands tab options without forcing eager UI construction."""
+        self._errands_state = (status_text, status_rgb, tuple(options))
+        if self._built:
+            self.errands_page.set_state(status_text, options, status_rgb=status_rgb)
+
+    def _on_errand_option_click(self, key: str) -> None:
+        if not self.visible or not self.panel_locked or self.tab != "errands":
+            return
+        if self.on_errand_select is not None:
+            self.on_errand_select(key)
+
     def set_tab(self, key: str) -> bool:
-        """Show the Equipment, Character (stats) or Inventory page of the mercenary panel."""
+        """Show the Inventory, Equipment, Character (stats), or Errands page of the mercenary panel."""
         self._ensure_built()
         if key not in self._tab_btns:
             return False
@@ -943,6 +1153,7 @@ class MercenaryInventoryUI:
         self._inv_page.enabled = key == "inventory"
         self.equipment_page.root.enabled = key == "equipment"
         self.stats_page.root.enabled = key == "stats"
+        self.errands_page.root.enabled = key == "errands"
         self._last_click_slot = None
         self._last_eq_key = None
         self._hovered_slot = None
@@ -950,6 +1161,8 @@ class MercenaryInventoryUI:
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
         self._apply_tab_styles()
+        if key == "errands" and self.on_errands_refresh is not None:
+            self.on_errands_refresh()
         if self.visible:
             self.refresh()
         return True
@@ -1205,6 +1418,10 @@ class MercenaryInventoryUI:
             self._tab_tip_root.enabled = True
         if self.tab == "stats":
             self.stats_page.update(rmx, rmy)
+            self._tip_root.enabled = False
+            self._cmp_root.enabled = False
+            return
+        if self.tab == "errands":
             self._tip_root.enabled = False
             self._cmp_root.enabled = False
             return

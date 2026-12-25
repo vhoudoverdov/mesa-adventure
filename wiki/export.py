@@ -2609,7 +2609,32 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         parts.append(_diorama_part("cube", (0.0, 0.51, -0.23), (0.62, 0.34, 0.16), p_dark))
                 # Heraldic swept side wings on winged fighter helms (matching in-game rig silhouettes!)
                 iid_l = str(getattr(item_obj, "id", "") or "").lower()
-                if shape == "armet" or iid_l in (
+                if iid_l == "vermilion_knight_helm":
+                    # Imperial Hussar twin swept-back halo-wing crests with serrated crimson-and-black vanes
+                    a_hi = tuple(min(255, int(c * 1.18 + 18)) for c in a_rgb)
+                    ember = (min(255, int(p_rgb[0] * 1.24 + 10)), min(255, int(p_rgb[1] * 1.45 + 18)), min(255, int(p_rgb[2] * 1.35 + 10)))
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 1.00, 0.0), (0.70, 0.07, 0.70), a_hi),
+                        _diorama_part("cube", (0.0, 1.19, -0.03), (0.07, 0.07, 0.46), p_hi),
+                        _diorama_part("cube", (0.0, 0.76, 0.472), (0.06, 0.24, 0.048), a_hi),
+                    ])
+                    for side in (-1.0, 1.0):
+                        # Temple socket anchored into helm side wall
+                        parts.append(_diorama_part("cube", (side * 0.36, 0.90, -0.06), (0.09, 0.20, 0.22), a_hi))
+                        # 3-segment curved obsidian crescent spine arching up and over behind the crown
+                        parts.append(_diorama_part("cube", (side * 0.41, 1.04, -0.21), (0.068, 0.34, 0.11), a_rgb, rot=(-32, side * 10, side * 18)))
+                        parts.append(_diorama_part("cube", (side * 0.45, 1.25, -0.31), (0.062, 0.32, 0.105), a_hi, rot=(-12, side * 8, side * 10)))
+                        parts.append(_diorama_part("cube", (side * 0.42, 1.43, -0.29), (0.056, 0.26, 0.098), a_rgb, rot=(24, side * 4, side * -12)))
+                        # 5 serrated stepped vanes fanning outward along the crescent curve
+                        for dx, dy, dz, sx, sy, sz, rx, rz, col in (
+                            (0.45, 0.99, -0.28, 0.036, 0.09, 0.24, -18, 18, p_rgb),
+                            (0.48, 1.12, -0.35, 0.040, 0.09, 0.28, -8, 14, p_hi),
+                            (0.49, 1.25, -0.40, 0.042, 0.09, 0.30, 4, 10, ember),
+                            (0.47, 1.38, -0.39, 0.038, 0.09, 0.28, 18, 2, p_hi),
+                            (0.43, 1.49, -0.34, 0.034, 0.08, 0.24, 34, -12, a_hi),
+                        ):
+                            parts.append(_diorama_part("cube", (side * dx, dy, dz), (sx, sy, sz), col, rot=(rx, side * 8, side * rz)))
+                elif shape == "armet" or iid_l in (
                     "tournament_close_helm", "storm_crested_sallet", "gilded_oath_bascinet", "rune_etched_barbute",
                 ):
                     a_hi = tuple(min(255, int(c * 1.12 + 10)) for c in a_rgb)

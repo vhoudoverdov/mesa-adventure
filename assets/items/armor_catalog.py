@@ -42,6 +42,7 @@ class ArmorSpec:
     primary_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
     set_id: str = ""
+    icon_variant: int | None = None
 
 
 class CatalogArmorItem(ArmorItem):
@@ -55,6 +56,9 @@ class CatalogArmorItem(ArmorItem):
         self.visual_shape = spec.visual_shape
         self.primary_rgb = spec.primary_rgb
         self.accent_rgb = spec.accent_rgb
+        if spec.icon_variant is not None:
+            self.icon_variant = spec.icon_variant
+            self.icon_tint = (spec.primary_rgb, spec.accent_rgb)
 
     @property
     def id(self) -> str:
@@ -699,6 +703,49 @@ ARMOR_SPECS: tuple[ArmorSpec, ...] = (
         "Turned-cuff emerald suede boots soled in quiet oiled hide for swift woodland travel.",
         (44, 102, 52), (124, 78, 42),
         set_id="forestman",
+    ),
+    # =========================================================================
+    # 11. VERMILION KNIGHT REGALIA SET PIECES (Head, Chest, Legs, Hands, Feet)
+    # =========================================================================
+    ArmorSpec(
+        "vermilion_knight_helm", "Vermilion Knight's Winged Helm", "fighter", "head", "fighter_helm", "armet",
+        175, 12, "Heavy",
+        "Crimson-enameled knightly armet trimmed in blackened steel, crowned with twin swept halo-wing crests of serrated crimson vanes.",
+        (178, 28, 38), (28, 30, 36),
+        set_id="vermilion_knight",
+        icon_variant=9,
+    ),
+    ArmorSpec(
+        "vermilion_knight_cuirass", "Vermilion Knight's Cuirass", "fighter", "chest", "fighter_chest", "gothic_plate",
+        235, 15, "Heavy",
+        "Fluted crimson steel cuirass edged in obsidian-black trim with layered shoulder pauldrons and an articulated fauld.",
+        (178, 28, 38), (28, 30, 36),
+        set_id="vermilion_knight",
+        icon_variant=9,
+    ),
+    ArmorSpec(
+        "vermilion_knight_greaves", "Vermilion Knight's Greaves", "fighter", "legs", "fighter_legs", "poleyn_legs",
+        185, 12, "Heavy",
+        "Articulated crimson plate leg harness with blackened steel knee poleyns and riveted thigh cuisses.",
+        (178, 28, 38), (28, 30, 36),
+        set_id="vermilion_knight",
+        icon_variant=9,
+    ),
+    ArmorSpec(
+        "vermilion_knight_gauntlets", "Vermilion Knight's Gauntlets", "fighter", "hands", "fighter_gauntlets", "gothic_gauntlets",
+        140, 9, "Heavy",
+        "Flared crimson steel gauntlets riveted with blackened knuckle plates for unyielding swordplay.",
+        (178, 28, 38), (28, 30, 36),
+        set_id="vermilion_knight",
+        icon_variant=9,
+    ),
+    ArmorSpec(
+        "vermilion_knight_sabatons", "Vermilion Knight's Sabatons", "fighter", "feet", "fighter_sabatons", "articulated_sabatons",
+        145, 9, "Heavy",
+        "Pointed crimson steel sabatons anchored with blackened ankle guards and armored soles for a steadfast charge.",
+        (178, 28, 38), (28, 30, 36),
+        set_id="vermilion_knight",
+        icon_variant=9,
     ),
 )
 

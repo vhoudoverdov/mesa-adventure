@@ -147,6 +147,22 @@ def _build_tab_icon(root: Entity, kind: str) -> None:
         _poly(red, _INK, o + 6, 0.0052, True)
         _poly(green, (110, 224, 120, 255), o + 8, 0.0030, False)
         _poly(red, (240, 96, 92, 255), o + 9, 0.0030, False)
+    elif kind == "errands":  # chunky green right-pointing arrow ("go")
+        green = (82, 224, 108, 255)
+        hi = (156, 250, 170, 255)
+        arrow_parts = (
+            ((-0.011, 0.0), (0.022, 0.013)),    # shaft
+            ((0.001, 0.0), (0.006, 0.030)),     # arrowhead base
+            ((0.006, 0.0), (0.006, 0.024)),
+            ((0.011, 0.0), (0.006, 0.018)),
+            ((0.016, 0.0), (0.006, 0.011)),
+            ((0.020, 0.0), (0.004, 0.005)),     # tip
+        )
+        for pos, size in arrow_parts:
+            _shape(root, "quad", pos, (size[0] + 0.0052, size[1] + 0.0052), _INK, o)
+        for pos, size in arrow_parts:
+            _shape(root, "quad", pos, size, green, o + 2)
+        _shape(root, "quad", (-0.011, 0.0038), (0.020, 0.0028), hi, o + 4)  # top highlight
     else:  # quests: closed book with spine, page edge, gold clasp and bookmark ribbon
         _inked(root, "quad", (0.0, 0.0), (0.034, 0.040), (132, 72, 64, 255), o)             # cover
         _shape(root, "quad", (-0.0135, 0.0), (0.007, 0.040), (96, 50, 46, 255), o + 3)      # spine
@@ -827,70 +843,6 @@ class QuestLogPage:
         _quad(self._detail_root, (self._BACK_X, self._BACK_Y), (0.12, 0.032), (120, 90, 58, 245), 54)
         _txt(self._detail_root, "< Back", (self._BACK_X, self._BACK_Y), 0.52, (241, 228, 196), 56, origin=(0, 0))
 
-        # Mercenary errand button ("send the mercenary to turn in completed quests for a fee")
-        self.on_errand: Callable[[], None] | None = None
-        self._errand_visible: bool = False
-        self._errand_enabled: bool = False
-        self._errand_label: str = ""
-        self._errand_root = Entity(parent=self.root, enabled=False)
-        self._errand_bg = _quad(self._errand_root, (self._ERRAND_X, self._ERRAND_Y), (self._ERRAND_W, self._ERRAND_H), (74, 53, 36, 238), 54)
-        self._errand_edge = _quad(self._errand_root, (self._ERRAND_X, self._ERRAND_Y - self._ERRAND_H * 0.5 + 0.002), (self._ERRAND_W, 0.004), (252, 206, 76, 255), 55)
-        self._errand_txt = _txt(self._errand_root, "", (self._ERRAND_X, self._ERRAND_Y), 0.50, (241, 228, 196), 56, origin=(0, 0))
-
-        # Second errand button: send the mercenary to pay a due garden rent
-        self.on_rent_errand: Callable[[], None] | None = None
-        self._rent_state: tuple[bool, bool, str] = (False, False, "")
-        self._rent_root = Entity(parent=self.root, enabled=False)
-        self._rent_bg = _quad(self._rent_root, (self._ERRAND_X, self._RENT_Y), (self._ERRAND_W, self._RENT_H), (74, 53, 36, 238), 54)
-        self._rent_txt = _txt(self._rent_root, "", (self._ERRAND_X, self._RENT_Y), 0.50, (241, 228, 196), 56, origin=(0, 0))
-
-    def set_rent_errand(self, *, visible: bool, enabled: bool, label: str) -> None:
-        if (visible, enabled, label) == self._rent_state:
-            return
-        self._rent_state = (visible, enabled, label)
-        self._rent_root.enabled = visible
-        self._more.enabled = not visible  # the button takes the "more quests" line
-        self._rent_txt.text = label
-        self._rent_bg.color = color.rgba32(70, 112, 62, 242) if enabled else color.rgba32(58, 44, 32, 220)
-        self._rent_txt.color = color.rgb32(236, 250, 226) if enabled else color.rgb32(150, 134, 106)
-
-    def _hit_rent(self, mx: float, my: float) -> bool:
-        return (
-            self._rent_state[0]
-            and abs(mx - self._ERRAND_X) <= self._ERRAND_W * 0.5
-            and abs(my - self._RENT_Y) <= self._RENT_H * 0.5
-        )
-
-    _RENT_Y: float = -0.3175
-    _RENT_H: float = 0.028
-    _ERRAND_X: float = -0.01
-    _ERRAND_Y: float = -0.350
-    _ERRAND_W: float = 0.470
-    _ERRAND_H: float = 0.032
-
-    def set_errand(self, *, visible: bool, enabled: bool, label: str) -> None:
-        """Show/enable the mercenary-errand button (state is computed by the game each frame the page is open)."""
-        if (visible, enabled, label) == (self._errand_visible, self._errand_enabled, self._errand_label):
-            return
-        self._errand_visible, self._errand_enabled, self._errand_label = visible, enabled, label
-        self._errand_root.enabled = visible
-        self._errand_txt.text = label
-        if enabled:
-            self._errand_bg.color = color.rgba32(70, 112, 62, 242)
-            self._errand_edge.color = color.rgba32(138, 248, 162, 255)
-            self._errand_txt.color = color.rgb32(236, 250, 226)
-        else:
-            self._errand_bg.color = color.rgba32(58, 44, 32, 220)
-            self._errand_edge.color = color.rgba32(120, 100, 70, 255)
-            self._errand_txt.color = color.rgb32(150, 134, 106)
-
-    def _hit_errand(self, mx: float, my: float) -> bool:
-        return (
-            self._errand_visible
-            and abs(mx - self._ERRAND_X) <= self._ERRAND_W * 0.5
-            and abs(my - self._ERRAND_Y) <= self._ERRAND_H * 0.5
-        )
-
     @property
     def max_scroll(self) -> int:
         return self._max_scroll
@@ -937,14 +889,6 @@ class QuestLogPage:
         if key in ("scroll up", "scroll down"):
             if self._detail_id is None:
                 self.scroll_by(-1 if key == "scroll up" else 1)
-            return True
-        if key == "left mouse down" and self._hit_rent(mx, my):
-            if self._rent_state[1] and self.on_rent_errand is not None:
-                self.on_rent_errand()
-            return True
-        if key == "left mouse down" and self._hit_errand(mx, my):
-            if self._errand_enabled and self.on_errand is not None:
-                self.on_errand()
             return True
         if key == "left mouse down" and self._detail_id is not None:
             bg = self._detail_bg  # the whole card goes back; "< Back" sits inside it

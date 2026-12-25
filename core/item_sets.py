@@ -83,6 +83,48 @@ ITEM_SET_CATALOG: dict[str, ItemSetSpec] = {
         ),
         lore="Worn by the nimble Greenwood Forestmen, known equally for keen arrows and uncanny luck finding lost coin.",
     ),
+    "vermilion_knight": ItemSetSpec(
+        id="vermilion_knight",
+        name="Vermilion Knight Regalia",
+        item_ids=(
+            "vermilion_knight_helm",
+            "vermilion_knight_cuirass",
+            "vermilion_knight_greaves",
+            "vermilion_knight_gauntlets",
+            "vermilion_knight_sabatons",
+        ),
+        bonuses=(
+            SetBonusTier(
+                pieces=2,
+                label="+2 Strength, +4 Armor",
+                strength=2,
+                armor=4,
+            ),
+            SetBonusTier(
+                pieces=3,
+                label="+3 Vitality, +10 Max HP, +4% Swiftness",
+                vitality=3,
+                max_hp=10,
+                attack_speed_pct=0.04,
+            ),
+            SetBonusTier(
+                pieces=4,
+                label="+3 Strength, +6 Armor, +2 All Resistances",
+                strength=3,
+                armor=6,
+                resist_all=2,
+            ),
+            SetBonusTier(
+                pieces=5,
+                label="+4 Strength, +4 Vitality, +16 Max HP, +12% Regen",
+                strength=4,
+                vitality=4,
+                max_hp=16,
+                regen_pct=0.12,
+            ),
+        ),
+        lore="Crimson-enameled plate trimmed in blackened steel, forged for the winged vanguard knights of the Vermilion Order.",
+    ),
 }
 
 ITEM_ID_TO_SET_ID: dict[str, str] = {

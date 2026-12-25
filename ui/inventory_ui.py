@@ -1035,10 +1035,6 @@ class InventoryUI:
         self.quest_log = None  # core.quests.QuestLog (assigned by the game)
         self._player_effects = None
         self._last_stats_args: tuple | None = None
-        self._quest_errand_cb: Callable[[], None] | None = None
-        self._quest_errand_state: tuple[bool, bool, str] | None = None
-        self._rent_errand_cb: Callable[[], None] | None = None
-        self._rent_errand_state: tuple[bool, bool, str] = (False, False, "")
         self._built: bool = False
 
         px, py = self._PANEL_POS
@@ -1063,28 +1059,6 @@ class InventoryUI:
     def tab_strip(self) -> CharacterTabStrip:
         self._ensure_built()
         return self._tab_strip
-
-    def set_quest_errand_callback(self, cb: Callable[[], None] | None) -> None:
-        """Register the mercenary errand button callback without eagerly building the UI."""
-        self._quest_errand_cb = cb
-        if self._built:
-            self._quest_page.on_errand = cb
-
-    def set_quest_errand_state(self, *, visible: bool, enabled: bool, label: str) -> None:
-        """Update the mercenary errand button state without forcing eager UI construction."""
-        self._quest_errand_state = (visible, enabled, label)
-        if self._built:
-            self._quest_page.set_errand(visible=visible, enabled=enabled, label=label)
-
-    def set_rent_errand_callback(self, cb: Callable[[], None] | None) -> None:
-        self._rent_errand_cb = cb
-        if self._built:
-            self._quest_page.on_rent_errand = cb
-
-    def set_rent_errand_state(self, *, visible: bool, enabled: bool, label: str) -> None:
-        self._rent_errand_state = (visible, enabled, label)
-        if self._built:
-            self._quest_page.set_rent_errand(visible=visible, enabled=enabled, label=label)
 
     def _ensure_built(self) -> None:
         """Lazily construct the Inventory/Equipment/Stats/Quest UI tree on first open."""
@@ -1144,14 +1118,6 @@ class InventoryUI:
         self._stats_page = StatsPage(self.root)
         self._stats_page.effects = self._player_effects
         self._quest_page = QuestLogPage(self.root)
-        if self._quest_errand_cb is not None:
-            self._quest_page.on_errand = self._quest_errand_cb
-        if self._quest_errand_state is not None:
-            vis, ok, lbl = self._quest_errand_state
-            self._quest_page.set_errand(visible=vis, enabled=ok, label=lbl)
-        self._quest_page.on_rent_errand = self._rent_errand_cb
-        vis, ok, lbl = self._rent_errand_state
-        self._quest_page.set_rent_errand(visible=vis, enabled=ok, label=lbl)
         self._tab_strip = CharacterTabStrip(self.root, self._PANEL_W, self._PANEL_H)
         self._pages: dict[str, Entity] = {
             "inventory": self._inv_page,
