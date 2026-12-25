@@ -835,6 +835,13 @@ class TestItemsAndEconomy(MesaWorldTestCase):
                     self.assertAlmostEqual(dx * s + dy * c + 0.50, p0[1], places=6, msg=item.id)
                     self.assertEqual(s1, s0)
 
+    def test_only_kris_daggers_have_wavy_blades(self):
+        from assets.items import ITEM_CATALOG
+        from assets.items.item_models_3d import _classify_dagger_profile
+
+        wavy = {i for i, it in ITEM_CATALOG.items() if "dagger" in it.icon_key and _classify_dagger_profile(it) == "kris"}
+        self.assertEqual(wavy, {"ember_kris"})
+
     def test_all_item_3d_models_are_connected(self):
         """Verify every exported item 3D model (weapons, tools, armor, trinkets, consumables) forms a single connected component."""
         import json
