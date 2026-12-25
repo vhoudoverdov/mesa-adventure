@@ -30,9 +30,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from assets.npcs.mmo_sim import MMOSimulator  # noqa: E402
+from core.currency import format_copper  # noqa: E402
 from core.emergence import EmergenceManager  # noqa: E402
 from core.guilds import GUILD_SPECS  # noqa: E402
-from core.history import HistoryEntry, WorldHistory, format_hour_hm  # noqa: E402
+from core.history import HISTORY_CATEGORIES, HistoryEntry, WorldHistory, format_hour_hm  # noqa: E402
 from world.overworld_data import BIOME_DISPLAY_NAMES, WorldData, dominant_biome  # noqa: E402
 
 STATE_VERSION = 1
@@ -45,6 +46,8 @@ MAX_CHAT = 120
 BACKUPS_KEPT = 7  # one saved state per real day
 CHAT_MEMORY = 40  # a line is skipped while its wording is among this many recent ones
 VIRTUAL_CHAT_EVERY = 3  # background explorers are repetitive, so they speak less often
+MAX_FEED_ENTRIES = 80
+TREND_MARK = {1: "(+)", 0: "(=)", -1: "(-)"}  # as in `ui/history_book_ui.py`, which needs Ursina to import
 
 
 def _rngs(obj: object, path: str, seen: set[int], depth: int = 0):
@@ -162,6 +165,24 @@ class Realm:
         self.updated_at = data["updated_at"]
 
     # --- output ---------------------------------------------------------------------------------------------
+    def _entries(self, category: str) -> list[dict]:
+        """The newest Chronicle entries of one category, newest first."""
+        return [{"day": e.day, "year": e.year, "time": format_hour_hm(e.hour), "category": e.category, "text": e.text}
+                for e in self.history.filtered(category)[::-1][:MAX_FEED_ENTRIES]]
+
+    def _treasures(self) -> dict:
+        """The Treasure Ledger as the library book shows it: the twenty dearest pieces."""
+        im = self.emergence.item_market
+        on_block = im.auction.lot_uids()
+        lots = []
+        for lot in im.top_lots(20):
+            mods = ", ".join(lot.tags) if lot.tags else "no enchantments"
+            sales = f"{lot.trades} sale{'s' if lot.trades != 1 else ''}"
+            lots.append({"name": lot.name, "rarity": lot.rarity, "value": format_copper(int(lot.value)),
+                         "trend": TREND_MARK[lot.trend], "on_block": lot.uid in on_block,
+                         "detail": f"{mods}; {im.status_clause(lot)}, {sales}"})
+        return {"fashion": im.current_fashion(), "lots": lots}
+
     def feed(self, rate: float) -> dict:
         em, cal = self.emergence, self.history.calendar
         guilds = em.guilds.to_dict()
@@ -173,8 +194,8 @@ class Realm:
             "days_run": self.hours_run // 24,
             "prices": self.history.price_series,
             "chat": self.chat[::-1],
-            "chronicle": [{"day": e.day, "year": e.year, "time": format_hour_hm(e.hour),
-                           "category": e.category, "text": e.text} for e in self.history.entries[::-1][:80]],
+            "categories": {c: self._entries(c) for c in HISTORY_CATEGORIES if c not in ("all", "gathering")},
+            "treasures": self._treasures(),
             "guilds": sorted(([g.name, int(guilds["st"][g.guild_id][1])] for g in GUILD_SPECS),
                              key=lambda row: -row[1]),
             "moots": int(guilds.get("moot", 0)),

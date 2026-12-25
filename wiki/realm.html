@@ -37,9 +37,12 @@
   button[aria-pressed="true"] { border-color: #e07a3d; background: #3d2a1e; color: #f0c264; }
   ul { list-style: none; max-height: 720px; overflow-y: auto; margin-top: 12px; }
   li { display: flex; gap: 14px; padding: 11px 0; border-top: 1px solid #3f332a; }
-  li > .muted { flex: 0 0 96px; }
+  li > .muted { flex: 0 0 64px; }
   li > div { min-width: 0; }
-  .who { color: #52c7bd; font-weight: 700; } .tag { color: #f0c264; font-weight: 700; font-size: 12px; text-transform: capitalize; }
+  .who { color: #52c7bd; font-weight: 700; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; } .tabs button { margin: 0; padding: 0 12px; }
+  .note { display: block; }
+  .sacred { color: #f06a6e; } .renowned { color: #c08be0; } .magic { color: #6aa8f0; } .common { color: #f6ede0; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 8px 0; border-top: 1px solid #3f332a; } td:last-child { text-align: right; font-weight: 700; }
 </style>
@@ -63,7 +66,14 @@
   </section>
   <div class="columns">
     <section class="card" id="feed-card">
-      <button type="button" id="tab-chat" aria-pressed="true">Chat</button><button type="button" id="tab-chronicle" aria-pressed="false">Chronicle</button>
+      <div class="tabs" role="group" aria-label="Choose a feed">
+        <button type="button" data-view="chat" aria-pressed="true">Chat</button>
+        <button type="button" data-view="travel" aria-pressed="false">Travel</button>
+        <button type="button" data-view="inn" aria-pressed="false">Inn</button>
+        <button type="button" data-view="world" aria-pressed="false">World</button>
+        <button type="button" data-view="economy" aria-pressed="false">Economy</button>
+        <button type="button" data-view="treasures" aria-pressed="false">Treasures</button>
+      </div>
       <ul id="feed"></ul>
     </section>
     <aside id="boards"></aside>
@@ -172,16 +182,45 @@ function board(title, note, rows) {
   return el("section", { className: "card" }, el("h2", { textContent: title }), el("p", { className: "muted", textContent: note }), el("table", {}, body));
 }
 
+const tabs = document.querySelectorAll(".tabs button");
+const dayCell = (text) => el("span", { className: "muted", textContent: text });
+const note = (textContent) => el("li", { className: "muted note", textContent });
+
+function chatRow(e) {
+  return el("li", {}, dayCell(`Day ${e.day + 1}`), el("div", {},
+    el("span", { className: "who", textContent: e.who }), el("span", { className: "muted", textContent: ` · ${e.where}` }),
+    el("div", { textContent: e.text })));
+}
+
+function chronicleRow(e) {
+  return el("li", {}, dayCell(`Day ${e.day + 1}`), el("div", { textContent: e.text }));
+}
+
+// The in-game Treasure Ledger: ranked dearest first, coloured by rarity.
+function treasureRows() {
+  const ledger = data.treasures;
+  if (!ledger) return [note("The treasure ledger is not available.")];
+  return [
+    note(`The Treasure Ledger: the twenty dearest pieces in the realm. ${ledger.fashion
+      ? `Collectors are chasing ${ledger.fashion}.` : "Collectors' tastes are ordinary just now."}`),
+    ...ledger.lots.map((lot, i) => el("li", {}, dayCell(`${i + 1}.`), el("div", {},
+      el("span", { className: `name ${lot.rarity}`, textContent: `${lot.name} (${title(lot.rarity)})` }),
+      ` ${lot.value} ${lot.trend}${lot.on_block ? "  [on the block]" : ""}`,
+      el("div", { className: "muted", textContent: lot.detail })))),
+  ];
+}
+
+function feedRows() {
+  if (view === "treasures") return treasureRows();
+  if (view === "chat") return data.chat.map(chatRow);
+  // A feed published before the category tabs has only one mixed `chronicle` list to pick from.
+  const entries = data.categories?.[view] ?? data.chronicle.filter((e) => e.category === view);
+  return entries.length ? entries.map(chronicleRow) : [note("No chronicle entries recorded in this category yet.")];
+}
+
 function renderFeed() {
-  const chat = view === "chat";
-  $("tab-chat").setAttribute("aria-pressed", chat);
-  $("tab-chronicle").setAttribute("aria-pressed", !chat);
-  $("feed").replaceChildren(...(chat ? data.chat : data.chronicle).map((e) => el("li", {},
-    el("span", { className: "muted", textContent: `Day ${e.day + 1} · ${e.time}` }),
-    el("div", {},
-      chat ? el("span", { className: "who", textContent: e.who }) : el("span", { className: "tag", textContent: e.category }),
-      chat ? el("span", { className: "muted", textContent: ` · ${e.where}` }) : "",
-      el("div", { textContent: e.text })))));
+  for (const button of tabs) button.setAttribute("aria-pressed", button.dataset.view === view);
+  $("feed").replaceChildren(...feedRows());
 }
 
 function render() {
@@ -213,8 +252,9 @@ async function refresh() {
   }
 }
 
-$("tab-chat").onclick = () => { view = "chat"; if (data) renderFeed(); };
-$("tab-chronicle").onclick = () => { view = "chronicle"; if (data) renderFeed(); };
+for (const button of tabs) {
+  button.onclick = () => { view = button.dataset.view; if (data) { renderFeed(); $("feed").scrollTop = 0; } };
+}
 refresh();
 setInterval(refresh, 15000);
 </script>
