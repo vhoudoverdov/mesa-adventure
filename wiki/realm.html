@@ -12,15 +12,24 @@
   h1, h2, .big, button, .name { font-family: Fredoka, "Trebuchet MS", sans-serif; }
   main { max-width: 1280px; margin: 0 auto; padding: 28px 24px 40px; display: flex; flex-direction: column; gap: 22px; }
   a { color: #f0c264; }
+  footer { text-align: center; }
   h1 { font-size: 34px; } h1 span { color: #f0c264; } h2 { font-size: 19px; margin-bottom: 10px; }
   .muted { color: #baa996; font-size: 13px; }
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-  #prices { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .card { background: #27201c; border: 1px solid #3f332a; border-radius: 16px; padding: 18px; }
   .big { font-size: 22px; }
-  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .value { font-size: 28px; font-weight: 700; }
-  svg { display: block; width: 100%; height: 68px; }
+  svg { display: block; width: 100%; }
+  #combined-card { position: relative; margin-bottom: 10px; }
+  #legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  #legend button { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+  #legend button[aria-pressed="true"] { border-color: #5c4b3d; background: #211b18; color: #f6ede0; }
+  #legend button[aria-pressed="false"] { border-style: dashed; color: #baa996; background: transparent; }
+  .key { width: 14px; height: 4px; border-radius: 2px; }
+  #combined { height: 300px; touch-action: pan-y; }
+  #combined text { fill: #baa996; font-size: 12px; }
+  #tip { position: absolute; pointer-events: none; background: #171311; border: 1px solid #5c4b3d; border-radius: 10px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+  #tip div { display: flex; align-items: center; gap: 8px; }
+  #tip b { margin-left: auto; padding-left: 14px; }
   .columns { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
   #feed-card { flex: 999 1 520px; min-width: 0; }
   aside { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -45,8 +54,12 @@
   <div class="grid" id="stats"></div>
   <section>
     <h2>Market prices</h2>
-    <div class="grid" id="prices"></div>
-    <p class="muted">Dashed line marks the base price (1.00). Change is measured across the chart, up to 12 realm days.</p>
+    <div class="card" id="combined-card">
+      <div id="legend" role="group" aria-label="Show or hide goods"></div>
+      <svg id="combined" role="img" aria-label="Price of every good over time, as a percentage of base price. The buttons above give each good's current value."></svg>
+      <div id="tip" hidden></div>
+    </div>
+    <p class="muted">Dashed line marks the base price (100%, or 1.00). The chart covers up to 12 realm days. Tap a good to hide or show it.</p>
   </section>
   <div class="columns">
     <section class="card" id="feed-card">
@@ -55,6 +68,7 @@
     </section>
     <aside id="boards"></aside>
   </div>
+  <footer class="muted" id="updated"></footer>
 </main>
 <script>
 "use strict";
@@ -76,21 +90,82 @@ function svgEl(tag, attrs) {
   return node;
 }
 
-function priceTile([name, series]) {
-  const last = series.at(-1) ?? 1, change = series.length ? (last / series[0] - 1) * 100 : 0;
-  const lo = Math.min(0.6, ...series), hi = Math.max(1.55, ...series);
-  const y = (v) => (64 - (v - lo) / (hi - lo) * 60).toFixed(1);
-  const points = series.map((v, i) => `${(i * 300 / Math.max(1, series.length - 1)).toFixed(1)},${y(v)}`).join(" ");
-  const trend = Math.abs(change) < 0.5 ? "■ flat" : change > 0 ? `▲ ${change.toFixed(0)}% up` : `▼ ${(-change).toFixed(0)}% down`;
-  const chart = svgEl("svg", { viewBox: "0 0 300 68", preserveAspectRatio: "none", role: "img", "aria-label": `${name} price index, now ${last.toFixed(2)}` });
-  chart.append(
-    svgEl("line", { x1: 0, x2: 300, y1: y(1), y2: y(1), stroke: "#5c4b3d", "stroke-dasharray": "4 4" }),
-    svgEl("polyline", { points, fill: "none", stroke: "#e07a3d", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
-  return el("div", { className: "card" },
-    el("div", { className: "row" }, el("span", { className: "name", textContent: name[0].toUpperCase() + name.slice(1) }), el("span", { className: "muted", textContent: trend })),
-    el("div", {}, el("span", { className: "value", textContent: last.toFixed(2) }), el("span", { className: "muted", textContent: " × base price" })),
-    chart);
+// One hue per good, fixed so a hidden line never repaints the others.
+const COLOURS = { fish: "#338ced", herbs: "#0aac23", hides: "#d28e05", food: "#e76624", potions: "#9887ef", ore: "#e24d8b" };
+const SAMPLE_HOURS = 3;  // `core.history.PRICE_SAMPLE_HOURS`
+const hidden = new Set();
+let focus = null;  // the good under the pointer in the legend
+const title = (name) => name[0].toUpperCase() + name.slice(1);
+const key = (name) => { const k = el("span", { className: "key" }); k.style.background = COLOURS[name]; return k; };
+
+function renderLegend() {
+  // Built once, then updated in place, so hover and keyboard focus survive.
+  if (!$("legend").children.length) {
+    $("legend").append(...Object.keys(data.prices).map((name) => {
+      const button = el("button", { type: "button" }, key(name), el("span"));
+      button.dataset.good = name;
+      button.onclick = () => { hidden.has(name) ? hidden.delete(name) : hidden.add(name); renderLegend(); renderCombined(); };
+      button.onpointerenter = button.onfocus = () => { focus = name; renderCombined(); };
+      button.onpointerleave = button.onblur = () => { focus = null; renderCombined(); };
+      return button;
+    }));
+  }
+  for (const button of $("legend").children) {
+    const name = button.dataset.good, last = data.prices[name]?.at(-1);
+    button.setAttribute("aria-pressed", !hidden.has(name));
+    button.lastChild.textContent = `${title(name)} ${last === undefined ? "--" : (last * 100).toFixed(0) + "%"}`;
+  }
 }
+
+function renderCombined() {
+  const chart = $("combined"), width = chart.clientWidth, height = 300;
+  const shown = Object.entries(data.prices).filter(([name, series]) => !hidden.has(name) && series.length > 1);
+  const all = shown.flatMap(([, series]) => series);
+  const lo = Math.floor(Math.min(0.9, ...all) * 10) / 10, hi = Math.ceil(Math.max(1.1, ...all) * 10) / 10;
+  const count = Math.max(2, ...shown.map(([, series]) => series.length));
+  const left = 44, right = width - 8, top = 8, bottom = height - 24;
+  const x = (i) => left + (right - left) * i / (count - 1);
+  const y = (v) => bottom - (bottom - top) * (v - lo) / (hi - lo);
+  const label = (textContent, attrs) => Object.assign(svgEl("text", attrs), { textContent });
+  chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  chart.replaceChildren();
+  const step = hi - lo > 0.8 ? 0.2 : 0.1;
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    chart.append(svgEl("line", { x1: left, x2: right, y1: y(v), y2: y(v), stroke: "#3f332a" }),
+      label(`${Math.round(v * 100)}%`, { x: left - 8, y: y(v) + 4, "text-anchor": "end" }));
+  }
+  chart.append(svgEl("line", { x1: left, x2: right, y1: y(1), y2: y(1), stroke: "#baa996", "stroke-dasharray": "4 4" }));
+  const days = ((count - 1) * SAMPLE_HOURS / 24).toFixed(0);
+  chart.append(label(`${days} days ago`, { x: left, y: height - 6 }), label("now", { x: right, y: height - 6, "text-anchor": "end" }));
+  for (const [name, series] of shown) {
+    const offset = count - series.length;
+    chart.append(svgEl("polyline", { points: series.map((v, i) => `${x(i + offset)},${y(v)}`).join(" "), fill: "none", stroke: COLOURS[name],
+      "stroke-width": focus === name ? 3.5 : 2, "stroke-linejoin": "round", opacity: focus && focus !== name ? 0.2 : 1 }));
+  }
+  const cursor = svgEl("line", { y1: top, y2: bottom, stroke: "#f6ede0", opacity: 0 });
+  chart.append(cursor);
+
+  chart.onpointermove = chart.onpointerdown = (event) => {
+    const px = event.clientX - chart.getBoundingClientRect().left;
+    const i = Math.max(0, Math.min(count - 1, Math.round((px - left) / (right - left) * (count - 1))));
+    const rows = shown.map(([name, series]) => [name, series[i - (count - series.length)]])
+      .filter(([, v]) => v !== undefined).sort((a, b) => b[1] - a[1]);
+    if (!rows.length) return;
+    cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); cursor.setAttribute("opacity", 0.5);
+    const ago = (count - 1 - i) * SAMPLE_HOURS;
+    const tip = $("tip");
+    tip.replaceChildren(el("p", { className: "muted", textContent: ago ? `${Math.floor(ago / 24)}d ${ago % 24}h ago` : "Now" }),
+      ...rows.map(([name, v]) => el("div", {}, key(name), title(name), el("b", { textContent: `${(v * 100).toFixed(0)}%` }))));
+    tip.hidden = false;
+    // SVG elements have no offsetLeft/offsetTop, so measure against the card.
+    const box = chart.getBoundingClientRect(), card = $("combined-card").getBoundingClientRect();
+    const at = box.left - card.left + x(i);
+    tip.style.left = `${x(i) > width / 2 ? at - tip.offsetWidth - 12 : at + 12}px`;
+    tip.style.top = `${box.top - card.top + top}px`;
+  };
+  chart.onpointerleave = () => { $("tip").hidden = true; cursor.setAttribute("opacity", 0); };
+}
+window.addEventListener("resize", () => { if (data) renderCombined(); });
 
 function board(title, note, rows) {
   const body = el("tbody", {}, ...rows.map(([a, b]) => el("tr", {}, el("td", { textContent: a }), el("td", { textContent: b }))));
@@ -111,11 +186,14 @@ function renderFeed() {
 
 function render() {
   const d = data.date;
-  $("status").textContent = `A world that keeps running with no one playing. Last update ${new Date(data.generated_at * 1000).toLocaleTimeString()}.`;
+  $("status").textContent = "A world that keeps running with no one playing.";
+  $("updated").textContent = `Last update ${new Date(data.generated_at * 1000).toLocaleTimeString()}`;
   const stats = [["Realm date", `Day ${d.day + 1} · ${d.time}`], ["Season", `${d.season[0].toUpperCase() + d.season.slice(1)}, year ${d.year + 1}`],
     ["Days simulated", data.days_run], ["Pace", `${data.hours_per_real_hour} realm hours an hour`]];
   $("stats").replaceChildren(...stats.map(([a, b]) => el("div", { className: "card" }, el("p", { className: "muted", textContent: a }), el("p", { className: "big", textContent: b }))));
-  $("prices").replaceChildren(...Object.entries(data.prices).map(priceTile));
+  renderLegend();
+  renderCombined();
+  $("tip").hidden = true;
   $("boards").replaceChildren(
     board("Guild standings", `Moots won, of ${data.moots} held`, data.guilds),
     board("Notable explorers", "Deed score", data.deeds),
