@@ -131,6 +131,16 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
 }
 
 
+# Sanctum bosses keep the weaknesses of the resident they are built from.
+for _boss, _resident in (
+    ("sun_pharaoh", "mummy"), ("anvil_warden", "runeforge_sentinel"), ("petrified_titan", "petrified_golem"),
+    ("shattered_sentinel", "orc"), ("drowned_captain", "drowned_deckhand"), ("profaned_seraph", "chapel_guardian"),
+    ("drowned_abbot", "revenant"), ("last_dweller", "dweller"),
+):
+    if _resident in SPECIES_AFFINITY:
+        SPECIES_AFFINITY[_boss] = dict(SPECIES_AFFINITY[_resident])
+
+
 def affinity_for(species_id: str, family: str = "") -> dict[Element, float]:
     """Merged `{element: multiplier}` for a species (species entries override its family's)."""
     out = dict(FAMILY_AFFINITY.get(str(family or "").lower(), {}))

@@ -136,6 +136,30 @@ MONSTER_LORE: dict[str, str] = {
         "The apex anomaly of the Astral Realm's deepest sanctum, ringed by orbiting "
         "obsidian-and-gold comet shards and spoken of in the Crownwatch Chronicle."
     ),
+    "sun_pharaoh": (
+        "The entombed king of the Sunken Sun Tomb, whose sarcophagus floats before a burning sun disc while severed hands bear the crook and flail."
+    ),
+    "anvil_warden": (
+        "A walking furnace that carries the Eternal Anvil on its back and strikes with a piston hammer."
+    ),
+    "petrified_titan": (
+        "A knuckle-walking ribcage around an amber heart, with a fossil beast's skull and tombstones in its back."
+    ),
+    "shattered_sentinel": (
+        "An empty suit of armour with a broken keep tower for a shoulder, still guarding its throne with a snapped greatsword."
+    ),
+    "drowned_captain": (
+        "The smuggler captain who went down beside the hoard and came back on tentacles, swinging his ship's anchor."
+    ),
+    "profaned_seraph": (
+        "A masked, six-winged effigy that hangs over the Forsaken Chapel's altar, weeping ink."
+    ),
+    "drowned_abbot": (
+        "Head of the Desecrated Fane's drowned order, who wields a great silver bell on his staff and tolls it over the shambling dead."
+    ),
+    "last_dweller": (
+        "A huge painted skull on a long neck over eight stilt limbs, the last thing left awake beneath Crownwatch."
+    ),
     "machine_elf": (
         "A diminutive, ever-shifting geometric fiend of spinning polyhedra that shies from "
         "steel, freezing pursuers in time before slipping away."

@@ -16,6 +16,7 @@ import random
 from dataclasses import dataclass, field
 
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
+from assets.monsters.tomb_bosses import TOMB_BOSS_BY_THEME
 from assets.professions.mining import OreDeposit
 from world.indoor_cutaway import CUTAWAY_MARGIN
 from world.overworld_data import CircleCollider
@@ -1175,6 +1176,7 @@ class TombDungeon:
             return_portal_pos: tuple[float, float] | None = None
             if archetype == "sun_sanctum":
                 return_portal_pos = cls._furnish_sanctum(seed, theme, braziers, hx, hz, pillars, rid, rm_doors, rm_monsters, return_portal_pos)
+                cls._spawn_sanctum_boss(seed, theme, hx, hz, pillars, rid, rm_doors, rm_monsters, return_portal_pos)
             elif rid > 0:
                 # Sporadic locked & trapped chest (low chance in non-entry, non-final tomb rooms;
                 # dedicated per-room RNG keeps all existing room/monster seeds unchanged).
@@ -1373,6 +1375,46 @@ class TombDungeon:
             )
         )
         return return_portal_pos
+
+    @classmethod
+    def _spawn_sanctum_boss(cls, seed, theme, hx, hz, pillars, rid, rm_doors, rm_monsters, return_portal_pos):
+        """Add the tomb's boss (if its theme has one) on the clearest spot around the sanctum centrepiece.
+
+        Runs after the roster and hoard are placed and draws no random numbers, so layouts do not shift.
+        """
+        species = TOMB_BOSS_BY_THEME.get(theme)
+        if species is None:
+            return
+        taken = [(m.x, m.z) for m in rm_monsters]
+        if return_portal_pos is not None:
+            taken.append(return_portal_pos)
+        candidates = [
+            (0.0, 4.6), (0.0, -4.6), (4.6, 0.0), (-4.6, 0.0),
+            (4.4, 4.4), (-4.4, 4.4), (4.4, -4.4), (-4.4, -4.4),
+        ]
+
+        def room_at(spot: tuple[float, float]) -> float:
+            x, z = spot
+            if not _is_clear_of_doors(x, z, hx, hz, rm_doors, clearance=3.6):
+                return -1.0
+            return min(
+                [math.hypot(x - ox, z - oz) for ox, oz in (*taken, *pillars)],
+                default=99.0,
+            )
+
+        bx, bz = max(candidates, key=room_at)
+        rm_monsters.append(
+            spawn_monster(
+                species_id=species,
+                monster_id=f"{theme}_r{rid:02d}_{species}",
+                x=bx,
+                z=bz,
+                y=0.0,
+                temperament="aggressive",
+                facing_deg=round(math.degrees(math.atan2(-bx, -bz)), 1),
+                seed=seed + rid * 89,
+            )
+        )
 
     @classmethod
     def _spawn_shattered_keep(cls, seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots):

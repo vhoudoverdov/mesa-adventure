@@ -39,6 +39,7 @@ from assets.items.pet_catalog import PET_SPEC_BY_ID, pet_spec_for_item_id
 from assets.pets.visuals import PetVisual
 from core.pets import PetManager, owns_pet_item, roll_familiar_drop
 from assets.weapons import weapon_from_inventory_item
+from assets.monsters.tomb_bosses import TOMB_BOSS_SPECIES
 from assets.monsters import LootChest
 from assets.professions.fishing import HABITAT_NAMES, FishingSession
 from assets.professions.fishing_visuals import FishingVisuals
@@ -5577,6 +5578,12 @@ class MesaUrsinaApp:
                     )
                     self.profile.emergence.record_event("A brave explorer slew the rare Yeti Stalker in Alpine Peaks")
                     self.set_toast("Rare Encounter Defeated: Yeti Stalker! Recorded in the Chronicle.", 4.2)
+                    self.persist()
+                elif getattr(ev, "monster_species_id", None) in TOMB_BOSS_SPECIES:
+                    where = self.tomb_dungeon.display_name if self.tomb_dungeon is not None else "the depths"
+                    self.world_history.record(f"You slew {ev.target_name} in {where}.", category="combat")
+                    self.profile.emergence.record_event(f"A brave explorer slew {ev.target_name} in {where}")
+                    self.set_toast(f"{ev.target_name} has fallen! Recorded in the Chronicle.", 4.2)
                     self.persist()
                 elif ev.target_name == "The Arch-Tesseract":
                     from assets.items.catalog import make_inventory_item

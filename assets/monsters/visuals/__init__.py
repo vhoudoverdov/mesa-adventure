@@ -146,6 +146,18 @@ from assets.monsters.visuals.critters import (
     ThreeEyedCrowVisual,
 )
 
+from assets.monsters.visuals import tomb_bosses as _mod_tomb_bosses
+from assets.monsters.visuals.tomb_bosses import (
+    SunPharaohVisual,
+    AnvilWardenVisual,
+    PetrifiedTitanVisual,
+    ShatteredSentinelVisual,
+    DrownedCaptainVisual,
+    ProfanedSeraphVisual,
+    DrownedAbbotVisual,
+    LastDwellerVisual,
+)
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -170,6 +182,14 @@ MONSTER_VISUAL_BUILDERS = {
     "overseer": OverseerVisual,
     "tesseract": TesseractVisual,
     "arch_tesseract": ArchTesseractVisual,
+    "sun_pharaoh": SunPharaohVisual,
+    "anvil_warden": AnvilWardenVisual,
+    "petrified_titan": PetrifiedTitanVisual,
+    "shattered_sentinel": ShatteredSentinelVisual,
+    "drowned_captain": DrownedCaptainVisual,
+    "profaned_seraph": ProfanedSeraphVisual,
+    "drowned_abbot": DrownedAbbotVisual,
+    "last_dweller": LastDwellerVisual,
     "machine_elf": MachineElfVisual,
     "echo_shade": EchoShadeVisual,
     "ozone": OzoneVisual,
@@ -236,7 +256,7 @@ MONSTER_VISUAL_BUILDERS = {
     "loot_chest": LootChestVisual,
 }
 
-_SUBMODULES = (_mod__common, _mod_props, _mod_equipment, _mod_mercenaries, _mod_aquatic, _mod_undead, _mod_beasts, _mod_humanoids, _mod_fiends, _mod_oozes, _mod_critters)
+_SUBMODULES = (_mod__common, _mod_props, _mod_equipment, _mod_mercenaries, _mod_aquatic, _mod_undead, _mod_beasts, _mod_humanoids, _mod_fiends, _mod_oozes, _mod_critters, _mod_tomb_bosses)
 _PROPAGATED_ATTRS = frozenset({
     "Entity", "Text", "Vec3", "camera", "color", "destroy", "scene", "window",
     "Point2", "Point3", "lit_with_shadows_shader", "unlit_shader",

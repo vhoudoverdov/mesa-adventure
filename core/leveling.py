@@ -325,7 +325,7 @@ def _spec(
     )
 
 
-# Authoritative taxonomy for every monster species in `MONSTER_TYPES` (all 73 registered entries).
+# Authoritative taxonomy for every monster species in `MONSTER_TYPES` (all registered entries).
 # Existing monsters keep their hand-tuned `max_hp`/`attack_damage` as their canonical anchor at `base_level`;
 # spawning or scaling them to another level applies `level_scale_factors(base_level, level)` smoothly.
 MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
@@ -414,6 +414,15 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "yeti": _spec(32, 30, 35, role="brute", rank="elite"),
     "petrified_golem": _spec(34, 32, 37, role="brute", rank="elite"),
     "arch_tesseract": _spec(36, 35, 38, role="boss", rank="boss"),
+    # Sanctum bosses, one per tomb (assets/monsters/tomb_bosses.py)
+    "sun_pharaoh": _spec(10, 9, 11, role="boss", rank="boss"),
+    "anvil_warden": _spec(18, 17, 19, role="boss", rank="boss"),
+    "shattered_sentinel": _spec(27, 26, 29, role="boss", rank="boss"),
+    "profaned_seraph": _spec(28, 27, 30, role="boss", rank="boss"),
+    "drowned_captain": _spec(33, 31, 34, role="boss", rank="boss"),
+    "petrified_titan": _spec(38, 36, 40, role="boss", rank="boss"),
+    "drowned_abbot": _spec(54, 52, 55, role="boss", rank="boss"),
+    "last_dweller": _spec(98, 97, 99, role="boss", rank="boss"),
     # --- Tiers V–VII (Levels 39–89): mid-level Desecrated Fane undead ---
     "revenant": _spec(48, 45, 52, role="caster"),
     "rotten": _spec(48, 45, 52, role="brute"),

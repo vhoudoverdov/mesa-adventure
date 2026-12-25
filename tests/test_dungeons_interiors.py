@@ -1808,7 +1808,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_mobs), 0)
-        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "chapel_guardian", "church_mouse", "candelabra_wraith", "sconce_crawler")
+        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "chapel_guardian", "church_mouse", "candelabra_wraith", "sconce_crawler", "profaned_seraph")
         self.assertTrue(all(m.species_id in chapel_roster for m in combat_mobs))
         # Brimstone Imps, Seers, and Chapel Guardians are at most 1 per room; across a couple seeds all Forsaken Chapel species appear
         all_species_multi = {m.species_id for m in combat_mobs}
@@ -2031,6 +2031,33 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(rm.puzzles_solved)
         self.assertTrue(rm.is_solved)
         self.assertFalse(dun.is_door_blocked(rm.room_id, d_unexp))
+
+    def test_every_tomb_sanctum_holds_one_boss_with_a_second_phase(self):
+        from assets.monsters import spawn_monster
+        from assets.monsters.tomb_bosses import TOMB_BOSS_BY_THEME, TOMB_BOSS_SPECIES
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+
+        for theme, species in TOMB_BOSS_BY_THEME.items():
+            dungeon = TombDungeon.generate(seed=42, theme=theme)
+            found = [(rm.archetype, m.species_id) for rm in dungeon.rooms for m in rm.monsters
+                     if m.species_id in TOMB_BOSS_SPECIES]
+            self.assertEqual(found, [("sun_sanctum", species)], theme)
+
+            boss = spawn_monster(species, f"t_{species}", 0.0, 0.0, seed=1)
+            self.assertEqual(boss.level_spec.rank, "boss")
+            sanctum = next(r for r in dungeon.rooms if r.archetype == "sun_sanctum")
+            guards = [m for m in sanctum.monsters if m.species_id not in (species, "loot_chest")]
+            self.assertGreater(boss.max_hp, max(m.max_hp for m in guards), theme)
+
+            world = TombRoomWorldData(sanctum)
+            boss.update_ai(0.05, 30.0, 30.0, world)
+            self.assertFalse(boss.is_enraged, theme)
+            boss.hp = boss.max_hp // 2
+            boss.update_ai(0.05, 30.0, 30.0, world)
+            self.assertTrue(boss.is_enraged, theme)
+
+        astral = TombDungeon.generate(seed=42, theme="astral_realm")
+        self.assertFalse(any(m.species_id in TOMB_BOSS_SPECIES for rm in astral.rooms for m in rm.monsters))
 
     def test_astral_arch_tesseract_echo_shade_dead_star_and_astrid_tie_in(self):
         from assets.combat import CombatController

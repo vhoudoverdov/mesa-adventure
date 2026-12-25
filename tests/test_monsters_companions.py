@@ -1610,8 +1610,8 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 if rm.room_id == 0:
                     self.assertEqual(len(mobs), 0)
                     continue
-                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper", "ectoplasm", "congregation"})
-                self.assertLessEqual(len(mobs), 5)
+                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper", "ectoplasm", "congregation", "last_dweller"})
+                self.assertLessEqual(sum(m.species_id != "last_dweller" for m in mobs), 5)
                 sizes.add(len(mobs))
             self.assertTrue(sizes - {0}, "catacombs rooms should hold dwellers")
             self.assertTrue(any(sum(m.species_id in ("dweller", "embalmed", "gravestepper", "ectoplasm") for m in rm.monsters) >= 2 for rm in cat.rooms), "end-game undead appear in groups")
@@ -1824,7 +1824,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 mobs = [m for m in rm.monsters if m.species_id != "loot_chest"]
                 n = sum(m.species_id == "congregation" for m in mobs)
                 self.assertLessEqual(n, 1, "only ever one congregation per room")
-                self.assertLessEqual(len(mobs), 5)
+                self.assertLessEqual(sum(m.species_id != "last_dweller" for m in mobs), 5)
                 seen += n
         self.assertGreater(seen, 0, "congregations show up sporadically")
 
