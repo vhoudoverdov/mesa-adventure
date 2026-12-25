@@ -823,8 +823,41 @@ def make_coral_cove_residents(sample_y) -> list[TownsfolkNPC]:
             dialogue_lines=(
                 "Look past the outer reef at low tide, traveler. Those driftwood timbers aren't from Crownwatch or the Mesa — they rode a current from another landmass beyond the southern swell.",
                 "Everyone up north assumes the world ends where Coral Cove meets the deep water. Yet the trade winds carry warm cedar smoke and unfamiliar seabirds from due south.",
-                "With a sound hull, sturdy sails, and charts drawn past the shoals, a crew could leave these shores behind and make landfall on an uncharted coast.",
-                "I've been logging every tide and star-bearing from this point. One day soon, someone bold enough will launch from this cove and see what lies across the horizon.",
+                "I made that crossing once, long ago. I drew the only chart of the reef passage, and like a fool I sent it inland to the abbey for safekeeping.",
+                "The abbey went under the swamp, abbot and all. Bring me my chart from whatever he has become, and my boat is yours.",
+            ),
+        ),
+    ]
+
+
+def make_farshore_residents(sample_y) -> list[TownsfolkNPC]:
+    """Navigator Orlan's post on the Far Shore, where their ship waits to carry the player home."""
+    from world.farshore_data import ORLAN_POS
+
+    nx, nz = ORLAN_POS
+    return [
+        TownsfolkNPC(
+            npc_id="farshore_navigator_orlan",
+            name="Navigator Orlan",
+            title="Horizon Watcher",
+            role="navigator",
+            zone="overworld",
+            x=nx,
+            y=float(sample_y(nx, nz)),
+            z=nz,
+            facing_deg=-70.0,
+            robe_primary_rgb=(36, 74, 108),
+            robe_accent_rgb=(218, 174, 76),
+            hair_rgb=(176, 178, 184),
+            hair_style="parted",
+            skin_rgb=(218, 176, 142),
+            held_item="book",
+            book_rgb=(42, 92, 106),
+            eye_rgb=(54, 126, 184),
+            dialogue_lines=(
+                "I'll keep the ship provisioned and the anchor light. You go no further inland than you can run back from.",
+                "Those are no lizards out on the grass. I have charted a great many coasts, and never one where the grazing was that thin.",
+                "Say the word and we raise sail for Coral Cove.",
             ),
         ),
     ]

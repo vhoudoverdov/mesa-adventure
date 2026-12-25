@@ -11,6 +11,7 @@ from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destr
 
 from assets.professions.core import PlayerProfile
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
+from world import farshore_data as farshore
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     ALPINE_CENTER,
@@ -940,9 +941,12 @@ class FullMapOverlay:
         map_w, map_h = 0.62, 0.56
         cx0, cy0 = 0.0, -0.015
 
+        at_far = farshore.is_far(px)
+        map_x, map_bound = (farshore.CENTER_X, farshore.HALF) if at_far else (0.0, WORLD_BOUND)
+
         def w2m(wx: float, wz: float) -> tuple[float, float]:
-            u = max(-1.0, min(1.0, wx / WORLD_BOUND))
-            v = max(-1.0, min(1.0, wz / WORLD_BOUND))
+            u = max(-1.0, min(1.0, (wx - map_x) / map_bound))
+            v = max(-1.0, min(1.0, wz / map_bound))
             return (cx0 + u * (map_w * 0.46), cy0 + v * (map_h * 0.46))
 
         # Background map frame + subtle coordinate crosshairs (X=0, Z=0)
@@ -981,6 +985,10 @@ class FullMapOverlay:
             ("CINDERSTEAD", CINDERSTEAD_CENTER, (124, 214, 108), (0.12, 0.09)),
             ("DARK FOREST", DARK_FOREST_CENTER, (46, 138, 62), (0.24, 0.08)),
             ("CROWNWATCH", CROWNWATCH_CENTER, (148, 166, 194), (0.14, 0.08)),
+        ) if not at_far else (
+            ("SOUTHERN SEA", (farshore.CENTER_X, -105.0), (84, 190, 226), (0.50, 0.14)),
+            ("WYRMFALL STRAND", (farshore.CENTER_X, -48.0), (232, 214, 168), (0.50, 0.04)),
+            ("EMBER SAVANNAH", (farshore.CENTER_X, 45.0), (226, 188, 90), (0.50, 0.26)),
         ):
             mx, my = w2m(bx, bz)
             self._content_entities.append(
@@ -998,6 +1006,8 @@ class FullMapOverlay:
 
         # Landmarks & Sunken Sun Tomb
         for lm in world.landmarks:
+            if farshore.is_far(lm.x) != at_far:
+                continue
             lx, ly = w2m(lm.x, lm.z)
             is_tomb = lm.id == "sun_tomb"
             lcol = color.rgb32(255, 164, 58) if is_tomb else color.rgb32(106, 224, 246)
@@ -1010,13 +1020,15 @@ class FullMapOverlay:
         tx, ty = w2m(*TOMB_EXTERIOR_CENTER)
         self._content_entities.append(
             _ui_layer(
-                Text(parent=self._content_holder, text="TOMB", origin=(0, 0), position=(tx + 0.036, ty + 0.012), scale=0.46, color=color.rgb32(255, 188, 86), use_tags=False),
+                Text(parent=self._content_holder, text="" if at_far else "TOMB", origin=(0, 0), position=(tx + 0.036, ty + 0.012), scale=0.46, color=color.rgb32(255, 188, 86), use_tags=False),
                 59,
             )
         )
 
         # Player-pitched camps
         for camp in profile.player_camps:
+            if farshore.is_far(camp["x"]) != at_far:
+                continue
             kx, ky = w2m(camp["x"], camp["z"])
             self._content_entities.append(
                 _ui_layer(
@@ -1048,6 +1060,24 @@ class FullMapOverlay:
             )
         )
         _boost_layers(self._content_holder)
+
+
+def _build_farshore_map_texture(size: int = 256) -> Texture:
+    """The Far Shore's own minimap image: its ground colours, with the sea where the ground is submerged."""
+    gx, gz = np.meshgrid(
+        np.linspace(farshore.X_MIN, farshore.X_MAX, size, dtype=np.float32),
+        np.linspace(farshore.Z_MIN, farshore.Z_MAX, size, dtype=np.float32),
+    )
+    h = farshore.terrain_height(gx, gz)
+    flat = np.full((size, size, 1), 0.5)
+    rgb = farshore.ground_rgb(gx, gz, h, flat, np.zeros_like(flat))
+    rgb = np.where((h < farshore.SEA_LEVEL - 0.04)[..., None], (38.0, 138.0, 190.0), rgb)
+    rgba = np.full((size, size, 4), 255, dtype=np.uint8)
+    rgba[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    ptex = PandaTexture("farshore_minimap_tex")
+    ptex.setup_2d_texture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+    ptex.set_ram_image_as(rgba.tobytes(), "RGBA")
+    return Texture(ptex)
 
 
 def _build_overworld_map_texture(size: int = 256) -> Texture:
@@ -1109,6 +1139,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self.view_radius: float = view_radius
         self.root = Entity(parent=parent, enabled=False)
         self._map_tex: Texture | None = None
+        self._far_tex: Texture | None = None
         self._built: bool = False
         self.on_close = None
         cx, cy = -0.695, 0.295
@@ -1315,9 +1346,16 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self.update_drag()
 
         # 1. Scroll local terrain window centered live on (px, pz)
-        span_uv = (2.0 * self.view_radius) / (2.0 * WORLD_BOUND)
-        pu = (px + WORLD_BOUND) / (2.0 * WORLD_BOUND)
-        pv = (pz + WORLD_BOUND) / (2.0 * WORLD_BOUND)
+        at_far = farshore.is_far(px)
+        if at_far and self._far_tex is None:
+            self._far_tex = _build_farshore_map_texture()
+        tex = self._far_tex if at_far else self._map_tex
+        if tex is not None and self._terrain_quad.texture != tex:
+            self._terrain_quad.texture = tex
+        map_x, map_bound = (farshore.CENTER_X, farshore.HALF) if at_far else (0.0, WORLD_BOUND)
+        span_uv = (2.0 * self.view_radius) / (2.0 * map_bound)
+        pu = (px - map_x + map_bound) / (2.0 * map_bound)
+        pv = (pz + map_bound) / (2.0 * map_bound)
         self._terrain_quad.texture_scale = Vec2(span_uv, span_uv)
         self._terrain_quad.texture_offset = Vec2(pu - 0.5 * span_uv, pv - 0.5 * span_uv)
 

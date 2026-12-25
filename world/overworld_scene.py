@@ -22,6 +22,8 @@ from ursina import Entity, Mesh, Texture, Vec2, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
+from world import farshore_data as farshore
+from world.farshore_props import populate_farshore
 from world.cemetery_data import cemetery_blend
 from world.cemetery_props import CemeteryGateVisual, build_cemetery
 
@@ -132,6 +134,17 @@ PROP_LOAD_RADIUS = 72.0
 PROP_UNLOAD_RADIUS = 108.0
 _TERRAIN_GRID_DIV = 6
 _TERRAIN_GRID_SPAN = 468.0 / _TERRAIN_GRID_DIV
+# The Far Shore has its own small chunk grid; its column indices start at `_FAR_KEY` to stay distinct.
+_FAR_KEY = 100
+_FAR_GRID_DIV = 4
+_FAR_GRID_SPAN = 2.0 * farshore.HALF / _FAR_GRID_DIV
+
+
+def _terrain_chunk_bounds(cx_i: int, cz_i: int) -> tuple[float, float, float]:
+    """`(x0, z0, span)` of the terrain/water chunk at grid key `(cx_i, cz_i)`."""
+    if cx_i >= _FAR_KEY:
+        return farshore.X_MIN + (cx_i - _FAR_KEY) * _FAR_GRID_SPAN, farshore.Z_MIN + cz_i * _FAR_GRID_SPAN, _FAR_GRID_SPAN
+    return -234.0 + cx_i * _TERRAIN_GRID_SPAN, -234.0 + cz_i * _TERRAIN_GRID_SPAN, _TERRAIN_GRID_SPAN
 
 
 def _ground_patch_weight(x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -405,6 +418,8 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "mushroom_props.py",
     "mesh_utils.py",
     "shop_sites.py",
+    "farshore_data.py",
+    "farshore_props.py",
 )
 
 
@@ -445,6 +460,10 @@ class WorldScene:
             for cz_i in range(_TERRAIN_GRID_DIV)
             for cx_i in range(_TERRAIN_GRID_DIV)
         ]
+        for cz_i in range(_FAR_GRID_DIV):
+            for cx_i in range(_FAR_KEY, _FAR_KEY + _FAR_GRID_DIV):
+                x0, z0, span = _terrain_chunk_bounds(cx_i, cz_i)
+                self._terrain_grid_meta.append((cx_i, cz_i, x0 + 0.5 * span, z0 + 0.5 * span))
         self._terrain_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
         self._water_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
         self._dry_water_chunks: set[tuple[int, int]] = set()
@@ -723,6 +742,11 @@ class WorldScene:
         """Show the pond's ripe fish as shadows under the water."""
         self.fish_pond.sync(len(pond.batch) if pond.ripe(now_hours) else 0)
 
+    def stream_around(self, px: float, pz: float) -> None:
+        """Load everything near `(px, pz)` at once, for arrivals that jump across the map."""
+        self._stream_terrain_and_water(px, pz, immediate=True)
+        self._stream_prop_chunks(px, pz, immediate=True)
+
     def _stream_prop_chunks(self, px: float, pz: float, *, immediate: bool = False) -> None:
         """Load nearby baked prop chunks and destroy distant ones with hysteresis."""
         load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
@@ -800,11 +824,9 @@ class WorldScene:
 
     def _build_single_terrain_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float]:
         """Build one smooth-shaded terrain chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
-        span = _TERRAIN_GRID_SPAN
+        x0, z0, span = _terrain_chunk_bounds(cx_i, cz_i)
         sub_n = 40
-        x0 = -234.0 + cx_i * span
         x1 = x0 + span
-        z0 = -234.0 + cz_i * span
         z1 = z0 + span
         xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
         zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
@@ -971,6 +993,8 @@ class WorldScene:
         grave_w = cemetery_blend(X, Z, inner=1.04, outer=1.34)[..., None]
         rgb = blend(rgb, shade((92.0, 80.0, 94.0), (68.0, 60.0, 72.0)), grave_w) / 255.0
         rgb = recolour_ground(rgb, self.look)
+        if cx_i >= _FAR_KEY:  # no realm biome reaches out here, and its dry season never turns
+            rgb = farshore.ground_rgb(X, Z, Y, par, steep_w) / 255.0
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = corners(_terrain_vertex_normals(y_pad, step)).reshape(-1, 3)
@@ -989,11 +1013,9 @@ class WorldScene:
 
     def _build_single_water_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float] | None:
         """Build one translucent shimmering water chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
-        span = _TERRAIN_GRID_SPAN
+        x0, z0, span = _terrain_chunk_bounds(cx_i, cz_i)
         sub_n = 40
-        x0 = -234.0 + cx_i * span
         x1 = x0 + span
-        z0 = -234.0 + cz_i * span
         z1 = z0 + span
         xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
         zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
@@ -2093,6 +2115,7 @@ class WorldScene:
         self._props_coast(rng)
         self._props_hollow(rng)
         self._props_caldera(rng)
+        populate_farshore(self)
 
     def _props_mesa(self):
         """Scatter the props of the Red-Rock Mesa."""

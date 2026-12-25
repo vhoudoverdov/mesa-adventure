@@ -14,7 +14,7 @@ from world.bell_shrine_data import BellShrineWorldData
 from world.castle_data import CastleWorldData
 from world.fortress_data import FortressWorldData
 from world.library_data import LibraryWorldData
-from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
+from world.overworld_data import FAST_TRAVEL_SPOTS, VOYAGE_SPOTS, WorldData
 from world.shop_hall_data import ShopHallWorldData
 from world.shop_sites import SHOP_SITES
 from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
@@ -32,6 +32,7 @@ class Zone:
     resolve: Callable[[float, float, float], tuple]       # (x, z, y) -> (x, z)
     ground: Callable[[float, float, float], float]        # (x, z, y) -> y
     step: float = 0.35
+    also_from: tuple = ()  # further entrances, as (x, z, y): places reached without walking
 
 
 def _interior(name: str, data: Any, spawn) -> Zone:
@@ -81,8 +82,10 @@ def interiors() -> list[Zone]:
 def overworld() -> Zone:
     data = WorldData(seed=SEED)
     spot = next(iter(FAST_TRAVEL_SPOTS.values()))
+    ashore = VOYAGE_SPOTS["farshore"]
     return Zone("overworld", data, (spot.x, spot.z, 0.0), lambda x, z, y: data.resolve_collisions(x, z),
-                lambda x, z, y: data.sample_ground(x, z)[0], step=0.6)
+                lambda x, z, y: data.sample_ground(x, z)[0], step=0.6,
+                also_from=((ashore.x, ashore.z, 0.0),))
 
 
 def dungeon_themes() -> list[str]:
@@ -115,6 +118,12 @@ class Reach:
         self.cells.setdefault((round(sx / step), round(sz / step)), []).append(self.points[0])
         seen = {(round(sx / step), round(sz / step), round(sy))}
         queue = deque([(sx, sz, sy)])
+        for ax, az, ay in zone.also_from:
+            ay = zone.ground(ax, az, ay)
+            self.points.append((ax, ay, az))
+            self.cells.setdefault((round(ax / step), round(az / step)), []).append(self.points[-1])
+            seen.add((round(ax / step), round(az / step), round(ay)))
+            queue.append((ax, az, ay))
         moves = ((step, 0), (-step, 0), (0, step), (0, -step), (step, step), (-step, -step), (step, -step), (-step, step))
         while queue and len(self.points) < limit:
             x, z, y = queue.popleft()

@@ -20,6 +20,7 @@ from assets.monsters.tomb_bosses import (
     LastDweller,
 )
 from assets.monsters.badger import Badger
+from assets.monsters.green_dragon import GreenDragon
 from assets.monsters.base import Aquatic, Beast, Critter, Fiend, Humanoid, Monster, Ooze, Undead
 from assets.monsters.bear import Bear
 from assets.monsters.brimstone_imp import BrimstoneImp
@@ -154,6 +155,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "machine_elf": MachineElf,
     "echo_shade": EchoShade,
     "badger": Badger,
+    "green_dragon": GreenDragon,
     "hedgehog": Hedgehog,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -290,6 +292,7 @@ __all__ = [
     "MachineElf",
     "EchoShade",
     "Badger",
+    "GreenDragon",
     "Hedgehog",
     "Bear",
     "BrownBear",

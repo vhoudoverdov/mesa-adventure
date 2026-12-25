@@ -13,7 +13,7 @@ from ui.inventory_ui import MODAL_LAYER_DELTA, _ui_layer, raise_ui_layers
 from ui.theme import wrap_to_width
 
 _PRIMARY_LABELS = {"accept": "Accept  [Y]", "turn_in": "Turn In  [Y]", "trade": "Hand Over  [Y]",
-                   "step": "Nod  [Y]"}
+                   "step": "Nod  [Y]", "sail": "Set Sail  [Y]"}
 
 
 class StoryNoteUI:

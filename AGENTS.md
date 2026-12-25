@@ -22,6 +22,12 @@ Router for fresh conversations. Domain checklists live in the skills (`../.agent
 - **UI modals & discarding:** dragging/clicking a pack or merc-bag item into the world prompts `DiscardConfirmModal` (`ui/discard_confirm_modal.py`, registered with `ModalManager`); drops over item windows never discard. `HistoryBookUI.update()` is driven from `tick` because the Chronicle opens outside the library. (Docs ch. 07)
 - **Crownwatch Catacombs:** keep castle wall dressing off the `SEALED_DOOR_POS` z-range, and guard the `fog_gate` import for the headless wiki.
 
+### The Far Shore (expansion region)
+A second region of the same world, reached only by Navigator Orlan's ship. Design: `../mesa-adventure-docs/09-second-world.md`.
+- Anything at `x > farshore_data.SPLIT_X` is far side; `overworld_data` terrain queries dispatch on it. Don't build query arrays that straddle the split.
+- Realm systems that act around the player (spawners, teleports, map layers) must check `farshore.is_far(x)`.
+- Far-side content is tuned for level 60+.
+
 ## 3. Subsystem File Map
 | Subsystem | Primary Files | Deep Docs (`../mesa-adventure-docs/`) |
 | :--- | :--- | :--- |
@@ -30,6 +36,7 @@ Router for fresh conversations. Domain checklists live in the skills (`../.agent
 | Combat, weapons, spells, elements, status | `assets/combat/controller.py`, `assets/weapons/base.py`, `assets/magic/spells.py`, `core/elements.py`, `core/blocking.py`, `core/spell_targeting.py`, `core/threat.py`, `core/status_effects.py` | `03-weapons-spells-and-combat.md` |
 | Professions, inventory, currency, quests | `assets/professions/` (`core.py`, `cooking.py`, `alchemy.py`, `forgecraft.py`), `core/inventory.py`, `core/currency.py`, `core/quests.py`, `core/story_quests.py`, `core/garden_plot.py`, `core/fish_pond.py`, `tools/sim_story_quests.py` (run after story-quest changes), `ui/cooking_ui.py`, `ui/catch_book.py` | `04-professions-inventory-and-currency.md` |
 | Overworld, tombs, interiors, props | `world/` (`overworld_scene.py`, `tomb_dungeon.py`, `tomb_layouts.py`, `temple_scene.py`, `castle_scene.py`, `auction_hall_scene.py`, `shop_hall_scene.py`, `*_props.py`) | `05-world-biomes-and-interiors.md` |
+| Far Shore region and voyage | `core/far_shore.py`, `world/farshore_data.py`, `world/farshore_props.py` | `09-second-world.md` |
 | Living world, NPCs, emergence, events | `assets/npcs/` (`townsfolk.py`, `mmo_sim.py`, `explorer_gear.py`), `core/` (`emergence.py`, `guilds.py`, `ecology.py`, `living_dungeons.py`, `world_events.py`, `blood_moon.py`, `work_orders.py`, `inn_stations.py`, `caravans.py`) | `06-living-world-and-emergence.md` |
 | UI, HUD, persistence, Wiki, simulators | `ui/` (`inventory_ui.py`, `character_screens.py`, `mercenary_ui.py`, `buff_bar_ui.py`, `status_icons.py`, `spell_fx_shapes.py`, `auction_house_ui.py`, `history_book_ui.py`), `wiki/export.py`, `tools/sim_economy.py`, `tools/sim_emergent_systems.py` | `07-ui-persistence-wiki-and-tooling.md` |
 | Items, rolls, vendors, economy, auction | `assets/items/` (`catalog.py`, `magic_catalog.py`, `sword_catalog.py`, `handfoot_catalog.py`, `item_models_3d.py`, `rolls.py`), `assets/npcs/vendors.py`, `core/item_requirements.py`, `core/economy.py`, `core/market.py`, `core/item_market.py`, `core/auction_house.py` | `08-items-randomization-and-economy.md` |
