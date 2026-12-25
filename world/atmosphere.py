@@ -110,7 +110,10 @@ def install_fixed_lit_shader() -> None:
         lit_with_shadows_shader.fragment = _FIXED_LIT_FRAGMENT
         lit_with_shadows_shader.compiled = False
 
+from world import farshore_data as farshore
 from world.overworld_data import BIOME_IDS, biome_weights
+
+_ALL_BIOME_IDS = BIOME_IDS + farshore.BIOME_IDS
 
 
 @dataclass
@@ -245,6 +248,21 @@ _BIOME_MODS = {
         "fog": (0.90, 0.91, 0.94),
         "fog_range": (44.0, 144.0),
     },
+    # The Far Shore: hazy sea air at the landing, then a huge clear amber sky over the savannah.
+    "farshore": {
+        "sky": (0.96, 0.98, 1.02),
+        "sun": (1.02, 0.98, 0.90),
+        "amb": (1.00, 0.97, 0.92),
+        "fog": (1.00, 0.95, 0.86),
+        "fog_range": (60.0, 190.0),
+    },
+    "savannah": {
+        "sky": (1.04, 0.97, 0.88),
+        "sun": (1.06, 0.97, 0.84),
+        "amb": (1.03, 0.96, 0.86),
+        "fog": (1.04, 0.92, 0.74),
+        "fog_range": (70.0, 210.0),
+    },
 }
 
 
@@ -292,9 +310,9 @@ def sample_sky_state(
     night_amt = k0[8] * (1.0 - t) + k1[8] * t
 
     if weights_by_biome is not None:
-        raw_w = {bid: float(weights_by_biome.get(bid, 0.0)) for bid in BIOME_IDS}
+        raw_w = {bid: float(weights_by_biome.get(bid, 0.0)) for bid in _ALL_BIOME_IDS}
     else:
-        raw_w = {bid: 0.0 for bid in BIOME_IDS}
+        raw_w = {bid: 0.0 for bid in _ALL_BIOME_IDS}
         raw_w["mesa"] = w_mesa
         raw_w["valley"] = w_valley
         raw_w["alpine"] = w_alpine
@@ -304,7 +322,7 @@ def sample_sky_state(
 
     wtot = sum(raw_w.values())
     if wtot <= 1e-6:
-        norm_w = {bid: (1.0 if bid == "mesa" else 0.0) for bid in BIOME_IDS}
+        norm_w = {bid: (1.0 if bid == "mesa" else 0.0) for bid in _ALL_BIOME_IDS}
     else:
         norm_w = {bid: v / wtot for bid, v in raw_w.items()}
 
@@ -701,15 +719,19 @@ class AtmosphereController:
                 self._cached_indoor_hour_bucket = h_bucket
                 self._cached_indoor_sky = sample_sky_state(time_of_day, weights_by_biome=self._bweights)
             return self._cached_indoor_sky
-        ws = biome_weights(anchor_pos.x, anchor_pos.z)
+        if farshore.is_far(anchor_pos.x):
+            here = farshore.biome_at(anchor_pos.x, anchor_pos.z)
+            ws = [1.0 if bid == here else 0.0 for bid in _ALL_BIOME_IDS]
+        else:
+            ws = [*biome_weights(anchor_pos.x, anchor_pos.z), *(0.0 for _ in farshore.BIOME_IDS)]
         if not self._weights_init:
-            for bid, val in zip(BIOME_IDS, ws):
+            for bid, val in zip(_ALL_BIOME_IDS, ws):
                 self._bweights[bid] = float(val)
             self._weights_init = True
         else:
             k = 1.0 - math.exp(-1.8 * min(0.05, max(0.001, dt)))
-            for bid, val in zip(BIOME_IDS, ws):
-                self._bweights[bid] += (float(val) - self._bweights[bid]) * k
+            for bid, val in zip(_ALL_BIOME_IDS, ws):
+                self._bweights[bid] = self._bweights.get(bid, 0.0) + (float(val) - self._bweights.get(bid, 0.0)) * k
 
         st = sample_sky_state(time_of_day, weights_by_biome=self._bweights)
         from core.weather_fronts import active_weather_fronts
@@ -747,7 +769,7 @@ class AtmosphereController:
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos
         # Update sky dome vertex colors ONLY when time/biome visibly changes (avoids 60Hz Mesh.generate() stall!)
-        sky_key = (int(round(time_of_day * 40.0)), int(round(blood * 24.0))) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in BIOME_IDS)
+        sky_key = (int(round(time_of_day * 40.0)), int(round(blood * 24.0))) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in _ALL_BIOME_IDS)
         if sky_key != self._last_sky_key:
             self._last_sky_key = sky_key
             z0, m0, h0 = st.zenith, st.mid_sky, st.horizon

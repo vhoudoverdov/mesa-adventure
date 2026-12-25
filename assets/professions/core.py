@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.far_shore import FarShoreState, deliver_chart
 from core.currency import Currency
 from core.economy import ECONOMY_VERSION, NPC_PURSE_SCALE, migrate_legacy_inventory
 from core.emergence import EmergenceManager
@@ -207,6 +208,7 @@ class PlayerProfile:
     inn_stash: Inventory = field(default_factory=Inventory)
     no_vacancy_hours_remaining: float = 0.0
     emergence: EmergenceManager = field(default_factory=EmergenceManager)
+    far_shore: FarShoreState = field(default_factory=FarShoreState)  # `core.far_shore` (lost chart, voyage)
     quest_log: QuestLog = field(default_factory=QuestLog)
     world_history: dict[str, Any] = field(default_factory=dict)  # `core.history.WorldHistory.to_dict()`
     npc_purses: dict[str, int] = field(default_factory=dict)
@@ -347,6 +349,7 @@ class PlayerProfile:
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
             "emergence": self.emergence.to_dict(),
             "quest_log": self.quest_log.to_dict(),
+            "far_shore": self.far_shore.to_dict(),
             "world_history": dict(self.world_history),
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
             "economy_version": ECONOMY_VERSION,
@@ -438,6 +441,9 @@ class PlayerProfile:
             migrate_legacy_inventory(prof.inventory, get_item)
             migrate_legacy_inventory(prof.inn_stash, get_item)
             prof.npc_purses = {k: v * NPC_PURSE_SCALE for k, v in prof.npc_purses.items()}
+        # Saves from before the expansion are handed Orlan's chart, now or once the pack has room.
+        prof.far_shore = FarShoreState.from_save(data.get("far_shore"))
+        deliver_chart(prof.far_shore, prof.inventory)
         prof.spellbook.load_dict(data.get("spellbook"))
         prof.action_bar.load_dict(data.get("action_bar"))
         raw_merc = data.get("mercenary_data")

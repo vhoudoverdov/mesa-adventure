@@ -21,6 +21,7 @@ from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
+from world import farshore_data as farshore
 from world.garden_fence import add_fence_colliders
 from world.garden_fence import gate_collider_boxes as garden_gate_boxes
 from world.garden_fence import near_gate as near_garden_gate
@@ -368,6 +369,18 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
     ),
 }
 
+# Arrival points reached only by ship (never offered by fast travel, but usable as a launch `--biome`).
+VOYAGE_SPOTS: dict[str, FastTravelSpot] = {
+    "farshore": FastTravelSpot(
+        key="", biome_id="farshore", label="Wyrmfall Strand", x=farshore.LANDING[0], z=farshore.LANDING[1],
+        facing_deg=farshore.LANDING[2], cam_yaw_deg=farshore.LANDING[2],
+    ),
+    "coral_cove": FastTravelSpot(
+        key="", biome_id="coast", label="Coral Cove", x=40.5, z=-155.0, facing_deg=165.0, cam_yaw_deg=165.0
+    ),
+}
+START_SPOTS: dict[str, FastTravelSpot] = {**FAST_TRAVEL_SPOTS, "farshore": VOYAGE_SPOTS["farshore"]}
+
 BIOME_DISPLAY_NAMES: dict[str, str] = {
     "mesa": "RED-ROCK MESA",
     "prairie": "GOLDEN PRAIRIE",
@@ -383,6 +396,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "dark_forest": "DARK FOREST",
     "crownwatch": "CROWNWATCH VILLAGE",
     "cinderstead": "CINDERSTEAD",
+    **farshore.BIOME_DISPLAY_NAMES,
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
     "the_ossuary": "THE OSSUARY",
@@ -503,6 +517,8 @@ def biome_weight_map(x: np.ndarray | float, z: np.ndarray | float) -> dict[str, 
 
 
 def dominant_biome(x: float, z: float) -> str:
+    if farshore.is_far(x):
+        return farshore.biome_at(float(x), float(z))
     ws = biome_weights(x, z)
     best_i = max(range(len(BIOME_IDS)), key=lambda i: float(ws[i]))
     return BIOME_IDS[best_i]
@@ -842,6 +858,8 @@ def _get_puddle_mask() -> np.ndarray:
 
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
     """Vectorized continuous terrain elevation across all 14 connected biomes and borderlands."""
+    if farshore.is_far(x):
+        return farshore.terrain_height(x, z)
     h = _landform_height(x, z)
     mask = _get_puddle_mask()
     ix = np.clip(np.rint((np.asarray(x) - _PUDDLE_MIN) / _PUDDLE_STEP), 0, _PUDDLE_N - 1).astype(np.intp)
@@ -853,6 +871,8 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
+    if farshore.is_far(x):
+        return farshore.water_level(x, z)
     wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw, wcin = biome_weights(x, z)
     return (
         wm * WATER_LEVEL_MESA
@@ -895,6 +915,8 @@ def _get_ground_grids() -> tuple[np.ndarray, np.ndarray]:
 
 def sample_ground_fast(x: float, z: float) -> tuple[float, float]:
     """O(1) bilinear lookup of (terrain_y, water_y) from the cached 512x512 heightfield grid."""
+    if x > farshore.SPLIT_X:
+        return farshore.ground_fast(x, z)
     if x <= _GRID_MIN or x >= _GRID_MAX or z <= _GRID_MIN or z >= _GRID_MAX:
         return float(sample_terrain_height(x, z)), float(sample_water_level(x, z))
     ty_g, wy_g = _get_ground_grids()
@@ -961,9 +983,38 @@ class WorldData:
         self.herb_nodes: list[HerbNode] = []
         self.monsters: list[Monster] = []
         self._register_layout()
+        self._register_farshore()
         self._register_dungeon_exterior_footprints()
         self._rebuild_collider_grid()
         self._populate_sporadic_locked_chests()
+
+    def _register_farshore(self) -> None:
+        """The jetty, the boats, Orlan and the dragons of the expansion region."""
+        from assets.npcs.townsfolk import make_farshore_residents
+
+        self.bridges.append(
+            BridgeDeck(
+                farshore.JETTY_X, farshore.JETTY_Z, half_x=farshore.JETTY_HALF_X, half_z=farshore.JETTY_HALF_Z,
+                base_y=farshore.JETTY_Y, curve_amp=0.0,
+            )
+        )
+        for npc in make_farshore_residents(sample_terrain_height):
+            self.overworld_npcs.append(npc)
+            self.colliders.append(CircleCollider(npc.x, npc.z, 0.38))
+        for x, z, _yaw in (farshore.FAR_BOAT, farshore.COVE_BOAT):
+            self.colliders.append(CircleCollider(x, z, 1.5))
+        for idx, (x, z, facing) in enumerate(farshore.DRAGON_SPAWNS):
+            self.monsters.append(
+                spawn_monster(
+                    species_id="green_dragon",
+                    monster_id=f"farshore_green_dragon_{idx + 1}",
+                    x=x,
+                    z=z,
+                    y=float(sample_terrain_height(x, z)),
+                    facing_deg=facing,
+                    seed=6100 + idx * 17,
+                )
+            )
 
     def _register_dungeon_exterior_footprints(self) -> None:
         """Make every shared tomb/dungeon exterior's doorframe, pillars & flanking masonry solid,
@@ -2100,8 +2151,11 @@ class WorldData:
 
     def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
         """Push entity smoothly out of nearby solid circular prop colliders & clamp to world bounds."""
-        x = max(-WORLD_BOUND, min(WORLD_BOUND, x))
-        z = max(-WORLD_BOUND, min(WORLD_BOUND, z))
+        if x > farshore.SPLIT_X:
+            x, z = farshore.clamp(x, z)
+        else:
+            x = max(-WORLD_BOUND, min(WORLD_BOUND, x))
+            z = max(-WORLD_BOUND, min(WORLD_BOUND, z))
         cx = int(math.floor(x / 16.0))
         cz = int(math.floor(z / 16.0))
         grid = self._col_grid
@@ -2176,7 +2230,11 @@ class WorldData:
         and collisions with simulated players or the local player.
         Returns `(ok, message, ground_y)`.
         """
-        if abs(cx) > WORLD_BOUND - 4.0 or abs(cz) > WORLD_BOUND - 4.0:
+        if farshore.is_far(cx):
+            at_edge = farshore.clamp(cx, cz) != (cx, cz)
+        else:
+            at_edge = abs(cx) > WORLD_BOUND - 4.0 or abs(cz) > WORLD_BOUND - 4.0
+        if at_edge:
             return False, "Too close to the world edge to pitch camp.", 0.0
 
         # Check center + 4 footprint corners for dry land, no bridge decks, and non-cliff slope

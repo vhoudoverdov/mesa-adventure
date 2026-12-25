@@ -170,6 +170,10 @@ MONSTER_LORE: dict[str, str] = {
     ),
 
     # Wilderness Beasts & Humanoids
+    "green_dragon": (
+        "A full-grown green dragon of the far southern savannah, where it is nothing special. It bites, and it "
+        "plants its feet to sweep the grass with fire."
+    ),
     "badger": (
         "A squat, fearless woodland badger patrolling grassy meadows with a sharp trident "
         "and an iron-rimmed shield."

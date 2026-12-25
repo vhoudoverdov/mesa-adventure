@@ -7,7 +7,7 @@ from ursina import Entity, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.indoor_cutaway import CUTAWAY_DIST, CUTAWAY_FOV
-from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData, sample_water_level
+from world.overworld_data import START_SPOTS, WorldData, sample_water_level
 
 
 # Extensible visual palette registry for equipped Armor items (keyed by item_id or armor subtype).
@@ -103,7 +103,7 @@ class ExplorerController:
     def __init__(self, world: WorldData, start_biome: str = "valley") -> None:
         """Place the explorer at the starting biome's spot and build the articulated rig."""
         self.world = world
-        spot = FAST_TRAVEL_SPOTS.get(start_biome, FAST_TRAVEL_SPOTS["valley"])
+        spot = START_SPOTS.get(start_biome, START_SPOTS["valley"])
 
         self.x: float = spot.x
         self.y: float = 0.0

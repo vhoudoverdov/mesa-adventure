@@ -80,6 +80,14 @@ QUEST_ITEM_SPECS: tuple[QuestItemSpec, ...] = (
                   "It reflects a sky with nothing in it.", "shard", (168, 116, 236)),
     QuestItemSpec("quest_cold_heart", "Cold Heart",
                   "What fell first. It is not beating. You check twice.", "heart", (150, 214, 255)),
+    QuestItemSpec("quest_sea_chart", "Orlan's Southern Chart",
+                  "A navigator's chart, stiff with old salt: the only known passage through the southern reef. "
+                  "Navigator Orlan at Coral Cove will want it.", "page", (112, 190, 186),
+                  page='Coral Cove sits at the top of the sheet. Below it, three days of open water and a reef '
+                       'drawn one rock at a time.\n\n'
+                       'Past the reef, a long pale shore. Someone has written across the land behind it, and '
+                       'underlined it twice:\n\n'
+                       '    DO NOT CAMP INLAND.'),
 )
 
 # The one reward that outlives the chain. A wearable charm, not a quest item, so it can be sold like any other.

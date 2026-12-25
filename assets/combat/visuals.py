@@ -41,6 +41,7 @@ from core.ko_pose import rest_on_ground
 
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
+    "dragon_fire": ((255, 236, 150), (255, 124, 30), (206, 52, 20)),
     "magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
     "apprentice_magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
     "adept_magic_bolt": ((236, 242, 255), (126, 102, 255), (84, 56, 228)),
@@ -218,6 +219,18 @@ class _MagicProjectileVisual:
                 shader=unlit_shader,
                 unlit=True,
             )
+        elif proj.spell_id == "dragon_fire":
+            # A tumbling gout of flame with a smoky-red trail
+            def flame(z_off: float, size: float, rgba, spin: float) -> Entity:
+                return Entity(
+                    parent=self.root, model="cube", position=(0.0, 0.0, z_off), scale=(size, size, size),
+                    rotation=(spin, spin, 0), color=color.rgba32(*rgba), shader=unlit_shader, unlit=True,
+                )
+
+            self.core = flame(0.0, 0.42, (*core_rgb, 255), 20.0)
+            self.aura = flame(-0.18, 0.74, (*aura_rgb, 170), 45.0)
+            self.tail1 = flame(-0.62, 0.60, (*tail_rgb, 130), 12.0)
+            self.tail2 = flame(-1.05, 0.40, (*tail_rgb, 90), 60.0)
         elif proj.spell_id.startswith("ranged_"):
             # Physical ranged ammunition in flight (bolts, arrows, or pellets)
             if proj.spell_id == "ranged_pellets":
@@ -1756,6 +1769,7 @@ class _GroundItemCalloutOverlay:
 _TINY_CRITTERS: frozenset[str] = frozenset(
     ("firefly", "butterfly", "frog", "snake", "rattlesnake", "lizard", "crab", "squirrel", "stoat", "glow_moth", "church_mouse")
 )
+_GIANTS: frozenset[str] = frozenset({"green_dragon"})
 
 
 class CombatVisualManager:
@@ -2441,6 +2455,8 @@ class CombatVisualManager:
                 continue
             cull_r = 34.0 if m.species_id in _TINY_CRITTERS else 46.0  # isometric-only camera
             evict_r = 68.0 if m.species_id in _TINY_CRITTERS else 78.0
+            if m.species_id in _GIANTS:
+                cull_r, evict_r = 100.0, 130.0
             dx_m = m.x - px
             dz_m = m.z - pz
             dist2 = dx_m * dx_m + dz_m * dz_m

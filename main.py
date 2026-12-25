@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, destroy, held_keys, mouse, scene, time as utime, window
 
+from world import farshore_data as farshore
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from world.mesh_utils import (
     install_idle_entity_skip_fix,
@@ -100,7 +101,7 @@ from ui.theme import install_ui_font
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
 from assets.items.quest_items import is_quest_item, readable_page
-from core import story_quests
+from core import far_shore, story_quests
 
 # `[F]` kinds that target a person who may have story business (see `_open_story_business`).
 STORY_NPC_KINDS = ("tavern_npc", "overworld_npc", "shop_hall_npc", "library_npc", "temple_cleric", "castle_npc")
@@ -171,6 +172,8 @@ from world.overworld_data import (
     CAVERNS_RETURN_SPAWN,
     CHAPEL_RETURN_SPAWN,
     FAST_TRAVEL_SPOTS,
+    START_SPOTS,
+    VOYAGE_SPOTS,
     GROTTO_RETURN_SPAWN,
     KEEP_RETURN_SPAWN,
     ASTRAL_RETURN_SPAWN,
@@ -269,7 +272,7 @@ class MesaUrsinaApp:
         self.profile.get_profession("alchemy")
 
         # 1. Overworld + lazy 25-Room Roguelike Dungeons & interior scenes (built on entry, unloaded on exit)
-        spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
+        spot = START_SPOTS.get(args.biome, START_SPOTS["valley"])
         self.world_data = WorldData()
         # Kills from earlier sessions stay dead until their respawn ticket comes due.
         self.profile.emergence.ecology.bind_roster(self.world_data.monsters)
@@ -316,6 +319,9 @@ class MesaUrsinaApp:
         self.player = ExplorerController(self.world_data, start_biome=args.biome)
         self.cam_rig = CameraRig(yaw_deg=spot.cam_yaw_deg, mode=args.camera)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+        self._zoom_before_voyage: float = self.cam_rig.target_zoom
+        if args.biome == "farshore":
+            self._frame_landfall()
 
         # 3. Modular Professions (Fishing + Mining) + Combat + 3D Catch Book + Simulated MMO Commons
         self.fishing = FishingSession()
@@ -1805,10 +1811,86 @@ class MesaUrsinaApp:
             self.help_root.enabled = False
         self.inventory_ui.toggle()
 
+    def _claim_sea_chart(self) -> None:
+        state = self.profile.far_shore
+        if far_shore.award_chart(state, self.profile.inventory):
+            self.set_toast("Among the Abbot's robes: Orlan's Southern Chart!", 4.6)
+        elif state.chart_owed:
+            self.set_toast("The Abbot held Orlan's chart. Free a pack slot and see Orlan at Coral Cove.", 4.6)
+
+    def _open_voyage(self, npc) -> bool:
+        """Orlan's passage. False when `npc` is not Orlan, or has nothing to offer yet (they just talk)."""
+        if npc.npc_id not in far_shore.ORLAN_IDS:
+            return False
+        if npc.npc_id == far_shore.FAR_ORLAN_ID:  # the way home is never locked
+            self.story_note_ui.open(
+                "The Voyage Home",
+                "The boat is ready and the wind is fair for the north. Coral Cove, then?",
+                action="sail",
+                on_primary=lambda: self.sail("coral_cove"),
+                secondary_label="Not Yet",
+            )
+            return True
+        state = self.profile.far_shore
+        if far_shore.deliver_chart(state, self.profile.inventory):
+            self.persist()
+        body = "The chart is pinned and the boat is provisioned. Three days south, past the reef. Say the word."
+        if not state.unlocked:
+            if not far_shore.hand_over_chart(state, self.profile.inventory):
+                return False
+            self.world_history.record("You returned Orlan's southern chart. The way south is open.", category="travel")
+            self.persist()
+            body = (
+                "Orlan unrolls it and says nothing for a long while.\n\n\"That is my hand. Every rock of that reef. "
+                "I will not land you anywhere gentle, understand. What walks that shore is not what walks this one.\""
+            )
+        self.story_note_ui.open(
+            "The Southern Passage",
+            body,
+            action="sail",
+            on_primary=lambda: self.sail("farshore"),
+            secondary_label="Not Yet",
+        )
+        return True
+
+    def sail(self, destination: str) -> None:
+        """Carry the party by ship to the `VOYAGE_SPOTS` entry `destination`."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 3.4)
+            return
+        self._close_all_windows()
+        self.fishing.cancel()
+        self.mining.cancel()
+        self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat_vis.clear_projectiles()
+        spot = VOYAGE_SPOTS[destination]
+        self.player.teleport(spot.x, spot.z, spot.facing_deg)
+        self.world_history.record(f"You sailed to {spot.label}.", category="travel")
+        if destination == "farshore":
+            self._zoom_before_voyage = self.cam_rig.target_zoom
+        else:
+            self.cam_rig.target_zoom = self._zoom_before_voyage
+        self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+        if destination == "farshore":
+            self._frame_landfall()
+        self.world_scene.stream_around(spot.x, spot.z)
+        self._sync_mercenary_to_active_zone()
+        self._last_merc_biome = spot.biome_id
+        self.set_toast(f"You make landfall at {spot.label}.", 4.0)
+        self.persist()
+
+    def _frame_landfall(self) -> None:
+        """Drop and pull back the camera so the savannah, and what stands on it, is in view from the beach."""
+        rig = self.cam_rig
+        rig.pitch_deg = rig.target_pitch_deg = rig.PITCH_BOUNDS[0]
+        rig.zoom = rig.target_zoom = 0.65
+
     def fast_travel_blocked_reason(self) -> str | None:
         """Return a lore reason if fast travel is forbidden from the player's current location."""
         if getattr(self, "player_effects", None) is not None and self.player_effects.is_stopped:
             return "Frozen in time by Archmage's Stop!"
+        if self.current_zone == "overworld" and farshore.is_far(float(getattr(getattr(self, "player", None), "x", 0.0))):
+            return "An ocean lies between you and home. Only Orlan's ship can carry you back."
         if self.current_zone == "bell_shrine" and (
             self.bell_shrine_data.level == "lower" or self.bell_shrine_data.is_riding_elevator
         ):
@@ -2080,6 +2162,8 @@ class MesaUrsinaApp:
         from world.overworld_data import CROWNWATCH_CENTER, sample_terrain_height, sample_water_level
 
         px, pz = self.player.x, self.player.z
+        if farshore.is_far(px):
+            return 0  # the Blood Moon is a mainland curse
         ax, az, dist = px, pz, req.dist
         if req.near_explorer:
             cands = [
@@ -2547,6 +2631,12 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb":
             self.tomb_dungeon.room_history.clear()
             self._transition_tomb_room(0, entry_dir="S")
+        elif self.current_zone == "overworld" and farshore.is_far(self.player.x):
+            spot = VOYAGE_SPOTS["farshore"]
+            self.player.teleport(spot.x, spot.z, spot.facing_deg)
+            self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+            self._sync_mercenary_to_active_zone()
+            self.set_toast("Orlan dragged you back to the beach. Mind the grass.", 3.4)
         else:
             if self.current_zone != "temple":
                 self.enter_temple()
@@ -5584,6 +5674,8 @@ class MesaUrsinaApp:
                     self.world_history.record(f"You slew {ev.target_name} in {where}.", category="combat")
                     self.profile.emergence.record_event(f"A brave explorer slew {ev.target_name} in {where}")
                     self.set_toast(f"{ev.target_name} has fallen! Recorded in the Chronicle.", 4.2)
+                    if ev.monster_species_id == far_shore.CHART_HOLDER_SPECIES:
+                        self._claim_sea_chart()
                     self.persist()
                 elif ev.target_name == "The Arch-Tesseract":
                     from assets.items.catalog import make_inventory_item
@@ -6139,7 +6231,9 @@ class MesaUrsinaApp:
             if npc.role == "necromancer":
                 loc_lbl = "Gallowmere Cemetery"
             delivered = self._try_deliver_quest_to_npc(npc, loc_lbl, rgb=(246, 232, 198))
-            if npc.npc_id == AUCTIONEER_ID:
+            if self._open_voyage(npc):
+                pass
+            elif npc.npc_id == AUCTIONEER_ID:
                 self._open_auctioneer_menu(npc)
             elif getattr(npc, "shop_id", ""):
                 self._active_merchant = npc
@@ -7983,7 +8077,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--biome",
-        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch", "cinderstead"),
+        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch", "cinderstead", "farshore"),
         default="valley",
     )
     p.add_argument("--time", type=float, default=None, help="Starting 24h clock time (default: the saved hour, else 17.5 = Mesa Sunset)")
