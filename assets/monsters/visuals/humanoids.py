@@ -2608,3 +2608,204 @@ class PlagueScavengerVisual(_CompactHumanoidVisual):
         self._part((0.0, 0.345, 0.0), (0.56, 0.05, 0.56), coat_trim, par=self.head_pivot)
         self._part((0.0, 0.46, 0.0), (0.34, 0.18, 0.34), coat_dark, par=self.head_pivot)
 
+
+class CultistVisual(_PartBuilder):
+    """Tall, gaunt Cinderstead Cultist in dusty ash robes, stark square hood, bone mask & upright crook-staff censer."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._censer_glows: list[Entity] = []
+        self._phase: float = (monster.home_x * 1.3 + monster.home_z * 2.2) % 6.28
+        self._was_flashing: bool = False
+        self._was_casting: bool = False
+        self._last_label: str = ""
+
+        part = self._part
+
+        # Old Cinderstead palette: weathered beige/tan robes, verdigris-teal scapular, knotted hemp rope, bone mask
+        robe_main = (164, 142, 110)
+        robe_shade = (128, 108, 82)
+        robe_hem = (92, 76, 56)
+        stole_teal = (54, 96, 84)
+        rope = (122, 94, 62)
+        copper_trim = (168, 118, 66)
+        iron_dark = (52, 50, 58)
+        void_face = (10, 10, 14)
+        mask_bone = (218, 210, 188)
+        eye_wyrd = (126, 252, 112)
+        demon_violet = (218, 62, 168)
+
+        # Shadowed striding legs & worn leather boots beneath floor-length robes
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.54, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.54, 0.0))
+        for lp in (self.leg_l, self.leg_r):
+            part((0.0, -0.22, 0.0), (0.17, 0.42, 0.18), robe_hem, par=lp)
+            part((0.0, -0.48, 0.02), (0.20, 0.12, 0.25), (42, 34, 28), par=lp)
+
+        # Long floor-length ash-cloth robe skirt, darkened hem, and front/back verdigris scapular panels
+        part((0.0, 0.54, 0.0), (0.60, 0.88, 0.42), robe_main)
+        part((0.0, 0.14, 0.0), (0.64, 0.12, 0.46), robe_hem)
+        part((0.0, 0.57, 0.244), (0.22, 0.70, 0.036), stole_teal)
+        part((0.0, 0.57, -0.244), (0.22, 0.70, 0.036), stole_teal)
+
+        # Tall gaunt upper robe torso, knotted hemp-rope waist cord + hanging tassel, scapular & shoulder mantle
+        part((0.0, 1.38, 0.0), (0.54, 0.80, 0.36), robe_main)
+        part((0.0, 1.00, 0.0), (0.66, 0.10, 0.48), rope)
+        part((-0.22, 1.00, 0.266), (0.09, 0.10, 0.036), rope)
+        part((-0.22, 0.72, 0.266), (0.055, 0.44, 0.036), rope)
+        part((0.0, 1.35, 0.214), (0.22, 0.54, 0.036), stole_teal)
+        part((0.0, 1.38, 0.252), (0.10, 0.18, 0.024), copper_trim)
+        part((0.0, 1.35, -0.214), (0.22, 0.54, 0.036), stole_teal)
+        part((0.0, 1.72, 0.0), (0.66, 0.14, 0.44), robe_shade)
+
+        # Stark boxy SQUARE HOOD framing a cracked pale bone ritual mask (~2.38u total height)
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.80, 0.0))
+        part((0.0, 0.26, -0.02), (0.34, 0.38, 0.28), void_face, par=self.head_pivot)
+        part((0.0, 0.24, 0.156), (0.26, 0.30, 0.044), mask_bone, par=self.head_pivot)
+        part((-0.07, 0.26, 0.198), (0.068, 0.034, 0.022), eye_wyrd, par=self.head_pivot, emissive=True)
+        part((0.07, 0.26, 0.198), (0.068, 0.034, 0.022), eye_wyrd, par=self.head_pivot, emissive=True)
+        part((0.0, 0.34, 0.198), (0.028, 0.085, 0.022), demon_violet, par=self.head_pivot, emissive=True)
+        # Wide flat square overhanging hood roof, crisp vertical side drapes, back cowl & teal brow trim
+        part((0.0, 0.52, 0.02), (0.58, 0.12, 0.56), robe_main, par=self.head_pivot)
+        part((-0.23, 0.22, 0.01), (0.09, 0.48, 0.50), robe_shade, par=self.head_pivot)
+        part((0.23, 0.22, 0.01), (0.09, 0.48, 0.50), robe_shade, par=self.head_pivot)
+        part((0.0, 0.22, -0.215), (0.36, 0.48, 0.08), robe_shade, par=self.head_pivot)
+        part((0.0, 0.52, 0.320), (0.56, 0.08, 0.024), stole_teal, par=self.head_pivot)
+
+        # Left robed arm clutching a bound occult demon-sigil grimoire (cleanly outside ±0.33 mantle/rope)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.46, 1.60, 0.0))
+        part((0.0, -0.26, 0.0), (0.18, 0.52, 0.20), robe_main, par=self.arm_l)
+        part((0.0, -0.54, 0.0), (0.21, 0.08, 0.23), stole_teal, par=self.arm_l)
+        part((0.0, -0.63, 0.0), (0.13, 0.12, 0.13), mask_bone, par=self.arm_l)
+        part((0.0, -0.63, 0.18), (0.16, 0.22, 0.18), (52, 34, 44), par=self.arm_l)
+        g_book = part((0.0, -0.63, 0.286), (0.09, 0.12, 0.020), demon_violet, par=self.arm_l, emissive=True)
+        self._censer_glows.append(g_book)
+
+        # Right robed arm carrying a TALL UPRIGHT IRON CROOK-STAFF with a hanging iron-cage demonic censer
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.46, 1.60, 0.0))
+        part((0.0, -0.26, 0.0), (0.18, 0.52, 0.20), robe_main, par=self.arm_r)
+        part((0.0, -0.54, 0.0), (0.21, 0.08, 0.23), stole_teal, par=self.arm_r)
+        part((0.0, -0.63, 0.0), (0.13, 0.12, 0.13), mask_bone, par=self.arm_r)
+        # Tall vertical iron lantern-crook staff rising above the hood
+        part((0.0, -0.10, 0.16), (0.065, 1.92, 0.065), iron_dark, par=self.arm_r)
+        part((0.0, 0.86, 0.36), (0.075, 0.075, 0.44), iron_dark, par=self.arm_r)
+        part((0.0, 0.86, 0.16), (0.10, 0.12, 0.10), copper_trim, par=self.arm_r)
+
+        # Swinging chained iron-cage demonic censer suspended from the crook tip
+        self.censer_chain = Entity(parent=self.arm_r, position=(0.0, 0.82, 0.54))
+        part((0.0, -0.10, 0.0), (0.044, 0.16, 0.044), iron_dark, par=self.censer_chain)
+        part((0.0, -0.26, 0.0), (0.044, 0.16, 0.044), iron_dark, par=self.censer_chain, rot=(0, 45, 0))
+        part((0.0, -0.38, 0.0), (0.24, 0.07, 0.24), iron_dark, par=self.censer_chain)
+        part((0.0, -0.74, 0.0), (0.24, 0.07, 0.24), iron_dark, par=self.censer_chain)
+        part((0.0, -0.835, 0.0), (0.08, 0.12, 0.08), copper_trim, par=self.censer_chain)
+        for bx in (-0.095, 0.095):
+            for bz in (-0.095, 0.095):
+                part((bx, -0.56, bz), (0.04, 0.29, 0.04), iron_dark, par=self.censer_chain)
+        g_core = part((0.0, -0.56, 0.0), (0.14, 0.21, 0.14), demon_violet, par=self.censer_chain, emissive=True)
+        self._censer_glows.append(g_core)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.98, 0.03, 0.98),
+            color=color.rgba32(12, 10, 18, 134),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.152, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.011), color=color.rgb32(198, 72, 168), enabled=False), 9)
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.60, color=color.rgb32(232, 224, 206), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        """Animate the Cultist: gaunt looming stride, crook-staff censer swing, demon-summoning chant, and nameplate."""
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.12 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        speed = math.hypot(m.vx, m.vz)
+        stride = math.sin(time_s * 6.0 + self._phase) * min(1.0, speed / 2.1)
+        self.body_pivot.y = abs(stride) * 0.042
+        self.leg_l.rotation_x = stride * 18.0
+        self.leg_r.rotation_x = -stride * 18.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.1 + self._phase) * 4.5
+
+        cast_timer = float(getattr(m, "cast_anim_timer", 0.0))
+        casting = cast_timer > 0.0
+        if casting:
+            # Raise grimoire and thrust crook-staff forward as demonic rift opens
+            self.arm_l.rotation_x = -68.0
+            self.arm_r.rotation_x = -46.0
+            self.censer_chain.rotation_x = math.sin(time_s * 14.0) * 32.0
+        elif m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.38)) * math.pi)
+            self.arm_l.rotation_x = -26.0 - stride * 12.0
+            self.arm_r.rotation_x = 64.0 * p
+            self.censer_chain.rotation_x = -64.0 * p
+        else:
+            self.arm_l.rotation_x = -24.0 - stride * 12.0
+            self.arm_r.rotation_x = -8.0 + stride * 10.0
+            self.censer_chain.rotation_x = math.sin(time_s * 3.6 + self._phase) * 16.0
+
+        if casting != self._was_casting:
+            self._was_casting = casting
+            glow_col = color.rgb32(255, 198, 72) if casting else color.rgb32(218, 62, 168)
+            for ge in self._censer_glows:
+                ge.color = glow_col
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.68, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (32.0 * 32.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.146 * ratio
+            self.hp_fill.position = (ux - 0.073 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+

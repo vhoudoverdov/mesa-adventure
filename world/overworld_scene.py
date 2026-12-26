@@ -75,6 +75,7 @@ from world.overworld_data import (
     CINDERSTEAD_CISTERN_CENTER,
     CINDERSTEAD_OUTSKIRTS_CENTER,
     CINDERSTEAD_RUIN_SPECS,
+    CINDER_RITUAL_POS,
     CAVERNS_EXTERIOR_CENTER,
     CAVERNS_EXTERIOR_ROT,
     CASTLE_EXTERIOR_CENTER,
@@ -8690,6 +8691,25 @@ class WorldScene:
         self._box((0.48, 1.02, 0.12), (0.66, 0.055, 0.64), w_iron, parent=wpiv)
         self._box((0.48, 1.34, 0.12), (0.66, 0.055, 0.64), w_iron, parent=wpiv)
         self._box((0.48, 1.58, 0.12), (0.28, 0.28, 0.28), wyrd_bright, parent=wpiv_u, emissive=True)
+
+        # 6. Occult Wyrdstone Ritual Circle (conducted by Watchman Malachi & Silas Knell -> Old Cinderstead)
+        rx_c, rz_c = CINDER_RITUAL_POS
+        ry_c = float(sample_terrain_height(rx_c, rz_c))
+        rp_l = self._static_parent(rx_c, rz_c, emissive=False)
+        rp_u = self._static_parent(rx_c, rz_c, emissive=True)
+        # Stepped ash-slate plinth + glowing chalk/wyrdstone concentric sigils
+        self._box((rx_c, ry_c + 0.04, rz_c), (3.4, 0.08, 3.4), soot_dark, parent=rp_l)
+        self._box((rx_c, ry_c + 0.095, rz_c), (2.8, 0.03, 2.8), (186, 246, 168), rot_y=45.0, parent=rp_u, emissive=True)
+        self._box((rx_c, ry_c + 0.115, rz_c), (1.95, 0.03, 1.95), wyrd_core, parent=rp_u, emissive=True)
+        # Six ritual candles & small emerald Wyrdstone focus shards around the ring
+        for k in range(6):
+            ang = k * (math.pi / 3.0)
+            cx_k = rx_c + math.cos(ang) * 1.48
+            cz_k = rz_c + math.sin(ang) * 1.48
+            self._box((cx_k, ry_c + 0.22, cz_k), (0.14, 0.28, 0.14), (220, 214, 196), parent=rp_l)
+            self._box((cx_k, ry_c + 0.42, cz_k), (0.11, 0.16, 0.11), wyrd_bright, parent=rp_u, emissive=True)
+        # Hovering emerald resonance spire in the center of the circle
+        self._box((rx_c, ry_c + 1.15, rz_c), (0.28, 0.62, 0.28), wyrd_bright, rot_x=18.0, rot_y=32.0, rot_z=-14.0, parent=rp_u, emissive=True)
 
     def set_npc_ui_enabled(self, enabled: bool) -> None:
         """Show or hide overworld stationary NPC nameplates & speech bubbles."""

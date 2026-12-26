@@ -32,6 +32,7 @@ from assets.monsters.cobalt_demon import CobaltDemon
 from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.censer_bearer import CenserBearer
+from assets.monsters.cultist import Cultist
 from assets.monsters.chapel_guardian import ChapelGuardian
 from assets.monsters.church_mouse import ChurchMouse
 from assets.monsters.cosmic_tear import CosmicTear
@@ -141,6 +142,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "hierophant": Hierophant,
     "congregation": Congregation,
     "censer_bearer": CenserBearer,
+    "cultist": Cultist,
     "brimstone_imp": BrimstoneImp,
     "cobalt_demon": CobaltDemon,
     "soot_imp": SootImp,
@@ -282,6 +284,7 @@ __all__ = [
     "Hierophant",
     "Congregation",
     "CenserBearer",
+    "Cultist",
     "BrimstoneImp",
     "CobaltDemon",
     "SootImp",

@@ -2801,7 +2801,7 @@ class TestPhase3BugFixesAndSchemas(unittest.TestCase):
         self.assertEqual(len({d.seed_offset for d in DUNGEON_SPECS}), 9)
         for d in DUNGEON_SPECS:
             self.assertEqual(DUNGEON_EXIT_BIOME_LABELS[d.dungeon_id], d.exit_label)
-        self.assertEqual(len(INTERIOR_EXIT_KINDS), 8)
+        self.assertEqual(len(INTERIOR_EXIT_KINDS), 9)
 
         class _DummyModal:
             def __init__(self) -> None:

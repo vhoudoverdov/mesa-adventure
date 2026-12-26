@@ -46,7 +46,7 @@ from assets.professions.fishing import HABITAT_NAMES, FishingSession
 from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import HERB_BY_ID, find_nearby_herb, gather_herb_node, tick_herbs
 from ui.padlock_widget import close_click_recent
-from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
+from ui.map_ui import CinderCityMiniMap, FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal, DisenchantConfirmModal
 from ui.story_note_ui import StoryNoteUI
@@ -161,6 +161,7 @@ from world.bell_shrine_data import (
 )
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.castle_data import CASTLE_ENTRY_SPAWN, CATACOMBS_RETURN_SPAWN, CastleWorldData
+from world.cinder_city_data import CITY_ENTRY_SPAWN, CinderCityWorldData
 from assets.tavern_bar import TavernBarSession
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
@@ -175,6 +176,7 @@ if TYPE_CHECKING:
     from world.bell_shrine_scene import BellShrineScene
     from world.fortress_scene import FortressScene
     from world.castle_scene import CastleScene
+    from world.cinder_city_scene import CinderCityScene
     from world.tavern_bar_visuals import TavernBarVisuals
     from world.tavern_dice_visuals import TavernDiceVisuals
     from world.tavern_darts_visuals import TavernDartsVisuals
@@ -321,6 +323,9 @@ class MesaUrsinaApp:
         self.bell_shrine_data = BellShrineWorldData()
         self.castle_data = CastleWorldData()
         self._castle_room_lbl: str = ""
+        self.cinder_city_data = CinderCityWorldData()
+        self._cinder_city_district_lbl: str = ""
+        self.cinder_city_map_mode: str = "minimap"  # "off" | "minimap" | "full"
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
@@ -638,6 +643,23 @@ class MesaUrsinaApp:
                 on_enter=self._on_enter_castle,
             )
         )
+        self.zones.register(
+            ZoneSpec(
+                "cinder_city",
+                self.cinder_city_data,
+                scene_factory=self._build_cinder_city_scene,
+                unload_on_exit=True,
+                is_safe_zone=False,
+                entry_spawn=CITY_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.cinder_ritual_exit_pos,
+                enter_toast="Old Cinderstead — The Cursed Ward",
+                exit_toast="Returned to Malachi & Silas at Cinderstead Outskirts",
+                history_entry="You stepped through Malachi & Silas's occult ritual into Old Cinderstead.",
+                loading_label="Channeling Wyrdstone Ritual...",
+                on_enter=self._on_enter_cinder_city,
+                on_exit=self._on_exit_cinder_city,
+            )
+        )
 
         self.modals = ModalManager()
         self.modals.register("catch_book", self.catch_book, close_on_zone_change=False)
@@ -845,6 +867,8 @@ class MesaUrsinaApp:
 
         if getattr(args, "tavern", False):
             self.enter_tavern()
+        elif getattr(args, "cinder_city", False):
+            self.enter_interior("cinder_city")
         elif getattr(args, "astral", False) or getattr(args, "sanctum", False):
             self.enter_tomb(theme="astral_realm")
         elif getattr(args, "grotto", False):
@@ -943,6 +967,11 @@ class MesaUrsinaApp:
 
         return CastleScene(self.castle_data)
 
+    def _build_cinder_city_scene(self) -> CinderCityScene:
+        from world.cinder_city_scene import CinderCityScene
+
+        return CinderCityScene(self.cinder_city_data)
+
     def _on_unload_tavern(self) -> None:
         if self.tavern_dice_vis is not None:
             self.tavern_dice_vis.destroy()
@@ -986,6 +1015,10 @@ class MesaUrsinaApp:
     def castle_scene(self) -> CastleScene | None:
         return self.zones.get_scene("castle", create=False)
 
+    @property
+    def cinder_city_scene(self) -> CinderCityScene | None:
+        return self.zones.get_scene("cinder_city", create=False)
+
     def _run_with_loading_indicator(self, label: str, fn):
         """Show a compact on-screen loading indicator pill (no separate screen) while building a lazy scene."""
         root = getattr(self, "_loading_root", None)
@@ -1024,6 +1057,8 @@ class MesaUrsinaApp:
     def active_deposits(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.ore_deposits
+        if self.current_zone == "cinder_city":
+            return self.cinder_city_data.ore_deposits
         if self.is_indoor_safe_zone:
             return ()
         return self.world_data.ore_deposits
@@ -1032,6 +1067,8 @@ class MesaUrsinaApp:
     def active_monsters(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.monsters
+        if self.current_zone == "cinder_city":
+            return self.cinder_city_data.monsters
         if self.is_indoor_safe_zone:
             self._indoor_companions[:] = [
                 m for m in self._indoor_companions if m is not None and m.alive and not m.removed
@@ -1056,13 +1093,15 @@ class MesaUrsinaApp:
         """Keep the active hired mercenary and all living summoned allies zoned alongside the player."""
         from assets.monsters.base import sync_player_allies_to_zone
 
-        source_lists = [self.world_data.monsters, self._indoor_companions]
+        source_lists = [self.world_data.monsters, self._indoor_companions, self.cinder_city_data.monsters]
         for dng in self._dungeons.values():
             for rm in getattr(dng, "rooms", ()):
                 source_lists.append(rm.monsters)
 
         if self.current_zone == "tomb":
             dest_list = self.tomb_scene.active_spec.monsters
+        elif self.current_zone == "cinder_city":
+            dest_list = self.cinder_city_data.monsters
         elif self.is_indoor_safe_zone:
             dest_list = self._indoor_companions
         else:
@@ -1096,6 +1135,8 @@ class MesaUrsinaApp:
             return "Bell-Shrine"
         if self.current_zone == "castle":
             return "Crownwatch Castle"
+        if self.current_zone == "cinder_city":
+            return "Old Cinderstead"
         if self.current_zone == "tomb":
             return getattr(self.tomb_dungeon, "display_name", "Tomb")
         b = dominant_biome(self.player.x, self.player.z)
@@ -1752,10 +1793,12 @@ class MesaUrsinaApp:
         self.tomb_minimap = TombBlockMiniMap(parent=self.hud_root)
         # Top-left WoW-style persistent local Overworld Mini-Map (cycled via [M])
         self.overworld_minimap = OverworldMiniMap(parent=self.hud_root)
+        self.cinder_city_minimap = CinderCityMiniMap(parent=self.hud_root)
         self.tomb_minimap_closed: bool = False
         self.mercenary_inv_ui.on_close = self._on_merc_inv_close_clicked
         self.tomb_minimap.on_close = self._on_tomb_minimap_closed
         self.overworld_minimap.on_close = self._on_overworld_minimap_closed
+        self.cinder_city_minimap.on_close = self._on_cinder_city_minimap_closed
         # Animated overhead white thought bubble for nearby Fishing / Mining interactables
         self.thought_bubble = ProfessionThoughtBubble(parent=self.hud_root)
         self._active_thought_kind: str | None = None
@@ -2651,6 +2694,18 @@ class MesaUrsinaApp:
         self.world_data.set_garden_gate(opening)
         self.set_toast("The garden gate creaks open." if opening else "You latch the garden gate.")
 
+    def _toggle_cinder_city_gate(self) -> None:
+        opening = not self.cinder_city_data.south_gate_open
+        if not opening and self.cinder_city_data.in_south_gate_sweep(self.player.x, self.player.z):
+            self.set_toast("Step clear of the quarantine gate first.")
+            return
+        self.cinder_city_data.set_south_gate(opening)
+        self.set_toast(
+            "The quarantine gate groans open into Old Cinderstead."
+            if opening
+            else "The quarantine gate clangs shut."
+        )
+
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
         import textwrap
         wrapped = textwrap.fill(msg, width=52)
@@ -2877,6 +2932,11 @@ class MesaUrsinaApp:
         self.combat_vis.clear_popups()
         self.modals.close_zone_modals()
         self._cancel_spell_targeting()
+        if spec is not None and not spec.is_safe_zone:
+            self.combat.clear_projectiles(currency=self.profile.currency)
+            self.combat_vis.clear_projectiles()
+            self.combat_vis.clear_popups()
+        self.cinder_city_minimap.set_visible(False)
 
         self.current_zone = zone_id
         load_lbl = spec.loading_label or "Loading..."
@@ -2889,6 +2949,7 @@ class MesaUrsinaApp:
             self.zones.set_only_active_scene(zone_id)
         self.overworld_minimap.set_visible(False)
         self.tomb_minimap.set_visible(False)
+        self.cinder_city_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(False)
         self.atmo.set_outdoor_enabled(False)
@@ -2927,6 +2988,11 @@ class MesaUrsinaApp:
             spec.on_exit()
         self.modals.close_zone_modals()
         self._cancel_spell_targeting()
+        if spec is not None and not spec.is_safe_zone:
+            self.combat.clear_projectiles(currency=self.profile.currency)
+            self.combat_vis.clear_projectiles()
+            self.combat_vis.clear_popups()
+        self.cinder_city_minimap.set_visible(False)
 
         self.current_zone = "overworld"
         self.zones.set_only_active_scene("overworld")
@@ -2946,6 +3012,26 @@ class MesaUrsinaApp:
 
     def _on_enter_castle(self) -> None:
         self._castle_room_lbl = ""
+
+    def _on_enter_cinder_city(self) -> None:
+        self._cinder_city_district_lbl = ""
+        # Outdoor cursed city: keep the sky dome enabled and start with the city minimap active
+        self.atmo.set_outdoor_enabled(True)
+        # Repopulate if the final boss was previously defeated so re-entering via ritual gives a fresh run
+        if not self.cinder_city_data.is_boss_alive("cc_boss_haldrin"):
+            self.cinder_city_data.populate()
+            self._sync_mercenary_to_active_zone()
+        self.cinder_city_data.reveal_around(self.player.x, self.player.z)
+        self.cinder_city_minimap.invalidate_texture()
+        if self.cinder_city_map_mode == "full":
+            self.cinder_city_map_mode = "minimap"
+
+    def _on_exit_cinder_city(self) -> None:
+        self.cinder_city_minimap.set_visible(False)
+
+    def _on_cinder_city_minimap_closed(self) -> None:
+        if self.cinder_city_map_mode == "minimap":
+            self.cinder_city_map_mode = "off"
 
     def _on_exit_tavern(self) -> None:
         if self.tavern_dice.is_active:
@@ -3283,10 +3369,6 @@ class MesaUrsinaApp:
         """Enter beneficial spell target-selection mode and switch to the targeting reticle cursor."""
         self._pending_spell_target = pending
         self.game_cursor.set_mode("target")
-        self.set_toast(
-            f"Select a target for {pending.spell_name} (Left-Click target, Right-Click/Esc to cancel)",
-            3.5,
-        )
 
     def _cancel_spell_targeting(self, toast: str | None = None) -> None:
         """Exit beneficial spell target-selection mode and restore the default gauntlet cursor."""
@@ -3595,7 +3677,6 @@ class MesaUrsinaApp:
         is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
         if is_weapon and eff_type not in ("healing", "buff", "regen", "summon", "unwind", "portal"):
-            self.set_toast(f"Equip {item.name} and hold Ctrl + Left-Click a target to cast {spell.name}!", 3.2)
             return
         if item.charges <= 0:
             self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
@@ -3614,7 +3695,10 @@ class MesaUrsinaApp:
             return
         if eff_type == "unwind":
             if self.current_zone != "tomb" or not self.tomb_dungeon.can_unwind(self.tomb_scene.current_room_id):
-                self.set_toast("Wizard's Unwind fizzles — there is no previous dungeon chamber to unwind to!", 3.0)
+                self.mmo.push_combat(
+                    "Wizard's Unwind fizzles — there is no previous dungeon chamber to unwind to!",
+                    rgb=(255, 168, 106),
+                )
                 return
             if not item.consume_charge():
                 return
@@ -3634,7 +3718,7 @@ class MesaUrsinaApp:
         if eff_type == "portal":
             reason = self.portal_blocked_reason()
             if reason is not None:
-                self.set_toast(f"Wizard's Portal fizzles — {reason}", 3.4)
+                self.mmo.push_combat(f"Wizard's Portal fizzles — {reason}", rgb=(255, 168, 106))
                 return
             if not item.consume_charge():
                 return
@@ -4217,6 +4301,8 @@ class MesaUrsinaApp:
         """Chat/history location tag for the merchant currently being traded with."""
         if self.current_zone == "castle":
             return "Crownwatch Castle"
+        if self.current_zone == "cinder_city":
+            return "Old Cinderstead"
         site = SITE_BY_ZONE.get(self.current_zone)
         if site is not None:
             return site.name
@@ -4970,6 +5056,38 @@ class MesaUrsinaApp:
             self.tomb_minimap_closed = False
             self.toggle_full_map()
             return
+        if self.current_zone == "cinder_city":
+            next_mode = cycle_overworld_map_mode(self.cinder_city_map_mode)
+            self.cinder_city_map_mode = next_mode
+            if next_mode == "full":
+                self.cinder_city_minimap.set_visible(False)
+                self.show_help = False
+                self.help_root.enabled = False
+                self.combat_vis.set_ui_visible(False)
+                self.full_map.open_city_map(
+                    self.cinder_city_data,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                    facing_deg=self.player.facing_deg,
+                )
+            elif next_mode == "minimap":
+                if self.full_map.is_open:
+                    self.full_map.close_map()
+                self.combat_vis.set_ui_visible(self.show_hud)
+                self.cinder_city_minimap.set_visible(self.show_hud)
+                self.cinder_city_minimap.update(
+                    self.cinder_city_data,
+                    self.player.x,
+                    self.player.z,
+                    self.player.facing_deg,
+                )
+            else:
+                if self.full_map.is_open:
+                    self.full_map.close_map()
+                self.cinder_city_minimap.set_visible(False)
+                self.combat_vis.set_ui_visible(self.show_hud)
+            return
 
         next_mode = cycle_overworld_map_mode(self.overworld_map_mode)
         self.overworld_map_mode = next_mode
@@ -5012,6 +5130,8 @@ class MesaUrsinaApp:
             self.full_map.close_map()
             if self.current_zone == "overworld":
                 self.overworld_map_mode = "off"
+            elif self.current_zone == "cinder_city":
+                self.cinder_city_map_mode = "off"
             self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
             self.combat_vis.set_ui_visible(self.show_hud)
         else:
@@ -5020,10 +5140,20 @@ class MesaUrsinaApp:
             self.mmo_vis.set_visible(False)
             self.combat_vis.set_ui_visible(False)
             self.overworld_minimap.set_visible(False)
+            self.cinder_city_minimap.set_visible(False)
             if self.current_zone == "tomb":
                 self.full_map.open_tomb_map(
                     self.tomb_dungeon,
                     self.tomb_scene.current_room_id,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                    facing_deg=self.player.facing_deg,
+                )
+            elif self.current_zone == "cinder_city":
+                self.cinder_city_map_mode = "full"
+                self.full_map.open_city_map(
+                    self.cinder_city_data,
                     self.player.x,
                     self.player.y,
                     self.player.z,
@@ -5051,7 +5181,7 @@ class MesaUrsinaApp:
             self.catch_book.close_book()
             self.hud_root.enabled = self.show_hud
             self.atmo.set_outdoor_enabled(
-                self.current_zone == "overworld"
+                self.current_zone in ("overworld", "cinder_city")
                 or (self.current_zone == "tomb" and self.active_dungeon_theme == "shattered_keep")
             )
             self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
@@ -5638,7 +5768,7 @@ class MesaUrsinaApp:
         if self._equipped_staff_spell_id() == "wizard_portal":
             reason = self.portal_blocked_reason()
             if reason is not None:
-                self.set_toast(f"Wizard's Portal fizzles — {reason}", 3.4)
+                self.mmo.push_combat(f"Wizard's Portal fizzles — {reason}", rgb=(255, 168, 106))
                 return
 
         self.player.clear_emote()
@@ -5782,9 +5912,6 @@ class MesaUrsinaApp:
             inventory=self.profile.inventory,
             tavern_data=(self.tavern_data if self.current_zone == "tavern" else None),
         )
-        for ev in events:
-            if ev.kind == "alert" and ev.message:
-                self.set_toast(ev.message, 2.6)
         self._process_player_combat_events(events)
         self.persist()
 
@@ -5825,8 +5952,6 @@ class MesaUrsinaApp:
                 self.player.start_leap(ev.x, ev.z)
             if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "portal", "debuff", "summon", "smite", "blink", "leap") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
-                if "fizzles" in ev.message:  # a failed cast stays visible; successful casts are chat only
-                    self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 self.player_aura_vis.update(
                     self.player_effects,
@@ -5848,12 +5973,17 @@ class MesaUrsinaApp:
                     self._maybe_mercenary_remark("spot_fiend_alien", chance=0.32, cooldown_s=20.0)
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
-                self.set_toast(ev.message, 3.0)
+                if "fizzles" not in ev.message.lower():
+                    self.set_toast(ev.message, 3.0)
             elif ev.kind == "miss" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(168, 236, 255))
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
-                cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+                cur_b = (
+                    dominant_biome(self.player.x, self.player.z)
+                    if self.current_zone == "overworld"
+                    else ("cinderstead" if self.current_zone == "cinder_city" else self.active_dungeon_theme)
+                )
                 bonus_c = 0
                 prog_q = []
                 done_notices = []
@@ -5972,6 +6102,7 @@ class MesaUrsinaApp:
                 fortress_data=self.fortress_data,
                 bell_shrine_data=self.bell_shrine_data,
                 castle_data=self.castle_data,
+                cinder_city_data=self.cinder_city_data,
                 active_mercenary=self.active_mercenary,
                 active_monsters=self.active_monsters,
                 include_professions=True,
@@ -6177,7 +6308,7 @@ class MesaUrsinaApp:
                 toast_shown = True
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
-                if not toast_shown and ev.monster_species_id != "merc_hedge_mage":
+                if not toast_shown and ev.monster_species_id != "merc_hedge_mage" and "fizzles" not in ev.message.lower():
                     self.set_toast(ev.message, 3.4)
                     toast_shown = True
             elif ev.kind == "debuff" and ev.message:
@@ -6485,6 +6616,8 @@ class MesaUrsinaApp:
             self.open_cooking()
         elif k == "cemetery_gate":
             self._toggle_cemetery_gate()
+        elif k == "cinder_city_gate":
+            self._toggle_cinder_city_gate()
         elif k == "garden_gate":
             self._toggle_garden_gate()
         elif k == "garden":
@@ -7424,7 +7557,7 @@ class MesaUrsinaApp:
         if ix is None:
             return None
         if ix.kind == "mine":
-            deps = self.tomb_scene.active_spec.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
+            deps = self.active_deposits
             return "mining" if find_nearby_deposit(self.player.x, self.player.z, deps, include_depleted=False) is not None else None
         if ix.kind == "herb":
             return "herbalism"
@@ -7717,7 +7850,11 @@ class MesaUrsinaApp:
                     self._maybe_mercenary_remark("spot_fiend_alien", chance=0.32, cooldown_s=20.0)
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
-                cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+                cur_b = (
+                    dominant_biome(self.player.x, self.player.z)
+                    if self.current_zone == "overworld"
+                    else ("cinderstead" if self.current_zone == "cinder_city" else self.active_dungeon_theme)
+                )
                 if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
                     self._award_monster_kill_xp(ev)
                     if self.current_zone == "tomb":
@@ -7743,7 +7880,7 @@ class MesaUrsinaApp:
                     self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
-                if ev.monster_species_id != "merc_hedge_mage":  # Fennick's casting flavor is combat-log only
+                if ev.monster_species_id != "merc_hedge_mage" and "fizzles" not in ev.message.lower():  # Fennick's casting flavor & fizzles are combat-log only
                     self.set_toast(ev.message, 3.0)
             if ev.kind == "player_ko":
                 self._ensure_ko_ui().text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
@@ -7809,6 +7946,8 @@ class MesaUrsinaApp:
             self._tick_zone_fortress()
         elif self.current_zone == "castle":
             self._tick_zone_castle()
+        elif self.current_zone == "cinder_city":
+            self._tick_zone_cinder_city(dt)
         elif self.current_zone == "bell_shrine":
             self._tick_zone_bell_shrine(dt)
         else:
@@ -7867,6 +8006,29 @@ class MesaUrsinaApp:
         ui_ok = self.is_hud_unobstructed
         if self.castle_scene is not None:
             self.castle_scene.update(self.elapsed, show_ui=ui_ok and not self.inventory_ui.is_open)
+        self.mmo_vis.update_chat_only(show_chat=ui_ok)
+
+    def _tick_zone_cinder_city(self, dt: float) -> None:
+        """Frame update while exploring Old Cinderstead — The Cursed Ward (outdoor cursed city dungeon)."""
+        from ursina import scene as u_scene
+
+        # Eerie twilight comet-lit outdoor sky + subtle ashen-emerald fog
+        u_scene.fog_color = color.rgb32(22, 32, 28)
+        u_scene.fog_density = 0.011
+        self.atmo.sun_light.color = color.rgb32(168, 206, 178)
+        self.atmo.ambient_light.color = color.rgb32(94, 114, 102)
+
+        self.cinder_city_data.reveal_around(self.player.x, self.player.z)
+        dist_lbl = self.cinder_city_data.district_label(self.player.x, self.player.z)
+        if dist_lbl and dist_lbl != self._cinder_city_district_lbl:
+            if self._cinder_city_district_lbl:
+                self.set_toast(dist_lbl, 2.4)
+            self._cinder_city_district_lbl = dist_lbl
+
+        sc = self.cinder_city_scene
+        if sc is not None:
+            sc.update(dt, self.elapsed)
+        ui_ok = self.is_hud_unobstructed
         self.mmo_vis.update_chat_only(show_chat=ui_ok)
 
     def _tick_zone_fortress(self):
@@ -8211,6 +8373,23 @@ class MesaUrsinaApp:
                     status_line=self._status_line,
                 )
 
+            show_cc_mini = (
+                self.show_hud
+                and self.current_zone == "cinder_city"
+                and self.cinder_city_map_mode == "minimap"
+                and not self.show_help
+                and not self.full_map.is_open
+            )
+            self.cinder_city_minimap.set_visible(show_cc_mini)
+            if show_cc_mini:
+                self.cinder_city_minimap.update(
+                    self.cinder_city_data,
+                    self.player.x,
+                    self.player.z,
+                    self.player.facing_deg,
+                    status_line=self._status_line,
+                )
+
             # Toast banner (fishing/mining wait & bite/strike prompts stay invisible)
             if self.elapsed < self.toast_until and self.banner_text.text:
                 self.banner_bg.enabled = True
@@ -8309,6 +8488,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--grotto", action="store_true", help="Launch directly inside the 25-room Smuggler's Grotto")
     p.add_argument("--sanctum", action="store_true", help="Launch directly inside the 25-room Sporecap Sanctum")
     p.add_argument("--tavern", action="store_true", help="Launch directly inside The Pinecrest Inn tavern")
+    p.add_argument("--cinder-city", action="store_true", help="Launch directly inside Old Cinderstead — The Cursed Ward")
     p.add_argument("--tomb-seed", type=int, default=None, help="Optional RNG seed for the 25-room roguelike tomb layout")
     p.add_argument("--catch-book", action="store_true", help="Open directly in the 3D Catch Book")
     p.add_argument("--no-save", action="store_true", help="Do not load or overwrite save.json")

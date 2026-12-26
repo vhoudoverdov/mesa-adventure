@@ -94,6 +94,10 @@ MONSTER_LORE: dict[str, str] = {
         "A hooded guardian of the Forsaken Chapel who swings a heavy, smoking brass censer "
         "on iron chains like a thunderous flail."
     ),
+    "cultist": (
+        "A tall, gaunt zealot of Old Cinderstead draped in floor-length robes and a stark square hood. "
+        "Its smoking chained censer tears open rifts that intermittently summon Brimstone Imps and Cobalt Demons."
+    ),
     "chapel_guardian": (
         "A towering winged gargoyle carved from weathered grey stone, watching silently "
         "over the Forsaken Chapel before descending with a massive battle axe."

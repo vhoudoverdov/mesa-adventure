@@ -393,6 +393,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     # --- Tier III: Frontier & Ruins (Levels 15–24) — Heavy beasts, ruin cultists & armed humanoids ---
     "drowned_deckhand": _spec(15, 14, 17, role="standard"),
     "cinder_flagellant": _spec(16, 14, 18, role="standard"),
+    "cultist": _spec(18, 16, 20, role="caster"),
     "plague_scavenger": _spec(19, 17, 21, role="skirmisher"),
     "candelabra_wraith": _spec(16, 14, 18, role="caster"),
     "censer_bearer": _spec(16, 14, 18, role="standard"),

@@ -773,6 +773,7 @@ def make_cinderstead_residents(
                 "No questions asked, friend. Half the warbands in the western hills pay good silver for raw Wyrdstone shards — and twice that for whatever survived the town vaults.",
                 "Watch the alleys past the gate. The Cinder-Bell Flagellants think the green star blessed them, and the Plague-Mask Scavengers don't share their salvage.",
                 "Need a sturdy pickaxe for the Wyrdstone veins or a rod for the old cistern? My wagon's stocked.",
+                "See that chalk ring between Malachi and me? I tuned six comet-shards to the inner ward's resonance. Step inside if you're mad enough to walk Old Cinderstead — the city's gone feral.",
             ),
         ),
         TownsfolkNPC(
@@ -795,6 +796,7 @@ def make_cinderstead_residents(
                 "Cinderstead was Crownwatch's twin on the western trade road once — timber gables, dwarven caravans, warm hearths. Then the green comet split the market square.",
                 "The Star Sanctum astronomers up in the Alpine Peaks sent a courier three nights before impact, and Crownwatch Library still keeps the ledger of the dead.",
                 "The fog cleared weeks ago, thank mercy, yet the stones by the crater still float when the wind drops. Step carefully past the barricade.",
+                "Silas talked me into anchoring an occult transit circle right here in the camp. It bypasses the collapsed inner wall straight into the cursed heart of Old Cinderstead — steel yourself before stepping in.",
             ),
         ),
     ]
