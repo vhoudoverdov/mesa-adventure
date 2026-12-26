@@ -1993,8 +1993,8 @@ class CombatController:
             )
             return events
 
-        # 7b. Flame Field / Flame Wall: burning ground raised under the clicked target
-        if str(getattr(spell, "aura_style", "")) in ("flame_field", "flame_wall", "ward_wall"):
+        # 7b. Flame Field / Umbral Field / Flame Wall: hazardous ground raised under the clicked target
+        if str(getattr(spell, "aura_style", "")) in ("flame_field", "umbral_field", "flame_wall", "ward_wall"):
             self._proj_seq += 1
             hazard = spell.spawn_hazard(
                 "player", self.weapon.name, (target.x, target.y, target.z), self._proj_seq, rng=rng, origin=(px, py, pz)
@@ -5718,7 +5718,7 @@ class CombatController:
             if hz.age >= hz.max_age:
                 hz.alive = False
                 continue
-            if hz.blocks:
+            if hz.blocks or hz.age < getattr(hz, "warmup", 0.0):
                 alive_hazards.append(hz)
                 continue
             _hz_spell = _SPELL_CATALOG.get(hz.spell_id)

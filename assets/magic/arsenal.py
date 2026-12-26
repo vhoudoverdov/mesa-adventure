@@ -85,11 +85,21 @@ class ElementBurst(ElementBolt):
 class ElementField(_Spec, ArchmageFlameField):
     """Circle of hostile ground."""
 
-    def __init__(self, *spec, damage_type: str, casters: tuple[str, ...] = ()) -> None:
+    def __init__(self, *spec, damage_type: str, casters: tuple[str, ...] = (),
+                 warmup: float = 0.0, aura_style: str = "flame_field") -> None:
         self._spec(*spec, casters=casters)
         self._damage_type = damage_type
+        self._warmup = float(warmup)
+        self._aura_style = aura_style
 
     damage_type = property(lambda self: self._damage_type)
+    warmup = property(lambda self: self._warmup)
+    aura_style = property(lambda self: self._aura_style)
+
+    def spawn_hazard(self, owner_id, owner_name, target, seq=1, rng=None, *, origin=None):
+        hazard = super().spawn_hazard(owner_id, owner_name, target, seq, rng, origin=origin)
+        hazard.warmup = self._warmup
+        return hazard
 
 
 class ElementWall(ElementField):
@@ -131,7 +141,8 @@ class ShieldWall(ElementWall):
         return hazard
 
 
-def _element_line(damage_type, color, core, bolt, burst, field, wall, wall_class=ElementWall) -> list[MagicAttack]:
+def _element_line(damage_type, color, core, bolt, burst, field, wall, wall_class=ElementWall,
+                  field_warmup: float = 0.0, field_aura_style: str = "flame_field") -> list[MagicAttack]:
     """Each argument is `(id, name, description, casters)`; `None` skips a rank that already exists."""
     out: list[MagicAttack] = []
     if bolt:
@@ -139,7 +150,8 @@ def _element_line(damage_type, color, core, bolt, burst, field, wall, wall_class
                                casters=bolt[3]))
     out.append(ElementBurst(burst[0], burst[1], _D, color, core, burst[2], damage_type=damage_type, damage=(4, 6),
                             charges=5, cooldown=2.8, speed=10.0, casters=burst[3]))
-    out.append(ElementField(field[0], field[1], _M, color, core, field[2], damage_type=damage_type, casters=field[3]))
+    out.append(ElementField(field[0], field[1], _M, color, core, field[2], damage_type=damage_type, casters=field[3],
+                            warmup=field_warmup, aura_style=field_aura_style))
     out.append(wall_class(wall[0], wall[1], _W, color, core, wall[2], damage_type=damage_type))
     return out
 
@@ -165,6 +177,8 @@ ELEMENT_LINES: list[MagicAttack] = [
         ("adept_shadow_burst", "Adept's Shadow Burst", "Lobs a knot of darkness that bursts over the target and its neighbours.", ("lich", "profaned_seraph")),
         ("archmage_umbral_field", "Archmage's Umbral Field", "Pools hungry shadow over a broad circle of ground.", ("dread_skull", "last_dweller")),
         ("wizard_shadow_wall", "Wizard's Shadow Wall", "Draws up a long curtain of darkness that gnaws whoever stands inside it.", ()),
+        field_warmup=0.9,
+        field_aura_style="umbral_field",
     ),
     *_element_line(
         "magic", (168, 92, 255), (242, 224, 255),
