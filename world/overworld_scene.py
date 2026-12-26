@@ -3167,11 +3167,8 @@ class WorldScene:
         # 9. PETRIFIED BADLANDS (West: Fossilized Forest & Steaming Geyser Basin)
         # =====================================================================
         bad_x, bad_z = BADLANDS_CENTER
-        # Turquoise mineral geyser pool & limestone rim
+        # Former geyser pool center kept for RNG replay & bone-scatter clearance below
         gx_b, gz_b = bad_x - 3.0, bad_z + 2.0
-        gy_b = float(sample_terrain_height(gx_b, gz_b))
-        self._box((gx_b, gy_b + 0.18, gz_b), (5.4, 0.36, 5.0), (214, 198, 166))
-        self._box((gx_b, gy_b + 0.34, gz_b), (3.8, 0.18, 3.4), (72, 216, 224), emissive=True)
 
         os_x, os_z = OSSUARY_EXTERIOR_CENTER
         # Replay the draws of the removed fallen-log scatter so later biomes keep their placement on the shared rng

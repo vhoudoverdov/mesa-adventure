@@ -91,6 +91,7 @@ class GroundHazard:
     damage: int = 2
     damage_type: str = "shadow"
     tick_interval: float = 1.0
+    warmup: float = 0.0  # seconds after spawn before the hazard begins ticking damage
     age: float = 0.0
     max_age: float = 10.0
     alive: bool = True

@@ -40,6 +40,30 @@ class TestElementLines(unittest.TestCase):
         fired = sum(len(yeti.try_cast_loadout(5.0, 0.0, 0.0, 8.0)[0]) for _ in range(6))
         self.assertEqual(fired, 2)
 
+    def test_umbral_field_delays_damage_until_warmup_elapses(self):
+        spell = SPELL_CATALOG["archmage_umbral_field"]
+        self.assertEqual(spell.aura_style, "umbral_field")
+        self.assertGreater(spell.warmup, 0.0)
+
+        # Enemy-cast Umbral Field: standing in it during warmup deals 0 damage, then ticks after warmup
+        ctrl = _caster("apprentice_ember_bolt")
+        ctrl.hp = ctrl.max_hp = 30
+        hz = spell.spawn_hazard("boss", "Last Dweller", (0.0, 0.0, 0.0))
+        ctrl.hazards.append(hz)
+        _tick(ctrl, [], spell.warmup - 0.15, px=0.0, pz=0.0)
+        self.assertEqual(ctrl.hp, 30)
+        _tick(ctrl, [], 0.35, px=0.0, pz=0.0)
+        self.assertLess(ctrl.hp, 30)
+
+        # Player-cast Umbral Field also respects warmup before hurting monsters
+        pctrl, foe = _caster("archmage_umbral_field"), Skeleton("s", 0.0, 6.0)
+        before = foe.hp
+        _cast(pctrl, foe, [foe])
+        _tick(pctrl, [foe], spell.warmup - 0.15)
+        self.assertEqual(foe.hp, before)
+        _tick(pctrl, [foe], 0.35)
+        self.assertLess(foe.hp, before)
+
 
 class TestArcaneWall(unittest.TestCase):
     def test_it_stops_enemy_magic_and_hurts_nothing(self):

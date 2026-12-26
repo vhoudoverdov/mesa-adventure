@@ -3505,14 +3505,21 @@ class LichKinTests(MesaWorldTestCase):
             self.assertLess(getattr(zombie, attr), getattr(rotten, attr), attr)
             self.assertLess(getattr(rotten, attr), getattr(dweller, attr), attr)
 
-    def test_lich_pair_in_tomb_sanctum_and_revenants_throughout_fane(self) -> None:
+    def test_rare_liches_in_tomb_and_revenants_throughout_fane(self) -> None:
         from world.tomb_dungeon import TombDungeon
 
         for seed in (1, 7, 108):
             tomb = TombDungeon.generate(num_rooms=25, seed=seed, theme="sun_tomb")
-            for room in tomb.rooms:
-                n = sum(m.species_id == "lich" for m in room.monsters)
-                self.assertEqual(n, 2 if room.archetype == "sun_sanctum" else 0, (seed, room.room_id))
+            sanctum = next(r for r in tomb.rooms if r.archetype == "sun_sanctum")
+            self.assertEqual(sum(m.species_id == "lich" for m in sanctum.monsters), 0, seed)
+            sanctum_minions = [m.species_id for m in sanctum.monsters if m.species_id in ("skeleton", "zombie")]
+            self.assertGreaterEqual(len(sanctum_minions), 3, seed)
+            self.assertIn("skeleton", sanctum_minions)
+            self.assertIn("zombie", sanctum_minions)
+            lich_rooms = [r for r in tomb.rooms if any(m.species_id == "lich" for m in r.monsters)]
+            self.assertGreaterEqual(len(lich_rooms), 1, seed)
+            self.assertNotIn(0, [r.room_id for r in lich_rooms])
+            self.assertNotIn(sanctum.room_id, [r.room_id for r in lich_rooms])
             fane = TombDungeon.generate(num_rooms=25, seed=seed, theme="desecrated_fane")
             haunted = [r for r in fane.rooms if any(m.species_id == "revenant" for m in r.monsters)]
             self.assertGreaterEqual(len(haunted), 3, seed)

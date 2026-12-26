@@ -5,7 +5,7 @@ import math
 import zlib
 from dataclasses import dataclass
 
-from ursina import Entity, Text, Vec3, camera, color, destroy
+from ursina import Entity, Mesh, Text, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.combat.controller import CombatController, CombatEvent
@@ -1290,6 +1290,130 @@ class _FlameHazardVisual:
             ent.position = (fx + 0.04 * math.sin(time_s * 7.0 + i), tall * 0.5, fz)
             ent.scale = (width * (1.12 - 0.2 * flick), tall, width * (1.12 - 0.2 * flick))
             ent.rotation_y = time_s * 90.0 + i * 41.0
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
+class _UmbralFieldVisual:
+    """Archmage's Umbral Field: a pooling, billowing bank of nebulous shadow clouds and drifting twilight wisps."""
+
+    def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
+        self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z))
+        r = max(0.8, float(hazard.radius))
+        self.radius = r
+        outer, inner = hazard.color_rgb, hazard.core_rgb
+        deep = (max(8, outer[0] // 5), max(4, outer[1] // 6), max(16, outer[2] // 5))
+        smoky = (max(18, outer[0] // 2), max(10, outer[1] // 2), max(34, outer[2] // 2))
+        mid = tuple((a + b) // 2 for a, b in zip(outer, inner))
+
+        # Single non-overlapping 16-gon radial shadow pool (zero self-overlap + depth offset prevents any Z-fighting)
+        segs = 16
+        c_center = color.rgba32(deep[0], deep[1], deep[2], 205)
+        c_edge = color.rgba32(smoky[0], smoky[1], smoky[2], 96)
+        verts: list[Vec3] = []
+        vcols: list = []
+        for i in range(segs):
+            a0 = i * (math.tau / segs)
+            a1 = ((i + 1) % segs) * (math.tau / segs)
+            r0 = r * (0.94 + 0.07 * math.sin(i * 1.9))
+            r1 = r * (0.94 + 0.07 * math.sin(((i + 1) % segs) * 1.9))
+            verts.extend((
+                Vec3(0.0, 0.0, 0.0),
+                Vec3(math.cos(a0) * r0, 0.0, math.sin(a0) * r0),
+                Vec3(math.cos(a1) * r1, 0.0, math.sin(a1) * r1),
+            ))
+            vcols.extend((c_center, c_edge, c_edge))
+        from world.mesh_utils import release_static_mesh_buffers
+        pool_mesh = Mesh(vertices=verts, colors=vcols, mode="triangle", static=True)
+        release_static_mesh_buffers(pool_mesh)
+        self._pool = Entity(
+            parent=self.root, model=pool_mesh, position=(0.0, 0.045, 0.0),
+            shader=unlit_shader, unlit=True, double_sided=True,
+        )
+        self._pool.setDepthWrite(False)
+        self._pool.setDepthOffset(1)
+
+        # 18 wide, low, softly-tilted translucent shadow clouds that drift and billow organically
+        self._clouds: list[tuple[Entity, float, float, float, float, float, float, tuple[int, int, int], int]] = []
+        cloud_palette = ((deep, 128), (smoky, 108), (outer, 92), (mid, 72))
+        for i in range(18):
+            ang = i * 2.399963
+            dist = r * (0.14 + 0.72 * math.sqrt((i + 0.5) / 18.0))
+            wx = r * (0.36 + 0.14 * ((i * 37) % 10) / 10.0)
+            wy = 0.18 + 0.14 * ((i * 53) % 10) / 10.0
+            wz = wx * (0.82 + 0.24 * ((i * 19) % 10) / 10.0)
+            y0 = 0.22 + 0.20 * ((i * 29) % 10) / 10.0
+            rgb, base_a = cloud_palette[i % len(cloud_palette)]
+            tilt_x = ((i * 41) % 25) - 12.0
+            tilt_z = ((i * 67) % 25) - 12.0
+            ent = Entity(
+                parent=self.root, model="cube", position=(math.cos(ang) * dist, y0, math.sin(ang) * dist),
+                scale=(wx, wy, wz), rotation=(tilt_x, math.degrees(ang), tilt_z),
+                color=color.rgba32(rgb[0], rgb[1], rgb[2], base_a), shader=unlit_shader, unlit=True,
+            )
+            ent.setDepthWrite(False)
+            self._clouds.append((ent, ang, dist, wx, wy, wz, y0, rgb, base_a))
+
+        # 10 faint twilight motes drifting lazily upward through the shadow fog and dissolving
+        self._wisps: list[tuple[Entity, float, float, tuple[int, int, int]]] = []
+        for i in range(10):
+            phase = i / 10.0
+            rad_frac = 0.16 + 0.72 * ((i * 47) % 10) / 10.0
+            wrgb = inner if i % 3 == 0 else mid
+            ent = Entity(
+                parent=self.root, model="cube", position=(0.0, 0.12, 0.0), scale=(0.12, 0.12, 0.12),
+                color=color.rgba32(wrgb[0], wrgb[1], wrgb[2], 150), shader=unlit_shader, unlit=True,
+            )
+            ent.setDepthWrite(False)
+            self._wisps.append((ent, phase, rad_frac, wrgb))
+
+    def sync(self, hazard: GroundHazard, time_s: float) -> None:
+        self.root.position = (hazard.x, hazard.y + 0.02, hazard.z)
+        warmup = max(0.0, float(getattr(hazard, "warmup", 0.0)))
+        if warmup > 0.0 and hazard.age < warmup:
+            # Telegraph phase: shadow spreads over the ground but stays low and translucent until armed
+            spread = 0.25 + 0.75 * (hazard.age / warmup)
+            surge = 0.30 + 0.22 * (hazard.age / warmup)
+            fade = 0.55 + 0.25 * (hazard.age / warmup)
+        elif hazard.age > hazard.max_age - 0.85:
+            rem = max(0.0, (hazard.max_age - hazard.age) / 0.85)
+            spread = 0.35 + 0.65 * rem
+            surge = max(0.08, rem)
+            fade = max(0.05, rem)
+        else:
+            # Smoothly billow up over 0.3s once the warmup delay ends
+            post = min(1.0, (hazard.age - warmup) / 0.30) if warmup > 0.0 else min(1.0, hazard.age / 0.30)
+            spread = 1.0 + 0.03 * math.sin(time_s * 1.9)
+            surge = 0.52 + 0.48 * post
+            fade = 0.80 + 0.20 * post
+
+        self.root.scale = (spread, 1.0, spread)
+        self._pool.rotation_y = time_s * 7.0
+        self._pool.alpha = max(0.05, fade)
+
+        for i, (ent, ang0, dist0, wx, wy, wz, y0, rgb, base_a) in enumerate(self._clouds):
+            dir_s = 0.22 if i % 2 == 0 else -0.18
+            ang = ang0 + time_s * dir_s
+            d = dist0 * (0.90 + 0.12 * math.sin(time_s * 1.3 + i * 0.9))
+            breathe = 1.0 + 0.14 * math.sin(time_s * 1.8 + i * 1.1)
+            lift = (y0 + 0.14 * math.sin(time_s * 1.5 + i * 0.7)) * surge
+            ent.position = (math.cos(ang) * d, max(0.14, lift), math.sin(ang) * d)
+            ent.scale = (wx * breathe, max(0.05, wy * surge * (0.95 + 0.15 * math.cos(time_s * 1.6 + i))), wz * breathe)
+            ent.rotation_y = math.degrees(ang) + time_s * (12.0 if i % 2 == 0 else -10.0)
+            ent.color = color.rgba32(rgb[0], rgb[1], rgb[2], max(18, int(base_a * fade)))
+
+        for i, (ent, phase, rad_frac, wrgb) in enumerate(self._wisps):
+            p = (time_s * 0.36 + phase) % 1.0
+            ang = phase * math.tau * 2.0 + time_s * (0.65 if i % 2 == 0 else -0.55) + p * 1.4
+            rad = self.radius * rad_frac * (0.85 + 0.22 * math.sin(p * math.pi))
+            wy = (0.10 + p * 1.05) * surge
+            sc = max(0.03, (0.13 - 0.07 * p) * surge)
+            ent.position = (math.cos(ang) * rad, wy, math.sin(ang) * rad)
+            ent.scale = (sc, sc, sc)
+            ent.rotation = (time_s * 45.0 + i * 23.0, time_s * 60.0, i * 31.0)
+            w_alpha = int(165 * math.sin(p * math.pi) * fade)
+            ent.color = color.rgba32(wrgb[0], wrgb[1], wrgb[2], max(0, w_alpha))
 
     def destroy_all(self) -> None:
         destroy(self.root)
@@ -2647,6 +2771,7 @@ class CombatVisualManager:
 
                 style = str(getattr(SPELL_CATALOG.get(hz.spell_id), "aura_style", ""))
                 vis_cls = _MistHazardVisual if hz.spell_id == "archmage_venom_mist" else (
+                    _UmbralFieldVisual if style == "umbral_field" else
                     _ShieldWallVisual if style == "ward_wall" else
                     _FlameHazardVisual if style in ("flame_field", "flame_wall") else _VoidHazardVisual)
                 self._hazard_visuals[hid] = vis_cls(hz, self.world_root)

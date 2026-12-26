@@ -155,8 +155,16 @@ def _ground_pieces(element, outer, inner, spots) -> list[dict[str, Any]]:
             out.append(_cube((x, 0.1, z), (0.16 + 0.1 * k, 0.16, 0.16 + 0.1 * k), color, r=(20 * i % 60, 33 * i % 90, 15),
                              an={"cycle": 0.9, "rise": 0.0, "bob": 0.22}, phase=k))
         elif element == "shadow":
-            out.append(_cube((x, 0.1, z), (0.17, 0.34, 0.17), color[:3] + [0.75], r=(0, i * 53 % 90, 12),
-                             an={"cycle": 1.8, "rise": 0.8, "s0": 1.0, "s1": 0.1}, phase=(i % 7) / 7))
+            # Billowing low nebulous shadow cloud puffs + drifting twilight motes
+            if i % 3 == 0:
+                out.append(_cube((x, 0.14, z), (0.11, 0.11, 0.11), inner[:3] + [0.72], r=(25, i * 53 % 90, 20),
+                                 an={"cycle": 2.2, "rise": 0.75, "s0": 1.1, "s1": 0.15}, phase=(i % 7) / 7))
+            else:
+                w = 0.42 + 0.18 * k
+                out.append(_cube((x, 0.14 + 0.10 * k, z), (w, 0.16 + 0.08 * k, w * 0.86), color[:3] + [0.46],
+                                 r=(8 - 16 * k, i * 53 % 90, 10 * (k - 0.5)),
+                                 an={"cycle": 2.6, "bob": 0.08, "spin": 1.2 if i % 2 == 0 else -1.0, "s0": 0.9, "s1": 1.12},
+                                 phase=(i % 9) / 9))
         else:
             out.append(_cube((x, 0.25 + 0.5 * k, z), (0.11, 0.11, 0.11), color, r=(45, 45, 0),
                              an={"cycle": 1.1, "bob": 0.18, "spin": 4.0, "s0": 0.5, "s1": 1.3}, phase=k))

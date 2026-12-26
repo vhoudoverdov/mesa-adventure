@@ -1164,11 +1164,12 @@ class TombDungeon:
                     )
 
             # Lich-kin spawns are placed after the theme roster with their own RNG, so no layout roll shifts.
-            # Sunken Sun Tomb: a pair of Liches holds the Sanctum beside its guards.
+            # Sunken Sun Tomb: Liches rarely wander ordinary chambers (the Sun Pharaoh holds the Sanctum).
             # Desecrated Fane: Revenants drift through ordinary rooms, and one always attends the Sanctum.
             lich_species, lich_count = "", 0
-            if theme == "sun_tomb" and archetype == "sun_sanctum":
-                lich_species, lich_count = "lich", 2
+            if theme == "sun_tomb" and rid > 0 and archetype != "sun_sanctum":
+                if random.Random(seed * 131 + rid).random() < 0.12:
+                    lich_species, lich_count = "lich", 1
             elif theme == "desecrated_fane" and rid > 0:
                 if archetype == "sun_sanctum" or random.Random(seed * 131 + rid).random() < 0.30:
                     lich_species, lich_count = "revenant", 1
@@ -2104,7 +2105,7 @@ class TombDungeon:
         """Populate one sun tomb room with its monsters."""
         r_dens = rng.random()
         if archetype == "sun_sanctum":
-            n_mon = 3
+            n_mon = 4
         else:
             n_mon = 3 if r_dens < 0.38 else (2 if r_dens < 0.86 else (1 if r_dens < 0.96 else 0))
 
@@ -2121,7 +2122,7 @@ class TombDungeon:
                 temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.70) else "passive"
                 cleric_w = 0.0 if has_cleric_in_room else (0.12 if len(valid_slots) >= 2 else 0.03)
                 if archetype == "sun_sanctum":
-                    sp_id = ("mummy", "ghost", "undead_cleric", "mage")[min(m_i, 3)]
+                    sp_id = ("skeleton", "zombie", "skeleton", "zombie")[min(m_i, 3)]
                 elif archetype in ("obelisk_chamber", "sunken_mosaic"):
                     sp_id = rng.choices(
                         ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
