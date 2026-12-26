@@ -35,12 +35,14 @@ class ExplorerContextMenuUI(NpcContextMenuUI):
         *,
         on_talk: Callable[[Any], None] | None = None,
         on_trade: Callable[[Any], None] | None = None,
+        on_play_cards: Callable[[Any], None] | None = None,
         on_wave: Callable[[Any], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(on_close=on_close)
         self.on_talk = on_talk
         self.on_trade = on_trade
+        self.on_play_cards = on_play_cards
         self.on_wave = on_wave
 
     def open(self, explorer: Any) -> None:
@@ -58,13 +60,24 @@ class ExplorerContextMenuUI(NpcContextMenuUI):
                 ROW_COLOR_ACTION,
                 TXT_COLOR_GOLD,
             ),
+        ]
+        if self.on_play_cards is not None:
+            options.append(
+                NpcMenuOption(
+                    "Play Cards",
+                    lambda t=explorer: self.on_play_cards(t),
+                    ROW_COLOR_ACTION,
+                    TXT_COLOR_GOLD,
+                )
+            )
+        options.append(
             NpcMenuOption(
                 "Wave",
                 (lambda t=explorer: self.on_wave(t)) if self.on_wave is not None else None,
                 ROW_COLOR_ALT,
                 TXT_COLOR_WARM,
-            ),
-        ]
+            )
+        )
         self.open_menu(handle, options, target=explorer)
 
 

@@ -1334,6 +1334,7 @@ def all_items_catalog() -> dict[str, Item]:
     global _ALL_ITEMS_CACHE
     if _ALL_ITEMS_CACHE is None:
         from assets.items.alchemy_items import alchemy_item_catalog
+        from assets.items.card_items import monster_card_item_catalog
         from assets.items.cooking_items import cooking_item_catalog
         from assets.items.forgecraft_items import forgecraft_item_catalog
         from assets.items.hide_items import hide_item_catalog
@@ -1346,6 +1347,7 @@ def all_items_catalog() -> dict[str, Item]:
             **forgecraft_item_catalog(),
             **hide_item_catalog(),
             **spell_page_catalog(),
+            **monster_card_item_catalog(),
             **quest_item_catalog(),
             **DROP_ONLY_PET_CATALOG,
             **RARE_PET_CATALOG,

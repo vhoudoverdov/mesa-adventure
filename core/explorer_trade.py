@@ -138,6 +138,22 @@ def ensure_explorer_resources(sp: Any) -> dict[str, int]:
     if role == "hides":  # seeded last, so every other explorer's pack is unchanged
         _seed_pool([s.id for s in HIDE_SPECS], 2, 2, 5)
 
+    # Seed 2-4 tradeable Bestiary Cards using an isolated RNG so existing resource rolls never shift.
+    # Trading with explorers is intentionally the richest avenue for collecting cards (incl. rare Holos).
+    from assets.items.card_items import card_item_id
+    from core.card_catalog import CARD_CATALOG, EXPLORER_HOLO_CHANCE
+
+    card_rng = random.Random(_stable_seed(f"explorer_cards:{handle}"))
+    gear = getattr(sp, "gear", None)
+    lvl = int(getattr(getattr(gear, "progression", None), "level", 1) or 1)
+    max_power = 5 if lvl < 15 else (7 if lvl < 35 else (8 if lvl < 60 else 9))
+    eligible_sids = [sid for sid, spec in CARD_CATALOG.items() if spec.power <= max_power]
+    if eligible_sids:
+        for sid in card_rng.sample(eligible_sids, k=min(card_rng.randint(2, 4), len(eligible_sids))):
+            is_holo = lvl >= 25 and card_rng.random() < EXPLORER_HOLO_CHANCE
+            cid = card_item_id(sid, holo=is_holo)
+            stash[cid] = stash.get(cid, 0) + 1
+
     sp.resources = stash
     return stash
 
@@ -171,6 +187,13 @@ def item_trade_value_copper(item: InventoryItem) -> int:
     unit_val = max(0, int(catalog_display_value(item)))
     if unit_val <= 0:
         unit_val = max(0, int(getattr(item, "value_copper", 0) or 0))
+    # Apply live emergent CardMarket supply/demand multiplier for Bestiary Cards
+    from assets.items.card_items import parse_card_item_id
+    from core.card_catalog import card_market_multiplier
+
+    parsed = parse_card_item_id(str(getattr(item, "item_id", "") or ""))
+    if parsed is not None:
+        unit_val = max(1, int(round(unit_val * card_market_multiplier(parsed[0], holo=parsed[1]))))
     return unit_val * qty
 
 

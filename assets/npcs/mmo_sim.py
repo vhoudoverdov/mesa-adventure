@@ -1799,7 +1799,12 @@ class MMOSimulator:
         return line
 
     def _trade_remark(self, sp: SimulatedPlayer) -> str | None:
-        """A passing comment about prices in this explorer's own trade (None while the market is quiet)."""
+        """A passing comment about prices in this explorer's own trade (or live Bestiary Card market)."""
+        card_mkt = getattr(self.emergence, "card_market", None)
+        if card_mkt is not None and self.rng.random() < 0.22:
+            c_line = card_mkt.remark(rng=self.rng)
+            if c_line:
+                return c_line
         market = getattr(self.emergence, "market", None)
         if market is None:
             return None
@@ -2344,6 +2349,22 @@ class MMOSimulator:
             cand = ve.pop_chat_candidate() if ve is not None else None
             if cand is not None:
                 self._virtual_chat_cooldown = self.rng.uniform(60.0, 150.0)
+                card_mkt = getattr(self.emergence, "card_market", None)
+                if card_mkt is not None and self.rng.random() < 0.18:
+                    c_text = card_mkt.remark(rng=self.rng)
+                    if c_text:
+                        self.push_chat(
+                            ChatMessage(
+                                sender=cand.handle,
+                                biome=cand.biome_pretty,
+                                text=c_text,
+                                rgb=ECONOMY_CHAT_RGB,
+                                channel="general",
+                                is_economy=True,
+                            )
+                        )
+                        cand = None
+            if cand is not None:
                 is_econ = cand.trigger == "market"
                 self.push_chat(
                     ChatMessage(
