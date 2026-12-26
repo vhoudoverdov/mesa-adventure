@@ -312,6 +312,13 @@ class ItemMarket:
 
     def price_multiplier_for_item(self, item: Any) -> float:
         """Whole-price multiplier for vendors: the good's index (`MarketSim`) times this item's taste factor."""
+        from assets.items.card_items import parse_card_item_id
+        from core.card_catalog import card_market_multiplier
+
+        iid = str(getattr(item, "item_id", "") or getattr(item, "id", "") or "")
+        parsed = parse_card_item_id(iid)
+        if parsed is not None:
+            return card_market_multiplier(parsed[0], holo=parsed[1])
         base = self.market.price_multiplier_for_item(item) if self.market is not None else 1.0
         return base * self.item_factor(item)
 

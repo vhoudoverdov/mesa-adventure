@@ -507,6 +507,14 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
 
         _ui_layer(Entity(parent=root, model="quad", scale=(0.064, 0.064), texture=page_texture(icon_key.partition(":")[2])), bin_base + 1)
         return outer
+    if icon_key.startswith("monster_card:"):
+        from ui.card_art import card_icon_texture
+
+        parts = icon_key.split(":")
+        sid = parts[1] if len(parts) > 1 else "skeleton"
+        is_holo = len(parts) > 2 and parts[2] == "holo"
+        _ui_layer(Entity(parent=root, model="quad", scale=(0.048, 0.064), texture=card_icon_texture(sid, holo=is_holo)), bin_base + 1)
+        return outer
     if icon_key.startswith("alch_"):
         from ui.alchemy_icons import build_alchemy_icon
 

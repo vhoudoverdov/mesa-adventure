@@ -759,6 +759,9 @@ class EmergenceManager:
         self.market.ecology = self.ecology
         # Item-level economy on top of the per-good market: tastes, virtual collector trades, Treasure Ledger.
         self.item_market: ItemMarket = ItemMarket(random.Random(None if seed is None else seed + 600011), self.market)
+        from core.card_market import CardMarket
+
+        self.card_market: CardMarket = CardMarket(rng=random.Random(None if seed is None else seed + 712349))
         self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
             seed=None if seed is None else seed + 424242
         )
@@ -1666,6 +1669,11 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(line, category="economy")
 
+        # 8d2. Bestiary Card market (family supply/demand, crazes, gluts, Holo collector waves — silent).
+        for line in self.card_market.tick_hours(dt_game_hours):
+            if self.history is not None:
+                self.history.record(line, category="economy")
+
         # 8e. Crafter Work Orders & Shortage Bounties (zero-GPU hourly tick).
         for notice in self.work_orders.tick_hours(dt_game_hours):
             if self.history is not None:
@@ -1873,6 +1881,7 @@ class EmergenceManager:
             "market": self.market.to_dict(),
             "ecology": self.ecology.to_dict(),
             "item_market": self.item_market.to_dict(),
+            "card_market": self.card_market.to_dict(),
             "virtual_explorers": self.virtual_explorers.to_dict(),
             "guilds": self.guilds.to_dict(),
             "living_dungeons": self.living_dungeons.to_dict(),
@@ -1935,6 +1944,7 @@ class EmergenceManager:
         self.market.load_dict(data.get("market"))
         self.ecology.load_dict(data.get("ecology"))
         self.item_market.load_dict(data.get("item_market"))
+        self.card_market.load_dict(data.get("card_market"))
         self.virtual_explorers.load_dict(data.get("virtual_explorers"))
         self.guilds.bind(self.virtual_explorers)
         self.guilds.load_dict(data.get("guilds"))

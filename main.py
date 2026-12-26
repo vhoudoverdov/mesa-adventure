@@ -686,9 +686,26 @@ class MesaUrsinaApp:
         self.modals.register("fence_fee", self.fence_fee_ui, close_on_zone_change=True)
         self.npc_menu_ui = NpcContextMenuUI()
         self.modals.register("npc_menu", self.npc_menu_ui, close_on_zone_change=True)
+        from ui.card_game_ui import CardGameUI
+        from core.card_catalog import set_card_market_provider
+
+        set_card_market_provider(self.profile.emergence.card_market.multiplier_for)
+        self.card_game_ui = CardGameUI(
+            get_collection=lambda: self.profile.card_collection,
+            get_inventory=lambda: self.profile.inventory,
+            get_currency=lambda: self.profile.currency,
+            on_status=lambda msg: self.set_toast(msg, 3.0),
+            on_persist=self.persist,
+            on_inventory_changed=lambda: self.inventory_ui.refresh(),
+            on_rematch=lambda prev: self._start_card_match(
+                prev.opponent_id, prev.opponent_name, level=self.profile.level, board_size=prev.board_size
+            ),
+        )
+        self.modals.register("card_game", self.card_game_ui, close_on_zone_change=True)
         self.explorer_menu_ui = ExplorerContextMenuUI(
             on_talk=self._on_explorer_talk,
             on_trade=self._on_explorer_trade,
+            on_play_cards=self._on_explorer_play_cards,
             on_wave=self._on_explorer_wave,
             on_close=self._on_explorer_menu_closed,
         )
@@ -891,8 +908,14 @@ class MesaUrsinaApp:
 
     @property
     def is_hud_unobstructed(self) -> bool:
-        """True when the HUD is switched on and no full-screen view (help, Catch Book, world map) covers it."""
-        return self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+        """True when the HUD is switched on and no full-screen view (help, Catch Book, world map, cards) covers it."""
+        return (
+            self.show_hud
+            and not self.show_help
+            and not self.catch_book.is_open
+            and not self.full_map.is_open
+            and not self.card_game_ui.is_open
+        )
 
     @property
     def is_indoor_safe_zone(self) -> bool:
@@ -2327,6 +2350,12 @@ class MesaUrsinaApp:
         options = [
             NpcMenuOption("Talk", _talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
             NpcMenuOption("Auctions", self._open_auction_house, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption(
+                "Play Cards",
+                lambda: self._start_card_match(npc.npc_id, npc.name, level=45),
+                ROW_COLOR_ACTION,
+                TXT_COLOR_GOLD,
+            ),
         ]
         if ah.pending_claims():
             options.append(NpcMenuOption(f"Collect ({ah.pending_claims()})", self._open_auction_house, ROW_COLOR_ALT, TXT_COLOR_WARM))
@@ -3308,7 +3337,63 @@ class MesaUrsinaApp:
         )
         self._award_mercenary_kill_xp(ev)
         self._maybe_drop_familiar(ev)
+        self._maybe_drop_monster_card(ev)
         return self._award_experience(amt)
+
+    def _maybe_drop_monster_card(self, ev) -> None:
+        """Roll for a Bestiary Card drop (and ultra-rare Holographic edition) from a defeated monster."""
+        from core.card_catalog import CARD_CATALOG, roll_monster_card_drop
+
+        sid = getattr(ev, "monster_species_id", None)
+        if not sid:
+            return
+        res = roll_monster_card_drop(str(sid))
+        if res is None:
+            return
+        card_sid, is_holo = res
+        self.profile.card_collection.add_card(card_sid, holo=is_holo, qty=1)
+        spec = CARD_CATALOG[card_sid]
+        if is_holo:
+            msg = f"ULTRA RARE! {ev.target_name} dropped a Holographic {spec.name} Card! Stored in your Card Binder."
+            self.mmo.push_system(msg, rgb=(255, 224, 102))
+            self.set_toast(msg, 6.0)
+            history = getattr(self, "world_history", None)
+            if history is not None:
+                history.record(f"An explorer unearthed an ultra-rare Holographic {spec.name} Card!", category="economy", importance=2)
+        else:
+            msg = f"Card Found: {spec.name} Card (Power {spec.power}) stored in your Card Binder."
+            self.mmo.push_system(msg, rgb=(232, 214, 168))
+            self.set_toast(msg, 3.4)
+        self.persist()
+
+    def _start_card_match(self, opponent_id: str, opponent_name: str, *, level: int = 12, board_size: int = 3) -> None:
+        """Open a Bestiary Cards match against `opponent_name` using the player's Binder deck."""
+        from core.card_game import BestiaryMatch, build_npc_deck
+
+        hand_size = 8 if board_size >= 4 else 5
+        player_hand = self.profile.card_collection.build_hand_for_match(hand_size=hand_size)
+        opp_hand, diff, wager = build_npc_deck(
+            opponent_id,
+            level=level,
+            hand_size=hand_size,
+            seed=int(self.elapsed * 10) + self.profile.card_collection.wins,
+        )
+        match = BestiaryMatch(
+            player_hand,
+            opp_hand,
+            opponent_id=opponent_id,
+            opponent_name=opponent_name,
+            difficulty=diff,
+            board_size=board_size,
+            wager_copper=wager,
+        )
+        self.card_game_ui.open_match(match)
+
+    def _on_explorer_play_cards(self, sp) -> None:
+        handle = str(getattr(getattr(sp, "profile", None), "handle", "Explorer"))
+        gear = getattr(sp, "gear", None)
+        lvl = int(getattr(getattr(gear, "progression", None), "level", 10) or 10)
+        self._start_card_match(f"explorer:{handle}", handle, level=lvl)
 
     def _maybe_drop_familiar(self, ev) -> None:
         """Very rarely a slain foe leaves a drop-only familiar charm: into the pack, or at its feet if full."""
@@ -3815,6 +3900,13 @@ class MesaUrsinaApp:
         peek_item = get_item(peek.item_id) if peek is not None else None
         if peek is not None and spell_id_from_page(peek.item_id) is not None:
             self._read_spell_page(slot_idx, spell_id_from_page(peek.item_id))
+            return
+        if peek is not None and getattr(peek_item, "subtype", "") == "monster_card":
+            ok, msg = self.profile.card_collection.deposit_from_inventory(self.profile.inventory, slot_idx)
+            self.set_toast(msg, 2.8)
+            if ok:
+                self.inventory_ui.refresh()
+                self.persist()
             return
         cd_info = getattr(peek_item, "potion_cooldown", None)
         if cd_info is not None:  # potions share per-group use cooldowns (no sickness)
@@ -6464,6 +6556,12 @@ class MesaUrsinaApp:
                         TXT_COLOR_GOLD,
                     ),
                     NpcMenuOption("Drink", self.start_tavern_bar, ROW_COLOR_ALT, TXT_COLOR_WARM),
+                    NpcMenuOption(
+                        "Play Cards",
+                        lambda: self._start_card_match("innkeeper", near_npc.name, level=10),
+                        ROW_COLOR_ACTION,
+                        TXT_COLOR_GOLD,
+                    ),
                 ]
                 if self.tavern_data.owned_room_number is not None:
                     nxt_st = self.profile.emergence.inn_stations.next_locked()
@@ -6479,20 +6577,35 @@ class MesaUrsinaApp:
                     target=near_npc,
                 )
             else:
-                line = self.tavern_data.talk_to_npc(
-                    near_npc,
-                    self.player.x,
-                    self.player.z,
-                    self.elapsed,
-                    player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
-                )
-                is_econ = near_npc.role == "visitor" and bool(getattr(near_npc, "last_line_is_economy", False))
-                self.mmo.push_dialogue(
+                def _talk_patron(p=near_npc) -> None:
+                    line = self.tavern_data.talk_to_npc(
+                        p,
+                        self.player.x,
+                        self.player.z,
+                        self.elapsed,
+                        player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
+                    )
+                    is_econ = p.role == "visitor" and bool(getattr(p, "last_line_is_economy", False))
+                    self.mmo.push_dialogue(
+                        p.name,
+                        "Tavern",
+                        line,
+                        rgb=None if is_econ else (255, 228, 152),
+                        is_economy=is_econ,
+                    )
+
+                self.npc_menu_ui.open_menu(
                     near_npc.name,
-                    "Tavern",
-                    line,
-                    rgb=None if is_econ else (255, 228, 152),
-                    is_economy=is_econ,
+                    [
+                        NpcMenuOption("Talk", _talk_patron, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+                        NpcMenuOption(
+                            "Play Cards",
+                            lambda p=near_npc: self._start_card_match(f"tavern:{p.name}", p.name, level=14),
+                            ROW_COLOR_ACTION,
+                            TXT_COLOR_GOLD,
+                        ),
+                    ],
+                    target=near_npc,
                 )
         elif k == "tavern_notice_board":
             self.notice_board_ui.open(self.profile.emergence, quest_log=self.quest_log)
@@ -7107,6 +7220,9 @@ class MesaUrsinaApp:
                 if self.explorer_trade_ui.handle_click():
                     return True
 
+        if self.card_game_ui.is_open:
+            self.card_game_ui.handle_input(key)
+            return True
         if self.auction_ui.is_open:
             self.auction_ui.handle_input(key)
             return True
@@ -7355,6 +7471,13 @@ class MesaUrsinaApp:
         if key == "l":
             self.toggle_spellbook()
             return True
+
+        if key == "y":
+            if self.card_game_ui.is_open and self.card_game_ui.mode == "binder":
+                self.card_game_ui.close()
+            else:
+                self.card_game_ui.open_binder()
+            return True
         return False
 
     def _input_right_click(self, key) -> bool:
@@ -7598,6 +7721,7 @@ class MesaUrsinaApp:
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
         self._flush_pending_save()
         self.spellbook_ui.update()  # hover description
+        self.card_game_ui.update(dt)  # AI turn beat & real-life holographic shimmer
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
         self._update_auction_events(dt)

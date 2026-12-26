@@ -14,6 +14,7 @@ from core.economy import ECONOMY_VERSION, NPC_PURSE_SCALE, migrate_legacy_invent
 from core.emergence import EmergenceManager
 from core.quests import QuestLog
 from core.action_bar import ActionBar
+from core.card_collection import CardCollection
 from core.spellbook import Spellbook
 from core.inventory import Inventory, default_starter_inventory
 from core.leveling import (
@@ -215,6 +216,7 @@ class PlayerProfile:
     mercenary_data: dict[str, Any] | None = None
     spellbook: Spellbook = field(default_factory=Spellbook)  # learned spells (`core.spellbook`)
     action_bar: ActionBar = field(default_factory=ActionBar)
+    card_collection: CardCollection = field(default_factory=CardCollection)  # Bestiary Card Binder
     garden: Any = field(default_factory=lambda: _new_garden())  # `core.garden_plot` (Bramwell's bed)
     pond: Any = field(default_factory=lambda: _new_pond())  # `core.fish_pond`
     merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
@@ -362,6 +364,7 @@ class PlayerProfile:
             "active_pet": str(self.active_pet or ""),
             "spellbook": self.spellbook.to_dict(),
             "action_bar": self.action_bar.to_dict(),
+            "card_collection": self.card_collection.to_dict(),
             "pets_discovered": sorted(self.pets_discovered),
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
             "xp": max(0, int(self.xp)),
@@ -446,6 +449,7 @@ class PlayerProfile:
         deliver_chart(prof.far_shore, prof.inventory)
         prof.spellbook.load_dict(data.get("spellbook"))
         prof.action_bar.load_dict(data.get("action_bar"))
+        prof.card_collection = CardCollection.from_dict(data.get("card_collection"))
         raw_merc = data.get("mercenary_data")
         prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
         from core.merc_roster import sanitize as _sanitize_roster
