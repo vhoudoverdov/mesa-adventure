@@ -3229,6 +3229,10 @@ class ArchmageSummonFiend(SummonSpell):
             "Fickle magic—the summoned fiend may just as easily slip its leash and turn on its master."
         )
 
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("cultist",)
+
 
 class ArchmageSummonStoneGolem(SummonSpell):
     rank: SpellRank = SpellRank.ARCHMAGE

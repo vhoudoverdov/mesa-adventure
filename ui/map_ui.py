@@ -916,6 +916,152 @@ class FullMapOverlay:
         self._content_entities.extend(blocks)
         _boost_layers(self._content_holder)
 
+    def open_city_map(
+        self,
+        city_data,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float = 0.0,
+    ) -> None:
+        """Render the full Old Cinderstead cursed-city map with fog-of-war, districts, bosses, chests, and portals."""
+        from world.cinder_city_data import (
+            CITY_MAX_X,
+            CITY_MAX_Z,
+            CITY_MIN_X,
+            CITY_MIN_Z,
+            CITY_NORTH_RITUAL_POS,
+            CITY_SOUTH_RITUAL_POS,
+            DISTRICTS,
+        )
+
+        self._ensure_built()
+        self.is_open = True
+        self.root.enabled = True
+        self._clear_content()
+
+        disc = len(city_data.discovered_districts)
+        total_d = len(DISTRICTS)
+        dist_lbl = city_data.district_label(px, pz)
+        self.header.text = f"OLD CINDERSTEAD — THE CURSED WARD  ({disc}/{total_d} DISTRICTS DISCOVERED)"
+        self.coord_line.text = f"DISTRICT: {dist_lbl}  |  {format_overworld_coords(px, py, pz, facing_deg)}"
+        self.legend.text = (
+            "[GOLD ARROW] You   [GREEN] Ritual Exit   [CRIMSON] Boss   "
+            "[AMBER] Chest   [M / Esc] Close"
+        )
+
+        map_w, map_h = 0.56, 0.58
+        map_cx, map_cy = 0.0, -0.015
+        span_x = CITY_MAX_X - CITY_MIN_X
+        span_z = CITY_MAX_Z - CITY_MIN_Z
+
+        def _to_ui(wx: float, wz: float) -> tuple[float, float]:
+            u = (wx - CITY_MIN_X) / span_x
+            v = (wz - CITY_MIN_Z) / span_z
+            return (map_cx + (u - 0.5) * map_w, map_cy + (v - 0.5) * map_h)
+
+        # Backing frame + rasterized city map texture
+        frame = _ui_layer(
+            Entity(
+                parent=self._content_holder,
+                model="quad",
+                position=(map_cx, map_cy),
+                scale=(map_w + 0.024, map_h + 0.024),
+                color=color.rgba32(14, 18, 16, 240),
+            ),
+            51,
+        )
+        self._content_entities.append(frame)
+
+        tex = _build_city_map_texture(city_data, size=192)
+        canvas = _ui_layer(
+            Entity(
+                parent=self._content_holder,
+                model="quad",
+                position=(map_cx, map_cy),
+                scale=(map_w, map_h),
+                texture=tex,
+                color=color.white,
+            ),
+            52,
+        )
+        self._content_entities.append(canvas)
+
+        # Ritual circle exit markers
+        for rlbl, (rx, rz) in (("RITUAL EXIT", CITY_SOUTH_RITUAL_POS), ("SANCTUM EXIT", CITY_NORTH_RITUAL_POS)):
+            if not city_data.is_cell_explored(rx, rz):
+                continue
+            ux, uy = _to_ui(rx, rz)
+            dot = _ui_layer(
+                Entity(parent=self._content_holder, model="quad", position=(ux, uy), scale=(0.018, 0.018), color=color.rgb32(118, 255, 134)),
+                56,
+            )
+            self._content_entities.append(dot)
+            lbl = _ui_layer(
+                Text(parent=self._content_holder, text=rlbl, position=(ux, uy + 0.018), origin=(0, 0), scale=0.46, color=color.rgb32(174, 255, 186), use_tags=False),
+                58,
+            )
+            self._content_entities.append(lbl)
+
+        # Active loot chests (explored cells only)
+        for ch in city_data.active_chests():
+            if not city_data.is_cell_explored(ch.x, ch.z):
+                continue
+            ux, uy = _to_ui(ch.x, ch.z)
+            dot = _ui_layer(
+                Entity(parent=self._content_holder, model="quad", position=(ux, uy), scale=(0.014, 0.014), color=color.rgb32(255, 206, 86)),
+                56,
+            )
+            self._content_entities.append(dot)
+
+        # Living bosses (explored cells only)
+        for boss in city_data.active_bosses():
+            if not city_data.is_cell_explored(boss.x, boss.z):
+                continue
+            ux, uy = _to_ui(boss.x, boss.z)
+            dot = _ui_layer(
+                Entity(parent=self._content_holder, model="quad", position=(ux, uy), scale=(0.020, 0.020), color=color.rgb32(255, 68, 74)),
+                57,
+            )
+            self._content_entities.append(dot)
+
+        # Discovered district labels
+        for d in DISTRICTS:
+            if d.district_id not in city_data.discovered_districts:
+                continue
+            ux, uy = _to_ui(d.center_x, d.center_z)
+            short_lbl = d.label.split("—")[0].strip()
+            txt = _ui_layer(
+                Text(
+                    parent=self._content_holder,
+                    text=short_lbl,
+                    position=(ux, uy),
+                    origin=(0, 0),
+                    scale=0.50,
+                    color=color.rgb32(228, 236, 224),
+                    use_tags=False,
+                ),
+                58,
+            )
+            self._content_entities.append(txt)
+
+        # Live player heading arrow
+        pux, puy = _to_ui(px, pz)
+        arrow = _ui_layer(
+            Entity(
+                parent=self._content_holder,
+                model=_create_arrow_mesh(),
+                position=(pux, puy),
+                scale=(0.028, 0.028, 1.0),
+                rotation_z=heading_arrow_rotation_z(facing_deg),
+                color=color.rgb32(255, 238, 92),
+                double_sided=True,
+            ),
+            60,
+        )
+        self._content_entities.append(arrow)
+        _boost_layers(self._content_holder)
+
     def open_overworld_map(
         self,
         world: WorldData,
@@ -1395,6 +1541,313 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 continue
             angry = m.temperament == "aggressive" or m.engaged
             add_blip(m.x, m.z, 0.009, (255, 78, 66) if angry else (255, 214, 86))
+
+        for idx, ent in enumerate(self._blip_pool):
+            if idx < len(blips):
+                bx, by, bsz, rgb = blips[idx]
+                if not ent.enabled:
+                    ent.enabled = True
+                ent.position = (bx, by)
+                ent.scale = (bsz, bsz)
+                ent.color = color.rgb32(*rgb)
+            elif ent.enabled:
+                ent.enabled = False
+
+
+def _build_city_map_texture(city_data, size: int = 192) -> Texture:
+    """Rasterize Old Cinderstead's streets, stairs, canal, ruins, and fog-of-war to a crisp PandaTexture."""
+    from world.cinder_city_data import (
+        BUILDING_SPECS,
+        CITY_MAX_X,
+        CITY_MAX_Z,
+        CITY_MIN_X,
+        CITY_MIN_Z,
+        FOG_CELL_SIZE,
+        OBSTACLES,
+        WALK_RECTS,
+    )
+
+    xs = np.linspace(CITY_MIN_X, CITY_MAX_X, size, dtype=np.float32)
+    zs = np.linspace(CITY_MIN_Z, CITY_MAX_Z, size, dtype=np.float32)
+    X, Z = np.meshgrid(xs, zs)  # shape (size, size); row 0 = south (CITY_MIN_Z)
+
+    img = np.zeros((size, size, 4), dtype=np.uint8)
+    # Dark ash-earth backdrop
+    img[:, :, 0] = 28
+    img[:, :, 1] = 28
+    img[:, :, 2] = 30
+    img[:, :, 3] = 255
+
+    # Wyrd-Canal glowing emerald water strip
+    canal_m = (X >= 24.0) & (X <= 62.0) & (Z >= 51.0) & (Z <= 61.5)
+    img[canal_m, 0] = 34
+    img[canal_m, 1] = 128
+    img[canal_m, 2] = 72
+
+    # Ruined Mordheim building rooftops (charred slate; walkable alcove & Leap-loft interiors overpainted by WALK_RECTS)
+    for cx, cz, wx, dz, _by, _yaw, _tiers, variant, _burning, _is_alcove, _has_loft in BUILDING_SPECS:
+        bm = (X >= cx - wx * 0.5) & (X <= cx + wx * 0.5) & (Z >= cz - dz * 0.5) & (Z <= cz + dz * 0.5)
+        if variant in (4, 5):
+            img[bm, 0], img[bm, 1], img[bm, 2] = 62, 60, 68
+        else:
+            img[bm, 0], img[bm, 1], img[bm, 2] = 68, 52, 42
+
+    # Walkable streets, plazas, bridge, stairs, and 2nd-story Leap lofts
+    for r in WALK_RECTS:
+        wm = (X >= r.min_x) & (X <= r.max_x) & (Z >= r.min_z) & (Z <= r.max_z)
+        elev = int(round(max(r.y0, r.y1 if r.y1 is not None else r.y0) * 14))
+        if r.is_leap_loft:
+            img[wm, 0] = 152
+            img[wm, 1] = 124
+            img[wm, 2] = 84
+        elif r.ramp_axis:
+            img[wm, 0] = min(255, 134 + elev)
+            img[wm, 1] = min(255, 126 + elev)
+            img[wm, 2] = min(255, 114 + elev)
+        else:
+            img[wm, 0] = min(255, 102 + elev)
+            img[wm, 1] = min(255, 98 + elev)
+            img[wm, 2] = min(255, 94 + elev)
+
+    # Obstacles (pillars, fountain, stalls, comet-spire)
+    for mnx, mxx, mnz, mxz, _fy in OBSTACLES:
+        om = (X >= mnx) & (X <= mxx) & (Z >= mnz) & (Z <= mxz)
+        img[om, 0], img[om, 1], img[om, 2] = 56, 52, 54
+
+    # Fog-of-war shroud over unexplored cells
+    gx = np.floor(X / FOG_CELL_SIZE).astype(np.int32)
+    gz = np.floor(Z / FOG_CELL_SIZE).astype(np.int32)
+    explored = city_data.explored_cells
+    if explored:
+        min_gx = int(gx.min())
+        min_gz = int(gz.min())
+        nx_c = int(gx.max()) - min_gx + 1
+        nz_c = int(gz.max()) - min_gz + 1
+        lut = np.zeros((nx_c, nz_c), dtype=bool)
+        for ex, ez in explored:
+            ix = ex - min_gx
+            iz = ez - min_gz
+            if 0 <= ix < nx_c and 0 <= iz < nz_c:
+                lut[ix, iz] = True
+        vis_mask = lut[gx - min_gx, gz - min_gz]
+    else:
+        vis_mask = np.zeros((size, size), dtype=bool)
+
+    fog = ~vis_mask
+    img[fog, 0] = (img[fog, 0].astype(np.uint16) * 28 // 100).astype(np.uint8)
+    img[fog, 1] = (img[fog, 1].astype(np.uint16) * 32 // 100).astype(np.uint8)
+    img[fog, 2] = (img[fog, 2].astype(np.uint16) * 36 // 100).astype(np.uint8)
+
+    ptex = PandaTexture("cinder_city_map")
+    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+    ptex.setRamImageAs(img.tobytes(), "RGBA")
+    ptex.setMagfilter(PandaTexture.FT_nearest)
+    ptex.setMinfilter(PandaTexture.FT_linear)
+    ptex.setWrapU(PandaTexture.WM_clamp)
+    ptex.setWrapV(PandaTexture.WM_clamp)
+    return Texture(ptex)
+
+
+class CinderCityMiniMap(_DraggableCornerPanel):
+    """Draggable top-left scrolling fog-of-war minimap for Old Cinderstead — The Cursed Ward."""
+
+    def __init__(self, parent: Entity, view_radius: float = 34.0) -> None:
+        self.view_radius: float = view_radius
+        self.root = Entity(parent=parent, enabled=False)
+        self._map_tex: Texture | None = None
+        self._last_explored_count: int = -1
+        self._built: bool = False
+        self.on_close = None
+        cx, cy = -0.695, 0.295
+        self._cx = cx
+        self._cy = cy
+        self._map_sz = 0.260
+        self._panel_w = 0.358
+        self._panel_h = 0.376
+        self.panel_locked: bool = True
+        self._dragging_panel: bool = False
+        self._last_status: str = ""
+        self._last_header: str = ""
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        self._built = True
+        saved_close = self.on_close
+        cx, cy = self._cx, self._cy
+        self._init_drag_controls(
+            base_cx=cx,
+            base_cy=cy,
+            panel_w=self._panel_w,
+            panel_h=self._panel_h,
+            lock_pos=(cx + 0.1595, cy + 0.1695),
+            lock_size=(0.028, 0.028),
+        )
+        if saved_close is not None:
+            self.on_close = saved_close
+
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy),
+                scale=(self._panel_w, self._panel_h),
+                color=color.rgba32(14, 18, 16, 232),
+            ),
+            12,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy - 0.018),
+                scale=(self._map_sz + 0.012, self._map_sz + 0.012),
+                color=color.rgba32(96, 186, 112, 220),
+            ),
+            14,
+        )
+        self._terrain_quad = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy - 0.018),
+                scale=(self._map_sz, self._map_sz),
+                color=color.white,
+            ),
+            16,
+        )
+        self._header = _ui_layer(
+            Text(
+                parent=self.root,
+                text="OLD CINDERSTEAD",
+                origin=(0, 0),
+                position=(cx, cy + 0.169),
+                scale=0.58,
+                color=color.rgb32(172, 244, 178),
+                use_tags=False,
+            ),
+            30,
+        )
+        self._status_text = _ui_layer(
+            Text(
+                parent=self.root,
+                text="",
+                position=(cx, cy + 0.144),
+                origin=(0, 0),
+                scale=0.50,
+                color=color.rgb32(188, 240, 198),
+                use_tags=False,
+            ),
+            29,
+        )
+
+        self._blip_pool: list[Entity] = [
+            _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(cx, cy),
+                    scale=(0.009, 0.009),
+                    color=color.white,
+                    enabled=False,
+                ),
+                22,
+            )
+            for _ in range(36)
+        ]
+
+        self._player_arrow = _ui_layer(
+            Entity(
+                parent=self.root,
+                model=_create_arrow_mesh(),
+                position=(cx, cy - 0.018),
+                scale=(0.024, 0.024, 1.0),
+                rotation_z=0.0,
+                color=color.rgb32(255, 238, 92),
+                double_sided=True,
+            ),
+            28,
+        )
+
+    def set_visible(self, vis: bool) -> None:
+        if vis:
+            self._ensure_built()
+        if self.root.enabled != vis:
+            self.root.enabled = vis
+
+    def invalidate_texture(self) -> None:
+        self._last_explored_count = -1
+
+    def update(
+        self,
+        city_data,
+        px: float,
+        pz: float,
+        facing_deg: float,
+        status_line: str = "",
+    ) -> None:
+        if not self.root.enabled:
+            return
+        from world.cinder_city_data import (
+            CITY_MAX_X,
+            CITY_MAX_Z,
+            CITY_MIN_X,
+            CITY_MIN_Z,
+            CITY_NORTH_RITUAL_POS,
+            CITY_SOUTH_RITUAL_POS,
+        )
+
+        self.update_drag()
+
+        exp_cnt = len(city_data.explored_cells)
+        if self._map_tex is None or exp_cnt != self._last_explored_count:
+            self._last_explored_count = exp_cnt
+            self._map_tex = _build_city_map_texture(city_data, size=192)
+            self._terrain_quad.texture = self._map_tex
+
+        span_x = CITY_MAX_X - CITY_MIN_X
+        span_z = CITY_MAX_Z - CITY_MIN_Z
+        su = (2.0 * self.view_radius) / span_x
+        sv = (2.0 * self.view_radius) / span_z
+        pu = (px - CITY_MIN_X) / span_x
+        pv = (pz - CITY_MIN_Z) / span_z
+        self._terrain_quad.texture_scale = Vec2(su, sv)
+        self._terrain_quad.texture_offset = Vec2(pu - 0.5 * su, pv - 0.5 * sv)
+
+        self._player_arrow.rotation_z = heading_arrow_rotation_z(facing_deg)
+        hdr = city_data.district_label(px, pz).split("—")[0].strip().upper()
+        if self._last_header != hdr:
+            self._last_header = hdr
+            self._header.text = hdr
+        if status_line and self._last_status != status_line:
+            self._last_status = status_line
+            self._status_text.text = status_line
+
+        blips: list[tuple[float, float, float, tuple[int, int, int]]] = []
+        r = self.view_radius
+        cy_map = self._cy - 0.018
+        half_sz = self._map_sz * 0.5
+
+        def add_blip(wx: float, wz: float, sz: float, rgb: tuple[int, int, int]) -> None:
+            dx = (wx - px) / r
+            dz = (wz - pz) / r
+            if abs(dx) <= 0.92 and abs(dz) <= 0.92:
+                blips.append((self._cx + dx * half_sz, cy_map + dz * half_sz, sz, rgb))
+
+        for rx, rz in (CITY_SOUTH_RITUAL_POS, CITY_NORTH_RITUAL_POS):
+            add_blip(rx, rz, 0.012, (118, 255, 134))
+        for dep in city_data.ore_deposits:
+            if not dep.is_depleted:
+                add_blip(dep.x, dep.z, 0.008, (134, 255, 118))
+        for m in city_data.monsters:
+            if not m.alive or m.removed or m.is_player_ally:
+                continue
+            if m.species_id == "loot_chest":
+                add_blip(m.x, m.z, 0.010, (255, 206, 86))
+            elif getattr(m, "monster_rank", "") == "boss":
+                add_blip(m.x, m.z, 0.013, (255, 56, 68))
+            else:
+                add_blip(m.x, m.z, 0.009, (255, 108, 86))
 
         for idx, ent in enumerate(self._blip_pool):
             if idx < len(blips):

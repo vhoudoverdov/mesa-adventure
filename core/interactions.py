@@ -7,6 +7,7 @@ so all priority rules can be unit-tested headlessly.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any
 
 from assets.monsters.loot_chest import find_nearby_locked_chest
@@ -28,6 +29,7 @@ INTERIOR_EXIT_KINDS: frozenset[str] = frozenset(
         "fortress_exit",
         "bell_shrine_exit",
         "castle_exit",
+        "cinder_city_exit",
     }
 )
 
@@ -122,6 +124,7 @@ def resolve_contextual_interaction(
     fortress_data: Any = None,
     bell_shrine_data: Any = None,
     castle_data: Any = None,
+    cinder_city_data: Any = None,
     active_mercenary: Any = None,
     active_monsters: Any = None,
     include_professions: bool = True,
@@ -395,6 +398,38 @@ def resolve_contextual_interaction(
             return ContextualInteraction("castle_throne", "[F] Admire the Crownwatch Throne", (255, 224, 134), (48, 32, 18))
         return None
 
+    if zone == "cinder_city" and cinder_city_data is not None:
+        if cinder_city_data.is_near_exit(px, pz):
+            return ContextualInteraction(
+                "cinder_city_exit",
+                "[F] Step into Return Ritual (Cinderstead Outskirts)",
+                (146, 255, 146),
+                (22, 48, 28),
+            )
+        if hasattr(cinder_city_data, "is_near_south_gate") and cinder_city_data.is_near_south_gate(px, pz):
+            verb = "Close" if cinder_city_data.south_gate_open else "Open"
+            return ContextualInteraction(
+                "cinder_city_gate",
+                f"[F] {verb} the Quarantine Gate",
+                (206, 224, 212),
+                (28, 38, 34),
+            )
+        locked = _resolve_locked_chest_interaction(px, pz, active_monsters, active_mercenary)
+        if locked is not None:
+            return locked
+        # Allow mining Wyrdstone ore veins inside Old Cinderstead
+        if include_professions:
+            for dep in getattr(cinder_city_data, "ore_deposits", ()):
+                if not dep.is_depleted and math.hypot(px - dep.x, pz - dep.z) <= 2.7:
+                    return ContextualInteraction(
+                        "mine",
+                        f"[F] Mine {dep.label}",
+                        (184, 248, 174),
+                        (24, 46, 28),
+                        target=dep,
+                    )
+        return None
+
     # Overworld stationary Townsfolk / Faire Merchants
     find_ow_npc = getattr(world_data, "find_nearby_overworld_npc", None)
     if find_ow_npc is not None:
@@ -427,6 +462,7 @@ def resolve_contextual_interaction(
         ("is_near_auction_house_entrance", "enter_zone", "auction_hall", "[F] Enter the Auction House", (255, 232, 160), (44, 40, 70)),
         ("is_near_temple_entrance", "enter_zone", "temple", "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)),
         ("is_near_castle_entrance", "enter_zone", "castle", "[F] Enter Crownwatch Castle", (198, 224, 255), (34, 42, 78)),
+        ("is_near_cinder_ritual", "enter_zone", "cinder_city", "[F] Step into Malachi & Silas's Ritual (Old Cinderstead)", (146, 255, 146), (22, 48, 28)),
         ("is_near_fortress_entrance", "enter_zone", "fortress", "[F] Enter Hollow Tree Fortress", (198, 246, 182), (30, 52, 28)),
         ("is_near_bell_shrine_entrance", "enter_zone", "bell_shrine", "[F] Enter Sunken Bell-Shrine", (166, 242, 226), (22, 46, 46)),
         ("is_near_tomb_entrance", "enter_dungeon", "sun_tomb", "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)),

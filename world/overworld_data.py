@@ -71,6 +71,9 @@ CALDERA_CENTER = (-164.0, -158.0)
 CINDERSTEAD_CENTER = (-188.0, -60.0)
 CINDERSTEAD_CISTERN_CENTER = (CINDERSTEAD_CENTER[0] - 18.0, CINDERSTEAD_CENTER[1] + 15.0)
 CINDERSTEAD_OUTSKIRTS_CENTER = (CINDERSTEAD_CENTER[0] + 32.0, CINDERSTEAD_CENTER[1] + 8.0)
+# Occult Wyrdstone ritual circle conducted by Watchman Malachi & Silas Knell -> Old Cinderstead
+CINDER_RITUAL_POS = (CINDERSTEAD_OUTSKIRTS_CENTER[0] - 2.6, CINDERSTEAD_OUTSKIRTS_CENTER[1] + 4.4)
+CINDER_RITUAL_RETURN_SPAWN = (CINDER_RITUAL_POS[0] + 1.8, CINDER_RITUAL_POS[1] - 1.4, -90.0)
 # Blast-tilted ruined houses, unevenly scattered around the crater (shared by colliders and 3D build):
 # (x offset, z offset, yaw_deg, width, depth, variant, burning)
 CINDERSTEAD_RUIN_SPECS: tuple[tuple[float, float, float, float, float, int, bool], ...] = (
@@ -2063,6 +2066,14 @@ class WorldData:
 
     def castle_exit_pos(self) -> tuple[float, float, float]:
         return CASTLE_RETURN_SPAWN
+
+    def is_near_cinder_ritual(self, px: float, pz: float, radius: float = 2.6) -> bool:
+        rx, rz = CINDER_RITUAL_POS
+        dx, dz = px - rx, pz - rz
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def cinder_ritual_exit_pos(self) -> tuple[float, float, float]:
+        return CINDER_RITUAL_RETURN_SPAWN
 
     def is_near_fortress_entrance(self, px: float, pz: float, radius: float = 4.0) -> bool:
         fx, fz = FORTRESS_EXTERIOR_CENTER
