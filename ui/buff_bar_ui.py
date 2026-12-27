@@ -957,8 +957,8 @@ class PlayerSpellAuraVisual:
     def update(self, effects: PlayerEffectManager, px: float, py: float, pz: float, time_s: float, visible: bool = True) -> None:
         """Animate the aura around the player for each active effect's style in turn."""
         active = effects.active_list()
-        # Candlelight is a lasting orb (`ui/candlelight.py`), not a turn in the aura cycle
-        active = [e for e in active if e.aura_style != "candlelight"]
+        # Candlelight is a lasting orb (`ui/candlelight.py`); Morph is a full-body form change with no orbiting aura
+        active = [e for e in active if e.aura_style not in ("candlelight", "morph") and not e.morph_form]
         if not visible or not active:
             _set_enabled(self.root, False)
             self._last_spell_id = ""

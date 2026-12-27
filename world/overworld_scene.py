@@ -520,6 +520,8 @@ class WorldScene:
         self._astral_fog_sheets: list[Entity] = []
         self._astral_vortex_motes: list[tuple[Entity, float, float]] = []
         self._astral_monoliths: list[tuple[Entity, float, float, float, list[tuple[Entity, float, float]]]] = []
+        self._cinder_portal_root = Entity(parent=self.root)
+        self._cinder_portal_stones: list[tuple[Entity, float, float, float, float, tuple[float, float, float], tuple[float, float, float]]] = []
         self._crystal_ball_swirls: list[tuple[Entity, float, float, float]] = []
         self._cull_accum: float = 1.0
         self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
@@ -2953,34 +2955,242 @@ class WorldScene:
         mh_u = Entity(parent=self._static_parent(mhx, mhz, emissive=True), position=(mhx, mhy, mhz), rotation_y=CAVERNS_EXTERIOR_ROT)
         emit_echoing_caverns_exterior(self._make_exterior_emitter(mh_piv, mh_u))
 
-        # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading out from Ironpeak Minehead (continuously pitched)
-        def _add_rail_track(x0: float, z0: float, x1: float, z1: float, n_ties: int) -> None:
-            ang = math.degrees(math.atan2(x1 - x0, z1 - z0))
-            length = math.hypot(x1 - x0, z1 - z0)
-            seg_len = length / max(1, n_ties)
-            for ti in range(n_ties):
-                u0 = ti / max(1, n_ties)
-                u1 = (ti + 1) / max(1, n_ties)
-                u = 0.5 * (u0 + u1)
-                rx = x0 + (x1 - x0) * u
-                rz = z0 + (z1 - z0) * u
-                y_prev = float(sample_terrain_height(x0 + (x1 - x0) * u0, z0 + (z1 - z0) * u0))
-                y_next = float(sample_terrain_height(x0 + (x1 - x0) * u1, z0 + (z1 - z0) * u1))
-                ry = max(float(sample_terrain_height(rx, rz)), 0.5 * (y_prev + y_next))
-                pitch_x = -math.degrees(math.atan2(y_next - y_prev, max(0.25, seg_len)))
-                tp = Entity(
-                    parent=self._static_parent(rx, rz, emissive=False),
-                    position=(rx, ry + 0.05, rz),
-                    rotation=(pitch_x, ang, 0.0),
-                )
-                # Deepened wooden sleeper tie + pitched twin iron rail segments
-                self._box((0.0, -0.04, 0.0), (1.18, 0.16, 0.22), (102, 68, 42), parent=tp)
-                self._box((-0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.06), (138, 146, 158), parent=tp)
-                self._box((0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.06), (138, 146, 158), parent=tp)
+        # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading smoothly out from Ironpeak Minehead
+        def _add_rail_polyline(
+            stations: list[tuple[float, float]],
+            gauge: float = 0.42,
+            y_start: float | None = None,
+        ) -> None:
+            n_pts = len(stations)
+            if n_pts < 2:
+                return
+            # Compute cumulative arc length, smooth tangents, and rail-center heights at every station
+            cum_s = [0.0]
+            for i in range(1, n_pts):
+                cum_s.append(cum_s[-1] + math.hypot(stations[i][0] - stations[i - 1][0], stations[i][1] - stations[i - 1][1]))
+            tangents: list[tuple[float, float]] = []
+            for i in range(n_pts):
+                if i == 0:
+                    vx, vz = stations[1][0] - stations[0][0], stations[1][1] - stations[0][1]
+                elif i == n_pts - 1:
+                    vx, vz = stations[-1][0] - stations[-2][0], stations[-1][1] - stations[-2][1]
+                else:
+                    v0x, v0z = stations[i][0] - stations[i - 1][0], stations[i][1] - stations[i - 1][1]
+                    v1x, v1z = stations[i + 1][0] - stations[i][0], stations[i + 1][1] - stations[i][1]
+                    l0 = max(1e-6, math.hypot(v0x, v0z))
+                    l1 = max(1e-6, math.hypot(v1x, v1z))
+                    vx, vz = v0x / l0 + v1x / l1, v0z / l0 + v1z / l1
+                vl = max(1e-6, math.hypot(vx, vz))
+                tangents.append((vx / vl, vz / vl))
 
-        _add_rail_track(dx - 6.8, dz - 2.2, dx + 12.5, dz - 7.5, 18)
-        _add_rail_track(dx + 2.0, dz - 4.6, dx + 5.8, dz + 7.2, 11)
+            rail_ys: list[float] = []
+            for i, (sx, sz) in enumerate(stations):
+                base_y = float(sample_terrain_height(sx, sz)) + 0.11
+                if y_start is not None and cum_s[i] < 3.0:
+                    t_b = cum_s[i] / 3.0
+                    sm = t_b * t_b * (3.0 - 2.0 * t_b)
+                    ry = max(base_y, y_start * (1.0 - sm) + base_y * sm)
+                else:
+                    ry = base_y
+                rail_ys.append(ry)
+
+            left_pts: list[tuple[float, float, float]] = []
+            right_pts: list[tuple[float, float, float]] = []
+            for i, ((sx, sz), (tx, tz), ry) in enumerate(zip(stations, tangents, rail_ys)):
+                # Right-hand horizontal normal to tangent (tx, tz)
+                nx, nz = tz, -tx
+                left_pts.append((sx - gauge * nx, ry, sz - gauge * nz))
+                right_pts.append((sx + gauge * nx, ry, sz + gauge * nz))
+
+            for i in range(n_pts - 1):
+                x0, z0 = stations[i]
+                x1, z1 = stations[i + 1]
+                y0, y1 = rail_ys[i], rail_ys[i + 1]
+                mx, my, mz = 0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1)
+                h_len = math.hypot(x1 - x0, z1 - z0)
+                ang = math.degrees(math.atan2(x1 - x0, z1 - z0))
+                pitch_x = -math.degrees(math.atan2(y1 - y0, max(0.15, h_len)))
+                # Deepened wooden sleeper tie resting cleanly beneath the twin rails
+                self._box(
+                    (mx, my - 0.145, mz),
+                    (1.22, 0.22, 0.20),
+                    (102, 68, 42),
+                    rot_x=pitch_x,
+                    rot_y=ang,
+                )
+                # Continuous endpoint-to-endpoint twin iron rail bars (alternating 4mm thickness prevents Z-fighting)
+                rail_h = 0.056 if i % 2 == 0 else 0.060
+                for side_pts in (left_pts, right_pts):
+                    ax, ay, az = side_pts[i]
+                    bx, by, bz = side_pts[i + 1]
+                    rdx, rdy, rdz = bx - ax, by - ay, bz - az
+                    rh = math.hypot(rdx, rdz)
+                    rlen = math.hypot(rh, rdy)
+                    rang = math.degrees(math.atan2(rdx, rdz))
+                    rpitch = -math.degrees(math.atan2(rdy, max(0.05, rh)))
+                    self._box(
+                        (0.5 * (ax + bx), 0.5 * (ay + by), 0.5 * (az + bz)),
+                        (0.084, rail_h, rlen + 0.012),
+                        (138, 146, 158),
+                        rot_x=rpitch,
+                        rot_y=rang,
+                    )
+
+        def _add_rail_track(x0: float, z0: float, x1: float, z1: float, n_ties: int) -> None:
+            pts = [
+                (x0 + (x1 - x0) * (ti / max(1, n_ties)), z0 + (z1 - z0) * (ti / max(1, n_ties)))
+                for ti in range(max(1, n_ties) + 1)
+            ]
+            _add_rail_polyline(pts)
+
+        # Main minehead track: starts flush with the Echoing Caverns threshold rails (local z=1.94, y=0.185),
+        # exits straight at CAVERNS_EXTERIOR_ROT (36 deg), curves smoothly (R=6.0) clockwise into the rail yard
+        mh_rot = math.radians(CAVERNS_EXTERIOR_ROT)
+        mh_fwd = (math.sin(mh_rot), math.cos(mh_rot))
+        mh_right = (math.cos(mh_rot), -math.sin(mh_rot))
+        main_ang = math.atan2(12.5 - 2.0, -7.5 - (-4.6))  # ~105.35 deg ESE toward rail yard
+        main_dir = (math.sin(main_ang), math.cos(main_ang))
+        p_thresh = (mhx + 1.94 * mh_fwd[0], mhz + 1.94 * mh_fwd[1])
+        p_arc0 = (p_thresh[0] + 0.80 * mh_fwd[0], p_thresh[1] + 0.80 * mh_fwd[1])
+        arc_r = 6.0
+        arc_cx = p_arc0[0] + arc_r * mh_right[0]
+        arc_cz = p_arc0[1] + arc_r * mh_right[1]
+        main_stations: list[tuple[float, float]] = [p_thresh, p_arc0]
+        n_arc_segs = 9
+        for ai in range(1, n_arc_segs + 1):
+            th = mh_rot + (main_ang - mh_rot) * (ai / n_arc_segs)
+            main_stations.append((arc_cx - arc_r * math.cos(th), arc_cz + arc_r * math.sin(th)))
+        p_arc1 = main_stations[-1]
+        for si in range(1, 13):
+            main_stations.append((p_arc1[0] + si * main_dir[0], p_arc1[1] + si * main_dir[1]))
+        # Extend final bay rails straight into the Dwarven Minecart Dispatch Station up to the buffer stop
+        main_stations.append((p_arc1[0] + 12.82 * main_dir[0], p_arc1[1] + 12.82 * main_dir[1]))
+        main_stations.append((p_arc1[0] + 13.64 * main_dir[0], p_arc1[1] + 13.64 * main_dir[1]))
+
+        _add_rail_polyline(main_stations, gauge=0.42, y_start=mhy + 0.185)
+        _add_rail_track(dx + 3.45, dz - 0.10, dx + 5.8, dz + 7.2, 8)
         _add_rail_track(dx - 6.0, dz - 6.0, dx - 16.5, dz - 16.0, 12)
+
+        # 7b-ii. Dwarven Minecart Dispatch & Receiving Station (straddling the rail yard terminus)
+        st_x = p_arc1[0] + 12.60 * main_dir[0]
+        st_z = p_arc1[1] + 12.60 * main_dir[1]
+        st_y = float(sample_terrain_height(st_x, st_z))
+        st_rot = math.degrees(main_ang)
+        st_piv = Entity(parent=self._static_parent(st_x, st_z, emissive=False), position=(st_x, st_y, st_z), rotation_y=st_rot)
+        st_u = Entity(parent=self._static_parent(st_x, st_z, emissive=True), position=(st_x, st_y, st_z), rotation_y=st_rot)
+        st_gran_dark = (68, 72, 82)
+        st_gran_mid = (98, 104, 116)
+        st_gran_light = (128, 134, 146)
+        st_oak_dark = (74, 48, 28)
+        st_oak_mid = (108, 72, 42)
+        st_oak_light = (134, 92, 56)
+        st_iron = (44, 48, 56)
+        st_brass = (212, 170, 72)
+        st_slate = (58, 66, 78)
+        st_slate_alt = (72, 80, 94)
+
+        # Gravel/granite track-bay ballast pad & raised ashlar loading platform (x in [+0.82, +2.46])
+        self._box((0.0, 0.025, 0.0), (1.76, 0.05, 3.60), st_gran_dark, parent=st_piv)
+        self._box((1.64, 0.34, 0.0), (1.64, 0.68, 3.56), st_gran_dark, parent=st_piv)
+        # Staggered granite ashlar facing along platform sides
+        self._add_staggered_wall_panel(
+            st_piv, axis="x", wall_plane=0.82, out_s=-1.0,
+            u0=-1.74, u1=1.74, y0=0.04, y1=0.66,
+            n_rows=2, n_cols=5, base_rgb=st_gran_mid, seed_tag=731,
+            gap_u=0.025, gap_y=0.022, d_out_std=0.022, d_out_boss=0.036, tone_spread=14,
+        )
+        self._add_staggered_wall_panel(
+            st_piv, axis="x", wall_plane=2.46, out_s=1.0,
+            u0=-1.74, u1=1.74, y0=0.04, y1=0.66,
+            n_rows=2, n_cols=5, base_rgb=st_gran_mid, seed_tag=732,
+            gap_u=0.025, gap_y=0.022, d_out_std=0.022, d_out_boss=0.036, tone_spread=14,
+        )
+        # Timber platform deck coping & outer wooden loading steps
+        self._box((1.64, 0.71, 0.0), (1.74, 0.07, 3.66), st_oak_mid, parent=st_piv)
+        self._box((2.64, 0.24, 0.0), (0.34, 0.48, 1.32), st_gran_mid, parent=st_piv)
+        self._box((2.92, 0.12, 0.0), (0.30, 0.24, 1.32), st_gran_light, parent=st_piv)
+
+        # Heavy oak-and-iron railway buffer stop at the back of the bay (local z = +1.22)
+        for bx_s in (-0.54, 0.54):
+            self._box((bx_s, 0.46, 1.24), (0.20, 0.88, 0.20), st_oak_dark, parent=st_piv)
+            self._box((bx_s, 0.44, 1.54), (0.16, 0.84, 0.16), st_oak_dark, rot_x=34.0, parent=st_piv)
+            self._box((bx_s, 0.58, 1.04), (0.24, 0.24, 0.08), st_iron, parent=st_piv)
+            self._box((bx_s, 0.58, 0.985), (0.12, 0.12, 0.04), st_brass, parent=st_piv)
+        self._box((0.0, 0.58, 1.14), (1.46, 0.28, 0.18), st_oak_light, parent=st_piv)
+        self._box((0.0, 0.58, 1.24), (1.50, 0.10, 0.04), st_iron, parent=st_piv)
+
+        # Four iron-strapped oak canopy posts, knee braces & upper timber frame
+        for px_s in (-1.02, 2.38):
+            for pz_s in (-1.62, 1.62):
+                py_base = 0.74 if px_s > 0 else 0.0
+                ph_post = 3.12 - py_base
+                self._box((px_s, py_base + 0.11, pz_s), (0.34, 0.22, 0.34), st_iron, parent=st_piv)
+                self._box((px_s, py_base + ph_post * 0.5, pz_s), (0.26, ph_post, 0.26), st_oak_mid, parent=st_piv)
+                self._box((px_s, 2.05, pz_s), (0.30, 0.08, 0.30), st_iron, parent=st_piv)
+                # Diagonal knee brace inward along Z
+                kz_dir = -1.0 if pz_s > 0 else 1.0
+                self._box((px_s, 2.74, pz_s + kz_dir * 0.34), (0.16, 0.68, 0.16), st_oak_dark, rot_x=kz_dir * 38.0, parent=st_piv)
+        # Longitudinal eave beams & transverse tie beams
+        for px_s in (-1.02, 2.38):
+            self._box((px_s, 3.14, 0.0), (0.28, 0.24, 3.74), st_oak_light, parent=st_piv)
+        for pz_s in (-1.62, 0.0, 1.62):
+            self._box((0.68, 3.12, pz_s), (3.66, 0.22, 0.22), st_oak_dark, parent=st_piv)
+
+        # Pitched A-frame slate-shingle canopy roof (Z-axis ridge at x = +0.68, pitch = 24 deg)
+        # Per construct-buildings sign law: -X half uses rot_z = -24, +X half uses rot_z = +24
+        roof_pitch = 24.0
+        roof_half = 2.24
+        y_apex = 4.20
+        half_dx = 0.5 * roof_half * math.cos(math.radians(roof_pitch))
+        half_dy = 0.5 * roof_half * math.sin(math.radians(roof_pitch))
+        for side_r in (-1.0, 1.0):
+            rcx = 0.68 + side_r * half_dx
+            rcy = y_apex - half_dy
+            self._box((rcx, rcy, 0.0), (roof_half, 0.12, 4.10), st_slate, rot_z=side_r * roof_pitch, parent=st_piv)
+            # Stepped slate shingle courses proud of roof deck (+0.07u along roof normal)
+            nx_r = side_r * math.sin(math.radians(roof_pitch))
+            ny_r = math.cos(math.radians(roof_pitch))
+            for c_i in range(3):
+                frac = -0.32 + c_i * 0.32
+                sx_c = rcx + side_r * frac * roof_half * math.cos(math.radians(roof_pitch)) + nx_r * 0.075
+                sy_c = rcy - frac * roof_half * math.sin(math.radians(roof_pitch)) + ny_r * 0.075
+                self._box((sx_c, sy_c, 0.0), (0.58, 0.045, 4.02), st_slate_alt if c_i % 2 == 0 else st_gran_dark, rot_z=side_r * roof_pitch, parent=st_piv)
+        # Heavy ridge beam capping the apex + gable infill strips at front & back
+        self._box((0.68, y_apex + 0.06, 0.0), (0.30, 0.20, 4.18), st_oak_dark, parent=st_piv)
+        for pz_g in (-1.62, 1.62):
+            self._box((0.68, 3.40, pz_g), (2.30, 0.32, 0.16), st_oak_mid, parent=st_piv)
+            self._box((0.68, 3.68, pz_g), (1.16, 0.26, 0.16), st_oak_mid, parent=st_piv)
+
+        # Hanging brass station lantern at the front archway (z = -1.62) & platform dispatch signal post
+        self._box((0.68, 2.88, -1.62), (0.06, 0.28, 0.06), st_iron, parent=st_piv)
+        self._box((0.68, 2.70, -1.62), (0.30, 0.07, 0.30), st_brass, parent=st_piv)
+        self._box((0.68, 2.50, -1.62), (0.22, 0.32, 0.22), (255, 214, 96), parent=st_u, emissive=True)
+        self._box((0.68, 2.31, -1.62), (0.28, 0.06, 0.28), st_iron, parent=st_piv)
+
+        # Railway switch lever & glowing amber dispatch signal lamp on platform front corner
+        self._box((1.06, 0.84, -1.32), (0.28, 0.20, 0.36), st_iron, parent=st_piv)
+        self._box((1.06, 1.18, -1.24), (0.07, 0.64, 0.07), st_iron, rot_x=-26.0, parent=st_piv)
+        self._box((1.06, 1.48, -1.09), (0.14, 0.12, 0.14), st_brass, parent=st_piv)
+        self._box((1.08, 1.56, -1.56), (0.12, 1.68, 0.12), st_oak_dark, parent=st_piv)
+        self._box((1.08, 2.46, -1.56), (0.22, 0.22, 0.22), (255, 178, 62), parent=st_u, emissive=True)
+
+        # Platform ore crates & dispatch tally desk
+        self._box((1.72, 1.06, 0.72), (0.72, 0.64, 0.68), st_oak_mid, rot_y=8.0, parent=st_piv)
+        self._box((1.72, 0.88, 0.72), (0.76, 0.06, 0.72), st_iron, rot_y=8.0, parent=st_piv)
+        self._box((1.72, 1.24, 0.72), (0.76, 0.06, 0.72), st_iron, rot_y=8.0, parent=st_piv)
+        self._box((1.70, 1.46, 0.72), (0.28, 0.22, 0.26), (218, 128, 72), rot_y=28.0, parent=st_piv)
+        self._box((1.76, 0.98, -0.45), (0.56, 0.48, 0.54), st_oak_dark, rot_y=-12.0, parent=st_piv)
+        self._box((1.76, 1.28, -0.45), (0.24, 0.18, 0.24), (246, 198, 62), rot_y=18.0, parent=st_piv)
+
+        # Solid colliders for the raised loading platform and rear buffer stop (front track bay stays open!)
+        st_cos = math.cos(main_ang)
+        st_sin = math.sin(main_ang)
+        plat_wx = st_x + 1.64 * st_cos
+        plat_wz = st_z - 1.64 * st_sin
+        self.data.add_box_collider(plat_wx, plat_wz, 0.88, 1.84, st_rot)
+        buf_wx = st_x + 1.28 * st_sin
+        buf_wz = st_z + 1.28 * st_cos
+        self.data.add_box_collider(buf_wx, buf_wz, 0.82, 0.34, st_rot)
 
         # 7c. Blocky Iron Minecarts (loaded with glowing copper/gold/quartz ore chunks!)
         def _add_minecart(mcx: float, mcz: float, rot_deg: float, ore_rgb: tuple[int, int, int]) -> None:
@@ -3004,11 +3214,11 @@ class WorldScene:
             self.data.add_collider(mcx, mcz, 0.82)
 
         minecart_spots = [
-            (dx - 2.2, dz - 3.5, 106.0, (246, 198, 62)),   # Gold-laden cart near Minehead
-            (dx + 8.6, dz - 6.4, 106.0, (218, 128, 72)),   # Copper-laden cart in Rail Yard
-            (dx + 4.4, dz + 3.2, 18.0, (214, 224, 240)),   # Silver/Quartz cart on north spur
-            (dx - 11.8, dz - 11.5, 45.0, (192, 112, 238)), # Amethyst cart on SW spur
-            (dx + 16.5, dz + 11.5, -32.0, (246, 198, 62)), # Outpost gold cart toward Mesa pass
+            (dx + 0.72, dz + 0.65, 105.4, (246, 198, 62)),   # Gold-laden cart near Minehead curve exit
+            (dx + 8.24, dz - 1.42, 105.4, (218, 128, 72)),   # Copper-laden cart in Rail Yard
+            (dx + 4.4, dz + 3.2, 18.0, (214, 224, 240)),     # Silver/Quartz cart on north spur
+            (dx - 11.8, dz - 11.5, 45.0, (192, 112, 238)),   # Amethyst cart on SW spur
+            (dx + 16.5, dz + 11.5, -32.0, (246, 198, 62)),   # Outpost gold cart toward Mesa pass
         ]
         for mcx, mcz, mrot, mrgb in minecart_spots:
             _add_minecart(mcx, mcz, mrot, mrgb)
@@ -3048,8 +3258,12 @@ class WorldScene:
                 or math.hypot(bx_d - dx, bz_d - dz) < 5.5
             ):
                 continue
-            # Keep boulders clear of the 5 minecarts
+            # Keep boulders clear of the 5 minecarts and the main minehead rail line
             if any(math.hypot(bx_d - mcx, bz_d - mcz) < 3.6 for mcx, mcz, _, _ in minecart_spots):
+                continue
+            if any(math.hypot(bx_d - tx, bz_d - tz) < 2.2 for tx, tz in main_stations):
+                continue
+            if math.hypot(bx_d - st_x, bz_d - st_z) < 4.8:
                 continue
             sc = float(rng.uniform(0.85, 2.35))
             _add_dwarven_boulder(bx_d, bz_d, sc=sc, rot_deg=float(rng.uniform(0.0, 180.0)), add_col=(sc >= 1.35))
@@ -3059,6 +3273,10 @@ class WorldScene:
             rx_d = dx + float(rng.uniform(-58.0, 54.0))
             rz_d = dz + float(rng.uniform(-56.0, 54.0))
             if math.hypot(rx_d - mhx, rz_d - mhz) < 5.0:
+                continue
+            if any(math.hypot(rx_d - tx, rz_d - tz) < 1.5 for tx, tz in main_stations):
+                continue
+            if math.hypot(rx_d - st_x, rz_d - st_z) < 4.2:
                 continue
             ry_d = float(sample_terrain_height(rx_d, rz_d))
             rsc = float(rng.uniform(0.42, 0.95))
@@ -8267,6 +8485,41 @@ class WorldScene:
                 pebbles.append((peb, p_ang, p_r))
             self._astral_monoliths.append((m_piv, my_base, m_i * 1.25, 16.0 if m_i % 2 == 0 else -14.0, pebbles))
 
+        # 1b. Cinderstead Outskirts ritual portal: looping stream of floating emerald-green & charred-black stones
+        crx, crz = CINDER_RITUAL_POS
+        cry = float(sample_terrain_height(crx, crz))
+        self._cinder_portal_root.position = (crx, cry, crz)
+        self._cinder_portal_stones.clear()
+        stone_green_shades = ((82, 232, 96), (138, 255, 118), (58, 198, 76))
+        stone_black_shades = ((24, 26, 30), (38, 40, 46), (18, 20, 24))
+        n_cinder_stones = 14
+        for si in range(n_cinder_stones):
+            is_green = (si % 2 == 0)
+            rgb_s = stone_green_shades[(si // 2) % len(stone_green_shades)] if is_green else stone_black_shades[(si // 2) % len(stone_black_shades)]
+            base_scale = (
+                0.17 + (si % 3) * 0.045,
+                0.19 + ((si + 1) % 3) * 0.055,
+                0.16 + ((si + 2) % 3) * 0.04,
+            )
+            stone = Entity(
+                parent=self._cinder_portal_root,
+                model="cube",
+                scale=base_scale,
+                color=color.rgb32(*rgb_s),
+                shader=unlit_shader if is_green else lit_with_shadows_shader,
+                unlit=is_green,
+            )
+            ph = si / float(n_cinder_stones)
+            ang0 = si * 2.39996  # golden-angle spread around the ritual ring
+            rad = 0.34 + (si % 4) * 0.25
+            spd = 0.23 + (si % 3) * 0.035
+            spin = (
+                (55.0 + (si % 4) * 18.0) * (1.0 if si % 2 == 0 else -1.0),
+                (70.0 + (si % 3) * 22.0) * (-1.0 if si % 3 == 0 else 1.0),
+                (40.0 + (si % 5) * 14.0),
+            )
+            self._cinder_portal_stones.append((stone, ph, ang0, rad, spd, base_scale, spin))
+
         # 2. World campfire animated flames & Ore Deposit visuals
         for idx, (fx, fy, fz) in enumerate(self.data.campfires):
             self._add_campfire_flames(fx, fy, fz, phase=idx * 2.1)
@@ -8622,8 +8875,8 @@ class WorldScene:
         gy_mid = float(sample_terrain_height(gx, out_z))
         self._box((gx, gy_mid + 3.55, out_z), (0.26, 0.32, 6.6), char_timber, rot_x=2.5)
 
-        # Apothecary Morwen's Trestle Table & awning canopy (out_x + 0.5, out_z - 4.2)
-        ax_t, az_t = out_x + 0.5, out_z - 4.2
+        # Apothecary Morwen's Trestle Table & awning canopy (out_x + 1.4, out_z - 6.2)
+        ax_t, az_t = out_x + 1.4, out_z - 6.2
         ay_t = float(sample_terrain_height(ax_t, az_t))
         self._box((ax_t, ay_t + 0.88, az_t), (2.2, 0.14, 1.05), (86, 62, 42))
         for lx_o in (-0.95, 0.95):
@@ -8635,8 +8888,8 @@ class WorldScene:
         for fx_o, fcol in ((-0.65, wyrd_bright), (-0.25, (238, 178, 62)), (0.20, wyrd_core), (0.62, (198, 244, 132))):
             self._box((ax_t + fx_o, ay_t + 1.11, az_t + 0.10), (0.18, 0.30, 0.18), fcol, emissive=True)
 
-        # Fence Corvus's Scavenger Wagon (out_x + 1.5, out_z + 4.4) — spoked wheels, planked sideboards, ribs & strapped crates
-        wx_t, wz_t = out_x + 1.5, out_z + 4.4
+        # Fence Silas's Scavenger Wagon (out_x + 2.4, out_z + 6.3) — spoked wheels, planked sideboards, ribs & strapped crates
+        wx_t, wz_t = out_x + 2.4, out_z + 6.3
         wy_t = float(sample_terrain_height(wx_t, wz_t))
         wpiv = Entity(parent=self._static_parent(wx_t, wz_t, emissive=False), position=(wx_t, wy_t, wz_t), rotation_y=-24.0)
         wpiv_u = Entity(parent=self._static_parent(wx_t, wz_t, emissive=True), position=(wx_t, wy_t, wz_t), rotation_y=-24.0)
@@ -8851,6 +9104,26 @@ class WorldScene:
                     pa = p_ang + time_s * 1.9
                     peb.position = (math.cos(pa) * p_r, 0.22 * math.sin(pa * 1.5), math.sin(pa) * p_r)
                     peb.rotation = (time_s * 90.0, time_s * 110.0, 0.0)
+
+        # 2b-ii. Animate Cinderstead Outskirts ritual portal floating green & black stones
+        crx, crz = CINDER_RITUAL_POS
+        cinder_portal_near = ((crx - px) ** 2 + (crz - pz) ** 2) <= prop_r2
+        _set_enabled(self._cinder_portal_root, cinder_portal_near)
+        if cinder_portal_near and self._cinder_portal_stones:
+            for si, (stone, ph, ang0, rad, spd, (sx, sy, sz), (rx_s, ry_s, rz_s)) in enumerate(self._cinder_portal_stones):
+                cyc = (time_s * spd + ph) % 1.0
+                a = ang0 + cyc * 2.4 + time_s * 0.35
+                r = rad * (1.0 - 0.25 * cyc) + 0.07 * math.sin(cyc * math.pi * 2.0 + si)
+                y_off = 0.20 + cyc * 3.65
+                if cyc < 0.14:
+                    env = cyc / 0.14
+                elif cyc > 0.72:
+                    env = max(0.0, (1.0 - cyc) / 0.28)
+                else:
+                    env = 1.0
+                stone.position = (math.cos(a) * r, y_off, math.sin(a) * r)
+                stone.scale = (sx * env, sy * env, sz * env)
+                stone.rotation = (time_s * rx_s + si * 37.0, time_s * ry_s + si * 53.0, time_s * rz_s)
 
         # 2c. Animate swirling mist ribbons inside Madame Sybil's Crystal Ball
         if self._crystal_ball_swirls:

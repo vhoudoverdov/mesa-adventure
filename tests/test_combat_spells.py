@@ -2924,13 +2924,14 @@ class TestMorphSpells(MesaWorldTestCase):
         from assets.items.magic_catalog import FULL_SPELL_LIBRARY, MAGIC_STAFF_CATALOG
         from assets.magic import MORPH_SPELL_IDS, SPELL_CATALOG
 
-        self.assertEqual(set(MORPH_SPELL_IDS), {"apprentice_morph_cheetah", "adept_morph_werebear"})
+        self.assertEqual(set(MORPH_SPELL_IDS), {"adept_morph_cheetah", "adept_morph_werebear"})
         bear = SPELL_CATALOG["adept_morph_werebear"]
-        cheetah = SPELL_CATALOG["apprentice_morph_cheetah"]
+        cheetah = SPELL_CATALOG["adept_morph_cheetah"]
         self.assertEqual(bear.name, "Adept's Morph: Werebear")
-        self.assertEqual(cheetah.name, "Apprentice's Morph: Cheetah")
+        self.assertEqual(cheetah.name, "Adept's Morph: Cheetah")
+        self.assertEqual(cheetah.rank.id, "adept")
         self.assertEqual(bear.rank.tier, 2)
-        self.assertEqual(cheetah.rank.tier, 1)
+        self.assertEqual(cheetah.rank.tier, 2)
         self.assertTrue(bear.player_only)
         self.assertTrue(cheetah.player_only)
 
@@ -2938,8 +2939,8 @@ class TestMorphSpells(MesaWorldTestCase):
             self.assertIn(sid, FULL_SPELL_LIBRARY)
         self.assertIn("adept_morph_werebear", {e.spell_id for e in MAGIC_STAFF_CATALOG["rowan_ward_staff"].spell_pool})
         self.assertIn("adept_morph_werebear", {e.spell_id for e in MAGIC_STAFF_CATALOG["conjurer_ash_stave"].spell_pool})
-        self.assertIn("apprentice_morph_cheetah", {e.spell_id for e in MAGIC_STAFF_CATALOG["quicksilver_ferrule_staff"].spell_pool})
-        self.assertIn("apprentice_morph_cheetah", {e.spell_id for e in MAGIC_STAFF_CATALOG["conjurer_ash_stave"].spell_pool})
+        self.assertIn("adept_morph_cheetah", {e.spell_id for e in MAGIC_STAFF_CATALOG["quicksilver_ferrule_staff"].spell_pool})
+        self.assertIn("adept_morph_cheetah", {e.spell_id for e in MAGIC_STAFF_CATALOG["conjurer_ash_stave"].spell_pool})
 
     def test_persistent_morph_lifecycle_right_click_cancel_and_exclusivity(self) -> None:
         from assets.magic import SPELL_CATALOG
@@ -2948,7 +2949,7 @@ class TestMorphSpells(MesaWorldTestCase):
 
         effects = PlayerEffectManager()
         bear = SPELL_CATALOG["adept_morph_werebear"]
-        cheetah = SPELL_CATALOG["apprentice_morph_cheetah"]
+        cheetah = SPELL_CATALOG["adept_morph_cheetah"]
 
         eff_b = effects.apply_spell(bear)
         self.assertTrue(effects.is_morphed)
@@ -3005,7 +3006,7 @@ class TestMorphSpells(MesaWorldTestCase):
         self.assertEqual(mitigated, 7)
 
         # Cheetah has no blocking even if a shield is equipped in inventory
-        effects.apply_spell(SPELL_CATALOG["apprentice_morph_cheetah"])
+        effects.apply_spell(SPELL_CATALOG["adept_morph_cheetah"])
         cheetah_stats = compute_character_stats(inv, effects)
         self.assertEqual(cheetah_stats.dexterity, base_stats.dexterity + 4)
         self.assertEqual(cheetah_stats.shield_block_reduction, 0)
@@ -3055,6 +3056,37 @@ class TestMorphSpells(MesaWorldTestCase):
         effects.apply_potion(pot_fx)
         self.assertIn(pot_fx.spell_id, effects.active)
         self.assertTrue(effects.is_morphed)
+
+    def test_morph_has_no_persistent_aura_vfx_and_has_wiki_scene(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from core.player_effects import PlayerEffectManager
+        from core.ursina_headless_shim import patch_ursina
+        import ui.buff_bar_ui as buff_bar_ui
+        import ui.spell_fx_shapes as spell_fx_shapes
+        from wiki.arsenal_fx import SCENES
+
+        bear = SPELL_CATALOG["adept_morph_werebear"]
+        cheetah = SPELL_CATALOG["adept_morph_cheetah"]
+        self.assertFalse(bear.persistent_fx)
+        self.assertFalse(cheetah.persistent_fx)
+        self.assertIn("adept_morph_werebear", SCENES)
+        self.assertIn("adept_morph_cheetah", SCENES)
+
+        effects = PlayerEffectManager()
+        with patch_ursina(buff_bar_ui, spell_fx_shapes):
+            vis = buff_bar_ui.PlayerSpellAuraVisual()
+            effects.apply_spell(bear)
+            vis.update(effects, 0.0, 0.0, 0.0, 1.0, visible=True)
+            self.assertFalse(vis.root.enabled)
+
+            effects.apply_spell(cheetah)
+            vis.update(effects, 0.0, 0.0, 0.0, 2.0, visible=True)
+            self.assertFalse(vis.root.enabled)
+
+            # A non-morph buff (e.g. Bless) alongside Morph still shows its own aura
+            effects.apply_spell(SPELL_CATALOG["apprentice_bless"])
+            vis.update(effects, 0.0, 0.0, 0.0, 3.0, visible=True)
+            self.assertTrue(vis.root.enabled)
 
 
 if __name__ == "__main__":

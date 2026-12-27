@@ -57,7 +57,7 @@ SPELL_ICON_ART: dict[str, str] = {
     "apprentice_summon_zombie": "zombie",
     "adept_summon_bear": "werebear",
     "adept_morph_werebear": "morph_werebear",
-    "apprentice_morph_cheetah": "morph_cheetah",
+    "adept_morph_cheetah": "morph_cheetah",
     "adept_summon_gargoyle": "gargoyle",
     "archmage_summon_fiend": "fiend",
     "archmage_summon_stone_golem": "golem",

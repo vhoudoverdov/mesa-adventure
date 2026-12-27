@@ -723,9 +723,10 @@ def make_cinderstead_residents(
     def _y(px: float, pz: float) -> float:
         return float(sample_y(px, pz))
 
-    mx, mz = out_x + 0.5, out_z - 2.6
-    cx, cz = out_x + 1.4, out_z + 2.4
-    wx, wz = out_x - 3.2, out_z - 1.2
+    # Spaced in a wide ring (~4.2u radius) around CINDER_RITUAL_POS = (out_x + 0.2, out_z)
+    mx, mz = out_x + 1.4, out_z - 4.1
+    cx, cz = out_x + 1.6, out_z + 4.0
+    wx, wz = out_x - 4.0, out_z
     return [
         TownsfolkNPC(
             npc_id="cinderstead_apothecary_morwen",
@@ -736,7 +737,7 @@ def make_cinderstead_residents(
             x=mx,
             y=_y(mx, mz),
             z=mz,
-            facing_deg=18.0,
+            facing_deg=-16.0,
             robe_primary_rgb=(36, 44, 38),      # dark plague-coat charcoal-olive
             robe_accent_rgb=(112, 232, 92),     # wyrdstone viridian trim
             hair_rgb=(54, 58, 56),
@@ -760,7 +761,7 @@ def make_cinderstead_residents(
             x=cx,
             y=_y(cx, cz),
             z=cz,
-            facing_deg=162.0,
+            facing_deg=-160.0,
             robe_primary_rgb=(64, 58, 54),      # soot-stained scavenger cloak
             robe_accent_rgb=(196, 152, 74),     # tarnished brass-ochre trim
             hair_rgb=(42, 38, 34),
@@ -785,7 +786,7 @@ def make_cinderstead_residents(
             x=wx,
             y=_y(wx, wz),
             z=wz,
-            facing_deg=85.0,
+            facing_deg=90.0,
             robe_primary_rgb=(54, 62, 78),      # charred slate-blue town watch coat
             robe_accent_rgb=(188, 192, 198),    # weathered silver trim
             hair_rgb=(142, 140, 136),
