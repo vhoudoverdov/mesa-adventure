@@ -168,15 +168,16 @@ class WandererVisual:
         arm_w = 0.13 if is_female else 0.15
         skin_rgb = getattr(prof, "skin_rgb", (238, 202, 172))
         eye_rgb = getattr(prof, "eye_rgb", (64, 44, 30))
+        hand_w = 0.134 if is_female else 0.136  # >=0.007u/side clear of all held weapon grips/pommels (<=0.120); butts below sleeve (-0.420)
         self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
         self._sleeve_ents = [part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)]
-        part((0, -0.45, 0.01), (0.084 if is_female else arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_l)
+        part((0, -0.465, 0.01), (hand_w, 0.09, 0.11), skin_rgb, par=self.arm_l)
         self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
         self._sleeve_ents.append(part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r))
-        part((0, -0.45, 0.01), (0.084 if is_female else arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_r)
+        part((0, -0.465, 0.01), (hand_w, 0.09, 0.11), skin_rgb, par=self.arm_r)
         # Held-weapon pivots at each hand (built by `_refresh_gear` from the equipped catalog weapon / shield)
-        self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.44, 0.06))
-        self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.44, 0.06))
+        self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.06))
+        self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.46, 0.06))
 
         # Compact 3D Pickaxe attached to right arm (visible only while explorer is mining!)
         self.pickaxe_root = Entity(parent=self.arm_r, position=(0.0, -0.36, 0.16), rotation=(28, 0, 0), enabled=False)
@@ -193,7 +194,8 @@ class WandererVisual:
             part((0.0, 0.80, -0.25), (0.38, 0.42, 0.22), prof.pack_rgb)
             part((0.0, 1.06, -0.25), (torso_w + 0.06, 0.16, 0.20), prof.scarf_rgb)
         elif pack_style == "satchel":
-            part((0.18, 0.70, -0.21), (0.28, 0.30, 0.14), prof.pack_rgb)
+            # Satchel +X=0.230 stays >=0.02u clear of female/male torsos (+0.25/+0.28), plate belts (+0.27/+0.30) & cuirasses (+0.29/+0.32)
+            part((0.12, 0.70, -0.21), (0.22, 0.30, 0.14), prof.pack_rgb)
             # Cross-chest strap sits proud of every front layer (torso/belt/vest/poncho) and is anchored in the torso
             part((0.0, 0.84, 0.22), (0.07, 0.56, 0.12), pack_dark)
         elif pack_style == "quiver":
@@ -201,7 +203,7 @@ class WandererVisual:
             part((0.12, 1.13, -0.23), (0.10, 0.10, 0.10), (232, 224, 198))
         elif pack_style == "herb_basket":
             part((0.0, 0.78, -0.26), (0.42, 0.38, 0.26), (176, 134, 78))
-            part((0.0, 0.99, -0.26), (0.36, 0.14, 0.24), (76, 162, 74))
+            part((0.0, 0.975, -0.26), (0.36, 0.14, 0.24), (76, 162, 74))  # +Y=1.045 clears cuirass top (1.060) by 0.015u
             part((-0.10, 1.06, -0.26), (0.10, 0.10, 0.10), (236, 186, 78))
         elif pack_style == "mining_pack":
             part((0.0, 0.82, -0.25), (0.42, 0.44, 0.24), prof.pack_rgb)
@@ -452,10 +454,11 @@ class WandererVisual:
                 overlay((0.0, 0.835, 0.0), (tw + 0.08, 0.45, 0.40), pr)
                 overlay((0.0, 0.545, 0.0), (tw + 0.04, 0.13, 0.42), acc)
                 overlay((0.0, 0.89, 0.21), (0.22, 0.20, 0.04), acc)
-                overlay((-ax, 1.03, 0.0), (0.24, 0.14, 0.28), _dim(pr, 0.92))
-                overlay((ax, 1.03, 0.0), (0.24, 0.14, 0.28), _dim(pr, 0.92))
+                overlay((-ax, 1.05, 0.0), (0.24, 0.14, 0.28), _dim(pr, 0.92))  # +Y=1.120 clears rucksack flap (1.105)
+                overlay((ax, 1.05, 0.0), (0.24, 0.14, 0.28), _dim(pr, 0.92))
             else:  # leather: belted jerkin with shoulder pads
-                overlay((0.0, 0.80, 0.045), (tw - 0.06, 0.46, 0.36), _dim(pr, 0.88))
+                # Z=[-0.090, +0.220] clears shoulder pads (-0.120), hands (-0.125), wrist cuffs (-0.140), torso (±0.170) & belt (±0.200)
+                overlay((0.0, 0.80, 0.065), (tw - 0.06, 0.46, 0.31), _dim(pr, 0.88))
                 overlay((0.0, 0.572, 0.0), (tw + 0.06, 0.09, 0.40), (86, 58, 36))
                 overlay((0.0, 0.572, 0.225), (0.10, 0.12, 0.08), acc)
                 overlay((-ax, 1.02, 0.0), (0.22, 0.08, 0.24), _dim(acc, 0.85))

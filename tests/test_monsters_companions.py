@@ -2651,18 +2651,44 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         violations: list[str] = []
 
-        # 1. Player rig across all unique head, chest, hands, feet shapes
+        # 1. Player rig across all unique head, chest, hands, feet shapes (reset root yaw & restore arm_l_piv so AABB audit doesn't skip or collapse left arm)
         fake_world = types.SimpleNamespace(sample_ground=lambda x, z: (0.0, False))
         with patch.multiple(player_mod, Entity=_ShimEntity, color=_ShimColor), \
                 patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
             player = player_mod.ExplorerController(fake_world)
+            player.root.rotation_y = 0.0
+            player.arm_l_piv.position = (-0.385, 0.96, 0.0)
+            player.arm_l_piv._guard_base_pos = (-0.385, 0.96, 0.0)
             for sl in ("head", "chest", "hands", "feet"):
                 for k, it in by_slot[sl].items():
                     kw = {"head_item": None, "armor_item": None, "hands_item": None, "feet_item": None}
                     kw["armor_item" if sl == "chest" else f"{sl}_item"] = _fake(it)
                     player.set_equipped_armor(**kw)
+                    # Hat and coral bandana are visible only when no head armor is equipped
+                    expect_bare = (sl != "head")
+                    self.assertEqual(player._hat_brim.enabled, expect_bare, f"hat_brim visibility mismatch for {sl}:{k}")
+                    self.assertEqual(player._hat_crown.enabled, expect_bare, f"hat_crown visibility mismatch for {sl}:{k}")
+                    self.assertEqual(player._scarf.enabled, expect_bare, f"scarf/bandana visibility mismatch for {sl}:{k}")
                     node, _ = _serialize_entity(player.root, set())
                     violations += _coplanar_violations(f"player:{sl}:{k}", node)
+            # Also verify simultaneous cross-class multi-slot combos (head + mantle/robe + plate legs + tall boots + gauntlets + shield)
+            sample_head = next(iter(by_slot["head"].values()))
+            mantle_it = next(it for (_, sh, _), it in by_slot["chest"].items() if sh in ("mantle", "shroud", "houppelande"))
+            plate_legs = next(it for it in ITEM_CATALOG.values() if getattr(it, "armor_slot", "") == "legs" and getattr(it, "armor_class", "") == "fighter")
+            tall_boots = next(it for (_, sh, _), it in by_slot["feet"].items() if sh in equip_vis.TALL_BOOT_SHAPES)
+            plate_hands = next(it for (ac, _, _), it in by_slot["hands"].items() if ac == "fighter")
+            shield_it = next(it for it in ITEM_CATALOG.values() if getattr(it, "subtype", "") == "shield")
+            player.set_equipped_armor(
+                _fake(mantle_it),
+                head_item=_fake(sample_head),
+                legs_item=_fake(plate_legs),
+                hands_item=_fake(plate_hands),
+                feet_item=_fake(tall_boots),
+                offhand_item=_fake(shield_it),
+            )
+            self.assertFalse(player._scarf.enabled)
+            node, _ = _serialize_entity(player.root, set())
+            violations += _coplanar_violations("player:full_cross_class", node)
 
         # 2. Explorer rig (male & female) across all unique head, hands, feet shapes
         prof = mmo_sim.WANDERER_ROSTER[0]
@@ -2679,6 +2705,17 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                         vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
                         node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
                         violations += _coplanar_violations(f"explorer_{gender}:{sl}:{k}", node)
+                # Cross-pack & cross-class simultaneous gear combos (satchel/rucksack/herb_basket vs plate/leather + caster gloves)
+                chest_by_cls = {ac: next(it for (c_ac, _, _), it in by_slot["chest"].items() if c_ac == ac) for ac in ("caster", "leather", "fighter")}
+                caster_hands = next(it for (h_ac, _, _), it in by_slot["hands"].items() if h_ac == "caster")
+                for pack_style in ("rucksack", "satchel", "herb_basket"):
+                    for c_ac, c_it in chest_by_cls.items():
+                        slots = {"head": _fake(sample_head), "chest": _fake(c_it), "legs": _fake(plate_legs), "hands": _fake(caster_hands), "feet": _fake(tall_boots)}
+                        gear = types.SimpleNamespace(revision=1, char_level=20, equipped=lambda s, _sl=slots: _sl.get(s))
+                        sp = types.SimpleNamespace(profile=replace(prof, gender=gender, pack_style=pack_style), gear=gear)
+                        vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
+                        node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
+                        violations += _coplanar_violations(f"explorer_{gender}:{pack_style}:{c_ac}_combo", node)
 
         # 3. Mercenary rigs (Torvald, Vex, Fennick) across all unique head, hands, feet shapes
         with patch.multiple(merc_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor), \
