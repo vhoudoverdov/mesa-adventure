@@ -3085,7 +3085,6 @@ class WorldScene:
         main_stations.append((p_arc1[0] + 13.64 * main_dir[0], p_arc1[1] + 13.64 * main_dir[1]))
 
         _add_rail_polyline(main_stations, gauge=0.42, y_start=mhy + 0.185)
-        _add_rail_track(dx + 3.45, dz - 0.10, dx + 5.8, dz + 7.2, 8)
         _add_rail_track(dx - 6.0, dz - 6.0, dx - 16.5, dz - 16.0, 12)
 
         # 7b-ii. Dwarven Minecart Dispatch & Receiving Station (straddling the rail yard terminus)
@@ -3233,7 +3232,6 @@ class WorldScene:
         minecart_spots = [
             (dx + 0.72, dz + 0.65, 105.4, (246, 198, 62)),   # Gold-laden cart near Minehead curve exit
             (dx + 8.24, dz - 1.42, 105.4, (218, 128, 72)),   # Copper-laden cart in Rail Yard
-            (dx + 4.4, dz + 3.2, 18.0, (214, 224, 240)),     # Silver/Quartz cart on north spur
             (dx - 11.8, dz - 11.5, 45.0, (192, 112, 238)),   # Amethyst cart on SW spur
             (dx + 16.5, dz + 11.5, -32.0, (246, 198, 62)),   # Outpost gold cart toward Mesa pass
         ]
@@ -3275,7 +3273,7 @@ class WorldScene:
                 or math.hypot(bx_d - dx, bz_d - dz) < 5.5
             ):
                 continue
-            # Keep boulders clear of the 5 minecarts and the main minehead rail line
+            # Keep boulders clear of the minecarts and the main minehead rail line
             if any(math.hypot(bx_d - mcx, bz_d - mcz) < 3.6 for mcx, mcz, _, _ in minecart_spots):
                 continue
             if any(math.hypot(bx_d - tx, bz_d - tz) < 2.2 for tx, tz in main_stations):

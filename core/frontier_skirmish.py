@@ -1,0 +1,465 @@
+"""Engine-agnostic real-time unscripted combat engine for live Frontier Outpost skirmishes.
+
+Unlike scripted world-boss choreography, outcomes here are NOT pre-rolled when live:
+  - Participating named explorers (`SimulatedPlayer` + `ExplorerGear`) enter with real HP,
+    armor mitigation, shield block chance, and class-authentic roles:
+      * fighter: melee frontline, draws raider focus, blocks with shield (-55% dmg)
+      * ranger (crossbow/slingshot): kites at 6.5-9.0u firing 3D bolts, backpedals under pressure
+      * rogue (daggers/rapier/seax): agile flanking melee strikes
+      * caster (wand/staff): fires 3D elemental bolts & heals wounded allies below 55% HP
+  - `outpost~` raiders genuinely target the nearest living opponent (explorer OR player/merc),
+    move with collision resolution, swing on real attack cooldowns, and deal real `attack_damage`.
+  - Wounded explorers (`<= 15%` HP) physically break off and retreat out of the courtyard.
+  - Battle ends organically when all raiders hit 0 HP (`"explorers_won"`) or all explorers
+    retreat without the player holding the post (`"raiders_won"`).
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+from typing import Any
+
+from core.frontier_outposts_site import OutpostSiteSpec, local_to_world
+
+_RANGED_WEAPONS: frozenset[str] = frozenset({"crossbow", "slingshot"})
+_CASTER_BOLT_RGBS: tuple[tuple[int, int, int], ...] = (
+    (255, 142, 54),   # ember fire
+    (114, 212, 255),  # glacial frost
+    (196, 134, 255),  # arcane thunder
+    (112, 232, 136),  # verdant nature
+)
+
+_FIGHT_CALLOUTS: tuple[str, ...] = (
+    "Hold the crossroads!",
+    "Push them back!",
+    "Watch your flank!",
+    "Don't let them take the post!",
+)
+_RETREAT_CALLOUTS: tuple[str, ...] = (
+    "Taking heavy hits — falling back!",
+    "Too many of them — pulling back!",
+    "Need to regroup!",
+)
+_HEAL_CALLOUTS: tuple[str, ...] = (
+    "Hold fast — mending you!",
+    "Stay up — healing light!",
+)
+
+
+def classify_explorer_role(sp: Any) -> tuple[str, bool, float]:
+    """Return `(role, has_shield, armor_mitigation)` from `sp.gear`."""
+    gear = getattr(sp, "gear", None)
+    if gear is None:
+        return "fighter", False, 0.14
+    loadout = getattr(gear, "loadout", None)
+    bucket = str(getattr(loadout, "bucket", "fighter"))
+    weap = gear.equipped("weapon")
+    weap_id = str(getattr(weap, "item_id", "") or "")
+    has_shield = gear.equipped("offhand") is not None
+    stats = getattr(gear, "stats", None)
+    armor_val = float(getattr(stats, "armor", 0) or 0)
+    mit = max(0.08, min(0.36, 0.08 + armor_val * 0.008))
+    if bucket == "caster":
+        return "caster", has_shield, mit
+    if bucket == "leather":
+        return ("ranger" if weap_id in _RANGED_WEAPONS else "rogue"), has_shield, mit
+    return "fighter", has_shield, mit
+
+
+@dataclass
+class SkirmishCombatant:
+    sp: Any
+    handle: str
+    role: str                    # "fighter" | "ranger" | "rogue" | "caster"
+    max_hp: int
+    hp: int
+    has_shield: bool
+    armor_mit: float
+    base_damage: int
+    bolt_rgb: tuple[int, int, int] = (232, 206, 118)
+    attack_cd: float = 0.4
+    heal_cd: float = 1.8
+    retreating: bool = False
+    retreated: bool = False
+    retreat_x: float = 0.0
+    retreat_z: float = 0.0
+    callout_cd: float = 3.5
+    damage_dealt: int = 0
+
+
+@dataclass
+class SkirmishProjectile:
+    proj_id: int
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
+    target_id: str
+    damage: int
+    rgb: tuple[int, int, int]
+    ttl: float = 1.6
+
+
+@dataclass
+class SkirmishEvent:
+    kind: str                    # "hit_raider" | "hit_explorer" | "block" | "heal" | "retreat" | "callout"
+    x: float
+    y: float
+    z: float
+    amount: int = 0
+    actor: str = ""
+    text: str = ""
+
+
+class FrontierSkirmishSession:
+    """Real-time, unscripted skirmish controller for one contested Frontier Outpost."""
+
+    def __init__(
+        self,
+        site: OutpostSiteSpec,
+        skirmish_serial: int,
+        explorers: list[Any],
+        raiders: list[Any],
+        *,
+        rng: random.Random | None = None,
+    ) -> None:
+        self.site = site
+        self.serial = int(skirmish_serial)
+        self.rng = rng or random.Random(skirmish_serial * 7919 + 17)
+        self.raiders: list[Any] = list(raiders)
+        self.combatants: list[SkirmishCombatant] = []
+        self.projectiles: list[SkirmishProjectile] = []
+        self._raider_cds: dict[str, float] = {str(getattr(r, "id", i)): 0.4 + 0.25 * i for i, r in enumerate(self.raiders)}
+        self._next_proj_id: int = 1
+        self.player_helped: bool = False
+        self.elapsed: float = 0.0
+        self.outcome: str | None = None   # None | "explorers_won" | "raiders_won"
+
+        # Scale explorer HP & damage from real raider stats + explorer gear so fights stay tense (20-50s)
+        ref_raider_hp = max(40, int(sum(max(1, int(getattr(r, "max_hp", 80))) for r in self.raiders) / max(1, len(self.raiders))))
+        ref_raider_dmg = max(5, int(sum(max(1, int(getattr(r, "attack_damage", 10))) for r in self.raiders) / max(1, len(self.raiders))))
+
+        for idx, sp in enumerate(explorers):
+            role, has_shield, armor_mit = classify_explorer_role(sp)
+            hp_mult = {"fighter": 1.45, "rogue": 1.12, "ranger": 1.02, "caster": 0.96}[role]
+            # Blend with gear vitality for individual character feel
+            gear = getattr(sp, "gear", None)
+            vit_bonus = 1.0 + min(0.25, float(getattr(getattr(gear, "stats", None), "vitality", 10) or 10) * 0.004)
+            max_hp = max(45, int(round(max(ref_raider_hp * 0.95, ref_raider_dmg * 7.5) * hp_mult * vit_bonus)))
+            dmg_mult = {"fighter": 0.16, "rogue": 0.14, "ranger": 0.17, "caster": 0.18}[role]
+            base_dmg = max(6, int(round(ref_raider_hp * dmg_mult)))
+            bolt_rgb = (
+                _CASTER_BOLT_RGBS[idx % len(_CASTER_BOLT_RGBS)]
+                if role == "caster"
+                else (238, 212, 128)
+            )
+            c = SkirmishCombatant(
+                sp=sp,
+                handle=str(getattr(getattr(sp, "profile", None), "handle", f"explorer_{idx}")),
+                role=role,
+                max_hp=max_hp,
+                hp=max_hp,
+                has_shield=has_shield,
+                armor_mit=armor_mit,
+                base_damage=base_dmg,
+                bolt_rgb=bolt_rgb,
+                attack_cd=0.35 + idx * 0.25,
+                heal_cd=0.6,
+                callout_cd=2.0 + idx * 1.8,
+            )
+            self._sync_sp_hp(c)
+            self.combatants.append(c)
+
+    @staticmethod
+    def _sync_sp_hp(c: SkirmishCombatant) -> None:
+        c.sp.skirmish_hp = int(max(0, c.hp))
+        c.sp.skirmish_max_hp = int(max(1, c.max_hp))
+
+    def active_explorers(self) -> list[SkirmishCombatant]:
+        return [c for c in self.combatants if not c.retreated and c.hp > 0]
+
+    def live_raiders(self) -> list[Any]:
+        return [r for r in self.raiders if getattr(r, "alive", False) and not getattr(r, "removed", False)]
+
+    def step(
+        self,
+        dt: float,
+        *,
+        world_data: Any,
+        player_pos: tuple[float, float] | None = None,
+        player_engaged_raiders: bool = False,
+    ) -> tuple[str | None, list[SkirmishEvent]]:
+        """Advance unscripted bidirectional combat by `dt` seconds. Returns `(outcome, events)`."""
+        if self.outcome is not None:
+            return self.outcome, []
+        dt = min(0.05, max(0.0, float(dt)))
+        self.elapsed += dt
+        events: list[SkirmishEvent] = []
+
+        raiders = self.live_raiders()
+        active_ex = self.active_explorers()
+
+        # Check player help (if any raider has taken player damage or player is fighting in courtyard)
+        if player_engaged_raiders:
+            self.player_helped = True
+
+        # 1. Advance flying 3D bolts / elemental orbs
+        raider_by_id = {str(getattr(r, "id", "")): r for r in raiders}
+        kept_projs: list[SkirmishProjectile] = []
+        for p in self.projectiles:
+            p.ttl -= dt
+            if p.ttl <= 0.0:
+                continue
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.z += p.vz * dt
+            tgt = raider_by_id.get(p.target_id)
+            if tgt is not None and tgt.alive:
+                if math.hypot(tgt.x - p.x, tgt.z - p.z) <= max(0.75, float(getattr(tgt, "collision_radius", 0.55)) + 0.35):
+                    self._damage_raider(tgt, p.damage, p.x, p.z, events)
+                    continue
+            kept_projs.append(p)
+        self.projectiles = kept_projs
+        raiders = self.live_raiders()
+
+        # 2. Explorer AI: real HP, wounded retreat, caster heals, ranged kiting, melee flanks
+        for c in self.combatants:
+            sp = c.sp
+            if getattr(sp, "skirmish_hit_flash", 0.0) > 0.0:
+                sp.skirmish_hit_flash = max(0.0, float(sp.skirmish_hit_flash) - dt)
+            if getattr(sp, "skirmish_heal_flash", 0.0) > 0.0:
+                sp.skirmish_heal_flash = max(0.0, float(sp.skirmish_heal_flash) - dt)
+            c.attack_cd = max(0.0, c.attack_cd - dt)
+            c.heal_cd = max(0.0, c.heal_cd - dt)
+            c.callout_cd = max(0.0, c.callout_cd - dt)
+
+            if c.retreated:
+                sp.fight_swing = False
+                sp.speed_ratio = 0.0
+                continue
+
+            if c.retreating:
+                sp.fight_swing = False
+                self._move_sp_toward(sp, c.retreat_x, c.retreat_z, 4.4, dt, world_data)
+                if math.hypot(c.retreat_x - sp.x, c.retreat_z - sp.z) <= 1.6:
+                    c.retreated = True
+                    sp.speed_ratio = 0.0
+                continue
+
+            # Trigger wounded retreat at <= 15% HP
+            if c.hp <= max(1, int(c.max_hp * 0.15)):
+                c.retreating = True
+                ang = math.atan2(sp.z - self.site.z, sp.x - self.site.x)
+                c.retreat_x = self.site.x + math.cos(ang) * 18.0
+                c.retreat_z = self.site.z + math.sin(ang) * 18.0
+                msg = self.rng.choice(_RETREAT_CALLOUTS)
+                sp.chat_text = msg
+                sp.chat_until = self.elapsed + 3.5
+                events.append(SkirmishEvent("retreat", sp.x, sp.y + 1.8, sp.z, actor=c.handle, text=msg))
+                continue
+
+            if not raiders:
+                sp.fight_swing = False
+                sp.speed_ratio = 0.0
+                continue
+
+            # Caster healing check: mend any active ally below 55% HP!
+            if c.role == "caster" and c.heal_cd <= 0.0:
+                wounded = [
+                    a for a in active_ex if not a.retreating and a.hp < int(a.max_hp * 0.55)
+                ]
+                if wounded:
+                    ally = min(wounded, key=lambda a: a.hp / max(1, a.max_hp))
+                    heal_amt = max(10, int(round(ally.max_hp * 0.22)))
+                    ally.hp = min(ally.max_hp, ally.hp + heal_amt)
+                    self._sync_sp_hp(ally)
+                    ally.sp.skirmish_heal_flash = 0.55
+                    c.heal_cd = 5.5
+                    c.attack_cd = max(c.attack_cd, 0.9)
+                    sp.facing_deg = math.degrees(math.atan2(ally.sp.x - sp.x, ally.sp.z - sp.z))
+                    sp.fight_swing = True
+                    msg = self.rng.choice(_HEAL_CALLOUTS)
+                    sp.chat_text = msg
+                    events.append(SkirmishEvent("heal", ally.sp.x, ally.sp.y + 1.7, ally.sp.z, amount=heal_amt, actor=c.handle, text=msg))
+                    continue
+
+            foe = min(raiders, key=lambda r: math.hypot(r.x - sp.x, r.z - sp.z))
+            dx, dz = foe.x - sp.x, foe.z - sp.z
+            dist = math.hypot(dx, dz)
+            sp.facing_deg = math.degrees(math.atan2(dx, dz))
+
+            if c.role in ("ranger", "caster"):
+                # Ranged kiting: backpedal (slower than a charging raider so unguarded ranged allies can be caught!)
+                if dist < 4.2 and dist > 0.05:
+                    bx = sp.x - (dx / dist) * 3.0
+                    bz = sp.z - (dz / dist) * 3.0
+                    self._move_sp_toward(sp, bx, bz, 2.15, dt, world_data)
+                    sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                    sp.fight_swing = False
+                elif dist > 9.2:
+                    self._move_sp_toward(sp, foe.x, foe.z, 3.6, dt, world_data)
+                    sp.fight_swing = False
+                else:
+                    sp.speed_ratio = 0.0
+                    sp.fight_swing = c.attack_cd < 0.28
+                    if c.attack_cd <= 0.0:
+                        self._launch_projectile(c, foe)
+                        c.attack_cd = 1.65 if c.role == "caster" else 1.45
+            else:
+                # Melee fighter / rogue
+                strike_r = float(getattr(foe, "collision_radius", 0.55)) + 1.45
+                if dist > strike_r:
+                    spd = 4.1 if c.role == "rogue" else 3.75
+                    self._move_sp_toward(sp, foe.x, foe.z, spd, dt, world_data)
+                    sp.fight_swing = False
+                else:
+                    sp.speed_ratio = 0.0
+                    sp.walk_phase += dt * 11.0
+                    sp.fight_swing = True
+                    if c.attack_cd <= 0.0:
+                        dmg = max(4, int(round(c.base_damage * self.rng.uniform(0.85, 1.20))))
+                        self._damage_raider(foe, dmg, sp.x, sp.z, events)
+                        c.damage_dealt += dmg
+                        c.attack_cd = 0.88 if c.role == "rogue" else 1.15
+
+            if c.callout_cd <= 0.0 and self.rng.random() < 0.18:
+                c.callout_cd = self.rng.uniform(7.0, 12.0)
+                msg = self.rng.choice(_FIGHT_CALLOUTS)
+                sp.chat_text = msg
+                events.append(SkirmishEvent("callout", sp.x, sp.y + 1.9, sp.z, actor=c.handle, text=msg))
+
+        # 3. Raider AI: two-way aggro against closest explorer (when not engaged with the player!)
+        raiders = self.live_raiders()
+        active_ex = [c for c in self.combatants if not c.retreated and not c.retreating and c.hp > 0]
+        for r in raiders:
+            # If the player is right next to this raider and engaged, yield movement to CombatController
+            if player_pos is not None and getattr(r, "engaged", False):
+                if math.hypot(r.x - player_pos[0], r.z - player_pos[1]) <= 7.5:
+                    continue
+            if not active_ex:
+                continue
+            # Raiders favor frontline fighters within 4.5u, else closest explorer
+            target_c = min(
+                active_ex,
+                key=lambda c: math.hypot(c.sp.x - r.x, c.sp.z - r.z) - (1.8 if c.role == "fighter" else 0.0),
+            )
+            dx, dz = target_c.sp.x - r.x, target_c.sp.z - r.z
+            dist = math.hypot(dx, dz)
+            r.facing_deg = math.degrees(math.atan2(dx, dz))
+            rid = str(getattr(r, "id", id(r)))
+            self._raider_cds[rid] = max(0.0, self._raider_cds.get(rid, 0.0) - dt)
+            atk_r = max(2.15, float(getattr(r, "attack_range", 2.0)))
+            if dist > atk_r:
+                spd = max(3.15, float(getattr(r, "move_speed", 3.15)))
+                step_d = min(dist - atk_r * 0.85, spd * dt)
+                if step_d > 1e-4:
+                    nx = r.x + (dx / dist) * step_d
+                    nz = r.z + (dz / dist) * step_d
+                    nx, nz = world_data.resolve_collisions(nx, nz, player_radius=float(getattr(r, "collision_radius", 0.55)))
+                    gy, in_w = world_data.sample_ground(nx, nz)
+                    if not in_w:
+                        r.x, r.y, r.z = nx, gy, nz
+                        r.walk_phase = float(getattr(r, "walk_phase", 0.0)) + dt * spd * 2.8
+            else:
+                if self._raider_cds[rid] <= 0.0:
+                    r.attack_swing_timer = 0.34
+                    self._raider_cds[rid] = max(1.20, float(getattr(r, "attack_cooldown", 1.55)))
+                    raw_dmg = max(4, int(round(float(getattr(r, "attack_damage", 10)) * self.rng.uniform(0.85, 1.15))))
+                    blocked = target_c.has_shield and self.rng.random() < 0.28
+                    mit_mult = (1.0 - target_c.armor_mit) * (0.45 if blocked else 1.0)
+                    final_dmg = max(2, int(round(raw_dmg * mit_mult)))
+                    target_c.hp = max(0, target_c.hp - final_dmg)
+                    self._sync_sp_hp(target_c)
+                    target_c.sp.skirmish_hit_flash = 0.24
+                    events.append(
+                        SkirmishEvent(
+                            "block" if blocked else "hit_explorer",
+                            target_c.sp.x,
+                            target_c.sp.y + 1.55,
+                            target_c.sp.z,
+                            amount=final_dmg,
+                            actor=target_c.handle,
+                        )
+                    )
+
+        # 4. Unscripted Victory / Defeat Check
+        if not self.live_raiders():
+            self.outcome = "explorers_won"
+        elif not any(not c.retreated and not c.retreating and c.hp > 0 for c in self.combatants):
+            player_holding = (
+                player_pos is not None
+                and math.hypot(player_pos[0] - self.site.x, player_pos[1] - self.site.z) <= 12.0
+            )
+            if not player_holding:
+                self.outcome = "raiders_won"
+
+        return self.outcome, events
+
+    def _damage_raider(self, raider: Any, dmg: int, from_x: float, from_z: float, events: list[SkirmishEvent]) -> None:
+        if not getattr(raider, "alive", False):
+            return
+        if hasattr(raider, "take_damage"):
+            raider.take_damage(dmg, from_x, from_z)
+        else:
+            raider.hp = max(0, int(raider.hp) - int(dmg))
+        raider.hit_flash_timer = 0.14
+        raider.since_hit = 0.0
+        events.append(SkirmishEvent("hit_raider", raider.x, raider.y + 1.4, raider.z, amount=dmg))
+
+    def _launch_projectile(self, c: SkirmishCombatant, foe: Any) -> None:
+        sp = c.sp
+        dx, dz = foe.x - sp.x, foe.z - sp.z
+        dy = (foe.y + 0.95) - (sp.y + 1.15)
+        dist = max(0.05, math.sqrt(dx * dx + dy * dy + dz * dz))
+        spd = 13.5 if c.role == "ranger" else 10.5
+        dmg = max(5, int(round(c.base_damage * self.rng.uniform(0.88, 1.22))))
+        self.projectiles.append(
+            SkirmishProjectile(
+                proj_id=self._next_proj_id,
+                x=sp.x,
+                y=sp.y + 1.15,
+                z=sp.z,
+                vx=(dx / dist) * spd,
+                vy=(dy / dist) * spd,
+                vz=(dz / dist) * spd,
+                target_id=str(getattr(foe, "id", "")),
+                damage=dmg,
+                rgb=c.bolt_rgb,
+                ttl=min(1.6, dist / spd + 0.35),
+            )
+        )
+        self._next_proj_id += 1
+
+    @staticmethod
+    def _move_sp_toward(sp: Any, tx: float, tz: float, spd: float, dt: float, world_data: Any) -> None:
+        dx, dz = tx - sp.x, tz - sp.z
+        dist = math.hypot(dx, dz)
+        if dist < 0.05:
+            sp.speed_ratio = 0.0
+            return
+        step_d = min(dist, spd * dt)
+        nx = sp.x + (dx / dist) * step_d
+        nz = sp.z + (dz / dist) * step_d
+        nx, nz = world_data.resolve_collisions(nx, nz, player_radius=0.35)
+        gy, in_w = world_data.sample_ground(nx, nz)
+        if not in_w:
+            sp.x, sp.y, sp.z = nx, gy, nz
+            sp.ground_y = gy
+        sp.facing_deg = math.degrees(math.atan2(dx, dz))
+        sp.speed_ratio = min(1.0, spd / 3.8)
+        sp.walk_phase += dt * spd * 2.6
+
+
+def skirmish_staging_positions(site: OutpostSiteSpec, n_explorers: int) -> list[tuple[float, float, float]]:
+    """Compute clear arrival `(x, z, facing_deg)` positions on the South apron for rallying explorers."""
+    offsets = ((-3.4, -3.2), (3.4, -3.2), (0.0, -4.4))
+    out: list[tuple[float, float, float]] = []
+    for i in range(max(0, min(len(offsets), n_explorers))):
+        ox, oz = offsets[i]
+        wx, wz = local_to_world(site, ox, oz)
+        facing = math.degrees(math.atan2(site.x - wx, site.z - wz))
+        out.append((wx, wz, facing))
+    return out

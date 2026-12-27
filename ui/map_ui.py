@@ -28,7 +28,6 @@ from world.overworld_data import (
     MESA_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
-    TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     WORLD_BOUND,
     WorldData,
@@ -1164,13 +1163,6 @@ class FullMapOverlay:
                     57,
                 )
             )
-        tx, ty = w2m(*TOMB_EXTERIOR_CENTER)
-        self._content_entities.append(
-            _ui_layer(
-                Text(parent=self._content_holder, text="" if at_far else "TOMB", origin=(0, 0), position=(tx + 0.036, ty + 0.012), scale=0.46, color=color.rgb32(255, 188, 86), use_tags=False),
-                59,
-            )
-        )
 
         # Player-pitched camps
         for camp in profile.player_camps:
@@ -1190,6 +1182,23 @@ class FullMapOverlay:
             from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
             from core.guilds import GUILD_BY_ID
 
+            exp_n, con_n, rai_n = fo.frontline_counts()
+            tally_txt = f"Frontier: Explorers {exp_n}  |  Contested {con_n}  |  Raiders {rai_n}"
+            self._content_entities.append(
+                _ui_layer(
+                    Text(
+                        parent=self._content_holder,
+                        text=tally_txt,
+                        origin=(0, 0),
+                        position=(cx0, cy0 + map_h * 0.5 + 0.018),
+                        scale=0.48,
+                        color=color.rgb32(248, 214, 134) if con_n else color.rgb32(198, 212, 232),
+                        use_tags=False,
+                    ),
+                    59,
+                )
+            )
+
             tag_for = {
                 "raider_camp": "RAID",
                 "bivouac": "CAMP",
@@ -1200,17 +1209,21 @@ class FullMapOverlay:
             for site in OUTPOST_SITES:
                 ost = fo.state_for(site.site_id)
                 ox, oy = w2m(site.x, site.z)
-                if ost.stage in HOSTILE_OUTPOST_STAGES:
+                is_fighting = ost.skirmish is not None
+                if is_fighting:
+                    prgb = (255, 174, 52)
+                elif ost.stage in HOSTILE_OUTPOST_STAGES:
                     prgb = (238, 76, 72) if ost.stage == "sacked" else (214, 92, 68)
                 elif ost.stage in ("waystation", "thriving_post") and ost.sponsor_guild in GUILD_BY_ID:
                     gr = GUILD_BY_ID[ost.sponsor_guild].rgb
                     prgb = (min(255, gr[0] + 64), min(255, gr[1] + 64), min(255, gr[2] + 64))
                 else:
                     prgb = (224, 206, 156)
-                pin_sz = 0.015 if ost.stage == "thriving_post" else 0.013
+                pin_sz = 0.017 if is_fighting else (0.015 if ost.stage == "thriving_post" else 0.013)
+                border_col = color.rgb32(236, 62, 54) if is_fighting else color.rgb32(22, 24, 30)
                 self._content_entities.append(
                     _ui_layer(
-                        Entity(parent=self._content_holder, model="quad", position=(ox, oy), scale=(pin_sz + 0.004, pin_sz + 0.004), color=color.rgb32(22, 24, 30)),
+                        Entity(parent=self._content_holder, model="quad", position=(ox, oy), scale=(pin_sz + 0.005, pin_sz + 0.005), color=border_col),
                         58,
                     )
                 )
@@ -1221,7 +1234,7 @@ class FullMapOverlay:
                     )
                 )
                 short_nm = site.name.split()[0]
-                stg_tag = tag_for.get(ost.stage, "POST")
+                stg_tag = "FIGHT" if is_fighting else tag_for.get(ost.stage, "POST")
                 self._content_entities.append(
                     _ui_layer(
                         Text(
@@ -1593,7 +1606,9 @@ class OverworldMiniMap(_DraggableCornerPanel):
 
             for site in OUTPOST_SITES:
                 ost = fo.state_for(site.site_id)
-                if ost.stage in HOSTILE_OUTPOST_STAGES:
+                if ost.skirmish is not None:
+                    brgb = (255, 174, 52)
+                elif ost.stage in HOSTILE_OUTPOST_STAGES:
                     brgb = (236, 82, 74)
                 elif ost.sponsor_guild in GUILD_BY_ID:
                     gr = GUILD_BY_ID[ost.sponsor_guild].rgb

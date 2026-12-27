@@ -366,6 +366,28 @@ class WandererVisual:
             6,
         )
 
+        self.hp_bg = plate_layer(
+            Entity(
+                parent=self.plate,
+                model="quad",
+                scale=(0.092, 0.010),
+                color=color.rgba32(18, 20, 26, 215),
+                enabled=False,
+            ),
+            5,
+        )
+        self.hp_fill = plate_layer(
+            Entity(
+                parent=self.plate,
+                model="quad",
+                scale=(0.088, 0.006),
+                color=color.rgb32(94, 218, 114),
+                enabled=False,
+            ),
+            7,
+        )
+        self._last_flash_state: int = 0
+
         self.bubble_bg = plate_layer(
             Entity(
                 parent=self.plate,
@@ -557,6 +579,8 @@ class WandererVisual:
     def _hide_ui_plates(self) -> None:
         _set_enabled(self.name_bg, False)
         _set_enabled(self.name_text, False)
+        _set_enabled(self.hp_bg, False)
+        _set_enabled(self.hp_fill, False)
         _set_enabled(self.bubble_bg, False)
         _set_enabled(self.bubble_text, False)
 
@@ -639,7 +663,9 @@ class WandererVisual:
             self.leg_r.rotation = (0.0, 0.0, 0.0)
             self.arm_l.rotation = (0.0, 0.0, 0.0)
             self.arm_r.rotation = (0.0, 0.0, 0.0)
-            if getattr(sp, "fight_swing", False) and getattr(sp, "skirmish_timer", 0.0) > 0.0:
+            if getattr(sp, "fight_swing", False) and (
+                getattr(sp, "skirmish_timer", 0.0) > 0.0 or getattr(sp, "outpost_hold", False)
+            ):
                 _set_enabled(self.pickaxe_root, False)  # a skirmish: weapon arm chops, off arm braces
                 self.body_pivot.rotation_x = 6.0
                 self.leg_l.rotation_x = 10.0
@@ -673,6 +699,20 @@ class WandererVisual:
         sc = max(0.45, 1.0 - jump_h * 0.20)
         self.shadow.position = (sp.x, sp.ground_y + 0.03, sp.z)
         self.shadow.scale = (0.84 * sc, 0.03, 0.84 * sc)
+
+        # Subtle hit/heal flash tint on the explorer rig during live Frontier Outpost skirmishes
+        hit_fl = float(getattr(sp, "skirmish_hit_flash", 0.0)) > 0.0
+        heal_fl = float(getattr(sp, "skirmish_heal_flash", 0.0)) > 0.0
+        fl_state = 1 if hit_fl else (2 if heal_fl else 0)
+        if fl_state != self._last_flash_state:
+            self._last_flash_state = fl_state
+            if hasattr(self.root, "setColorScale"):
+                if fl_state == 1:
+                    self.root.setColorScale(1.45, 0.62, 0.62, 1.0)
+                elif fl_state == 2:
+                    self.root.setColorScale(0.76, 1.38, 0.82, 1.0)
+                else:
+                    self.root.setColorScale(1.0, 1.0, 1.0, 1.0)
 
         # 3D Fishing visuals
         is_fishing = sp.state in ("fish_wait", "fish_bite", "fish_caught")
@@ -745,6 +785,25 @@ class WandererVisual:
         self.name_bg.position = (ux, uy, 0.0)
         self.name_text.position = (ux, uy, 0.0)
         self.name_bg.scale_x = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
+
+        # Compact live skirmish HP bar tucked right beneath nameplate during Frontier Outpost battles
+        sk_max = int(getattr(sp, "skirmish_max_hp", 0))
+        show_hp = bool(getattr(sp, "outpost_hold", False)) and sk_max > 0
+        _set_enabled(self.hp_bg, show_hp)
+        _set_enabled(self.hp_fill, show_hp)
+        if show_hp:
+            frac = max(0.0, min(1.0, float(getattr(sp, "skirmish_hp", 0)) / float(sk_max)))
+            hy = uy - 0.017
+            self.hp_bg.position = (ux, hy, 0.0)
+            fill_w = max(0.002, 0.088 * frac)
+            self.hp_fill.scale_x = fill_w
+            self.hp_fill.position = (ux - (0.088 - fill_w) * 0.5, hy, 0.0)
+            if frac > 0.55:
+                self.hp_fill.color = color.rgb32(94, 218, 114)
+            elif frac > 0.25:
+                self.hp_fill.color = color.rgb32(246, 194, 72)
+            else:
+                self.hp_fill.color = color.rgb32(236, 76, 72)
 
         # Speech bubble floating cleanly right above nameplate (snug word-wrapped RPG bubble!)
         has_speech = False  # spoken dialog now lives in the chat window only

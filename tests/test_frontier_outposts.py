@@ -173,9 +173,9 @@ class FrontierOutpostsTests(unittest.TestCase):
 
             chronicle_texts = [e.text for e in hist.entries]
             promotions += sum(
-                1 for t in chronicle_texts if "Waystation" in t or "Thriving Frontier Post" in t or "Bivouac" in t
+                1 for t in chronicle_texts if "Waystation" in t or "Thriving Frontier Post" in t or "Bivouac" in t or "reclaimed" in t
             )
-            siege_events += sum(1 for t in chronicle_texts if "repelled" in t or "overran" in t)
+            siege_events += sum(1 for t in chronicle_texts if "repelled" in t or "overran" in t or "routed" in t or "Skirmish erupting" in t)
 
             # Dialogue grammar & rumors surface frontier developments
             ctx, reactive = build_emergence_context(em, biome_id="prairie", rng=em.rng)
@@ -270,6 +270,110 @@ class FrontierOutpostsTests(unittest.TestCase):
         ok_dup, _ = fo.claim_rest("badlands_pass", 12)
         self.assertFalse(ok_dup)
         self.assertTrue(fo.can_claim_rest("badlands_pass", 13))
+
+    def test_spaced_flashpoints_and_frontline_equilibrium(self) -> None:
+        from core.frontier_outposts import FLASHPOINT_MAX_HOURS, FLASHPOINT_MIN_HOURS
+
+        em = EmergenceManager(seed=101)
+        hist = WorldHistory(start_hour=8.0)
+        em.history = hist
+        fo = em.frontier_outposts
+
+        max_concurrent = 0
+        skirmish_starts = 0
+        prev_active: set[str] = set()
+        seen_explorer_held = False
+        seen_raider_held = False
+
+        # Step hour-by-hour for 20 in-game days (480h): verify flashpoints are spaced out & never stagnant
+        for _h in range(480):
+            hist.advance_hours(1.0)
+            em.tick_game_hours(1.0)
+            active = {sid for sid, st in fo.states.items() if st.skirmish is not None}
+            new_starts = active - prev_active
+            if new_starts:
+                skirmish_starts += len(new_starts)
+                self.assertGreaterEqual(fo.next_flashpoint_h, FLASHPOINT_MIN_HOURS)
+                self.assertLessEqual(fo.next_flashpoint_h, FLASHPOINT_MAX_HOURS)
+            prev_active = active
+            max_concurrent = max(max_concurrent, len(active))
+            exp_n, _con_n, rai_n = fo.frontline_counts()
+            if exp_n >= 1:
+                seen_explorer_held = True
+            if rai_n >= 1:
+                seen_raider_held = True
+
+        self.assertLessEqual(max_concurrent, 2)
+        self.assertGreaterEqual(skirmish_starts, 12, "Expected organic flashpoints across 20 days")
+        self.assertLessEqual(skirmish_starts, 48, "Flashpoints must stay spaced out, not every hour")
+        self.assertTrue(seen_explorer_held and seen_raider_held)
+        self.assertGreater(sum(st.flips for st in fo.states.values()), 0, "Expected control to shift hands")
+
+    def test_unscripted_live_skirmish_combat_roles_heals_retreats_and_outcomes(self) -> None:
+        from assets.npcs.mmo_sim import MMOSimulator
+        from core.frontier_skirmish import FrontierSkirmishSession, classify_explorer_role, skirmish_staging_positions
+
+        wd = WorldData(seed=19)
+        mmo = MMOSimulator(wd)
+        site = OUTPOST_SITES[0]  # badlands_pass
+
+        # Pick 1 fighter + 1 crossbow ranger + 1 caster to exercise all 3 live roles
+        handles = ("badlands_kade", "prairie_wren", "trout_wizard")
+        explorers = mmo.attach_outpost_skirmish(handles, skirmish_staging_positions(site, 3))
+        self.assertEqual(len(explorers), 3)
+        roles = {classify_explorer_role(sp)[0] for sp in explorers}
+        self.assertEqual(roles, {"fighter", "ranger", "caster"})
+
+        # Case 1: Balanced raiders -> explorers fight with real HP, launch bolts, heal wounded, and can win
+        raiders_w = [
+            spawn_monster("goblin", f"{OUTPOST_SPAWN_ID_PREFIX}sk~badlands_pass~1~0", site.x - 1.2, site.z - 1.5, y=1.3, level=12),
+            spawn_monster("goblin", f"{OUTPOST_SPAWN_ID_PREFIX}sk~badlands_pass~1~1", site.x + 1.2, site.z - 1.5, y=1.3, level=12),
+        ]
+        sess_win = FrontierSkirmishSession(site, 1, explorers, raiders_w)
+        # Wound the fighter to verify the caster actively heals below 55% HP
+        sess_win.combatants[0].hp = int(sess_win.combatants[0].max_hp * 0.40)
+        saw_heal = False
+        saw_projectile = False
+        saw_raider_hit_explorer = False
+        outcome = None
+        for _ in range(900):
+            outcome, evs = sess_win.step(0.05, world_data=wd, player_pos=(site.x + 30.0, site.z + 30.0))
+            if sess_win.projectiles:
+                saw_projectile = True
+            for ev in evs:
+                if ev.kind == "heal":
+                    saw_heal = True
+                elif ev.kind in ("hit_explorer", "block"):
+                    saw_raider_hit_explorer = True
+            if outcome is not None:
+                break
+        self.assertTrue(saw_projectile, "Rangers/casters should fire 3D projectiles")
+        self.assertTrue(saw_heal, "Casters should actively mend wounded allies")
+        self.assertTrue(saw_raider_hit_explorer, "Raiders should genuinely strike explorers back")
+        self.assertEqual(outcome, "explorers_won")
+        mmo.release_outpost_skirmish(handles, send_home=True)
+
+        # Case 2: Overwhelming raiders -> explorers take real damage, retreat when <=15% HP, and raiders win organically
+        explorers2 = mmo.attach_outpost_skirmish(("prairie_wren", "trout_wizard"), skirmish_staging_positions(site, 2))
+        raiders_strong = [
+            spawn_monster("orc", f"{OUTPOST_SPAWN_ID_PREFIX}sk~badlands_pass~2~0", site.x - 1.0, site.z - 1.5, y=1.3, level=35),
+            spawn_monster("orc", f"{OUTPOST_SPAWN_ID_PREFIX}sk~badlands_pass~2~1", site.x + 1.0, site.z - 1.5, y=1.3, level=35),
+            spawn_monster("orc", f"{OUTPOST_SPAWN_ID_PREFIX}sk~badlands_pass~2~2", site.x, site.z - 0.8, y=1.3, level=35),
+        ]
+        sess_lose = FrontierSkirmishSession(site, 2, explorers2, raiders_strong)
+        for c in sess_lose.combatants:
+            c.hp = int(c.max_hp * 0.45)
+        saw_retreat = False
+        outcome2 = None
+        for _ in range(1200):
+            outcome2, evs = sess_lose.step(0.05, world_data=wd, player_pos=(site.x + 30.0, site.z + 30.0))
+            if any(ev.kind == "retreat" for ev in evs):
+                saw_retreat = True
+            if outcome2 is not None:
+                break
+        self.assertTrue(saw_retreat, "Wounded explorers should organically retreat when low on HP")
+        self.assertEqual(outcome2, "raiders_won")
+        mmo.release_outpost_skirmish(("prairie_wren", "trout_wizard"), send_home=True)
 
 
 if __name__ == "__main__":

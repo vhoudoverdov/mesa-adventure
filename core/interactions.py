@@ -521,6 +521,14 @@ def resolve_contextual_interaction(
         near_outpost = nearest_outpost_site(px, pz)
         if near_outpost is not None:
             ost = frontier_outposts.state_for(near_outpost.site_id)
+            if getattr(ost, "skirmish", None) is not None:
+                return ContextualInteraction(
+                    "frontier_outpost",
+                    f"[F] Inspect {near_outpost.name} (Skirmish Underway!)",
+                    (255, 204, 108),
+                    (62, 34, 20),
+                    target=near_outpost.site_id,
+                )
             if ost.stage in HOSTILE_OUTPOST_STAGES:
                 return ContextualInteraction(
                     "frontier_outpost",
