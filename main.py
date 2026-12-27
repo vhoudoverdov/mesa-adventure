@@ -120,6 +120,7 @@ from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core import merc_roster, merc_wages
 from core.fish_pond import MAX_STOCK, MIN_STOCK, stockable_fish
+from core.inn_stations import INN_STATIONS, STATION_BY_ID
 from core.pond_site import POND_CENTER
 from core.garden_plot import BED_SITES, SEASON_RENT_COPPER, plantable_herbs
 from core.merc_errand import (
@@ -290,6 +291,7 @@ class MesaUrsinaApp:
         # Kills from earlier sessions stay dead until their respawn ticket comes due.
         self.profile.emergence.ecology.bind_roster(self.world_data.monsters)
         self.world_scene = WorldScene(self.world_data, initial_pos=(spot.x, spot.z))
+        self._sync_inn_stations()
         self._base_tomb_seed = getattr(args, "tomb_seed", None)
         self._dungeons: dict[str, TombDungeon] = {}
         self.tomb_dungeon: TombDungeon | None = None
@@ -4986,17 +4988,90 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=-90.0, frame_room=False)
         self.set_toast("Stepped away from the Darts Corridor.", 1.8)
 
+    def _sync_inn_stations(self) -> None:
+        """Keep the backyard inn-station props and colliders synced with unlocked stations."""
+        unlocked = self.profile.emergence.inn_stations.unlocked
+        self.world_data.set_inn_stations(unlocked)
+        self.world_scene.sync_inn_stations(unlocked)
+
+    def _unlock_inn_station(self, station_id: str, npc=None) -> None:
+        st = self.profile.emergence.inn_stations
+        if self.tavern_data.owned_room_number is None:
+            msg = "Buy a permanent room at The Pinecrest Inn (2g 50s) first so your stations have a stash!"
+            if npc is not None:
+                self.mmo.push_dialogue(npc.name, "Tavern", msg, rgb=(255, 228, 152))
+            self.set_toast(msg, 3.6)
+            return
+        ok, msg = st.unlock_station(station_id, self.profile.inventory, self.profile.currency)
+        if ok:
+            self._sync_inn_stations()
+            self.inventory_ui.refresh()
+            self.persist()
+            if npc is not None:
+                spec = STATION_BY_ID.get(station_id)
+                if spec is not None:
+                    self.mmo.push_dialogue(
+                        npc.name,
+                        "Tavern",
+                        f"I'll have your {spec.name} set up right out back behind the inn!",
+                        rgb=(255, 228, 152),
+                    )
+        self.set_toast(msg, 3.6)
+
+    def _open_inn_stations_menu(self, npc) -> None:
+        """Open Bramwell's submenu to purchase or check any of the three backyard refining stations."""
+        st = self.profile.emergence.inn_stations
+        short_names = {
+            "herb_rack": "Herb Rack",
+            "aging_cask": "Aging Cask",
+            "smelting_crucible": "Crucible",
+        }
+        options: list[NpcMenuOption] = []
+        for spec in INN_STATIONS:
+            short = short_names.get(spec.station_id, spec.name)
+            if st.is_unlocked(spec.station_id):
+                def _show_installed(s=spec) -> None:
+                    acc = st.accums.get(s.station_id, 0.0)
+                    self.set_toast(
+                        f"{s.name} (behind the inn): {s.blurb} ({acc:.1f}h / {s.interval_hours:.0f}h)",
+                        3.8,
+                    )
+
+                options.append(
+                    NpcMenuOption(f"{short} (Built)", _show_installed, ROW_COLOR_TALK, TXT_COLOR_LIGHT)
+                )
+            else:
+                cost = format_copper(spec.cost_copper)
+                lbl = f"{short} ({cost}, {spec.raw_qty} {spec.raw_good})"
+                options.append(
+                    NpcMenuOption(
+                        lbl,
+                        lambda sid=spec.station_id, n=npc: self._unlock_inn_station(sid, n),
+                        ROW_COLOR_ACTION,
+                        TXT_COLOR_GOLD,
+                    )
+                )
+        self.npc_menu_ui.open_menu("Inn Stations", options, target=npc)
+
     def _handle_inn_room_stations(self) -> None:
         st = self.profile.emergence.inn_stations
         nxt = st.next_locked()
         if nxt is None:
             self.set_toast(st.status_summary(), 3.6)
             return
-        ok, msg = st.unlock_station(nxt.station_id, self.profile.inventory, self.profile.currency)
-        if ok:
-            self.inventory_ui.refresh()
-            self.persist()
-        self.set_toast(msg, 3.6)
+        self._unlock_inn_station(nxt.station_id)
+
+    def _handle_inn_station_prop(self, station_id: str) -> None:
+        st = self.profile.emergence.inn_stations
+        spec = STATION_BY_ID.get(station_id)
+        if spec is None or not st.is_unlocked(station_id):
+            return
+        acc = st.accums.get(station_id, 0.0)
+        left = max(0.0, spec.interval_hours - acc)
+        self.set_toast(
+            f"{spec.name}: {spec.blurb} Next cycle in ~{left:.1f}h (refined {st.total_refined}x total).",
+            3.8,
+        )
 
     def _on_stash_changed(self) -> None:
         self._sync_equipped_gear()
@@ -6175,6 +6250,7 @@ class MesaUrsinaApp:
             full_ix = resolve_contextual_interaction(
                 garden=self.profile.garden,
                 pond=self.profile.pond,
+                inn_stations=self.profile.emergence.inn_stations,
                 now_hours=self.world_history.calendar.total_hours,
                 zone=self.current_zone,
                 px=self.player.x,
@@ -6563,12 +6639,16 @@ class MesaUrsinaApp:
                         TXT_COLOR_GOLD,
                     ),
                 ]
-                if self.tavern_data.owned_room_number is not None:
-                    nxt_st = self.profile.emergence.inn_stations.next_locked()
-                    st_lbl = f"Install {nxt_st.name.split()[0]}" if nxt_st is not None else "Room Stations"
-                    inn_opts.append(
-                        NpcMenuOption(st_lbl, self._handle_inn_room_stations, ROW_COLOR_ALT, TXT_COLOR_GOLD)
+                st = self.profile.emergence.inn_stations
+                st_lbl = f"Inn Stations ({len(st.unlocked)}/{len(INN_STATIONS)})"
+                inn_opts.append(
+                    NpcMenuOption(
+                        st_lbl,
+                        lambda n=near_npc: self._open_inn_stations_menu(n),
+                        ROW_COLOR_ALT,
+                        TXT_COLOR_GOLD,
                     )
+                )
                 inn_opts.extend(self._garden_menu_options(near_npc))
                 inn_opts.extend(self._pond_menu_options(near_npc))
                 self.npc_menu_ui.open_menu(
@@ -6737,6 +6817,8 @@ class MesaUrsinaApp:
             self._handle_garden_bed(ix.target)
         elif k == "pond":
             self._handle_fish_pond()
+        elif k == "inn_station":
+            self._handle_inn_station_prop(ix.target)
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":
@@ -7753,6 +7835,7 @@ class MesaUrsinaApp:
         tick_herbs(self.world_data.herb_nodes, dt)
         self.world_scene.sync_garden(self.profile.garden, self.world_history.calendar.total_hours)
         self.world_scene.sync_pond(self.profile.pond, self.world_history.calendar.total_hours)
+        self._sync_inn_stations()
 
         if self.catch_book.is_open:
             from ursina import scene

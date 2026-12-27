@@ -41,7 +41,7 @@ class NpcContextMenuUI:
     ROW_GAP: float = 0.007
     TOP_PAD: float = 0.045
     BOT_PAD: float = 0.005
-    MAX_ROWS: int = 8
+    MAX_ROWS: int = 9
 
     def __init__(
         self,
@@ -184,12 +184,20 @@ class NpcContextMenuUI:
             target.interact_held = True
         self._anchor_y_offset = float(anchor_y_offset)
         self._title.text = title
+        max_row_w = 0.0
+        for i, (_, _, row_txt) in enumerate(self._rows):
+            if i < len(opts):
+                row_txt.text = opts[i].label
+                max_row_w = max(max_row_w, float(getattr(row_txt, "width", 0.0)))
+        title_w = float(getattr(self._title, "width", 0.0))
 
         n = max(1, len(opts))
+        self._panel_w = min(0.56, max(self.PANEL_W, max_row_w + 0.056, title_w + 0.068))
         self._panel_h = self._height_for_count(n)
         self._border.scale = (self._panel_w + 0.012, self._panel_h + 0.012)
         self._bg.scale = (self._panel_w, self._panel_h)
         title_y = self._panel_h * 0.5 - self.TITLE_H * 0.5
+        self._title_bar.scale = (self._panel_w, self.TITLE_H)
         self._title_bar.position = (0.0, title_y)
         self._title.position = (-self._panel_w * 0.5 + 0.014, title_y)
         self._close_btn.root.position = (self._panel_w * 0.5 - 0.020, title_y)
@@ -201,11 +209,12 @@ class NpcContextMenuUI:
             if i < len(opts):
                 opt = opts[i]
                 ry = y_top - i * (self.ROW_H + self.ROW_GAP)
+                row_border.scale = (rw + 0.006, self.ROW_H + 0.006)
+                row_bg.scale = (rw, self.ROW_H)
                 row_border.position = (0.0, ry)
                 row_bg.position = (0.0, ry)
                 row_txt.position = (0.0, ry)
                 row_bg.color = color.rgba32(opt.bg_rgb[0], opt.bg_rgb[1], opt.bg_rgb[2], 246)
-                row_txt.text = opt.label
                 row_txt.color = color.rgb32(*opt.txt_rgb)
                 row_border.enabled = True
                 row_bg.enabled = True

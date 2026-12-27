@@ -14,6 +14,8 @@ from assets.monsters.loot_chest import find_nearby_locked_chest
 from assets.professions.fishing import find_cast_target
 from assets.professions.herbalism import find_nearby_herb
 from assets.professions.mining import find_nearby_deposit
+from core.inn_stations import STATION_BY_ID
+from core.inn_stations_site import nearest_unlocked_station
 from core.living_dungeons import DUNGEON_SPECS
 from world.tomb_dungeon import DIR_LABELS, OVERWORLD_EXIT_ID
 
@@ -131,6 +133,7 @@ def resolve_contextual_interaction(
     story_sites: Any = (),
     garden: Any = None,
     pond: Any = None,
+    inn_stations: Any = None,
     now_hours: float = 0.0,
 ) -> ContextualInteraction | None:
     """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone.
@@ -504,6 +507,12 @@ def resolve_contextual_interaction(
         else:
             label = "[F] Stock the Pond" if pond.empty else "[F] Check the Pond"
         return ContextualInteraction("pond", label, (158, 228, 255), (20, 40, 56), show_hint=show_hint)
+
+    if inn_stations is not None and getattr(inn_stations, "unlocked", None):
+        near_sid = nearest_unlocked_station(px, pz, inn_stations.unlocked)
+        if near_sid is not None and near_sid in STATION_BY_ID:
+            spec = STATION_BY_ID[near_sid]
+            return ContextualInteraction("inn_station", f"[F] Inspect {spec.name}", (255, 222, 148), (52, 34, 22), target=near_sid)
 
     find_cf = getattr(world_data, "find_nearby_campfire", None)
     if find_cf is not None:
