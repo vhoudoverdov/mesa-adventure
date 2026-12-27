@@ -31,10 +31,12 @@ from world.atmosphere import SkyState
 from world.season_palette import Foliage, look_of, recolour_ground, recolour_props
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
+from core.frontier_outposts_site import in_outpost_clearing
 from core.inn_stations_site import in_clearing as in_backyard_clearing
 from core.pond_site import in_clearing as in_pond_clearing
 from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES
 from world.fish_pond_visuals import FishPondVisual
+from world.frontier_outposts_visuals import FrontierOutpostsVisual
 from world.inn_stations_visuals import InnStationsVisual
 from world.garden_fence import in_clearing as in_garden_clearing
 from world.garden_plot_visuals import GardenBedVisual, GardenFenceVisual
@@ -412,6 +414,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "tomb_exteriors.py",
     "castle_garden.py",
     "garden_fence.py",
+    "../core/frontier_outposts_site.py",
     "../core/inn_stations_site.py",
     "../core/pond_site.py",
     "fountain_props.py",
@@ -448,6 +451,7 @@ class WorldScene:
         self.data = world_data
         self.root = Entity()
         self._skip_static_props: bool = False
+        self._outpost_scatter_sink: Entity | None = None
         self.look: str = "spring"  # season the baked scene is drawn in
         self._stale_props: set[tuple[int, int]] = set()
         self._stale_terrain: set[tuple[int, int]] = set()
@@ -506,6 +510,7 @@ class WorldScene:
         self.garden_fence = GardenFenceVisual(self.root, sample_terrain_height, self.data.garden_gate_open)
         self.fish_pond = FishPondVisual(self.root, sample_terrain_height)
         self.inn_stations = InnStationsVisual(self.root, sample_terrain_height)
+        self.frontier_outposts = FrontierOutpostsVisual(self.root, sample_terrain_height)
         self._npc_ui_root = PlateGroup(parent=camera.ui)
         # Overworld NPC rigs are spawned lazily by proximity (`_update_overworld_npc_visuals`): built when the player
         # comes within NPC_SPAWN_RANGE and destroyed beyond NPC_DESPAWN_RANGE, so a populated world costs memory only
@@ -532,7 +537,13 @@ class WorldScene:
             self._populate_props_from_persistent_cache(initial_pos, cache_hit_manifest)
         else:
             colliders_before = len(self.data.colliders)
+            self._outpost_scatter_sink = Entity(enabled=False)
             self._populate_props()
+            _bulk_destroy_subtree_entities([self._outpost_scatter_sink], recursive=True)
+            self._outpost_scatter_sink = None
+            for col in list(self.data.colliders[colliders_before:]):
+                if in_outpost_clearing(col.x, col.z):
+                    self.data.remove_collider(col)
             added_colliders = [
                 [float(c.x), float(c.z), float(c.radius)]
                 for c in self.data.colliders[colliders_before:]
@@ -629,6 +640,8 @@ class WorldScene:
         """Return the spatial chunk bucket for static geometry at world (x, z)."""
         if self._skip_static_props:
             return _SKIP_STATIC  # type: ignore[return-value]
+        if self._outpost_scatter_sink is not None and not ground and in_outpost_clearing(x, z):
+            return self._outpost_scatter_sink
         gx = int(math.floor(x / CHUNK_SIZE))
         gz = int(math.floor(z / CHUNK_SIZE))
         key = (gx, gz)
@@ -753,6 +766,10 @@ class WorldScene:
     def sync_inn_stations(self, unlocked) -> None:
         """Show only the backyard Pinecrest Inn refining stations currently purchased."""
         self.inn_stations.sync(unlocked)
+
+    def sync_frontier_outposts(self, snapshot) -> None:
+        """Sync the 6 roadside Frontier Outpost 3D structures to their current stages and guild banners."""
+        self.frontier_outposts.sync(snapshot)
 
     def stream_around(self, px: float, pz: float) -> None:
         """Load everything near `(px, pz)` at once, for arrivals that jump across the map."""
@@ -9029,6 +9046,7 @@ class WorldScene:
             pond_root = self.fish_pond.root
             _set_enabled(pond_root, ((pond_root.x - px) ** 2 + (pond_root.z - pz) ** 2) <= prop_r2)
             self.inn_stations.set_cull(px, pz, prop_r2)
+            self.frontier_outposts.set_cull(px, pz, prop_r2)
             for bed in self._garden_beds:
                 _set_enabled(bed.root, ((bed.root.x - px) ** 2 + (bed.root.z - pz) ** 2) <= prop_r2)
             for hvis in self._herb_visuals:
@@ -9199,6 +9217,7 @@ class WorldScene:
         self.cemetery_gate.update(dt, self.data.cemetery_gate_open)
         self.garden_fence.update(dt, self.data.garden_gate_open)
         self.inn_stations.update(time_s)
+        self.frontier_outposts.update(time_s)
 
         # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
         self._update_overworld_npc_visuals(px, pz, dt_s=dt)

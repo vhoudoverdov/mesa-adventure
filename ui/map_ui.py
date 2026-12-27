@@ -1080,8 +1080,8 @@ class FullMapOverlay:
         self.header.text = "MESA-ADVENTURE — OVERWORLD MAP"
         self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
         self.legend.text = (
-            "[YELLOW ARROW] You + Heading   [ORANGE] Sunken Sun Tomb   [GREEN] Player Camps   "
-            "[CYAN] Landmarks   [M] / [Esc] Close"
+            "[YELLOW ARROW] You   [ORANGE] Sun Tomb   [GOLD/RED] Frontier Posts   "
+            "[GREEN] Camps   [CYAN] Landmarks   [M] / [Esc] Close"
         )
 
         map_w, map_h = 0.62, 0.56
@@ -1183,6 +1183,59 @@ class FullMapOverlay:
                     58,
                 )
             )
+
+        # Frontier Outposts (guild-tinted banners when held, canvas tan for bivouac, crimson when overrun/sacked)
+        fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
+        if fo is not None and not at_far:
+            from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
+            from core.guilds import GUILD_BY_ID
+
+            tag_for = {
+                "raider_camp": "RAID",
+                "bivouac": "CAMP",
+                "waystation": "POST",
+                "thriving_post": "FORT",
+                "sacked": "SACKED",
+            }
+            for site in OUTPOST_SITES:
+                ost = fo.state_for(site.site_id)
+                ox, oy = w2m(site.x, site.z)
+                if ost.stage in HOSTILE_OUTPOST_STAGES:
+                    prgb = (238, 76, 72) if ost.stage == "sacked" else (214, 92, 68)
+                elif ost.stage in ("waystation", "thriving_post") and ost.sponsor_guild in GUILD_BY_ID:
+                    gr = GUILD_BY_ID[ost.sponsor_guild].rgb
+                    prgb = (min(255, gr[0] + 64), min(255, gr[1] + 64), min(255, gr[2] + 64))
+                else:
+                    prgb = (224, 206, 156)
+                pin_sz = 0.015 if ost.stage == "thriving_post" else 0.013
+                self._content_entities.append(
+                    _ui_layer(
+                        Entity(parent=self._content_holder, model="quad", position=(ox, oy), scale=(pin_sz + 0.004, pin_sz + 0.004), color=color.rgb32(22, 24, 30)),
+                        58,
+                    )
+                )
+                self._content_entities.append(
+                    _ui_layer(
+                        Entity(parent=self._content_holder, model="quad", position=(ox, oy), scale=(pin_sz, pin_sz), color=color.rgb32(*prgb)),
+                        59,
+                    )
+                )
+                short_nm = site.name.split()[0]
+                stg_tag = tag_for.get(ost.stage, "POST")
+                self._content_entities.append(
+                    _ui_layer(
+                        Text(
+                            parent=self._content_holder,
+                            text=f"{short_nm} [{stg_tag}]",
+                            origin=(0, 0),
+                            position=(ox, oy - 0.016),
+                            scale=0.38,
+                            color=color.rgb32(*prgb),
+                            use_tags=False,
+                        ),
+                        59,
+                    )
+                )
 
         # Player live directional arrow pin
         umx, umy = w2m(px, pz)
@@ -1533,6 +1586,21 @@ class OverworldMiniMap(_DraggableCornerPanel):
             add_blip(lm.x, lm.z, 0.012 if is_tomb else 0.009, (255, 164, 58) if is_tomb else (106, 224, 246))
         for camp in profile.player_camps:
             add_blip(camp["x"], camp["z"], 0.010, (96, 236, 132))
+        fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
+        if fo is not None:
+            from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
+            from core.guilds import GUILD_BY_ID
+
+            for site in OUTPOST_SITES:
+                ost = fo.state_for(site.site_id)
+                if ost.stage in HOSTILE_OUTPOST_STAGES:
+                    brgb = (236, 82, 74)
+                elif ost.sponsor_guild in GUILD_BY_ID:
+                    gr = GUILD_BY_ID[ost.sponsor_guild].rgb
+                    brgb = (min(255, gr[0] + 64), min(255, gr[1] + 64), min(255, gr[2] + 64))
+                else:
+                    brgb = (224, 206, 156)
+                add_blip(site.x, site.z, 0.011, brgb)
         for dep in world.ore_deposits:
             if not dep.is_depleted:
                 add_blip(dep.x, dep.z, 0.007, (238, 204, 118))

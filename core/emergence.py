@@ -25,6 +25,7 @@ from core.explorer_careers import ExplorerCareerSim
 from core.factions import FactionStandingSim
 from core.far_shore_sim import FarShoreSim
 from core.festivals import FestivalSim
+from core.frontier_outposts import FrontierOutpostsSim
 from core.item_market import ItemMarket
 from core.guilds import GuildSim, set_active_guilds
 from core.black_market import BlackMarketSim, set_clock_provider as _set_fence_clock
@@ -838,6 +839,10 @@ class EmergenceManager:
         self.rumors: RumorNetwork = RumorNetwork()
         self.festivals: FestivalSim = FestivalSim()
         self.world_scars: WorldScarsSim = WorldScarsSim()
+        self.frontier_outposts: FrontierOutpostsSim = FrontierOutpostsSim(
+            seed=0 if seed is None else seed + 515077,
+            rng=random.Random(None if seed is None else seed + 515077),
+        )
         set_active_guilds(self.guilds)
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
@@ -1857,6 +1862,7 @@ class EmergenceManager:
             ecology=self.ecology,
             weather_fronts=self.weather_fronts,
             living_dungeons=self.living_dungeons,
+            frontier_outposts=self.frontier_outposts,
         ):
             if self.history is not None:
                 self.history.record(notice, category="economy", importance=2)
@@ -1900,6 +1906,20 @@ class EmergenceManager:
                 self.history.record(fs_line, category="travel")
         self.rumors.tick_hours(dt_game_hours)
         self.world_scars.tick_hours(dt_game_hours)
+
+        # 8j. Frontier Outposts & Contested Roads (zero-GPU hourly tug-of-war across 6 crossroads).
+        for origin_biome, fo_line, imp in self.frontier_outposts.tick_hours(
+            dt_game_hours,
+            virtual_explorers=self.virtual_explorers,
+            guilds=self.guilds,
+            ecology=self.ecology,
+            living_dungeons=self.living_dungeons,
+            weather_fronts=self.weather_fronts,
+            calendar=cal,
+        ):
+            self.rumors.post(fo_line, origin_biome=origin_biome)
+            if self.history is not None:
+                self.history.record(fo_line, category="world", importance=imp)
 
         return new_events
 
@@ -2100,6 +2120,7 @@ class EmergenceManager:
             "rumors": self.rumors.to_dict(),
             "festivals": self.festivals.to_dict(),
             "world_scars": self.world_scars.to_dict(),
+            "frontier_outposts": self.frontier_outposts.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
             "rel_affinities": {str(k): round(float(v), 3) for k, v in self.rel_affinities.items() if abs(float(v)) >= 0.01},
@@ -2171,6 +2192,7 @@ class EmergenceManager:
         self.rumors.load_dict(data.get("rumors"))
         self.festivals.load_dict(data.get("festivals"))
         self.world_scars.load_dict(data.get("world_scars"))
+        self.frontier_outposts.load_dict(data.get("frontier_outposts"))
         set_active_guilds(self.guilds)
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):

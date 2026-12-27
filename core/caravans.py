@@ -212,6 +212,7 @@ class CaravanSim:
         ecology: Any | None = None,
         weather_fronts: Any | None = None,
         living_dungeons: Any | None = None,
+        frontier_outposts: Any | None = None,
     ) -> list[str]:
         dt = max(0.0, float(dt_game_hours))
         if dt <= 0.0:
@@ -231,6 +232,7 @@ class CaravanSim:
                         ecology=ecology,
                         weather_fronts=weather_fronts,
                         living_dungeons=living_dungeons,
+                        frontier_outposts=frontier_outposts,
                     )
                 )
         return notices
@@ -290,6 +292,7 @@ class CaravanSim:
         ecology: Any | None,
         weather_fronts: Any | None,
         living_dungeons: Any | None = None,
+        frontier_outposts: Any | None = None,
     ) -> str:
         route = ROUTE_BY_ID.get(disp.route_id, CARAVAN_ROUTES[0])
         goods = getattr(market, "goods", {}) if market is not None else {}
@@ -306,10 +309,16 @@ class CaravanSim:
         if living_dungeons is not None and hasattr(living_dungeons, "biome_infestation_pressure"):
             dungeon_pen = 0.08 * float(living_dungeons.biome_infestation_pressure(route.biome))
         risk = max(0.04, min(0.48, 0.12 * raiders + storm_pen + dungeon_pen))
+        if frontier_outposts is not None and hasattr(frontier_outposts, "caravan_risk_multiplier"):
+            risk = max(0.03, min(0.52, risk * float(frontier_outposts.caravan_risk_multiplier(route.route_id))))
         if disp.has_escort:
             risk *= 0.5
 
-        if self.rng.random() < risk:
+        ambushed = self.rng.random() < risk
+        if frontier_outposts is not None and hasattr(frontier_outposts, "note_caravan_outcome"):
+            frontier_outposts.note_caravan_outcome(route.route_id, ambushed=ambushed)
+
+        if ambushed:
             # Raiders or storm took a cut; return partial salvage of stake
             payout = max(120, int(round(CARAVAN_STAKE * (0.65 if disp.has_escort else 0.50))))
             disp.summary = f"{route.name} hit trouble on the road — recovered {payout}c."
