@@ -67,6 +67,27 @@ GUILD_BY_ID: dict[str, GuildSpec] = {g.guild_id: g for g in GUILD_SPECS}
 
 _FOCUS_WORD: dict[str, str] = {"mine": "prospecting", "fish": "angling", "herb": "foraging", "trade": "hauling"}
 
+_ACTIVE_GUILDS: "GuildSim | None" = None
+
+
+def set_active_guilds(sim: "GuildSim | None") -> None:
+    global _ACTIVE_GUILDS
+    _ACTIVE_GUILDS = sim
+
+
+def active_guilds() -> "GuildSim | None":
+    return _ACTIVE_GUILDS
+
+
+CHAMPION_PERK_DESC: dict[str, str] = {
+    "deepdelvers": "faster delve crews and higher supply consignment demand",
+    "ironvein": "faster ore and forge work orders across the realm",
+    "tidecallers": "richer coastal and river fishing pulses",
+    "lanternreed": "richer inland angling pulses",
+    "greenhand": "lush wild-herb bloom pulses",
+    "wayfarers": "10% lower Trade Caravan backing stake",
+}
+
 
 @dataclass(slots=True)
 class GuildState:
@@ -127,6 +148,18 @@ class GuildSim:
 
     def guild_of(self, handle: str) -> GuildSpec:
         return GUILD_SPECS[hash_stable("guild:" + handle) % len(GUILD_SPECS)]
+
+    def active_champion_guild(self) -> str:
+        """Return the reigning Moot champion guild_id (or current leader before the first Moot)."""
+        return self.last_winner or self.lead_guild or ""
+
+    def champion_perk_summary(self) -> str:
+        """Short human-readable summary of the reigning Moot champion's world footprint."""
+        gid = self.active_champion_guild()
+        if not gid or gid not in GUILD_BY_ID:
+            return ""
+        desc = CHAMPION_PERK_DESC.get(gid, "")
+        return f"{GUILD_BY_ID[gid].name} holds the Moot ({desc})" if desc else ""
 
     def member_count(self, guild_id: str) -> int:
         idx = self._ensure_members()

@@ -21,14 +21,20 @@ from core.astral import AstralTidesSim
 from core.currency import Currency, format_copper
 from core.economy import scale_income
 from core.ecology import SEASON_LINES, EcologySim
+from core.explorer_careers import ExplorerCareerSim
+from core.factions import FactionStandingSim
+from core.far_shore_sim import FarShoreSim
+from core.festivals import FestivalSim
 from core.item_market import ItemMarket
-from core.guilds import GuildSim
+from core.guilds import GuildSim, set_active_guilds
 from core.black_market import BlackMarketSim, set_clock_provider as _set_fence_clock
 from core.caravans import CaravanSim
 from core.inn_stations import InnStationsSim
 from core.living_dungeons import LivingDungeonsSim
 from core.blood_moon import BloodMoonSim
+from core.rumors import RumorNetwork
 from core.world_events import WorldEventSim
+from core.world_scars import WorldScarsSim
 from core.work_orders import WorkOrderSim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
@@ -188,6 +194,28 @@ DEFAULT_MONSTER_REACTION_RULES: tuple[MonsterReactionRule, ...] = (
         radius_scale=1.5,
         biome_id="alpine",
         message="Nearby Snow Wolves howl and join the pack!",
+    ),
+    # Obsidian Caldera emergence: Goblins rally when a campmate is attacked
+    MonsterReactionRule(
+        reactor_species="goblin",
+        trigger="attacked",
+        subject_species="goblin",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.4,
+        biome_id="caldera",
+        message="Nearby Goblins shriek and rush to back up their kin!",
+    ),
+    # Far Shore Ember Savannah emergence: Ironhorns stampede together if one is attacked
+    MonsterReactionRule(
+        reactor_species="ironhorn",
+        trigger="attacked",
+        subject_species="ironhorn",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.6,
+        biome_id="far_shore",
+        message="Nearby Ironhorns snort and lower their horns to defend the herd!",
     ),
 )
 
@@ -800,12 +828,24 @@ class EmergenceManager:
             rng=random.Random(None if seed is None else seed + 313373)
         )
         _set_fence_clock(lambda: self.black_market.clock_h)
+        # Regional faction standing, named explorer careers, Far Shore savannah/maritime sim,
+        # spatial rumor network, seasonal festivals, and temporary world-state scars.
+        self.factions: FactionStandingSim = FactionStandingSim()
+        self.careers: ExplorerCareerSim = ExplorerCareerSim()
+        self.far_shore_sim: FarShoreSim = FarShoreSim(
+            rng=random.Random(None if seed is None else seed + 919393)
+        )
+        self.rumors: RumorNetwork = RumorNetwork()
+        self.festivals: FestivalSim = FestivalSim()
+        self.world_scars: WorldScarsSim = WorldScarsSim()
+        set_active_guilds(self.guilds)
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
         self.relationships: list[NPCRelationship] = list(DEFAULT_RELATIONSHIPS)
+        self.rel_affinities: dict[str, float] = {}
         self.mini_arcs: dict[str, NPCMiniArc] = {
             nid: NPCMiniArc(nid, nm, ttl, stgs, stage_idx=0)
             for nid, nm, ttl, stgs in DEFAULT_MINI_ARCS
@@ -869,18 +909,64 @@ class EmergenceManager:
             return ("abundant", "the inn's larder is overflowing with fresh fish and herbs")
         return ("steady", f"the kitchen is stocked up and serving {self.pantry.daily_special}")
 
+    def _pulse_causal_weight(self, cond: WorldPulseCondition) -> float:
+        """Compute a causal weight for `cond` from weather fronts, ecology, astral tides, and Guild Moot winner."""
+        w = 1.0
+        wf = getattr(self, "weather_fronts", None)
+        if wf is not None:
+            soak = float(getattr(wf, "rain_soak", {}).get(cond.biome_id, 0.0))
+            if cond.effect_kind in ("herb_shiny", "brew_quint") and soak >= 0.25:
+                w += 2.2 * min(1.0, soak)
+            for fr in getattr(wf, "fronts", ()):
+                fkind = getattr(fr, "kind", "")
+                if fkind == "early_frost" and cond.pulse_id == "taiga_frostberry":
+                    w += 2.5
+                elif fkind == "heatwave" and cond.effect_kind in ("mine_fast", "ore_rich"):
+                    w += 1.4
+                elif fkind == "coastal_fog" and cond.biome_id in ("coast", "fen"):
+                    w += 1.5
+        eco = getattr(self, "ecology", None)
+        if eco is not None and hasattr(eco, "abundance"):
+            if cond.effect_kind == "bonus_copper" and float(eco.abundance("monster", "raiders")) >= 1.05:
+                w += 1.8
+            elif cond.effect_kind == "fish_fast" and float(eco.abundance("fish", cond.biome_id)) >= 1.0:
+                w += 1.0
+        astral = getattr(self, "astral", None)
+        if astral is not None and hasattr(astral, "current"):
+            snap = astral.current()
+            if snap.dominant_element == "fire" and cond.biome_id in ("caldera", "mesa", "badlands"):
+                w += 1.5
+            elif snap.dominant_element == "water" and cond.effect_kind == "fish_fast":
+                w += 1.5
+            elif snap.dominant_element == "nature" and cond.effect_kind in ("herb_shiny", "brew_quint"):
+                w += 1.5
+            if snap.conjunction == "Solar Conjunction" and cond.biome_id == "caldera":
+                w += 2.0
+            elif snap.conjunction == "Aether Convergence" and cond.effect_kind in ("brew_quint", "ore_rich"):
+                w += 2.0
+        guilds = getattr(self, "guilds", None)
+        if guilds is not None and hasattr(guilds, "active_champion_guild"):
+            champ = guilds.active_champion_guild()
+            if champ == "greenhand" and cond.effect_kind == "herb_shiny":
+                w += 1.6
+            elif champ in ("tidecallers", "lanternreed") and cond.effect_kind == "fish_fast":
+                w += 1.6
+            elif champ in ("ironvein", "deepdelvers") and cond.effect_kind in ("mine_fast", "ore_rich"):
+                w += 1.4
+        return max(0.1, w)
+
     def _roll_world_pulses(self) -> None:
-        """Select 2 distinct regional world conditions across different biomes."""
+        """Select 2 distinct regional world conditions across different biomes, causally weighted by world state."""
         pool = list(WORLD_PULSE_CATALOG)
-        self.rng.shuffle(pool)
         picked: list[WorldPulseCondition] = []
         seen_biomes: set[str] = set()
-        for cond in pool:
-            if cond.biome_id not in seen_biomes:
-                picked.append(cond)
-                seen_biomes.add(cond.biome_id)
-                if len(picked) >= 2:
-                    break
+        while pool and len(picked) < 2:
+            weights = [self._pulse_causal_weight(c) for c in pool]
+            chosen = self.rng.choices(pool, weights=weights, k=1)[0]
+            pool = [c for c in pool if c.biome_id != chosen.biome_id]
+            if chosen.biome_id not in seen_biomes:
+                picked.append(chosen)
+                seen_biomes.add(chosen.biome_id)
         self.active_pulses = picked
 
     def _rotate_visiting_explorer(self, initial: bool = False) -> str | None:
@@ -941,11 +1027,51 @@ class EmergenceManager:
                 return 4
         return 0
 
+    @staticmethod
+    def _rel_key(npc_a: str, npc_b: str) -> str:
+        a, b = sorted((str(npc_a).strip(), str(npc_b).strip()))
+        return f"{a}|{b}"
+
+    def adjust_relationship(self, npc_a: str, npc_b: str, delta: float) -> float:
+        """Nudge pairwise social affinity (`-1.0..+1.0`) between two named NPCs."""
+        if not npc_a or not npc_b or npc_a == npc_b:
+            return 0.0
+        key = self._rel_key(npc_a, npc_b)
+        cur = float(self.rel_affinities.get(key, 0.0))
+        nxt = max(-1.0, min(1.0, round(cur + float(delta), 3)))
+        self.rel_affinities[key] = nxt
+        return nxt
+
+    def relationship_affinity(self, npc_a: str, npc_b: str) -> float:
+        return float(self.rel_affinities.get(self._rel_key(npc_a, npc_b), 0.0))
+
     def sample_relationship_gossip(self, rng: random.Random | None = None) -> str | None:
         if not self.relationships:
             return None
         r = rng or self.rng
-        return r.choice(self.relationships).gossip_line
+        rel = r.choice(self.relationships)
+        aff = self.relationship_affinity(rel.npc_a, rel.npc_b)
+        if aff <= -0.35:
+            return f"{rel.npc_a} and {rel.npc_b} have been frosty with each other lately after a rough tavern wager"
+        if aff >= 0.45:
+            return f"{rel.npc_a} and {rel.npc_b} are thick as thieves lately — {rel.gossip_line[0].lower() + rel.gossip_line[1:]}"
+        return rel.gossip_line
+
+    def _apply_mini_arc_outcome(self, arc: NPCMiniArc) -> None:
+        """Apply a small lasting world/economy outcome whenever an NPC completes their 3-stage project."""
+        nid = arc.npc_id
+        st = self.get_npc_state(nid)
+        st.remember(f"completed {arc.title}", mood_delta=0.22)
+        if nid == "tavern_patron_sable":
+            self.pantry.daily_special = "Sable's Shimmering Twilight Tea"
+            self.pantry.herbs = min(100.0, self.pantry.herbs + 8.0)
+        elif nid == "tavern_patron_doran" and hasattr(self.market, "stock") and "ore" in self.market.stock:
+            self.market.stock["ore"] = float(self.market.stock["ore"]) + 1.0
+        elif nid == "tavern_patron_tomas":
+            self.pantry.fish = min(100.0, self.pantry.fish + 8.0)
+        elif nid == "tavern_patron_lyra":
+            for pid, _pname in TAVERN_GAMERS:
+                self.get_npc_state(pid).remember("heard Lyra's new Shattered Keep ballad", mood_delta=0.08)
 
     def sample_world_pulse_rumor(self, rng: random.Random | None = None) -> str | None:
         if not self.active_pulses:
@@ -1054,6 +1180,19 @@ class EmergenceManager:
                 ("Roadwatch Contract", "Doran", f"Clear {qty} {noun} threatening the trade roads."),
                 ("Frontier Watch", "Bramwell", f"Subdue {qty} {noun} so travelers can reach Crownwatch safely."),
             ])
+            reward_mult = 1.0
+            infested = self.living_dungeons.infested_dungeons() if hasattr(self.living_dungeons, "infested_dungeons") else []
+            if infested:
+                top_d = infested[0]
+                qty = max(qty, 5)
+                noun = "aggressive monsters"
+                title = f"Purge {top_d.name}"
+                author = "Captain Vane"
+                desc = (
+                    f"Infestation in {top_d.name} is spilling onto nearby roads. "
+                    f"Defeat {qty} {noun} to thin the threat."
+                )
+                reward_mult = 1.35
             return Quest(
                 quest_id=f"notice_hunt_{seq}_{qty}",
                 template_id="notice_hunt",
@@ -1067,7 +1206,7 @@ class EmergenceManager:
                 turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
                 repeatable=True,
                 status="available",
-                reward_copper=scale_income(22 + qty * 18),
+                reward_copper=scale_income(int((22 + qty * 18) * reward_mult)),
                 xp_reward=25 + qty * 15,
                 objectives=[
                     QuestObjective(
@@ -1324,8 +1463,18 @@ class EmergenceManager:
         ok, msg, q = quest_log.turn_in(quest_id, currency=currency)
         if not ok or q is None:
             return False, msg, q
+        bonus_mult = self.factions.notice_reward_multiplier()
+        if bonus_mult > 1.0 and q.reward_copper > 0:
+            extra = max(1, int(round(q.reward_copper * (bonus_mult - 1.0))))
+            currency.add(extra)
+        _, f_line = self.factions.adjust("crownwatch", 4, reason=f"completed '{q.title}'")
+        if f_line and self.history is not None:
+            self.history.record(f_line, category="world", importance=2)
         self.last_claimed_xp = q.xp_reward
-        self.record_event(f"You completed {q.giver}'s quest '{q.title}' for {format_copper(q.reward_copper)}")
+        self.record_event(
+            f"You completed {q.giver}'s quest '{q.title}' for {format_copper(q.reward_copper)}",
+            origin_biome="valley",
+        )
         self.ensure_notices(quest_log)
         return True, msg, q
 
@@ -1397,10 +1546,14 @@ class EmergenceManager:
                 "species": species_name,
                 "size_cm": round(float(size_cm), 1),
             }
+            if prev_cm > 0.0 and handle != "You":
+                for line in self.careers.note_fish_record(handle, species_name):
+                    if self.history is not None:
+                        self.history.record(line, category="gathering", importance=1)
             return (prev_cm > 0.0), prev_cm
         return False, prev_cm
 
-    def record_event(self, text: str, category: str = "world") -> None:
+    def record_event(self, text: str, category: str = "world", origin_biome: str = "valley") -> None:
         clean = text.strip()
         if not clean:
             return
@@ -1409,13 +1562,18 @@ class EmergenceManager:
         self.world_events.append(clean)
         if len(self.world_events) > MAX_WORLD_EVENTS:
             self.world_events = self.world_events[-MAX_WORLD_EVENTS:]
+        self.rumors.post(clean, origin_biome=origin_biome)
         if self.history is not None:
             self.history.record(clean, category=category)
 
-    def sample_rumor(self, rng: random.Random | None = None) -> str | None:
+    def sample_rumor(self, rng: random.Random | None = None, biome_id: str | None = None) -> str | None:
+        r = rng or self.rng
+        if self.rumors.packets:
+            pkt = self.rumors.sample_for_biome(biome_id, rng=r)
+            if pkt:
+                return pkt
         if not self.world_events:
             return None
-        r = rng or self.rng
         # Bias gently toward the 8 most recent events so world gossip feels timely!
         recent_slice = self.world_events[-8:]
         return r.choice(recent_slice)
@@ -1493,7 +1651,8 @@ class EmergenceManager:
 
             game = self.rng.choice(("Poker Dice", "Tavern Darts"))
             max_stake = min(st_a.purse_copper, st_b.purse_copper)
-            desired = self.rng.choice((20, 40, 60))
+            fest_mult = self.festivals.tavern_stake_multiplier()
+            desired = int(round(self.rng.choice((20, 40, 60)) * fest_mult))
             wager = max(10, min(desired, max_stake))
 
             # Slight mood edge in skill/focus (stronger in Darts than in chance-heavy Poker Dice)
@@ -1512,6 +1671,7 @@ class EmergenceManager:
             l_st.adjust_purse(-wager)
             w_st.remember(f"won {wager}c off {l_name} at {game}", mood_delta=0.18)
             l_st.remember(f"lost {wager}c to {w_name} at {game}", mood_delta=-0.16)
+            self.adjust_relationship(w_name, l_name, -0.06 if wager >= 40 else -0.02)
             self._patron_streaks[w_id] = self._patron_streaks.get(w_id, 0) + 1
             self._patron_streaks[l_id] = 0
             streak = self._patron_streaks[w_id]
@@ -1546,6 +1706,7 @@ class EmergenceManager:
                 for pid, _pname in TAVERN_GAMERS:
                     if pid != w_id:
                         self.get_npc_state(pid).remember(f"had a free mug on {w_name}'s tab", mood_delta=0.12)
+                        self.adjust_relationship(w_name, _pname, 0.08)
                 events.append(f"{w_name} hit a {streak}-win streak at {game} and bought a round for The Pinecrest Inn")
 
             # Reaction 2: Bust-out -> loser pawns a keepsake or posts a personal Notice Board favor
@@ -1588,6 +1749,7 @@ class EmergenceManager:
                 arc = self.rng.choice(list(self.mini_arcs.values()))
                 completed, ev = arc.advance()
                 if completed and ev:
+                    self._apply_mini_arc_outcome(arc)
                     self.record_event(ev)
                     new_events.append(ev)
 
@@ -1630,7 +1792,11 @@ class EmergenceManager:
 
         # 8a3. Living Dungeons & Off-Screen Delving (updates saturation/infestation & lost relics in ItemMarket).
         for cat, line in self.living_dungeons.tick_hours(
-            dt_game_hours, item_market=self.item_market, virtual_explorers=self.virtual_explorers
+            dt_game_hours,
+            item_market=self.item_market,
+            virtual_explorers=self.virtual_explorers,
+            ecology=self.ecology,
+            guilds=self.guilds,
         ):
             if self.history is not None:
                 self.history.record(line, category=cat)
@@ -1690,6 +1856,7 @@ class EmergenceManager:
             market=self.market,
             ecology=self.ecology,
             weather_fronts=self.weather_fronts,
+            living_dungeons=self.living_dungeons,
         ):
             if self.history is not None:
                 self.history.record(notice, category="economy", importance=2)
@@ -1705,6 +1872,34 @@ class EmergenceManager:
         for cat, line in self.world_event_sim.tick_hours(dt_game_hours):
             if self.history is not None:
                 self.history.record(line, category=cat, importance=3)
+            # Record named explorer career milestones & physical battlefield scars on boss resolution
+            if "slain" in line or "fell" in line or "defeated" in line or "wiped" in line or "routed" in line:
+                spec = getattr(self.world_event_sim, "spec", None)
+                if spec is not None:
+                    is_wipe = ("wiped" in line) or ("routed" in line)
+                    bx, bz = getattr(spec, "boss_pos", (0.0, 0.0))
+                    self.world_scars.add_scar(
+                        "world_boss_wipe" if is_wipe else "world_boss_victory",
+                        biome_id="badlands" if spec.event_id == "ogre_warlord" else "alpine",
+                        x=float(bx),
+                        z=float(bz),
+                        label=spec.title,
+                    )
+                    if not is_wipe and hasattr(self.world_event_sim, "state"):
+                        party = list(getattr(self.world_event_sim.state, "party", ()) or ())
+                        for c_line in self.careers.note_world_boss_victory(party, boss_title=spec.title):
+                            if self.history is not None:
+                                self.history.record(c_line, category="world", importance=2)
+
+        # 8i. Seasonal festivals, Far Shore savannah/maritime sim, spatial rumor propagation, & world scars.
+        for f_line in self.festivals.tick_hours(dt_game_hours, calendar=cal, market=self.market):
+            self.record_event(f_line, category="world", origin_biome="crownwatch")
+            new_events.append(f_line)
+        for fs_line in self.far_shore_sim.tick_hours(dt_game_hours, season=season):
+            if self.history is not None:
+                self.history.record(fs_line, category="travel")
+        self.rumors.tick_hours(dt_game_hours)
+        self.world_scars.tick_hours(dt_game_hours)
 
         return new_events
 
@@ -1791,6 +1986,9 @@ class EmergenceManager:
 
         # Diurnal vs. nocturnal critter rhythm (butterflies/squirrels rest longer at night; fireflies/moths dance livelier!)
         is_night = phase_name in ("NIGHT", "SUNSET")
+        rain_boost = False
+        if hasattr(self, "weather_fronts") and self.weather_fronts is not None:
+            rain_boost = any(float(v) >= 0.35 for v in getattr(self.weather_fronts, "rain_soak", {}).values())
         for m in nearby:
             if m.engaged or not hasattr(m, "_wander_wait"):
                 continue
@@ -1800,6 +1998,10 @@ class EmergenceManager:
             elif is_night and m.species_id in ("firefly", "glow_moth"):
                 if m._wander_wait > 1.0:
                     m._wander_wait = 0.4
+            elif rain_boost and m.species_id in ("frog", "firefly"):
+                if m._wander_wait > 0.8:
+                    m._wander_wait = 0.35
+                    nudges += 1
 
         for prey_sp, pred_sp, frad in flee_pairs:
             frad2 = frad * frad
@@ -1823,45 +2025,44 @@ class EmergenceManager:
                             nudges += 1
                         break
 
-        # Curious Taiga Bears occasionally wander over to sniff nearby player campfires!
+        # Curious Taiga Bears (and nocturnal Fen Wisps/Moths) drift toward nearby player campfires!
         if campfires:
-            for bear in nearby:
-                if bear.species_id != "bear" or getattr(bear, "engaged", False):
+            for m in nearby:
+                if getattr(m, "engaged", False) or not hasattr(m, "_wander_x"):
                     continue
-                for cx, _cy, cz in campfires:
-                    dist = math.hypot(bear.x - cx, bear.z - cz)
-                    if 3.6 < dist <= 16.0 and hasattr(bear, "_wander_x"):
-                        # Approach to ~2.8u from the warm campfire to sniff
-                        ux = (bear.x - cx) / dist
-                        uz = (bear.z - cz) / dist
-                        bear._wander_x = cx + ux * 2.8
-                        bear._wander_z = cz + uz * 2.8
-                        bear._wander_wait = 0.0
-                        nudges += 1
-                        break
+                if m.species_id == "bear" or (is_night and m.species_id in ("glow_moth", "firefly")):
+                    for cx, _cy, cz in campfires:
+                        dist = math.hypot(m.x - cx, m.z - cz)
+                        if 3.6 < dist <= 16.0:
+                            ux = (m.x - cx) / dist
+                            uz = (m.z - cz) / dist
+                            m._wander_x = cx + ux * 2.8
+                            m._wander_z = cz + uz * 2.8
+                            m._wander_wait = 0.0
+                            nudges += 1
+                            break
 
-        # Herd co-location (2 Hz, <=35u): horses naturally stay loosely co-located (~4-11u apart) without clumping!
-        horses = [m for m in nearby if m.species_id == "brown_horse" and not m.engaged]
-        if len(horses) >= 2:
-            for i, ha in enumerate(horses):
-                for hb in horses[i + 1 :]:
-                    dx = hb.x - ha.x
-                    dz = hb.z - ha.z
-                    dist = math.hypot(dx, dz)
-                    if dist > 11.5 and hasattr(ha, "_wander_x"):
-                        # Gently nudge the further horse back toward a grazing spot ~5-7u from its companion
-                        ux, uz = dx / dist, dz / dist
-                        ha._wander_x = hb.x - ux * 6.0
-                        ha._wander_z = hb.z - uz * 6.0
-                        ha._wander_wait = min(ha._wander_wait, 0.4)
-                        nudges += 1
-                    elif 0.1 < dist < 3.4 and hasattr(ha, "_wander_x"):
-                        # Give each other comfortable grazing room so they don't stand right on top of each other
-                        ux, uz = dx / dist, dz / dist
-                        ha._wander_x = ha.x - ux * 3.8
-                        ha._wander_z = ha.z - uz * 3.8
-                        ha._wander_wait = min(ha._wander_wait, 0.4)
-                        nudges += 1
+        # Herd co-location (2 Hz, <=35u): horses & Far Shore ironhorns stay loosely co-located without clumping!
+        for herd_sp in ("brown_horse", "ironhorn"):
+            herd = [m for m in nearby if m.species_id == herd_sp and not m.engaged]
+            if len(herd) >= 2:
+                for i, ha in enumerate(herd):
+                    for hb in herd[i + 1 :]:
+                        dx = hb.x - ha.x
+                        dz = hb.z - ha.z
+                        dist = math.hypot(dx, dz)
+                        if dist > 11.5 and hasattr(ha, "_wander_x"):
+                            ux, uz = dx / dist, dz / dist
+                            ha._wander_x = hb.x - ux * 6.0
+                            ha._wander_z = hb.z - uz * 6.0
+                            ha._wander_wait = min(ha._wander_wait, 0.4)
+                            nudges += 1
+                        elif 0.1 < dist < 3.4 and hasattr(ha, "_wander_x"):
+                            ux, uz = dx / dist, dz / dist
+                            ha._wander_x = ha.x - ux * 3.8
+                            ha._wander_z = ha.z - uz * 3.8
+                            ha._wander_wait = min(ha._wander_wait, 0.4)
+                            nudges += 1
 
         return nudges
 
@@ -1893,8 +2094,15 @@ class EmergenceManager:
             "black_market": self.black_market.to_dict(),
             "world_event_director": self.world_event_sim.to_dict(),
             "blood_moon": self.blood_moon.to_dict(),
+            "factions": self.factions.to_dict(),
+            "careers": self.careers.to_dict(),
+            "far_shore_sim": self.far_shore_sim.to_dict(),
+            "rumors": self.rumors.to_dict(),
+            "festivals": self.festivals.to_dict(),
+            "world_scars": self.world_scars.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
+            "rel_affinities": {str(k): round(float(v), 3) for k, v in self.rel_affinities.items() if abs(float(v)) >= 0.01},
         }
 
     def load_dict(self, data: Any) -> None:
@@ -1957,6 +2165,13 @@ class EmergenceManager:
         self.black_market.load_dict(data.get("black_market"))
         self.world_event_sim.load_dict(data.get("world_event_director"))
         self.blood_moon.load_dict(data.get("blood_moon"))
+        self.factions.load_dict(data.get("factions"))
+        self.careers.load_dict(data.get("careers"))
+        self.far_shore_sim.load_dict(data.get("far_shore_sim"))
+        self.rumors.load_dict(data.get("rumors"))
+        self.festivals.load_dict(data.get("festivals"))
+        self.world_scars.load_dict(data.get("world_scars"))
+        set_active_guilds(self.guilds)
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):
             for k in _SAVED_ACCUMS:
@@ -1973,6 +2188,13 @@ class EmergenceManager:
                         self._patron_streaks[str(k)] = iv
                 except (TypeError, ValueError):
                     pass
+
+        raw_aff = data.get("rel_affinities")
+        self.rel_affinities = {}
+        if isinstance(raw_aff, dict):
+            for k, v in raw_aff.items():
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    self.rel_affinities[str(k)] = max(-1.0, min(1.0, float(v)))
 
         raw_seq = data.get("notice_seq")
         if isinstance(raw_seq, (int, float)) and not isinstance(raw_seq, bool):

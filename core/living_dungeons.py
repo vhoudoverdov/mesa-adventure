@@ -24,6 +24,7 @@ CLEAR_DEED_PER_TIER = 3.0   # guild deed points each crew member banks for a cle
 RETREAT_DEED = 1.0
 DELVE_INTERVAL_HOURS = 5.5
 MAX_STEPS_PER_TICK = 72
+INFESTATION_SPILLOVER_THRESHOLD = 1.35
 
 
 @dataclass(frozen=True)
@@ -302,6 +303,28 @@ class LivingDungeonsSim:
         except Exception:
             return None
 
+    def infested_dungeons(self, threshold: float = INFESTATION_SPILLOVER_THRESHOLD) -> list[DungeonSpec]:
+        """Return all dungeons whose infestation has crossed the spillover threshold."""
+        out: list[DungeonSpec] = []
+        for spec in DUNGEON_SPECS:
+            st = self.states.get(spec.dungeon_id)
+            if st is not None and st.infestation >= threshold:
+                out.append(spec)
+        out.sort(key=lambda sp: -self.states[sp.dungeon_id].infestation)
+        return out
+
+    def biome_infestation_pressure(self, biome_id: str) -> float:
+        """Return spillover danger (`0.0..1.0`) from infested dungeons adjacent to `biome_id`."""
+        peak = 0.0
+        for spec in DUNGEON_SPECS:
+            if spec.adjacent_biome != biome_id:
+                continue
+            st = self.states.get(spec.dungeon_id)
+            if st is not None and st.infestation >= INFESTATION_SPILLOVER_THRESHOLD:
+                span = max(0.01, 1.50 - INFESTATION_SPILLOVER_THRESHOLD)
+                peak = max(peak, _clamp((st.infestation - INFESTATION_SPILLOVER_THRESHOLD) / span, 0.15, 1.0))
+        return peak
+
     # --- Hourly simulation ----------------------------------------------------------------------------------
     def tick_hours(
         self,
@@ -309,6 +332,8 @@ class LivingDungeonsSim:
         *,
         item_market: Any | None = None,
         virtual_explorers: Any | None = None,
+        ecology: Any | None = None,
+        guilds: Any | None = None,
     ) -> list[tuple[str, str]]:
         """Advance dungeon pressure and run occasional off-screen delving expeditions.
 
@@ -327,12 +352,25 @@ class LivingDungeonsSim:
             st.loot_saturation = _clamp(st.loot_saturation + 0.007 * quiet_factor * h, 0.55, 1.60)
             st.infestation = _clamp(st.infestation + 0.006 * quiet_factor * h, 0.55, 1.50)
 
+        # Infestation spillover: severely infested dungeons push raider pressure into the overworld ecology.
+        if ecology is not None and hasattr(ecology, "pools"):
+            infested = self.infested_dungeons()
+            if infested:
+                raider_pool = ecology.pools.get("monster:raiders")
+                if raider_pool is not None and hasattr(raider_pool, "count") and hasattr(raider_pool, "cap"):
+                    spill = min(0.03 * len(infested) * h, 0.4)
+                    raider_pool.count = min(float(raider_pool.cap) * 1.15, float(raider_pool.count) + spill)
+
         events: list[tuple[str, str]] = []
+        delve_interval = DELVE_INTERVAL_HOURS
+        if guilds is not None and hasattr(guilds, "active_champion_guild"):
+            if guilds.active_champion_guild() == "deepdelvers":
+                delve_interval *= 0.88
         self._delve_accum += h
         delve_budget = max(1, steps) if steps > 0 else 1
         runs = 0
-        while self._delve_accum >= DELVE_INTERVAL_HOURS and runs < delve_budget:
-            self._delve_accum -= DELVE_INTERVAL_HOURS
+        while self._delve_accum >= delve_interval and runs < delve_budget:
+            self._delve_accum -= delve_interval
             runs += 1
             ev = self._run_offscreen_delve(item_market=item_market, virtual_explorers=virtual_explorers)
             if ev is not None:

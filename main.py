@@ -373,11 +373,13 @@ class MesaUrsinaApp:
         _vendors.set_guild_rank_provider(self._guild_ranks)
         from core.ecology import set_active_ecology
         from core.astral import set_active_astral
+        from core.guilds import set_active_guilds
         from core.living_dungeons import set_active_living_dungeons
         from core.weather_fronts import set_active_weather_fronts
 
         set_active_ecology(self.profile.emergence.ecology)
         set_active_astral(self.profile.emergence.astral)
+        set_active_guilds(self.profile.emergence.guilds)
         set_active_living_dungeons(self.profile.emergence.living_dungeons)
         set_active_weather_fronts(self.profile.emergence.weather_fronts)
         self.combat.emergence = self.profile.emergence
@@ -821,6 +823,7 @@ class MesaUrsinaApp:
         self.tab_focus = self._build_tab_focus()
         self.mmo = MMOSimulator(self.world_data)
         self.mmo.emergence = self.profile.emergence
+        self.profile.emergence.careers.sync_to_mmo(self.mmo)
         self.mmo_vis = MMOVisuals(self.mmo)
 
         # Restore previously pitched player camps from save file!
@@ -4809,7 +4812,13 @@ class MesaUrsinaApp:
             caster_name="Forestman",
         )
         self._sync_character_stats()
-        self.profile.emergence.record_event("A traveler paid the Toll of the Greenwood to Forestmen scouts in Dark Forest")
+        _, _gw_line = self.profile.emergence.factions.adjust("greenwood", 5, reason="paid the Toll of the Greenwood")
+        if _gw_line:
+            self.world_history.record(_gw_line, category="world", importance=2)
+        self.profile.emergence.record_event(
+            "A traveler paid the Toll of the Greenwood to Forestmen scouts in Dark Forest",
+            origin_biome="dark_forest",
+        )
         self.mmo.push_dialogue(
             "Forestman Scout",
             "Dark Forest",
@@ -4839,13 +4848,19 @@ class MesaUrsinaApp:
         self.fence_fee_ui.open()
 
     def _pay_fence_fee(self) -> None:
-        if not self.profile.currency.spend(FENCE_FEE_COPPER):
+        from core.black_market import door_fee_copper
+
+        fee = door_fee_copper(self.profile.emergence.factions)
+        if not self.profile.currency.spend(fee):
             self._refuse_fence_fee()
             return
         self.inventory_ui.refresh_currency()
         bm = self.profile.emergence.black_market
         bm.pay_fee(self.time_of_day)
-        bm.purse.add(FENCE_FEE_COPPER)
+        bm.purse.add(fee)
+        _, _gw_line = self.profile.emergence.factions.adjust("greenwood", 3, reason="visited the Greenwood Fence")
+        if _gw_line:
+            self.world_history.record(_gw_line, category="world", importance=2)
         self.persist()
         self._open_fence_trade()
 
@@ -4856,7 +4871,12 @@ class MesaUrsinaApp:
         bm = self.profile.emergence.black_market
         stop = str(getattr(self.world_data, "jester_stop_label", "") or "")
         self.mmo.push_dialogue(FENCE_NAME, "Hollow Tree Fortress", bm.remark(stop_label=stop), rgb=(226, 214, 168))
-        session = FenceTradeSession(bm, self.profile.inventory, self.profile.currency)
+        session = FenceTradeSession(
+            bm,
+            self.profile.inventory,
+            self.profile.currency,
+            factions=self.profile.emergence.factions,
+        )
         self._present_trade_session(session)
 
     def _refuse_forestman_toll(self) -> None:
