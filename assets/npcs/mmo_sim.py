@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import random
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 
 from assets.npcs.explorer_gear import ExplorerGear, build_explorer_gear
@@ -978,6 +978,12 @@ class SimulatedPlayer:
     event_linger: float = -1.0  # >= 0: dismissed; seconds left before they vanish and reappear back home
     event_combat_timer: float = 0.0  # > 0: actively fighting a world boss (see `update_world_event_combat`)
     skirmish_timer: float = 0.0  # > 0: fighting a Blood Moon undead (frozen for normal roaming; see `update_skirmishes`)
+    outpost_hold: bool = False  # True while participating in a live Frontier Outpost skirmish
+    outpost_home: tuple[float, float] | None = None
+    skirmish_hp: int = 0
+    skirmish_max_hp: int = 0
+    skirmish_hit_flash: float = 0.0
+    skirmish_heal_flash: float = 0.0
     fight_swing: bool = False    # in striking range: the rig plays its weapon-swing pose
     fight_cooldown: float = 0.0  # seconds until this explorer's next scripted strike
     active_emote: str | None = None
@@ -1668,6 +1674,59 @@ class MMOSimulator:
         sp.state_timer = 0.0
         sp.state_duration = 1.5
 
+    def attach_outpost_skirmish(
+        self,
+        handles: Collection[str],
+        staging_positions: list[tuple[float, float, float]],
+    ) -> list[SimulatedPlayer]:
+        """Rally available named explorers from `handles` into a live Frontier Outpost skirmish."""
+        chosen: list[SimulatedPlayer] = []
+        by_handle = {sp.profile.handle: sp for sp in self.players}
+        for idx, h in enumerate(handles):
+            sp = by_handle.get(str(h))
+            if sp is None or sp.in_tavern or sp.event_hold or sp.event_away:
+                continue
+            if not sp.outpost_hold:
+                sp.outpost_home = (sp.x, sp.z)
+                sp.outpost_hold = True
+                if idx < len(staging_positions):
+                    sx, sz, fdeg = staging_positions[idx]
+                    sx, sz = self._snap_to_clear_ground(sx, sz, radius=0.35)
+                    gy, _ = self.world.sample_ground(sx, sz)
+                    sp.x, sp.y, sp.z = sx, gy, sz
+                    sp.ground_y = gy
+                    sp.facing_deg = fdeg
+            sp.active_emote = None
+            sp.sit_progress = 0.0
+            sp.state = "idle"
+            chosen.append(sp)
+        return chosen
+
+    def release_outpost_skirmish(self, handles: Collection[str] | None = None, *, send_home: bool = False) -> None:
+        """Release explorers from a live Frontier Outpost skirmish back to normal roaming."""
+        target = None if handles is None else set(handles)
+        for sp in self.players:
+            if not sp.outpost_hold:
+                continue
+            if target is not None and sp.profile.handle not in target:
+                continue
+            if send_home and sp.outpost_home is not None:
+                hx, hz = sp.outpost_home
+                gy, _ = self.world.sample_ground(hx, hz)
+                sp.x, sp.y, sp.z = hx, gy, hz
+                sp.ground_y = gy
+            sp.outpost_hold = False
+            sp.outpost_home = None
+            sp.skirmish_hp = 0
+            sp.skirmish_max_hp = 0
+            sp.skirmish_hit_flash = 0.0
+            sp.skirmish_heal_flash = 0.0
+            sp.fight_swing = False
+            sp.speed_ratio = 0.0
+            sp.state = "idle"
+            sp.state_timer = 0.0
+            sp.state_duration = 2.0
+
     def push_chat(self, msg: ChatMessage) -> None:
         self.chat_log.append(msg)
         self.chat_revision = int(getattr(self, "chat_revision", 0)) + 1
@@ -2083,6 +2142,8 @@ class MMOSimulator:
                     continue
                 sp.speed_ratio = 0.0
                 sp.fight_swing = False
+                continue
+            if sp.outpost_hold:  # live Frontier Outpost skirmish: `FrontierSkirmishSession` drives the body
                 continue
             if sp.skirmish_timer > 0.0:  # fighting a Blood Moon undead: `update_skirmishes` drives the body
                 sp.skirmish_timer = max(0.0, sp.skirmish_timer - dt)

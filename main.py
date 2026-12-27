@@ -128,10 +128,13 @@ from core.merc_errand import (
     MercErrand,
     auction_claim_summary,
     auction_errand_fee,
+    errand_duration,
     errand_fee,
     format_clock,
     in_combat,
     is_outdoors,
+    jobs_claim_summary,
+    jobs_errand_fee,
     merc_free_bag_slots,
     package_errand_fee,
 )
@@ -865,6 +868,8 @@ class MesaUrsinaApp:
         self._world_event_timer: float = 0.0
         self._blood_requests: list = []  # `core.blood_moon.SpawnRequest`s rolled by the clock, placed in the overworld
         self._world_event_rev: int = -1
+        self._outpost_skirmishes: dict[str, Any] = {}
+        self._skirmish_proj_ents: dict[int, Any] = {}
         self.time_speed_idx: int = 0
         self.elapsed: float = 0.0
         self.fps_ema: float = 60.0
@@ -1255,13 +1260,21 @@ class MesaUrsinaApp:
             global_block = f"{nm} can't leave during combat."
 
         single_opts: list[ErrandOption] = []
+        pkg_tasks: list[str] = []
+        pkg_quest_count = 0
+        pkg_other_units = 0
 
         ready_quests = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
         if ready_quests:
             q_fee = errand_fee([q.reward_copper for q in ready_quests])
+            q_dur = errand_duration(len(ready_quests), kind="quests")
             can_pay = self.profile.currency.can_afford(q_fee)
             ok = global_block is None and can_pay
-            sub = global_block or ("Not enough coin" if not can_pay else "Turn in completed quests for rewards & XP")
+            sub = global_block or (
+                "Not enough coin"
+                if not can_pay
+                else f"Turn in {len(ready_quests)} quest{'s' if len(ready_quests) != 1 else ''} for rewards & XP (~{format_clock(q_dur)})"
+            )
             single_opts.append(
                 ErrandOption(
                     key="quests",
@@ -1272,12 +1285,17 @@ class MesaUrsinaApp:
                     enabled=ok,
                 )
             )
+            pkg_tasks.append("quests")
+            pkg_quest_count = len(ready_quests)
 
         ah = self.profile.emergence.item_market.auction
+        ah_slots_needed = 0
         if ah.claims:
             ah_copper, ah_items, ah_slots = auction_claim_summary(ah.claims)
             ah_fee = auction_errand_fee(ah.claims)
             if ah_fee > 0:
+                ah_slots_needed = ah_slots
+                ah_dur = errand_duration(1, kind="auction")
                 free_slots = merc_free_bag_slots(merc)
                 has_space = free_slots >= ah_slots
                 can_pay = self.profile.currency.can_afford(ah_fee)
@@ -1289,11 +1307,11 @@ class MesaUrsinaApp:
                 elif not can_pay:
                     sub = "Not enough coin"
                 elif ah_copper > 0 and ah_items > 0:
-                    sub = f"Collect {format_copper(ah_copper)} & {ah_items} item{'s' if ah_items != 1 else ''} into merc bag"
+                    sub = f"Collect {format_copper(ah_copper)} & {ah_items} item{'s' if ah_items != 1 else ''} (~{format_clock(ah_dur)})"
                 elif ah_items > 0:
-                    sub = f"Collect {ah_items} item{'s' if ah_items != 1 else ''} into merc bag"
+                    sub = f"Collect {ah_items} item{'s' if ah_items != 1 else ''} into merc bag (~{format_clock(ah_dur)})"
                 else:
-                    sub = f"Collect {format_copper(ah_copper)} in auction proceeds"
+                    sub = f"Collect {format_copper(ah_copper)} in auction proceeds (~{format_clock(ah_dur)})"
                 single_opts.append(
                     ErrandOption(
                         key="auction",
@@ -1304,18 +1322,61 @@ class MesaUrsinaApp:
                         enabled=ok,
                     )
                 )
+                pkg_tasks.append("auction")
+                pkg_other_units += 1
+
+        em_jobs = self.profile.emergence
+        j_orders, j_supply, j_caravan, j_copper, j_slots = jobs_claim_summary(em_jobs.work_orders, em_jobs.caravans)
+        j_fee = jobs_errand_fee(em_jobs.work_orders, em_jobs.caravans)
+        j_slots_needed = 0
+        if j_fee > 0:
+            j_slots_needed = j_slots
+            j_units = j_orders + j_supply + j_caravan
+            j_dur = errand_duration(j_units, kind="jobs")
+            free_slots = merc_free_bag_slots(merc)
+            has_space = free_slots >= j_slots
+            can_pay = self.profile.currency.can_afford(j_fee)
+            ok = global_block is None and has_space and can_pay
+            job_bits: list[str] = []
+            if j_orders > 0:
+                job_bits.append(f"{j_orders} commission{'s' if j_orders != 1 else ''}")
+            if j_supply > 0:
+                job_bits.append("supply run")
+            if j_caravan > 0:
+                job_bits.append(f"caravan ({format_copper(j_copper)})" if j_copper > 0 else "caravan")
+            if global_block is not None:
+                sub = global_block
+            elif not has_space:
+                sub = f"Needs {j_slots} free merc bag slot{'s' if j_slots != 1 else ''} ({free_slots} free)"
+            elif not can_pay:
+                sub = "Not enough coin"
+            else:
+                sub = "Collect " + ", ".join(job_bits) + f" (~{format_clock(j_dur)})"
+            single_opts.append(
+                ErrandOption(
+                    key="jobs",
+                    title="Collect commissions & runs",
+                    cost_copper=j_fee,
+                    fee_copper=j_fee,
+                    subtitle=sub,
+                    enabled=ok,
+                )
+            )
+            pkg_tasks.append("jobs")
+            pkg_other_units += j_units
 
         due_leases = self._leases_due()
         if due_leases:
             rents = [SEASON_RENT_COPPER] * len(due_leases)
             r_fee = errand_fee(rents)
             r_total = sum(rents) + r_fee
+            r_dur = errand_duration(1, kind="rent")
             can_pay = self.profile.currency.can_afford(r_total)
             ok = global_block is None and can_pay
             sub = global_block or (
                 "Not enough coin"
                 if not can_pay
-                else f"Pay Bramwell's rent ({format_copper(sum(rents))} + {format_copper(r_fee)} fee)"
+                else f"Pay Bramwell's rent ({format_copper(sum(rents))} + {format_copper(r_fee)} fee, ~{format_clock(r_dur)})"
             )
             single_opts.append(
                 ErrandOption(
@@ -1327,37 +1388,41 @@ class MesaUrsinaApp:
                     enabled=ok,
                 )
             )
+            pkg_tasks.append("rent")
+            pkg_other_units += 1
 
         options = list(single_opts)
         if len(single_opts) >= 2:
             pkg_fee = package_errand_fee([o.fee_copper for o in single_opts])
             rent_principal = sum(o.cost_copper - o.fee_copper for o in single_opts)
             pkg_total = rent_principal + pkg_fee
-            ah_space_block = next(
-                (
-                    o.subtitle
-                    for o in single_opts
-                    if o.key == "auction"
-                    and not o.enabled
-                    and global_block is None
-                    and self.profile.currency.can_afford(o.cost_copper)
-                ),
-                None,
+            pkg_dur = errand_duration(
+                pkg_quest_count,
+                kind="all",
+                tasks=tuple(pkg_tasks),
+                other_units=pkg_other_units,
+            )
+            total_slots_needed = ah_slots_needed + j_slots_needed
+            free_slots = merc_free_bag_slots(merc)
+            bag_space_block = (
+                f"Needs {total_slots_needed} free merc bag slot{'s' if total_slots_needed != 1 else ''} ({free_slots} free)"
+                if total_slots_needed > free_slots
+                else None
             )
             can_pay = self.profile.currency.can_afford(pkg_total)
-            ok = global_block is None and ah_space_block is None and can_pay
+            ok = global_block is None and bag_space_block is None and can_pay
             if global_block is not None:
                 sub = global_block
-            elif ah_space_block is not None:
-                sub = ah_space_block
+            elif bag_space_block is not None:
+                sub = bag_space_block
             elif not can_pay:
                 sub = "Not enough coin"
             else:
                 saved = sum(o.fee_copper for o in single_opts) - pkg_fee
                 if saved > 0:
-                    sub = f"All {len(single_opts)} tasks in one trip (save {format_copper(saved)})"
+                    sub = f"All {len(single_opts)} tasks in one trip (save {format_copper(saved)}, ~{format_clock(pkg_dur)})"
                 else:
-                    sub = f"All {len(single_opts)} tasks in one trip"
+                    sub = f"All {len(single_opts)} tasks in one trip (~{format_clock(pkg_dur)})"
             options.append(
                 ErrandOption(
                     key="all",
@@ -1402,20 +1467,25 @@ class MesaUrsinaApp:
             self.set_toast(opt.subtitle or "Your mercenary can't run errands right now.", 3.0)
             return
 
-        include = {"quests", "auction", "rent"} if key == "all" else {key}
+        include = {"quests", "auction", "rent", "jobs"} if key == "all" else {key}
         first = merc.name.split()[0]
 
         ready_quests = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"] if "quests" in include else []
         ah = self.profile.emergence.item_market.auction
         has_ah = ("auction" in include) and bool(ah.claims)
+        em = self.profile.emergence
+        j_orders, j_supply, j_caravan, _j_copper, j_slots = (
+            jobs_claim_summary(em.work_orders, em.caravans) if "jobs" in include else (0, 0, 0, 0, 0)
+        )
+        has_jobs = (j_orders + j_supply + j_caravan) > 0
         due_leases = self._leases_due() if "rent" in include else []
 
-        if has_ah:
-            _c, _n, ah_slots = auction_claim_summary(ah.claims)
+        needed_slots = (auction_claim_summary(ah.claims)[2] if has_ah else 0) + (j_slots if has_jobs else 0)
+        if needed_slots > 0:
             free_slots = merc_free_bag_slots(merc)
-            if free_slots < ah_slots:
+            if free_slots < needed_slots:
                 self.set_toast(
-                    f"{first} needs {ah_slots} free bag slot{'s' if ah_slots != 1 else ''} to collect auction items.",
+                    f"{first} needs {needed_slots} free bag slot{'s' if needed_slots != 1 else ''} to collect those items.",
                     3.2,
                 )
                 self._sync_errand_button()
@@ -1427,17 +1497,21 @@ class MesaUrsinaApp:
             return
 
         tasks: list[str] = []
-        units = 0
+        quest_units = 0
+        other_units = 0
         rent_copper = 0
         if ready_quests:
             tasks.append("quests")
-            units += len(ready_quests)
+            quest_units += len(ready_quests)
         if has_ah:
             tasks.append("auction")
-            units += 1
+            other_units += 1
+        if has_jobs:
+            tasks.append("jobs")
+            other_units += j_orders + j_supply + j_caravan
         if due_leases:
             tasks.append("rent")
-            units += 1
+            other_units += 1
             rent_copper = SEASON_RENT_COPPER * len(due_leases)
 
         if not tasks:
@@ -1450,15 +1524,17 @@ class MesaUrsinaApp:
         kind = "all" if (key == "all" and len(tasks) >= 2) else tasks[0]
         errand = MercErrand.start(
             merc,
-            max(1, units),
+            quest_units if "quests" in tasks else max(1, other_units),
             total_fee,
             kind=kind,
             tasks=tuple(tasks),
+            other_units=other_units if "quests" in tasks else 0,
             rent_copper=rent_copper,
         )
         depart_desc = {
             "quests": "turn in your quests",
             "auction": "collect from the Auction House",
+            "jobs": "collect your commissions & runs",
             "rent": "pay Bramwell's rent",
             "all": "handle your errands",
         }.get(kind, "handle your errands")
@@ -1468,7 +1544,7 @@ class MesaUrsinaApp:
     def _complete_merc_errand_tasks(self, merc, errand: MercErrand) -> list[str]:
         """Execute deferred errand tasks when the mercenary returns and return human-readable outcome notes."""
         outcomes: list[str] = []
-        tasks = errand.tasks or (("quests", "auction", "rent") if errand.kind == "all" else (errand.kind,))
+        tasks = errand.tasks or (("quests", "auction", "rent", "jobs") if errand.kind == "all" else (errand.kind,))
 
         if "quests" in tasks:
             ready_quests = [q for q in self.quest_log.ready_to_turn_in() if q.term != "story"]
@@ -1505,6 +1581,35 @@ class MesaUrsinaApp:
                     if ah_names:
                         ah_parts.append(f"{len(ah_names)} item{'s' if len(ah_names) != 1 else ''}")
                     outcomes.append("collected " + " & ".join(ah_parts) + " from the Auction House")
+
+        if "jobs" in tasks:
+            em = self.profile.emergence
+            collected_orders = 0
+            for order in list(em.work_orders.orders):
+                if order.status == "ready":
+                    ok_o, _omsg, _oit = em.work_orders.collect_order(order.shop_id, merc.inventory)
+                    if ok_o:
+                        collected_orders += 1
+
+            job_parts: list[str] = []
+            if collected_orders > 0:
+                job_parts.append(f"{collected_orders} commission{'s' if collected_orders != 1 else ''}")
+
+            sr = em.caravans.supply_run
+            if sr is not None and sr.status == "ready":
+                ok_sr, _smsg = em.caravans.collect("supply", merc.inventory, self.profile.currency)
+                if ok_sr:
+                    job_parts.append("supply run")
+
+            cv = em.caravans.caravan
+            if cv is not None and cv.status == "ready":
+                cv_pay = int(cv.payout_copper)
+                ok_cv, _cmsg = em.caravans.collect("caravan", merc.inventory, self.profile.currency)
+                if ok_cv:
+                    job_parts.append(f"caravan ({format_copper(cv_pay)})" if cv_pay > 0 else "caravan")
+
+            if job_parts:
+                outcomes.append("collected " + ", ".join(job_parts))
 
         if "rent" in tasks:
             from core.currency import Currency
@@ -2447,8 +2552,55 @@ class MesaUrsinaApp:
         if live:
             self.mmo.update_skirmishes(monsters, dt, px, pz)
 
-    def _update_frontier_outposts(self) -> None:
-        """Materialize ephemeral raider garrisons at overrun/sacked outposts and handle live player reclamation."""
+    def _teardown_skirmish_session(self, site_id: str, *, send_home: bool = False) -> None:
+        """Release explorers, clear live skirmish raiders (if aborted), and destroy projectile FX."""
+        sess = self._outpost_skirmishes.pop(site_id, None)
+        if sess is None:
+            return
+        self.mmo.release_outpost_skirmish([c.handle for c in sess.combatants], send_home=send_home)
+        if send_home:
+            for r in sess.raiders:
+                if getattr(r, "alive", False):
+                    r.removed = True
+        for p in sess.projectiles:
+            ent = self._skirmish_proj_ents.pop(p.proj_id, None)
+            if ent is not None:
+                ent.enabled = False
+                destroy(ent)
+
+    def _sync_skirmish_projectile_visuals(self) -> None:
+        """Sync lightweight unlit 3D bolt/spell-orb cubes for active live outpost skirmishes."""
+        from ursina.shaders import unlit_shader
+
+        active_projs: dict[int, Any] = {}
+        for sess in self._outpost_skirmishes.values():
+            for p in sess.projectiles:
+                active_projs[p.proj_id] = p
+
+        for pid in list(self._skirmish_proj_ents.keys()):
+            if pid not in active_projs:
+                ent = self._skirmish_proj_ents.pop(pid)
+                ent.enabled = False
+                destroy(ent)
+
+        parent = self.world_scene.root
+        for pid, p in active_projs.items():
+            ent = self._skirmish_proj_ents.get(pid)
+            if ent is None:
+                ent = Entity(
+                    parent=parent,
+                    model="cube",
+                    scale=(0.16, 0.16, 0.28),
+                    color=color.rgb32(*p.rgb),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                self._skirmish_proj_ents[pid] = ent
+            ent.position = (p.x, p.y, p.z)
+            ent.rotation_y = math.degrees(math.atan2(p.vx, p.vz))
+
+    def _update_frontier_outposts(self, dt: float) -> None:
+        """Drive live unscripted Frontier Outpost skirmishes and static raider garrisons."""
         import zlib
 
         from assets.monsters import spawn_monster
@@ -2458,15 +2610,18 @@ class MesaUrsinaApp:
             OUTPOST_SITES,
             OUTPOST_SPAWN_ID_PREFIX,
             is_outpost_monster,
+            local_to_world,
             raider_world_positions,
         )
+        from core.frontier_skirmish import FrontierSkirmishSession, skirmish_staging_positions
         from world.overworld_data import sample_terrain_height
 
         fo = self.profile.emergence.frontier_outposts
         monsters = self.world_data.monsters
         px, pz = self.player.x, self.player.z
+        in_near_overworld = self.current_zone == "overworld" and not farshore.is_far(px)
 
-        # 1. Evict removed dead husks or obsolete occupation-epoch raiders
+        # 1. Evict removed dead husks or obsolete occupation-epoch / stale skirmish raiders
         by_prefix: dict[str, list] = {}
         keep: list = []
         for m in monsters:
@@ -2476,6 +2631,15 @@ class MesaUrsinaApp:
             if m.removed:
                 continue
             parts = m.id.split("~")
+            if len(parts) >= 5 and parts[1] == "sk":
+                sid, ser_str = parts[2], parts[3]
+                sess = self._outpost_skirmishes.get(sid)
+                if sess is None or str(sess.serial) != ser_str:
+                    if m.alive:
+                        m.removed = True
+                    continue
+                keep.append(m)
+                continue
             if len(parts) < 4:
                 continue
             sid, ser_str = parts[1], parts[2]
@@ -2494,11 +2658,114 @@ class MesaUrsinaApp:
         if len(keep) != len(monsters):
             monsters[:] = keep
 
-        if farshore.is_far(px):
+        # 2. Live unscripted skirmishes (start within 85u, step frame-by-frame, abort beyond 115u)
+        changed_visuals = False
+        for site in OUTPOST_SITES:
+            ost = fo.states[site.site_id]
+            sk = ost.skirmish
+            sess = self._outpost_skirmishes.get(site.site_id)
+            d2 = (site.x - px) ** 2 + (site.z - pz) ** 2
+
+            if sk is None:
+                if sess is not None:
+                    self._teardown_skirmish_session(site.site_id, send_home=False)
+                continue
+
+            if not in_near_overworld or (sess is not None and d2 > 115.0 * 115.0):
+                if sess is not None:
+                    sk.live_active = False
+                    self._teardown_skirmish_session(site.site_id, send_home=True)
+                continue
+
+            if sess is None:
+                if d2 > 85.0 * 85.0:
+                    continue
+                staging = skirmish_staging_positions(site, len(sk.explorer_handles))
+                explorers = self.mmo.attach_outpost_skirmish(sk.explorer_handles, staging)
+                if not explorers:
+                    continue
+                band = bm.local_level_band(monsters, site.x, site.z)
+                n_raiders = max(2, len(explorers))
+                r_offsets = ((-1.35, -1.6), (1.35, -1.6), (0.0, -0.6))
+                sk_raiders: list = []
+                for idx in range(n_raiders):
+                    species = site.raider_species[idx % len(site.raider_species)]
+                    rx, rz = local_to_world(site, *r_offsets[idx % len(r_offsets)])
+                    sx, sz = self.world_data.resolve_collisions(rx, rz, player_radius=0.65)
+                    sy = float(sample_terrain_height(sx, sz))
+                    mid = f"{OUTPOST_SPAWN_ID_PREFIX}sk~{site.site_id}~{sk.serial}~{idx}"
+                    lvl = bm.pick_level(band, 0.30 + 0.22 * idx)
+                    try:
+                        rm = spawn_monster(
+                            species,
+                            mid,
+                            sx,
+                            sz,
+                            y=sy,
+                            temperament="aggressive",
+                            facing_deg=math.degrees(math.atan2(px - sx, pz - sz)),
+                            seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF,
+                            level=lvl,
+                        )
+                    except (KeyError, ValueError):
+                        continue
+                    monsters.append(rm)
+                    sk_raiders.append(rm)
+                if not sk_raiders:
+                    self.mmo.release_outpost_skirmish([sp.profile.handle for sp in explorers], send_home=True)
+                    continue
+                sk.live_active = True
+                sess = FrontierSkirmishSession(site, sk.serial, explorers, sk_raiders)
+                self._outpost_skirmishes[site.site_id] = sess
+
+            player_engaged = any(
+                r.alive and r.engaged and math.hypot(r.x - px, r.z - pz) <= 10.0 for r in sess.raiders
+            )
+            outcome, sk_events = sess.step(
+                dt,
+                world_data=self.world_data,
+                player_pos=(px, pz),
+                player_engaged_raiders=player_engaged,
+            )
+            for ev in sk_events:
+                if ev.kind in ("callout", "retreat", "heal") and ev.text:
+                    self.mmo.push_dialogue(ev.actor, site.name, ev.text, rgb=(255, 214, 148))
+
+            if outcome is not None:
+                explorers_won = outcome == "explorers_won"
+                res = fo.resolve_live_skirmish(
+                    site.site_id,
+                    explorers_won=explorers_won,
+                    player_helped=sess.player_helped,
+                    guilds=self.profile.emergence.guilds,
+                )
+                self._teardown_skirmish_session(site.site_id, send_home=False)
+                if res is not None:
+                    line, imp = res
+                    self.world_history.record(line, category="world", importance=imp)
+                    self.profile.emergence.rumors.post(line, origin_biome=site.primary_biome)
+                if explorers_won and sess.player_helped:
+                    self.profile.emergence.guilds.note_player_deed(RECLAIM_DEEDS)
+                    _, fac_line = self.profile.emergence.factions.adjust(
+                        "crownwatch", RECLAIM_STANDING, reason=f"defended {site.name}"
+                    )
+                    if fac_line:
+                        self.world_history.record(fac_line, category="world", importance=1)
+                    self.set_toast(f"Victory at {site.name}! The frontier post is secured.", 4.2)
+                elif not explorers_won:
+                    self.set_toast(f"Raiders carried the skirmish at {site.name}!", 4.2)
+                changed_visuals = True
+
+        self._sync_skirmish_projectile_visuals()
+
+        if not in_near_overworld:
+            if changed_visuals:
+                self._sync_frontier_outposts()
+                self.persist()
             return
 
-        # 2. Check nearby overrun/sacked sites: spawn garrison within 82u or award reclamation when all slain!
-        reclaimed_any = False
+        # 3. Quiet overrun/sacked sites (no active skirmish): spawn static garrison within 82u
+        reclaimed_any = changed_visuals
         for site in OUTPOST_SITES:
             if not fo.needs_raider_garrison(site.site_id):
                 continue
@@ -5175,6 +5442,10 @@ class MesaUrsinaApp:
         site = OUTPOST_SITE_BY_ID.get(str(site_id))
         ost = fo.states.get(str(site_id))
         if site is None or ost is None:
+            return
+
+        if ost.skirmish is not None:
+            self.set_toast(f"{fo.status_banner_text(site.site_id)} — jump in to help tip the battle!", 3.8)
             return
 
         if ost.stage in HOSTILE_OUTPOST_STAGES:
@@ -8698,7 +8969,7 @@ class MesaUrsinaApp:
         )
         if self.current_zone == "overworld":
             self._update_blood_moon(dt)
-            self._update_frontier_outposts()
+            self._update_frontier_outposts(dt)
         self.mmo_vis.update(
             self.elapsed,
             ui_visible=(self.is_hud_unobstructed),

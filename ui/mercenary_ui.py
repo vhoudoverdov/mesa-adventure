@@ -669,8 +669,13 @@ class MercenaryErrandsPage:
         self._clear_cards()
         self._empty_root.enabled = len(opts) == 0
 
+        compact = len(opts) >= 5
+        card_h = 0.088 if compact else self._CARD_H
+        card_step = 0.098 if compact else self._CARD_STEP
+        top_y = 0.172 if compact else self._CARD_TOP_Y
+
         for i, opt in enumerate(opts):
-            yc = self._CARD_TOP_Y - i * self._CARD_STEP
+            yc = top_y - i * card_step
             card = Entity(parent=self.root, position=(0.0, yc))
             self._cards.append(card)
             if opt.enabled:
@@ -690,7 +695,7 @@ class MercenaryErrandsPage:
                 Entity(
                     parent=card,
                     model="quad",
-                    scale=(self._CARD_W + 0.008, self._CARD_H + 0.008),
+                    scale=(self._CARD_W + 0.008, card_h + 0.008),
                     color=color.rgba32(*border_rgba),
                 ),
                 52,
@@ -699,7 +704,7 @@ class MercenaryErrandsPage:
                 Entity(
                     parent=card,
                     model="quad",
-                    scale=(self._CARD_W, self._CARD_H),
+                    scale=(self._CARD_W, card_h),
                     color=color.rgba32(*fill_rgba),
                     collider="box",
                 ),

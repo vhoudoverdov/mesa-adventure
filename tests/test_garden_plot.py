@@ -121,7 +121,7 @@ class TestRentErrand(unittest.TestCase):
     def test_kind_survives_a_save(self) -> None:
         errand = MercErrand.start(object(), 1, 75, kind="rent")
         self.assertEqual(MercErrand.from_dict(errand.to_dict(), object()).kind, "rent")
-        self.assertEqual(errand.total_s, MercErrand.start(object(), 1, 0).total_s)
+        self.assertLess(errand.total_s, MercErrand.start(object(), 1, 0, kind="quests").total_s)
 
     def test_combat_check(self) -> None:
         calm = SimpleNamespace(engaged=False)

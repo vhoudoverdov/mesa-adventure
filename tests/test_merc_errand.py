@@ -29,10 +29,29 @@ class TestMercErrand(unittest.TestCase):
         self.assertEqual(errand_fee([400, 4]), 100 + me.MIN_FEE_PER_QUEST)
         self.assertEqual(errand_fee([]), 0)
 
-    def test_duration_grows_per_quest_and_caps(self) -> None:
-        self.assertEqual(errand_duration(1), me.BASE_DURATION_S)
-        self.assertGreater(errand_duration(3), errand_duration(1))
-        self.assertEqual(errand_duration(999), me.MAX_DURATION_S)
+    def test_duration_grows_for_quests_and_bundled_errands_without_cap(self) -> None:
+        # Turning in quests takes longer than routine town errands (rent / auction / single job)
+        self.assertEqual(errand_duration(1, kind="rent"), me.BASE_DURATION_S)
+        self.assertEqual(errand_duration(1, kind="quests"), me.QUEST_BASE_DURATION_S)
+        self.assertGreater(errand_duration(1, kind="quests"), errand_duration(1, kind="rent"))
+
+        # Duration keeps growing with more quests (no low ceiling cap)
+        self.assertGreater(errand_duration(3, kind="quests"), errand_duration(1, kind="quests"))
+        self.assertGreater(errand_duration(12, kind="quests"), errand_duration(6, kind="quests"))
+
+        # Bundling additional errands strictly increases duration for each added errand/unit
+        d_q = errand_duration(2, kind="quests")
+        d_q_ah = errand_duration(2, kind="all", tasks=("quests", "auction"), other_units=1)
+        d_q_ah_jobs = errand_duration(2, kind="all", tasks=("quests", "auction", "jobs"), other_units=3)
+        d_all = errand_duration(2, kind="all", tasks=("quests", "auction", "jobs", "rent"), other_units=4)
+        self.assertLess(d_q, d_q_ah)
+        self.assertLess(d_q_ah, d_q_ah_jobs)
+        self.assertLess(d_q_ah_jobs, d_all)
+
+        # Non-quest multi-errand bundles also scale strictly with errand count
+        d_rent = errand_duration(1, kind="rent")
+        d_rent_ah = errand_duration(0, kind="all", tasks=("auction", "rent"), other_units=2)
+        self.assertLess(d_rent, d_rent_ah)
 
     def test_full_cycle_outdoors(self) -> None:
         e = MercErrand.start(_FakeMerc(), quest_count=1, fee=50)
@@ -64,7 +83,7 @@ class TestMercErrand(unittest.TestCase):
     def test_hud_label_shows_countdown(self) -> None:
         e = MercErrand.start(_FakeMerc(), quest_count=1, fee=50)
         e.tick(me.FADE_S, "overworld")
-        self.assertIn("1:00", e.label("Brannoch"))
+        self.assertIn("2:00", e.label("Brannoch"))
         self.assertEqual(me.format_clock(61.2), "1:02")
 
     def test_save_roundtrip_demotes_fades_to_stable_states(self) -> None:
@@ -142,6 +161,48 @@ class TestMercErrand(unittest.TestCase):
             self.assertEqual(loaded.tasks, e.tasks)
             self.assertEqual(loaded.rent_copper, e.rent_copper)
             self.assertTrue(len(loaded.return_task_text()) > 0)
+
+    def test_jobs_errand_summary_fee_and_persistence(self) -> None:
+        from assets.items import make_inventory_item
+        from core.caravans import ActiveDispatch, CaravanSim
+        from core.merc_errand import jobs_claim_summary, jobs_errand_fee
+        from core.work_orders import WorkOrder, WorkOrderSim
+
+        wo = WorkOrderSim()
+        cv = CaravanSim()
+        self.assertEqual(jobs_claim_summary(wo, cv), (0, 0, 0, 0, 0))
+        self.assertEqual(jobs_errand_fee(wo, cv), 0)
+
+        # Active (in-progress) jobs are ignored until ready
+        wo.orders.append(WorkOrder(1, "faire_blacksmith", "Toren", hours_left=4.0, total_hours=10.0, used_shiny=False))
+        cv.supply_run = ActiveDispatch("supply", "dwarven_ore", "Supply Run", hours_left=2.0, has_escort=False, status="active")
+        self.assertEqual(jobs_errand_fee(wo, cv), 0)
+
+        # Ready commission + ready supply run + ready caravan payout
+        sword_d = make_inventory_item("arming_sword").to_dict()
+        wo.orders[0].status = "ready"
+        wo.orders[0].hours_left = 0.0
+        wo.orders[0].item_dict = sword_d
+        ore_d = make_inventory_item("bolts", quantity=10).to_dict()
+        cv.supply_run.status = "ready"
+        cv.supply_run.hours_left = 0.0
+        cv.supply_run.items = [ore_d]
+        cv.caravan = ActiveDispatch(
+            "caravan", "dwarven_ore", "Dwarven Ore Train", hours_left=0.0, has_escort=True, status="ready", payout_copper=500
+        )
+
+        orders_n, sup_n, cav_n, copper, slots = jobs_claim_summary(wo, cv)
+        self.assertEqual((orders_n, sup_n, cav_n, copper, slots), (1, 1, 1, 500, 2))
+        fee = jobs_errand_fee(wo, cv)
+        self.assertEqual(fee, 90)  # 10% of 500c (=50) + 20c * 2 items
+
+        e = MercErrand.start(object(), 3, fee, kind="jobs")
+        self.assertEqual(e.tasks, ("jobs",))
+        self.assertIn("commissions", e.return_task_text())
+        loaded = MercErrand.from_dict(e.to_dict(), object())
+        assert loaded is not None
+        self.assertEqual(loaded.kind, "jobs")
+        self.assertEqual(loaded.tasks, ("jobs",))
 
 
 class TestMercWages(unittest.TestCase):

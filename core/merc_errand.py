@@ -21,16 +21,19 @@ from dataclasses import dataclass
 from typing import Any
 
 FADE_S: float = 1.4  # fade-out / fade-in duration (seconds)
-BASE_DURATION_S: float = 60.0
-PER_QUEST_DURATION_S: float = 30.0
-MAX_DURATION_S: float = 300.0
+BASE_DURATION_S: float = 60.0  # base duration for a standard single-stop town errand
+PER_UNIT_DURATION_S: float = 30.0  # extra time per additional non-quest item/unit handled
+QUEST_BASE_DURATION_S: float = 120.0  # turning in quests takes longer than routine town errands
+PER_QUEST_DURATION_S: float = 60.0  # extra time per additional quest turned in
+PER_ERRAND_STOP_S: float = 45.0  # extra travel/handling time per additional errand type bundled
 FEE_FRACTION: float = 0.25  # of each quest's copper reward
 MIN_FEE_PER_QUEST: int = 20  # copper
 AUCTION_FEE_FRACTION: float = 0.10  # of pending auction copper proceeds/refunds
 AUCTION_FEE_PER_ITEM: int = 20  # copper per pending auction item claim
 MIN_FEE_AUCTION: int = 20  # minimum copper fee for an auction collection errand
 PACKAGE_FEE_DISCOUNT: float = 0.20  # 20% fee discount when bundling 2+ errands in one trip
-VALID_KINDS: tuple[str, ...] = ("quests", "auction", "rent", "all")
+SINGLE_KINDS: tuple[str, ...] = ("quests", "auction", "rent", "jobs")
+VALID_KINDS: tuple[str, ...] = ("quests", "auction", "rent", "jobs", "all")
 
 LEAVING = "leaving"
 AWAY = "away"
@@ -89,6 +92,56 @@ def auction_errand_fee(claims: list[dict[str, Any]] | tuple[dict[str, Any], ...]
     return max(MIN_FEE_AUCTION, raw)
 
 
+def _item_dict_slots(item_d: Any) -> int:
+    if not isinstance(item_d, dict):
+        return 0
+    qty = max(1, int(item_d.get("quantity", 1) or 1))
+    if bool(item_d.get("stackable", False)):
+        return (qty + 98) // 99
+    return 1
+
+
+def jobs_claim_summary(work_orders: Any, caravans: Any) -> tuple[int, int, int, int, int]:
+    """Return `(ready_orders, ready_supply, ready_caravan, copper_total, slots_needed)` for ready vendor jobs."""
+    ready_orders = 0
+    ready_supply = 0
+    ready_caravan = 0
+    copper_total = 0
+    slots_needed = 0
+
+    for order in getattr(work_orders, "orders", ()) or ():
+        if getattr(order, "status", "") == "ready" and isinstance(getattr(order, "item_dict", None), dict):
+            ready_orders += 1
+            slots_needed += _item_dict_slots(order.item_dict)
+
+    sr = getattr(caravans, "supply_run", None)
+    if sr is not None and getattr(sr, "status", "") == "ready":
+        ready_supply = 1
+        copper_total += max(0, int(getattr(sr, "payout_copper", 0) or 0))
+        for raw_it in getattr(sr, "items", ()) or ():
+            slots_needed += _item_dict_slots(raw_it)
+
+    cv = getattr(caravans, "caravan", None)
+    if cv is not None and getattr(cv, "status", "") == "ready":
+        ready_caravan = 1
+        copper_total += max(0, int(getattr(cv, "payout_copper", 0) or 0))
+        for raw_it in getattr(cv, "items", ()) or ():
+            slots_needed += _item_dict_slots(raw_it)
+
+    return ready_orders, ready_supply, ready_caravan, copper_total, slots_needed
+
+
+def jobs_errand_fee(work_orders: Any, caravans: Any) -> int:
+    """Copper fee for sending the mercenary to retrieve ready commissions, supply runs, and caravans."""
+    ready_orders, ready_supply, ready_caravan, copper_total, slots_needed = jobs_claim_summary(work_orders, caravans)
+    if ready_orders <= 0 and ready_supply <= 0 and ready_caravan <= 0:
+        return 0
+    raw = int(round(copper_total * AUCTION_FEE_FRACTION)) + AUCTION_FEE_PER_ITEM * (ready_orders + ready_supply + max(0, slots_needed - ready_orders - ready_supply))
+    if ready_caravan > 0 and copper_total <= 0:
+        raw += AUCTION_FEE_PER_ITEM
+    return max(MIN_FEE_AUCTION, raw)
+
+
 def package_errand_fee(task_fees: list[int] | tuple[int, ...]) -> int:
     """Bundled mercenary fee when dispatching multiple errands in one trip (discounted)."""
     fees = [max(0, int(f)) for f in task_fees if int(f) > 0]
@@ -105,8 +158,39 @@ def merc_free_bag_slots(merc: Any) -> int:
     return max(0, int(inv.visible_capacity) - int(inv.used_slots))
 
 
-def errand_duration(quest_count: int) -> float:
-    return min(MAX_DURATION_S, BASE_DURATION_S + PER_QUEST_DURATION_S * max(0, int(quest_count) - 1))
+def errand_duration(
+    quest_count: int,
+    *,
+    kind: str = "quests",
+    tasks: tuple[str, ...] | list[str] | None = None,
+    other_units: int = 0,
+) -> float:
+    """Compute away duration in seconds.
+
+    Quest turn-ins take longer than standard town errands (`QUEST_BASE_DURATION_S` plus
+    `PER_QUEST_DURATION_S` for each additional quest), and total time continues increasing
+    without a hard ceiling as more quests, units, and distinct errand stops are bundled.
+    """
+    resolved_tasks = (
+        tuple(t for t in tasks if t in SINGLE_KINDS)
+        if tasks is not None
+        else (SINGLE_KINDS if kind == "all" else (kind,))
+    )
+    if not resolved_tasks:
+        resolved_tasks = (kind,)
+    extra_units = max(0, int(other_units))
+    if "quests" in resolved_tasks:
+        q_count = max(1, int(quest_count))
+        extra_stops = sum(1 for t in resolved_tasks if t != "quests")
+        return (
+            QUEST_BASE_DURATION_S
+            + PER_QUEST_DURATION_S * (q_count - 1)
+            + PER_ERRAND_STOP_S * extra_stops
+            + PER_UNIT_DURATION_S * extra_units
+        )
+    total_units = max(1, max(0, int(quest_count)) + extra_units)
+    extra_stops = max(0, len(resolved_tasks) - 1)
+    return BASE_DURATION_S + PER_UNIT_DURATION_S * (total_units - 1) + PER_ERRAND_STOP_S * extra_stops
 
 
 def in_combat(merc: Any, monsters: Any) -> bool:
@@ -151,7 +235,7 @@ class MercErrand:
 
     def __post_init__(self) -> None:
         if not self.tasks and not self.departing:
-            self.tasks = ("quests", "auction", "rent") if self.kind == "all" else (self.kind,)
+            self.tasks = SINGLE_KINDS if self.kind == "all" else (self.kind,)
 
     @classmethod
     def depart(cls, merc: Any) -> "MercErrand":
@@ -167,14 +251,15 @@ class MercErrand:
         kind: str = "quests",
         *,
         tasks: tuple[str, ...] | list[str] | None = None,
+        other_units: int = 0,
         rent_copper: int = 0,
     ) -> "MercErrand":
-        dur = errand_duration(quest_count)
         resolved_tasks = (
-            tuple(t for t in tasks if t in ("quests", "auction", "rent"))
+            tuple(t for t in tasks if t in SINGLE_KINDS)
             if tasks is not None
-            else (("quests", "auction", "rent") if kind == "all" else (kind,))
+            else (SINGLE_KINDS if kind == "all" else (kind,))
         )
+        dur = errand_duration(quest_count, kind=kind, tasks=resolved_tasks, other_units=other_units)
         return cls(
             merc=merc,
             total_s=dur,
@@ -216,6 +301,8 @@ class MercErrand:
             return "paying Bramwell"
         if self.kind == "auction":
             return "collecting from the Auction House"
+        if self.kind == "jobs":
+            return "collecting your commissions & runs"
         if self.kind == "all":
             return "running your errands"
         return "turning in your quests"
@@ -287,9 +374,9 @@ class MercErrand:
             kind = data.get("kind") if data.get("kind") in VALID_KINDS else "quests"
             raw_tasks = data.get("tasks")
             if isinstance(raw_tasks, list):
-                tasks = tuple(str(t) for t in raw_tasks if str(t) in ("quests", "auction", "rent"))
+                tasks = tuple(str(t) for t in raw_tasks if str(t) in SINGLE_KINDS)
             else:
-                tasks = ("quests", "auction", "rent") if kind == "all" else (kind,)
+                tasks = SINGLE_KINDS if kind == "all" else (kind,)
             return cls(
                 merc=merc,
                 total_s=total,
