@@ -6783,7 +6783,7 @@ class MesaUrsinaApp:
             if fire_xy is not None:
                 self.atmo.remove_campfire_light(fire_xy[0], fire_xy[1])
             self.persist()
-            self.set_toast("Campfire dissipated and camp packed up.", 2.6)
+            self.mmo.notify_local_player_camp_packed(float(camp["x"]), float(camp["z"]))
             return True
 
         rad = math.radians(self.player.facing_deg)
@@ -8385,6 +8385,7 @@ class MesaUrsinaApp:
             and not self.full_map.is_open
             and not self.history_book_ui.is_open
             and not self.spellbook_ui.is_open
+            and not self.card_game_ui.is_open
         )
         bx_a, by_a = self.health_bar_ui.buff_anchor
         bar = self.spell_bar_ui
@@ -8395,7 +8396,8 @@ class MesaUrsinaApp:
             inventory=self.profile.inventory,
             cooldown_left=self.player_effects.cooldown_remaining,
             show_hud=(self.show_hud and not self.show_help and not self.catch_book.is_open
-                      and not self.full_map.is_open and not self.history_book_ui.is_open),
+                      and not self.full_map.is_open and not self.history_book_ui.is_open
+                      and not self.card_game_ui.is_open),
         )
         # buffs sit above the action bar while it is in their usual spot over the health bar
         if bar.visible and abs(bar.root.x - bx_a) < 0.3 and abs(bar.root.y - by_a) < 0.06:

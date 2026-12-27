@@ -109,6 +109,7 @@ class TestStatusSpells(unittest.TestCase):
             ("apply_haste", "haste_timer", "is_hasted"),
             ("apply_barrier", "barrier_timer", "is_barriered"),
             ("apply_stoneskin", "stoneskin_timer", "is_stoneskinned"),
+            ("apply_water_walk", "water_walk_timer", "is_water_walking"),
         )
         self.assertEqual({timer for _, timer, _ in enchantments}, set(st.ENCHANTMENT_TIMERS))
 

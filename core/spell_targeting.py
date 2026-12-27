@@ -51,11 +51,41 @@ def is_valid_beneficial_target(
     *,
     player_pos: tuple[float, float, float] | None = None,
     max_range: float | None = None,
+    caster: object = "player",
 ) -> tuple[bool, str]:
-    """Validate whether `target` (`"player"` or a `Monster`) is a legal target for `spell`."""
+    """Validate whether `target` (`"player"` or a `Monster`) is a legal target for `spell`.
+
+    `caster` defaults to `"player"`, but may also be a `Monster` (companion/merc/summon or a
+    hostile monster). Friendly casters can target `"player"` or any `is_player_ally` companion;
+    hostile casters can target themselves or other non-ally, combat-capable monsters (hostile
+    targets with reference to the player), never `"player"` or player allies.
+    """
     if spell is None or target is None:
         return False, "No valid target selected."
+
+    tgt_type = str(getattr(spell, "target_type", "self") or "self").lower()
+    is_dispel = str(getattr(spell, "effect_type", "") or "").lower() == "dispel"
+    caster_is_party = (caster == "player") or bool(getattr(caster, "is_player_ally", False))
+    origin_pos = player_pos
+    if origin_pos is None and caster != "player" and hasattr(caster, "x"):
+        origin_pos = (
+            float(getattr(caster, "x", 0.0)),
+            float(getattr(caster, "y", 0.0)),
+            float(getattr(caster, "z", 0.0)),
+        )
+
     if target == "player":
+        if not caster_is_party and not is_dispel:
+            return False, f"{spell.name} can only be cast on yourself or an allied companion."
+        if tgt_type == "self" and caster != "player":
+            return False, f"{spell.name} can only be cast on yourself."
+        if caster != "player" and player_pos is not None and hasattr(caster, "x"):
+            limit = float(max_range) if max_range is not None else max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
+            dx = float(player_pos[0]) - float(getattr(caster, "x", 0.0))
+            dy = float(player_pos[1]) - float(getattr(caster, "y", 0.0))
+            dz = float(player_pos[2]) - float(getattr(caster, "z", 0.0))
+            if math.sqrt(dx * dx + dy * dy + dz * dz) > limit:
+                return False, f"Target is out of range for {spell.name}."
         return True, ""
 
     if not bool(getattr(target, "alive", False)) or bool(getattr(target, "removed", False)):
@@ -63,20 +93,24 @@ def is_valid_beneficial_target(
     if not bool(getattr(target, "is_spell_targetable", True)):
         return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by spells."
 
-    tgt_type = str(getattr(spell, "target_type", "self") or "self").lower()
-    is_ally = bool(getattr(target, "is_player_ally", False))
-    # "any" covers wards and Dispel: only Dispel may be aimed at a foe, a ward never strengthens one.
-    is_dispel = str(getattr(spell, "effect_type", "") or "").lower() == "dispel"
-    if (tgt_type in ("self_or_allies", "allies") or (tgt_type == "any" and not is_dispel)) and not is_ally:
-        return False, f"{spell.name} can only be cast on yourself or an allied companion."
     if tgt_type == "self":
-        return False, f"{spell.name} can only be cast on yourself."
+        if target is not caster:
+            return False, f"{spell.name} can only be cast on yourself."
+    else:
+        target_is_party = bool(getattr(target, "is_player_ally", False))
+        if caster_is_party:
+            same_side = target_is_party
+        else:
+            same_side = (target is caster) or (not target_is_party and not bool(getattr(target, "never_engages", False)))
+        # "any" covers wards and Dispel: only Dispel may be aimed at a foe, a ward never strengthens one.
+        if (tgt_type in ("self_or_allies", "allies") or (tgt_type == "any" and not is_dispel)) and not same_side:
+            return False, f"{spell.name} can only be cast on yourself or an allied companion."
 
-    if player_pos is not None:
+    if origin_pos is not None:
         limit = float(max_range) if max_range is not None else max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
-        dx = float(getattr(target, "x", 0.0)) - float(player_pos[0])
-        dy = float(getattr(target, "y", 0.0)) - float(player_pos[1])
-        dz = float(getattr(target, "z", 0.0)) - float(player_pos[2])
+        dx = float(getattr(target, "x", 0.0)) - float(origin_pos[0])
+        dy = float(getattr(target, "y", 0.0)) - float(origin_pos[1])
+        dz = float(getattr(target, "z", 0.0)) - float(origin_pos[2])
         if math.sqrt(dx * dx + dy * dy + dz * dz) > limit:
             return False, f"{getattr(target, 'name', 'Target')} is out of range for {spell.name}."
     return True, ""
@@ -290,6 +324,10 @@ def apply_beneficial_spell_to_monster(
         return "buff", ""
     if getattr(spell, "support", "") == "stoneskin":
         target.apply_stoneskin(spell.physical_reduction, dur)
+        return "buff", ""
+    if getattr(spell, "support", "") == "water_walk" or bool(getattr(spell, "water_walk", False)):
+        if hasattr(target, "apply_water_walk"):
+            target.apply_water_walk(duration=dur)
         return "buff", ""
 
     ward_el = str(getattr(spell, "ward_element", "") or "").lower()

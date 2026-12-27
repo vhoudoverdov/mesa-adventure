@@ -1835,6 +1835,7 @@ class TestShieldBlocking(unittest.TestCase):
             "apprentice_ward_fire",
             "adept_ward_water",
             "archmage_ward_shadow",
+            "apprentice_water_walking",
         ):
             self.assertTrue(
                 spell_requires_target_selection(SPELL_CATALOG[sp_id]),
@@ -1877,6 +1878,7 @@ class TestShieldBlocking(unittest.TestCase):
         ward_fire = SPELL_CATALOG["apprentice_ward_fire"]
         ward_water = SPELL_CATALOG["apprentice_ward_water"]
         ward_shadow = SPELL_CATALOG["apprentice_ward_shadow"]
+        water_walk = SPELL_CATALOG["apprentice_water_walking"]
 
         # Bless can target player or merc, but not a hostile monster or out-of-range merc
         self.assertTrue(is_valid_beneficial_target(bless, "player", player_pos=(0.0, 0.0, 0.0))[0])
@@ -1893,7 +1895,7 @@ class TestShieldBlocking(unittest.TestCase):
         self.assertIn("HP", detail)
         self.assertGreater(merc.hp, merc.max_hp - 8)
 
-        for sp in (bless, regen, haste, enrage, fervor, ward_fire, ward_water, ward_shadow):
+        for sp in (bless, regen, haste, enrage, fervor, ward_fire, ward_water, ward_shadow, water_walk):
             apply_beneficial_spell_to_monster(sp, merc)
         self.assertTrue(merc.is_blessed)
         self.assertTrue(merc.is_regenerating)
@@ -1903,10 +1905,11 @@ class TestShieldBlocking(unittest.TestCase):
         self.assertTrue(merc.is_fire_warded)
         self.assertTrue(merc.is_water_warded)
         self.assertTrue(merc.is_shadow_warded)
+        self.assertTrue(merc.is_water_walking)
 
-        # Mercenary buff bar snapshot reflects newly applied wards and fervor
+        # Mercenary buff bar snapshot reflects newly applied wards, fervor, and water walking
         mgr = build_mercenary_effect_manager(merc)
-        for key in ("merc_bless", "merc_regen", "merc_haste", "merc_enrage", "merc_fervor", "merc_ward_fire", "merc_ward_water", "merc_ward_shadow"):
+        for key in ("merc_bless", "merc_regen", "merc_haste", "merc_enrage", "merc_fervor", "merc_ward_fire", "merc_ward_water", "merc_ward_shadow", "merc_water_walking"):
             self.assertIn(key, mgr.active)
 
         # Screen-space target picker returns closest-to-camera hit and None on miss

@@ -128,6 +128,9 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         mmo.push_dialogue("cactus_jack", "Mesa", "nice breeze today!")
         mmo.push_dialogue("Mushroom", "Hollow", "*soft spore chime*")
         mmo.notify_local_player_camp(0.0, 0.0)  # system status message
+        mmo.notify_local_player_camp_packed(0.0, 0.0)  # system status message
+        self.assertIn("You packed up your camp in ", mmo.chat_log[-1].text)
+        self.assertTrue(mmo.chat_log[-1].is_system)
 
         dlg = mmo.recent_messages(tab="dialogue", limit=10)
         dlg_texts = [m.text for m in dlg]

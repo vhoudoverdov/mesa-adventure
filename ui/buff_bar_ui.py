@@ -614,6 +614,20 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(228, 204, 255),
             icon_style="ward_ring",
         )
+    if float(getattr(merc, "water_walk_timer", 0.0) or 0.0) > 0.0:
+        t = float(merc.water_walk_timer)
+        mgr.active["merc_water_walking"] = ActiveSpellEffect(
+            spell_id="merc_water_walking",
+            name="Water Walking",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 180.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(60, 150, 230),
+            core_rgb=(200, 235, 255),
+            icon_style="ward_ring",
+        )
     if bool(getattr(merc, "stealth_active", False)) and float(getattr(merc, "stealth_timer", 0.0)) > 0.0:
         t = float(merc.stealth_timer)
         mgr.active["merc_stealth"] = ActiveSpellEffect(
