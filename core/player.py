@@ -203,7 +203,7 @@ class ExplorerController:
         # Swinging arms (cleanly spaced outside torso Â±0.28 to avoid shoulder Z-fighting)
         self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.385, 0.96, 0.0))
         self._arm_l_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_l_piv)
-        self.shield_l_piv = Entity(parent=self.arm_l_piv, position=(-0.02, -0.34, 0.04))
+        self.shield_l_piv = Entity(parent=self.arm_l_piv, position=(-0.02, -0.355, 0.04))
 
         self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.385, 0.96, 0.0))
         self._arm_r_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_r_piv)
@@ -215,10 +215,13 @@ class ExplorerController:
         # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
         part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
 
-        # Coral scarf (encloses lower head base with >=0.02u X/Z overhang so neck/chin never Z-fight)
-        part((0.0, 1.11, 0.0), (0.48, 0.14, 0.42), (246, 86, 86))
+        # Inner neck connecting torso to head (enclosed by coral bandana when bareheaded; prevents floating head under helmets)
+        part((0.0, 1.12, 0.0), (0.24, 0.20, 0.24), (234, 194, 160))
 
-        # Head + western mesa wide-brim explorer hat (cleanly seated into scarf; hat hides when Helm/Hood equipped!)
+        # Coral bandana / scarf (encloses lower head base with >=0.015u X/Z overhang; hides when Helm/Hood equipped)
+        self._scarf = part((0.0, 1.11, 0.0), (0.48, 0.14, 0.42), (246, 86, 86))
+
+        # Head + western mesa wide-brim explorer hat (cleanly seated into scarf; hat & bandana hide when Helm/Hood equipped!)
         part((0.0, 1.345, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
         self._hat_brim = part((0.0, 1.565, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
         self._hat_crown = part((0.0, 1.675, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
@@ -447,11 +450,13 @@ class ExplorerController:
             self._arm_r_mesh.color = color.rgb32(*sleeve_rgb)
             if style == "robe":
                 # Every overlay is >=0.015u proud of the layer beneath it on all four sides (torso ±0.28/±0.18)
-                overlay((0.0, 0.36, 0.0), (0.62, 0.36, 0.44), torso_rgb)
-                overlay((0.0, 0.205, 0.0), (0.66, 0.09, 0.48), trim_rgb)
+                # Skirt Y=[0.245, 0.535] & hem Y=[0.225, 0.305] stay clear of all boot cuffs/buckles (<=0.200), plate knees (0.210) & waist sash (0.540)
+                overlay((0.0, 0.39, 0.0), (0.62, 0.29, 0.44), torso_rgb)
+                overlay((0.0, 0.265, 0.0), (0.66, 0.08, 0.48), trim_rgb)
                 overlay((0.0, 0.78, 0.215), (0.14, 0.52, 0.04), trim_rgb)
                 if chest_shape in ("mantle", "shroud", "houppelande"):
-                    overlay((0.0, 1.01, 0.0), (0.72, 0.11, 0.42), sleeve_rgb)  # wide scholar shoulder mantle
+                    # Wide scholar shoulder mantle: +Y=1.085 clears torso top (1.07) by 0.015u; ±Z=0.195 clears torso (±0.18) and bandana (±0.21) by 0.015u
+                    overlay((0.0, 1.02, 0.0), (0.72, 0.13, 0.39), sleeve_rgb)
                 elif chest_shape in ("dalmatic", "vestment", "chasuble"):
                     overlay((0.0, 0.58, 0.0), (0.62, 0.08, 0.42), trim_rgb)   # ceremonial waist sash
             elif style == "plate":
@@ -473,13 +478,15 @@ class ExplorerController:
                     overlay((0.0, 0.07, 0.0), (0.22, 0.10, 0.24), trim_rgb, parent=self.arm_l_piv)
                     overlay((0.0, 0.07, 0.0), (0.22, 0.10, 0.24), trim_rgb, parent=self.arm_r_piv)
 
-        # 2. Head Armor (hides explorer hat when wearing a Helm, Hood, Crown, Wizard Hat, or Cap)
+        # 2. Head Armor (hides explorer hat & coral bandana when wearing a Helm, Hood, Crown, Wizard Hat, or Cap)
         if head_item is None:
             self._hat_brim.enabled = True
             self._hat_crown.enabled = True
+            self._scarf.enabled = True
         else:
             self._hat_brim.enabled = False
             self._hat_crown.enabled = False
+            self._scarf.enabled = False
             build_head_armor_overlays(overlay, head_item, self.body_pivot, "player")
 
         # 3. Leg Armor
