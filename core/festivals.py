@@ -67,7 +67,7 @@ FESTIVAL_SPECS: tuple[FestivalSpec, ...] = (
         "winter",
         85,
         2,
-        ("herbs", "elixirs", "charms"),
+        ("herbs", "elixirs", "charms", "wood"),
         1.40,
         "everyone is crowding around Pinecrest's fire for Midwinter Hearth Night — spiced tea and dice are flying",
     ),

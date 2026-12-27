@@ -31,6 +31,8 @@ def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
         return _forge_consumable(root, str(icon_key), bin_base)
     if str(icon_key).startswith("hide:"):
         return _hide(root, str(icon_key).partition(":")[2], bin_base)
+    if str(icon_key).startswith("wood:"):
+        return _wood(root, str(icon_key).partition(":")[2], bin_base)
     parts = split_ingredient_key(icon_key)
     if parts is None:
         return False
@@ -72,6 +74,19 @@ def _hide(root, hide_id: str, b: int) -> bool:
     k = 0.032
     for x, y, w, h, rz, layer, shade in HIDE_SHAPES[hide_id]:
         _q(root, b + layer, x * k, y * k, w * k, h * k, hide_shade(spec.rgb, shade), rz)
+    return True
+
+
+def _wood(root, wood_id: str, b: int) -> bool:
+    """A stacked bundle of timber, one silhouette per wood type (`WOOD_SHAPES`)."""
+    from assets.items.wood_items import WOOD_BY_ID, WOOD_SHAPES, wood_shade
+
+    spec = WOOD_BY_ID.get(wood_id)
+    if spec is None:
+        return False
+    k = 0.032
+    for x, y, w, h, rz, layer, shade in WOOD_SHAPES[wood_id]:
+        _q(root, b + layer, x * k, y * k, w * k, h * k, wood_shade(spec.rgb, shade), rz)
     return True
 
 

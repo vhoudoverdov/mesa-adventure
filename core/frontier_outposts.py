@@ -494,7 +494,7 @@ class FrontierOutpostsSim:
         *,
         guilds: Any | None = None,
     ) -> tuple[bool, str, str | None]:
-        """Consume `BOLSTER_QTY` raw `ore` or `herbs` from `inventory` to fortify a friendly outpost."""
+        """Consume `BOLSTER_QTY` raw `ore`, `herbs`, or `wood` from `inventory` to fortify a friendly outpost."""
         from core.work_orders import raw_good_of_item
 
         site = OUTPOST_SITE_BY_ID.get(site_id)
@@ -508,25 +508,29 @@ class FrontierOutpostsSim:
 
         bag = getattr(inventory, "active_bag", None)
         slots = getattr(bag, "slots", ()) if bag is not None else ()
-        matches: dict[str, list[int]] = {"ore": [], "herbs": []}
-        counts: dict[str, int] = {"ore": 0, "herbs": 0}
+        matches: dict[str, list[int]] = {"ore": [], "herbs": [], "wood": []}
+        counts: dict[str, int] = {"ore": 0, "herbs": 0, "wood": 0}
         for idx, item in enumerate(slots):
             good = raw_good_of_item(item)
-            if good in ("ore", "herbs"):
+            if good in ("ore", "herbs", "wood"):
                 qty = max(0, int(getattr(item, "quantity", 0)))
                 if qty > 0:
                     matches[good].append(idx)
                     counts[good] += qty
 
         chosen_good = ""
-        if counts["ore"] >= BOLSTER_QTY and counts["herbs"] >= BOLSTER_QTY:
+        if site.primary_biome in ("dark_forest", "taiga", "valley", "hollow") and counts["wood"] >= BOLSTER_QTY:
+            chosen_good = "wood"
+        elif counts["ore"] >= BOLSTER_QTY and counts["herbs"] >= BOLSTER_QTY:
             chosen_good = "ore" if site.primary_biome in ("dwarven", "badlands", "mesa") else "herbs"
+        elif counts["wood"] >= BOLSTER_QTY:
+            chosen_good = "wood"
         elif counts["ore"] >= BOLSTER_QTY:
             chosen_good = "ore"
         elif counts["herbs"] >= BOLSTER_QTY:
             chosen_good = "herbs"
         else:
-            return False, f"Need {BOLSTER_QTY} raw ore or {BOLSTER_QTY} wild herbs in your pack to bolster {site.name}.", None
+            return False, f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name}.", None
 
         need = BOLSTER_QTY
         for idx in reversed(matches[chosen_good]):
@@ -544,7 +548,7 @@ class FrontierOutpostsSim:
             champ = guilds.active_champion_guild()
             if champ in GUILD_BY_ID:
                 if (chosen_good == "ore" and champ in ("ironvein", "deepdelvers")) or (
-                    chosen_good == "herbs" and champ == "greenhand"
+                    chosen_good in ("herbs", "wood") and champ == "greenhand"
                 ):
                     credit_guild = champ
         st.guild_contrib[credit_guild] = st.guild_contrib.get(credit_guild, 0.0) + 22.0
@@ -568,7 +572,7 @@ class FrontierOutpostsSim:
             chronicle_line = f"{site.name} blossomed into a stone-and-timber Thriving Post under {gname}!"
             self._remember(f"{site.name} has grown into a full stone post under {gname}")
 
-        noun = "raw ore" if chosen_good == "ore" else "wild herbs"
+        noun = {"ore": "raw ore", "herbs": "wild herbs", "wood": "cut timber"}[chosen_good]
         msg = f"Delivered {BOLSTER_QTY} {noun} to bolster {site.name} (Control {int(round(st.prosperity))}%)."
         return True, msg, chronicle_line
 

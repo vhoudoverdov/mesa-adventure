@@ -1686,6 +1686,26 @@ def _build_hide_drop(root: Entity, hide_id: str) -> None:
         )
 
 
+def _build_wood_drop(root: Entity, wood_id: str) -> None:
+    """A bundle of cut timber lying flat: the `WOOD_SHAPES` silhouette as stacked logs."""
+    from assets.items.wood_items import WOOD_BY_ID, WOOD_SHAPES, wood_shade
+
+    spec = WOOD_BY_ID.get(wood_id)
+    if spec is None:
+        return
+    k = 0.30
+    for i, (x, y, w, h, rot, layer, shade) in enumerate(WOOD_SHAPES[wood_id]):
+        Entity(
+            parent=root,
+            model="cube",
+            position=(x * k, layer * 0.038 + i * 0.001, y * k),
+            scale=(w * k, 0.055, h * k),
+            rotation_y=rot,
+            color=color.rgb32(*wood_shade(spec.rgb, shade)),
+            shader=lit_with_shadows_shader,
+        )
+
+
 class _WorldItemDropVisual:
     """3D dropped inventory item resting on a tomb floor with a subtle rarity-tinted aura."""
 
@@ -1714,6 +1734,8 @@ class _WorldItemDropVisual:
         # Category-distinct miniature 3D silhouette
         if sub == "hide":
             _build_hide_drop(self.root, str(getattr(item, "item_id", "") or ""))
+        elif sub == "wood":
+            _build_wood_drop(self.root, str(getattr(item, "item_id", "") or ""))
         elif sub == "staff":
             Entity(parent=self.root, model="cube", scale=(0.08, 0.08, 0.72), color=color.rgb32(114, 76, 46), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.36), scale=(0.16, 0.16, 0.16), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)

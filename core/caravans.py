@@ -30,7 +30,7 @@ class CaravanRoute:
     route_id: str
     name: str
     biome: str
-    good: str          # "ore" | "herbs" | "fish" | "hides"
+    good: str          # "ore" | "herbs" | "fish" | "hides" | "wood"
     base_payout: int
 
 
@@ -40,12 +40,16 @@ CARAVAN_ROUTES: tuple[CaravanRoute, ...] = (
     CaravanRoute("coast_fish", "Coral Cove Fish Haul", "coast", "fish", 450),
     CaravanRoute("mesa_ore", "Red-Rock Copper Wagon", "mesa", "ore", 440),
     CaravanRoute("taiga_hides", "Taiga Pelt Sled", "taiga", "hides", 455),
+    CaravanRoute("forest_timber", "Dark Forest Timber Wain", "dark_forest", "wood", 450),
 )
 ROUTE_BY_ID: dict[str, CaravanRoute] = {r.route_id: r for r in CARAVAN_ROUTES}
 
 # A hide stack is one kind, mostly small pelts so a run is not a shortcut past hunting bears.
 HIDE_CARGO_WEIGHTS: tuple[tuple[str, float], ...] = (
     ("hide_small_pelt", 0.70), ("hide_wolf_pelt", 0.22), ("hide_bear", 0.08),
+)
+WOOD_CARGO_WEIGHTS: tuple[tuple[str, float], ...] = (
+    ("wood_pine", 0.68), ("wood_oak", 0.24), ("wood_ironwood", 0.08),
 )
 
 
@@ -246,10 +250,12 @@ class CaravanSim:
             return float(ecology.abundance("herb", route.biome))
         if route.good == "hides":  # beasts: the small-game and predator pools
             return (float(ecology.abundance("monster", "frog")) + float(ecology.abundance("monster", "bear"))) * 0.5
+        if route.good == "wood":
+            return float(ecology.abundance("timber", route.biome))
         return float(ecology.abundance("fish", route.biome))
 
     def _cargo_item(self, route: CaravanRoute, qty: int, shiny: bool = False) -> InventoryItem:
-        """One stack of `route`'s trade good (ore / herb / fish from the route's biome, or hides)."""
+        """One stack of `route`'s trade good (ore / herb / fish from the route's biome, hides, or wood)."""
         from assets.professions.fishing import FISH_CATALOG
         from assets.professions.herbalism import HERB_CATALOG
         from assets.professions.mining import MINERAL_CATALOG
@@ -257,6 +263,9 @@ class CaravanSim:
         sfx = "_shiny" if shiny else ""
         if route.good == "hides":  # hides have no shiny form
             ids, weights = zip(*HIDE_CARGO_WEIGHTS)
+            iid = self.rng.choices(ids, weights=weights, k=1)[0]
+        elif route.good == "wood":  # timber has no shiny form
+            ids, weights = zip(*WOOD_CARGO_WEIGHTS)
             iid = self.rng.choices(ids, weights=weights, k=1)[0]
         elif route.good == "ore":
             pool = [m for m in MINERAL_CATALOG if m.biome == route.biome] or list(MINERAL_CATALOG)

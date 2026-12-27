@@ -24,6 +24,7 @@ PRICE_GROUPS: dict[str, tuple[str, ...]] = {
     "fish": ("fish",),
     "herbs": ("herbs",),
     "hides": ("hides",),
+    "wood": ("wood",),
     "food": ("meals",),
     "potions": ("tonics", "elixirs"),
     "ore": ("ore",),

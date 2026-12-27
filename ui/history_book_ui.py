@@ -25,6 +25,7 @@ _CHART_RGB: dict[str, tuple[int, int, int]] = {
     "fish": (38, 98, 170),
     "herbs": (42, 120, 52),
     "hides": (176, 122, 74),
+    "wood": (118, 78, 44),
     "food": (196, 104, 28),
     "potions": (128, 52, 150),
     "ore": (110, 112, 120),

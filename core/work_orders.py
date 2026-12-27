@@ -46,7 +46,7 @@ class WorkOrderSpec:
 
 WORK_ORDER_SPECS: dict[str, WorkOrderSpec] = {
     "faire_weapons": WorkOrderSpec(
-        "faire_weapons", "Master Garrick", (("ore", 4),), fee_copper=450, hours=12, output_kind="gear",
+        "faire_weapons", "Master Garrick", (("ore", 3), ("wood", 2)), fee_copper=450, hours=12, output_kind="gear",
     ),
     "faire_armor": WorkOrderSpec(
         "faire_armor", "Toren", (("ore", 4),), fee_copper=450, hours=14, output_kind="gear",
@@ -115,7 +115,7 @@ def order_hours(spec: WorkOrderSpec) -> int:
 
 
 def raw_good_of_item(item: Any) -> str | None:
-    """Return `'ore'`, `'herbs'`, `'fish'`, or `'hides'` if `item` is a gathered raw resource, else None."""
+    """Return `'ore'`, `'herbs'`, `'fish'`, `'hides'`, or `'wood'` if `item` is a gathered raw resource, else None."""
     if item is None or bool(getattr(item, "equipped", False)):
         return None
     cat = str(getattr(item, "category", "") or "").lower()
@@ -129,11 +129,13 @@ def raw_good_of_item(item: Any) -> str | None:
         return "fish"
     if sub == "hide":
         return "hides"
+    if sub == "wood":
+        return "wood"
     return None
 
 
 def _count_raw_in_inventory(inventory: Any) -> dict[str, int]:
-    counts = {"ore": 0, "herbs": 0, "fish": 0, "hides": 0}
+    counts = {"ore": 0, "herbs": 0, "fish": 0, "hides": 0, "wood": 0}
     for bag in getattr(inventory, "bags", ()):
         for it in bag.slots:
             g = raw_good_of_item(it)
