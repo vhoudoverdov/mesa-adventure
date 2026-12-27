@@ -5453,6 +5453,17 @@ class MesaUrsinaApp:
             return
 
         if fo.can_bolster(site.site_id):
+            chosen_good, _slot_refs, counts = fo.find_bolster_supply(site.site_id, self.profile.inventory)
+            if not chosen_good:
+                self.set_toast(
+                    f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name} "
+                    f"(have {counts['ore']} ore, {counts['herbs']} herbs, {counts['wood']} timber).",
+                    3.8,
+                )
+                return
+
+            good_noun = {"ore": "raw ore", "herbs": "wild herbs", "wood": "cut timber"}[chosen_good]
+
             def _do_bolster() -> None:
                 ok, msg, c_line = fo.bolster_from_inventory(
                     site.site_id,
@@ -5481,7 +5492,7 @@ class MesaUrsinaApp:
             self._confirm_side_job(
                 f"Bolster {site.name}",
                 f"{fo.status_banner_text(site.site_id)}.\n\n"
-                f"Contribute {BOLSTER_QTY} raw ore or {BOLSTER_QTY} wild herbs from your pack to fortify the road "
+                f"Contribute {BOLSTER_QTY} {good_noun} from your pack to fortify the road "
                 f"(+{int(BOLSTER_PROSPERITY)}% Prosperity, +{BOLSTER_XP} XP, +{int(BOLSTER_DEEDS)} Realm Deeds)?",
                 _do_bolster,
             )

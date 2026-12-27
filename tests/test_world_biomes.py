@@ -1561,5 +1561,40 @@ class StrayPuddleTests(unittest.TestCase):
         self.assertGreater(ty, wy)
 
 
+class FullMapBiomeRegionTests(unittest.TestCase):
+    def test_overworld_and_farshore_region_maps_cover_all_biomes(self) -> None:
+        import numpy as np
+
+        from core.frontier_outposts_site import OUTPOST_SITES
+        from ui.map_ui import OVERWORLD_MAP_BIOME_STYLE, _farshore_region_rgba, _overworld_region_rgba
+        from world import farshore_data as farshore
+        from world.overworld_data import BIOME_IDS, WORLD_BOUND, WorldData, dominant_biome
+
+        # Every biome in BIOME_IDS has a dedicated style entry
+        for bid in BIOME_IDS:
+            self.assertIn(bid, OVERWORLD_MAP_BIOME_STYLE)
+
+        world = WorldData()
+        avoid = [
+            (float(lm.x), float(lm.z)) for lm in world.landmarks if not farshore.is_far(lm.x)
+        ] + [(float(s.x), float(s.z)) for s in OUTPOST_SITES]
+        rgba, labels = _overworld_region_rgba(size=128, avoid_points=avoid)
+        self.assertEqual(rgba.shape, (128, 128, 4))
+        self.assertEqual(rgba.dtype, np.uint8)
+        self.assertEqual(set(labels.keys()), set(BIOME_IDS))
+        for bid, (lx, lz) in labels.items():
+            self.assertGreaterEqual(lx, -WORLD_BOUND)
+            self.assertLessEqual(lx, WORLD_BOUND)
+            self.assertGreaterEqual(lz, -WORLD_BOUND)
+            self.assertLessEqual(lz, WORLD_BOUND)
+            self.assertEqual(dominant_biome(lx, lz), bid, f"Label for {bid} landed outside its biome")
+
+        far_rgba = _farshore_region_rgba(size=96)
+        self.assertEqual(far_rgba.shape, (96, 96, 4))
+        self.assertEqual(far_rgba.dtype, np.uint8)
+        # Southern Sea (south row) differs from Ember Savannah (north-west) and Hearthwind Camp
+        self.assertFalse(np.array_equal(far_rgba[4, 48, :3], far_rgba[70, 24, :3]))
+
+
 if __name__ == "__main__":
     unittest.main()

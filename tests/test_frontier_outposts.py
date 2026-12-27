@@ -375,6 +375,49 @@ class FrontierOutpostsTests(unittest.TestCase):
         self.assertEqual(outcome2, "raiders_won")
         mmo.release_outpost_skirmish(("prairie_wren", "trout_wizard"), send_home=True)
 
+    def test_bolster_requires_items_and_checks_all_bags(self) -> None:
+        from core.inventory import InventoryBag
+
+        em = EmergenceManager()
+        fo = em.frontier_outposts
+        st = fo.state_for("cove_waypost")
+        st.stage = "bivouac"
+        st.control = 10.0
+        st.skirmish = None
+        st.sync_prosperity()
+
+        # Empty pack: cannot bolster and state stays unchanged
+        inv = Inventory(bags=[InventoryBag("Backpack"), InventoryBag("Satchel")])
+        self.assertFalse(fo.has_bolster_supplies("cove_waypost", inv))
+        ok, msg, cline = fo.bolster_from_inventory("cove_waypost", inv, guilds=em.guilds)
+        self.assertFalse(ok)
+        self.assertIsNone(cline)
+        self.assertIn("Need", msg)
+        self.assertEqual(st.stage, "bivouac")
+        self.assertAlmostEqual(st.control, 10.0)
+
+        # Partial stack (1 ore + 1 herb, neither reaching BOLSTER_QTY): still rejected and nothing consumed
+        inv.add_item(make_inventory_item(f"min_{MINERAL_CATALOG[0].id}", quantity=1))
+        inv.add_item(make_inventory_item("ing_prairie_sunflower", quantity=1))
+        self.assertFalse(fo.has_bolster_supplies("cove_waypost", inv))
+        ok2, _msg2, _ = fo.bolster_from_inventory("cove_waypost", inv, guilds=em.guilds)
+        self.assertFalse(ok2)
+        self.assertAlmostEqual(st.control, 10.0)
+        self.assertEqual(sum(it.quantity for it in inv.active_bag.slots if it is not None), 2)
+
+        # Supply in a second bag (non-active) is detected and consumed cleanly
+        inv.bags[1].add_item(make_inventory_item(f"min_{MINERAL_CATALOG[0].id}", quantity=BOLSTER_QTY))
+        inv.active_bag_idx = 0
+        self.assertTrue(fo.has_bolster_supplies("cove_waypost", inv))
+        ok3, msg3, _ = fo.bolster_from_inventory("cove_waypost", inv, guilds=em.guilds)
+        self.assertTrue(ok3, msg3)
+        self.assertGreater(st.control, 10.0)
+        rem_ore = sum(
+            it.quantity for b in inv.bags for it in b.slots
+            if it is not None and it.item_id == f"min_{MINERAL_CATALOG[0].id}"
+        )
+        self.assertEqual(rem_ore, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

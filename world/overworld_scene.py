@@ -5451,7 +5451,7 @@ class WorldScene:
         """Build Crownwatch Castle in the eastern wooded clearing (~2x townhouse footprint, facing West -X).
 
         Combines dressed grey ashlar curtain walls, a twin-towered portcullis gatehouse behind a 2-arch
-        stone causeway & moat apron, a half-timbered Tudor rampart hall, three pointed royal spires, and
+        stone causeway, a half-timbered Tudor rampart hall, three pointed royal spires, and
         Crownwatch royal-blue & crimson-red hanging banners, heraldic shields, and swallowtail pennants.
         """
         cy = float(sample_terrain_height(cx, cz))
@@ -5475,7 +5475,6 @@ class WorldScene:
             (198, 204, 212),
             (184, 190, 200),
         )
-        moat_water = (56, 148, 218)
         flag_blue = (34, 96, 198)
         flag_red = (206, 44, 44)
         crimson_deep = (172, 34, 44)
@@ -5687,16 +5686,13 @@ class WorldScene:
                 height=0.42 if pennant_len >= 1.25 else 0.36,
             )
 
-        # 1. Craggy Highland Rock Foundation, Clear Royal-Blue Moat Strip & 2-Arch Stone Causeway Bridge
+        # 1. Craggy Highland Rock Foundation & 2-Arch Stone Causeway Bridge
         self._box((0.0, 0.08, -0.15), (10.60, 0.76, 8.20), stone_rock, parent=piv)
-        # Flank rocky crags framing the gatehouse moat (distinct heights & Z planes)
+        # Flank rocky crags framing the gatehouse approach (distinct heights & Z planes)
         self._box((-3.55, 0.24, 4.22), (2.20, 0.92, 0.96), stone_dark, parent=piv)
         self._box((3.55, 0.28, 4.22), (2.20, 1.00, 0.96), stone_dark, parent=piv)
-        # Shallow royal-blue moat basin along the front gatehouse base + outer cut-stone curb
-        self._box((0.0, 0.02, 5.34), (8.60, 0.14, 1.44), moat_water, parent=piv)
-        self._box((0.0, 0.06, 6.16), (8.88, 0.22, 0.16), stone_mid, parent=piv)
 
-        # 2-Arch Stone Causeway Bridge spanning the moat up to the gatehouse portal (with staggered flagstone pavers)
+        # 2-Arch Stone Causeway Bridge leading up to the gatehouse portal (with staggered flagstone pavers)
         for pz_pier in (4.68, 5.42, 6.16):
             self._box((0.0, 0.18, pz_pier), (2.36, 0.52, 0.30), stone_mid, parent=piv)
         self._box((0.0, 0.51, 5.42), (2.52, 0.14, 1.98), stone_mortar, parent=piv)

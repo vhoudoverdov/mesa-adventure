@@ -487,6 +487,59 @@ class FrontierOutpostsSim:
             and st.prosperity < 96.0
         )
 
+    def find_bolster_supply(
+        self,
+        site_id: str,
+        inventory: Any,
+    ) -> tuple[str, list[tuple[Any, int]], dict[str, int]]:
+        """Inspect all bags in `inventory` and choose the raw resource (`'ore'`, `'herbs'`, or `'wood'`) to spend.
+
+        Returns `(chosen_good, bag_slot_pairs, counts)` where `chosen_good == ""` when the player lacks `BOLSTER_QTY`
+        of every eligible resource.
+        """
+        from core.work_orders import raw_good_of_item
+
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        bags = tuple(getattr(inventory, "bags", ()) or ())
+        if not bags:
+            active_bag = getattr(inventory, "active_bag", None)
+            if active_bag is not None:
+                bags = (active_bag,)
+
+        matches: dict[str, list[tuple[Any, int]]] = {"ore": [], "herbs": [], "wood": []}
+        counts: dict[str, int] = {"ore": 0, "herbs": 0, "wood": 0}
+        for bag in bags:
+            slots = getattr(bag, "slots", ()) or ()
+            for idx, item in enumerate(slots):
+                good = raw_good_of_item(item)
+                if good in ("ore", "herbs", "wood"):
+                    qty = max(0, int(getattr(item, "quantity", 0)))
+                    if qty > 0:
+                        matches[good].append((bag, idx))
+                        counts[good] += qty
+
+        biome = site.primary_biome if site is not None else ""
+        chosen_good = ""
+        if biome in ("dark_forest", "taiga", "valley", "hollow") and counts["wood"] >= BOLSTER_QTY:
+            chosen_good = "wood"
+        elif counts["ore"] >= BOLSTER_QTY and counts["herbs"] >= BOLSTER_QTY:
+            chosen_good = "ore" if biome in ("dwarven", "badlands", "mesa") else "herbs"
+        elif counts["wood"] >= BOLSTER_QTY:
+            chosen_good = "wood"
+        elif counts["ore"] >= BOLSTER_QTY:
+            chosen_good = "ore"
+        elif counts["herbs"] >= BOLSTER_QTY:
+            chosen_good = "herbs"
+
+        return chosen_good, (matches[chosen_good] if chosen_good else []), counts
+
+    def has_bolster_supplies(self, site_id: str, inventory: Any) -> bool:
+        """True when `site_id` can be bolstered and `inventory` holds at least `BOLSTER_QTY` of an eligible good."""
+        if not self.can_bolster(site_id):
+            return False
+        chosen_good, _, _ = self.find_bolster_supply(site_id, inventory)
+        return bool(chosen_good)
+
     def bolster_from_inventory(
         self,
         site_id: str,
@@ -495,8 +548,6 @@ class FrontierOutpostsSim:
         guilds: Any | None = None,
     ) -> tuple[bool, str, str | None]:
         """Consume `BOLSTER_QTY` raw `ore`, `herbs`, or `wood` from `inventory` to fortify a friendly outpost."""
-        from core.work_orders import raw_good_of_item
-
         site = OUTPOST_SITE_BY_ID.get(site_id)
         st = self.states.get(site_id)
         if site is None or st is None:
@@ -506,42 +557,42 @@ class FrontierOutpostsSim:
         if not self.can_bolster(site_id):
             return False, f"{site.name} is already fully fortified.", None
 
-        bag = getattr(inventory, "active_bag", None)
-        slots = getattr(bag, "slots", ()) if bag is not None else ()
-        matches: dict[str, list[int]] = {"ore": [], "herbs": [], "wood": []}
-        counts: dict[str, int] = {"ore": 0, "herbs": 0, "wood": 0}
-        for idx, item in enumerate(slots):
-            good = raw_good_of_item(item)
-            if good in ("ore", "herbs", "wood"):
-                qty = max(0, int(getattr(item, "quantity", 0)))
-                if qty > 0:
-                    matches[good].append(idx)
-                    counts[good] += qty
-
-        chosen_good = ""
-        if site.primary_biome in ("dark_forest", "taiga", "valley", "hollow") and counts["wood"] >= BOLSTER_QTY:
-            chosen_good = "wood"
-        elif counts["ore"] >= BOLSTER_QTY and counts["herbs"] >= BOLSTER_QTY:
-            chosen_good = "ore" if site.primary_biome in ("dwarven", "badlands", "mesa") else "herbs"
-        elif counts["wood"] >= BOLSTER_QTY:
-            chosen_good = "wood"
-        elif counts["ore"] >= BOLSTER_QTY:
-            chosen_good = "ore"
-        elif counts["herbs"] >= BOLSTER_QTY:
-            chosen_good = "herbs"
-        else:
-            return False, f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name}.", None
+        chosen_good, slot_refs, counts = self.find_bolster_supply(site_id, inventory)
+        if not chosen_good:
+            return (
+                False,
+                f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name} "
+                f"(have {counts['ore']} ore, {counts['herbs']} herbs, {counts['wood']} timber).",
+                None,
+            )
 
         need = BOLSTER_QTY
-        for idx in reversed(matches[chosen_good]):
+        consumed = 0
+        for bag, idx in reversed(slot_refs):
+            slots = getattr(bag, "slots", ())
+            if idx < 0 or idx >= len(slots):
+                continue
             it = slots[idx]
             if it is None or need <= 0:
                 continue
-            take = min(need, int(it.quantity))
+            avail = max(0, int(getattr(it, "quantity", 0)))
+            if avail <= 0:
+                continue
+            take = min(need, avail)
             it.quantity -= take
             need -= take
+            consumed += take
             if it.quantity <= 0:
-                inventory.remove_slot(idx)
+                if hasattr(bag, "remove"):
+                    bag.remove(idx)
+                elif bag is getattr(inventory, "active_bag", None) and hasattr(inventory, "remove_slot"):
+                    inventory.remove_slot(idx)
+        if consumed < BOLSTER_QTY:
+            return (
+                False,
+                f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name}.",
+                None,
+            )
 
         credit_guild = "ironvein" if chosen_good == "ore" else "greenhand"
         if guilds is not None and hasattr(guilds, "active_champion_guild"):
