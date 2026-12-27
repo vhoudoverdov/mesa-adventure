@@ -14,21 +14,8 @@ from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 from world import farshore_data as farshore
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
-    ALPINE_CENTER,
-    BADLANDS_CENTER,
     BIOME_DISPLAY_NAMES,
-    CALDERA_CENTER,
-    CINDERSTEAD_CENTER,
-    COAST_CENTER,
-    CROWNWATCH_CENTER,
-    DARK_FOREST_CENTER,
-    DWARVEN_CENTER,
-    FEN_CENTER,
-    HOLLOW_CENTER,
-    MESA_CENTER,
-    PRAIRIE_CENTER,
-    TAIGA_CENTER,
-    VALLEY_CENTER,
+    BIOME_IDS,
     WORLD_BOUND,
     WorldData,
     biome_weights,
@@ -683,6 +670,9 @@ class FullMapOverlay:
         self._built: bool = False
         self._last_status_line: str = ""
         self._content_entities: list[Entity] = []
+        self._overworld_region_tex: Texture | None = None
+        self._overworld_label_pos: dict[str, tuple[float, float]] | None = None
+        self._farshore_region_tex: Texture | None = None
 
     def _ensure_built(self) -> None:
         """Build the full-screen map frame with its lock and close icons on first use."""
@@ -1079,7 +1069,7 @@ class FullMapOverlay:
         self.header.text = "MESA-ADVENTURE — OVERWORLD MAP"
         self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
         self.legend.text = (
-            "[YELLOW ARROW] You   [ORANGE] Sun Tomb   [GOLD/RED] Frontier Posts   "
+            "[YELLOW ARROW] You   [GOLD/RED] Frontier Posts   "
             "[GREEN] Camps   [CYAN] Landmarks   [M] / [Esc] Close"
         )
 
@@ -1094,72 +1084,101 @@ class FullMapOverlay:
             v = max(-1.0, min(1.0, wz / map_bound))
             return (cx0 + u * (map_w * 0.46), cy0 + v * (map_h * 0.46))
 
-        # Background map frame + subtle coordinate crosshairs (X=0, Z=0)
+        # Background map frame + true full-extent biome region map + subtle coordinate crosshairs (X=0, Z=0)
         self._content_entities.append(
             _ui_layer(
                 Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(map_w, map_h), color=color.rgba32(22, 26, 36, 240)),
                 52,
             )
         )
+        if not at_far:
+            if self._overworld_region_tex is None or self._overworld_label_pos is None:
+                from core.frontier_outposts_site import OUTPOST_SITES
+
+                avoid_pts = [
+                    (float(lm.x), float(lm.z)) for lm in world.landmarks if not farshore.is_far(lm.x)
+                ] + [(float(s.x), float(s.z)) for s in OUTPOST_SITES]
+                self._overworld_region_tex, self._overworld_label_pos = _build_overworld_region_texture(
+                    size=384, avoid_points=avoid_pts
+                )
+            region_tex = self._overworld_region_tex
+            region_labels = [
+                (
+                    OVERWORLD_MAP_BIOME_STYLE.get(bid, (BIOME_DISPLAY_NAMES.get(bid, bid.upper()), (168, 176, 192)))[0],
+                    pos,
+                    OVERWORLD_MAP_BIOME_STYLE.get(bid, (BIOME_DISPLAY_NAMES.get(bid, bid.upper()), (168, 176, 192)))[1],
+                )
+                for bid, pos in self._overworld_label_pos.items()
+            ]
+        else:
+            if self._farshore_region_tex is None:
+                self._farshore_region_tex = _build_farshore_region_texture(size=384)
+            region_tex = self._farshore_region_tex
+            region_labels = [
+                ("SOUTHERN SEA", (farshore.CENTER_X, -105.0), (84, 190, 226)),
+                ("WYRMFALL STRAND", (farshore.CENTER_X, -48.0), (232, 214, 168)),
+                ("EMBER SAVANNAH", (farshore.CENTER_X - 24.0, 48.0), (226, 188, 90)),
+                ("HEARTHWIND CAMP", (farshore.CAMP_CENTER[0], farshore.CAMP_CENTER[1] - farshore.CAMP_RADIUS - 7.0), (236, 214, 176)),
+            ]
+
         self._content_entities.append(
             _ui_layer(
-                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(map_w * 0.94, 0.0025), color=color.rgba32(66, 78, 98, 160)),
+                Entity(
+                    parent=self._content_holder,
+                    model="quad",
+                    position=(cx0, cy0),
+                    scale=(map_w * 0.92, map_h * 0.92),
+                    texture=region_tex,
+                    color=color.white,
+                ),
                 53,
             )
         )
         self._content_entities.append(
             _ui_layer(
-                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(0.0025, map_h * 0.94), color=color.rgba32(66, 78, 98, 160)),
-                53,
+                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(map_w * 0.94, 0.0022), color=color.rgba32(66, 78, 98, 130)),
+                54,
+            )
+        )
+        self._content_entities.append(
+            _ui_layer(
+                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(0.0022, map_h * 0.94), color=color.rgba32(66, 78, 98, 130)),
+                54,
             )
         )
 
-        # Biome region markers across all 11 connected zones!
-        for bname, (bx, bz), bcol, bsc in (
-            ("RED-ROCK MESA", MESA_CENTER, (224, 118, 76), (0.11, 0.10)),
-            ("DWARVEN MTNS", DWARVEN_CENTER, (154, 160, 174), (0.16, 0.14)),
-            ("GOLDEN PRAIRIE", PRAIRIE_CENTER, (226, 202, 92), (0.12, 0.10)),
-            ("EMERALD VALLEY", VALLEY_CENTER, (74, 186, 108), (0.12, 0.10)),
-            ("ALPINE PEAKS", ALPINE_CENTER, (168, 218, 252), (0.12, 0.10)),
-            ("BOREAL TAIGA", TAIGA_CENTER, (132, 198, 212), (0.12, 0.10)),
-            ("LANTERN FEN", FEN_CENTER, (86, 164, 108), (0.12, 0.10)),
-            ("PETRIFIED BADLANDS", BADLANDS_CENTER, (206, 184, 146), (0.12, 0.10)),
-            ("CORAL COVE", COAST_CENTER, (84, 212, 218), (0.12, 0.10)),
-            ("MUSHROOM HOLLOW", HOLLOW_CENTER, (186, 128, 242), (0.12, 0.10)),
-            ("OBSIDIAN CALDERA", CALDERA_CENTER, (238, 108, 62), (0.12, 0.10)),
-            ("CINDERSTEAD", CINDERSTEAD_CENTER, (124, 214, 108), (0.12, 0.09)),
-            ("DARK FOREST", DARK_FOREST_CENTER, (46, 138, 62), (0.24, 0.08)),
-            ("CROWNWATCH", CROWNWATCH_CENTER, (148, 166, 194), (0.14, 0.08)),
-        ) if not at_far else (
-            ("SOUTHERN SEA", (farshore.CENTER_X, -105.0), (84, 190, 226), (0.50, 0.14)),
-            ("WYRMFALL STRAND", (farshore.CENTER_X, -48.0), (232, 214, 168), (0.50, 0.04)),
-            ("EMBER SAVANNAH", (farshore.CENTER_X, 45.0), (226, 188, 90), (0.50, 0.26)),
-            ("HEARTHWIND CAMP", farshore.CAMP_CENTER, (236, 214, 176), (0.50, 0.04)),
-        ):
+        # Biome labels positioned inside each biome's full-extent territory
+        for bname, (bx, bz), bcol in region_labels:
             mx, my = w2m(bx, bz)
             self._content_entities.append(
                 _ui_layer(
-                    Entity(parent=self._content_holder, model="quad", position=(mx, my), scale=bsc, color=color.rgba32(bcol[0], bcol[1], bcol[2], 62)),
-                    54,
+                    Text(
+                        parent=self._content_holder,
+                        text=bname,
+                        origin=(0, 0),
+                        position=(mx + 0.0014, my - 0.0014),
+                        scale=0.40,
+                        color=color.rgba32(10, 12, 18, 220),
+                        use_tags=False,
+                    ),
+                    57,
                 )
             )
             self._content_entities.append(
                 _ui_layer(
-                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my - bsc[1] * 0.36), scale=0.40, color=color.rgb32(*bcol), use_tags=False),
+                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my), scale=0.40, color=color.rgb32(*bcol), use_tags=False),
                     58,
                 )
             )
 
-        # Landmarks & Sunken Sun Tomb
+        # Landmarks
         for lm in world.landmarks:
             if farshore.is_far(lm.x) != at_far:
                 continue
             lx, ly = w2m(lm.x, lm.z)
-            is_tomb = lm.id == "sun_tomb"
-            lcol = color.rgb32(255, 164, 58) if is_tomb else color.rgb32(106, 224, 246)
             self._content_entities.append(
                 _ui_layer(
-                    Entity(parent=self._content_holder, model="quad", position=(lx, ly), scale=(0.015 if is_tomb else 0.010, 0.015 if is_tomb else 0.010), color=lcol),
+                    Entity(parent=self._content_holder, model="quad", position=(lx, ly), scale=(0.010, 0.010), color=color.rgb32(106, 224, 246)),
                     57,
                 )
             )
@@ -1273,6 +1292,216 @@ class FullMapOverlay:
             )
         )
         _boost_layers(self._content_holder)
+
+
+OVERWORLD_MAP_BIOME_STYLE: dict[str, tuple[str, tuple[int, int, int]]] = {
+    "mesa": ("RED-ROCK MESA", (224, 118, 76)),
+    "valley": ("EMERALD VALLEY", (74, 186, 108)),
+    "alpine": ("ALPINE PEAKS", (168, 218, 252)),
+    "taiga": ("BOREAL TAIGA", (132, 198, 212)),
+    "prairie": ("GOLDEN PRAIRIE", (226, 202, 92)),
+    "dwarven": ("DWARVEN MTNS", (154, 160, 174)),
+    "fen": ("LANTERN FEN", (86, 164, 108)),
+    "badlands": ("PETRIFIED BADLANDS", (206, 184, 146)),
+    "coast": ("CORAL COVE", (84, 212, 218)),
+    "hollow": ("MUSHROOM HOLLOW", (186, 128, 242)),
+    "caldera": ("OBSIDIAN CALDERA", (238, 108, 62)),
+    "dark_forest": ("DARK FOREST", (56, 158, 74)),
+    "crownwatch": ("CROWNWATCH", (156, 174, 204)),
+    "cinderstead": ("CINDERSTEAD", (124, 214, 108)),
+}
+
+
+def _compute_biome_label_positions(
+    gx: np.ndarray,
+    gz: np.ndarray,
+    dom: np.ndarray,
+    avoid_points: list[tuple[float, float]] | tuple[tuple[float, float], ...] = (),
+) -> dict[str, tuple[float, float]]:
+    """Choose a clean interior world `(x, z)` label anchor for each dominant biome region."""
+    size = dom.shape[0]
+    step = (2.0 * WORLD_BOUND) / max(1, size - 1)
+    labels: dict[str, tuple[float, float]] = {}
+    for idx, bid in enumerate(BIOME_IDS):
+        mask = dom == idx
+        if not mask.any():
+            continue
+        bx_vals = gx[mask]
+        bz_vals = gz[mask]
+        cx = float(bx_vals.mean())
+        cz = float(bz_vals.mean())
+        span_x = float(bx_vals.max() - bx_vals.min())
+        span_z = float(bz_vals.max() - bz_vals.min())
+
+        lbl_text = OVERWORLD_MAP_BIOME_STYLE.get(bid, (BIOME_DISPLAY_NAMES.get(bid, bid.upper()), (0, 0, 0)))[0]
+        half_w = len(lbl_text) * 2.8
+
+        # Evaluate a compact grid of interior candidates near the centroid, keeping clear of markers, edges, and Z=0.
+        best_pos = (cx, cz)
+        best_score = -1e9
+        for fx in (0.0, -0.14, 0.14):
+            for fz in (0.0, -0.22, 0.22, -0.34, 0.34):
+                cand_x = cx + fx * span_x
+                cand_z = cz + fz * span_z
+                if cand_x - half_w < -WORLD_BOUND + 6.0 or cand_x + half_w > WORLD_BOUND - 6.0:
+                    continue
+                ci = int(round((cand_x + WORLD_BOUND) / step))
+                cj = int(round((cand_z + WORLD_BOUND) / step))
+                if not (6 <= ci < size - 6 and 6 <= cj < size - 6):
+                    continue
+                if not mask[cj, ci]:
+                    continue
+                # Keep the label comfortably inside the biome (check a small neighborhood)
+                if not (mask[cj - 5, ci] and mask[cj + 5, ci] and mask[cj, ci - 5] and mask[cj, ci + 5]):
+                    continue
+                min_d = 999.0
+                for ax, az in avoid_points:
+                    dx = max(0.0, abs(cand_x - ax) - half_w)
+                    dz = abs(cand_z - az)
+                    d = (dx * dx + dz * dz) ** 0.5
+                    if d < min_d:
+                        min_d = d
+                # Cap marker clearance benefit once comfortably clear (~32u), penalize drift from centroid and Z=0 overlap
+                score = min(min_d, 32.0) - 0.18 * (((cand_x - cx) ** 2 + (cand_z - cz) ** 2) ** 0.5)
+                if abs(cand_z) < 9.0:
+                    score -= (9.0 - abs(cand_z)) * 1.4
+                if score > best_score:
+                    best_score = score
+                    best_pos = (cand_x, cand_z)
+        labels[bid] = best_pos
+    return labels
+
+
+def _overworld_region_rgba(
+    size: int = 384,
+    avoid_points: list[tuple[float, float]] | tuple[tuple[float, float], ...] = (),
+) -> tuple[np.ndarray, dict[str, tuple[float, float]]]:
+    """Rasterize the exact full-extent biome territories and crisp boundary outlines over [-WORLD_BOUND, +WORLD_BOUND]^2."""
+    xs = np.linspace(-WORLD_BOUND, WORLD_BOUND, size, dtype=np.float32)
+    zs = np.linspace(-WORLD_BOUND, WORLD_BOUND, size, dtype=np.float32)
+    gx, gz = np.meshgrid(xs, zs)  # row 0 = South (-WORLD_BOUND), row size-1 = North (+WORLD_BOUND)
+
+    ws = np.stack(biome_weights(gx, gz), axis=0)
+    dom = np.argmax(ws, axis=0)
+
+    palette = np.array(
+        [OVERWORLD_MAP_BIOME_STYLE.get(bid, ("", (168, 176, 192)))[1] for bid in BIOME_IDS],
+        dtype=np.float32,
+    )
+    base = np.array([22.0, 26.0, 36.0], dtype=np.float32)
+    col = palette[dom]
+
+    # Translucent biome fill over the dark map canvas
+    rgb = base * 0.75 + col * 0.25
+
+    # Subtle water shading so coastlines and rivers read cleanly without overpowering biome fills
+    h = sample_terrain_height(gx, gz)
+    w = sample_water_level(gx, gz)
+    in_water = h < (w - 0.04)
+    water_col = np.array([24.0, 74.0, 104.0], dtype=np.float32)
+    rgb = np.where(in_water[..., None], rgb * 0.65 + water_col * 0.35, rgb)
+
+    # Crisp 2px biome boundary outlines + 1px world-edge border
+    edge = np.zeros((size, size), dtype=bool)
+    vx = dom[:, 1:] != dom[:, :-1]
+    edge[:, 1:] |= vx
+    edge[:, :-1] |= vx
+    vy = dom[1:, :] != dom[:-1, :]
+    edge[1:, :] |= vy
+    edge[:-1, :] |= vy
+    edge[0, :] = True
+    edge[-1, :] = True
+    edge[:, 0] = True
+    edge[:, -1] = True
+    rgb = np.where(edge[..., None], base * 0.34 + col * 0.66, rgb)
+
+    rgba = np.empty((size, size, 4), dtype=np.uint8)
+    rgba[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    rgba[..., 3] = 255
+    labels = _compute_biome_label_positions(gx, gz, dom, avoid_points=avoid_points)
+    return rgba, labels
+
+
+def _build_overworld_region_texture(
+    size: int = 384,
+    avoid_points: list[tuple[float, float]] | tuple[tuple[float, float], ...] = (),
+) -> tuple[Texture, dict[str, tuple[float, float]]]:
+    """Build the cached Full Map biome-region texture and interior label anchors."""
+    rgba, labels = _overworld_region_rgba(size=size, avoid_points=avoid_points)
+    ptex = PandaTexture("overworld_region_map_tex")
+    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
+    ptex.setWrapU(PandaTexture.WM_clamp)
+    ptex.setWrapV(PandaTexture.WM_clamp)
+    ptex.setMagfilter(PandaTexture.FT_linear)
+    ptex.setMinfilter(PandaTexture.FT_linear)
+    return Texture(ptex), labels
+
+
+def _farshore_region_rgba(size: int = 384) -> np.ndarray:
+    """Rasterize the Far Shore's full-extent regions (Southern Sea, Wyrmfall Strand, Ember Savannah, Hearthwind Camp)."""
+    xs = np.linspace(farshore.X_MIN, farshore.X_MAX, size, dtype=np.float32)
+    zs = np.linspace(farshore.Z_MIN, farshore.Z_MAX, size, dtype=np.float32)
+    gx, gz = np.meshgrid(xs, zs)
+
+    shore_z = farshore._shore_z(gx)
+    h = farshore.terrain_height(gx, gz)
+    in_camp = ((gx - farshore.CAMP_CENTER[0]) ** 2 + (gz - farshore.CAMP_CENTER[1]) ** 2) <= (farshore.CAMP_RADIUS**2)
+    in_sea = (gz < shore_z) & (h < farshore.SEA_LEVEL - 0.04)
+    in_strand = (~in_sea) & (gz < shore_z + 17.0)
+
+    reg = np.full((size, size), 2, dtype=np.int32)
+    reg[in_strand] = 1
+    reg[in_sea] = 0
+    reg[in_camp] = 3
+
+    palette = np.array(
+        [
+            [84.0, 190.0, 226.0],   # 0: Southern Sea
+            [232.0, 214.0, 168.0],  # 1: Wyrmfall Strand
+            [226.0, 188.0, 90.0],   # 2: Ember Savannah
+            [236.0, 214.0, 176.0],  # 3: Hearthwind Camp
+        ],
+        dtype=np.float32,
+    )
+    base = np.array([22.0, 26.0, 36.0], dtype=np.float32)
+    col = palette[reg]
+    rgb = base * 0.75 + col * 0.25
+
+    in_pond = (reg == 2) & (h < farshore.SEA_LEVEL - 0.04)
+    water_col = np.array([24.0, 74.0, 104.0], dtype=np.float32)
+    rgb = np.where(in_pond[..., None], rgb * 0.55 + water_col * 0.45, rgb)
+
+    edge = np.zeros((size, size), dtype=bool)
+    vx = reg[:, 1:] != reg[:, :-1]
+    edge[:, 1:] |= vx
+    edge[:, :-1] |= vx
+    vy = reg[1:, :] != reg[:-1, :]
+    edge[1:, :] |= vy
+    edge[:-1, :] |= vy
+    edge[0, :] = True
+    edge[-1, :] = True
+    edge[:, 0] = True
+    edge[:, -1] = True
+    rgb = np.where(edge[..., None], base * 0.34 + col * 0.66, rgb)
+
+    rgba = np.empty((size, size, 4), dtype=np.uint8)
+    rgba[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    rgba[..., 3] = 255
+    return rgba
+
+
+def _build_farshore_region_texture(size: int = 384) -> Texture:
+    """Build the cached Far Shore Full Map region texture."""
+    rgba = _farshore_region_rgba(size=size)
+    ptex = PandaTexture("farshore_region_map_tex")
+    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
+    ptex.setWrapU(PandaTexture.WM_clamp)
+    ptex.setWrapV(PandaTexture.WM_clamp)
+    ptex.setMagfilter(PandaTexture.FT_linear)
+    ptex.setMinfilter(PandaTexture.FT_linear)
+    return Texture(ptex)
 
 
 def _build_farshore_map_texture(size: int = 256) -> Texture:
@@ -1595,8 +1824,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 blips.append((self._cx + dx * half_sz, cy_map + dz * half_sz, sz, rgb))
 
         for lm in world.landmarks:
-            is_tomb = lm.id == "sun_tomb"
-            add_blip(lm.x, lm.z, 0.012 if is_tomb else 0.009, (255, 164, 58) if is_tomb else (106, 224, 246))
+            add_blip(lm.x, lm.z, 0.009, (106, 224, 246))
         for camp in profile.player_camps:
             add_blip(camp["x"], camp["z"], 0.010, (96, 236, 132))
         fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)

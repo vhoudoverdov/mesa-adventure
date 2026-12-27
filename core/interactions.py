@@ -540,7 +540,7 @@ def resolve_contextual_interaction(
             if frontier_outposts.can_bolster(near_outpost.site_id):
                 return ContextualInteraction(
                     "frontier_outpost",
-                    f"[F] Bolster {near_outpost.name} (2 Ore or 2 Herbs)",
+                    f"[F] Bolster {near_outpost.name} (2 Ore, Herbs, or Timber)",
                     (255, 226, 144),
                     (50, 36, 20),
                     target=near_outpost.site_id,
