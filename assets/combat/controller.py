@@ -149,6 +149,8 @@ class CombatController:
         self.player_stats: CharacterStats = CharacterStats()
 
         self.swing_timer: float = 0.0
+        self.morph_swing_duration: float = 0.25
+        self.morph_swing_side: int = 1  # alternates +1/-1 for left/right claw swipes
         self.cooldown_timer: float = 0.0
         # Player staff/wand spell cooldown (separate from the melee-swing `cooldown_timer`).
         self.spell_cd_timer: float = 0.0
@@ -1579,10 +1581,13 @@ class CombatController:
         spell = self.weapon.get_active_spell()
         if spell is None:
             return events
-        if player_effects is not None and getattr(player_effects, "is_silenced", False):
+        if player_effects is not None and getattr(player_effects, "cannot_cast_spells", False):
+            if getattr(player_effects, "is_morphed", False):
+                msg_block = f"Cannot cast {spell.name} while morphed! Right-click your Morph icon to revert."
+            else:
+                msg_block = f"{spell.name} dies on your lips - you are SILENCED!"
             events.append(
-                CombatEvent(kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name,
-                            message=f"{spell.name} dies on your lips - you are SILENCED!")
+                CombatEvent(kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name, message=msg_block)
             )
             self.cooldown_timer = 0.3
             return events
@@ -2418,6 +2423,201 @@ class CombatController:
         finally:
             self.weapon, self.weapon_drawn, self.swing_timer = held, drawn, swing
 
+    def _try_morph_claw_attack(
+        self,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+        monsters: list[Monster],
+        *,
+        rng: random.Random | None = None,
+        biome_id: str | None = None,
+        player_effects=None,
+        world=None,
+    ) -> list[CombatEvent]:
+        """Resolve a natural claw strike while shifted into Werebear or Cheetah form (no weapons)."""
+        morph_eff = player_effects.active_morph_effect()
+        sp = _SPELL_CATALOG.get(morph_eff.spell_id) if morph_eff is not None else None
+        claw_name = str(getattr(sp, "morph_claw_name", "Claws") or "Claws")
+        d_min, d_max = getattr(sp, "morph_claw_damage", (4, 7))
+        claw_cd = float(getattr(sp, "morph_claw_cooldown", 0.55))
+        claw_swing = float(getattr(sp, "morph_claw_swing_duration", 0.24))
+        claw_range = float(getattr(sp, "morph_claw_range", 2.5))
+        claw_half_arc = float(getattr(sp, "morph_claw_arc_deg", 85.0)) * 0.5
+        claw_kb = float(getattr(sp, "morph_claw_knockback", 1.2))
+        is_finesse = bool(getattr(sp, "morph_claw_is_finesse", False))
+        threat_mult = float(getattr(player_effects, "morph_threat_multiplier", 1.0))
+
+        self.room_entry_grace_timer = 0.0
+        self.player_acted = True
+        self.morph_swing_duration = claw_swing
+        self.morph_swing_side = -self.morph_swing_side
+        self.swing_timer = claw_swing
+        self.cooldown_timer = round(claw_cd * self.player_stats.attack_cooldown_multiplier, 3)
+
+        events: list[CombatEvent] = []
+        alerted_messages: set[str] = set()
+        r = rng or random
+        stat_bonus = (
+            self.player_stats.finesse_damage_bonus
+            if is_finesse
+            else self.player_stats.melee_damage_bonus
+        )
+        eff_bonus = int(player_effects.total_damage_bonus()) if hasattr(player_effects, "total_damage_bonus") else 0
+
+        for m in monsters:
+            if not m.alive or m.is_player_ally:
+                continue
+            if abs(m.y - py) > 1.5:
+                continue
+            dx = m.x - px
+            dz = m.z - pz
+            dist = math.hypot(dx, dz)
+            if dist > claw_range + float(getattr(m, "collision_radius", 0.4)):
+                continue
+            if dist > 1e-4:
+                ang = ((math.degrees(math.atan2(dx, dz)) - facing_deg + 180.0) % 360.0) - 180.0
+                if abs(ang) > claw_half_arc:
+                    continue
+            if not has_line_of_sight(world, px, pz, m.x, m.z, ignore_grates=False):
+                continue
+
+            self.out_of_combat_timer = 0.0
+            phase_chance = float(getattr(m, "physical_phase_chance", 0.0))
+            if phase_chance > 0.0 and r.random() < phase_chance:
+                m.engaged = True
+                events.append(
+                    CombatEvent(
+                        kind="miss",
+                        damage=0,
+                        damage_type="slashing",
+                        x=m.x,
+                        y=m.y + 1.5,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{m.name} phased right through your {claw_name}!",
+                    )
+                )
+                continue
+            miss_chance = float(getattr(m, "incorporeal_miss_chance", 0.0))
+            if miss_chance > 0.0 and r.random() < miss_chance:
+                m.engaged = True
+                events.append(
+                    CombatEvent(
+                        kind="miss",
+                        damage=0,
+                        damage_type="slashing",
+                        x=m.x,
+                        y=m.y + 1.5,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"Your {claw_name} passed right through {m.name}!",
+                    )
+                )
+                continue
+            if getattr(m, "is_locked", False):
+                m.take_damage(1, px, pz, knockback=0.0)
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        damage=0,
+                        damage_type="slashing",
+                        x=m.x,
+                        y=m.y + 1.35,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{m.name} is reinforced and cannot be broken! Press [F] to inspect the lock.",
+                    )
+                )
+                continue
+
+            base_roll = r.randint(int(d_min), max(int(d_min), int(d_max)))
+            dmg = max(1, base_roll + stat_bonus + eff_bonus)
+            kb = claw_kb * self.player_stats.knockback_multiplier
+            actual, killed = m.take_damage(m.soften_melee(dmg), px, pz, knockback=kb)
+            _threat.note_damage(m, _threat.PLAYER_ID, max(1, int(round(actual * threat_mult))))
+            if killed:
+                is_chest = m.species_id == "loot_chest"
+                chest_drops = []
+                if not is_chest:
+                    self.total_defeated += 1
+                    dropped_c = roll_monster_currency_drop(m, rng=rng)
+                    if dropped_c > 0:
+                        self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
+                    self.spawn_monster_item_drop(m, rng=rng)
+                else:
+                    chest_drops = self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=rng)
+                if is_chest:
+                    n_cd = len(chest_drops)
+                    drop_note = f" ({n_cd} item{'s' if n_cd != 1 else ''} dropped!)" if n_cd > 0 else " (No equipment inside.)"
+                    msg_k = f"Shattered {m.name}! Treasure bursts onto the floor!{drop_note}"
+                else:
+                    msg_k = f"Defeated {m.name} with {claw_name} (-{actual} dmg)!"
+                events.append(
+                    CombatEvent(
+                        kind="kill",
+                        damage=actual,
+                        damage_type="slashing",
+                        x=m.x,
+                        y=m.y + 1.5,
+                        z=m.z,
+                        target_name=m.name,
+                        message=msg_k,
+                        monster_species_id=m.species_id,
+                        monster_level=m.level,
+                        monster_xp_reward=0 if m.is_player_ally else m.xp_reward,
+                    )
+                )
+            else:
+                events.append(
+                    CombatEvent(
+                        kind="hit",
+                        damage=actual,
+                        damage_type="slashing",
+                        x=m.x,
+                        y=m.y + 1.5,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"Clawed {m.name} for {actual} damage ({m.hp}/{m.max_hp} HP)",
+                    )
+                )
+
+            react_hits = evaluate_monster_reactions(
+                trigger="attacked",
+                subject=m,
+                monsters=monsters,
+                rules=self.reaction_rules,
+                biome_id=biome_id,
+                player_pos=(px, pz),
+            )
+            if killed:
+                react_hits.extend(
+                    evaluate_monster_reactions(
+                        trigger="killed",
+                        subject=m,
+                        monsters=monsters,
+                        rules=self.reaction_rules,
+                        biome_id=biome_id,
+                        player_pos=(px, pz),
+                    )
+                )
+            for reactor, rule in react_hits:
+                alert_msg = rule.message or f"Nearby {reactor.name} reacts aggressively!"
+                if alert_msg not in alerted_messages:
+                    alerted_messages.add(alert_msg)
+                    events.append(
+                        CombatEvent(
+                            kind="alert",
+                            x=reactor.x,
+                            y=reactor.y + 1.6,
+                            z=reactor.z,
+                            target_name=reactor.name,
+                            message=alert_msg,
+                        )
+                    )
+        return events
+
     def try_attack(
         self,
         px: float,
@@ -2440,6 +2640,13 @@ class CombatController:
             return []
         if player_effects is not None and getattr(player_effects, "is_stopped", False):
             return []
+
+        # Morphed forms (Werebear / Cheetah) always fight with natural claws — never weapons or ammo.
+        if player_effects is not None and getattr(player_effects, "is_morphed", False):
+            return self._try_morph_claw_attack(
+                px, py, pz, facing_deg, monsters,
+                rng=rng, biome_id=biome_id, player_effects=player_effects, world=world,
+            )
 
         if not self.weapon_drawn:
             self.weapon_drawn = True
@@ -2856,6 +3063,15 @@ class CombatController:
                 and roll_block(self.player_stats.dexterity)
             ):
                 dmg_in = max(1, dmg_in - self.player_stats.shield_block_reduction)
+                is_bear_block = (
+                    player_effects is not None
+                    and getattr(player_effects, "morph_form", "") == "werebear"
+                )
+                block_msg = (
+                    f"Werebear forearms blocked {attacker_name}'s blow!"
+                    if is_bear_block
+                    else f"Shield blocked {attacker_name}'s blow!"
+                )
                 events.append(
                     CombatEvent(
                         kind="buff",
@@ -2865,7 +3081,7 @@ class CombatController:
                         y=py + 1.5,
                         z=pz,
                         target_name=attacker_name,
-                        message=f"Shield blocked {attacker_name}'s blow!",
+                        message=block_msg,
                     )
                 )
             if self.player_stats.glancing_dodge_chance > 0.0 and random.random() < self.player_stats.glancing_dodge_chance:

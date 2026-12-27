@@ -800,8 +800,34 @@ ICONS["water_walk"] = ((224, 244, 255), (36, 76, 150), (
     "bbbbbbbbbb",
     "..........",
 ))
+ICONS["morph_werebear"] = ((248, 236, 218), (112, 72, 42), (
+    ".NN....NN.",
+    "NNNNNNNNNN",
+    "NNKNNNNKNN",
+    "NNNNTTNNNN",
+    ".NNTKKTNN.",
+    ".NNTTTTNN.",
+    "..NNNNNN..",
+    ".NNTTTTNN.",
+    ".NNTTTTNN.",
+    "..........",
+))
+ICONS["morph_cheetah"] = ((255, 246, 214), (176, 126, 36), (
+    ".YY....YY.",
+    ".KYYYYYYK.",
+    ".YYKYYKYY.",
+    ".YYKYYKYY.",
+    ".YYKTTKYY.",
+    "..YTKKTY..",
+    "..YTTTTY..",
+    "...YYYY...",
+    "..KY..YK..",
+    "..........",
+))
 
 _NAME_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("morph_werebear", "werebear"), "morph_werebear"),
+    (("morph_cheetah", "cheetah"), "morph_cheetah"),
     (("ward_lightning",), "ward_lightning"),
     (("ward_nature",), "ward_nature"),
     (("ward_holy",), "ward_holy"),

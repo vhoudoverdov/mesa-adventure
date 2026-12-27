@@ -564,7 +564,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         expected = {
             "apprentice_summon_skeleton": (SpellRank.APPRENTICE, "skeleton", 0.0),
             "apprentice_summon_zombie": (SpellRank.APPRENTICE, "zombie", 0.0),
-            "adept_summon_werebear": (SpellRank.ADEPT, "brown_bear", 0.0),
+            "adept_summon_bear": (SpellRank.ADEPT, "bear", 0.0),
             "adept_summon_gargoyle": (SpellRank.ADEPT, "chapel_guardian", 0.0),
             "archmage_summon_fiend": (SpellRank.ARCHMAGE, "brimstone_imp", 0.50),
             "archmage_summon_stone_golem": (SpellRank.ARCHMAGE, "petrified_golem", 0.0),
@@ -1133,7 +1133,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
     def test_summon_staff_charge_log_tomb_room_sync_and_materialize_scale(self) -> None:
         """Verify summoning staff charge text (#134), tomb room/zone ally syncing (#150), and reverse-Tesseract summon materialization (#157)."""
         from assets.combat import CombatController
-        from assets.magic import AdeptSummonWerebear, ApprenticeSummonSkeleton
+        from assets.magic import AdeptSummonBear, ApprenticeSummonSkeleton
         from assets.monsters.base import SUMMON_DISSIPATE_DURATION, SUMMON_MATERIALIZE_DURATION, sync_player_allies_to_zone
         from assets.monsters.mercenary import BarbarianMercenary
         from assets.weapons import weapon_from_inventory_item
@@ -1178,7 +1178,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertAlmostEqual(golem.summon_materialize_scale, 1.0, places=4)
 
         # 3. Petrified Golem, Bear, Skeleton summons and Mercenaries all zone into tomb rooms and move room-to-room
-        bear, _ = AdeptSummonWerebear().spawn_summon(1.0, 1.0, 0.0, rng=random.Random(11))
+        bear, _ = AdeptSummonBear().spawn_summon(1.0, 1.0, 0.0, rng=random.Random(11))
         skel, _ = ApprenticeSummonSkeleton().spawn_summon(-1.0, 1.0, 0.0, rng=random.Random(12))
         merc = BarbarianMercenary("merc_tomb_sync", 0.5, -0.5)
         overworld_monsters.extend([bear, skel, merc])
@@ -2915,6 +2915,146 @@ class TestApprenticesCandlelight(MesaWorldTestCase):
 
             self.assertIn(sid, rolled("trinket"), rarity)
             self.assertNotIn(sid, rolled("armor"), rarity)
+
+
+class TestMorphSpells(MesaWorldTestCase):
+    """Tests for persistent shapeshifting Morph spells (Werebear & Cheetah)."""
+
+    def test_morph_spells_registered_and_roll_on_staves(self) -> None:
+        from assets.items.magic_catalog import FULL_SPELL_LIBRARY, MAGIC_STAFF_CATALOG
+        from assets.magic import MORPH_SPELL_IDS, SPELL_CATALOG
+
+        self.assertEqual(set(MORPH_SPELL_IDS), {"apprentice_morph_cheetah", "adept_morph_werebear"})
+        bear = SPELL_CATALOG["adept_morph_werebear"]
+        cheetah = SPELL_CATALOG["apprentice_morph_cheetah"]
+        self.assertEqual(bear.name, "Adept's Morph: Werebear")
+        self.assertEqual(cheetah.name, "Apprentice's Morph: Cheetah")
+        self.assertEqual(bear.rank.tier, 2)
+        self.assertEqual(cheetah.rank.tier, 1)
+        self.assertTrue(bear.player_only)
+        self.assertTrue(cheetah.player_only)
+
+        for sid in MORPH_SPELL_IDS:
+            self.assertIn(sid, FULL_SPELL_LIBRARY)
+        self.assertIn("adept_morph_werebear", {e.spell_id for e in MAGIC_STAFF_CATALOG["rowan_ward_staff"].spell_pool})
+        self.assertIn("adept_morph_werebear", {e.spell_id for e in MAGIC_STAFF_CATALOG["conjurer_ash_stave"].spell_pool})
+        self.assertIn("apprentice_morph_cheetah", {e.spell_id for e in MAGIC_STAFF_CATALOG["quicksilver_ferrule_staff"].spell_pool})
+        self.assertIn("apprentice_morph_cheetah", {e.spell_id for e in MAGIC_STAFF_CATALOG["conjurer_ash_stave"].spell_pool})
+
+    def test_persistent_morph_lifecycle_right_click_cancel_and_exclusivity(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from core.player_effects import PlayerEffectManager
+        from ui.status_icons import resolve_icon_art
+
+        effects = PlayerEffectManager()
+        bear = SPELL_CATALOG["adept_morph_werebear"]
+        cheetah = SPELL_CATALOG["apprentice_morph_cheetah"]
+
+        eff_b = effects.apply_spell(bear)
+        self.assertTrue(effects.is_morphed)
+        self.assertEqual(effects.morph_form, "werebear")
+        self.assertTrue(eff_b.is_persistent)
+        self.assertTrue(eff_b.can_cancel_by_click)
+        self.assertEqual(eff_b.format_remaining(), "Morph")
+        self.assertTrue(effects.cannot_cast_spells)
+        self.assertEqual(resolve_icon_art(eff_b), "morph_werebear")
+
+        # Never expires on timer and is not removed by debuff cleanse
+        for _ in range(100):
+            _, expired = effects.tick(0.25)
+            self.assertEqual(expired, [])
+        self.assertTrue(effects.is_morphed)
+        self.assertEqual(effects.cleanse(), [])
+        self.assertTrue(effects.is_morphed)
+
+        # Mutually exclusive: shifting into Cheetah replaces Werebear
+        eff_c = effects.apply_spell(cheetah)
+        self.assertEqual(effects.morph_form, "cheetah")
+        self.assertNotIn(bear.id, effects.active)
+        self.assertEqual(resolve_icon_art(eff_c), "morph_cheetah")
+        self.assertAlmostEqual(effects.total_speed_multiplier(), 1.45, places=2)
+
+        # Right-click cancellation removes morph cleanly
+        cancelled = effects.cancel_buff(cheetah.id)
+        self.assertIsNotNone(cancelled)
+        self.assertFalse(effects.is_morphed)
+        self.assertFalse(effects.cannot_cast_spells)
+
+    def test_werebear_forearm_blocking_stats_claws_and_spell_lockout(self) -> None:
+        from assets.combat.controller import CombatController
+        from assets.items.catalog import get_item
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters.goblin import Goblin
+        from core.inventory import Inventory
+        from core.player_effects import PlayerEffectManager
+        from core.stats import compute_character_stats
+
+        inv = Inventory()
+        effects = PlayerEffectManager()
+        base_stats = compute_character_stats(inv, effects)
+
+        effects.apply_spell(SPELL_CATALOG["adept_morph_werebear"])
+        bear_stats = compute_character_stats(inv, effects)
+        self.assertEqual(bear_stats.strength, base_stats.strength + 5)
+        self.assertEqual(bear_stats.vitality, base_stats.vitality + 6)
+        self.assertGreater(bear_stats.max_hp, base_stats.max_hp)
+        # Forearm blocking grants block reduction even with no shield equipped
+        self.assertEqual(bear_stats.shield_block_reduction, 5)
+        # Thick hide shaves 3 off physical damage
+        mitigated, _ = effects.mitigate_damage(10, "physical")
+        self.assertEqual(mitigated, 7)
+
+        # Cheetah has no blocking even if a shield is equipped in inventory
+        effects.apply_spell(SPELL_CATALOG["apprentice_morph_cheetah"])
+        cheetah_stats = compute_character_stats(inv, effects)
+        self.assertEqual(cheetah_stats.dexterity, base_stats.dexterity + 4)
+        self.assertEqual(cheetah_stats.shield_block_reduction, 0)
+
+        # Natural claws work with no weapon equipped and spellcasting is blocked while morphed
+        effects.apply_spell(SPELL_CATALOG["adept_morph_werebear"])
+        combat = CombatController()
+        combat.apply_character_stats(bear_stats)
+        gob = Goblin("gob_morph_1", 0.0, 2.0, 0.0)
+        events = combat.try_attack(0.0, 0.0, 0.0, 0.0, [gob], rng=random.Random(1), player_effects=effects)
+        self.assertTrue(any(ev.kind in ("hit", "kill") for ev in events))
+        self.assertLess(gob.hp, gob.max_hp)
+
+        # Equipped staff cannot cast spells while morphed
+        from assets.weapons import InventoryStaffWeapon
+        from core.inventory import InventoryItem
+
+        staff_inst = InventoryItem(
+            item_id="rowan_ward_staff",
+            name="Rowan Ward-Staff",
+            category="weapon",
+            subtype="staff",
+            spell_id="apprentice_ward_fire",
+            charges=5,
+            max_charges=5,
+        )
+        combat.weapon = InventoryStaffWeapon(staff_inst.item_id, staff_inst.name, source_item=staff_inst)
+        combat.cooldown_timer = 0.0
+        cast_ev = combat.try_cast_staff_spell(
+            0.0, 0.0, 0.0, 0.0, [gob], target="player", player_effects=effects
+        )
+        self.assertTrue(any(ev.kind == "alert" and "morphed" in ev.message.lower() for ev in cast_ev))
+
+        # Potions can still be applied while morphed
+        from core.player_effects import ActiveSpellEffect
+
+        pot_fx = ActiveSpellEffect(
+            spell_id="pot_test_vigor",
+            name="Test Vigor Potion",
+            effect_type="buff",
+            remaining_s=30.0,
+            duration_s=30.0,
+            is_potion=True,
+            stack_group="vigor",
+            stat_deltas={"strength": 2},
+        )
+        effects.apply_potion(pot_fx)
+        self.assertIn(pot_fx.spell_id, effects.active)
+        self.assertTrue(effects.is_morphed)
 
 
 if __name__ == "__main__":

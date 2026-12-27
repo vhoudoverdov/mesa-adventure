@@ -184,7 +184,7 @@ SPELL_ELEMENT_OVERRIDES: dict[str, str] = {
     "apprentice_haste": "time", "archmage_haste": "time", "adept_slow": "time",
     "archmage_stop": "time", "wizard_unwind": "time", "wizard_portal": "arcane",
     "apprentice_summon_skeleton": "shadow", "apprentice_summon_zombie": "shadow",
-    "archmage_summon_fiend": "shadow", "adept_summon_werebear": "nature",
+    "archmage_summon_fiend": "shadow", "adept_summon_bear": "nature",
     "wizard_summon_undead_cleric": "holy",
     "adept_hex_of_frailty": "shadow", "adept_dread": "shadow", "archmage_silence": "arcane",
     "adept_lullaby": "nature", "archmage_charm": "arcane", "apprentice_dispel": "holy",
@@ -3165,24 +3165,24 @@ class ApprenticeSummonZombie(SummonSpell):
         return "Raises a sturdy shambling Zombie to soak heavy blows and wade into the fray beside you."
 
 
-class AdeptSummonWerebear(SummonSpell):
+class AdeptSummonBear(SummonSpell):
     rank: SpellRank = SpellRank.ADEPT
-    summon_species: str = "brown_bear"
+    summon_species: str = "bear"
     summon_duration_s: float = 90.0
     color_rgb: tuple[int, int, int] = (158, 104, 58)
     core_rgb: tuple[int, int, int] = (232, 184, 96)
 
     @property
     def id(self) -> str:
-        return "adept_summon_werebear"
+        return "adept_summon_bear"
 
     @property
     def name(self) -> str:
-        return "Adept's Summon Werebear"
+        return "Adept's Summon Bear"
 
     @property
     def description(self) -> str:
-        return "Calls forth a ferocious Werebear bruiser to tear into nearby foes with heavy claws."
+        return "Calls forth a sturdy Bear bruiser to tear into nearby foes with heavy claws."
 
 
 class AdeptSummonGargoyle(SummonSpell):
@@ -4625,6 +4625,309 @@ SONG_SPELL_IDS: tuple[str, ...] = (
 )
 
 
+class MorphSpell(NonProjectileSpell):
+    """Persistent self-transformation spell (Werebear, Cheetah, etc.).
+
+    Remains active until the player right-clicks its status icon (or is knocked out / shifts into
+    another Morph). While morphed, the caster cannot cast spells or wield weapons — fighting solely
+    with natural claws — while still able to drink potions.
+    """
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "self"
+
+    @property
+    def is_beneficial(self) -> bool:
+        return True
+
+    @property
+    def player_only(self) -> bool:
+        return True
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cooldown(self) -> float:
+        return 3.0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return 30.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 9999.0
+
+    @property
+    def is_persistent_buff(self) -> bool:
+        return True
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def aura_style(self) -> str:
+        return "morph"
+
+    @property
+    def morph_form(self) -> str:
+        return ""
+
+    @property
+    def morph_stat_deltas(self) -> dict[str, int]:
+        return {}
+
+    @property
+    def morph_physical_reduction(self) -> int:
+        return 0
+
+    @property
+    def morph_speed_multiplier(self) -> float:
+        return 1.0
+
+    @property
+    def morph_block_reduction(self) -> int:
+        return 0
+
+    @property
+    def morph_threat_multiplier(self) -> float:
+        return 1.0
+
+    @property
+    def morph_claw_name(self) -> str:
+        return "Claws"
+
+    @property
+    def morph_claw_damage(self) -> tuple[int, int]:
+        return (4, 7)
+
+    @property
+    def morph_claw_cooldown(self) -> float:
+        return 0.55
+
+    @property
+    def morph_claw_swing_duration(self) -> float:
+        return 0.24
+
+    @property
+    def morph_claw_range(self) -> float:
+        return 2.5
+
+    @property
+    def morph_claw_arc_deg(self) -> float:
+        return 85.0
+
+    @property
+    def morph_claw_knockback(self) -> float:
+        return 1.2
+
+    @property
+    def morph_claw_is_finesse(self) -> bool:
+        return False
+
+
+class ApprenticeMorphCheetah(MorphSpell):
+    """Apprentice-rank shapeshift: swift spotted Cheetah for scouting, kiting, and rapid claw strikes."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_morph_cheetah"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Morph: Cheetah"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def icon_style(self) -> str:
+        return "morph_cheetah"
+
+    @property
+    def morph_form(self) -> str:
+        return "cheetah"
+
+    @property
+    def morph_stat_deltas(self) -> dict[str, int]:
+        return {"dexterity": 4}
+
+    @property
+    def morph_speed_multiplier(self) -> float:
+        return 1.45
+
+    @property
+    def morph_claw_name(self) -> str:
+        return "Cheetah Claws"
+
+    @property
+    def morph_claw_damage(self) -> tuple[int, int]:
+        return (3, 6)
+
+    @property
+    def morph_claw_cooldown(self) -> float:
+        return 0.38
+
+    @property
+    def morph_claw_swing_duration(self) -> float:
+        return 0.18
+
+    @property
+    def morph_claw_range(self) -> float:
+        return 2.4
+
+    @property
+    def morph_claw_arc_deg(self) -> float:
+        return 75.0
+
+    @property
+    def morph_claw_knockback(self) -> float:
+        return 0.7
+
+    @property
+    def morph_claw_is_finesse(self) -> bool:
+        return True
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (232, 184, 72)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 236, 174)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Transforms the caster into a swift spotted Cheetah (+4 DEX, +45% move speed, "
+            "rapid natural claw strikes) until dismissed. "
+            "Cannot cast spells or wield weapons while morphed; potions may still be used."
+        )
+
+
+class AdeptMorphWerebear(MorphSpell):
+    """Adept-rank shapeshift: towering bipedal Werebear tank with heavy claws and forearm blocking."""
+
+    @property
+    def id(self) -> str:
+        return "adept_morph_werebear"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Morph: Werebear"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def icon_style(self) -> str:
+        return "morph_werebear"
+
+    @property
+    def morph_form(self) -> str:
+        return "werebear"
+
+    @property
+    def morph_stat_deltas(self) -> dict[str, int]:
+        return {"strength": 5, "vitality": 6}
+
+    @property
+    def morph_physical_reduction(self) -> int:
+        return 3
+
+    @property
+    def morph_speed_multiplier(self) -> float:
+        return 0.94
+
+    @property
+    def morph_block_reduction(self) -> int:
+        return 5
+
+    @property
+    def morph_threat_multiplier(self) -> float:
+        return 2.0
+
+    @property
+    def morph_claw_name(self) -> str:
+        return "Werebear Claws"
+
+    @property
+    def morph_claw_damage(self) -> tuple[int, int]:
+        return (6, 11)
+
+    @property
+    def morph_claw_cooldown(self) -> float:
+        return 0.72
+
+    @property
+    def morph_claw_swing_duration(self) -> float:
+        return 0.30
+
+    @property
+    def morph_claw_range(self) -> float:
+        return 2.85
+
+    @property
+    def morph_claw_arc_deg(self) -> float:
+        return 110.0
+
+    @property
+    def morph_claw_knockback(self) -> float:
+        return 2.4
+
+    @property
+    def morph_claw_is_finesse(self) -> bool:
+        return False
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (138, 92, 56)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (224, 198, 156)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Transforms the caster into a towering bipedal Werebear (+5 STR, +6 VIT, -3 physical "
+            "damage taken, forearm blocking, sweeping natural claws, 2x threat) until dismissed. "
+            "Cannot cast spells or wield weapons while morphed; potions may still be used."
+        )
+
+
+MORPH_SPELL_IDS: tuple[str, ...] = (
+    "apprentice_morph_cheetah",
+    "adept_morph_werebear",
+)
+
+
 from assets.magic.arsenal import ARSENAL  # noqa: E402  (needs the classes above)
 
 SPELL_CATALOG: dict[str, MagicAttack] = {
@@ -4635,6 +4938,8 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_song_harmony": AdeptSongHarmony(),
     "archmage_song_peace": ArchmageSongPeace(),
     "wizard_song_triumph": WizardSongTriumph(),
+    "apprentice_morph_cheetah": ApprenticeMorphCheetah(),
+    "adept_morph_werebear": AdeptMorphWerebear(),
     "adept_fiddle": AdeptFiddle(),
     "wizard_disengage": WizardDisengage(),
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
@@ -4685,7 +4990,7 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "archmage_ward_shadow": ArchmageWardShadow(),
     "apprentice_summon_skeleton": ApprenticeSummonSkeleton(),
     "apprentice_summon_zombie": ApprenticeSummonZombie(),
-    "adept_summon_werebear": AdeptSummonWerebear(),
+    "adept_summon_bear": AdeptSummonBear(),
     "adept_summon_gargoyle": AdeptSummonGargoyle(),
     "archmage_summon_fiend": ArchmageSummonFiend(),
     "archmage_summon_stone_golem": ArchmageSummonStoneGolem(),
