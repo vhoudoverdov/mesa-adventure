@@ -995,6 +995,12 @@ class CombatController:
         if hide is not None and (force_drop or r.random() < hide[1]):
             inv_hide = make_inventory_item(hide[0], quantity=r.randint(hide[2], hide[3]), rng=r)
             reagent_drops.append(self.spawn_ground_item(inv_hide, monster.x, monster.y, monster.z, rng=r))
+        from assets.items.wood_items import WOOD_DROPS
+
+        wood = WOOD_DROPS.get(sp_id)
+        if wood is not None and (force_drop or r.random() < wood[1]):
+            inv_wood = make_inventory_item(wood[0], quantity=r.randint(wood[2], wood[3]), rng=r)
+            reagent_drops.append(self.spawn_ground_item(inv_wood, monster.x, monster.y, monster.z, rng=r))
         if fam == "critter":
             return reagent_drops
         apex_ids = {"arch_tesseract", "yeti", *TOMB_BOSS_SPECIES}

@@ -971,17 +971,25 @@ def salvage_outputs(mining_level: int, items: list[object], rng: random.Random, 
         shiny_p = min(0.30, 0.04 + 0.02 * mining_level) if rarity in ("magic", "renowned", "sacred") else 0.0
         shiny_suffix = "_shiny" if (shiny_p > 0.0 and rng.random() < shiny_p) else ""
 
-        if cat == "trinket" or ac == "caster" or sub == "staff":
+        if cat == "trinket" or ac == "caster" or sub in ("staff", "wand"):
             base_min = amethyst_id if rarity in ("renowned", "sacred") else quartz_id
             qty = 2 if rarity in ("renowned", "sacred") else 1
             iid = f"min_{base_min}{shiny_suffix}"
             out_counts[iid] = out_counts.get(iid, 0) + qty
+            if sub in ("staff", "wand"):
+                wood_id = "wood_oak" if rarity in ("renowned", "sacred") else "wood_pine"
+                out_counts[wood_id] = out_counts.get(wood_id, 0) + 1
             if rarity in ("magic", "renowned", "sacred"):
                 reag = "rg_moonstone_dust" if rarity != "sacred" else "rg_amber_resin"
                 out_counts[reag] = out_counts.get(reag, 0) + 1
         elif ac == "leather" or sub in ("bow", "crossbow", "slingshot"):
-            # Leather armor gives back hides; bows and slings give herbs.
-            soft_id = "hide_small_pelt" if ac == "leather" and cat == "armor" else common_herb_id
+            # Leather armor gives back hides; bows, crossbows and slings give back timber.
+            if ac == "leather" and cat == "armor":
+                soft_id = "hide_small_pelt"
+            elif sub in ("bow", "crossbow", "slingshot"):
+                soft_id = "wood_oak" if rarity in ("renowned", "sacred") else "wood_pine"
+            else:
+                soft_id = common_herb_id
             base_min = silver_id if rarity in ("magic", "renowned", "sacred") else copper_id
             iid = f"min_{base_min}{shiny_suffix}"
             out_counts[iid] = out_counts.get(iid, 0) + 1

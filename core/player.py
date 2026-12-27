@@ -100,6 +100,9 @@ def room_entry_framing(
 class ExplorerController:
     """Articulated blocky explorer with smooth walk/sprint/jump physics and terrain shadow."""
 
+    # Cheetah gallop cycles slower than human walk_phase so each bound covers long ground
+    CHEETAH_STRIDE_PHASE_SCALE: float = 0.58
+
     def __init__(self, world: WorldData, start_biome: str = "valley") -> None:
         """Place the explorer at the starting biome's spot and build the articulated rig."""
         self.world = world
@@ -1071,16 +1074,35 @@ class ExplorerController:
             self.contact_shadow.scale = (1.10, 0.03, 1.26)
             return
 
-        gallop = math.sin(self.walk_phase * 1.35) * 40.0 * self.speed_ratio if self.grounded else 22.0
-        bob = abs(math.sin(self.walk_phase * 1.35)) * 0.08 * self.speed_ratio if self.grounded else 0.0
-        pitch = math.cos(self.walk_phase * 1.35) * 6.0 * self.speed_ratio if self.grounded else -8.0
+        # Long, powerful bounding gallop: fewer lopes per unit distance, stronger
+        # outward reach (-50 deg) than inward tuck (+30 deg), single airborne lift per bound.
+        stride_phase = self.walk_phase * self.CHEETAH_STRIDE_PHASE_SCALE
+        sr = self.speed_ratio
+        if self.grounded:
+            s_lead = math.sin(stride_phase)
+            s_trail = math.sin(stride_phase - 0.35)
+            lead = (40.0 * s_lead - 10.0 * s_lead * s_lead) * sr
+            trail = (40.0 * s_trail - 10.0 * s_trail * s_trail) * sr
+            bob = (0.5 - 0.5 * s_lead) * 0.11 * sr
+            pitch = math.cos(stride_phase) * 9.0 * sr
+            fl_rx, fr_rx = lead, trail
+            bl_rx, br_rx = -trail, -lead
+        else:
+            bob = 0.0
+            pitch = -10.0
+            fl_rx, fr_rx = -34.0, -28.0
+            bl_rx, br_rx = 30.0, 36.0
         self._ch_body.position = (0.0, bob, 0.0)
         self._ch_body.rotation = (pitch, 0.0, 0.0)
-        self._ch_leg_fl.rotation = (gallop, 0.0, 0.0)
-        self._ch_leg_fr.rotation = (gallop * 0.85 + 8.0 * self.speed_ratio, 0.0, 0.0)
-        self._ch_leg_bl.rotation = (-gallop, 0.0, 0.0)
-        self._ch_leg_br.rotation = (-gallop * 0.85 - 8.0 * self.speed_ratio, 0.0, 0.0)
-        self._ch_tail.rotation = (12.0 - 18.0 * self.speed_ratio, math.sin(self.walk_phase * 0.9) * 14.0, 0.0)
+        self._ch_leg_fl.rotation = (fl_rx, 0.0, 0.0)
+        self._ch_leg_fr.rotation = (fr_rx, 0.0, 0.0)
+        self._ch_leg_bl.rotation = (bl_rx, 0.0, 0.0)
+        self._ch_leg_br.rotation = (br_rx, 0.0, 0.0)
+        self._ch_tail.rotation = (
+            12.0 - 18.0 * sr - pitch * 0.65,
+            math.sin(stride_phase * 0.85) * 10.0 * sr,
+            0.0,
+        )
 
         # Quick front-paw lunge claw swipe
         if self.morph_swing_t > 1e-3:

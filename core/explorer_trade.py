@@ -109,6 +109,7 @@ def ensure_explorer_resources(sp: Any) -> dict[str, int]:
     from assets.items.alchemy_items import alchemy_item_catalog
     from assets.items.cooking_items import cooking_item_catalog
     from assets.items.hide_items import HIDE_SPECS
+    from assets.items.wood_items import WOOD_SPECS
     from assets.professions.fishing import FISH_CATALOG
     from assets.professions.herbalism import HERB_CATALOG
     from core.market import GATHERERS
@@ -137,6 +138,8 @@ def ensure_explorer_resources(sp: Any) -> dict[str, int]:
     _seed_pool(reagent_ids, 3 if role == "ore" else 2, 2, 5)
     if role == "hides":  # seeded last, so every other explorer's pack is unchanged
         _seed_pool([s.id for s in HIDE_SPECS], 2, 2, 5)
+    if role == "wood":
+        _seed_pool([s.id for s in WOOD_SPECS], 2, 2, 5)
 
     # Seed 2-4 tradeable Bestiary Cards using an isolated RNG so existing resource rolls never shift.
     # Trading with explorers is intentionally the richest avenue for collecting cards (incl. rare Holos).
@@ -223,7 +226,7 @@ class TradeOffer:
 
 
 def _is_persistent_resource_id(item_id: str) -> bool:
-    return item_id.startswith(("ing_", "rg_", "hide_"))
+    return item_id.startswith(("ing_", "rg_", "hide_", "wood_"))
 
 
 def _slot_key_for_item(item: Any) -> str | None:

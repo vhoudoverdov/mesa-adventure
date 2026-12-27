@@ -3088,6 +3088,55 @@ class TestMorphSpells(MesaWorldTestCase):
             vis.update(effects, 0.0, 0.0, 0.0, 3.0, visible=True)
             self.assertTrue(vis.root.enabled)
 
+    def test_cheetah_gallop_uses_long_low_cadence_stride(self) -> None:
+        import math
+        import core.player as player_mod
+        from core.ursina_headless_shim import _ShimEntity, patch_ursina
+
+        # Cadence multiplier must stay well below 1.0 so the fast cheetah takes fewer, longer lopes
+        self.assertLess(player_mod.ExplorerController.CHEETAH_STRIDE_PHASE_SCALE, 0.75)
+
+        with patch_ursina(player_mod):
+            dummy = object.__new__(player_mod.ExplorerController)
+            dummy.root = _ShimEntity(name="root")
+            dummy.contact_shadow = _ShimEntity(name="shadow")
+            dummy.x = dummy.y = dummy.z = dummy.ground_y = 0.0
+            dummy.facing_deg = 0.0
+            dummy.grounded = True
+            dummy.ko_style = ""
+            dummy.ko_time = 0.0
+            dummy.morph_form = "cheetah"
+            dummy.morph_swing_t = 0.0
+            dummy.morph_swing_side = 1
+            dummy.shield_raise = 0.0
+            dummy.walk_phase = 0.0
+            dummy.speed_ratio = 0.0
+            player_mod.ExplorerController._build_cheetah_rig(dummy)
+
+            # Idle: legs vertical, body level on ground
+            player_mod.ExplorerController._sync_morph_transforms(dummy)
+            self.assertEqual(dummy._ch_leg_fl.rotation[0], 0.0)
+            self.assertEqual(dummy._ch_body.position[1], 0.0)
+
+            # Full extended bound (sin(stride_phase) == -1): strong forward reach & airborne lift
+            scale = player_mod.ExplorerController.CHEETAH_STRIDE_PHASE_SCALE
+            dummy.speed_ratio = 1.0
+            dummy.walk_phase = (-math.pi / 2.0) / scale
+            player_mod.ExplorerController._sync_morph_transforms(dummy)
+            ext_fl = dummy._ch_leg_fl.rotation[0]
+            ext_bob = dummy._ch_body.position[1]
+            self.assertLessEqual(ext_fl, -45.0)
+            self.assertGreater(ext_bob, 0.08)
+
+            # Full gathered coil (sin(stride_phase) == +1): tighter tuck than extension, low body
+            dummy.walk_phase = (math.pi / 2.0) / scale
+            player_mod.ExplorerController._sync_morph_transforms(dummy)
+            tuck_fl = dummy._ch_leg_fl.rotation[0]
+            tuck_bob = dummy._ch_body.position[1]
+            self.assertGreater(tuck_fl, 0.0)
+            self.assertLess(tuck_fl, abs(ext_fl))
+            self.assertAlmostEqual(tuck_bob, 0.0, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,13 +37,14 @@ import random
 from dataclasses import dataclass
 from typing import Any, Callable
 
-GOODS: tuple[str, ...] = ("ore", "herbs", "fish", "hides", "steel", "tonics", "elixirs", "meals", "arms", "armor", "charms")
+GOODS: tuple[str, ...] = ("ore", "herbs", "fish", "hides", "wood", "steel", "tonics", "elixirs", "meals", "arms", "armor", "charms")
 
 GOOD_LABEL: dict[str, str] = {
     "ore": "ore",
     "herbs": "wild herbs",
     "fish": "fresh fish",
     "hides": "raw hides",
+    "wood": "cut timber",
     "steel": "forged steel",
     "tonics": "potions and tonics",
     "elixirs": "brewed elixirs and reagents",
@@ -55,22 +56,22 @@ GOOD_LABEL: dict[str, str] = {
 
 # Fair wholesale copper per unit (scaled to the post-#295 economy) - only used for purse bookkeeping.
 GOOD_BASE_COPPER: dict[str, int] = {
-    "ore": 40, "herbs": 28, "fish": 32, "hides": 55, "steel": 150, "tonics": 120, "elixirs": 170,
+    "ore": 40, "herbs": 28, "fish": 32, "hides": 55, "wood": 38, "steel": 150, "tonics": 120, "elixirs": 170,
     "meals": 70, "arms": 900, "armor": 1100, "charms": 600,
 }
 # Equilibrium stock, per-hour spoilage (fraction of stock), and the population's baseline hourly demand.
 GOOD_TARGET: dict[str, float] = {
-    "ore": 60.0, "herbs": 60.0, "fish": 60.0, "hides": 30.0, "steel": 40.0, "tonics": 40.0, "elixirs": 32.0,
+    "ore": 60.0, "herbs": 60.0, "fish": 60.0, "hides": 30.0, "wood": 36.0, "steel": 40.0, "tonics": 40.0, "elixirs": 32.0,
     "meals": 50.0, "arms": 30.0, "armor": 30.0, "charms": 24.0,
 }
 GOOD_SPOILAGE: dict[str, float] = {"herbs": 0.015, "fish": 0.03, "meals": 0.02}
 GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "elixirs": 1.8, "meals": 3.4, "arms": 0.95, "armor": 1.95, "charms": 0.58}  # armor: four more outfitters (`assets/npcs/vendors.py`) share the shoppers
 # Raw gathering verb per good, used in explorer remarks.
-_GATHER_VERB: dict[str, str] = {"ore": "swinging a pick", "herbs": "filling a basket", "fish": "working a line", "hides": "skinning a catch"}
+_GATHER_VERB: dict[str, str] = {"ore": "swinging a pick", "herbs": "filling a basket", "fish": "working a line", "hides": "skinning a catch", "wood": "felling timber"}
 
 # Stock delivered per unit of raw gathering. Tuned so ore / herbs / fish average ~1.0x fair over many seeds
 # (`tools/sim_economy.py`); purses and ecology draw are unaffected.
-RAW_YIELD: dict[str, float] = {"ore": 1.1, "herbs": 1.32, "fish": 1.06, "hides": 1.15}
+RAW_YIELD: dict[str, float] = {"ore": 1.1, "herbs": 1.32, "fish": 1.06, "hides": 1.15, "wood": 1.15}
 
 INDEX_MIN = 0.6
 INDEX_MAX = 1.9
@@ -86,11 +87,12 @@ GATHERERS: dict[str, tuple[str, float]] = {
     "mesa_milo": ("ore", 0.75), "cactus_jack": ("ore", 0.65),
     "fen_fiona": ("herbs", 1.1), "spore_sylvie": ("herbs", 1.1), "taiga_astrid": ("herbs", 0.95),
     "prairie_wren": ("herbs", 0.95), "prairie_finn": ("herbs", 0.85), "briar_wren": ("herbs", 0.95),
-    "forest_rowan": ("herbs", 0.85), "sunset_sam": ("herbs", 0.75),
+    "sunset_sam": ("herbs", 0.75),
     "trout_wizard": ("fish", 0.8), "shiny_hunter99": ("fish", 0.6), "dock_gremlin": ("fish", 0.7),
-    "frost_pip": ("fish", 0.6), "coral_claire": ("fish", 0.9), "pine_lofi": ("fish", 0.5),
+    "frost_pip": ("fish", 0.6), "coral_claire": ("fish", 0.9),
     "taiga_tor": ("hides", 0.3),
     "watch_garrick": ("hides", 0.22), "wyrd_gideon": ("hides", 0.22),
+    "forest_rowan": ("wood", 0.38), "pine_lofi": ("wood", 0.32),
 }
 
 
@@ -107,8 +109,8 @@ class Crafter:
 CRAFTERS: tuple[Crafter, ...] = (
     Crafter("smith_toren", "smith_toren", (("ore", 3.04),), "steel", 2.1),
     Crafter("tavern_patron_doran", "Doran", (("ore", 1.17),), "steel", 0.82),
-    Crafter("merchant_garrick", "Master Garrick", (("steel", 1.3),), "arms", 1.1),
-    Crafter("merchant_toren", "Toren", (("steel", 1.3),), "armor", 1.0),
+    Crafter("merchant_garrick", "Master Garrick", (("steel", 1.3), ("wood", 0.35)), "arms", 1.1),
+    Crafter("merchant_toren", "Toren", (("steel", 1.3), ("wood", 0.20)), "armor", 1.0),
     Crafter("merchant_vespera", "Vespera", (("ore", 0.8),), "charms", 0.65),
     Crafter("merchant_mireille", "Mireille", (("herbs", 1.05),), "tonics", 1.5),
     Crafter("tavern_patron_sable", "Sable", (("herbs", 0.5),), "tonics", 0.5),
@@ -116,7 +118,7 @@ CRAFTERS: tuple[Crafter, ...] = (
     Crafter("merchant_mireille", "Mireille", (("herbs", 0.65), ("ore", 0.3)), "elixirs", 0.8),
     Crafter("hermit_halvar", "Halvar", (("herbs", 0.4),), "elixirs", 0.45),
     Crafter("baker_marta", "baker_marta", (("herbs", 0.65),), "meals", 1.3),
-    Crafter("tavern_innkeeper", "Bramwell", (("fish", 1.5), ("herbs", 0.35)), "meals", 2.2),
+    Crafter("tavern_innkeeper", "Bramwell", (("fish", 1.5), ("herbs", 0.35), ("wood", 0.25)), "meals", 2.2),
     Crafter("tavern_patron_tomas", "Tomas", (("fish", 0.9),), "meals", 0.8),
 )
 
@@ -167,6 +169,8 @@ EVENT_CATALOG: tuple[MarketEvent, ...] = (
     MarketEvent("fish_squalls", "fish", "supply", 0.35, "squalls have kept the boats and anglers off the water"),
     MarketEvent("pelt_haul", "hides", "supply", 1.9, "trappers came down from the taiga with sledges piled with pelts"),
     MarketEvent("deep_snow", "hides", "supply", 0.4, "deep snow has kept the trappers off their lines"),
+    MarketEvent("timber_windfall", "wood", "supply", 1.85, "a windstorm in the Dark Forest left seasoned timber stacked along the road"),
+    MarketEvent("logjam_flood", "wood", "supply", 0.4, "a river logjam stalled the timber wains coming out of the taiga"),
     MarketEvent("steel_caravan", "steel", "supply", 1.9, "a dwarven caravan just unloaded ingots at Crownwatch"),
     MarketEvent("road_bandits", "tonics", "supply", 0.45, "bandits on the Dark Forest road stalled the apothecary wagons"),
     MarketEvent("garrison_muster", "arms", "demand", 2.3, "the Crownwatch garrison is mustering and buying blades by the crate"),
@@ -213,6 +217,8 @@ def good_for_item(item: Any) -> str | None:
         return "tonics"
     if sub == "hide":
         return "hides"
+    if sub == "wood":
+        return "wood"
     if sub in ("ore", "mineral", "gem"):
         return "ore"
     if cat == "ingredient":
@@ -238,7 +244,7 @@ class MarketSim:
         self._event_accum: float = 0.0
         self.player_net_units: dict[str, float] = {g: 0.0 for g in GOODS}
         self.ecology: Any = None                   # `core.ecology.EcologySim` (season + overhunting); None = neutral
-        self._virtual_gather_received: dict[str, float] = {"ore": 0.0, "herbs": 0.0, "fish": 0.0, "hides": 0.0}
+        self._virtual_gather_received: dict[str, float] = {"ore": 0.0, "herbs": 0.0, "fish": 0.0, "hides": 0.0, "wood": 0.0}
 
     # --- purses ---------------------------------------------------------------------------------------------
     def bind_purse(self, npc_id: str, currency: Any, baseline: int | None = None) -> None:
@@ -376,7 +382,7 @@ class MarketSim:
             g[good].stock += out * RAW_YIELD.get(good, 1.0)
             self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - 7.0 * share)
             self._recover(handle)
-        self._virtual_gather_received = {"ore": 0.0, "herbs": 0.0, "fish": 0.0, "hides": 0.0}
+        self._virtual_gather_received = {"ore": 0.0, "herbs": 0.0, "fish": 0.0, "hides": 0.0, "wood": 0.0}
 
         # 2. Crafters turn inputs into products, limited by stock on hand and by what their purse can afford.
         for cr in CRAFTERS:

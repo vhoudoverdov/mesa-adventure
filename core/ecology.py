@@ -38,7 +38,7 @@ from typing import Any
 
 from core.history import DAYS_PER_YEAR, SEASONS, season_index_for_day
 
-KINDS: tuple[str, ...] = ("monster", "fish", "herb", "mineral")
+KINDS: tuple[str, ...] = ("monster", "fish", "herb", "mineral", "timber")
 
 MAX_STEPS_PER_TICK = 72
 MAX_TICKETS = 256               # one per fallen overworld monster; must exceed the authored roster
@@ -50,9 +50,9 @@ IMMIGRATION = 0.003            # default recolonisation (fraction of cap per hou
 POP_CEILING = 1.6              # population may overshoot capacity by this much
 BAND_DEPLETED = 0.35
 BAND_RECOVERED = 0.6
-NPC_DRAW: dict[str, float] = {"ore": 0.04, "herbs": 0.10, "fish": 0.10, "hides": 0.005}   # pool units per market unit gathered
+NPC_DRAW: dict[str, float] = {"ore": 0.04, "herbs": 0.10, "fish": 0.10, "hides": 0.005, "wood": 0.04}   # pool units per market unit gathered
 
-_GOOD_KIND: dict[str, str] = {"ore": "mineral", "herbs": "herb", "fish": "fish"}
+_GOOD_KIND: dict[str, str] = {"ore": "mineral", "herbs": "herb", "fish": "fish", "wood": "timber"}
 _RARITY_EXP: dict[str, float] = {"common": 0.0, "uncommon": 0.4, "rare": 0.8, "mythic": 1.2}
 _RARITY_COST: dict[str, float] = {"common": 1.0, "uncommon": 1.3, "rare": 1.8, "mythic": 2.6}
 
@@ -91,6 +91,7 @@ HERB_BIOMES: tuple[str, ...] = (
     "mesa", "prairie", "valley", "alpine", "fen", "taiga", "dwarven", "hollow",
     "badlands", "coast", "caldera", "dark_forest", "crownwatch", "cinderstead",
 )
+TIMBER_BIOMES: tuple[str, ...] = ("dark_forest", "taiga", "valley", "hollow")
 # deposit_type -> (cap, growth): rarer metals hold fewer veins and reform more slowly.
 MINERAL_TYPES: dict[str, tuple[float, float]] = {
     "copper": (16.0, 0.022), "quartz": (14.0, 0.022), "silver": (10.0, 0.016),
@@ -127,7 +128,15 @@ def _mineral_pools() -> list[PoolSpec]:
     return out
 
 
-POOL_SPECS: dict[str, PoolSpec] = {p.key: p for p in (*_monster_pools(), *_fish_pools(), *_herb_pools(), *_mineral_pools())}
+def _timber_pools() -> list[PoolSpec]:
+    out = []
+    for b in TIMBER_BIOMES:
+        seas = (1.0, 1.0, 0.95, 0.72) if b in _COLD else (1.05, 1.0, 0.95, 0.80)
+        out.append(PoolSpec("timber", b, f"{b.replace('_', ' ')} timber", 22.0, 0.015, seas))
+    return out
+
+
+POOL_SPECS: dict[str, PoolSpec] = {p.key: p for p in (*_monster_pools(), *_fish_pools(), *_herb_pools(), *_mineral_pools(), *_timber_pools())}
 
 # Wild overworld species -> monster pool. Anything absent (dungeon undead, guards, chests, ...) is not ecological.
 MONSTER_POOL: dict[str, str] = {
@@ -441,6 +450,7 @@ class EcologySim:
         ab = self._ab
         herb = _clamp(self.kind_abundance("herb"), 0.0, 1.3)
         fish = _clamp(self.kind_abundance("fish"), 0.0, 1.3)
+        timber = _clamp(self.kind_abundance("timber"), 0.0, 1.3)
         pred = ab("monster", "bear")
         game = (ab("monster", "frog") + ab("monster", "brown_horse")) * 0.5
         graz = ab("monster", "brown_horse")
@@ -448,7 +458,7 @@ class EcologySim:
         herbivory = (graz + small) * 0.5
         release = _clamp(1.0 + 0.3 * (1.0 - pred), 0.8, 1.3)
         web = {
-            "monster:small_game": release * (0.6 + 0.4 * herb),
+            "monster:small_game": release * (0.55 + 0.35 * herb + 0.10 * timber),
             "monster:grazers": release * (0.55 + 0.45 * herb),
             "monster:predators": 0.35 + 0.65 * _clamp(game, 0.0, 1.3),
             "monster:raiders": 0.6 + 0.4 * _clamp(graz, 0.0, 1.3),
