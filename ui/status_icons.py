@@ -807,7 +807,7 @@ _NAME_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("ward_holy",), "ward_holy"),
     (("barrier",), "barrier"),
     (("stoneskin",), "stoneskin"),
-    (("water_walking",), "water_walk"),
+    (("water_walking", "water walking", "water_walk"), "water_walk"),
     (("disengage",), "gear"),
     (("venom_mist", "venom mist"), "venom_cloud"),
     (("invisibility",), "ghost"),

@@ -1454,11 +1454,10 @@ class CombatController:
                     total += target.apply_heal(amount)
             _threat.note_heal(_threat.PLAYER_ID, total, _threat.PLAYER_ID, monsters)
             message = f"Cast {spell.name} (+{total} HP across the party) {note}"
-        elif kind in ("invisibility", "water_walk"):
+        elif kind == "invisibility":
             if player_effects is not None:
                 player_effects.apply_spell(spell, caster_name=self.weapon.name)
-            if kind == "invisibility":
-                self.player_acted = False  # this cast must not break the invisibility it grants
+            self.player_acted = False  # this cast must not break the invisibility it grants
         elif kind == "detect":
             chests = [m for m in monsters if m.species_id == "loot_chest" and m.alive and not m.removed
                       and math.hypot(m.x - px, m.z - pz) <= spell.reach]
@@ -1846,7 +1845,7 @@ class CombatController:
                     )
             return events
 
-        if getattr(spell, "support", "") in ("heal_party", "heal_chain", "blink", "leap", "invisibility", "water_walk", "detect"):
+        if getattr(spell, "support", "") in ("heal_party", "heal_chain", "blink", "leap", "invisibility", "detect"):
             self._cast_support_spell(
                 spell, events, px=px, py=py, pz=pz, facing_deg=facing_deg, monsters=monsters, world=world,
                 player_effects=player_effects, rng=rng,
@@ -3791,10 +3790,10 @@ class CombatController:
                     ally.x, ally.z = nx, nz
 
         if hasattr(type(world), "sample_ground_3d"):
-            gy, _ = world.sample_ground_3d(ally.x, ally.z, ally.y)
+            gy, in_w = world.sample_ground_3d(ally.x, ally.z, ally.y)
         else:
-            gy, _ = world.sample_ground(ally.x, ally.z)
-        ally.y = gy
+            gy, in_w = world.sample_ground(ally.x, ally.z)
+        ally.y = ally.water_surface_y(world, ally.x, ally.z, gy, in_w) if hasattr(ally, "water_surface_y") else gy
         actual_spd = math.hypot(ally.x - prev_ax, ally.z - prev_az) / max(1e-3, dt)
         if moved or actual_spd > 0.16:
             ally_spd = max(0.5, float(ally.move_speed))

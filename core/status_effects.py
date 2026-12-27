@@ -50,7 +50,7 @@ _MONSTER_TIMERS: dict[str, str] = {
 AFFLICTION_TIMERS: tuple[str, ...] = tuple(_MONSTER_TIMERS.values()) + ("slow_timer", "stop_timer")
 ENCHANTMENT_TIMERS: tuple[str, ...] = (
     "bless_timer", "regen_timer", "fire_ward_timer", "water_ward_timer", "shadow_ward_timer",
-    "fervor_timer", "enrage_timer", "haste_timer", "barrier_timer", "stoneskin_timer",
+    "fervor_timer", "enrage_timer", "haste_timer", "barrier_timer", "stoneskin_timer", "water_walk_timer",
 )
 
 
@@ -139,7 +139,7 @@ def dispel_monster(monster) -> list[str]:
     labels = {
         "bless_timer": "Bless", "regen_timer": "Regen", "fire_ward_timer": "Ward: Fire", "water_ward_timer": "Ward: Water",
         "shadow_ward_timer": "Ward: Shadow", "fervor_timer": "Fervor", "enrage_timer": "Enrage", "haste_timer": "Haste",
-        "barrier_timer": "Barrier", "stoneskin_timer": "Stoneskin",
+        "barrier_timer": "Barrier", "stoneskin_timer": "Stoneskin", "water_walk_timer": "Water Walking",
     }
     for attr in ENCHANTMENT_TIMERS:
         if float(getattr(monster, attr, 0.0) or 0.0) > 0.0:

@@ -201,6 +201,7 @@ class Monster(ABC):
         self.barrier_hp: int = 0
         self.stoneskin_timer: float = 0.0
         self.stoneskin_reduction: int = 0
+        self.water_walk_timer: float = 0.0
         self._loadout: list | None = None  # extra SpellSlots, built on first use (assets/monsters/loadouts.py)
         self.fervor_timer: float = 0.0
         self.enrage_timer: float = 0.0
@@ -854,6 +855,8 @@ class Monster(ABC):
             ward[0] = max(0.0, ward[0] - dt)
         self.barrier_timer = max(0.0, self.barrier_timer - dt)
         self.stoneskin_timer = max(0.0, self.stoneskin_timer - dt)
+        if self.water_walk_timer > 0.0:
+            self.water_walk_timer = max(0.0, self.water_walk_timer - dt)
         if self.fervor_timer > 0.0:
             self.fervor_timer = max(0.0, self.fervor_timer - dt)
         if self.enrage_timer > 0.0:
@@ -992,6 +995,10 @@ class Monster(ABC):
     def is_stoneskinned(self) -> bool:
         return self.stoneskin_timer > 0.0
 
+    @property
+    def is_water_walking(self) -> bool:
+        return self.water_walk_timer > 0.0
+
     def apply_element_ward(self, element: str, tier: int, duration: float) -> None:
         old = self.element_wards.get(element, [0.0, 0])
         self.element_wards[element] = [max(old[0], float(duration)), max(old[1] if old[0] > 0.0 else 0, int(tier))]
@@ -1003,6 +1010,21 @@ class Monster(ABC):
     def apply_stoneskin(self, reduction: int = 2, duration: float = 120.0) -> None:
         self.stoneskin_reduction = int(reduction)
         self.stoneskin_timer = max(self.stoneskin_timer, float(duration))
+
+    def apply_water_walk(self, duration: float = 180.0) -> None:
+        if not self.alive or not self.is_spell_targetable:
+            return
+        self.water_walk_timer = max(self.water_walk_timer, float(duration))
+
+    def water_surface_y(self, world, x: float, z: float, gy: float, in_water: bool) -> float:
+        """Lift ground height to the water surface when Water Walking over overworld water."""
+        if not in_water or not self.is_water_walking:
+            return gy
+        from world.overworld_data import WorldData, sample_water_level
+
+        if isinstance(world, WorldData):
+            return max(gy, float(sample_water_level(x, z)))
+        return gy
 
     @property
     def loadout_slots(self) -> list:
@@ -1251,7 +1273,7 @@ class Monster(ABC):
         (chase, flee, wander, caster kiting, follower follow) without per-species edits.
         """
         slow = self.slow_factor
-        if self.floats or self.aquatic:
+        if self.floats or self.aquatic or self.is_water_walking:
             return slow
         _, in_w = world.sample_ground(x, z)
         return (self.WATER_WADE_SPEED_MULTIPLIER if in_w else 1.0) * slow
@@ -1459,8 +1481,9 @@ class Monster(ABC):
             gy, in_water = world.sample_ground_3d(nx, nz, self.y)
         else:
             gy, in_water = world.sample_ground(nx, nz)
+        gy = self.water_surface_y(world, nx, nz, gy, in_water)
         is_shallow_water = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
-        if self.floats:
+        if self.floats or self.is_water_walking:
             blocked_by_water = False
         elif self.aquatic:
             blocked_by_water = not in_water
@@ -1471,9 +1494,10 @@ class Monster(ABC):
             self.vx *= -0.25
             self.vz *= -0.25
             if hasattr(type(world), "sample_ground_3d"):
-                gy = world.sample_ground_3d(nx, nz, self.y)[0]
+                gy, in_w_cur = world.sample_ground_3d(nx, nz, self.y)
             else:
-                gy = world.sample_ground(nx, nz)[0]
+                gy, in_w_cur = world.sample_ground(nx, nz)
+            gy = self.water_surface_y(world, nx, nz, gy, in_w_cur)
             if not self.engaged:
                 self._wander_x, self._wander_z = self.home_x, self.home_z
 
@@ -1564,8 +1588,9 @@ class Monster(ABC):
                 nz = self.z + step_z * w_mult
                 nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
                 gy, in_water = world.sample_ground(nx, nz)
+                gy = self.water_surface_y(world, nx, nz, gy, in_water)
                 is_shallow = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
-                if self.floats:
+                if self.floats or self.is_water_walking:
                     blocked = False
                 elif self.aquatic:
                     blocked = not in_water
@@ -1578,8 +1603,8 @@ class Monster(ABC):
                     self._follow_vx *= 0.25
                     self._follow_vz *= 0.25
 
-        gy_now, _ = world.sample_ground(self.x, self.z)
-        self.y = gy_now
+        gy_now, in_w_now = world.sample_ground(self.x, self.z)
+        self.y = self.water_surface_y(world, self.x, self.z, gy_now, in_w_now)
         self.home_x, self.home_z = self.x, self.z
         actual_spd = actual_step / max(1e-3, dt)
         if actual_spd > 0.16:

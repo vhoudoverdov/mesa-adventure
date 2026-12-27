@@ -1935,6 +1935,19 @@ class MMOSimulator:
             )
         )
 
+    def notify_local_player_camp_packed(self, cx: float, cz: float) -> None:
+        """Announce packing up a player-pitched camp."""
+        b_name = BIOME_DISPLAY_NAMES[dominant_biome(cx, cz)].title()
+        self.push_chat(
+            ChatMessage(
+                sender="System",
+                biome="world",
+                text=f"You packed up your camp in {b_name}.",
+                rgb=(255, 204, 118),
+                is_system=True,
+            )
+        )
+
     def notify_local_player_mine(
         self,
         px: float,

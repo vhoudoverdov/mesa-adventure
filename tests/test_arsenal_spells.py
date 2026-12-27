@@ -140,6 +140,64 @@ class TestSupportSpells(unittest.TestCase):
         _, _, events = self._self_cast("apprentice_detect", [Skeleton("s", 0.0, 5.0)])
         self.assertIn("1 foe(s)", events[-1].message)
 
+    def test_water_walking_targeting_matches_beneficial_and_ward_rules(self):
+        from core.spell_targeting import (
+            is_valid_beneficial_target,
+            is_valid_staff_spell_target,
+            spell_requires_target_selection,
+        )
+        from ui.buff_bar_ui import build_mercenary_effect_manager
+
+        ww = SPELL_CATALOG["apprentice_water_walking"]
+        self.assertEqual(ww.target_type, "self_or_allies")
+        self.assertTrue(spell_requires_target_selection(ww))
+        self.assertTrue(ww.can_cast_on("monster", "monster"))
+        self.assertFalse(ww.can_cast_on("monster", "player"))
+        self.assertFalse(ww.can_cast_on("monster", "explorer"))
+        self.assertTrue(ww.can_cast_on("explorer", "explorer"))
+        self.assertFalse(ww.can_cast_on("explorer", "monster"))
+
+        ally = Skeleton("ally_skel", 0.0, 3.0)
+        ally.is_player_ally = True
+        hostile_a = Skeleton("foe_a", 0.0, 4.0)
+        hostile_b = Skeleton("foe_b", 2.0, 4.0)
+
+        # Player / friendly caster: can target self or companion/merc/summon, never a hostile monster
+        self.assertTrue(is_valid_beneficial_target(ww, "player", player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertTrue(is_valid_beneficial_target(ww, ally, player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertFalse(is_valid_beneficial_target(ww, hostile_a, player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertTrue(is_valid_staff_spell_target(ww, ally, player_pos=(0.0, 0.0, 0.0), facing_deg=0.0)[0])
+        self.assertFalse(is_valid_staff_spell_target(ww, hostile_a, player_pos=(0.0, 0.0, 0.0), facing_deg=0.0)[0])
+
+        # Hostile monster caster: can target itself or another hostile monster, never the player or a player ally
+        self.assertTrue(is_valid_beneficial_target(ww, hostile_a, caster=hostile_a)[0])
+        self.assertTrue(is_valid_beneficial_target(ww, hostile_b, caster=hostile_a)[0])
+        self.assertFalse(is_valid_beneficial_target(ww, "player", caster=hostile_a)[0])
+        self.assertFalse(is_valid_beneficial_target(ww, ally, caster=hostile_a)[0])
+
+        # Casting Water Walking on a companion applies the buff, avoids wading slowdown, and appears in the buff bar
+        ctrl = _caster("apprentice_water_walking")
+        effects = PlayerEffectManager()
+        ctrl.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [ally, hostile_a], target=ally,
+                                  player_effects=effects, world=_FlatWorld())
+        self.assertTrue(ally.is_water_walking)
+        self.assertFalse(effects.is_water_walking)
+
+        class _WetWorld:
+            def sample_ground(self, x, z):
+                return -0.34, True
+
+        self.assertEqual(ally.water_speed_multiplier(_WetWorld(), 0.0, 0.0), 1.0)
+        self.assertLess(hostile_a.water_speed_multiplier(_WetWorld(), 0.0, 0.0), 1.0)
+        self.assertIn("merc_water_walking", build_mercenary_effect_manager(ally).active)
+
+        # Casting on a hostile monster fizzles without spending a charge or buffing the foe
+        charges_before = ctrl.weapon.current_charges
+        ctrl.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [ally, hostile_a], target=hostile_a,
+                                  player_effects=effects, world=_FlatWorld())
+        self.assertEqual(ctrl.weapon.current_charges, charges_before)
+        self.assertFalse(hostile_a.is_water_walking)
+
     def test_new_spells_sit_on_items_and_disenchant_into_pages(self):
         import random
         from types import SimpleNamespace

@@ -2991,9 +2991,9 @@ class CombatVisualManager:
             note.rotation_y = time_s * 70.0 + idx * 90.0
 
     def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
-        """Render rising ward rings on monsters protected by Shadow Ward (violet), Water Ward (azure), or Fire Ward (crimson)."""
+        """Render rising ward rings on monsters protected by Shadow Ward (violet), Water Ward/Water Walking (azure), or Fire Ward (crimson)."""
         is_shadow = bool(m.alive and m.is_shadow_warded)
-        is_water = bool(m.alive and m.is_water_warded)
+        is_water = bool(m.alive and (m.is_water_warded or m.is_water_walking))
         is_fire = bool(m.alive and m.is_fire_warded)
         active = is_shadow or is_water or is_fire
         rings = self._ward_ring_auras.get(m.id)
