@@ -1051,6 +1051,25 @@ class MMOSimulator:
 
     def _pick_roam_target(self, sp: SimulatedPlayer, skip_current: bool = False) -> None:
         """Pick the next organic roam destination (mostly patrol loop, occasional varied order + gentle jitter)."""
+        # Opportunistic frontier stop: nearby roamers occasionally hike over to an established Guild Waystation/Post!
+        fo = getattr(self.emergence, "frontier_outposts", None) if self.emergence is not None else None
+        if not skip_current and fo is not None and self.rng.random() < 0.22:
+            near_posts = fo.established_sites_near(sp.x, sp.z, radius=55.0)
+            if near_posts:
+                from core.frontier_outposts_site import campfire_world_pos
+
+                chosen_post = self.rng.choice(near_posts)
+                fx, fz = campfire_world_pos(chosen_post)
+                ang = self.rng.uniform(0.0, math.tau)
+                tx, tz = self._snap_to_clear_ground(fx + math.cos(ang) * 2.1, fz + math.sin(ang) * 2.1, radius=0.35)
+                sp.state = "roam"
+                sp.state_timer = 0.0
+                sp.state_duration = 22.0
+                if sp.active_emote == "sit":
+                    sp.active_emote = None
+                self._reset_nav_tracking(sp, tx, tz)
+                return
+
         wps = sp.profile.waypoints
         n = len(wps)
         if n > 1:

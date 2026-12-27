@@ -292,6 +292,7 @@ class MesaUrsinaApp:
         self.profile.emergence.ecology.bind_roster(self.world_data.monsters)
         self.world_scene = WorldScene(self.world_data, initial_pos=(spot.x, spot.z))
         self._sync_inn_stations()
+        self._sync_frontier_outposts()
         self._base_tomb_seed = getattr(args, "tomb_seed", None)
         self._dungeons: dict[str, TombDungeon] = {}
         self.tomb_dungeon: TombDungeon | None = None
@@ -2445,6 +2446,109 @@ class MesaUrsinaApp:
                     sim.note_spawned(1)
         if live:
             self.mmo.update_skirmishes(monsters, dt, px, pz)
+
+    def _update_frontier_outposts(self) -> None:
+        """Materialize ephemeral raider garrisons at overrun/sacked outposts and handle live player reclamation."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core import blood_moon as bm
+        from core.frontier_outposts import RECLAIM_DEEDS, RECLAIM_STANDING
+        from core.frontier_outposts_site import (
+            OUTPOST_SITES,
+            OUTPOST_SPAWN_ID_PREFIX,
+            is_outpost_monster,
+            raider_world_positions,
+        )
+        from world.overworld_data import sample_terrain_height
+
+        fo = self.profile.emergence.frontier_outposts
+        monsters = self.world_data.monsters
+        px, pz = self.player.x, self.player.z
+
+        # 1. Evict removed dead husks or obsolete occupation-epoch raiders
+        by_prefix: dict[str, list] = {}
+        keep: list = []
+        for m in monsters:
+            if not is_outpost_monster(m):
+                keep.append(m)
+                continue
+            if m.removed:
+                continue
+            parts = m.id.split("~")
+            if len(parts) < 4:
+                continue
+            sid, ser_str = parts[1], parts[2]
+            ost = fo.states.get(sid)
+            if ost is None or str(ost.occupation_serial) != ser_str or not fo.needs_raider_garrison(sid):
+                if m.alive:
+                    m.removed = True
+                continue
+            site = next((s for s in OUTPOST_SITES if s.site_id == sid), None)
+            if site is not None and m.alive and not m.engaged and m.hp >= m.max_hp:
+                if (site.x - px) ** 2 + (site.z - pz) ** 2 > 115.0 * 115.0:
+                    m.removed = True
+                    continue
+            keep.append(m)
+            by_prefix.setdefault(f"{sid}~{ser_str}", []).append(m)
+        if len(keep) != len(monsters):
+            monsters[:] = keep
+
+        if farshore.is_far(px):
+            return
+
+        # 2. Check nearby overrun/sacked sites: spawn garrison within 82u or award reclamation when all slain!
+        reclaimed_any = False
+        for site in OUTPOST_SITES:
+            if not fo.needs_raider_garrison(site.site_id):
+                continue
+            ost = fo.states[site.site_id]
+            epoch_key = f"{site.site_id}~{ost.occupation_serial}"
+            garrison = by_prefix.get(epoch_key)
+            if garrison is not None:
+                if all(not m.alive for m in garrison):
+                    line = fo.note_player_reclaimed(site.site_id)
+                    if line:
+                        self.profile.emergence.guilds.note_player_deed(RECLAIM_DEEDS)
+                        _, fac_line = self.profile.emergence.factions.adjust(
+                            "crownwatch", RECLAIM_STANDING, reason=f"reclaimed {site.name}"
+                        )
+                        self.world_history.record(line, category="world", importance=2)
+                        if fac_line:
+                            self.world_history.record(fac_line, category="world", importance=1)
+                        self.profile.emergence.rumors.post(line, origin_biome=site.primary_biome)
+                        self.set_toast(f"Reclaimed {site.name}! Surveyors are raising a frontier bivouac.", 4.2)
+                        reclaimed_any = True
+                continue
+
+            if (site.x - px) ** 2 + (site.z - pz) ** 2 > 82.0 * 82.0:
+                continue
+            r_positions = raider_world_positions(site)
+            band = bm.local_level_band(monsters, site.x, site.z)
+            for slot_i, (species, (rx, rz)) in enumerate(zip(site.raider_species, r_positions)):
+                mid = f"{OUTPOST_SPAWN_ID_PREFIX}{site.site_id}~{ost.occupation_serial}~{slot_i}"
+                sx, sz = self.world_data.resolve_collisions(rx, rz, player_radius=0.65)
+                sy = float(sample_terrain_height(sx, sz))
+                lvl = bm.pick_level(band, 0.35 + 0.25 * slot_i)
+                try:
+                    rm = spawn_monster(
+                        species,
+                        mid,
+                        sx,
+                        sz,
+                        y=sy,
+                        temperament="aggressive",
+                        facing_deg=math.degrees(math.atan2(px - sx, pz - sz)),
+                        seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF,
+                        level=lvl,
+                    )
+                except (KeyError, ValueError):
+                    continue
+                monsters.append(rm)
+
+        if reclaimed_any:
+            self._sync_frontier_outposts()
+            self.persist()
 
     def _spawn_blood_pack(self, req) -> int:
         """Place one rolled pack on a ring around the player (or near a visible explorer). Returns monsters spawned."""
@@ -5046,6 +5150,89 @@ class MesaUrsinaApp:
         self.world_data.set_inn_stations(unlocked)
         self.world_scene.sync_inn_stations(unlocked)
 
+    def _sync_frontier_outposts(self) -> None:
+        """Keep the 6 roadside frontier outposts' 3D architecture, colliders, and hearth campfires in sync."""
+        from world.overworld_data import sample_terrain_height
+
+        fo = self.profile.emergence.frontier_outposts
+        snap = fo.visual_snapshot()
+        fires = fo.active_campfires(sample_terrain_height)
+        self.world_data.set_frontier_outposts(snap, fires)
+        self.world_scene.sync_frontier_outposts(snap)
+
+    def _handle_frontier_outpost_prop(self, site_id: str) -> None:
+        """Handle `[F]` on a Frontier Outpost charter post: inspect status, bolster fortifications, or warm up."""
+        from core.frontier_outposts import (
+            BOLSTER_DEEDS,
+            BOLSTER_PROSPERITY,
+            BOLSTER_QTY,
+            BOLSTER_STANDING,
+            BOLSTER_XP,
+        )
+        from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITE_BY_ID
+
+        fo = self.profile.emergence.frontier_outposts
+        site = OUTPOST_SITE_BY_ID.get(str(site_id))
+        ost = fo.states.get(str(site_id))
+        if site is None or ost is None:
+            return
+
+        if ost.stage in HOSTILE_OUTPOST_STAGES:
+            self.set_toast(f"{fo.status_banner_text(site.site_id)} — defeat the occupying raiders to reclaim it!", 3.8)
+            return
+
+        if fo.can_bolster(site.site_id):
+            def _do_bolster() -> None:
+                ok, msg, c_line = fo.bolster_from_inventory(
+                    site.site_id,
+                    self.profile.inventory,
+                    guilds=self.profile.emergence.guilds,
+                )
+                if not ok:
+                    self.set_toast(msg, 3.6)
+                    return
+                self._interaction_frame_cache = None
+                self.profile.emergence.guilds.note_player_deed(BOLSTER_DEEDS)
+                _, fac_line = self.profile.emergence.factions.adjust(
+                    "crownwatch", BOLSTER_STANDING, reason=f"bolstered {site.name}"
+                )
+                self._award_experience(BOLSTER_XP, persist=False)
+                if c_line:
+                    self.world_history.record(c_line, category="world", importance=2)
+                    self.profile.emergence.rumors.post(c_line, origin_biome=site.primary_biome)
+                if fac_line:
+                    self.world_history.record(fac_line, category="world", importance=1)
+                self._sync_frontier_outposts()
+                self.inventory_ui.refresh()
+                self.persist()
+                self.set_toast(msg, 3.8)
+
+            self._confirm_side_job(
+                f"Bolster {site.name}",
+                f"{fo.status_banner_text(site.site_id)}.\n\n"
+                f"Contribute {BOLSTER_QTY} raw ore or {BOLSTER_QTY} wild herbs from your pack to fortify the road "
+                f"(+{int(BOLSTER_PROSPERITY)}% Prosperity, +{BOLSTER_XP} XP, +{int(BOLSTER_DEEDS)} Realm Deeds)?",
+                _do_bolster,
+            )
+            return
+
+        cal = self.world_history.calendar
+        day_stamp = int(cal.year) * 100 + int(cal.day)
+        if ost.stage == "thriving_post" and fo.can_claim_rest(site.site_id, day_stamp):
+            if any(m.engaged and m.alive and not m.is_player_ally for m in self.world_data.monsters):
+                self.set_toast("Cannot rest at the hearth while engaged in combat!", 3.2)
+                return
+            ok, msg = fo.claim_rest(site.site_id, day_stamp)
+            if ok:
+                self._interaction_frame_cache = None
+                self.combat.hp = self.combat.max_hp
+                self.profile.spellbook.restore_all()
+                self.persist()
+            self.set_toast(msg, 3.8)
+            return
+
+        self.set_toast(fo.status_banner_text(site.site_id), 3.8)
+
     def _unlock_inn_station(self, station_id: str, npc=None) -> None:
         st = self.profile.emergence.inn_stations
         if self.tavern_data.owned_room_number is None:
@@ -6311,6 +6498,8 @@ class MesaUrsinaApp:
                 garden=self.profile.garden,
                 pond=self.profile.pond,
                 inn_stations=self.profile.emergence.inn_stations,
+                frontier_outposts=self.profile.emergence.frontier_outposts,
+                calendar_day_stamp=(int(self.world_history.calendar.year) * 100 + int(self.world_history.calendar.day)),
                 now_hours=self.world_history.calendar.total_hours,
                 zone=self.current_zone,
                 px=self.player.x,
@@ -6879,6 +7068,8 @@ class MesaUrsinaApp:
             self._handle_fish_pond()
         elif k == "inn_station":
             self._handle_inn_station_prop(ix.target)
+        elif k == "frontier_outpost":
+            self._handle_frontier_outpost_prop(ix.target)
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":
@@ -7896,6 +8087,7 @@ class MesaUrsinaApp:
         self.world_scene.sync_garden(self.profile.garden, self.world_history.calendar.total_hours)
         self.world_scene.sync_pond(self.profile.pond, self.world_history.calendar.total_hours)
         self._sync_inn_stations()
+        self._sync_frontier_outposts()
 
         if self.catch_book.is_open:
             from ursina import scene
@@ -8506,6 +8698,7 @@ class MesaUrsinaApp:
         )
         if self.current_zone == "overworld":
             self._update_blood_moon(dt)
+            self._update_frontier_outposts()
         self.mmo_vis.update(
             self.elapsed,
             ui_visible=(self.is_hud_unobstructed),

@@ -20,6 +20,7 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
+from core.frontier_outposts_site import OUTPOST_SITES, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
 from world import farshore_data as farshore
@@ -2173,6 +2174,29 @@ class WorldData:
             if site.station_id in key
         ]
 
+    def set_frontier_outposts(
+        self,
+        snapshot: dict[str, tuple[str, str]],
+        active_campfires: list[tuple[float, float, float]] | tuple[tuple[float, float, float], ...] = (),
+    ) -> None:
+        """Register stage-matched solid box colliders and friendly hearth campfires for the 6 frontier outposts."""
+        key = (
+            tuple((site.site_id, snapshot.get(site.site_id, ("bivouac", ""))[0]) for site in OUTPOST_SITES),
+            tuple(active_campfires),
+        )
+        if key == getattr(self, "_frontier_outpost_key", None):
+            return
+        for box in getattr(self, "_frontier_outpost_boxes", ()):
+            self.remove_box_collider(box)
+        self._frontier_outpost_key = key
+        boxes = []
+        for site in OUTPOST_SITES:
+            stg = snapshot.get(site.site_id, ("bivouac", ""))[0]
+            for bspec in stage_collider_boxes(site, stg):
+                boxes.append(self.add_box_collider(*bspec))
+        self._frontier_outpost_boxes = boxes
+        self._outpost_campfires = list(active_campfires)
+
     def is_near_garden_gate(self, px: float, pz: float) -> bool:
         return near_garden_gate(px, pz)
 
@@ -2373,10 +2397,10 @@ class WorldData:
         return False
 
     def find_nearby_campfire(self, x: float, z: float, radius: float = 2.6) -> tuple[float, float, float] | None:
-        """Closest outdoor campfire (world or explorer-pitched) within `radius` of `(x, z)`, else None. Used for Cooking."""
+        """Closest outdoor campfire (world, friendly frontier outpost, or explorer-pitched) within `radius`."""
         best = None
         best_d2 = float(radius) * float(radius)
-        for fx, fy, fz in self.campfires:
+        for fx, fy, fz in (*self.campfires, *getattr(self, "_outpost_campfires", ())):
             d2 = (x - fx) ** 2 + (z - fz) ** 2
             if d2 <= best_d2:
                 best_d2 = d2

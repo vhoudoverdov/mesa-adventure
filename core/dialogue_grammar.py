@@ -727,6 +727,14 @@ def build_emergence_context(
             ctx["guild_champion"] = champ_s
             reactive.append("Since the last Moot, #guild_champion#.")
 
+    outposts = getattr(emergence, "frontier_outposts", None)
+    if outposts is not None and hasattr(outposts, "sample_rumor"):
+        out_r = outposts.sample_rumor(rng=rng, biome_id=biome_id)
+        if out_r:
+            ctx["outpost_rumor"] = out_r
+            reactive.append("Out on the crossroads, #outpost_rumor#.")
+            reactive.append("Roadside word: #outpost_rumor#.")
+
     # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships — tavern-only)
     if is_tavern:
         gossip_fn = getattr(emergence, "sample_relationship_gossip", None)

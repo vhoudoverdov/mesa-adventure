@@ -122,7 +122,7 @@ def local_level_band(monsters: Iterable[Any], x: float, z: float, radius: float 
             continue
         if m.family in ("critter", "destructible") or m.is_player_ally:
             continue
-        if str(m.id).startswith("world_boss") or m.species_id == "loot_chest":
+        if str(m.id).startswith(("world_boss", "outpost~")) or m.species_id == "loot_chest":
             continue
         dx, dz = m.x - x, m.z - z
         if dx * dx + dz * dz > r2:

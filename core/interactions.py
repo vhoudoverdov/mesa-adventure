@@ -14,6 +14,7 @@ from assets.monsters.loot_chest import find_nearby_locked_chest
 from assets.professions.fishing import find_cast_target
 from assets.professions.herbalism import find_nearby_herb
 from assets.professions.mining import find_nearby_deposit
+from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, nearest_outpost_site
 from core.inn_stations import STATION_BY_ID
 from core.inn_stations_site import nearest_unlocked_station
 from core.living_dungeons import DUNGEON_SPECS
@@ -134,6 +135,8 @@ def resolve_contextual_interaction(
     garden: Any = None,
     pond: Any = None,
     inn_stations: Any = None,
+    frontier_outposts: Any = None,
+    calendar_day_stamp: int = -1,
     now_hours: float = 0.0,
 ) -> ContextualInteraction | None:
     """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone.
@@ -513,6 +516,42 @@ def resolve_contextual_interaction(
         if near_sid is not None and near_sid in STATION_BY_ID:
             spec = STATION_BY_ID[near_sid]
             return ContextualInteraction("inn_station", f"[F] Inspect {spec.name}", (255, 222, 148), (52, 34, 22), target=near_sid)
+
+    if frontier_outposts is not None and hasattr(frontier_outposts, "state_for"):
+        near_outpost = nearest_outpost_site(px, pz)
+        if near_outpost is not None:
+            ost = frontier_outposts.state_for(near_outpost.site_id)
+            if ost.stage in HOSTILE_OUTPOST_STAGES:
+                return ContextualInteraction(
+                    "frontier_outpost",
+                    f"[F] Inspect {near_outpost.name} (Defeat Raiders to Reclaim)",
+                    (255, 168, 152),
+                    (56, 24, 24),
+                    target=near_outpost.site_id,
+                )
+            if frontier_outposts.can_bolster(near_outpost.site_id):
+                return ContextualInteraction(
+                    "frontier_outpost",
+                    f"[F] Bolster {near_outpost.name} (2 Ore or 2 Herbs)",
+                    (255, 226, 144),
+                    (50, 36, 20),
+                    target=near_outpost.site_id,
+                )
+            if ost.stage == "thriving_post" and frontier_outposts.can_claim_rest(near_outpost.site_id, calendar_day_stamp):
+                return ContextualInteraction(
+                    "frontier_outpost",
+                    f"[F] Warm Up at {near_outpost.name} Hearth",
+                    (176, 244, 188),
+                    (24, 48, 30),
+                    target=near_outpost.site_id,
+                )
+            return ContextualInteraction(
+                "frontier_outpost",
+                f"[F] Inspect {near_outpost.name} Charter",
+                (224, 228, 240),
+                (32, 38, 50),
+                target=near_outpost.site_id,
+            )
 
     find_cf = getattr(world_data, "find_nearby_campfire", None)
     if find_cf is not None:
