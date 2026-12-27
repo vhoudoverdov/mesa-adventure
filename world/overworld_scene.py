@@ -31,9 +31,11 @@ from world.atmosphere import SkyState
 from world.season_palette import Foliage, look_of, recolour_ground, recolour_props
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
+from core.inn_stations_site import in_clearing as in_backyard_clearing
 from core.pond_site import in_clearing as in_pond_clearing
 from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES
 from world.fish_pond_visuals import FishPondVisual
+from world.inn_stations_visuals import InnStationsVisual
 from world.garden_fence import in_clearing as in_garden_clearing
 from world.garden_plot_visuals import GardenBedVisual, GardenFenceVisual
 from world.castle_garden import emit_castle_garden, garden_fountains, in_garden_footprint
@@ -410,6 +412,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "tomb_exteriors.py",
     "castle_garden.py",
     "garden_fence.py",
+    "../core/inn_stations_site.py",
     "../core/pond_site.py",
     "fountain_props.py",
     "door_props.py",
@@ -502,6 +505,7 @@ class WorldScene:
         ]
         self.garden_fence = GardenFenceVisual(self.root, sample_terrain_height, self.data.garden_gate_open)
         self.fish_pond = FishPondVisual(self.root, sample_terrain_height)
+        self.inn_stations = InnStationsVisual(self.root, sample_terrain_height)
         self._npc_ui_root = PlateGroup(parent=camera.ui)
         # Overworld NPC rigs are spawned lazily by proximity (`_update_overworld_npc_visuals`): built when the player
         # comes within NPC_SPAWN_RANGE and destroyed beyond NPC_DESPAWN_RANGE, so a populated world costs memory only
@@ -743,6 +747,10 @@ class WorldScene:
     def sync_pond(self, pond, now_hours: float) -> None:
         """Show the pond's ripe fish as shadows under the water."""
         self.fish_pond.sync(len(pond.batch) if pond.ripe(now_hours) else 0)
+
+    def sync_inn_stations(self, unlocked) -> None:
+        """Show only the backyard Pinecrest Inn refining stations currently purchased."""
+        self.inn_stations.sync(unlocked)
 
     def stream_around(self, px: float, pz: float) -> None:
         """Load everything near `(px, pz)` at once, for arrivals that jump across the map."""
@@ -2355,7 +2363,7 @@ class WorldScene:
             ):
                 continue
             sc = float(rng.uniform(0.62, 2.02))
-            if in_garden_clearing(px, pz) or in_pond_clearing(px, pz):  # after the draw, so every other tree stays where it was
+            if in_garden_clearing(px, pz) or in_pond_clearing(px, pz) or in_backyard_clearing(px, pz):  # after the draw, so every other tree stays where it was
                 continue
             if k % 3 == 0:
                 self._add_broadleaf_tree(px, pz, sc=sc * 0.88, palette_idx=k)
@@ -2366,7 +2374,10 @@ class WorldScene:
         for k in range(42):
             fx = vx + float(rng.uniform(-28.0, 28.0))
             fz = vz + float(rng.uniform(-18.0, 22.0))
-            self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.45)), variant=k % 3)
+            fsc = float(rng.uniform(0.75, 1.45))
+            if in_backyard_clearing(fx, fz, margin=0.4):  # after the draw, so every other patch stays where it was
+                continue
+            self._add_wildflowers(fx, fz, sc=fsc, variant=k % 3)
 
     def _props_alpine(self, rng):
         """Scatter the props of the Alpine Snow Peaks."""
@@ -8764,6 +8775,7 @@ class WorldScene:
             _set_enabled(self.garden_fence.root, ((self.garden_fence.root.x - px) ** 2 + (self.garden_fence.root.z - pz) ** 2) <= prop_r2)
             pond_root = self.fish_pond.root
             _set_enabled(pond_root, ((pond_root.x - px) ** 2 + (pond_root.z - pz) ** 2) <= prop_r2)
+            self.inn_stations.set_cull(px, pz, prop_r2)
             for bed in self._garden_beds:
                 _set_enabled(bed.root, ((bed.root.x - px) ** 2 + (bed.root.z - pz) ** 2) <= prop_r2)
             for hvis in self._herb_visuals:
@@ -8913,6 +8925,7 @@ class WorldScene:
 
         self.cemetery_gate.update(dt, self.data.cemetery_gate_open)
         self.garden_fence.update(dt, self.data.garden_gate_open)
+        self.inn_stations.update(time_s)
 
         # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
         self._update_overworld_npc_visuals(px, pz, dt_s=dt)

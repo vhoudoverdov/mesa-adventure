@@ -20,6 +20,7 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
+from core.inn_stations_site import STATION_SITES
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
 from world import farshore_data as farshore
 from world.garden_fence import add_fence_colliders
@@ -803,10 +804,12 @@ def _landform_height(x: np.ndarray | float, z: np.ndarray | float):
     cas_r = np.hypot((x - cas_x) / 11.5, (z - cas_z) / 10.5)
     cas_blend = np.exp(-np.clip(cas_r, 0.0, 4.0) ** 3.2)
     leveled = leveled * (1.0 - cas_blend) + 0.74 * cas_blend
-    # Smooth local mountain bench leveling pad for The Pinecrest Inn
+    # Smooth local mountain bench leveling pad for The Pinecrest Inn and its backyard station terrace
     tvx, tvz = TAVERN_EXTERIOR_CENTER
     tv_r = np.hypot((x - tvx) / 7.5, (z - tvz) / 6.5)
     tv_blend = np.exp(-np.clip(tv_r, 0.0, 4.0) ** 3.2)
+    tv_back_r = np.hypot((x - tvx) / 10.5, (z - (tvz + 6.2)) / 6.2)
+    tv_blend = np.maximum(tv_blend, np.exp(-np.clip(tv_back_r, 0.0, 4.0) ** 3.2))
     leveled = leveled * (1.0 - tv_blend) + 2.55 * tv_blend
     # Raise a dry, level plot out of the western fen for Gallowmere Cemetery
     grave_blend = cemetery_blend(x, z)
@@ -2155,6 +2158,20 @@ class WorldData:
             self.remove_box_collider(box)
         self.garden_gate_open = bool(is_open)
         self._garden_gate_boxes = [self.add_box_collider(*spec) for spec in garden_gate_boxes(is_open)]
+
+    def set_inn_stations(self, unlocked) -> None:
+        """Register solid colliders only for the backyard inn stations currently unlocked."""
+        key = frozenset(str(s) for s in unlocked)
+        if key == getattr(self, "_inn_station_key", None):
+            return
+        for box in getattr(self, "_inn_station_boxes", ()):
+            self.remove_box_collider(box)
+        self._inn_station_key = key
+        self._inn_station_boxes = [
+            self.add_box_collider(site.x, site.z, site.half_x, site.half_z, site.rot_deg)
+            for site in STATION_SITES
+            if site.station_id in key
+        ]
 
     def is_near_garden_gate(self, px: float, pz: float) -> bool:
         return near_garden_gate(px, pz)
