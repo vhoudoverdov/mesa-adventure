@@ -682,10 +682,50 @@ def build_emergence_context(
 
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
-        rumor = sample_fn(rng=rng)
+        try:
+            rumor = sample_fn(rng=rng, biome_id=biome_id)
+        except TypeError:
+            rumor = sample_fn(rng=rng)
         if rumor:
             ctx["recent_rumor"] = rumor
             reactive.append("Did you hear? #recent_rumor#")
+
+    # Regional Faction Standing, Seasonal Festivals, Far Shore Savannah, Named Explorer Careers, & Guild Champion
+    factions = getattr(emergence, "factions", None)
+    if factions is not None and hasattr(factions, "sample_rumor"):
+        fac_r = factions.sample_rumor(rng=rng)
+        if fac_r:
+            ctx["faction_rumor"] = fac_r
+            reactive.append("Word going around: #faction_rumor#.")
+
+    festivals = getattr(emergence, "festivals", None)
+    if festivals is not None and hasattr(festivals, "sample_rumor"):
+        cal = getattr(getattr(emergence, "history", None), "calendar", None)
+        fest_r = festivals.sample_rumor(rng=rng, calendar=cal)
+        if fest_r:
+            ctx["festival_rumor"] = fest_r
+            reactive.append("Have you seen? #festival_rumor#!")
+
+    fs_sim = getattr(emergence, "far_shore_sim", None)
+    if fs_sim is not None and hasattr(fs_sim, "sample_rumor") and (biome_id in ("coast", "far_shore") or (rng or random).random() < 0.25):
+        fs_r = fs_sim.sample_rumor(rng=rng)
+        if fs_r:
+            ctx["far_shore_rumor"] = fs_r
+            reactive.append("Word off Orlan's boat: #far_shore_rumor#.")
+
+    careers = getattr(emergence, "careers", None)
+    if careers is not None and hasattr(careers, "sample_rumor"):
+        car_r = careers.sample_rumor(rng=rng)
+        if car_r:
+            ctx["career_rumor"] = car_r
+            reactive.append("People at the inn are talking—#career_rumor#.")
+
+    guilds = getattr(emergence, "guilds", None)
+    if guilds is not None and hasattr(guilds, "champion_perk_summary"):
+        champ_s = guilds.champion_perk_summary()
+        if champ_s:
+            ctx["guild_champion"] = champ_s
+            reactive.append("Since the last Moot, #guild_champion#.")
 
     # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships — tavern-only)
     if is_tavern:

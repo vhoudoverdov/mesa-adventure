@@ -90,17 +90,28 @@ _ELIXIR_ORDER_POOL: tuple[str, ...] = (
 
 
 def order_hours(spec: WorkOrderSpec) -> int:
-    """Commission time: crafters tied to a `home_biome` work faster from a lush herb pool and slower from a thin one."""
-    if not spec.home_biome:
-        return int(spec.hours)
-    try:
-        from core.ecology import active_ecology
+    """Commission time: crafters tied to a `home_biome` work faster from a lush herb pool and slower from a thin one.
+    When the Ironvein Compact holds the Guild Moot, ore-based work orders run 10% quicker."""
+    hrs = float(spec.hours)
+    if spec.home_biome:
+        try:
+            from core.ecology import active_ecology
 
-        eco = active_ecology()
-        ab = 1.0 if eco is None else float(eco.abundance("herb", spec.home_biome))
-    except Exception:
-        ab = 1.0
-    return max(1, int(round(spec.hours * max(0.85, min(1.6, 1.0 / max(0.01, ab))))))
+            eco = active_ecology()
+            ab = 1.0 if eco is None else float(eco.abundance("herb", spec.home_biome))
+        except Exception:
+            ab = 1.0
+        hrs *= max(0.85, min(1.6, 1.0 / max(0.01, ab)))
+    if any(g == "ore" for g, _ in spec.inputs):
+        try:
+            from core.guilds import active_guilds
+
+            g = active_guilds()
+            if g is not None and g.active_champion_guild() == "ironvein":
+                hrs *= 0.90
+        except Exception:
+            pass
+    return max(1, int(round(hrs)))
 
 
 def raw_good_of_item(item: Any) -> str | None:

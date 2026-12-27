@@ -144,14 +144,19 @@ class CaravanSim:
         *,
         market: Any | None = None,
         has_escort: bool = False,
+        guilds: Any | None = None,
     ) -> tuple[bool, str]:
         if self.caravan is not None:
             if self.caravan.status == "ready":
                 return False, "Collect your finished Trade Caravan first."
             return False, f"Trade Caravan already en route ({max(1, int(round(self.caravan.hours_left)))}h left)."
-        if not currency.can_afford(CARAVAN_STAKE):
-            return False, f"Backing a Trade Caravan requires a {CARAVAN_STAKE}c stake."
-        currency.spend(CARAVAN_STAKE)
+        stake = CARAVAN_STAKE
+        if guilds is not None and hasattr(guilds, "active_champion_guild"):
+            if guilds.active_champion_guild() == "wayfarers":
+                stake = int(round(CARAVAN_STAKE * 0.90))
+        if not currency.can_afford(stake):
+            return False, f"Backing a Trade Caravan requires a {stake}c stake."
+        currency.spend(stake)
         # Pick the route whose traded good has the strongest market price index
         goods = getattr(market, "goods", {}) if market is not None else {}
         best = max(
@@ -166,7 +171,7 @@ class CaravanSim:
             has_escort=bool(has_escort),
         )
         escort_note = " (mercenary escort halves raider risk)" if has_escort else ""
-        return True, f"Backed {best.name} ({int(CARAVAN_HOURS)}h) for {CARAVAN_STAKE}c{escort_note}."
+        return True, f"Backed {best.name} ({int(CARAVAN_HOURS)}h) for {stake}c{escort_note}."
 
     def collect(self, kind: str, inventory: Any, currency: Any) -> tuple[bool, str]:
         disp = self.supply_run if kind == "supply" else self.caravan
@@ -206,6 +211,7 @@ class CaravanSim:
         market: Any | None = None,
         ecology: Any | None = None,
         weather_fronts: Any | None = None,
+        living_dungeons: Any | None = None,
     ) -> list[str]:
         dt = max(0.0, float(dt_game_hours))
         if dt <= 0.0:
@@ -220,7 +226,11 @@ class CaravanSim:
             if self.caravan.hours_left <= 0.0:
                 notices.append(
                     self._resolve_caravan(
-                        self.caravan, market=market, ecology=ecology, weather_fronts=weather_fronts
+                        self.caravan,
+                        market=market,
+                        ecology=ecology,
+                        weather_fronts=weather_fronts,
+                        living_dungeons=living_dungeons,
                     )
                 )
         return notices
@@ -279,6 +289,7 @@ class CaravanSim:
         market: Any | None,
         ecology: Any | None,
         weather_fronts: Any | None,
+        living_dungeons: Any | None = None,
     ) -> str:
         route = ROUTE_BY_ID.get(disp.route_id, CARAVAN_ROUTES[0])
         goods = getattr(market, "goods", {}) if market is not None else {}
@@ -291,7 +302,10 @@ class CaravanSim:
                 if getattr(fr, "kind", "") in ("storm", "early_frost"):
                     storm_pen = 0.08
                     break
-        risk = max(0.04, min(0.45, 0.12 * raiders + storm_pen))
+        dungeon_pen = 0.0
+        if living_dungeons is not None and hasattr(living_dungeons, "biome_infestation_pressure"):
+            dungeon_pen = 0.08 * float(living_dungeons.biome_infestation_pressure(route.biome))
+        risk = max(0.04, min(0.48, 0.12 * raiders + storm_pen + dungeon_pen))
         if disp.has_escort:
             risk *= 0.5
 

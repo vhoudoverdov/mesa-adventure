@@ -600,6 +600,12 @@ class FenceStall:
         self.in_tavern = False
 
 
+def door_fee_copper(factions: Any | None = None) -> int:
+    """Return nightly Fence door fee adjusted by Greenwood faction standing."""
+    mult = float(factions.fence_fee_multiplier()) if (factions is not None and hasattr(factions, "fence_fee_multiplier")) else 1.0
+    return max(10, int(round(FENCE_FEE_COPPER * mult)))
+
+
 class FenceTradeSession(ExplorerTradeSession):
     """Two-sided barter with the fence: copper, goods or both; fixed asking prices, no luck.
 
@@ -617,8 +623,10 @@ class FenceTradeSession(ExplorerTradeSession):
         player_currency: Currency,
         *,
         rng: random.Random | None = None,
+        factions: Any | None = None,
     ) -> None:
         self.sim = sim
+        self.factions = factions
         stall = FenceStall(sim)
         super().__init__(stall, player_inventory, player_currency, rng=rng, explorer_items=[])
         from core.inventory import InventoryItem
@@ -666,7 +674,13 @@ class FenceTradeSession(ExplorerTradeSession):
         return sum(self.ask_copper(i) for i in sorted(self.selected))
 
     def player_credit(self) -> int:
-        goods = sum(int(item_trade_value_copper(it) * FENCE_BUY_RATE) for _, it in self.player_offer.items)
+        bonus = (
+            float(self.factions.fence_buy_rate_bonus())
+            if (self.factions is not None and hasattr(self.factions, "fence_buy_rate_bonus"))
+            else 0.0
+        )
+        rate = min(0.65, FENCE_BUY_RATE + bonus)
+        goods = sum(int(item_trade_value_copper(it) * rate) for _, it in self.player_offer.items)
         return goods + max(0, int(self.player_offer.copper))
 
     def can_confirm(self) -> bool:
