@@ -3232,8 +3232,13 @@ class MesaUrsinaApp:
         p = self.player
         if not held_keys["right mouse"]:
             self._rmb_on_bar = False
+        can_guard = (
+            (self.player_effects.morph_block_reduction > 0)
+            if self.player_effects.is_morphed
+            else p.has_shield
+        )
         want = bool(
-            p.has_shield
+            can_guard
             and held_keys["right mouse"]
             and not self._rmb_on_bar  # that press aimed an action bar spell
             and not typing_chat
@@ -3252,7 +3257,24 @@ class MesaUrsinaApp:
         """Keep ExplorerController grip flags synchronized with drawn weapon handedness."""
         if getattr(self, "player", None) is None:
             return
-        is_wpn_active = bool(self.combat.is_weapon_visibly_drawn and not getattr(self, "is_profession_busy", False))
+        is_morphed = bool(getattr(self, "player_effects", None) is not None and self.player_effects.is_morphed)
+        if hasattr(self.player, "set_morph_form"):
+            self.player.set_morph_form(self.player_effects.morph_form if is_morphed else "")
+        if is_morphed:
+            dur = max(0.05, float(getattr(self.combat, "morph_swing_duration", 0.25)))
+            self.player.morph_swing_t = (
+                max(0.0, min(1.0, 1.0 - (self.combat.swing_timer / dur)))
+                if self.combat.swing_timer > 0.0
+                else 0.0
+            )
+            self.player.morph_swing_side = int(getattr(self.combat, "morph_swing_side", 1))
+        else:
+            self.player.morph_swing_t = 0.0
+        is_wpn_active = bool(
+            self.combat.is_weapon_visibly_drawn
+            and not getattr(self, "is_profession_busy", False)
+            and not is_morphed
+        )
         is_dual = bool(is_wpn_active and getattr(self.combat.weapon, "dual_wield", False))
         is_two_h = bool(
             is_wpn_active
@@ -3653,8 +3675,13 @@ class MesaUrsinaApp:
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
-        if self.player_effects.is_silenced:
-            self.set_toast("Silenced! You cannot cast spells.", 2.2)
+        if self.player_effects.cannot_cast_spells:
+            msg = (
+                "Cannot cast spells while morphed! Right-click your Morph icon to revert."
+                if self.player_effects.is_morphed
+                else "Silenced! You cannot cast spells."
+            )
+            self.set_toast(msg, 2.2)
             return
         from assets.magic import SPELL_CATALOG
 
@@ -3749,8 +3776,13 @@ class MesaUrsinaApp:
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
-        if self.player_effects.is_silenced:
-            self.set_toast("Silenced! You cannot cast spells.", 2.2)
+        if self.player_effects.cannot_cast_spells:
+            msg = (
+                "Cannot cast spells while morphed! Right-click your Morph icon to revert."
+                if self.player_effects.is_morphed
+                else "Silenced! You cannot cast spells."
+            )
+            self.set_toast(msg, 2.2)
             return
         from assets.magic import SPELL_CATALOG
 
@@ -5914,7 +5946,7 @@ class MesaUrsinaApp:
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
             return
-        if not self.combat.has_weapon_equipped:
+        if not self.combat.has_weapon_equipped and not self.player_effects.is_morphed:
             self.set_toast("No weapon equipped! Double-click a weapon in your inventory [I] to equip it.", 2.6)
             return
         if self.fishing.is_active:
@@ -6054,6 +6086,14 @@ class MesaUrsinaApp:
             return
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return
+        if self.player_effects.cannot_cast_spells:
+            msg = (
+                "Cannot cast spells while morphed! Right-click your Morph icon to revert."
+                if self.player_effects.is_morphed
+                else "Silenced! You cannot cast spells."
+            )
+            self.set_toast(msg, 2.2)
             return
         from assets.magic import SPELL_CATALOG
 
@@ -8057,7 +8097,11 @@ class MesaUrsinaApp:
                 self.player.y,
                 self.player.z,
                 self.player.facing_deg,
-                show_sword=(self.combat.is_weapon_visibly_drawn and not self.is_profession_busy),
+                show_sword=(
+                    self.combat.is_weapon_visibly_drawn
+                    and not self.is_profession_busy
+                    and not self.player_effects.is_morphed
+                ),
                 first_person=False,
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
                 show_health_bars=self.profile.show_enemy_health_bars,

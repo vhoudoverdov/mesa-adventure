@@ -2255,7 +2255,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         import math
         import random
         from assets.combat.controller import CombatController
-        from assets.magic import AdeptSummonWerebear, ApprenticeSummonSkeleton, WizardSummonUndeadCleric
+        from assets.magic import AdeptSummonBear, ApprenticeSummonSkeleton, WizardSummonUndeadCleric
         from assets.monsters import Mage, Skeleton
         from assets.monsters.mercenary import BarbarianMercenary, RogueMercenary
         from assets.weapons import weapon_from_inventory_item
@@ -2274,7 +2274,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         cc = CombatController()
         merc = BarbarianMercenary("spacing_merc_1", 0.0, -2.3)
         skel, _ = ApprenticeSummonSkeleton().spawn_summon(0.0, -2.3, 0.0, seq=1, rng=random.Random(10))
-        bear, _ = AdeptSummonWerebear().spawn_summon(0.0, -2.3, 0.0, seq=2, rng=random.Random(11))
+        bear, _ = AdeptSummonBear().spawn_summon(0.0, -2.3, 0.0, seq=2, rng=random.Random(11))
         self.assertEqual(merc.summoner_id, "player")
         self.assertEqual(skel.summoner_id, "player")
         self.assertEqual(bear.summoner_id, "player")
@@ -2432,7 +2432,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         p60 = [
             BarbarianMercenary("smooth_m", 0.0, -2.3),
             ApprenticeSummonSkeleton().spawn_summon(0.0, -2.3, 0.0, rng=random.Random(81))[0],
-            AdeptSummonWerebear().spawn_summon(0.0, -2.3, 0.0, rng=random.Random(82))[0],
+            AdeptSummonBear().spawn_summon(0.0, -2.3, 0.0, rng=random.Random(82))[0],
         ]
         pz60 = 0.0
         prev_v60 = [(0.0, 0.0)] * len(p60)

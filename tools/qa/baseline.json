@@ -1,4 +1,6 @@
 {
   "behaviour:retaliate:hierophant": "By design: the Hierophant never fights; alone it kneels for mercy.",
-  "behaviour:stuck:hierophant": "By design: the Hierophant never fights; alone it kneels for mercy."
+  "behaviour:stuck:hierophant": "By design: the Hierophant never fights; alone it kneels for mercy.",
+  "interrupts:effect-expiry:adept_morph_werebear": "By design: Morph spells are persistent until right-clicked by the player.",
+  "interrupts:effect-expiry:apprentice_morph_cheetah": "By design: Morph spells are persistent until right-clicked by the player."
 }

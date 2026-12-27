@@ -411,6 +411,9 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                 extras["bonus_spell_focus_pct"] += float(getattr(active_eff, "spell_focus_pct", 0.0))
                 extras["bonus_charge_refresh_pct"] += float(getattr(active_eff, "charge_refresh_pct", 0.0))
                 spell_cd_mult *= float(getattr(active_eff, "spell_cd_mult", 1.0))
+        if getattr(player_effects, "is_morphed", False):
+            # Morphed forms wield no weapons or shields; Werebear uses forearm blocking instead.
+            extras["shield_block_reduction"] = float(getattr(player_effects, "morph_block_reduction", 0))
 
     return CharacterStats(
         strength=max(1, BASE_STAT_VALUE + alloc["strength"] + gear["strength"] + eff["strength"]),

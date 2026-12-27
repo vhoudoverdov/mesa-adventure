@@ -1005,6 +1005,7 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
             SpellPoolEntry("adept_ward_shadow", 2.0, 32),
             SpellPoolEntry("apprentice_candlelight", 6.0, 0),
             SpellPoolEntry("adept_illuminate", 2.0, 30),
+            SpellPoolEntry("adept_morph_werebear", 3.5, 34),
         ),
         45.0,
         "Rowan-wood warding staff bound in pale silver wire, steeped in protective elemental runes.",
@@ -1063,6 +1064,7 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         "quicksilver_ferrule_staff", "Quicksilver-Ferrule Staff", ItemRarity.MAGIC, 165, (10, 18),
         (
             SpellPoolEntry("apprentice_haste", 10.0, 0),
+            SpellPoolEntry("apprentice_morph_cheetah", 6.5, 6),
             SpellPoolEntry("apprentice_candlelight", 6.0, 0),
             SpellPoolEntry("adept_illuminate", 2.0, 30),
             SpellPoolEntry("adept_slow", 7.0, 10),
@@ -1120,7 +1122,9 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         (
             SpellPoolEntry("apprentice_summon_skeleton", 10.0, 0),
             SpellPoolEntry("apprentice_summon_zombie", 9.0, 0),
-            SpellPoolEntry("adept_summon_werebear", 5.5, 40),
+            SpellPoolEntry("apprentice_morph_cheetah", 6.0, 6),
+            SpellPoolEntry("adept_morph_werebear", 5.5, 38),
+            SpellPoolEntry("adept_summon_bear", 5.5, 40),
             SpellPoolEntry("adept_summon_gargoyle", 5.0, 45),
         ),
         60.0,
@@ -1131,7 +1135,8 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
     MagicStaffSpec(
         "sceptre_of_the_pact", "Sceptre of the Pact", ItemRarity.RENOWNED, 440, (6, 10),
         (
-            SpellPoolEntry("adept_summon_werebear", 6.0, 0),
+            SpellPoolEntry("adept_summon_bear", 6.0, 0),
+            SpellPoolEntry("adept_morph_werebear", 5.0, 0),
             SpellPoolEntry("adept_summon_gargoyle", 6.0, 0),
             SpellPoolEntry("archmage_summon_fiend", 4.5, 85),
             SpellPoolEntry("archmage_summon_stone_golem", 4.5, 95),
@@ -1169,11 +1174,12 @@ FULL_SPELL_LIBRARY: tuple[str, ...] = (
     "apprentice_ward_fire", "adept_ward_fire", "archmage_ward_fire",
     "apprentice_ward_water", "adept_ward_water", "archmage_ward_water",
     "apprentice_ward_shadow", "adept_ward_shadow", "archmage_ward_shadow",
-    "apprentice_summon_skeleton", "apprentice_summon_zombie", "adept_summon_werebear",
+    "apprentice_summon_skeleton", "apprentice_summon_zombie", "adept_summon_bear",
     "adept_summon_gargoyle", "archmage_summon_fiend", "archmage_summon_stone_golem",
     "wizard_summon_undead_cleric",
     "apprentice_envenom", "archmage_venom_mist", "adept_hex_of_frailty", "archmage_silence",
     "adept_lullaby", "adept_dread", "archmage_charm", "apprentice_dispel",
+    "apprentice_morph_cheetah", "adept_morph_werebear",
 )
 _TIER_VALUE_BONUS = {"apprentice": 0, "adept": 30, "archmage": 110, "wizard": 150}
 
@@ -1246,7 +1252,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
            "Triple-banded distaff woven with red, blue and violet cord to turn aside the elements.",
            ((150, 108, 70), (176, 84, 130), (122, 164, 238)), (StatRollSpec("All Resistances", 1, 3, "+{v}", 12),)),
     _focus("Distaff", "wool_witch_distaff", "Wool-Witch's Distaff", _M, 170, (8, 14),
-           (("adept_summon_werebear", 6.0), ("adept_summon_gargoyle", 4.0), ("apprentice_summon_zombie", 4.0)), 56.0,
+           (("adept_summon_bear", 6.0), ("adept_summon_gargoyle", 4.0), ("apprentice_summon_zombie", 4.0)), 56.0,
            "Rough-hewn distaff bundled in coarse grey fleece that bristles when beasts are near.",
            ((118, 100, 82), (196, 190, 178), (230, 178, 98)), (StatRollSpec("Spell Focus", 4, 10, "+{v}", 6),)),
     _focus("Distaff", "moonspun_silver_distaff", "Moonspun Silver Distaff", _R, 420, (8, 12),

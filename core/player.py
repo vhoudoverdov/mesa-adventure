@@ -138,6 +138,10 @@ class ExplorerController:
         # KO collapse (`core/ko_pose.py`): `ko_style` is "" while upright; `ko_time` is seconds into the collapse.
         self.ko_style: str = ""
         self.ko_time: float = 0.0
+        # Active shapeshift form ("", "werebear", or "cheetah") and claw-swipe progress (0..1)
+        self.morph_form: str = ""
+        self.morph_swing_t: float = 0.0
+        self.morph_swing_side: int = 1
 
         # Build Ursina 3D articulated explorer rig
         self.root = Entity()
@@ -228,6 +232,10 @@ class ExplorerController:
             unlit=True,
         )
 
+        # Shapeshift rigs (built lazily hidden under `self.root`; toggled by `set_morph_form`)
+        self._build_werebear_rig()
+        self._build_cheetah_rig()
+
         # Temporary glowing golden halo shown briefly after respawning
         self._respawn_halo_root: Entity | None = None
         self._respawn_halo_timer: float = 0.0
@@ -236,6 +244,130 @@ class ExplorerController:
         batch_rig_static_bones(self, exclude_attrs=("_armor_overlay_parts",))
 
         self.teleport(spot.x, spot.z, spot.facing_deg)
+
+    def _build_werebear_rig(self) -> None:
+        """Build the bipedal Werebear morph rig (contrasting tan front chest, heavy clawed arms)."""
+        self._werebear_root = Entity(parent=self.root, enabled=False)
+        self._wb_body = Entity(parent=self._werebear_root)
+
+        def bpart(pos, scale, rgb, parent=None):
+            return Entity(
+                parent=parent or self._wb_body,
+                model="cube",
+                position=pos,
+                scale=scale,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+
+        fur_dark = (74, 52, 38)
+        fur_mid = (92, 66, 48)
+        chest_tan = (188, 154, 112)
+        muzzle_c = (154, 120, 88)
+        nose_c = (26, 22, 20)
+        claw_c = (228, 220, 200)
+        ear_in = (138, 100, 74)
+
+        # Pelvis, barrel torso, contrasting lighter-tan front chest patch, hunched shoulder hump & stubby tail
+        bpart((0.0, 0.56, -0.02), (0.68, 0.28, 0.44), fur_dark)
+        bpart((0.0, 1.00, 0.02), (0.82, 0.64, 0.52), fur_dark)
+        bpart((0.0, 0.99, 0.295), (0.54, 0.50, 0.07), chest_tan)
+        bpart((0.0, 1.36, -0.05), (0.74, 0.24, 0.44), fur_mid)
+        bpart((0.0, 0.56, -0.29), (0.18, 0.16, 0.14), fur_mid)
+
+        # Broad hunched bear head, snout, black nose, eyes & rounded ears
+        bpart((0.0, 1.56, 0.14), (0.48, 0.44, 0.46), fur_dark)
+        bpart((0.0, 1.49, 0.42), (0.28, 0.22, 0.22), muzzle_c)
+        bpart((0.0, 1.55, 0.545), (0.12, 0.08, 0.06), nose_c)
+        for sx in (-1.0, 1.0):
+            bpart((sx * 0.20, 1.81, 0.10), (0.14, 0.14, 0.10), fur_mid)
+            bpart((sx * 0.19, 1.81, 0.145), (0.06, 0.08, 0.04), ear_in)
+            bpart((sx * 0.13, 1.62, 0.382), (0.07, 0.06, 0.04), nose_c)
+
+        # Two sturdy bipedal legs with broad paws and pale claws
+        self._wb_leg_l = Entity(parent=self._wb_body, position=(-0.21, 0.50, 0.0))
+        self._wb_leg_r = Entity(parent=self._wb_body, position=(0.21, 0.50, 0.0))
+        for leg_piv in (self._wb_leg_l, self._wb_leg_r):
+            bpart((0.0, -0.23, 0.0), (0.26, 0.44, 0.28), fur_dark, parent=leg_piv)
+            bpart((0.0, -0.46, 0.03), (0.30, 0.10, 0.38), fur_mid, parent=leg_piv)
+            for cx in (-0.09, 0.0, 0.09):
+                bpart((cx, -0.47, 0.255), (0.05, 0.05, 0.09), claw_c, parent=leg_piv)
+
+        # Two massive forearms with oversized clawed paws (spaced cleanly outside torso X=±0.41)
+        self._wb_arm_l = Entity(parent=self._wb_body, position=(-0.56, 1.24, 0.02))
+        self._wb_arm_r = Entity(parent=self._wb_body, position=(0.56, 1.24, 0.02))
+        for arm_piv in (self._wb_arm_l, self._wb_arm_r):
+            bpart((0.0, -0.28, 0.0), (0.26, 0.56, 0.26), fur_mid, parent=arm_piv)
+            bpart((0.0, -0.59, 0.04), (0.22, 0.16, 0.30), fur_dark, parent=arm_piv)
+            for cx in (-0.07, 0.0, 0.07):
+                bpart((cx, -0.62, 0.22), (0.04, 0.06, 0.12), claw_c, parent=arm_piv)
+
+    def _build_cheetah_rig(self) -> None:
+        """Build the sleek spotted Cheetah morph rig (quadruped runner with spots, tear streaks & long tail)."""
+        self._cheetah_root = Entity(parent=self.root, enabled=False)
+        self._ch_body = Entity(parent=self._cheetah_root)
+
+        def cpart(pos, scale, rgb, parent=None):
+            return Entity(
+                parent=parent or self._ch_body,
+                model="cube",
+                position=pos,
+                scale=scale,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+
+        coat = (224, 174, 78)
+        belly = (246, 228, 184)
+        spot = (44, 34, 24)
+        nose_c = (32, 24, 22)
+
+        # Sleek elongated torso, cream belly, dark spots on flanks & back
+        cpart((0.0, 0.66, 0.0), (0.40, 0.34, 0.96), coat)
+        cpart((0.0, 0.50, 0.02), (0.32, 0.08, 0.84), belly)
+        for sx in (-1.0, 1.0):
+            for sz, sy in ((-0.30, 0.72), (-0.08, 0.66), (0.14, 0.73), (0.32, 0.65)):
+                cpart((sx * 0.205, sy, sz), (0.04, 0.08, 0.08), spot)
+        for sz, sx in ((-0.26, -0.06), (-0.04, 0.07), (0.18, -0.05)):
+            cpart((sx, 0.835, sz), (0.08, 0.04, 0.08), spot)
+
+        # Neck, agile cat head, pale muzzle, nose, eyes, signature tear streaks & rounded ears
+        cpart((0.0, 0.82, 0.46), (0.24, 0.26, 0.24), coat)
+        cpart((0.0, 0.94, 0.62), (0.30, 0.26, 0.30), coat)
+        cpart((0.0, 0.89, 0.79), (0.18, 0.14, 0.14), belly)
+        cpart((0.0, 0.92, 0.865), (0.08, 0.05, 0.04), nose_c)
+        for sx in (-1.0, 1.0):
+            cpart((sx * 0.09, 0.98, 0.775), (0.05, 0.05, 0.04), nose_c)
+            cpart((sx * 0.09, 0.915, 0.775), (0.03, 0.06, 0.03), spot)
+            cpart((sx * 0.11, 1.10, 0.58), (0.08, 0.10, 0.06), coat)
+            cpart((sx * 0.11, 1.14, 0.58), (0.05, 0.04, 0.04), spot)
+
+        # Long counter-balance tail with dark tip
+        self._ch_tail = Entity(parent=self._ch_body, position=(0.0, 0.74, -0.46))
+        cpart((0.0, -0.02, -0.32), (0.09, 0.09, 0.64), coat, parent=self._ch_tail)
+        cpart((0.0, -0.02, -0.66), (0.11, 0.11, 0.16), spot, parent=self._ch_tail)
+
+        # Four slender running legs (proud of torso X=±0.20 so stride never Z-fights)
+        self._ch_leg_fl = Entity(parent=self._ch_body, position=(-0.23, 0.52, 0.34))
+        self._ch_leg_fr = Entity(parent=self._ch_body, position=(0.23, 0.52, 0.34))
+        self._ch_leg_bl = Entity(parent=self._ch_body, position=(-0.23, 0.52, -0.34))
+        self._ch_leg_br = Entity(parent=self._ch_body, position=(0.23, 0.52, -0.34))
+        for leg_piv in (self._ch_leg_fl, self._ch_leg_fr, self._ch_leg_bl, self._ch_leg_br):
+            cpart((0.0, -0.24, 0.0), (0.12, 0.48, 0.13), coat, parent=leg_piv)
+            cpart((0.0, -0.48, 0.015), (0.14, 0.08, 0.19), belly, parent=leg_piv)
+
+    def set_morph_form(self, form: str) -> None:
+        """Toggle between human Explorer rig and active shapeshift rig ('werebear' or 'cheetah')."""
+        norm = (form or "").strip().lower()
+        if norm not in ("", "werebear", "cheetah"):
+            norm = ""
+        if norm == self.morph_form:
+            return
+        self.morph_form = norm
+        self.body_pivot.enabled = (norm == "")
+        self._werebear_root.enabled = (norm == "werebear")
+        self._cheetah_root.enabled = (norm == "cheetah")
+        self._sync_transforms()
 
     def set_visible(self, vis: bool) -> None:
         self.root.enabled = vis
@@ -686,6 +818,10 @@ class ExplorerController:
         self.root.position = (self.x, self.y, self.z)
         self.root.rotation_y = self.facing_deg
 
+        if self.morph_form:
+            self._sync_morph_transforms()
+            return
+
         # 0. Knocked out: smooth collapse (kneel -> face-plant, or backward fall) held until respawn
         if self.ko_style:
             from core.ko_pose import apply_ko_pose, compute_ko_pose, rest_on_ground
@@ -855,6 +991,100 @@ class ExplorerController:
         self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
         self.contact_shadow.rotation_y = self.facing_deg
         self.contact_shadow.scale = (0.86 * sc, 0.03, 0.86 * sc)
+
+    def _sync_morph_transforms(self) -> None:
+        """Animate the active Werebear or Cheetah morph rig (walk, claw swipe, forearm block, KO)."""
+        from core.blocking import smooth
+
+        jump_h = max(0.0, self.y - self.ground_y)
+        sc = max(0.40, 1.0 - jump_h * 0.20)
+        self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
+        self.contact_shadow.rotation_y = self.facing_deg
+
+        if self.morph_form == "werebear":
+            if self.ko_style:
+                from core.ko_pose import apply_ko_pose, compute_ko_pose, rest_on_ground
+
+                pose = compute_ko_pose(self.ko_style, self.ko_time, hip_h=0.50, prone_hip_h=0.24)
+                apply_ko_pose(
+                    pose,
+                    self._wb_body,
+                    self._wb_leg_l,
+                    self._wb_leg_r,
+                    self._wb_arm_l,
+                    self._wb_arm_r,
+                )
+                rest_on_ground(self.root, self._wb_body)
+                sh_w = 1.24 + 0.34 * pose.progress
+                self.contact_shadow.scale = (sh_w, 0.03, sh_w)
+                return
+
+            swing = math.sin(self.walk_phase) * 26.0 * self.speed_ratio if self.grounded else 14.0
+            bob = abs(math.sin(self.walk_phase)) * 0.07 * self.speed_ratio if self.grounded else 0.0
+            self._wb_body.position = (0.0, bob, 0.0)
+            self._wb_body.rotation = (6.0 * self.speed_ratio, 0.0, 0.0)
+            self._wb_leg_l.rotation = (swing, 0.0, 0.0)
+            self._wb_leg_r.rotation = (-swing, 0.0, 0.0)
+
+            # Base arm swing
+            la = [-swing * 0.75 - 12.0, 0.0, -8.0]
+            ra = [swing * 0.75 - 12.0, 0.0, 8.0]
+
+            # Forearm blocking: raise both thick bear forearms up across the chest
+            if self.shield_raise > 1e-3:
+                k = smooth(self.shield_raise)
+                la = [la[0] * (1.0 - k) - 78.0 * k, 42.0 * k, -18.0 * k]
+                ra = [ra[0] * (1.0 - k) - 78.0 * k, -42.0 * k, 18.0 * k]
+
+            # Alternating heavy claw swipe
+            if self.morph_swing_t > 1e-3:
+                arc = math.sin(self.morph_swing_t * math.pi)
+                if self.morph_swing_side >= 0:
+                    ra = [-95.0 * arc - 15.0, -34.0 * arc, 24.0 * arc]
+                    self._wb_body.rotation_y = -18.0 * arc
+                else:
+                    la = [-95.0 * arc - 15.0, 34.0 * arc, -24.0 * arc]
+                    self._wb_body.rotation_y = 18.0 * arc
+
+            self._wb_arm_l.rotation = tuple(la)
+            self._wb_arm_r.rotation = tuple(ra)
+            self.contact_shadow.scale = (1.24 * sc, 0.03, 1.24 * sc)
+            return
+
+        # Cheetah quadruped animation
+        if self.ko_style:
+            prog = min(1.0, self.ko_time / 0.45)
+            self._ch_body.position = (0.0, -0.28 * prog, 0.0)
+            self._ch_body.rotation = (0.0, 0.0, 82.0 * prog)
+            self._ch_leg_fl.rotation = (18.0 * prog, 0.0, 0.0)
+            self._ch_leg_fr.rotation = (-18.0 * prog, 0.0, 0.0)
+            self._ch_leg_bl.rotation = (-22.0 * prog, 0.0, 0.0)
+            self._ch_leg_br.rotation = (22.0 * prog, 0.0, 0.0)
+            self._ch_tail.rotation = (0.0, 0.0, 0.0)
+            self.contact_shadow.scale = (1.10, 0.03, 1.26)
+            return
+
+        gallop = math.sin(self.walk_phase * 1.35) * 40.0 * self.speed_ratio if self.grounded else 22.0
+        bob = abs(math.sin(self.walk_phase * 1.35)) * 0.08 * self.speed_ratio if self.grounded else 0.0
+        pitch = math.cos(self.walk_phase * 1.35) * 6.0 * self.speed_ratio if self.grounded else -8.0
+        self._ch_body.position = (0.0, bob, 0.0)
+        self._ch_body.rotation = (pitch, 0.0, 0.0)
+        self._ch_leg_fl.rotation = (gallop, 0.0, 0.0)
+        self._ch_leg_fr.rotation = (gallop * 0.85 + 8.0 * self.speed_ratio, 0.0, 0.0)
+        self._ch_leg_bl.rotation = (-gallop, 0.0, 0.0)
+        self._ch_leg_br.rotation = (-gallop * 0.85 - 8.0 * self.speed_ratio, 0.0, 0.0)
+        self._ch_tail.rotation = (12.0 - 18.0 * self.speed_ratio, math.sin(self.walk_phase * 0.9) * 14.0, 0.0)
+
+        # Quick front-paw lunge claw swipe
+        if self.morph_swing_t > 1e-3:
+            arc = math.sin(self.morph_swing_t * math.pi)
+            self._ch_body.position = (0.0, bob + 0.06 * arc, 0.14 * arc)
+            if self.morph_swing_side >= 0:
+                self._ch_leg_fr.rotation = (-78.0 * arc, -18.0 * arc, 0.0)
+            else:
+                self._ch_leg_fl.rotation = (-78.0 * arc, 18.0 * arc, 0.0)
+
+        self.contact_shadow.scale = (0.82 * sc, 0.03, 1.26 * sc)
 
 
 class CameraRig:

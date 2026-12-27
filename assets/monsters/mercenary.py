@@ -1442,7 +1442,7 @@ _HM_BUFFS: tuple[str, ...] = ("apprentice_haste", "adept_enrage", "adept_fervor"
 _HM_SUMMONS: tuple[str, ...] = (
     "apprentice_summon_skeleton",
     "apprentice_summon_zombie",
-    "adept_summon_werebear",
+    "adept_summon_bear",
     "adept_summon_gargoyle",
 )
 _HM_UTILITY: tuple[str, ...] = ("adept_fiddle",)

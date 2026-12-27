@@ -57,6 +57,11 @@ class ActiveSpellEffect:
     is_persistent: bool = False      # Never expires on timer (active while source Bard is alive & present)
     is_song: bool = False            # Only one Bardic Song can be active at a time
     immune_statuses: tuple[str, ...] = ()  # Status kinds blocked while active (e.g. "charm", "dread", "sleep")
+    # --- Persistent Shapeshift (Morph) extras ---
+    morph_form: str = ""             # "" | "werebear" | "cheetah" (mutually exclusive; right-click to revert)
+    blocks_spellcasting: bool = False  # Prevents casting spells while morphed (distinct from enemy Silence)
+    morph_block_reduction: int = 0   # Forearm block reduction while morphed (Werebear > 0, Cheetah == 0)
+    morph_threat_multiplier: float = 1.0  # Threat multiplier on claw attacks (Werebear == 2.0)
 
     @property
     def can_cancel_by_click(self) -> bool:
@@ -65,6 +70,8 @@ class ActiveSpellEffect:
 
     def format_remaining(self) -> str:
         if self.is_persistent:
+            if self.morph_form:
+                return "Morph"
             return "Song" if self.is_song else "Active"
         secs = max(0, int(round(self.remaining_s)))
         if secs >= 60:
@@ -106,16 +113,22 @@ class PlayerEffectManager:
             inferred_debuff = bool(is_debuff)
         ward_el = str(getattr(spell, "ward_element", "") or "").lower().strip()
         ward_tier = int(getattr(getattr(spell, "rank", None), "tier", 0)) if ward_el else 0
+        morph_form = str(getattr(spell, "morph_form", "") or "").lower().strip()
+        is_morph = bool(morph_form)
+        morph_stats = dict(getattr(spell, "morph_stat_deltas", {}) or {}) if is_morph else None
         eff = ActiveSpellEffect(
             spell_id=spell.id,
             name=spell.name,
             effect_type=spell.effect_type,
-            remaining_s=dur,
-            duration_s=dur,
-            dispellable=not is_cast_fx,
-            is_debuff=inferred_debuff,
+            remaining_s=9999.0 if is_morph else dur,
+            duration_s=9999.0 if is_morph else dur,
+            dispellable=True if is_morph else (not is_cast_fx),
+            is_debuff=False if is_morph else inferred_debuff,
             damage_bonus=int(spell.damage_bonus),
-            speed_multiplier=float(spell.speed_multiplier),
+            speed_multiplier=(
+                float(getattr(spell, "morph_speed_multiplier", 1.0))
+                if is_morph else float(spell.speed_multiplier)
+            ),
             regen_tick_hp=int(spell.regen_tick_hp),
             regen_tick_interval=max(0.5, float(spell.regen_tick_interval or 4.0)),
             color_rgb=spell.color_rgb,
@@ -126,13 +139,25 @@ class PlayerEffectManager:
             ward_element=ward_el,
             ward_tier=ward_tier,
             is_time_stop=bool(getattr(spell, "is_time_stop", False)),
-            is_cast_fx=is_cast_fx,
+            is_cast_fx=False if is_morph else is_cast_fx,
             caster_name=caster_name,
+            stat_deltas=morph_stats or None,
             ward_shield_hp=int(getattr(spell, "barrier_hp", 0)),
-            physical_reduction=int(getattr(spell, "physical_reduction", 0)),
+            physical_reduction=(
+                int(getattr(spell, "morph_physical_reduction", 0))
+                if is_morph else int(getattr(spell, "physical_reduction", 0))
+            ),
             water_walk=bool(getattr(spell, "water_walk", False)),
             invisible=bool(getattr(spell, "invisible", False)),
+            is_persistent=is_morph or bool(getattr(spell, "is_persistent_buff", False)),
+            morph_form=morph_form,
+            blocks_spellcasting=is_morph,
+            morph_block_reduction=int(getattr(spell, "morph_block_reduction", 0)) if is_morph else 0,
+            morph_threat_multiplier=float(getattr(spell, "morph_threat_multiplier", 1.0)) if is_morph else 1.0,
         )
+        if is_morph:  # mutually exclusive: shifting into a new form replaces any active Morph
+            for sid in [k for k, e in self.active.items() if e.morph_form and k != spell.id]:
+                del self.active[sid]
         if eff.aura_style == "candlelight":  # one orb at a time: a new light snuffs the other
             for sid in [k for k, e in self.active.items() if e.aura_style == "candlelight" and k != spell.id]:
                 del self.active[sid]
@@ -242,6 +267,37 @@ class PlayerEffectManager:
     @property
     def is_silenced(self) -> bool:
         return any(e.silenced and e.remaining_s > 0.0 for e in self.active.values())
+
+    def active_morph_effect(self) -> ActiveSpellEffect | None:
+        """Return the currently active persistent Morph effect, if any."""
+        for e in self.active.values():
+            if e.morph_form:
+                return e
+        return None
+
+    @property
+    def morph_form(self) -> str:
+        eff = self.active_morph_effect()
+        return eff.morph_form if eff is not None else ""
+
+    @property
+    def is_morphed(self) -> bool:
+        return bool(self.morph_form)
+
+    @property
+    def cannot_cast_spells(self) -> bool:
+        """True when spellcasting is blocked (either by Silence debuff or by an active Morph)."""
+        return self.is_silenced or any(e.blocks_spellcasting for e in self.active.values())
+
+    @property
+    def morph_block_reduction(self) -> int:
+        eff = self.active_morph_effect()
+        return int(eff.morph_block_reduction) if eff is not None else 0
+
+    @property
+    def morph_threat_multiplier(self) -> float:
+        eff = self.active_morph_effect()
+        return float(eff.morph_threat_multiplier) if eff is not None else 1.0
 
     @property
     def is_asleep(self) -> bool:
