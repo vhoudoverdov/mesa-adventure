@@ -45,6 +45,8 @@ SCENES: dict[str, tuple[str, str]] = {
     "apprentice_water_walking": ("water", "crownwatch_guard"),
     "adept_invisibility": ("invisible", "merc_rogue"),
     "apprentice_detect": ("detect", "loot_chest"),
+    "adept_morph_cheetah": ("morph_cheetah", "crownwatch_guard"),
+    "adept_morph_werebear": ("morph_werebear", "crownwatch_guard"),
     **{f"{rank}_ward_{el}": (f"ward_{el}", "crownwatch_guard")
        for rank in ("apprentice", "adept", "archmage") for el in ("lightning", "nature", "holy")},
 }
@@ -322,6 +324,46 @@ def _scene_parts(kind, outer, inner, height, model, ally) -> list[dict[str, Any]
         mark = [_cube((0, 0.14, 0), (0.12, 0.32, 0.12), inner), _cube((0, -0.14, 0), (0.12, 0.12, 0.12), inner)]
         parts.append(_group(mark, p=(0, height + 0.55, 0), an={"cycle": 1.2, "bob": 0.12, "spin": 2.0}))
         return parts
+    if kind.startswith("morph_"):
+        form = kind.split("_", 1)[1]
+        beast = _extract_morph_model(form)
+        if beast is None:
+            return [model]
+        # Humanoid stands briefly, shifts behind a quick burst of motes, then holds the clean beast form
+        # (no persistent aura around the transformed Werebear or Cheetah).
+        cycle = 5.0
+        human_node = _group([model], an={"cycle": cycle, "win": [0.0, 0.30]})
+        beast_node = _group([beast], an={"cycle": cycle, "win": [0.30, 0.96], "s0": 0.45, "s1": 1.0, "settle": 0.14})
+        shift_ring = _group(
+            _ring(0.72, height * 0.48, 20, (0.16, 0.05, 0.06), inner),
+            an={"cycle": cycle, "win": [0.24, 0.44], "s0": 0.45, "s1": 1.45, "spin": 3.0, "fade": [0.95, 0.0]},
+        )
+        motes = []
+        for i in range(10):
+            a = i * math.tau / 10
+            r0 = 0.25 + (i % 2) * 0.12
+            r1 = 0.82 + (i % 3) * 0.14
+            y0 = 0.30 + (i % 4) * 0.32
+            motes.append(_cube(
+                (math.cos(a) * r0, y0, math.sin(a) * r0),
+                (0.11, 0.11, 0.11),
+                inner if i % 2 else outer,
+                r=(35, round(math.degrees(a), 1), 35),
+                an={
+                    "cycle": cycle,
+                    "win": [0.24, 0.44],
+                    "from": [round(math.cos(a) * r0, 3), round(y0, 3), round(math.sin(a) * r0, 3)],
+                    "to": [round(math.cos(a) * r1, 3), round(y0 + 0.55, 3), round(math.sin(a) * r1, 3)],
+                    "s0": 1.1,
+                    "s1": 0.1,
+                    "fade": [0.95, 0.0],
+                },
+            ))
+        revert_ring = _group(
+            _ring(0.68, height * 0.45, 16, (0.14, 0.04, 0.05), outer),
+            an={"cycle": cycle, "win": [0.92, 1.0], "s0": 1.1, "s1": 0.4, "fade": [0.85, 0.0]},
+        )
+        return [human_node, beast_node, shift_ring, *motes, revert_ring]
     # New wards: the in-game rising rings, carrying a motif of the element they turn aside
     parts = [model]
     rings = {"apprentice": 1, "adept": 2, "archmage": 3}
@@ -340,6 +382,26 @@ def _scene_parts(kind, outer, inner, height, model, ally) -> list[dict[str, Any]
         parts.append(_group([_group(shape, p=(math.cos(a) * 0.9, height * 0.6, math.sin(a) * 0.9), an={"cycle": 1.4, "bob": 0.12}, phase=i / 6)],
                             an={"spin": 1.3}))
     return parts
+
+
+def _extract_morph_model(form: str) -> dict[str, Any] | None:
+    """Serialize the player's Werebear or Cheetah morph rig for the Wiki 3D viewer."""
+    from core.player import ExplorerController
+    from core.ursina_headless_shim import _ShimEntity
+    from wiki.export import _serialize_entity
+
+    dummy = type("_MorphPreviewDummy", (), {"root": _ShimEntity(name=f"morph_{form}_root")})()
+    if form == "werebear":
+        ExplorerController._build_werebear_rig(dummy)
+        rig_root = dummy._werebear_root
+    elif form == "cheetah":
+        ExplorerController._build_cheetah_rig(dummy)
+        rig_root = dummy._cheetah_root
+    else:
+        return None
+    rig_root.enabled = True
+    node, _ = _serialize_entity(rig_root, set())
+    return node
 
 
 def _height(node: dict[str, Any], y: float = 0.0, scale: float = 1.0) -> float:

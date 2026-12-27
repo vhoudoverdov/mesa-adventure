@@ -325,6 +325,7 @@ def _install_ursina_shim() -> None:
     ursina_mod.Mesh = _ShimMesh  # type: ignore[attr-defined]
     ursina_mod.Texture = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.mouse = types.SimpleNamespace(x=0.0, y=0.0, left=False)  # type: ignore[attr-defined]
+    ursina_mod.held_keys = {}  # type: ignore[attr-defined]
     ursina_mod.AmbientLight = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.DirectionalLight = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.color = _ShimColor  # type: ignore[attr-defined]

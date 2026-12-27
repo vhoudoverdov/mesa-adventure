@@ -4687,7 +4687,7 @@ class MorphSpell(NonProjectileSpell):
 
     @property
     def persistent_fx(self) -> bool:
-        return True
+        return False
 
     @property
     def aura_style(self) -> str:
@@ -4750,20 +4750,20 @@ class MorphSpell(NonProjectileSpell):
         return False
 
 
-class ApprenticeMorphCheetah(MorphSpell):
-    """Apprentice-rank shapeshift: swift spotted Cheetah for scouting, kiting, and rapid claw strikes."""
+class AdeptMorphCheetah(MorphSpell):
+    """Adept-rank shapeshift: swift spotted Cheetah for scouting, kiting, and rapid claw strikes."""
 
     @property
     def id(self) -> str:
-        return "apprentice_morph_cheetah"
+        return "adept_morph_cheetah"
 
     @property
     def name(self) -> str:
-        return "Apprentice's Morph: Cheetah"
+        return "Adept's Morph: Cheetah"
 
     @property
     def rank(self) -> SpellRank:
-        return SpellRank.APPRENTICE
+        return SpellRank.ADEPT
 
     @property
     def icon_style(self) -> str:
@@ -4923,7 +4923,7 @@ class AdeptMorphWerebear(MorphSpell):
 
 
 MORPH_SPELL_IDS: tuple[str, ...] = (
-    "apprentice_morph_cheetah",
+    "adept_morph_cheetah",
     "adept_morph_werebear",
 )
 
@@ -4938,7 +4938,7 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_song_harmony": AdeptSongHarmony(),
     "archmage_song_peace": ArchmageSongPeace(),
     "wizard_song_triumph": WizardSongTriumph(),
-    "apprentice_morph_cheetah": ApprenticeMorphCheetah(),
+    "adept_morph_cheetah": AdeptMorphCheetah(),
     "adept_morph_werebear": AdeptMorphWerebear(),
     "adept_fiddle": AdeptFiddle(),
     "wizard_disengage": WizardDisengage(),

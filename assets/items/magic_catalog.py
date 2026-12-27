@@ -1064,7 +1064,7 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         "quicksilver_ferrule_staff", "Quicksilver-Ferrule Staff", ItemRarity.MAGIC, 165, (10, 18),
         (
             SpellPoolEntry("apprentice_haste", 10.0, 0),
-            SpellPoolEntry("apprentice_morph_cheetah", 6.5, 6),
+            SpellPoolEntry("adept_morph_cheetah", 5.5, 32),
             SpellPoolEntry("apprentice_candlelight", 6.0, 0),
             SpellPoolEntry("adept_illuminate", 2.0, 30),
             SpellPoolEntry("adept_slow", 7.0, 10),
@@ -1122,7 +1122,7 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         (
             SpellPoolEntry("apprentice_summon_skeleton", 10.0, 0),
             SpellPoolEntry("apprentice_summon_zombie", 9.0, 0),
-            SpellPoolEntry("apprentice_morph_cheetah", 6.0, 6),
+            SpellPoolEntry("adept_morph_cheetah", 5.5, 34),
             SpellPoolEntry("adept_morph_werebear", 5.5, 38),
             SpellPoolEntry("adept_summon_bear", 5.5, 40),
             SpellPoolEntry("adept_summon_gargoyle", 5.0, 45),
@@ -1179,7 +1179,7 @@ FULL_SPELL_LIBRARY: tuple[str, ...] = (
     "wizard_summon_undead_cleric",
     "apprentice_envenom", "archmage_venom_mist", "adept_hex_of_frailty", "archmage_silence",
     "adept_lullaby", "adept_dread", "archmage_charm", "apprentice_dispel",
-    "apprentice_morph_cheetah", "adept_morph_werebear",
+    "adept_morph_cheetah", "adept_morph_werebear",
 )
 _TIER_VALUE_BONUS = {"apprentice": 0, "adept": 30, "archmage": 110, "wizard": 150}
 

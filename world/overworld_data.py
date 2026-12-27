@@ -72,8 +72,8 @@ CALDERA_CENTER = (-164.0, -158.0)
 CINDERSTEAD_CENTER = (-188.0, -60.0)
 CINDERSTEAD_CISTERN_CENTER = (CINDERSTEAD_CENTER[0] - 18.0, CINDERSTEAD_CENTER[1] + 15.0)
 CINDERSTEAD_OUTSKIRTS_CENTER = (CINDERSTEAD_CENTER[0] + 32.0, CINDERSTEAD_CENTER[1] + 8.0)
-# Occult Wyrdstone ritual circle conducted by Watchman Malachi & Silas Knell -> Old Cinderstead
-CINDER_RITUAL_POS = (CINDERSTEAD_OUTSKIRTS_CENTER[0] - 2.6, CINDERSTEAD_OUTSKIRTS_CENTER[1] + 4.4)
+# Occult Wyrdstone ritual circle centered between Malachi, Silas & Morwen -> Old Cinderstead
+CINDER_RITUAL_POS = (CINDERSTEAD_OUTSKIRTS_CENTER[0] + 0.2, CINDERSTEAD_OUTSKIRTS_CENTER[1])
 CINDER_RITUAL_RETURN_SPAWN = (CINDER_RITUAL_POS[0] + 1.8, CINDER_RITUAL_POS[1] - 1.4, -90.0)
 # Blast-tilted ruined houses, unevenly scattered around the crater (shared by colliders and 3D build):
 # (x offset, z offset, yaw_deg, width, depth, variant, burning)
@@ -1560,11 +1560,11 @@ class WorldData:
         self.colliders.append(CircleCollider(out_x - 4.5, out_z + 3.0, 0.75))
         self.add_box_collider(out_x - 4.5, out_z - 6.8, 0.35, 3.2, 0.0)
         self.add_box_collider(out_x - 4.5, out_z + 6.8, 0.35, 3.2, 0.0)
-        self.colliders.append(CircleCollider(out_x + 0.5, out_z - 4.2, 1.45))  # Apothecary trestle
-        self.colliders.append(CircleCollider(out_x + 1.5, out_z + 4.4, 1.85))  # Fence scavenger wagon
-        out_fy = float(sample_terrain_height(out_x + 2.8, out_z - 0.5))
-        self.campfires.append((out_x + 2.8, out_fy, out_z - 0.5))
-        self.colliders.append(CircleCollider(out_x + 2.8, out_z - 0.5, 0.55))
+        self.colliders.append(CircleCollider(out_x + 1.4, out_z - 6.2, 1.45))  # Apothecary trestle
+        self.colliders.append(CircleCollider(out_x + 2.4, out_z + 6.3, 1.85))  # Fence scavenger wagon
+        out_fy = float(sample_terrain_height(out_x + 4.4, out_z - 0.5))
+        self.campfires.append((out_x + 4.4, out_fy, out_z - 0.5))
+        self.colliders.append(CircleCollider(out_x + 4.4, out_z - 0.5, 0.55))
         self.landmarks.append(Landmark("cinderstead_crater", "Cinderstead Crater", "cinderstead", cin_x, cin_z, 9.5, kind="building"))
         self.landmarks.append(Landmark("cinderstead_outskirts", "Cinderstead Outskirts", "cinderstead", out_x, out_z, 6.5, kind="building"))
 
