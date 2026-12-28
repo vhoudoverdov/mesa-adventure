@@ -727,8 +727,161 @@ class TavernScene:
         self._build_dynamic_doors()
         self._build_dynamic_windows()
         self._build_hearth_fire()
+        self._regular_tableware_root: Entity = self._build_regular_tableware()
+        self._tournament_decor_root: Entity = self._build_tournament_decor()
         self._sync_npc_visuals()
         self._cat_visual = SaraVisual(self.data.cat, self.root, self.ui_root)
+
+    def _build_regular_tableware(self) -> Entity:
+        """Default serving platters & inner tankards on non-dice tables; cleared automatically during card tournaments."""
+        root = Entity(parent=self.root)
+        lit_t = Entity(parent=root)
+        for tx, tz, _hw, _hd in self.data.tables:
+            if abs(tx - (-3.6)) < 0.2 and abs(tz - 1.8) < 0.2:
+                continue
+            self._box(lit_t, (tx - 0.55, 0.99, tz + 0.18), (0.16, 0.20, 0.16), (176, 148, 92))
+            self._box(lit_t, (tx + 0.62, 0.99, tz - 0.22), (0.16, 0.20, 0.16), (168, 172, 180))
+            self._box(lit_t, (tx + 0.08, 0.93, tz + 0.05), (0.44, 0.06, 0.34), (214, 178, 112))
+        _batch_bucket(lit_t, emissive=False)
+        root.enabled = not bool(getattr(self.data, "tournament_active", False))
+        return root
+
+    def _build_tournament_decor(self) -> Entity:
+        """Batched tournament dressing (bunting, 3x3 tabletop cards, bracket easel, hearth banner,
+        velvet-cushioned bar trophy); zero PointLights."""
+        decor = Entity(parent=self.root)
+        lit_d = Entity(parent=decor)
+        unlit_d = Entity(parent=decor)
+        crimson = (176, 36, 42)
+        crimson_deep = (132, 24, 30)
+        gold = (224, 178, 64)
+        gold_bright = (255, 224, 118)
+        felt = (34, 96, 56)
+        cream = (238, 224, 192)
+        parchment = (236, 220, 184)
+        brass = (212, 166, 54)
+        wood_dark = (68, 44, 28)
+        wood_mid = (114, 74, 44)
+        ink = (56, 42, 32)
+        blue_card = (58, 122, 214)
+        red_card = (206, 66, 62)
+        elem_dots = (
+            (236, 120, 44),   # fire
+            (64, 168, 224),   # water
+            (76, 178, 86),    # nature
+            (156, 218, 244),  # frost
+            (166, 124, 72),   # earth
+            (142, 86, 196),   # shadow
+            (242, 206, 92),   # holy
+        )
+
+        # 1. Card playmats + miniature 3x3 in-progress card grids on each of the 4 dining tables
+        for t_idx, (tx, tz, _hw, _hd) in enumerate(self.data.tables):
+            self._box(lit_d, (tx, 0.912, tz), (1.44, 0.020, 1.04), gold)
+            self._box(lit_d, (tx, 0.928, tz), (1.32, 0.012, 0.92), felt)
+            # Remaining hand stacks on left/right edges of mat
+            self._box(lit_d, (tx - 0.52, 0.957, tz - 0.24), (0.14, 0.045, 0.20), cream)
+            self._box(lit_d, (tx + 0.52, 0.957, tz + 0.24), (0.14, 0.045, 0.20), cream)
+            # Miniature 3x3 grid of face-up cards (leave 1-2 squares open so tables look mid-match)
+            skip_cell = (t_idx % 3, (t_idx + 1) % 3)
+            skip_cell2 = ((t_idx + 2) % 3, t_idx % 3) if t_idx % 2 == 0 else (-1, -1)
+            for gr in range(3):
+                for gc in range(3):
+                    if (gr, gc) == skip_cell or (gr, gc) == skip_cell2:
+                        continue
+                    cx_c = tx + (gc - 1) * 0.24
+                    cz_c = tz + (gr - 1) * 0.26
+                    owner_col = blue_card if (gr + gc + t_idx) % 2 == 0 else red_card
+                    el_col = elem_dots[(gr * 3 + gc + t_idx * 2) % len(elem_dots)]
+                    self._box(lit_d, (cx_c, 0.942, cz_c), (0.17, 0.014, 0.21), owner_col)
+                    self._box(lit_d, (cx_c, 0.953, cz_c), (0.125, 0.008, 0.165), cream)
+                    self._box(lit_d, (cx_c, 0.960, cz_c), (0.065, 0.006, 0.075), el_col)
+
+        # 2. Standing Wooden A-Frame Bracket Board near the North hearth wall (between stair side and fireplace)
+        # Positioned well clear of the stair foot, angled SSE (+158 deg) toward the hall & isometric camera.
+        easel = Entity(parent=lit_d, position=(-5.85, 0.0, 6.85), rotation=(0.0, 158.0, 0.0))
+        # Left, right, and rear A-frame tripod legs
+        self._box(easel, (-0.58, 0.96, 0.02), (0.075, 1.98, 0.075), wood_dark, rot=(-6.0, 0.0, -7.0))
+        self._box(easel, (0.58, 0.96, 0.02), (0.075, 1.98, 0.075), wood_dark, rot=(-6.0, 0.0, 7.0))
+        self._box(easel, (0.0, 0.92, -0.38), (0.075, 1.92, 0.075), wood_dark, rot=(18.0, 0.0, 0.0))
+        # Horizontal chalk/pin ledge
+        self._box(easel, (0.0, 0.78, 0.14), (1.64, 0.075, 0.14), wood_mid)
+        # Tilted display face (parented so every bracket line sits cleanly proud of the parchment)
+        board = Entity(parent=easel, position=(0.0, 1.38, 0.04), rotation=(-8.0, 0.0, 0.0))
+        self._box(board, (0.0, 0.0, 0.0), (1.62, 1.16, 0.06), wood_dark)
+        self._box(board, (0.0, 0.0, 0.036), (1.48, 1.02, 0.02), parchment)
+        # Crimson title banner & 3-pronged gold crown across the top
+        self._box(board, (0.0, 0.42, 0.052), (1.40, 0.13, 0.016), crimson)
+        self._box(board, (0.0, 0.42, 0.064), (0.28, 0.06, 0.012), gold)
+        for cx_p in (-0.10, 0.0, 0.10):
+            self._box(board, (cx_p, 0.46, 0.064), (0.045, 0.05, 0.012), gold)
+        # Mirrored 8 -> 4 -> 2 -> 1 single-elimination bracket tree (left 4 & right 4 converging to center)
+        r0_ys = (-0.34, -0.14, 0.08, 0.28)
+        r1_ys = (-0.24, 0.18)
+        r2_y = -0.03
+        for side in (-1.0, 1.0):
+            # Round 1: 4 entrant lines + pair connectors
+            for idx_y, ry in enumerate(r0_ys):
+                self._box(board, (side * 0.56, ry, 0.052), (0.26, 0.028, 0.010), ink)
+                tag_col = blue_card if (idx_y == 0 and side < 0) else (red_card if idx_y % 2 == 1 else crimson_deep)
+                self._box(board, (side * 0.68, ry, 0.054), (0.036, 0.036, 0.010), tag_col)
+            for y_lo, y_hi in ((r0_ys[0], r0_ys[1]), (r0_ys[2], r0_ys[3])):
+                self._box(board, (side * 0.43, (y_lo + y_hi) * 0.5, 0.052), (0.022, (y_hi - y_lo) + 0.028, 0.010), ink)
+            # Round 2 (Semifinals): 2 winner lines + vertical connector
+            for ry in r1_ys:
+                self._box(board, (side * 0.33, ry, 0.052), (0.20, 0.028, 0.010), ink)
+            self._box(board, (side * 0.23, (r1_ys[0] + r1_ys[1]) * 0.5, 0.052), (0.022, (r1_ys[1] - r1_ys[0]) + 0.028, 0.010), crimson)
+            # Finalist stub feeding into the center champion box
+            self._box(board, (side * 0.16, r2_y, 0.052), (0.14, 0.030, 0.010), crimson)
+        # Center Championship gold-framed winner box
+        self._box(board, (0.0, r2_y, 0.052), (0.22, 0.16, 0.012), gold)
+        self._box(board, (0.0, r2_y, 0.060), (0.17, 0.11, 0.010), crimson)
+        self._box(board, (0.0, r2_y, 0.068), (0.08, 0.05, 0.008), gold_bright)
+
+        # 3. Hearth Mantel Crimson-and-Gold Crest Banner (proud of oak mantel front at z = 7.445)
+        self._box(lit_d, (0.0, 2.04, 7.40), (3.85, 0.22, 0.04), crimson)
+        self._box(lit_d, (0.0, 2.13, 7.385), (3.90, 0.045, 0.04), gold)
+        self._box(lit_d, (0.0, 1.94, 7.385), (3.90, 0.045, 0.04), gold)
+        # Central shield crest + gold cup motif
+        self._box(lit_d, (0.0, 1.84, 7.39), (0.52, 0.56, 0.04), crimson_deep)
+        self._box(lit_d, (0.0, 1.84, 7.375), (0.42, 0.46, 0.03), crimson)
+        self._box(lit_d, (0.0, 1.87, 7.358), (0.20, 0.18, 0.025), gold)
+        self._box(lit_d, (0.0, 1.74, 7.358), (0.08, 0.12, 0.025), brass)
+        # Flanking swallowtail banner drops on either side of the firebox
+        for sx in (-1.62, 1.62):
+            self._box(lit_d, (sx, 1.66, 7.40), (0.42, 0.62, 0.04), crimson)
+            self._box(lit_d, (sx, 1.36, 7.39), (0.42, 0.06, 0.04), gold)
+
+        # 4. Golden Pinecrest Cup Trophy on a Crimson Velvet Cushion (East bar counter)
+        bar_x, bar_y, bar_z = 7.45, 1.21, 0.85
+        # Plush crimson velvet cushion + gold corner tassels
+        self._box(lit_d, (bar_x, bar_y + 0.045, bar_z), (0.46, 0.09, 0.46), crimson_deep)
+        self._box(lit_d, (bar_x, bar_y + 0.075, bar_z), (0.40, 0.06, 0.40), crimson)
+        for tx_o in (-0.21, 0.21):
+            for tz_o in (-0.21, 0.21):
+                self._box(lit_d, (bar_x + tx_o, bar_y + 0.035, bar_z + tz_o), (0.07, 0.07, 0.07), gold)
+        # Pedestal, stem, chalice bowl, and handles
+        self._box(lit_d, (bar_x, bar_y + 0.14, bar_z), (0.26, 0.08, 0.26), wood_dark)
+        self._box(lit_d, (bar_x, bar_y + 0.26, bar_z), (0.09, 0.18, 0.09), brass)
+        self._box(lit_d, (bar_x, bar_y + 0.46, bar_z), (0.28, 0.28, 0.28), gold)
+        self._box(lit_d, (bar_x, bar_y + 0.46, bar_z - 0.17), (0.06, 0.18, 0.06), brass)
+        self._box(lit_d, (bar_x, bar_y + 0.46, bar_z + 0.17), (0.06, 0.18, 0.06), brass)
+        # Subtle unlit emissive gold glint on the trophy rim (zero PointLights)
+        self._box(unlit_d, (bar_x - 0.12, bar_y + 0.58, bar_z - 0.08), (0.07, 0.07, 0.07), gold_bright, emissive=True)
+
+        # 5. Festive crimson-and-gold pennant bunting strung overhead across the ground floor
+        for bz in (-4.4, 0.2, 4.4):
+            self._box(lit_d, (-1.0, FLOOR2_Y - 1.35, bz), (11.5, 0.04, 0.04), (62, 46, 32))
+            for i in range(11):
+                px = -6.0 + i * 1.0
+                sag = 0.28 * (1.0 - ((i - 5.0) / 5.0) ** 2)
+                col = crimson if i % 2 == 0 else gold
+                self._box(lit_d, (px, FLOOR2_Y - 1.56 - sag, bz), (0.36, 0.38, 0.04), col)
+
+        _batch_bucket(lit_d, emissive=False)
+        _batch_bucket(unlit_d, emissive=True)
+        decor.enabled = bool(getattr(self.data, "tournament_active", False))
+        return decor
 
     def _sync_npc_visuals(self) -> None:
         """Rebuild 3D NPC visuals whenever room occupancy changes (e.g. No Vacancy triggers or clears)."""
@@ -746,6 +899,10 @@ class TavernScene:
         self._npc_visuals = [
             kept.get(id(npc)) or TavernNPCVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
         ]
+        if getattr(self, "_tournament_decor_root", None) is not None:
+            self._tournament_decor_root.enabled = bool(getattr(self.data, "tournament_active", False))
+        if getattr(self, "_regular_tableware_root", None) is not None:
+            self._regular_tableware_root.enabled = not bool(getattr(self.data, "tournament_active", False))
         self._synced_occupancy_version = self.data.occupancy_version
 
     _box = staticmethod(lit_box)
@@ -994,14 +1151,11 @@ class TavernScene:
                 self._box(lit_b, (tx, 0.44, tz + bside), (hw * 1.85, 0.09, 0.36), timber_mid)
                 self._box(lit_b, (tx - hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
                 self._box(lit_b, (tx + hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
-            # Tableware: keep the Dice Table (-3.6, 1.8) center clear for the green-felt dice tray!
+            # Tableware: Dice Table (-3.6, 1.8) keeps outer mugs clear of the center felt;
+            # other tables' platters/mugs live in `_regular_tableware_root` so they clear during card tournaments.
             if abs(tx - (-3.6)) < 0.2 and abs(tz - 1.8) < 0.2:
                 self._box(lit_b, (tx - 1.08, 0.99, tz - 0.50), (0.16, 0.20, 0.16), (176, 148, 92))
                 self._box(lit_b, (tx + 1.08, 0.99, tz + 0.46), (0.16, 0.20, 0.16), (168, 172, 180))
-            else:
-                self._box(lit_b, (tx - 0.55, 0.99, tz + 0.18), (0.16, 0.20, 0.16), (176, 148, 92))
-                self._box(lit_b, (tx + 0.62, 0.99, tz - 0.22), (0.16, 0.20, 0.16), (168, 172, 180))
-                self._box(lit_b, (tx + 0.08, 0.93, tz + 0.05), (0.44, 0.06, 0.34), (214, 178, 112))
 
         # Hanging Wrought-Iron Chandeliers on Ground Floor ceiling
         for chx, chz in ((-1.8, -1.8), (2.0, 0.4), (-1.5, 4.2)):

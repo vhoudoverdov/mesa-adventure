@@ -481,6 +481,7 @@ class TavernWorldData:
         self.occupancy_version: int = 0
         self.emergence: object | None = None
         self._synced_visitor_version: int = -1
+        self.tournament_active: bool = False
 
         self._build_rooms_and_doors()
         self._build_colliders()
@@ -1101,28 +1102,140 @@ class TavernWorldData:
         return x, z
 
     def sync_visiting_explorer(self) -> None:
-        """Spawn or despawn a traveling overworld explorer visiting The Pinecrest Inn downstairs."""
+        """Spawn or despawn traveling overworld explorers visiting The Pinecrest Inn (including tournament entrants)."""
         em = self.emergence
         if em is None:
             return
-        ver = getattr(em, "visitor_version", 0)
+        tourney = getattr(em, "card_tournament", None)
+        ver = (
+            int(getattr(em, "visitor_version", 0)),
+            int(getattr(tourney, "roster_version", 0)) if tourney is not None else 0,
+        )
         if ver == self._synced_visitor_version:
             return
         self._synced_visitor_version = ver
 
-        # Remove any previous visitor NPC
-        self.npcs = [n for n in self.npcs if n.role != "visitor"]
-        handle = getattr(em, "visiting_explorer_handle", None)
-        if handle:
-            from assets.npcs.mmo_sim import WANDERER_ROSTER
-            from core.dialogue_grammar import _BIOME_PRETTY
+        # Remove any previous visitor & tournament NPCs
+        self.npcs = [n for n in self.npcs if n.role not in ("visitor", "tournament")]
+        tourney_active = bool(tourney is not None and tourney.is_inn_active())
+        self.tournament_active = tourney_active
 
-            prof = next((w for w in WANDERER_ROSTER if w.handle == handle), None)
+        from assets.npcs.mmo_sim import WANDERER_ROSTER
+        from core.dialogue_grammar import _BIOME_PRETTY
+
+        by_handle = {w.handle: w for w in WANDERER_ROSTER}
+        tourney_handles: set[str] = set()
+
+        if tourney_active and tourney is not None:
+            from core.card_tournament import PLAYER_TOKEN, TOURNAMENT_NAME
+
+            rname = tourney.round_name()
+            player_opp = tourney.player_current_opponent()
+            seated: dict[str, tuple[float, float, float, str]] = {}
+            # Seat active round matches across the 4 ground-floor dining tables (rotated per edition/round)
+            if tourney.phase == "active":
+                t_shift = (int(tourney.edition) + int(tourney.current_round)) % len(self.tables)
+                for m_idx, match in enumerate(tourney.current_matches()):
+                    t_idx = (m_idx + t_shift) % len(self.tables)
+                    tx, tz, _hw, hd = self.tables[t_idx]
+                    south_z = tz - hd - 0.38
+                    north_z = tz + hd + 0.38
+                    north_x = tx + 0.45 if t_idx == 0 else tx
+                    if match.player_a != PLAYER_TOKEN:
+                        lbl = (
+                            f"Your {rname} Opponent"
+                            if match.player_a == player_opp
+                            else f"{TOURNAMENT_NAME} — {rname}"
+                        )
+                        seated[match.player_a] = (tx, south_z, 0.0, lbl)
+                    if match.player_b != PLAYER_TOKEN:
+                        lbl = (
+                            f"Your {rname} Opponent"
+                            if match.player_b == player_opp
+                            else f"{TOURNAMENT_NAME} — {rname}"
+                        )
+                        seated[match.player_b] = (north_x, north_z, 180.0, lbl)
+
+            # Spectator / celebration spots around the hearth, west hall, and south corners
+            # (disjoint from tables, patron anchors, regular visitor (3.8, 5.6), and the bar front by Bramwell)
+            spectator_spots: tuple[tuple[float, float, float], ...] = (
+                (-2.2, 6.4, 165.0),
+                (1.2, 6.8, -165.0),
+                (-0.6, -5.8, 15.0),
+                (-7.4, -0.4, 85.0),
+                (-7.4, 2.2, 95.0),
+                (-7.4, 4.8, 115.0),
+                (-2.8, -6.8, 25.0),
+                (5.0, -5.6, -120.0),
+            )
+            spec_i = 0
+            for handle in tourney.entrants:
+                if handle == PLAYER_TOKEN:
+                    continue
+                prof = by_handle.get(handle)
+                if prof is None:
+                    continue
+                tourney_handles.add(handle)
+                b_pretty = _BIOME_PRETTY.get(prof.home_biome, prof.home_biome.title())
+                if handle in seated:
+                    nx, nz, nface, ntitle = seated[handle]
+                else:
+                    nx, nz, nface = spectator_spots[spec_i % len(spectator_spots)]
+                    spec_i += 1
+                    if tourney.phase == "cooldown" and tourney.champion == handle:
+                        ntitle = f"{TOURNAMENT_NAME} Champion!"
+                    elif tourney.phase == "cooldown":
+                        ntitle = f"{TOURNAMENT_NAME} Entrant"
+                    else:
+                        ntitle = f"Spectating {TOURNAMENT_NAME}"
+
+                if handle == player_opp:
+                    d_lines = (
+                        f"You're my {rname} match! Ready to lay down your cards?",
+                        f"Came all the way from {b_pretty} for {TOURNAMENT_NAME} — let's play!",
+                    )
+                elif tourney.phase == "cooldown" and tourney.champion == handle:
+                    d_lines = (
+                        f"I actually took {TOURNAMENT_NAME}! First round's on me!",
+                        f"Wait until the folks back in {b_pretty} hear about this cup!",
+                    )
+                else:
+                    d_lines = (
+                        f"The {TOURNAMENT_NAME} tables are fierce today — glad I hiked in from {b_pretty}!",
+                        f"Nothing beats a full house of cards by Bramwell's hearth.",
+                    )
+                self.npcs.append(
+                    TavernNPC(
+                        npc_id=f"tavern_tourney_{prof.handle}",
+                        name=prof.handle,
+                        title=ntitle,
+                        role="tournament",
+                        floor=1,
+                        x=nx,
+                        y=FLOOR1_Y,
+                        z=nz,
+                        facing_deg=nface,
+                        cloak_rgb=prof.cloak_rgb,
+                        scarf_rgb=prof.scarf_rgb,
+                        hat_rgb=prof.hat_rgb,
+                        skin_rgb=(242, 202, 168),
+                        dialogue_lines=d_lines,
+                        gender=prof.gender,
+                        hair_rgb=prof.hair_rgb,
+                        grammar_key="tavern_visitor",
+                        next_chatter_at=10.0 + (spec_i * 2.5),
+                    )
+                )
+
+        handle = getattr(em, "visiting_explorer_handle", None)
+        if handle and handle not in tourney_handles:
+            prof = by_handle.get(handle)
             if prof is not None:
-                # Keep ground-floor headcount <= 6 cleanly
-                g_patrons = [n for n in self.npcs if n.floor == 1 and n.role == "patron"]
-                if self.ground_floor_npc_count >= 6 and g_patrons:
-                    self.npcs.remove(g_patrons[-1])
+                # Keep ground-floor headcount <= 6 cleanly when no tournament is running
+                if not tourney_active:
+                    g_patrons = [n for n in self.npcs if n.floor == 1 and n.role == "patron"]
+                    if self.ground_floor_npc_count >= 6 and g_patrons:
+                        self.npcs.remove(g_patrons[-1])
                 b_pretty = _BIOME_PRETTY.get(prof.home_biome, prof.home_biome.title())
                 self.npcs.append(
                     TavernNPC(

@@ -797,6 +797,12 @@ class WorldScene:
         """Show only the backyard Pinecrest Inn refining stations currently purchased."""
         self.inn_stations.sync(unlocked)
 
+    def sync_card_tournament_banner(self, active: bool) -> None:
+        """Show the crimson-and-gold Pinecrest Card Cup banner above the inn doorway when registering/active."""
+        banner = getattr(self, "_tavern_tourney_banner", None)
+        if banner is not None:
+            banner.enabled = bool(active)
+
     def sync_frontier_outposts(self, snapshot) -> None:
         """Sync the 6 roadside Frontier Outpost 3D structures to their current stages and guild banners."""
         self.frontier_outposts.sync(snapshot)
@@ -2008,6 +2014,32 @@ class WorldScene:
         self._box((-4.18, 2.48, -2.40), (0.95, 0.08, 0.08), iron_col, parent=piv)
         self._box((-4.28, 2.02, -2.40), (0.86, 0.62, 0.10), timber_mid, parent=piv)
         self._box((-4.28, 2.02, -2.40), (0.72, 0.46, 0.13), (218, 176, 84), parent=piv)
+
+        # Dynamic Pinecrest Card Cup Exterior Banner (batched, zero PointLights; toggled during registration/cup)
+        scene_root = getattr(self, "root", None)
+        if scene_root is not None:
+            tb_root = Entity(parent=scene_root, position=(cx, cy, cz))
+            crimson = (176, 36, 42)
+            crimson_deep = (132, 24, 30)
+            gold = (224, 178, 64)
+            brass = (212, 166, 54)
+            # Center cup-crest banner hanging proud of the South porch fascia beam (z = -4.08)
+            self._box((0.0, 2.44, -4.19), (1.36, 0.08, 0.08), gold, parent=tb_root)
+            self._box((0.0, 2.08, -4.18), (1.18, 0.68, 0.06), crimson, parent=tb_root)
+            self._box((0.0, 1.72, -4.18), (0.92, 0.14, 0.06), crimson_deep, parent=tb_root)
+            self._box((0.0, 1.78, -4.21), (1.20, 0.05, 0.04), gold, parent=tb_root)
+            # Embossed golden cup crest in center of banner
+            self._box((0.0, 2.16, -4.225), (0.28, 0.24, 0.04), gold, parent=tb_root)
+            self._box((0.0, 1.98, -4.225), (0.10, 0.14, 0.04), brass, parent=tb_root)
+            self._box((0.0, 1.90, -4.225), (0.24, 0.05, 0.04), gold, parent=tb_root)
+            # Flanking crimson-and-gold side pennants beside the porch posts
+            for sx in (-1.55, 1.55):
+                self._box((sx, 2.44, -4.18), (0.48, 0.06, 0.06), gold, parent=tb_root)
+                self._box((sx, 2.02, -4.17), (0.36, 0.78, 0.05), crimson, parent=tb_root)
+                self._box((sx, 1.62, -4.17), (0.22, 0.14, 0.05), gold, parent=tb_root)
+            _batch_static_bucket(tb_root, emissive=False)
+            tb_root.enabled = False
+            self._tavern_tourney_banner = tb_root
 
         # 3. Overhanging Second Floor (Alpine half-timbered cream plaster with staggered running-bond relief, y in [2.81, 4.94])
         hx2, hz2 = 3.90, 2.90

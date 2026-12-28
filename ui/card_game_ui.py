@@ -827,7 +827,9 @@ class CardGameUI:
         # Right-side status & prizes (post-match Rematch & Edit Deck buttons only appear once finished)
         for pb in self._prize_btns:
             pb.enabled = False
-        self._play_again_btn.enabled = bool(m.finished and self._on_rematch is not None)
+        self._play_again_btn.enabled = bool(
+            m.finished and self._on_rematch is not None and not str(m.opponent_id).startswith("tourney:")
+        )
         self._rematch_btn.enabled = bool(m.finished)
         if m.finished:
             if m.winner == "player":
