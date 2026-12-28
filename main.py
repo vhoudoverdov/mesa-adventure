@@ -4100,6 +4100,7 @@ class MesaUrsinaApp:
                     prev.opponent_id, prev.opponent_name, level=self.profile.level, board_size=prev.board_size
                 ),
                 on_close=self.stop_tavern_cards,
+                on_first_card=self._on_card_match_begun,
             )
         return self.tavern_cards_vis
 
@@ -4252,6 +4253,7 @@ class MesaUrsinaApp:
             return
         if self.tavern_cards_vis is not None:
             self.tavern_cards_vis.stop()
+        self.profile.emergence.card_tournament.player_seated = False
         if self.tavern_scene is not None:
             self.tavern_scene.set_card_table_active(False)
         if self._tavern_cards_seated_npc:
@@ -4271,6 +4273,13 @@ class MesaUrsinaApp:
         round_levels = (16, 26, 38)
         lvl = round_levels[min(tourney.current_round, len(round_levels) - 1)]
         self._start_card_match(f"tourney:{opp}", opp, level=lvl, board_size=3, wager_override=0)
+        tourney.player_seated = True
+
+    def _on_card_match_begun(self, match) -> None:
+        """First card down: save a cup match as under way, so closing the game concedes it."""
+        if match.opponent_id.startswith("tourney:"):
+            self.profile.emergence.card_tournament.player_match_started = True
+            self.persist(flush=True)
 
     def _show_tournament_status(self) -> None:
         """Print current Pinecrest Card Cup status and bracket to chat and toast."""

@@ -220,7 +220,9 @@ class TavernCardsVisuals:
         on_result: Callable[[BestiaryMatch], str | None] | None = None,  # may return a line for the finish screen
         on_rematch: Callable[[BestiaryMatch], None] | None = None,
         on_close: Callable[[], None] | None = None,
+        on_first_card: Callable[[BestiaryMatch], None] | None = None,
     ) -> None:
+        self._on_first_card = on_first_card
         self._tavern_root = tavern_root
         self._get_collection = get_collection
         self._get_currency = get_currency
@@ -870,6 +872,8 @@ class TavernCardsVisuals:
         res = m.place_card("player", self._selected_hand_idx, row, col)
         if not res.ok or res.card is None:
             return
+        if self._on_first_card is not None and res.player_score + res.opponent_score == 1:
+            self._on_first_card(m)
         self._spawn_card_3d(row, col, res.card.species_id, "player", res.card.holo, from_player=True)
         for pv in res.flips:
             c3 = self._cards_3d.get((pv.row, pv.col))

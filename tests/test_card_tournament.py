@@ -182,6 +182,38 @@ class TestCardTournament(unittest.TestCase):
         _advance_to(hist, em, hist.calendar.total_hours + 0.5, step=0.25)
         self.assertEqual((t.player_status, t.player_current_opponent()), ("active", opp))
 
+    def test_round_clock_waits_at_the_table_and_quitting_concedes(self) -> None:
+        hist, em = _make_world(seed=99)
+        t = em.card_tournament
+        _advance_to(hist, em, edition_reg_open_hours(1) + 1.0, step=12.0)
+        t.register_player(Currency(300), hist.calendar)
+        _advance_to(hist, em, edition_start_hours(1) + 0.1, step=2.0)
+        opp = t.player_current_opponent()
+        t.player_seated = True
+        _advance_to(hist, em, hist.calendar.total_hours + 3 * PLAYER_ROUND_WINDOW_HOURS, step=1.0)
+        self.assertEqual(t.player_current_opponent(), opp)
+
+        def reload() -> EmergenceManager:
+            em2 = EmergenceManager(seed=99)
+            em2.history = hist
+            em2.load_dict(em.to_dict())
+            return em2
+
+        self.assertEqual(reload().card_tournament.player_current_opponent(), opp)  # no card down yet
+        t.drain_player_notices()
+        t.player_match_started = True
+        t2 = reload().card_tournament
+        self.assertIsNone(t2.player_current_opponent())
+        self.assertEqual((t2.player_status, t2.player_seated), ("forfeited", False))
+        self.assertTrue(any("unfinished" in n for n in t2.drain_player_notices()))
+
+        # Standing up starts the clock again; finishing the match clears the mark
+        t.report_player_match(em, won=True, calendar=hist.calendar)
+        self.assertFalse(t.player_match_started)
+        t.player_seated = False
+        _advance_to(hist, em, hist.calendar.total_hours + PLAYER_ROUND_WINDOW_HOURS + 1.0, step=0.5)
+        self.assertEqual(t.player_status, "forfeited")
+
     def test_registered_player_forfeit_on_missed_deadline(self) -> None:
         hist, em = _make_world(seed=101)
         t = em.card_tournament
