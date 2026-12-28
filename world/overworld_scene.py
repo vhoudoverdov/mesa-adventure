@@ -28,7 +28,16 @@ from world.cemetery_data import cemetery_blend
 from world.cemetery_props import CemeteryGateVisual, build_cemetery
 
 from world.atmosphere import SkyState
-from world.season_palette import Foliage, look_of, recolour_ground, recolour_props
+from world.season_palette import (
+    SNOW_CATCH_ALPHA,
+    Foliage,
+    ground_snow,
+    look_of,
+    recolour_ground,
+    recolour_props,
+    seasonless_weight,
+    tint_ground,
+)
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
 from core.frontier_outposts_site import in_outpost_clearing
@@ -152,9 +161,12 @@ def _terrain_chunk_bounds(cx_i: int, cz_i: int) -> tuple[float, float, float]:
     return -234.0 + cx_i * _TERRAIN_GRID_SPAN, -234.0 + cz_i * _TERRAIN_GRID_SPAN, _TERRAIN_GRID_SPAN
 
 
-def _ground_patch_weight(x: np.ndarray, z: np.ndarray) -> np.ndarray:
-    """0..1 mix between a biome's two ground materials at world `(x, z)`, eased over ~2 terrain cells."""
-    n = 0.50 + 0.30 * np.sin(x * 0.21 + 0.4) * np.cos(z * 0.19 - 0.3) + 0.20 * np.sin(x * 0.47 - z * 0.41)
+def _ground_patch_weight(x: np.ndarray, z: np.ndarray, bias: float = 0.0) -> np.ndarray:
+    """0..1 mix between a biome's two ground materials at world `(x, z)`, eased over ~2 terrain cells.
+
+    A positive `bias` grows the patches of the second material, a negative one shrinks them.
+    """
+    n = 0.50 + bias + 0.30 * np.sin(x * 0.21 + 0.4) * np.cos(z * 0.19 - 0.3) + 0.20 * np.sin(x * 0.47 - z * 0.41)
     t = np.clip((n - 0.30) / 0.40, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
 
@@ -349,16 +361,34 @@ _DECIDUOUS_RGB = tuple(
     for main_c, hi_c in _BROADLEAF_PALETTES
     for rgb in (main_c, hi_c, (max(0, main_c[0] - 24), max(0, main_c[1] - 22), max(0, main_c[2] - 18)))
 )
-_EVERGREEN_RGB = tuple(rgb for pair in _PINE_PALETTES for rgb in pair) + (
-    (24, 108, 42), (36, 138, 52), (52, 162, 62), (34, 138, 52), (50, 164, 64),
-)
+# Big round-crowned trees keep their leaves in winter but turn in autumn: (dark, mid, bright)
+_WOODLAND_LEAVES = ((24, 108, 42), (36, 138, 52), (52, 162, 62))
+_HOLLOW_TREE_LEAVES = ((34, 138, 52), (50, 164, 64))
+_VILLAGE_LEAVES = ((28, 112, 44), (40, 142, 54), (56, 166, 64))  # near-identical greens, told apart in autumn
+_EVERGREEN_RGB = tuple(rgb for pair in _PINE_PALETTES for rgb in pair) + _WOODLAND_LEAVES + _VILLAGE_LEAVES + _HOLLOW_TREE_LEAVES
 
 _EVERGREEN_TOP_RGB = tuple(pair[1] for pair in _PINE_PALETTES)
 _WINTER_WOOD = ((111, 73, 47), (85, 53, 33))
 _DRY_GRASS_RGB = ((222, 196, 124), (198, 168, 102))
+_CACTUS_SNOW = (233, 241, 251)  # marker colour: snow clumps on cacti, only shown in winter
 # Wildflower and sunflower parts, gone for the winter
 _TENDER_RGB = ((54, 142, 72), (252, 218, 78), (184, 138, 250), (248, 118, 132), (116, 224, 248), (74, 136, 56), (252, 212, 46), (96, 58, 31))
-_SEASON_FOLIAGE = Foliage(_DECIDUOUS_RGB, _EVERGREEN_RGB, _EVERGREEN_TOP_RGB, _WINTER_WOOD + _DRY_GRASS_RGB, _TENDER_RGB)
+_FEN_CANOPY = ((50, 102, 64), (58, 114, 72), (68, 128, 78), (76, 138, 84))
+_FEN_MOSS = (96, 152, 88)
+_FEN_LILY = (62, 148, 76)
+_FEN_REED = (64, 128, 62)
+_SEASON_FOLIAGE = Foliage(
+    _DECIDUOUS_RGB,
+    _EVERGREEN_RGB,
+    _EVERGREEN_TOP_RGB,
+    _WINTER_WOOD + (_CACTUS_SNOW,),
+    _TENDER_RGB,
+    dry_grass=_DRY_GRASS_RGB,
+    woodland=_WOODLAND_LEAVES + _HOLLOW_TREE_LEAVES,
+    village=_VILLAGE_LEAVES,
+    marsh=_FEN_CANOPY + (_FEN_MOSS, _FEN_LILY),
+    reeds=(_FEN_REED,),
+)
 
 # Desert cactus greens & blossom accents
 _CACTUS_PALETTES = [
@@ -901,7 +931,6 @@ class WorldScene:
             c2 = np.where(flip_g, np.stack([g00, g11, g10], axis=2), np.stack([g10, g01, g11], axis=2))
             return np.concatenate([c1.reshape(-1, 3, *grid.shape[2:]), c2.reshape(-1, 3, *grid.shape[2:])], axis=0)
 
-        tri_shore_a = corners(shore_a).reshape(-1)
 
         # Organic light/dark blend: smooth world-space noise, read per vertex like every colour input.
         par = np.clip(
@@ -930,19 +959,26 @@ class WorldScene:
         c_mesa = blend(shade((224.0, 134.0, 78.0), (210.0, 120.0, 68.0)), (168.0, 76.0, 52.0), steep_w)
         c_mesa = blend(c_mesa, (196.0, 86.0, 62.0), np.clip((vy - 1.95) / 0.55, 0.0, 1.0))
 
-        c_val = blend(shade((72.0, 184.0, 108.0), (60.0, 166.0, 96.0)), (112.0, 122.0, 138.0), steep_w)
+        c_val = shade((72.0, 184.0, 108.0), (60.0, 166.0, 96.0))
+        c_val = tint_ground(c_val, self.look, {"spring": ((104.0, 206.0, 112.0), 0.30), "summer": ((58.0, 150.0, 78.0), 0.40)})
+        c_val = blend(c_val, (112.0, 122.0, 138.0), steep_w)
         c_val = blend(c_val, (232.0, 240.0, 250.0), np.clip((vy - 2.45) / 0.70, 0.0, 1.0))
-
-        c_alp = blend(shade((234.0, 244.0, 255.0), (216.0, 230.0, 248.0)), (114.0, 132.0, 160.0), steep_w)
 
         # Two-material ground patches: snow/grass, gold/sage, stone/gravel...
         patch_w = _ground_patch_weight(X, Z)[..., None]
+
+        c_alp = shade((234.0, 244.0, 255.0), (216.0, 230.0, 248.0))
+        if self.look == "summer":  # the low slopes thaw to gravel and alpine turf; the peaks stay white
+            thaw = _ground_patch_weight(X, Z, -0.13)[..., None] * np.clip((3.6 - vy) / 1.6, 0.0, 1.0)
+            c_alp = blend(c_alp, (138.0, 140.0, 142.0), 0.75 * np.clip(thaw / 0.55, 0.0, 1.0))
+            c_alp = blend(c_alp, shade((112.0, 150.0, 92.0), (94.0, 132.0, 80.0)), np.clip((thaw - 0.45) / 0.40, 0.0, 1.0))
+        c_alp = blend(c_alp, (114.0, 132.0, 160.0), steep_w)
 
         # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
         c_tai = blend(
             shade((220.0, 232.0, 240.0), (200.0, 216.0, 228.0)),
             shade((64.0, 124.0, 80.0), (50.0, 104.0, 68.0)),
-            patch_w,
+            _ground_patch_weight(X, Z, 0.17)[..., None] if self.look == "summer" else patch_w,  # summer thaw
         )
         c_tai = blend(c_tai, (86.0, 102.0, 114.0), steep_w)
 
@@ -952,6 +988,8 @@ class WorldScene:
             shade((154.0, 176.0, 82.0), (140.0, 162.0, 74.0)),
             patch_w,
         )
+
+        c_pra = tint_ground(c_pra, self.look, {"summer": ((214.0, 176.0, 88.0), 0.55)})
 
         # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
         c_dwa = blend(
@@ -969,11 +1007,14 @@ class WorldScene:
             patch_w,
         )
 
+        c_fen = tint_ground(c_fen, self.look, {"autumn": ((92.0, 82.0, 46.0), 0.45), "winter": ((86.0, 80.0, 56.0), 0.65)})
+
         # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
         c_bad = blend(shade((196.0, 174.0, 140.0), (180.0, 158.0, 126.0)), (142.0, 114.0, 92.0), steep_w)
 
         # Coral Cove: warm sunlit beach sand & coastal limestone dunes
         c_coa = shade((232.0, 212.0, 154.0), (218.0, 198.0, 142.0))
+        c_coa = tint_ground(c_coa, self.look, {"winter": ((202.0, 192.0, 164.0), 0.50)})
 
         # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
         c_hol = blend(
@@ -1021,15 +1062,17 @@ class WorldScene:
         # Gallowmere Cemetery: a distinct patch of cold, violet-grey grave earth
         grave_w = cemetery_blend(X, Z, inner=1.04, outer=1.34)[..., None]
         rgb = blend(rgb, shade((92.0, 80.0, 94.0), (68.0, 60.0, 72.0)), grave_w) / 255.0
-        rgb = recolour_ground(rgb, self.look)
+        rgb = recolour_ground(rgb, self.look, seasonless_weight(WFEN, WCOA, WCIN))
         if cx_i >= _FAR_KEY:  # no realm biome reaches out here, and its dry season never turns
             rgb = farshore.ground_rgb(X, Z, Y, par, steep_w) / 255.0
+        else:  # dry ground (alpha 1) carries its winter drifts as alpha above 1
+            shore_a = shore_a + ground_snow(self.look, WM, WD) * (1.0 - grave_w[..., 0]) * np.clip((shore_a - 0.60) / 0.40, 0.0, 1.0)
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = corners(_terrain_vertex_normals(y_pad, step)).reshape(-1, 3)
         cols_rgba = np.empty((len(verts_flat), 4), dtype=np.float32)
         cols_rgba[:, 0:3] = corners(rgb).reshape(-1, 3)
-        cols_rgba[:, 3] = tri_shore_a
+        cols_rgba[:, 3] = corners(shore_a).reshape(-1)
         buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
         gn = make_packed_geom_node(buf, name=f"terrain_{cx_i}_{cz_i}")
         ent = Entity(parent=self.root, model=gn, shader=terrain_detail_shader, double_sided=True)
@@ -1123,6 +1166,7 @@ class WorldScene:
         rot_x: float = 0.0,
         rot_z: float = 0.0,
         ground: bool = False,
+        catches_snow: bool = False,
     ) -> Entity:
         target_parent = (
             parent if parent is not None else self._static_parent(pos[0], pos[2], emissive=emissive, ground=ground)
@@ -1135,7 +1179,7 @@ class WorldScene:
             position=pos,
             scale=scale,
             rotation=(rot_x, rot_y, rot_z),
-            color=color.rgb32(*rgb),
+            color=color.rgba32(*rgb, SNOW_CATCH_ALPHA) if catches_snow else color.rgb32(*rgb),
             shader=unlit_shader if emissive else lit_with_shadows_shader,
             unlit=emissive,
         )
@@ -1182,7 +1226,39 @@ class WorldScene:
             piv_u = self._static_parent(cx, cz, emissive=True)
             self._box((cx, by + 1.83 * sc, cz), (0.20 * sc, 0.09 * sc, 0.20 * sc), bcol, rot_y=rot_deg, parent=piv_u, emissive=True)
             self._box((cx, by + 1.89 * sc, cz), (0.10 * sc, 0.07 * sc, 0.10 * sc), (255, 236, 112), rot_y=rot_deg + 45.0, parent=piv_u, emissive=True)
+        self._add_cactus_snow(piv, cx, cz, sc)
         self.data.add_collider(cx, cz, 0.28 * sc)
+
+    def _add_cactus_snow(self, piv: Entity, cx: float, cz: float, sc: float) -> None:
+        """Small rounded snow clumps on about two cacti in three, stripped outside winter (see `recolour_props`)."""
+        roll = zlib.crc32(f"cactus_snow|{cx:.2f}|{cz:.2f}".encode("utf-8"))
+        if roll % 3 == 0:
+            return
+        # (centre, radii) before scaling: crown, both arm tips, elbows, and a little drift against the root
+        clumps = [
+            ((0.02, 1.77, 0.01), (0.19, 0.085, 0.18)),
+            ((-0.09, 1.71, 0.07), (0.12, 0.075, 0.12)),
+            ((0.45, 1.56, 0.0), (0.145, 0.075, 0.14)),
+            ((0.27, 1.00, 0.03), (0.13, 0.055, 0.11)),
+            ((0.13, 0.03, 0.17), (0.30, 0.09, 0.22)),
+        ]
+        if sc >= 0.72:
+            clumps.append(((-0.42, 1.31, 0.0), (0.145, 0.075, 0.14)))
+            clumps.append(((-0.26, 0.80, -0.02), (0.13, 0.055, 0.11)))
+        model = _unit_ellipsoid_model(segs=8, rings=4)
+        for i, ((x, y, z), (rx, ry, rz)) in enumerate(clumps):
+            if i and (roll >> (3 + i)) % 4 == 0:  # the crown always keeps its cap; the rest vary
+                continue
+            Entity(
+                parent=piv,
+                model=model,
+                position=(x * sc, y * sc, z * sc),
+                scale=(rx * sc, ry * sc, rz * sc),
+                rotation_y=float((roll >> i) % 90),
+                color=color.rgb32(*_CACTUS_SNOW),
+                shader=lit_with_shadows_shader,
+                double_sided=True,
+            )
 
     def _bone_beam(
         self, parent: Entity, start: tuple[float, float, float], yaw: float, tilt: float,
@@ -2038,7 +2114,7 @@ class WorldScene:
             (7.32, 8.2, 0.36, 1.2, roof_trim),
         ]
         for ry, rx, rh, rz, rcol in roof_tiers:
-            self._box((0.0, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
+            self._box((0.0, ry, 0.0), (rx, rh, rz), rcol, parent=piv, catches_snow=True)
         # Stepped plaster gable ends (West & East) with staggered cream-plaster relief, timber tie-beam & attic windows
         gable_specs = (
             (5.15, 5.87, 4.30, 2, 5),
@@ -3173,7 +3249,7 @@ class WorldScene:
         for side_r in (-1.0, 1.0):
             rcx = 0.68 + side_r * half_dx
             rcy = y_apex - half_dy
-            self._box((rcx, rcy, 0.0), (roof_half, 0.12, 4.10), st_slate, rot_z=side_r * roof_pitch, parent=st_piv)
+            self._box((rcx, rcy, 0.0), (roof_half, 0.12, 4.10), st_slate, rot_z=side_r * roof_pitch, parent=st_piv, catches_snow=True)
             # Stepped slate shingle courses proud of roof deck (+0.07u along roof normal)
             nx_r = side_r * math.sin(math.radians(roof_pitch))
             ny_r = math.cos(math.radians(roof_pitch))
@@ -3181,7 +3257,7 @@ class WorldScene:
                 frac = -0.32 + c_i * 0.32
                 sx_c = rcx + side_r * frac * roof_half * math.cos(math.radians(roof_pitch)) + nx_r * 0.075
                 sy_c = rcy - frac * roof_half * math.sin(math.radians(roof_pitch)) + ny_r * 0.075
-                self._box((sx_c, sy_c, 0.0), (0.58, 0.045, 4.02), st_slate_alt if c_i % 2 == 0 else st_gran_dark, rot_z=side_r * roof_pitch, parent=st_piv)
+                self._box((sx_c, sy_c, 0.0), (0.58, 0.045, 4.02), st_slate_alt if c_i % 2 == 0 else st_gran_dark, rot_z=side_r * roof_pitch, parent=st_piv, catches_snow=True)
         # Heavy ridge beam capping the apex + gable infill strips at front & back
         self._box((0.68, y_apex + 0.06, 0.0), (0.30, 0.20, 4.18), st_oak_dark, parent=st_piv)
         for pz_g in (-1.62, 1.62):
@@ -3259,18 +3335,18 @@ class WorldScene:
             c_light = (132, 136, 148)
             c_vein = (154, 140, 118)
             # Stepped stratified granite core & weathered shoulder ledges (every tier cleanly separated in X/Y/Z)
-            self._box((0.0, 0.38 * sc, 0.0), (1.36 * sc, 0.78 * sc, 1.18 * sc), c_deep, parent=bp)
+            self._box((0.0, 0.38 * sc, 0.0), (1.36 * sc, 0.78 * sc, 1.18 * sc), c_deep, parent=bp, catches_snow=True)
             self._box((0.0, 0.24 * sc, 0.0), (1.46 * sc, 0.42 * sc, 1.28 * sc), c_dark, parent=bp)
-            self._box((-0.08 * sc, 0.54 * sc, 0.04 * sc), (1.18 * sc, 0.34 * sc, 1.02 * sc), c_mid, parent=bp)
+            self._box((-0.08 * sc, 0.54 * sc, 0.04 * sc), (1.18 * sc, 0.34 * sc, 1.02 * sc), c_mid, parent=bp, catches_snow=True)
             # Proud fractured side ribs & strata plates breaking up the flat rock flanks
             self._box((0.06 * sc, 0.40 * sc, 0.62 * sc), (0.76 * sc, 0.48 * sc, 0.14 * sc), c_mid, parent=bp)
             self._box((-0.24 * sc, 0.28 * sc, -0.62 * sc), (0.68 * sc, 0.44 * sc, 0.14 * sc), c_light, parent=bp)
             self._box((0.72 * sc, 0.34 * sc, -0.10 * sc), (0.14 * sc, 0.46 * sc, 0.66 * sc), c_light, parent=bp)
             self._box((-0.72 * sc, 0.44 * sc, 0.14 * sc), (0.14 * sc, 0.38 * sc, 0.58 * sc), c_mid, parent=bp)
             # Angled craggy crown boulders + subtle warm ironstone/quartz vein accent
-            self._box((0.30 * sc, 0.78 * sc, -0.18 * sc), (0.76 * sc, 0.56 * sc, 0.72 * sc), c_light, rot_y=28, parent=bp)
-            self._box((-0.36 * sc, 0.32 * sc, 0.30 * sc), (0.68 * sc, 0.50 * sc, 0.64 * sc), c_dark, rot_y=-22, parent=bp)
-            self._box((-0.18 * sc, 0.79 * sc, 0.16 * sc), (0.56 * sc, 0.18 * sc, 0.48 * sc), c_vein, rot_y=-14, parent=bp)
+            self._box((0.30 * sc, 0.78 * sc, -0.18 * sc), (0.76 * sc, 0.56 * sc, 0.72 * sc), c_light, rot_y=28, parent=bp, catches_snow=True)
+            self._box((-0.36 * sc, 0.32 * sc, 0.30 * sc), (0.68 * sc, 0.50 * sc, 0.64 * sc), c_dark, rot_y=-22, parent=bp, catches_snow=True)
+            self._box((-0.18 * sc, 0.79 * sc, 0.16 * sc), (0.56 * sc, 0.18 * sc, 0.48 * sc), c_vein, rot_y=-14, parent=bp, catches_snow=True)
             if add_col:
                 self.data.add_collider(bx_d, bz_d, 0.72 * sc)
 
@@ -3307,7 +3383,7 @@ class WorldScene:
             ry_d = float(sample_terrain_height(rx_d, rz_d))
             rsc = float(rng.uniform(0.42, 0.95))
             r_rgb = (96, 100, 110) if k % 3 == 0 else ((122, 116, 110) if k % 3 == 1 else (78, 82, 92))
-            self._box((rx_d, ry_d + 0.16 * rsc, rz_d), (0.68 * rsc, 0.36 * rsc, 0.56 * rsc), r_rgb, rot_y=float(rng.uniform(0, 180)))
+            self._box((rx_d, ry_d + 0.16 * rsc, rz_d), (0.68 * rsc, 0.36 * rsc, 0.56 * rsc), r_rgb, rot_y=float(rng.uniform(0, 180)), catches_snow=True)
 
     def _props_fen(self, rng):
         """Scatter the props of the Lantern Fen."""
@@ -3389,12 +3465,12 @@ class WorldScene:
             # Multi-tier beveled mossy swamp canopy + hanging Spanish moss curtains
             # Tier tops/sides are staggered >=0.11*sc apart (flat tops 3.40 / 3.51 / 3.63 / 3.86; +X faces 1.375 / 1.225)
             # so no two canopy slabs share a coplanar face and the treetops never shimmer/Z-fight.
-            self._box((0.0, 3.02 * sc, 0.0), (2.75 * sc, 0.76 * sc, 2.75 * sc), (50, 102, 64), parent=c_piv)
-            self._box((0.0, 3.12 * sc, 0.0), (2.52 * sc, 0.78 * sc, 2.52 * sc), (58, 114, 72), rot_y=45.0, parent=c_piv)
-            self._box((0.40 * sc, 3.36 * sc, 0.35 * sc), (1.65 * sc, 0.54 * sc, 1.65 * sc), (68, 128, 78), parent=c_piv)
-            self._box((-0.42 * sc, 3.58 * sc, -0.25 * sc), (1.75 * sc, 0.56 * sc, 1.75 * sc), (76, 138, 84), rot_y=28.0, parent=c_piv)
+            self._box((0.0, 3.02 * sc, 0.0), (2.75 * sc, 0.76 * sc, 2.75 * sc), _FEN_CANOPY[0], parent=c_piv)
+            self._box((0.0, 3.12 * sc, 0.0), (2.52 * sc, 0.78 * sc, 2.52 * sc), _FEN_CANOPY[1], rot_y=45.0, parent=c_piv)
+            self._box((0.40 * sc, 3.36 * sc, 0.35 * sc), (1.65 * sc, 0.54 * sc, 1.65 * sc), _FEN_CANOPY[2], parent=c_piv)
+            self._box((-0.42 * sc, 3.58 * sc, -0.25 * sc), (1.75 * sc, 0.56 * sc, 1.75 * sc), _FEN_CANOPY[3], rot_y=28.0, parent=c_piv)
             for mx_o, mz_o, mh_o in ((-0.98, 0.78, 1.42), (0.88, -0.88, 1.28), (-0.78, -0.86, 1.50), (0.95, 0.64, 1.34), (0.12, 1.12, 1.18)):
-                self._box((mx_o * sc, 2.04 * sc, mz_o * sc), (0.15 * sc, mh_o * sc, 0.15 * sc), (96, 152, 88), parent=c_piv)
+                self._box((mx_o * sc, 2.04 * sc, mz_o * sc), (0.15 * sc, mh_o * sc, 0.15 * sc), _FEN_MOSS, parent=c_piv)
             self.data.add_collider(cx_f, cz_f, 0.50 * sc)
 
         # 8e. Atmospheric Fen Details: cypress knees, partially sunken rowboats, rotting logs & low marsh mist
@@ -3413,7 +3489,7 @@ class WorldScene:
             lpx = fen_x + float(rng.uniform(-24.0, 24.0))
             lpz = fen_z + float(rng.uniform(-24.0, 24.0))
             if float(sample_terrain_height(lpx, lpz)) < WATER_LEVEL_FEN - 0.04:
-                self._box((lpx, WATER_LEVEL_FEN + 0.03, lpz), (0.72, 0.05, 0.72), (62, 148, 76), rot_y=float(rng.uniform(0, 180)))
+                self._box((lpx, WATER_LEVEL_FEN + 0.03, lpz), (0.72, 0.05, 0.72), _FEN_LILY, rot_y=float(rng.uniform(0, 180)))
                 if k % 3 == 0:
                     self._box((lpx, WATER_LEVEL_FEN + 0.11, lpz), (0.22, 0.12, 0.22), (248, 178, 214), emissive=True)
 
@@ -4349,7 +4425,7 @@ class WorldScene:
             )
 
     def _add_dry_grass(self, prx: float, prz: float) -> None:
-        """Wisps of straw across the prairie, stripped outside winter. Own RNG, so other props do not move."""
+        """Wisps of straw across the prairie, stripped in spring. Own RNG, so other props do not move."""
         rng = np.random.default_rng(51877)
         blade = _unit_grass_blade_model()
         patches = [(prx + float(rng.uniform(-46.0, 48.0)), prz + float(rng.uniform(-40.0, 44.0))) for _ in range(260)]
@@ -4481,7 +4557,7 @@ class WorldScene:
                     ox = (r_i - 1) * 0.18
                     oz = (r_i % 2) * 0.16
                     rh = 0.95 + r_i * 0.18
-                    self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh * 0.5, rz_f + oz), (0.07, rh, 0.07), (64, 128, 62))
+                    self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh * 0.5, rz_f + oz), (0.07, rh, 0.07), _FEN_REED)
                     self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh - 0.12, rz_f + oz), (0.12, 0.26, 0.12), (108, 66, 38))
 
         # --- 9. PETRIFIED BADLANDS: Fossilized ribcage arches ---
@@ -4532,15 +4608,15 @@ class WorldScene:
         # --- 15. CINDERSTEAD: Comet-struck Mordheim-inspired ruined frontier town & outskirts camp ---
         self._build_cinderstead_town(rng)
 
-    def _add_dark_forest_tree(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
+    def _add_dark_forest_tree(
+        self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0, leaves: tuple = _WOODLAND_LEAVES
+    ) -> None:
         """Tall old-growth broadleaf: flared thick trunk, forked boughs and a high crown of faceted puffs."""
         y = float(sample_terrain_height(x, z))
         piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
         bark_dark = (74, 42, 22)
         bark_mid = (96, 56, 30)
-        leaf_dark = (24, 108, 42)
-        leaf_mid = (36, 138, 52)
-        leaf_bright = (52, 162, 62)
+        leaf_dark, leaf_mid, leaf_bright = leaves
 
         # Flared buttress roots and a furrowed trunk that keeps the crown well above head height
         self._box((0.0, 0.30 * sc, 0.0), (1.30 * sc, 0.62 * sc, 1.30 * sc), bark_dark, rot_y=30.0, parent=piv)
@@ -4705,8 +4781,7 @@ class WorldScene:
         stone_d = (98, 102, 110)
         roof_blue = (34, 96, 198)
         flag_red = (206, 44, 44)
-        leaf_g = (34, 138, 52)
-        leaf_b = (50, 164, 64)
+        leaf_g, leaf_b = _HOLLOW_TREE_LEAVES
         timber = (118, 74, 40)
         black_iron = (32, 34, 40)
         torch_glow = (255, 212, 86)
@@ -6463,6 +6538,7 @@ class WorldScene:
             num_courses=5,
             num_cols=6,
             seed_tag=63,
+            catches_snow=False,  # the fen stays snowless
         )
         gy0 = 3.02
         gy1 = 2.93 + 0.14 * 4.36 * tan34
@@ -6701,6 +6777,7 @@ class WorldScene:
         num_courses: int = 5,
         num_cols: int = 7,
         seed_tag: int = 0,
+        catches_snow: bool = True,
     ) -> float:
         """Build a pitched running-bond staggered block-tile roof with dark sub-deck, ridge beam & stone peak copings."""
         def _tint(dr: int, dg: int, db: int) -> tuple[int, int, int]:
@@ -6739,6 +6816,7 @@ class WorldScene:
                     col_rgb,
                     rot_x=side * pitch_deg,
                     parent=piv,
+                    catches_snow=catches_snow,
                 )
             else:
                 self._box(
@@ -6747,6 +6825,7 @@ class WorldScene:
                     col_rgb,
                     rot_z=side * pitch_deg,
                     parent=piv,
+                    catches_snow=catches_snow,
                 )
 
         s_top = -0.295 * wall_perp
@@ -7961,6 +8040,7 @@ class WorldScene:
                 tz_v,
                 sc=float(rng.uniform(0.75, 1.15)),
                 rot_deg=float(rng.uniform(0.0, 360.0)),
+                leaves=_VILLAGE_LEAVES,
             )
         # Frame the outer rim of the eastern castle clearing with stately woodland trees
         for c_tx, c_tz, c_sc, c_rot in (
@@ -7970,7 +8050,7 @@ class WorldScene:
             (cas_x + 4.5, cas_z - 13.6, 1.14, 264.0),
             (cas_x - 3.2, cas_z - 12.4, 1.04, 318.0),
         ):
-            self._add_dark_forest_tree(c_tx, c_tz, sc=c_sc, rot_deg=c_rot)
+            self._add_dark_forest_tree(c_tx, c_tz, sc=c_sc, rot_deg=c_rot, leaves=_VILLAGE_LEAVES)
 
     def _build_medieval_faire(self, rng: np.random.Generator) -> None:
         """Build the Grand Merchant Faire between Crownwatch Village and the Dark Forest.
@@ -8474,6 +8554,7 @@ class WorldScene:
                 rz,
                 sc=float(rng.uniform(0.78, 1.12)),
                 rot_deg=float(rng.uniform(0.0, 360.0)),
+                leaves=_VILLAGE_LEAVES,
             )
 
     def _build_tomb_facade(self) -> None:

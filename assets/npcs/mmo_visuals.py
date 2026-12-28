@@ -50,6 +50,13 @@ WANDERER_STREAM_PERIOD: float = 0.5
 class WandererVisual:
     """3D articulated explorer rig + fishing rod/bobber + crisp screen-space nameplate & speech bubble."""
 
+    def _name_label(self) -> str:
+        """Nameplate text: handle, earned epithet (`core/explorer_careers.py`) and level."""
+        prof = self.sp.profile
+        level = self.gear.char_level if self.gear is not None else prof.fishing_level
+        title = f", {self.sp.epithet}" if self.sp.epithet else ""
+        return f"{prof.handle}{title} [Lv.{level}]"
+
     def __init__(self, sim_player: SimulatedPlayer, world_root: Entity, ui_root: Entity) -> None:
         """Build one explorer's rig (limbs, clothing or catalog gear, sitting pose), nameplate and speech bubble."""
         self.sp = sim_player
@@ -356,7 +363,7 @@ class WandererVisual:
         self.name_text = plate_layer(
             Text(
                 parent=self.plate,
-                text=f"{prof.handle} [Lv.{self.gear.char_level if geared else prof.fishing_level}]",
+                text=self._name_label(),
                 origin=(0, 0),
                 scale=0.64,
                 color=color.rgb32(234, 240, 250),
@@ -779,6 +786,9 @@ class WandererVisual:
             return
 
         ux, uy = proj
+        label = self._name_label()
+        if label != self.name_text.text:
+            self.name_text.text = label
         # Nameplate (strictly bg.z > text.z -> zero Z-fighting; generous width so text never overruns!)
         _set_enabled(self.name_bg, True)
         _set_enabled(self.name_text, True)

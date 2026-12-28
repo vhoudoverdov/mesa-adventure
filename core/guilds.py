@@ -360,6 +360,14 @@ class GuildSim:
         del self.recent_rumors[:-MAX_RECENT_RUMORS]
 
     # --- dialogue --------------------------------------------------------------------------------------------
+    def busiest_biome(self, guild_id: str) -> str:
+        """Biome where most of a guild's explorers are at the moment ("" when it has none out)."""
+        tally: dict[str, int] = {}
+        for ex in getattr(self.ve, "explorers", ()):
+            if self.guild_of(ex.handle).guild_id == guild_id:
+                tally[ex.current_biome] = tally.get(ex.current_biome, 0) + 1
+        return max(sorted(tally), key=lambda b: tally[b]) if tally else ""
+
     def sample_rumor(self, rng: random.Random | None = None) -> str | None:
         r = rng or self.rng
         cands = list(self.recent_rumors)
@@ -371,8 +379,9 @@ class GuildSim:
                 cands.append(f"{top[0].name} and {second[0].name} are neck and neck for the Moot")
             else:
                 cands.append(f"{top[0].name} lead this Moot, and {second[0].name} are scrambling to catch up")
-            hall = BIOME_PRETTY.get(top[0].hall_biome, top[0].hall_biome)
-            cands.append(f"the members of {top[0].name} have been working {hall} hard this week")
+            where = self.busiest_biome(top[0].guild_id)
+            if where:
+                cands.append(f"half of {top[0].name} seem to be out in {BIOME_PRETTY.get(where, where)} just now")
         leaders = self.leaders(3)
         if leaders:
             lead = leaders[0]

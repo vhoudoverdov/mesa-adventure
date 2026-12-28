@@ -12,6 +12,7 @@ import random
 from typing import Any, Sequence
 
 from assets.items.quest_items import is_quest_item
+from core.card_catalog import note_card_trade
 from core.currency import Currency, format_copper
 from core.economy import catalog_display_value
 from core.inventory import Inventory, InventoryItem, is_paper_doll_item
@@ -677,6 +678,14 @@ class ExplorerTradeSession:
         if self.explorer_offer.copper > 0:
             self.explorer_purse.spend(self.explorer_offer.copper)
             self.player_currency.add(self.explorer_offer.copper)
+
+        from assets.items.card_items import parse_card_item_id
+
+        for offer, sold in ((self.player_offer, True), (self.explorer_offer, False)):
+            for _, it in offer.items:
+                card = parse_card_item_id(it.item_id)
+                if card is not None:
+                    note_card_trade(card[0], sold_by_player=sold, quantity=max(1, int(it.quantity or 1)))
 
         self.completed = True
         self.status_message = f"Trade with {self.explorer_name} complete!"

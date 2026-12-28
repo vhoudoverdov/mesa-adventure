@@ -8,6 +8,9 @@ and simulates off-screen delving squads drawn from the explorer roster.
   an old lost relic), retreat (generating tavern/explorer rumors), or wipe (marking a high-tier
   `ItemMarket` lot as `lost_in = dungeon_id` so the player can find and recover that exact piece
   from a deep `LootChest` inside that dungeon!).
+- About a third of the crews are led by one of the 24 named explorers, who leave the overworld while they
+  are down there and build their careers on the clears (`away_handles`, `pop_named_clears`).
+- Infestation is what the player walks into: `world/tomb_dungeon.py` adds guardians to the rooms by `infestation_band`.
 - Persisted by `EmergenceManager` under `"living_dungeons"`.
 """
 from __future__ import annotations
@@ -25,6 +28,11 @@ RETREAT_DEED = 1.0
 DELVE_INTERVAL_HOURS = 5.5
 MAX_STEPS_PER_TICK = 72
 INFESTATION_SPILLOVER_THRESHOLD = 1.35
+INFESTATION_STIRRING_THRESHOLD = 1.18   # a few extra guardians; past the spillover threshold there are many
+INFESTATION_GROWTH_PER_HOUR = 0.0030
+CLEAR_INFESTATION_RELIEF = 0.26
+PURGE_RELIEF_PER_KILL = 0.03
+NAMED_LEADER_CHANCE = 0.35
 
 
 @dataclass(frozen=True)
@@ -222,6 +230,16 @@ class LivingDungeonsSim:
         self.total_recoveries: int = 0
         self.total_supplied_delves: int = 0
         self._chests_opened_in_run: dict[str, int] = {}
+        self.named_away: dict[str, float] = {}                 # named explorer -> hours left underground
+        self._named_clears: list[tuple[str, str]] = []         # (handle, dungeon name) for the careers sim
+
+    def away_handles(self) -> set[str]:
+        """Named explorers currently down a dungeon (their overworld rigs are hidden)."""
+        return set(self.named_away)
+
+    def pop_named_clears(self) -> list[tuple[str, str]]:
+        out, self._named_clears = self._named_clears, []
+        return out
 
     def state(self, dungeon_id: str) -> DungeonState:
         st = self.states.get(dungeon_id)
@@ -244,6 +262,19 @@ class LivingDungeonsSim:
         st.last_delver = "You"
         st.last_outcome = "player"
         st.hours_since_delve = 0.0
+
+    def note_purge(self, dungeon_id: str, kills: int, *, by: str) -> None:
+        """A finished Purge bounty: `kills` guardians fewer."""
+        if dungeon_id not in DUNGEON_BY_ID:
+            return
+        st = self.state(dungeon_id)
+        st.infestation = _clamp(st.infestation - PURGE_RELIEF_PER_KILL * max(0, int(kills)), 0.55, 1.50)
+        self._push_rumor(f"{'you' if by == 'You' else by} thinned out {dungeon_display_name(dungeon_id)} for the bounty")
+
+    def infestation_band(self, dungeon_id: str) -> int:
+        """How crowded the dungeon is right now: 0 (as built), 1 (stirring) or 2 (infested)."""
+        v = self.state(dungeon_id).infestation
+        return 2 if v >= INFESTATION_SPILLOVER_THRESHOLD else (1 if v >= INFESTATION_STIRRING_THRESHOLD else 0)
 
     def chest_drop_bonus(self, dungeon_id: str) -> int:
         """Extra (or fewer) items rolled from a LootChest based on dungeon loot saturation."""
@@ -334,6 +365,8 @@ class LivingDungeonsSim:
         virtual_explorers: Any | None = None,
         ecology: Any | None = None,
         guilds: Any | None = None,
+        busy_handles: set[str] | frozenset[str] = frozenset(),
+        safety_bonus: float = 0.0,
     ) -> list[tuple[str, str]]:
         """Advance dungeon pressure and run occasional off-screen delving expeditions.
 
@@ -344,22 +377,25 @@ class LivingDungeonsSim:
         steps = min(MAX_STEPS_PER_TICK, max(1, int(dt_game_hours))) if dt_game_hours >= 1.0 else 0
         # Always advance continuous accumulators smoothly
         h = min(float(MAX_STEPS_PER_TICK), float(dt_game_hours))
+        self.named_away = {k: v - h for k, v in self.named_away.items() if v > h}
         for st in self.states.values():
             st.hours_since_delve += h
             st.disturbance = _clamp(st.disturbance - 0.015 * h, 0.0, 1.0)
             # Undisturbed dungeons slowly accumulate loot and guardians
             quiet_factor = 1.0 - 0.6 * st.disturbance
             st.loot_saturation = _clamp(st.loot_saturation + 0.007 * quiet_factor * h, 0.55, 1.60)
-            st.infestation = _clamp(st.infestation + 0.006 * quiet_factor * h, 0.55, 1.50)
+            st.infestation = _clamp(st.infestation + INFESTATION_GROWTH_PER_HOUR * quiet_factor * h, 0.55, 1.50)
 
         # Infestation spillover: severely infested dungeons push raider pressure into the overworld ecology.
         if ecology is not None and hasattr(ecology, "pools"):
             infested = self.infested_dungeons()
             if infested:
                 raider_pool = ecology.pools.get("monster:raiders")
-                if raider_pool is not None and hasattr(raider_pool, "count") and hasattr(raider_pool, "cap"):
+                if raider_pool is not None:
                     spill = min(0.03 * len(infested) * h, 0.4)
-                    raider_pool.count = min(float(raider_pool.cap) * 1.15, float(raider_pool.count) + spill)
+                    ceiling = raider_pool.spec.cap * 1.15
+                    if raider_pool.pop < ceiling:  # never trims a pool the seasons already pushed higher
+                        raider_pool.pop = min(ceiling, raider_pool.pop + spill)
 
         events: list[tuple[str, str]] = []
         delve_interval = DELVE_INTERVAL_HOURS
@@ -372,7 +408,10 @@ class LivingDungeonsSim:
         while self._delve_accum >= delve_interval and runs < delve_budget:
             self._delve_accum -= delve_interval
             runs += 1
-            ev = self._run_offscreen_delve(item_market=item_market, virtual_explorers=virtual_explorers)
+            ev = self._run_offscreen_delve(
+                item_market=item_market, virtual_explorers=virtual_explorers,
+                busy_handles=busy_handles, safety_bonus=safety_bonus,
+            )
             if ev is not None:
                 events.append(ev)
         return events
@@ -408,27 +447,39 @@ class LivingDungeonsSim:
         *,
         item_market: Any | None = None,
         virtual_explorers: Any | None = None,
+        busy_handles: set[str] | frozenset[str] = frozenset(),
+        safety_bonus: float = 0.0,
     ) -> tuple[str, str] | None:
         r = self.rng
-        # Prefer dungeons with richer loot saturation and lower recent disturbance
-        weights = [
-            max(0.1, self.state(spec.dungeon_id).loot_saturation * (1.25 - 0.6 * self.state(spec.dungeon_id).disturbance))
-            for spec in DUNGEON_SPECS
-        ]
+        # Prefer dungeons with richer loot, a worse infestation (bounties) and lower recent disturbance
+        weights = []
+        for spec in DUNGEON_SPECS:
+            st = self.state(spec.dungeon_id)
+            weights.append(max(0.1, st.loot_saturation * st.infestation ** 2 * (1.25 - 0.6 * st.disturbance)))
         spec = r.choices(DUNGEON_SPECS, weights=weights, k=1)[0]
         crew = self._pick_crew(virtual_explorers, spec)
         leader = str(crew[0].handle) if crew else r.choice(_DELVER_HANDLES)
-        supply_bonus = 0.0
+        named = [] if r.random() >= NAMED_LEADER_CHANCE else [
+            h for h in WANDERER_HANDLES if h not in busy_handles and h not in self.named_away
+        ]
+        if named:
+            leader = r.choice(named)
+        supply_bonus = max(0.0, float(safety_bonus))
         if item_market is not None and getattr(item_market, "auction", None) is not None:
             ah = item_market.auction
             if hasattr(ah, "purchase_delve_supplies"):
                 bought, bonus, bought_names = ah.purchase_delve_supplies(crew, spec, r)
                 if bought > 0:
-                    supply_bonus = bonus
+                    supply_bonus += bonus
                     self.total_supplied_delves += 1
                     self._push_rumor(f"{leader}'s crew stocked up on {bought_names[0]} before delving {spec.name}")
         ev = self._resolve_delve(spec, leader, item_market=item_market, supply_bonus=supply_bonus)
-        self._apply_crew(crew, spec, self.state(spec.dungeon_id).last_outcome)
+        outcome = self.state(spec.dungeon_id).last_outcome
+        self._apply_crew(crew, spec, outcome)
+        if named:
+            self.named_away[leader] = float(r.randint(4, 7))
+            if outcome == "cleared":
+                self._named_clears.append((leader, spec.name))
         return ev
 
     def _resolve_delve(
@@ -479,7 +530,7 @@ class LivingDungeonsSim:
         st.last_outcome = "cleared"
         st.disturbance = _clamp(st.disturbance + 0.32, 0.0, 1.0)
         st.loot_saturation = _clamp(st.loot_saturation - 0.24, 0.55, 1.60)
-        st.infestation = _clamp(st.infestation - 0.18, 0.55, 1.50)
+        st.infestation = _clamp(st.infestation - CLEAR_INFESTATION_RELIEF, 0.55, 1.50)
 
         # Small chance to recover an old lost lot so lost lots never stagnate forever
         if item_market is not None and hasattr(item_market, "lost_lots"):
@@ -517,7 +568,10 @@ class LivingDungeonsSim:
         brimming = [s for s in DUNGEON_SPECS if self.state(s.dungeon_id).loot_saturation >= 1.28]
         if brimming:
             sp = r.choice(brimming)
-            candidates.append(f"nobody has touched {sp.name} in days—chests down there must be thick with dust")
+            candidates.append(f"the chests down in {sp.name} must be brimming by now")
+        infested = self.infested_dungeons()
+        if infested:
+            candidates.append(f"{r.choice(infested).name} is crawling, with more guardians in there than anyone remembers")
         if not candidates:
             return None
         return r.choice(candidates)
@@ -532,6 +586,7 @@ class LivingDungeonsSim:
             "total_wipes": self.total_wipes,
             "total_recoveries": self.total_recoveries,
             "total_supplied_delves": self.total_supplied_delves,
+            "named_away": {h: round(v, 2) for h, v in self.named_away.items()},
         }
 
     def load_dict(self, data: Any) -> None:
@@ -552,3 +607,8 @@ class LivingDungeonsSim:
         self.total_wipes = max(0, int(data.get("total_wipes", 0)))
         self.total_recoveries = max(0, int(data.get("total_recoveries", 0)))
         self.total_supplied_delves = max(0, int(data.get("total_supplied_delves", 0)))
+        raw_away = data.get("named_away")
+        self.named_away = (
+            {str(h): float(v) for h, v in raw_away.items() if h in WANDERER_HANDLES and float(v) > 0.0}
+            if isinstance(raw_away, dict) else {}
+        )

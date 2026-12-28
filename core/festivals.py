@@ -1,13 +1,14 @@
 """Calendar-Driven Civic & Seasonal Festivals (zero-GPU, engine-independent).
 
 Runs four 2-day non-combat seasonal gatherings tied to `WorldCalendar` (`DAYS_PER_YEAR = 100`):
-  - Days 10–11 (Spring): **Spring Planting Faire** (herbs & elixirs demand bump, Pinecrest Inn hearth bustle)
-  - Days 35–36 (Summer): **Midsummer Angler's Moot** (fish demand bump, fishing enthusiasm)
-  - Days 60–61 (Autumn): **Autumn Harvest Faire** (ale/food/charms demand bump, higher tavern stakes)
-  - Days 85–86 (Winter): **Midwinter Hearth Night** (hearth ale/stew demand bump, warm tavern mood)
+  - Days 10–11 (Spring): **Spring Planting Faire** (herbs & elixirs demand bump)
+  - Days 35–36 (Summer): **Midsummer Angler's Moot** (fish & meals demand bump)
+  - Days 60–61 (Autumn): **Autumn Harvest Faire** (fish, herbs & charms demand bump, highest tavern stakes)
+  - Days 85–86 (Winter): **Midwinter Hearth Night** (herbs, elixirs, charms & firewood demand bump)
 
 Chronicles opening silently (zero toast spam per the emergence silence rule) and surfaces via
-NPC `#festival_rumor#` remarks, gentle `MarketSim` demand nudges, and tavern stake bonuses.
+NPC `#festival_rumor#` remarks, dearer goods while the crowds are buying (`MarketSim` stock), higher tavern stakes,
+and garlands in Crownwatch, the Faire and Pinecrest (`world/living_marks_visuals.py`).
 
 Persisted by `EmergenceManager` under `"festivals"`.
 """
@@ -16,6 +17,11 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 from typing import Any
+
+from core.market import GOOD_TARGET
+
+FESTIVAL_DRAW_PER_HOUR = 0.02  # share of a good's normal stock the crowds buy up each hour
+FESTIVAL_STOCK_FLOOR = 0.55
 
 
 @dataclass(frozen=True)
@@ -47,7 +53,7 @@ FESTIVAL_SPECS: tuple[FestivalSpec, ...] = (
         "summer",
         35,
         2,
-        ("fish", "ale"),
+        ("fish", "meals"),
         1.35,
         "anglers are gathering for the Midsummer Angler's Moot — fresh fish and tavern wagers are running hot",
     ),
@@ -120,13 +126,14 @@ class FestivalSim:
             self._last_announced_key = key
             lines.append(f"The {spec.name} has begun across the realm!")
 
-        # Gentle festival demand draw on `MarketSim` stocks (capped so it never breaks price bounds)
+        # Festival crowds buy a share of the usual stock every hour, down to a floor that keeps prices in bounds
         if market is not None and hasattr(market, "goods"):
-            draw = min(0.35, 0.05 * float(dt_game_hours))
+            hours = min(48.0, float(dt_game_hours))
             for good in spec.demand_goods:
-                g = market.goods.get(good)
-                if g is not None and hasattr(g, "stock"):
-                    g.stock = max(2.0, float(g.stock) - draw)
+                g = market.goods[good]
+                floor = GOOD_TARGET[good] * FESTIVAL_STOCK_FLOOR
+                if g.stock > floor:
+                    g.stock = max(floor, g.stock - GOOD_TARGET[good] * FESTIVAL_DRAW_PER_HOUR * hours)
         return lines
 
     def sample_rumor(self, rng: random.Random | None = None, *, calendar: Any | None = None) -> str | None:

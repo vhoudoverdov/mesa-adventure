@@ -2,21 +2,29 @@
 
 Tracks temporary, sim-driven physical marks on the world that scene/ecology systems can query
 without adding per-frame GPU overhead:
-  - `world_boss_site`: 24-hour battlefield marker near `spec.meet` / `boss_pos` after a World Boss win or wipe
-  - `ambient_node_density_mult(kind, biome_id)`: returns `0.55..1.15` based on `EcologySim` pool abundance
-    so heavily over-harvested herb/mineral pools visibly thin out ambient density
-  - `rain_puddle_swell(biome_id)`: returns `0.0..1.0` from `WeatherFrontsSim.rain_soak`
+  - 24-hour battlefields where a World Boss party won or was wiped out, and 18-hour wrecks where a Trade Caravan
+    was ambushed (drawn by `world/living_marks_visuals.py`, with rain and puddles from `WeatherFrontsSim`)
+  - `thin_out_nodes`: over-harvested herb and mineral pools lose a share of their nodes until they recover
 
 Persisted by `EmergenceManager` under `"world_scars"`.
 """
 from __future__ import annotations
 
 import math
+import zlib
 from dataclasses import dataclass
 from typing import Any
 
 MAX_WORLD_SCARS: int = 12
 BOSS_SCAR_HOURS: float = 24.0
+AMBUSH_SCAR_HOURS: float = 18.0
+# Clear, level ground beside each caravan route's biome road.
+AMBUSH_SPOTS: dict[str, tuple[float, float]] = {
+    "dwarven": (-73.0, -72.0), "alpine": (94.0, 108.0), "coast": (22.4, -112.0), "mesa": (12.0, 2.0),
+    "taiga": (120.0, 18.0), "dark_forest": (-68.5, 186.2),
+}
+THIN_NODE_SECONDS: float = 45.0   # a thinned node sleeps this long before the pool is looked at again
+THIN_UNSEEN_RANGE: float = 45.0   # nodes never vanish in front of the player
 
 
 @dataclass
@@ -107,23 +115,36 @@ class WorldScarsSim:
 
     @staticmethod
     def ambient_node_density_mult(kind: str, biome_id: str, ecology: Any | None) -> float:
-        """Return `0.55..1.15` ambient density factor from `EcologySim` pool abundance."""
+        """Share of nodes left standing (`0.55..1.0`) for `EcologySim`'s abundance of `kind` in `biome_id`."""
         if ecology is None or not hasattr(ecology, "abundance"):
             return 1.0
         ab = float(ecology.abundance(kind, biome_id))
         if ab < 0.45:
             return round(max(0.55, 0.55 + (ab / 0.45) * 0.30), 3)
-        if ab > 1.15:
-            return round(min(1.15, 1.0 + (ab - 1.15) * 0.30), 3)
         return 1.0
 
-    @staticmethod
-    def rain_puddle_swell(biome_id: str, weather_fronts: Any | None) -> float:
-        """Return `0.0..1.0` puddle swell intensity from `WeatherFrontsSim.rain_soak`."""
-        if weather_fronts is None:
-            return 0.0
-        soak = float(getattr(weather_fronts, "rain_soak", {}).get(biome_id, 0.0))
-        return round(max(0.0, min(1.0, soak)), 3)
+    def thin_out_nodes(self, herb_nodes: list[Any], deposits: list[Any], ecology: Any, px: float, pz: float) -> int:
+        """Put a pool's missing share of herbs and ore to sleep, out of the player's sight. Returns how many.
+
+        The same nodes always go first, and each wakes by its normal regrowth timer once the pool has recovered.
+        """
+        n = 0
+        for kind, nodes in (("herb", herb_nodes), ("mineral", deposits)):
+            density: dict[str, float] = {}
+            for node in nodes:
+                pool = node.biome if kind == "herb" else node.deposit_type
+                if pool not in density:
+                    density[pool] = self.ambient_node_density_mult(kind, pool, ecology)
+                if density[pool] >= 1.0 or (zlib.crc32(node.id.encode()) % 1000) / 1000.0 < density[pool]:
+                    continue
+                if math.hypot(node.x - px, node.z - pz) < THIN_UNSEEN_RANGE:
+                    continue
+                if kind == "herb":
+                    node.depleted, node.respawn_timer = True, max(node.respawn_timer, THIN_NODE_SECONDS)
+                else:
+                    node.depleted_remaining = max(node.depleted_remaining, THIN_NODE_SECONDS)
+                n += 1
+        return n
 
     def to_dict(self) -> dict[str, Any]:
         return {

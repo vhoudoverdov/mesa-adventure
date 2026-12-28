@@ -98,6 +98,7 @@ class ExplorerCareerSim:
     def __init__(self) -> None:
         self.careers: dict[str, ExplorerCareer] = {}
         self._recent_rumors: list[str] = []
+        self.revision: int = 0  # bumped on every new epithet or upgrade; `main.py` re-syncs the live rigs on change
 
     def get(self, handle: str) -> ExplorerCareer:
         h = str(handle)
@@ -139,6 +140,7 @@ class ExplorerCareerSim:
         idx = _crc(f"career_up|{career.handle}|{milestone_tag}") % len(candidates)
         slot, iid = candidates[idx]
         career.upgraded_slots[slot] = iid
+        self.revision += 1
         item_name = ITEM_CATALOG[iid].name
         self._remember(f"{career.display_title()} is sporting a newly won {item_name}")
         return f"{career.display_title()} equipped a {item_name} after {milestone_tag}."
@@ -152,6 +154,7 @@ class ExplorerCareerSim:
             c.world_boss_kills += 1
             if c.world_boss_kills == 1 and not c.epithet:
                 c.epithet = "Warlord-Breaker" if "Warlord" in boss_title else "Giant-Slayer"
+                self.revision += 1
                 lines.append(f"{h} earned the epithet '{c.epithet}' after defeating {boss_title}.")
                 self._remember(f"{h} is being called '{c.epithet}' at the inn after {boss_title}")
             up_line = self._maybe_grant_upgrade(c, f"slaying {boss_title}")
@@ -167,6 +170,7 @@ class ExplorerCareerSim:
         lines: list[str] = []
         if c.delves_cleared >= 2 and not c.epithet:
             c.epithet = "Deep-Delver"
+            self.revision += 1
             lines.append(f"{handle} earned the epithet 'Deep-Delver' for repeated clears of {dungeon_name}.")
             self._remember(f"{handle} is known as 'Deep-Delver' now")
         if c.delves_cleared % 2 == 0:
@@ -183,6 +187,7 @@ class ExplorerCareerSim:
         lines: list[str] = []
         if c.fish_records >= 2 and not c.epithet:
             c.epithet = "Master Angler"
+            self.revision += 1
             lines.append(f"{handle} earned the title 'Master Angler' after landing a record {species_name}.")
             self._remember(f"{handle} is bragging about being called 'Master Angler'")
         return lines
@@ -194,12 +199,13 @@ class ExplorerCareerSim:
         c.card_wins += 1
         if c.card_wins >= 3 and not c.epithet:
             c.epithet = "Cardsharp"
+            self.revision += 1
             self._remember(f"{handle} has earned the nickname 'Cardsharp' at the card tables")
             return [f"{handle} earned the epithet 'Cardsharp' on the Bestiary Card circuit."]
         return []
 
     def sync_to_mmo(self, mmo_sim: Any) -> int:
-        """Apply persisted gear upgrades onto live `SimulatedPlayer.gear` rigs (bumps `gear.revision`)."""
+        """Apply gear upgrades and epithets onto the live `SimulatedPlayer` rigs (bumps `gear.revision`)."""
         if mmo_sim is None:
             return 0
         players = getattr(mmo_sim, "players", None) or getattr(mmo_sim, "wanderers", None) or ()
@@ -209,6 +215,7 @@ class ExplorerCareerSim:
             handle = getattr(prof, "handle", None) or getattr(sp, "handle", None)
             if not handle or handle not in self.careers:
                 continue
+            sp.epithet = self.careers[handle].epithet
             gear = getattr(sp, "gear", None)
             if gear is None or not hasattr(gear, "equip_item_id"):
                 continue

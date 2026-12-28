@@ -369,6 +369,7 @@ class TavernDiceVisuals:
         )
         if self.top_text.text != new_top:
             self.top_text.text = new_top
+            self.top_bg.scale_x = max(1.12, self.top_text.width * self.top_text.scale_x + 0.056)
 
         if session.state == TavernDiceSession.WAGER:
             opts = []

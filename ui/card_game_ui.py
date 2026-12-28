@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from typing import Any, Callable
 
-from core.card_catalog import ALL_CARD_IDS, CARD_CATALOG
+from core.card_catalog import ALL_CARD_IDS, CARD_CATALOG, note_card_trade
 from core.card_collection import CardCollection, DECK_SIZE_MASTER, DECK_SIZE_QUICK
 from core.card_game import BestiaryMatch, CardAI
 from core.currency import format_copper
@@ -34,6 +34,7 @@ class CardGameUI:
         get_currency: Callable[[], Any],
         on_status: Callable[[str], None] | None = None,
         on_persist: Callable[[], None] | None = None,
+        on_result: Callable[[BestiaryMatch], None] | None = None,
         on_inventory_changed: Callable[[], None] | None = None,
         on_rematch: Callable[[BestiaryMatch], None] | None = None,
     ) -> None:
@@ -44,6 +45,7 @@ class CardGameUI:
         self._get_currency = get_currency
         self._on_status = on_status
         self._on_persist = on_persist
+        self._on_result = on_result
         self._on_inventory_changed = on_inventory_changed
         self._on_rematch = on_rematch
 
@@ -700,6 +702,8 @@ class CardGameUI:
                 col.losses += 1
             else:
                 col.draws += 1
+            if self._on_result:
+                self._on_result(m)
             if self._on_persist:
                 self._on_persist()
 
@@ -716,6 +720,7 @@ class CardGameUI:
         sid, is_holo = m.opponent_initial_hand[idx]
         col = self._get_collection()
         col.add_card(sid, holo=is_holo, qty=1)
+        note_card_trade(sid, sold_by_player=False)
         m.prize_claimed = True
         spec = CARD_CATALOG[sid]
         tag = "Holographic " if is_holo else ""

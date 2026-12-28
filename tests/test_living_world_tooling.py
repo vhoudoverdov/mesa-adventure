@@ -426,9 +426,9 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         done3, _ = arc.advance()
         self.assertFalse(done3)
         self.assertEqual(arc.stage_idx, 0)
-        # World clock also advances mini-arcs every ~5 in-game hours
+        # World clock also advances mini-arcs every 16 in-game hours
         stages_before = sum(a.stage_idx for a in em.mini_arcs.values())
-        em.tick_game_hours(5.5)
+        em.tick_game_hours(17.0)
         self.assertNotEqual(sum(a.stage_idx for a in em.mini_arcs.values()), stages_before)
 
         # 3. Regional World Pulse Conditions (2 active, biome modifiers, rotation after 10h)

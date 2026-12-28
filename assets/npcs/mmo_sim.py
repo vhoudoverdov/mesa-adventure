@@ -707,8 +707,8 @@ _IDLE_LINES = {
     ],
     "dark_forest": [
         "watch the canopy—saw a huge Brown Bear near the hollow tree keep!",
-        "the red-and-blue supply wagon made it through from Crownwatch safely",
-        "heard Bramwell at The Pinecrest Inn is looking for fresh woodland herbs",
+        "that red-and-blue wagon camped by the road belongs to the Crown—see the Escorts standing around it?",
+        "Bramwell at The Pinecrest Inn always has a use for fresh woodland herbs",
         "careful inside Forsaken Chapel—some of those three-candle dishes are actually Sconce Crawlers!",
         "delver told me a Hierophant in Forsaken Chapel dropped to its knees and begged for mercy",
         "Candelabra Wraiths snuff out one floating taper every time they hurl an Adept bolt",
@@ -717,15 +717,15 @@ _IDLE_LINES = {
         "don't spook the Royal Wagon horses unless you want Crownwatch Escorts drawing steel!",
     ],
     "crownwatch": [
-        "Master Garrick says the west road into Dark Forest is quiet this hour",
-        "Toren's forge has been ringing since dawn",
+        "Master Garrick says never to take the west road into Dark Forest without a spare blade",
+        "you can hear Toren's forge from halfway across the village",
         "stopped by Crownwatch Temple—Brother Aldric's ten-minute Bless is such a lifesaver",
-        "Archivist Aldous says the World History Chronicle lectern is filling up fast today",
+        "Archivist Aldous writes every deed worth a line into the World History Chronicle",
         "the Grand Merchant Faire down the west road is bustling—six whole pavilions open!",
         "Cantor Orin recharged my depleted stave at the Faire in two seconds flat",
         "Captain Vane has both Barbarians and Shadow-Rogues looking for tomb contracts at the Faire",
         "Madame Sybil's crystal ball in the indigo tent predicted fire and deep red sands for me",
-        "Vespera's trinket stall has some wild Renowned amulets and pocket charms today",
+        "Vespera's trinket stall is the place to look for amulets and pocket charms",
     ],
     "prairie": [
         "Pioneer's Rest buyers pay the most for herbs picked at dawn, before the sun wilts them.",
@@ -761,7 +761,7 @@ _IDLE_LINES = {
         "the creek here freezes over for days; anglers who hoard fish in autumn eat well in winter.",
         "good herbs from the taiga stay fresh for the trek down to Crownwatch if you pack them in damp moss.",
         "pitched a campfire earlier and a curious Taiga Bear walked right over just to sniff the embers!",
-        "heard rockslides over in Dwarven Mountains opened up some rich silver seams",
+        "when a rockslide opens a new seam over in Dwarven Mountains, every pick in the realm heads there",
     ],
     "dwarven": [
         "dwarven ore sells better to Doran than to the Faire smiths—less haggling, same copper.",
@@ -971,6 +971,8 @@ class SimulatedPlayer:
     greet_delay: float = -1.0  # <0 = player not lingering nearby; >=0 counts down a randomized pre-greeting pause
     chat_cooldown: float = 14.0
     in_tavern: bool = False
+    delving: bool = False     # leading a crew down a dungeon (hidden; see `core/living_dungeons.py`)
+    epithet: str = ""         # earned career title shown on the nameplate (see `core/explorer_careers.py`)
     event_away: bool = False  # off on a world-event party (hidden like `in_tavern`; see `core/world_events.py`)
     event_hold: bool = False  # standing at the world-event meet point, frozen and facing the boss
     event_home: tuple[float, float] | None = None  # where they stood before being summoned to the meet
@@ -2127,8 +2129,15 @@ class MMOSimulator:
         self._last_local_biome = local_biome
 
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
+        delvers = self.emergence.living_dungeons.away_handles() if self.emergence is not None else frozenset()
         for idx, sp in enumerate(self.players):
-            sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle) or sp.event_away
+            if sp.profile.handle not in delvers:
+                sp.delving = False
+            elif not sp.delving and not (sp.event_hold or sp.outpost_hold):  # slips away only once out of sight
+                sp.delving = math.hypot(sp.x - local_px, sp.z - local_pz) > 45.0
+            sp.in_tavern = (
+                (visiting_handle is not None and sp.profile.handle == visiting_handle) or sp.event_away or sp.delving
+            )
             if sp.event_hold and sp.event_linger >= 0.0:  # dismissed after the fight: cheer a moment, then "go home"
                 sp.event_linger -= dt  # (counts down even for the tavern's visiting explorer, who may be in the party)
                 if sp.event_linger <= 0.0:

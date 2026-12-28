@@ -159,6 +159,15 @@ class PlayerClaim:
 
 
 @dataclass(frozen=True)
+class EventResult:
+    """A finished fight. Snapshotted because the sim clears the party and rotates `spec` as it resolves."""
+
+    spec: WorldEventSpec
+    win: bool
+    party: tuple[str, ...]   # named explorers who fought (empty when the player slew the boss alone)
+
+
+@dataclass(frozen=True)
 class PlayerReward:
     """What a contributing player is owed. `items` are catalog ids (Renowned, maybe one Sacred)."""
 
@@ -257,6 +266,7 @@ class WorldEventSim:
         self._chronicle: list[tuple[str, str]] = []
         self._chat: list[tuple[str, str, str]] = []  # (kind "system"|"say", handle, text)
         self._victors: list[str] = []                 # handles who won the last fight (see `pop_victors`)
+        self._results: list[EventResult] = []         # finished fights awaiting `EmergenceManager.settle_world_events`
         self.deed_sink: Callable[[str, float], None] | None = None  # `GuildSim.note_named_deed`, set by the owner
         self.boss_xy: tuple[float, float] | None = None  # live boss position, mirrored by the game each second
         self._claims: list[PlayerClaim] = []
@@ -606,6 +616,10 @@ class WorldEventSim:
         out, self._victors = list(self._victors), []
         return out
 
+    def pop_results(self) -> list[EventResult]:
+        out, self._results = self._results, []
+        return out
+
     # ------------------------------------------------------------------ rewards & deeds
     def _finish(
         self, spec: WorldEventSpec, *, win: bool, party: list[str], leader: str, by_player: bool, live: bool = False
@@ -613,6 +627,7 @@ class WorldEventSim:
         """An event just ended: pay the named party's guild deeds now and queue a claim for the player."""
         if party:
             self._award_party_deeds(spec, party, leader, win)
+        self._results.append(EventResult(spec, win, tuple(party)))
         st = self.state
         self._claims.append(
             PlayerClaim(
@@ -763,8 +778,9 @@ class WorldEventSim:
         spec = self.spec
         if not st.boss_alive and st.phase == "dormant":
             return None
+        article = "an" if spec.title[:1].lower() in "aeiou" else "a"
         if st.phase == "recruiting":
-            return f"folk say a {spec.title} stalks the {spec.zone_label} and explorers are gathering a party"
+            return f"folk say {article} {spec.title} stalks the {spec.zone_label} and explorers are gathering a party"
         if st.phase in ("mustering", "engaged"):
             return f"a party is heading for the {spec.title} in the {spec.zone_label}"
         return f"the {spec.title} still prowls the {spec.zone_label}"

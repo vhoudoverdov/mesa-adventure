@@ -3,8 +3,8 @@
 Tracks the player's standing (`-100..+100`) with four communities across the realm and the Far Shore:
   - `crownwatch`: Crownwatch Civic & Guard (notice-board turn-ins, escort defense)
   - `greenwood`: Forestmen & The Greenwood Fence (paying the dusk toll, fencing, dark-forest favors)
-  - `exiled`: Gallowmere Exiled Circle (necromancers & cemetery encounters)
-  - `hearthwind`: Hearthwind Clans of the Far Shore (savannah hunting, fishing, maritime trade)
+  - `exiled`: Gallowmere Exiled Circle (daily visits to the cemetery and errands for its necromancers)
+  - `hearthwind`: Hearthwind Clans of the Far Shore (savannah hunting and gathering, camp visits, barter)
 
 Standing unlocks subtle, non-flippable world perks (Fence door-fee discount and slightly better buy rate,
 maritime trade bonus, NPC standing remarks) and logs tier milestones silently to the Chronicle (never toasts).
@@ -32,7 +32,7 @@ class FactionSpec:
 FACTION_SPECS: tuple[FactionSpec, ...] = (
     FactionSpec("crownwatch", "Crownwatch Civic", "crownwatch", "the watch, archivists, and Faire stewards"),
     FactionSpec("greenwood", "Greenwood Circle", "dark_forest", "the Forestmen of the canopy road and the Fence"),
-    FactionSpec("exiled", "Gallowmere Exiles", "dark_forest", "the shunned scholars keeping vigil in Gallowmere"),
+    FactionSpec("exiled", "Gallowmere Exiles", "fen", "the shunned scholars keeping vigil in Gallowmere"),
     FactionSpec("hearthwind", "Hearthwind Clans", "far_shore", "the felt-yurt hunters and herders of Ember Savannah"),
 )
 FACTION_BY_ID: dict[str, FactionSpec] = {f.faction_id: f for f in FACTION_SPECS}
@@ -62,6 +62,19 @@ class FactionStandingSim:
     def __init__(self) -> None:
         self.scores: dict[str, int] = {f.faction_id: 0 for f in FACTION_SPECS}
         self._recent_milestones: list[str] = []
+        self._last_visit_day: dict[str, int] = {}
+
+    def first_visit_today(self, npc_id: str, day: int) -> bool:
+        """True once per calendar day and person (`day` counts from the start of the world)."""
+        if self._last_visit_day.get(npc_id) == int(day):
+            return False
+        self._last_visit_day[npc_id] = int(day)
+        return True
+
+    def exile_gift_count(self) -> int:
+        """Grave-grown fen herbs an exile presses on a welcome visitor (once a day)."""
+        s = self.score("exiled")
+        return 2 if s >= 50 else (1 if s >= 20 else 0)
 
     def score(self, faction_id: str) -> int:
         return int(self.scores.get(str(faction_id), 0))
@@ -149,6 +162,7 @@ class FactionStandingSim:
         return {
             "scores": {k: int(v) for k, v in self.scores.items() if int(v) != 0},
             "milestones": list(self._recent_milestones[-6:]),
+            "visits": dict(self._last_visit_day),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -161,6 +175,8 @@ class FactionStandingSim:
             for k, v in raw.items():
                 if k in self.scores and isinstance(v, (int, float)) and not isinstance(v, bool):
                     self.scores[k] = max(STANDING_MIN, min(STANDING_MAX, int(v)))
+        raw_v = data.get("visits")
+        self._last_visit_day = {str(k): int(v) for k, v in raw_v.items()} if isinstance(raw_v, dict) else {}
         raw_m = data.get("milestones")
         if isinstance(raw_m, list):
             self._recent_milestones = [str(m) for m in raw_m][-6:]
