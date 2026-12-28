@@ -10,7 +10,7 @@ offset from the four seasonal festivals on days 10/35/60/85):
     resolve naturally over 3 rounds (~2 in-game hours per round, 14:00 -> 20:00).
   - With the player: player + 7 explorers compete. Winning a match advances the player and settles
     the parallel NPC tables immediately; losing disqualifies the player while the remaining rounds
-    finish naturally over in-game hours. A draw is replayed; walking out mid-match concedes it. Cards claimed during individual matches are kept as usual.
+    finish naturally over in-game hours. A draw is replayed; walking out or quitting mid-match concedes it. Cards claimed during individual matches are kept as usual.
   - First place wins `CHAMPION_PRIZE_COPPER` (600c) plus (for the player) a guaranteed Holographic
     rare Bestiary Card added to their Card Binder.
 
@@ -239,6 +239,8 @@ class CardTournamentSim:
         self.history: list[PastChampion] = []
         self.roster_version: int = 0  # bumped whenever inn presence/pairings change
         self._player_notices: list[str] = []
+        self.player_seated: bool = False  # at the cup table now (not saved): the round clock waits
+        self.player_match_started: bool = False  # a card is down (saved): quitting the game concedes the match
 
     # --- Queries --------------------------------------------------------------
 
@@ -439,6 +441,10 @@ class CardTournamentSim:
                     f"{TOURNAMENT_NAME} has started at The Pinecrest Inn! Round 1 opponent: {opp}."
                 )
 
+        # The round clock waits while the player is at the table for their match
+        if self.player_seated and self.player_pending_match() is not None:
+            self.round_deadline_hours += dt_game_hours
+
         # 3. Active -> resolve rounds whose deadline has elapsed
         if self.phase == "active":
             guard = 0
@@ -470,6 +476,7 @@ class CardTournamentSim:
         if pm is None:
             return "You do not have an active tournament match right now.", None
 
+        self.player_match_started = False
         opp = pm.opponent_of(PLAYER_TOKEN)
         now = _calendar_total_hours(calendar) if calendar is not None else self.round_deadline_hours
 
@@ -688,6 +695,7 @@ class CardTournamentSim:
             "entrants": list(self.entrants),
             "rounds": [[m.to_dict() for m in rnd] for rnd in self.rounds],
             "cur_r": self.current_round,
+            "pmid": bool(self.player_match_started),
             "r_dl": round(self.round_deadline_hours, 3),
             "cd_at": round(self.cooldown_until_hours, 3),
             "champ": self.champion,
@@ -723,5 +731,15 @@ class CardTournamentSim:
             self.runner_up = str(data.get("ru", ""))
             self.history = [h for h in (PastChampion.from_dict(x) for x in (data.get("hist") or [])) if h is not None]
             self.roster_version += 1
+            self.player_match_started = False
+            pm = self.player_pending_match()
+            if pm is not None and data.get("pmid"):  # the game was closed mid-match
+                opp = pm.opponent_of(PLAYER_TOKEN)
+                pm.winner = opp
+                pm.forfeit = True
+                self.player_status = "forfeited"
+                self._player_notices.append(
+                    f"You left your {self.round_name()} match against {opp} unfinished and forfeited it."
+                )
         except (TypeError, ValueError):
             pass
