@@ -33,7 +33,7 @@ from assets.npcs.mmo_sim import MMOSimulator  # noqa: E402
 from core.currency import format_copper  # noqa: E402
 from core.emergence import EmergenceManager  # noqa: E402
 from core.guilds import GUILD_SPECS  # noqa: E402
-from core.history import HISTORY_CATEGORIES, HistoryEntry, WorldHistory, format_hour_hm  # noqa: E402
+from core.history import HISTORY_CATEGORIES, PRICE_GROUPS, HistoryEntry, WorldHistory, format_hour_hm  # noqa: E402
 from world.overworld_data import BIOME_DISPLAY_NAMES, WorldData, dominant_biome  # noqa: E402
 
 STATE_VERSION = 1
@@ -150,7 +150,8 @@ class Realm:
         self.history.load_dict(saved)
         self.history.entries = [HistoryEntry(**e) for e in saved["entries"]]
         self.history.major = [HistoryEntry(**e) for e in saved["major"]]
-        self.history.price_series = saved["prices"]
+        # Saves can predate a good, so start from the current groups.
+        self.history.price_series = {g: saved["prices"].get(g, []) for g in PRICE_GROUPS}
         self.history._price_accum = saved["price_accum"]
         self.emergence.load_dict(data["emergence"])
         rngs = self._all_rngs()  # after load_dict, which can rebuild generators
