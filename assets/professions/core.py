@@ -195,7 +195,6 @@ class PlayerProfile:
     discovered_landmarks: set[str] = field(default_factory=set)
     professions: dict[str, ProfessionProgress] = field(default_factory=dict)
     catalog: dict[str, SpecimenRecord] = field(default_factory=dict)
-    player_camps: list[dict[str, float]] = field(default_factory=list)
     inventory: Inventory = field(default_factory=default_starter_inventory)
     currency: Currency = field(default_factory=Currency)
     show_enemy_health_bars: bool = False
@@ -295,46 +294,12 @@ class PlayerProfile:
             self.catalog[species_id] = SpecimenRecord(species_id=species_id)
         return self.catalog[species_id]
 
-    def tick_camps(
-        self,
-        dt_game_hours: float,
-        player_x: float,
-        player_z: float,
-        in_overworld: bool = True,
-    ) -> list[dict[str, float]]:
-        """Advance unattended in-game hours on player camps; expire any left alone >= 6 game hours."""
-        if not self.player_camps or dt_game_hours <= 0.0:
-            return []
-
-        attend_r2 = CAMP_ATTEND_RADIUS * CAMP_ATTEND_RADIUS
-        surviving: list[dict[str, float]] = []
-        expired: list[dict[str, float]] = []
-
-        for camp in self.player_camps:
-            dx = player_x - camp["x"]
-            dz = player_z - camp["z"]
-            if in_overworld and (dx * dx + dz * dz) <= attend_r2:
-                camp["unattended_hours"] = 0.0
-                surviving.append(camp)
-            else:
-                uh = float(camp.get("unattended_hours", 0.0)) + dt_game_hours
-                camp["unattended_hours"] = round(uh, 4)
-                if uh >= CAMP_EXPIRE_GAME_HOURS:
-                    expired.append(camp)
-                else:
-                    surviving.append(camp)
-
-        if expired:
-            self.player_camps = surviving
-        return expired
-
     def to_dict(self) -> dict[str, Any]:
         return {
             "version": 1,
             "discovered_landmarks": sorted(self.discovered_landmarks),
             "professions": {k: v.to_dict() for k, v in self.professions.items()},
             "catalog": {k: v.to_dict() for k, v in self.catalog.items() if v.discovered},
-            "player_camps": list(self.player_camps),
             "inventory": self.inventory.to_dict(),
             "currency": self.currency.to_dict(),
             "show_enemy_health_bars": bool(self.show_enemy_health_bars),
@@ -385,19 +350,6 @@ class PlayerProfile:
                 rec = SpecimenRecord.from_dict(v)
                 if rec.species_id:
                     prof.catalog[rec.species_id] = rec
-        for c in data.get("player_camps", []):
-            if isinstance(c, dict) and "x" in c and "z" in c:
-                uh = max(0.0, float(c.get("unattended_hours", 0.0)))
-                if uh >= CAMP_EXPIRE_GAME_HOURS:
-                    continue
-                prof.player_camps.append(
-                    {
-                        "x": float(c["x"]),
-                        "z": float(c["z"]),
-                        "yaw_deg": float(c.get("yaw_deg", 0.0)),
-                        "unattended_hours": uh,
-                    }
-                )
         raw_inv = data.get("inventory")
         if isinstance(raw_inv, dict):
             prof.inventory = Inventory.from_dict(raw_inv)

@@ -63,6 +63,7 @@ class HistoryBookUI:
         self._history: WorldHistory | None = None
         self._item_market = None
         self._guilds = None
+        self._frontier_outposts = None
         self._category: str = "all"
         self._scroll_offset: int = 0
         self._dragging_scroll: bool = False
@@ -405,11 +406,12 @@ class HistoryBookUI:
             140,
         )
 
-    def open(self, history: WorldHistory, item_market=None, guilds=None) -> None:
+    def open(self, history: WorldHistory, item_market=None, guilds=None, frontier_outposts=None) -> None:
         self._ensure_built()
         self._history = history
         self._item_market = item_market
         self._guilds = guilds
+        self._frontier_outposts = frontier_outposts
         self._auto_timer = 0.0
         self.is_open = True
         self.root.enabled = True
@@ -678,6 +680,48 @@ class HistoryBookUI:
             out.append((f"    ... you stand {rank} on the board with {int(g.player_deeds)} deeds.", (150, 52, 28)))
         elif rank is None:
             out.append(("    You have not yet earned a place on the board; gather and hunt to climb it.", (112, 86, 58)))
+
+        fo = self._frontier_outposts
+        if fo is not None:
+            from core.frontier_outposts_site import (
+                HOSTILE_OUTPOST_STAGES,
+                OUTPOST_SITES,
+                next_tier_progress,
+                outpost_tier_title,
+            )
+
+            fx = fo.frontline_effects()
+            total = max(1, fx.explorers_held + fx.contested + fx.raiders_held)
+            bar_w = 18
+            e_n = round(bar_w * fx.explorers_held / total)
+            c_n = round(bar_w * fx.contested / total)
+            r_n = max(0, bar_w - e_n - c_n)
+            bar_str = "[" + ("=" * e_n) + ("!" * c_n) + ("-" * r_n) + "]"
+            out.append(("", (52, 36, 24)))
+            out.append((f"Frontier War-Table — {fx.label}  {bar_str}", (68, 36, 20)))
+            out.append((f"    {fx.summary}", (112, 78, 46)))
+            for site in OUTPOST_SITES:
+                ost = fo.state_for(site.site_id)
+                title = outpost_tier_title(ost.stage, ost.tier, site.primary_biome)
+                days = fo.tenure_days(site.site_id)
+                ten = f"held {days}d" if days >= 1 else "newly shifted"
+                nxt_t, nxt_frac = next_tier_progress(ost.tier, ost.build_hours)
+                prog = f", T{nxt_t} {int(round(nxt_frac * 100))}%" if (nxt_t is not None and ost.stage != "sacked") else ""
+                if ost.skirmish is not None:
+                    rgb = (176, 98, 22)
+                    desc = f"    {site.name}: CONTESTED [T{ost.tier} {title}] (skirmish underway)"
+                elif ost.stage in HOSTILE_OUTPOST_STAGES:
+                    rgb = (156, 44, 42)
+                    gband = fo.garrison_band_for(site.site_id)
+                    who = gband.label if gband is not None else "raiders"
+                    sab = ", Sabotaged" if ost.sabotaged else ""
+                    desc = f"    {site.name}: [T{ost.tier}] {title} ({who}, {ten}{prog}{sab})"
+                else:
+                    g_spec = GUILD_BY_ID.get(ost.sponsor_guild)
+                    g_lbl = g_spec.name if g_spec is not None else "surveyors"
+                    rgb = g_spec.rgb if g_spec is not None else (52, 78, 52)
+                    desc = f"    {site.name}: [T{ost.tier}] {title} ({g_lbl}, {ten}{prog})"
+                out.append((desc, rgb))
         return out
 
     def _treasure_lines(self) -> list[tuple[str, tuple[int, int, int]]]:

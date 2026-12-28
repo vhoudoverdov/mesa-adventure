@@ -418,6 +418,312 @@ class FrontierOutpostsTests(unittest.TestCase):
         )
         self.assertEqual(rem_ore, 1)
 
+    def test_regional_garrison_and_skirmish_variety_determinism_and_walkability(self) -> None:
+        from assets.monsters import MONSTER_TYPES
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from core.frontier_outposts_site import (
+            garrison_level_fractions,
+            pick_garrison_band,
+            pick_skirmish_raiders,
+        )
+
+        wd = WorldData(seed=42)
+        for site in OUTPOST_SITES:
+            self.assertGreaterEqual(len(site.garrison_bands), 10, site.site_id)
+
+            # Every configured band species must exist, have a 3D visual, and spawn cleanly
+            all_species: set[str] = set()
+            for band in site.garrison_bands:
+                self.assertTrue(band.label)
+                self.assertGreaterEqual(len(band.species), 1)
+                self.assertLessEqual(len(band.species), 4)
+                for sp in band.species:
+                    self.assertIn(sp, MONSTER_TYPES, f"{site.site_id}: unknown species {sp}")
+                    self.assertIn(sp, MONSTER_VISUAL_BUILDERS, f"{site.site_id}: missing visual {sp}")
+                    m = spawn_monster(sp, f"test~{site.site_id}~{sp}", site.x, site.z, y=1.0, level=12)
+                    self.assertTrue(m.alive)
+                    all_species.add(sp)
+            self.assertGreaterEqual(len(all_species), 5, f"{site.site_id} should have rich regional species variety")
+
+            # Across occupation serials, both sacked and raider_camp stages produce varied counts (not always 2!)
+            sacked_sizes: set[int] = set()
+            camp_sizes: set[int] = set()
+            for ser in range(1, 40):
+                b_sacked = pick_garrison_band(site, stage="sacked", serial=ser, seed=7)
+                b_sacked_dup = pick_garrison_band(site, stage="sacked", serial=ser, seed=7)
+                self.assertEqual(b_sacked, b_sacked_dup)
+                sacked_sizes.add(len(b_sacked.species))
+
+                b_camp = pick_garrison_band(site, stage="raider_camp", serial=ser, seed=7)
+                camp_sizes.add(len(b_camp.species))
+
+            self.assertTrue({1, 2, 3}.issubset(sacked_sizes), f"{site.site_id} sacked sizes: {sacked_sizes}")
+            self.assertTrue({1, 2, 3, 4}.issubset(camp_sizes), f"{site.site_id} raider_camp sizes: {camp_sizes}")
+
+            # Skirmish bands always have 2..4 enemies and vary across serials
+            sk_bands = {pick_skirmish_raiders(site, serial=ser, n_explorers=2, seed=7) for ser in range(1, 25)}
+            self.assertGreaterEqual(len(sk_bands), 4, f"{site.site_id} skirmish bands should vary")
+            for skb in sk_bands:
+                self.assertGreaterEqual(len(skb.species), 2)
+                self.assertLessEqual(len(skb.species), 4)
+
+            # Walkability of count=1..4 formations across hostile stages
+            for stg in ("sacked", "raider_camp"):
+                wd.set_frontier_outposts({s.site_id: (stg, "ironvein") for s in OUTPOST_SITES})
+                for cnt in (1, 2, 3, 4):
+                    pts = raider_world_positions(site, count=cnt)
+                    self.assertEqual(len(pts), cnt)
+                    for px, pz in pts:
+                        rx, rz = wd.resolve_collisions(px, pz, player_radius=0.36)
+                        self.assertLess(
+                            math.hypot(rx - px, rz - pz),
+                            0.05,
+                            f"{site.site_id} ({stg}, count={cnt}) blocks point {(px, pz)}",
+                        )
+
+        # Level scaling: solo brute > 2-foe avg > 4-foe avg
+        f1 = garrison_level_fractions(1)
+        f2 = garrison_level_fractions(2)
+        f4 = garrison_level_fractions(4)
+        self.assertGreater(sum(f1) / len(f1), sum(f2) / len(f2))
+        self.assertGreater(sum(f2) / len(f2), sum(f4) / len(f4))
+
+        # Status banner and reclamation chronicle surface the actual regional band label
+        fo = FrontierOutpostsSim(seed=13)
+        st = fo.state_for("badlands_pass")
+        st.stage = "sacked"
+        st.sacked_hours_left = 18.0
+        st.occupation_serial = 3
+        st.garrison_cleared = False
+        band = fo.garrison_band_for("badlands_pass")
+        self.assertIsNotNone(band)
+        self.assertIn(band.label, fo.status_banner_text("badlands_pass"))
+        reclaim_line = fo.note_player_reclaimed("badlands_pass")
+        self.assertIsNotNone(reclaim_line)
+        self.assertIn(band.label, reclaim_line)
+
+    def test_map_frontier_tug_of_war_slider_layout(self) -> None:
+        from ui.map_ui import frontier_tug_of_war_layout
+
+        # Raiders 4/6 -> 2/3 red, needle at 1/3
+        ef, cf, rf, nf, txt, _rgb = frontier_tug_of_war_layout(2, 0, 4)
+        self.assertAlmostEqual(ef + cf + rf, 1.0, places=6)
+        self.assertAlmostEqual(rf, 4.0 / 6.0, places=6)
+        self.assertAlmostEqual(nf, 2.0 / 6.0, places=6)
+        self.assertIn("Raider Ascendancy", txt)
+
+        # Contested 2-1-3 -> amber clash zone in the middle, needle centered in clash
+        ef2, cf2, rf2, nf2, txt2, _rgb2 = frontier_tug_of_war_layout(2, 1, 3)
+        self.assertAlmostEqual(ef2 + cf2 + rf2, 1.0, places=6)
+        self.assertAlmostEqual(cf2, 1.0 / 6.0, places=6)
+        self.assertAlmostEqual(nf2, 2.5 / 6.0, places=6)
+        self.assertIn("Contested", txt2)
+
+        # Explorers 5/6 -> Realm Secured, mostly blue
+        ef3, cf3, rf3, nf3, txt3, _rgb3 = frontier_tug_of_war_layout(5, 0, 1)
+        self.assertAlmostEqual(ef3, 5.0 / 6.0, places=6)
+        self.assertAlmostEqual(nf3, 5.0 / 6.0, places=6)
+        self.assertIn("Realm Secured", txt3)
+
+    def test_frontline_thresholds_waypoints_tenure_and_chronicle_wartable(self) -> None:
+        from core.frontier_outposts import ActiveSkirmish
+        from ui.history_book_ui import HistoryBookUI
+
+        fo = FrontierOutpostsSim(seed=21)
+
+        # 1. Realm Secured (>= 5/6 explorers): lower caravan risk, vendor discount, extended hearth buff
+        for idx, site in enumerate(OUTPOST_SITES):
+            st = fo.state_for(site.site_id)
+            st.skirmish = None
+            st.stage = "thriving_post" if idx < 5 else "raider_camp"
+            st.sponsor_guild = "ironvein" if idx < 5 else ""
+            st.held_hours = 72.0 if idx < 5 else 12.0
+        fx_sec = fo.frontline_effects()
+        self.assertEqual(fx_sec.tier, "realm_secured")
+        self.assertLess(fx_sec.vendor_price_mult, 1.0)
+        self.assertLess(fx_sec.caravan_risk_mult, 1.0)
+        self.assertGreater(fx_sec.hearth_buff_seconds, 120.0)
+        self.assertEqual(fo.tenure_days(OUTPOST_SITES[0].site_id), 3)
+
+        # 2. Waypoint gating: established uncontested forts allow travel; contested / hostile / bivouac block with reason
+        ok_tp, _ = fo.can_travel_to(OUTPOST_SITES[0].site_id)
+        self.assertTrue(ok_tp)
+        ok_raid, why_raid = fo.can_travel_to(OUTPOST_SITES[5].site_id)
+        self.assertFalse(ok_raid)
+        self.assertIn("reclaim", why_raid.lower())
+
+        fo.state_for(OUTPOST_SITES[1].site_id).stage = "bivouac"
+        ok_biv, why_biv = fo.can_travel_to(OUTPOST_SITES[1].site_id)
+        self.assertFalse(ok_biv)
+        self.assertIn("bolster", why_biv.lower())
+
+        fo.state_for(OUTPOST_SITES[2].site_id).skirmish = ActiveSkirmish(
+            kind="raid_assault", explorer_handles=("badlands_kade", "prairie_wren"), serial=9
+        )
+        ok_sk, why_sk = fo.can_travel_to(OUTPOST_SITES[2].site_id)
+        self.assertFalse(ok_sk)
+        self.assertIn("attack", why_sk.lower())
+
+        # 3. Frontier Crisis (>= 5/6 raiders): elevated caravan risk & wartime vendor surcharge
+        for idx, site in enumerate(OUTPOST_SITES):
+            st = fo.state_for(site.site_id)
+            st.skirmish = None
+            st.stage = "raider_camp" if idx < 5 else "waystation"
+            st.sponsor_guild = "" if idx < 5 else "greenhand"
+        fx_cri = fo.frontline_effects()
+        self.assertEqual(fx_cri.tier, "frontier_crisis")
+        self.assertGreater(fx_cri.vendor_price_mult, 1.0)
+        self.assertGreater(fx_cri.caravan_risk_mult, 1.0)
+
+        # 4. Persistence round-trip preserves held_hours tenure
+        blob = fo.to_dict()
+        fo2 = FrontierOutpostsSim(seed=99)
+        fo2.load_dict(blob)
+        self.assertAlmostEqual(
+            fo.state_for(OUTPOST_SITES[0].site_id).held_hours,
+            fo2.state_for(OUTPOST_SITES[0].site_id).held_hours,
+            places=2,
+        )
+
+        # 5. Chronicle Standings tab surfaces the Frontier War-Table & tenure lines
+        em = EmergenceManager(seed=21)
+        hb = HistoryBookUI()
+        hb._guilds = em.guilds
+        hb._frontier_outposts = fo
+        lines = [txt for txt, _rgb in hb._standings_lines()]
+        self.assertTrue(any("Frontier War-Table" in ln for ln in lines))
+        self.assertTrue(any(OUTPOST_SITES[0].name in ln for ln in lines))
+
+        # 6. Map side-panel active modifiers helper: debuffs in crisis, bonuses when secured, empty on stalemate
+        from ui.map_ui import frontier_active_modifiers
+
+        mods_cri = frontier_active_modifiers(fo)
+        self.assertEqual(len(mods_cri), 2)
+        self.assertTrue(all(not is_b for _, _, is_b in mods_cri))
+
+        for idx, site in enumerate(OUTPOST_SITES):
+            st = fo.state_for(site.site_id)
+            st.stage = "thriving_post" if idx < 3 else "raider_camp"
+        self.assertEqual(frontier_active_modifiers(fo), [])
+
+        for site in OUTPOST_SITES:
+            fo.state_for(site.site_id).stage = "thriving_post"
+        mods_sec = frontier_active_modifiers(fo)
+        self.assertEqual(len(mods_sec), 3)
+        self.assertTrue(all(is_b for _, _, is_b in mods_sec))
+
+    def test_five_tier_linear_progression_burndown_sabotage_and_zero_coplanar(self) -> None:
+        from core.frontier_outposts import ActiveSkirmish, war_spoils_bounty
+        from core.frontier_outposts_site import MAX_FORT_TIER, TIER_BUILD_HOURS
+        from core.frontier_skirmish import FrontierSkirmishSession
+
+        fo = FrontierOutpostsSim(seed=77)
+        site = OUTPOST_SITES[1]  # fen_causeway (starts bivouac T1)
+        st = fo.state_for(site.site_id)
+        st.stage = "bivouac"
+        st.tier = 1
+        st.build_hours = 0.0
+        st.control = 15.0
+        st.stage_cooldown_h = 0.0
+
+        # 1. Bolstering accelerates construction linearly all the way to Tier 5 Regional Citadel
+        inv = Inventory()
+        ore_id = f"min_{MINERAL_CATALOG[0].id}"
+        for _ in range(14):
+            inv.add_item(make_inventory_item(ore_id, quantity=BOLSTER_QTY))
+            ok, _msg, _cline = fo.bolster_from_inventory(site.site_id, inv)
+            self.assertTrue(ok)
+            if st.tier >= MAX_FORT_TIER:
+                break
+        self.assertEqual(st.tier, 5)
+        self.assertEqual(st.stage, "thriving_post")
+        self.assertEqual(st.visual_key()[2], 5)
+
+        # 2. Burn-down & reset: losing a Tier 5 Explorer Citadel burns it to Sacked -> Monster Tier 1
+        st.skirmish = ActiveSkirmish(kind="raid_assault", explorer_handles=("forest_rowan", "briar_wren"), serial=12)
+        res = fo.resolve_live_skirmish(site.site_id, explorers_won=False, player_helped=False)
+        self.assertIsNotNone(res)
+        self.assertIn("Tier 5", res[0])
+        self.assertEqual(st.stage, "sacked")
+        self.assertEqual(st.tier, 1)
+        self.assertEqual(st.build_hours, 0.0)
+        self.assertEqual(st.razed_from_tier, 5)
+
+        # 3. Monster side grows linearly to Tier 5 Warlord's Bastion over unbroken occupation
+        st.stage = "raider_camp"
+        st.tier = 1
+        st.build_hours = 0.0
+        st.stage_cooldown_h = 0.0
+        for _ in range(4):
+            st.build_hours = TIER_BUILD_HOURS[st.tier] + 2.0
+            st.stage_cooldown_h = 0.0
+            fo.tick_hours(1.0)
+        self.assertEqual(st.tier, 5)
+        self.assertTrue(fo.can_sabotage(site.site_id))
+
+        # 4. Sabotage weakens Tier 3-5 Monster stronghold and surfaces via interaction prompt
+        wd = WorldData(seed=77)
+        cx, cz = charter_world_pos(site)
+        ix = resolve_contextual_interaction(
+            zone="overworld",
+            px=cx,
+            py=float(sample_terrain_height(cx, cz)),
+            pz=cz,
+            facing_deg=0.0,
+            world_data=wd,
+            frontier_outposts=fo,
+        )
+        self.assertIsNotNone(ix)
+        self.assertIn("Sabotage", ix.label)
+        ok_sab, _sab_msg, sab_line = fo.sabotage_outpost(site.site_id)
+        self.assertTrue(ok_sab)
+        self.assertTrue(st.sabotaged)
+        self.assertIsNotNone(sab_line)
+
+        # 5. Reclaiming a Tier 5 Monster Bastion burns it down to Explorer T1 & yields top War-Spoils Bounty
+        reclaim_line = fo.note_player_reclaimed(site.site_id)
+        self.assertIsNotNone(reclaim_line)
+        self.assertIn("Tier 5", reclaim_line)
+        self.assertEqual(st.stage, "bivouac")
+        self.assertEqual(st.tier, 1)
+        self.assertEqual(st.razed_from_tier, 5)
+        cop, xp, deeds, stand = war_spoils_bounty(st.razed_from_tier)
+        self.assertGreaterEqual(cop, 400)
+        self.assertGreaterEqual(xp, 300)
+        self.assertGreater(deeds, 20.0)
+        self.assertGreaterEqual(stand, 5)
+
+        # 6. Persistence round-trip preserves tier, build_hours, sabotaged, razed_from_tier
+        st.tier = 4
+        st.build_hours = 390.5
+        st.sabotaged = True
+        blob = fo.to_dict()
+        fo2 = FrontierOutpostsSim(seed=77)
+        fo2.load_dict(blob)
+        st2 = fo2.state_for(site.site_id)
+        self.assertEqual(st2.tier, 4)
+        self.assertAlmostEqual(st2.build_hours, 390.5, places=1)
+        self.assertTrue(st2.sabotaged)
+        self.assertEqual(st2.razed_from_tier, 5)
+
+        # 7. Active Watchtower firing in live skirmish (T3 Explorer fort has 2 firing towers)
+        raider = spawn_monster("goblin", f"{OUTPOST_SPAWN_ID_PREFIX}sk~test~0", site.x, site.z - 2.0, y=0.0, level=5)
+        sess = FrontierSkirmishSession(site, 1, [], [raider], fort_tier=3, fort_faction="explorers")
+        self.assertEqual(len(sess._tower_cds), 2)
+        for _ in range(50):
+            sess.step(0.05, world_data=wd, player_pos=(site.x, site.z - 2.0))
+        self.assertTrue(len(sess.projectiles) > 0 or raider.hp < raider.max_hp)
+
+        # 8. Zero OBB coplanar Z-fighting across ALL 5 Monster tiers & ALL 5 Explorer tiers x 6 guilds!
+        for t in range(1, MAX_FORT_TIER + 1):
+            hits_m = _obb_coplanar_violations(outpost_stage_boxes("raider_camp", "", t))
+            self.assertEqual(hits_m, [], f"Coplanar hits in raider_camp T{t}: {hits_m[:2]}")
+        for g in GUILD_SPECS:
+            for stg, tiers in (("bivouac", (1,)), ("waystation", (2, 3)), ("thriving_post", (4, 5)), ("sacked", (1,))):
+                for t in tiers:
+                    hits_e = _obb_coplanar_violations(outpost_stage_boxes(stg, g.guild_id, t))
+                    self.assertEqual(hits_e, [], f"Coplanar hits in {stg} ({g.guild_id}) T{t}: {hits_e[:2]}")
+
 
 if __name__ == "__main__":
     unittest.main()

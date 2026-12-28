@@ -147,6 +147,114 @@ def _tomb_paver_grid(
             add_box((xc, 0.5 * (yb + yt), zc), (max(0.10, seg_w - gap), yt - yb, max(0.10, pz - gap)), shades[sh_i])
 
 
+def _tomb_textured_rock_slab(
+    add_box: BoxEmitter,
+    center: tuple[float, float, float],
+    scale: tuple[float, float, float],
+    core_rgb: tuple[int, int, int],
+    shades: tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]],
+    seed_tag: int,
+    *,
+    rot_x: float = 0.0,
+    rot_y: float = 0.0,
+    rot_z: float = 0.0,
+    faces: tuple[str, ...] = ("+y", "+z", "+x", "-x"),
+    grid_x: int = 3,
+    grid_y: int = 2,
+    grid_z: int = 3,
+    gap: float = 0.036,
+    edge_inset: float = 0.055,
+    d_out_std: float = 0.028,
+    d_out_boss: float = 0.058,
+) -> None:
+    """Emit a recessed dark rock core wrapped with staggered stratified stone relief on exposed faces.
+
+    Uses the exact Ursina/Panda3D Euler rotation matrix (`Ry(rot_y) @ Rx(rot_x) @ Rz(rot_z)`) so every
+    relief slab stays strictly parallel to its host boulder face with zero coplanar Z-fighting.
+    """
+    cx, cy, cz = center
+    sx, sy, sz = scale
+    add_box((cx, cy, cz), (sx, sy, sz), core_rgb, rot_x=rot_x, rot_y=rot_y, rot_z=rot_z)
+
+    rx, ry, rz = math.radians(rot_x), math.radians(rot_y), math.radians(rot_z)
+    cxr, sxr = math.cos(rx), math.sin(rx)
+    cyr, syr = math.cos(ry), math.sin(ry)
+    czr, szr = math.cos(rz), math.sin(rz)
+    # R = Ry @ Rx @ Rz
+    r00 = cyr * czr + syr * sxr * szr
+    r01 = -cyr * szr + syr * sxr * czr
+    r02 = syr * cxr
+    r10 = cxr * szr
+    r11 = cxr * czr
+    r12 = -sxr
+    r20 = -syr * czr + cyr * sxr * szr
+    r21 = syr * szr + cyr * sxr * czr
+    r22 = cyr * cxr
+
+    def _to_world(lx: float, ly: float, lz: float) -> tuple[float, float, float]:
+        return (
+            cx + r00 * lx + r01 * ly + r02 * lz,
+            cy + r10 * lx + r11 * ly + r12 * lz,
+            cz + r20 * lx + r21 * ly + r22 * lz,
+        )
+
+    hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+    d_in = 0.014
+
+    # Map each face name -> (axis_idx, sign, u_span, v_span, n_rows, n_cols)
+    face_defs = {
+        "+y": (1, 1.0, sx - 2.0 * edge_inset, sz - 2.0 * edge_inset, grid_z, grid_x),
+        "-y": (1, -1.0, sx - 2.0 * edge_inset, sz - 2.0 * edge_inset, grid_z, grid_x),
+        "+z": (2, 1.0, sx - 2.0 * edge_inset, sy - 2.0 * edge_inset, grid_y, grid_x),
+        "-z": (2, -1.0, sx - 2.0 * edge_inset, sy - 2.0 * edge_inset, grid_y, grid_x),
+        "+x": (0, 1.0, sz - 2.0 * edge_inset, sy - 2.0 * edge_inset, grid_y, grid_z),
+        "-x": (0, -1.0, sz - 2.0 * edge_inset, sy - 2.0 * edge_inset, grid_y, grid_z),
+    }
+    half_ext = (hx, hy, hz)
+
+    for f_idx, fname in enumerate(faces):
+        fdef = face_defs.get(fname)
+        if fdef is None:
+            continue
+        ax, sgn, u_span, v_span, n_rows, n_cols = fdef
+        if u_span <= gap * 2.0 or v_span <= gap * 2.0 or n_rows <= 0 or n_cols <= 0:
+            continue
+        row_h = v_span / float(n_rows)
+        col_w = u_span / float(n_cols)
+        v0 = -0.5 * v_span
+        u0 = -0.5 * u_span
+        for r in range(n_rows):
+            vc = v0 + (r + 0.5) * row_h
+            is_odd = (r % 2 == 1) and n_cols > 1
+            wts = ([0.5] + [1.0] * (n_cols - 1) + [0.5]) if is_odd else ([1.0] * n_cols)
+            u_cur = u0
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                sw = wt * col_w
+                uc = u_cur + 0.5 * sw
+                u_cur += sw
+                sh_i = (seed_tag * 17 + f_idx * 13 + r * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((r + c_i) % 2)) % 4
+                prev_sh = sh_i
+                bossed = ((seed_tag * 5 + f_idx * 3 + r * 7 + c_i * 9) % 4 == 1)
+                d_out = d_out_boss if bossed else d_out_std
+                thick = d_in + d_out
+                nc = sgn * (half_ext[ax] + 0.5 * (d_out - d_in))
+                bu = max(0.10, sw - gap)
+                bv = max(0.10, row_h - gap)
+                if ax == 1:  # ±Y face: u=X, v=Z
+                    lx, ly, lz = uc, nc, vc
+                    ts = (bu, thick, bv)
+                elif ax == 2:  # ±Z face: u=X, v=Y
+                    lx, ly, lz = uc, vc, nc
+                    ts = (bu, bv, thick)
+                else:  # ±X face: u=Z, v=Y
+                    lx, ly, lz = nc, vc, uc
+                    ts = (thick, bv, bu)
+                add_box(_to_world(lx, ly, lz), ts, shades[sh_i], rot_x=rot_x, rot_y=rot_y, rot_z=rot_z)
+
+
 def exterior_solid_footprints(emit: Callable[..., None], **kwargs: Any) -> list[tuple[float, float, float, float, float]]:
     """Walk-blocking footprints `(local_x, local_z, half_x, half_z, rot_y)` derived from an exterior builder.
 
@@ -968,6 +1076,9 @@ def emit_smugglers_grotto_exterior(add_box: BoxEmitter) -> None:
 
     cliff_shades = (hill_rock, (136, 130, 120), (98, 96, 94), hill_sand)
     sand_shades = (hill_sand, hill_buff, (158, 142, 116), (186, 170, 140))
+    rock_core = (86, 82, 76)
+    wet_core = (40, 48, 52)
+    wet_shades = (cliff_wet, (76, 88, 92), (50, 62, 66), (86, 96, 98))
 
     # 1. Stratified Multi-Layer Sea-Cliff Arch, Staggered Bluff Cheeks & Wet Tidal Ledges
     for c_i, sgn_c in enumerate((-1.0, 1.0)):
@@ -983,10 +1094,31 @@ def emit_smugglers_grotto_exterior(add_box: BoxEmitter) -> None:
             n_rows=5, n_cols=3, shades=cliff_shades, seed_tag=152 + c_i,
             gap_u=0.036, gap_y=0.030, d_out_std=0.032, d_out_boss=0.068,
         )
-        # Wave-washed dark tidal basalt base strata
-        add_box((sgn_c * 2.72, 0.56, 1.95), (2.16, 1.12, 2.30), cliff_wet, rot_y=sgn_c * 8.0)
-        add_box((sgn_c * 5.05, 1.48, 0.50), (3.10, 3.00, 4.20), hill_sand, rot_y=sgn_c * 16.0, rot_z=sgn_c * -18.0)
-        add_box((sgn_c * 5.20, 2.92, 0.35), (2.20, 0.64, 3.10), hill_buff, rot_y=sgn_c * 16.0)
+        # Wave-washed dark tidal basalt base strata (textured wet-stone blocks)
+        _tomb_textured_rock_slab(
+            add_box, (sgn_c * 2.72, 0.56, 1.95), (2.16, 1.12, 2.30),
+            wet_core, wet_shades, seed_tag=170 + c_i,
+            rot_y=sgn_c * 8.0, faces=("+y", "+z", "+x", "-x"),
+            grid_x=2, grid_y=2, grid_z=2, gap=0.032, edge_inset=0.050,
+            d_out_std=0.024, d_out_boss=0.048,
+        )
+        # Flanking sea-cliff boulders & upper sandstone ledges (stratified rock relief)
+        _tomb_textured_rock_slab(
+            add_box, (sgn_c * 5.05, 1.48, 0.50), (3.10, 3.00, 4.20),
+            rock_core, cliff_shades, seed_tag=174 + c_i,
+            rot_y=sgn_c * 16.0, rot_z=sgn_c * -18.0,
+            faces=("+y", "+z", "-z", "+x", "-x"),
+            grid_x=3, grid_y=3, grid_z=4, gap=0.040, edge_inset=0.065,
+            d_out_std=0.032, d_out_boss=0.068,
+        )
+        _tomb_textured_rock_slab(
+            add_box, (sgn_c * 5.20, 2.95, 0.35), (2.20, 0.64, 3.10),
+            rock_core, sand_shades, seed_tag=178 + c_i,
+            rot_y=sgn_c * 16.0,
+            faces=("+y", "+z", "-z", "+x", "-x"),
+            grid_x=2, grid_y=1, grid_z=3, gap=0.036, edge_inset=0.050,
+            d_out_std=0.026, d_out_boss=0.052,
+        )
     # Stratified limestone over-arch brow & sandy dune crown
     add_box((0.0, 5.05, 0.44), (8.16, 1.65, 5.04), hill_mortar)
     _tomb_ashlar_panel(
@@ -994,8 +1126,28 @@ def emit_smugglers_grotto_exterior(add_box: BoxEmitter) -> None:
         n_rows=2, n_cols=6, shades=sand_shades, seed_tag=156,
         gap_u=0.040, gap_y=0.030, d_out_std=0.034, d_out_boss=0.072,
     )
-    add_box((-1.55, 6.24, -0.35), (5.10, 1.18, 4.20), hill_sand, rot_x=14.0, rot_z=6.0)
-    add_box((1.95, 6.08, -0.65), (4.70, 1.12, 3.90), hill_buff, rot_x=16.0, rot_z=-7.0)
+    for b_i, sgn_b in enumerate((-1.0, 1.0)):
+        _tomb_ashlar_panel(
+            add_box, "x", sgn_b * 4.08, sgn_b, -1.96, 2.84, 4.30, 5.78,
+            n_rows=2, n_cols=4, shades=cliff_shades, seed_tag=158 + b_i,
+            gap_u=0.038, gap_y=0.030, d_out_std=0.032, d_out_boss=0.064,
+        )
+    _tomb_textured_rock_slab(
+        add_box, (-1.55, 6.24, -0.35), (5.10, 1.18, 4.20),
+        rock_core, cliff_shades, seed_tag=182,
+        rot_x=14.0, rot_z=6.0,
+        faces=("+y", "+z", "-z", "+x", "-x"),
+        grid_x=4, grid_y=2, grid_z=3, gap=0.042, edge_inset=0.060,
+        d_out_std=0.030, d_out_boss=0.064,
+    )
+    _tomb_textured_rock_slab(
+        add_box, (1.95, 6.08, -0.65), (4.70, 1.12, 3.90),
+        rock_core, sand_shades, seed_tag=184,
+        rot_x=16.0, rot_z=-7.0,
+        faces=("+y", "+z", "-z", "+x", "-x"),
+        grid_x=4, grid_y=2, grid_z=3, gap=0.042, edge_inset=0.060,
+        d_out_std=0.030, d_out_boss=0.064,
+    )
 
     # Hanging sea-kelp drapes, calcareous barnacles & reef coral clinging to the wet cliff face
     for kx, ky, kh in ((-2.15, 4.18, 1.75), (-1.45, 4.32, 1.18), (1.50, 4.24, 1.48), (2.28, 3.96, 1.85)):

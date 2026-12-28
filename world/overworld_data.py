@@ -2176,12 +2176,18 @@ class WorldData:
 
     def set_frontier_outposts(
         self,
-        snapshot: dict[str, tuple[str, str]],
+        snapshot: dict[str, tuple[str, ...]],
         active_campfires: list[tuple[float, float, float]] | tuple[tuple[float, float, float], ...] = (),
     ) -> None:
-        """Register stage-matched solid box colliders and friendly hearth campfires for the 6 frontier outposts."""
+        """Register stage- and tier-matched solid box colliders and friendly hearth campfires for the 6 frontier outposts."""
+        def _stg_tier(sid: str) -> tuple[str, int]:
+            v = snapshot.get(sid, ("bivouac", "", 1))
+            stg = str(v[0])
+            tier = int(v[2]) if len(v) >= 3 else 1
+            return stg, tier
+
         key = (
-            tuple((site.site_id, snapshot.get(site.site_id, ("bivouac", ""))[0]) for site in OUTPOST_SITES),
+            tuple((site.site_id, *_stg_tier(site.site_id)) for site in OUTPOST_SITES),
             tuple(active_campfires),
         )
         if key == getattr(self, "_frontier_outpost_key", None):
@@ -2191,8 +2197,8 @@ class WorldData:
         self._frontier_outpost_key = key
         boxes = []
         for site in OUTPOST_SITES:
-            stg = snapshot.get(site.site_id, ("bivouac", ""))[0]
-            for bspec in stage_collider_boxes(site, stg):
+            stg, tier = _stg_tier(site.site_id)
+            for bspec in stage_collider_boxes(site, stg, tier):
                 boxes.append(self.add_box_collider(*bspec))
         self._frontier_outpost_boxes = boxes
         self._outpost_campfires = list(active_campfires)

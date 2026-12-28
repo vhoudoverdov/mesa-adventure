@@ -836,7 +836,6 @@ _PERSONALITY_LINES: dict[str, tuple[str, ...]] = {
     "hype": (
         "yo have you seen how huge this world got?! #dungeon# next on my list!!",
         "let's gooo! heard #faire_chatter#—gotta check that out!",
-        "wild rumor on the trail: #dungeon_sighting#!!",
     ),
     "zen": (
         "as Brother Aldric says, steady steps carry you safely past #dungeon#",

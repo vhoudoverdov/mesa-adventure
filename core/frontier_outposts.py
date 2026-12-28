@@ -23,11 +23,21 @@ from core.frontier_outposts_site import (
     ESTABLISHED_OUTPOST_STAGES,
     FRIENDLY_OUTPOST_STAGES,
     HOSTILE_OUTPOST_STAGES,
+    MAX_FORT_TIER,
+    OUTPOST_ADJACENCY,
     OUTPOST_SITE_BY_ID,
     OUTPOST_SITES,
     OUTPOST_STAGES,
     STAGE_PRETTY,
+    TIER_BUILD_HOURS,
+    GarrisonBand,
     OutpostSiteSpec,
+    next_building_label,
+    next_tier_progress,
+    outpost_tier_title,
+    pick_garrison_band,
+    pick_skirmish_raiders,
+    tier_for_build_hours,
 )
 from core.guilds import GUILD_BY_ID, GUILD_SPECS
 from core.virtual_explorers import rhythm_factor
@@ -42,11 +52,28 @@ MAX_STEPS_PER_TICK: int = 120
 
 BOLSTER_QTY: int = 2
 BOLSTER_PROSPERITY: float = 18.0
+BOLSTER_BUILD_HOURS: float = 48.0
 BOLSTER_DEEDS: float = 15.0
 BOLSTER_STANDING: int = 3
 BOLSTER_XP: int = 45
 RECLAIM_DEEDS: float = 18.0
 RECLAIM_STANDING: int = 4
+SABOTAGE_XP: int = 65
+SABOTAGE_DEEDS: float = 16.0
+SABOTAGE_STANDING: int = 3
+
+
+def war_spoils_bounty(razed_tier: int) -> tuple[int, int, float, int]:
+    """Return `(copper, xp, deeds, standing)` bounty for razing a Monster fort of `razed_tier` (1..5)."""
+    t = max(1, min(MAX_FORT_TIER, int(razed_tier)))
+    table: dict[int, tuple[int, int, float, int]] = {
+        1: (0, 0, 0.0, 0),
+        2: (65, 55, 8.0, 2),
+        3: (140, 110, 14.0, 3),
+        4: (260, 190, 22.0, 5),
+        5: (450, 320, 35.0, 8),
+    }
+    return table[t]
 
 _DEFAULT_STAGE_CONTROL: dict[str, float] = {
     "raider_camp": -62.0,
@@ -120,6 +147,21 @@ class ActiveSkirmish:
         return cls(kind=kind, explorer_handles=handles, hours_left=h_left, serial=serial)
 
 
+@dataclass(frozen=True)
+class FrontlineEffects:
+    """Realm-wide consequences of the Frontier Outposts faction tug-of-war."""
+
+    tier: str                    # "realm_secured" | "explorer_advantage" | "stalemate" | "raider_ascendancy" | "frontier_crisis"
+    label: str
+    explorers_held: int
+    contested: int
+    raiders_held: int
+    caravan_risk_mult: float
+    vendor_price_mult: float
+    hearth_buff_seconds: float
+    summary: str
+
+
 @dataclass
 class OutpostState:
     site_id: str
@@ -138,13 +180,22 @@ class OutpostState:
     skirmish: ActiveSkirmish | None = None
     skirmish_cooldown_h: float = 0.0
     flips: int = 0
+    held_hours: float = 0.0
+    tier: int = 1                          # 1..5 linear Warcraft-style faction building progression
+    build_hours: float = 0.0               # cumulative construction/entrenchment hours in current ownership
+    sabotaged: bool = False                # True when player sabotaged a T3-T5 Monster altar/pen
+    razed_from_tier: int = 0               # tier burned down on last flip (for ruins, spoils, Chronicle)
 
     def sync_prosperity(self) -> None:
         self.control = round(max(-100.0, min(100.0, float(self.control))), 2)
         self.prosperity = _control_to_prosperity(self.control)
+        self.tier = max(1, min(MAX_FORT_TIER, int(self.tier)))
+        self.build_hours = round(max(0.0, float(self.build_hours)), 2)
 
-    def visual_key(self) -> tuple[str, str]:
-        return (self.stage, self.sponsor_guild if self.stage in ("waystation", "thriving_post", "sacked") else "")
+    def visual_key(self) -> tuple[str, str, int]:
+        guild = self.sponsor_guild if self.stage in ("waystation", "thriving_post", "sacked") else ""
+        t = 1 if self.stage == "sacked" else max(1, min(MAX_FORT_TIER, int(self.tier)))
+        return (self.stage, guild, t)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -162,7 +213,14 @@ class OutpostState:
             "rd": int(self.ration_claimed_day),
             "scd": round(max(0.0, self.skirmish_cooldown_h), 2),
             "fl": int(self.flips),
+            "hh": round(max(0.0, self.held_hours), 2),
+            "tr": int(max(1, min(MAX_FORT_TIER, self.tier))),
+            "bh": round(max(0.0, self.build_hours), 2),
         }
+        if self.sabotaged:
+            out["sb"] = True
+        if self.razed_from_tier > 0:
+            out["rt"] = int(self.razed_from_tier)
         if self.skirmish is not None:
             out["sk"] = self.skirmish.to_dict()
         return out
@@ -189,6 +247,15 @@ class OutpostState:
             # Backwards compatibility for pre-control saves
             old_pr = max(0.0, min(100.0, float(data.get("pr", 50.0))))
             ctrl = max(-100.0, min(100.0, old_pr * 2.0 - 100.0))
+        hh = max(0.0, float(data.get("hh", 0.0)))
+        if "tr" in data:
+            tier = max(1, min(MAX_FORT_TIER, int(data.get("tr", 1))))
+        else:
+            tier = 4 if st == "thriving_post" else (2 if st == "waystation" else 1)
+        if "bh" in data:
+            bh = max(0.0, float(data.get("bh", 0.0)))
+        else:
+            bh = max(hh, TIER_BUILD_HOURS[tier - 1])
         obj = cls(
             site_id=site.site_id,
             stage=st,
@@ -206,6 +273,11 @@ class OutpostState:
             skirmish=ActiveSkirmish.from_dict(data.get("sk")),
             skirmish_cooldown_h=max(0.0, float(data.get("scd", 0.0))),
             flips=max(0, int(data.get("fl", 0))),
+            held_hours=hh,
+            tier=tier,
+            build_hours=bh,
+            sabotaged=bool(data.get("sb", False)),
+            razed_from_tier=max(0, min(MAX_FORT_TIER, int(data.get("rt", 0)))),
         )
         obj.sync_prosperity()
         return obj
@@ -219,6 +291,9 @@ class OutpostState:
             gc[sg] = 32.0
         jitter = ((_crc(f"init|{seed}|{site.site_id}") % 9) - 4) * 2.0
         ctrl = max(-92.0, min(92.0, _DEFAULT_STAGE_CONTROL[st] + jitter))
+        init_tier = 4 if st == "thriving_post" else (2 if st == "waystation" else 1)
+        init_hh = float(24 + (_crc(f"hh|{seed}|{site.site_id}") % 72)) if st in ESTABLISHED_OUTPOST_STAGES else 0.0
+        init_bh = max(init_hh, TIER_BUILD_HOURS[init_tier - 1])
         return cls(
             site_id=site.site_id,
             stage=st,
@@ -231,6 +306,9 @@ class OutpostState:
             occupation_serial=1,
             garrison_cleared=(st not in HOSTILE_OUTPOST_STAGES),
             skirmish_cooldown_h=float(_crc(f"scd|{seed}|{site.site_id}") % 6),
+            held_hours=init_hh,
+            tier=init_tier,
+            build_hours=init_bh,
         )
 
 
@@ -257,8 +335,8 @@ class FrontierOutpostsSim:
     def state_for(self, site_id: str) -> OutpostState:
         return self.states[site_id]
 
-    def visual_snapshot(self) -> dict[str, tuple[str, str]]:
-        """Compact `{site_id: (stage, visual_guild)}` snapshot for `WorldScene` & `WorldData` syncs."""
+    def visual_snapshot(self) -> dict[str, tuple[str, str, int]]:
+        """Compact `{site_id: (stage, visual_guild, tier)}` snapshot for `WorldScene` & `WorldData` syncs."""
         return {sid: st.visual_key() for sid, st in self.states.items()}
 
     def active_skirmish_sites(self) -> list[tuple[OutpostSiteSpec, OutpostState]]:
@@ -282,6 +360,88 @@ class FrontierOutpostsSim:
             else:
                 rai_n += 1
         return exp_n, con_n, rai_n
+
+    def frontline_effects(self) -> FrontlineEffects:
+        """Compute realm-wide trade, caravan, and hearth-buff effects from current fort control."""
+        exp_n, con_n, rai_n = self.frontline_counts()
+        total = max(1, exp_n + con_n + rai_n)
+        if exp_n >= 5:
+            return FrontlineEffects(
+                tier="realm_secured",
+                label=f"Realm Secured ({exp_n}/{total})",
+                explorers_held=exp_n,
+                contested=con_n,
+                raiders_held=rai_n,
+                caravan_risk_mult=0.80,
+                vendor_price_mult=0.92,
+                hearth_buff_seconds=180.0,
+                summary="Safe roads (-20% ambush risk) · Town vendors -8% · Extended Hearth Vigor",
+            )
+        if exp_n == 4:
+            return FrontlineEffects(
+                tier="explorer_advantage",
+                label=f"Explorer Advantage ({exp_n}/{total})",
+                explorers_held=exp_n,
+                contested=con_n,
+                raiders_held=rai_n,
+                caravan_risk_mult=0.92,
+                vendor_price_mult=0.96,
+                hearth_buff_seconds=150.0,
+                summary="Steady trade corridors (-8% ambush risk) · Town vendors -4%",
+            )
+        if rai_n >= 5:
+            return FrontlineEffects(
+                tier="frontier_crisis",
+                label=f"Frontier Crisis ({rai_n}/{total} Raiders)",
+                explorers_held=exp_n,
+                contested=con_n,
+                raiders_held=rai_n,
+                caravan_risk_mult=1.32,
+                vendor_price_mult=1.12,
+                hearth_buff_seconds=120.0,
+                summary="Roads perilous (+32% ambush risk) · Wartime scarcity (+12% vendor prices)",
+            )
+        if rai_n == 4:
+            return FrontlineEffects(
+                tier="raider_ascendancy",
+                label=f"Raider Ascendancy ({rai_n}/{total})",
+                explorers_held=exp_n,
+                contested=con_n,
+                raiders_held=rai_n,
+                caravan_risk_mult=1.18,
+                vendor_price_mult=1.06,
+                hearth_buff_seconds=120.0,
+                summary="Raiders emboldened (+18% ambush risk) · Supply surcharge (+6% vendor prices)",
+            )
+        return FrontlineEffects(
+            tier="stalemate",
+            label="Frontline Contested" if con_n > 0 else f"Frontier Stalemate ({exp_n}-{rai_n})",
+            explorers_held=exp_n,
+            contested=con_n,
+            raiders_held=rai_n,
+            caravan_risk_mult=1.0,
+            vendor_price_mult=1.0,
+            hearth_buff_seconds=120.0,
+            summary="Even tug-of-war · Every fort held or lost shifts realm trade",
+        )
+
+    def can_travel_to(self, site_id: str) -> tuple[bool, str]:
+        """True when `site_id` is an uncontested established fort (`waystation` / `thriving_post`) usable as a map waypoint."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None:
+            return False, "Unknown frontier outpost."
+        if st.skirmish is not None:
+            return False, f"{site.name} is under attack — ride out to join the skirmish!"
+        if st.stage in HOSTILE_OUTPOST_STAGES:
+            return False, f"{site.name} is held by raiders — reclaim it to unlock its map waypoint."
+        if st.stage not in ESTABLISHED_OUTPOST_STAGES:
+            return False, f"{site.name} is only a bivouac — bolster it into a Waystation to unlock its map waypoint."
+        return True, ""
+
+    def tenure_days(self, site_id: str) -> int:
+        st = self.states.get(site_id)
+        return int(max(0.0, st.held_hours) // 24.0) if st is not None else 0
 
     def active_campfires(self, height_fn: Any) -> list[tuple[float, float, float]]:
         """World `(x, y, z)` hearth campfires for all currently friendly (`bivouac`/`waystation`/`thriving_post`) sites."""
@@ -318,23 +478,55 @@ class FrontierOutpostsSim:
             and not st.garrison_cleared
         )
 
+    def garrison_band_for(self, site_id: str) -> GarrisonBand | None:
+        """Return the deterministic regional occupying band (1..4 foes) for a hostile `site_id`, or None."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None or st.stage not in HOSTILE_OUTPOST_STAGES:
+            return None
+        return pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=st.tier)
+
+    def skirmish_band_for(self, site_id: str) -> GarrisonBand | None:
+        """Return the deterministic regional raiding party (2..4 foes) for an active skirmish at `site_id`."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None or st.skirmish is None:
+            return None
+        return pick_skirmish_raiders(
+            site,
+            serial=st.skirmish.serial,
+            n_explorers=len(st.skirmish.explorer_handles),
+            seed=self._seed,
+            tier=st.tier,
+        )
+
     # --- Caravan couplings -----------------------------------------------------------------------------------
     def caravan_risk_multiplier(self, route_id: str) -> float:
-        """Scale caravan ambush probability along `route_id` from linked frontier outpost security."""
-        mult = 1.0
+        """Scale caravan ambush probability along `route_id` from linked frontier outposts and realm-wide balance."""
+        mult = self.frontline_effects().caravan_risk_mult
         for site in OUTPOST_SITES:
             if route_id not in site.caravan_route_ids:
                 continue
             ost = self.states[site.site_id]
             if ost.skirmish is not None:
                 mult *= 1.18
-            elif ost.stage == "thriving_post":
-                mult *= 0.65
-            elif ost.stage == "waystation":
-                mult *= 0.80
+            elif ost.stage in FRIENDLY_OUTPOST_STAGES:
+                if ost.tier >= 5:
+                    mult *= 0.58
+                elif ost.tier == 4 or ost.stage == "thriving_post":
+                    mult *= 0.65
+                elif ost.tier == 3:
+                    mult *= 0.74
+                elif ost.tier == 2 or ost.stage == "waystation":
+                    mult *= 0.80
             elif ost.stage in HOSTILE_OUTPOST_STAGES:
-                mult *= 1.14
-        return max(0.50, min(1.30, mult))
+                if ost.tier >= 5 and not ost.sabotaged:
+                    mult *= 1.28
+                elif ost.tier >= 4 and not ost.sabotaged:
+                    mult *= 1.22
+                else:
+                    mult *= 1.18
+        return max(0.45, min(1.45, mult))
 
     def note_caravan_outcome(self, route_id: str, *, ambushed: bool) -> list[tuple[str, str, int]]:
         """Feed a completed or ambushed Trade Caravan back into linked frontier outposts."""
@@ -393,6 +585,8 @@ class FrontierOutpostsSim:
 
         if explorers_won:
             was_hostile = st.stage in HOSTILE_OUTPOST_STAGES
+            prev_tier = st.tier
+            prev_title = outpost_tier_title(st.stage, prev_tier, site.primary_biome)
             st.control = min(100.0, max(14.0, st.control + 32.0))
             st.raid_pressure = 8.0
             st.garrison_cleared = True
@@ -407,46 +601,69 @@ class FrontierOutpostsSim:
                 )
                 st.guild_contrib[gid] = st.guild_contrib.get(gid, 0.0) + 18.0
             if was_hostile:
+                # Burn down the monster stronghold and restart Explorer progression at Tier 1 Bivouac!
                 st.flips += 1
-                st.stage = "waystation" if st.control >= 34.0 else "bivouac"
-                if st.stage == "waystation":
-                    st.sponsor_guild = self._pick_sponsor_guild(site, st)
-                else:
-                    st.sponsor_guild = ""
+                st.razed_from_tier = prev_tier
+                st.tier = 1
+                st.build_hours = 0.0
+                st.held_hours = 0.0
+                st.sabotaged = False
+                st.stage = "bivouac"
+                st.sponsor_guild = ""
                 st.sync_prosperity()
-                line = f"In a fierce skirmish, {who} drove the raiders from {site.name} and reclaimed the crossroads!"
-                self._remember(f"{who} fought off the raiders and retook {site.name}")
+                if prev_tier >= 2:
+                    line = (
+                        f"In a fierce skirmish, {who} put the Tier {prev_tier} {prev_title} at {site.name} "
+                        f"to the torch and pitched a fresh Explorer bivouac!"
+                    )
+                    self._remember(f"{who} burned down the Tier {prev_tier} {prev_title} at {site.name}")
+                else:
+                    line = f"In a fierce skirmish, {who} drove the raiders from {site.name} and reclaimed the crossroads!"
+                    self._remember(f"{who} fought off the raiders and retook {site.name}")
                 return line, 2
             st.sync_prosperity()
             gname = GUILD_BY_ID[st.sponsor_guild].name if st.sponsor_guild in GUILD_BY_ID else "the frontier scouts"
-            line = f"Defenders ({who}) repelled a raider assault at {site.name}, keeping {gname}'s post standing!"
+            line = f"Defenders ({who}) repelled a raider assault at {site.name}, keeping {gname}'s {prev_title} standing!"
             self._remember(f"{who} held {site.name} against a raider attack")
             return line, 1
 
         # Raiders won the skirmish!
         was_friendly = st.stage in FRIENDLY_OUTPOST_STAGES
+        prev_tier = st.tier
+        prev_title = outpost_tier_title(st.stage, prev_tier, site.primary_biome)
         st.control = max(-100.0, min(-24.0, st.control - 32.0))
         st.raid_pressure = 12.0
         st.occupation_serial += 1
         st.garrison_cleared = False
         st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
         if was_friendly:
+            prev_days = int(max(0.0, st.held_hours) // 24.0)
             st.flips += 1
-            if st.stage in ESTABLISHED_OUTPOST_STAGES:
-                prev_label = "stone post" if st.stage == "thriving_post" else "timber waystation"
+            st.razed_from_tier = prev_tier
+            st.tier = 1
+            st.build_hours = 0.0
+            st.held_hours = 0.0
+            st.sabotaged = False
+            if st.stage in ESTABLISHED_OUTPOST_STAGES or prev_tier >= 2:
                 gname = GUILD_BY_ID[st.sponsor_guild].name if st.sponsor_guild in GUILD_BY_ID else "the frontier wardens"
                 st.stage = "sacked"
                 st.sacked_hours_left = SACKED_DURATION_HOURS
                 st.sync_prosperity()
-                line = f"Raiders broke through {who} at {site.name}, leaving {gname}'s {prev_label} smoldering!"
-                self._remember(f"raiders overran {site.name} after driving back {who}")
+                gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=1)
+                tenure_prefix = f"After {prev_days} days under {gname}, r" if prev_days >= 2 else "R"
+                line = (
+                    f"{tenure_prefix}aiders ({gband.label}) broke through {who} at {site.name}, "
+                    f"burning {gname}'s Tier {prev_tier} {prev_title} to the ground!"
+                )
+                self._remember(f"{gband.label} burned down the Tier {prev_tier} {prev_title} at {site.name}")
                 return line, 2
             st.stage = "raider_camp"
             st.sponsor_guild = ""
             st.sacked_hours_left = 0.0
             st.sync_prosperity()
-            line = f"Raiders routed {who} at {site.name} and erected spiked barricades across the road!"
-            self._remember(f"raiders drove {who} out of {site.name}")
+            gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=1)
+            line = f"Raiders ({gband.label}) routed {who} at {site.name} and erected spiked barricades across the road!"
+            self._remember(f"{gband.label} drove {who} out of {site.name}")
             return line, 2
 
         st.sync_prosperity()
@@ -455,12 +672,18 @@ class FrontierOutpostsSim:
         return line, 1
 
     def note_player_reclaimed(self, site_id: str) -> str | None:
-        """Reclaim a non-skirmish overrun or sacked outpost immediately when the player clears its garrison."""
+        """Reclaim a non-skirmish overrun or sacked outpost immediately when the player clears its garrison.
+
+        Burns down any Monster Tier 1-5 structures (`razed_from_tier = prev_tier`) and resets to Explorer Tier 1.
+        """
         site = OUTPOST_SITE_BY_ID.get(site_id)
         st = self.states.get(site_id)
         if site is None or st is None or st.stage not in HOSTILE_OUTPOST_STAGES:
             return None
         was_sacked = st.stage == "sacked"
+        prev_tier = st.tier
+        prev_title = outpost_tier_title(st.stage, prev_tier, site.primary_biome)
+        gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=prev_tier)
         st.skirmish = None
         st.garrison_cleared = True
         st.stage = "bivouac"
@@ -470,21 +693,62 @@ class FrontierOutpostsSim:
         st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
         st.skirmish_cooldown_h = max(st.skirmish_cooldown_h, 12.0)
         st.flips += 1
+        st.razed_from_tier = prev_tier
+        st.tier = 1
+        st.build_hours = 0.0
+        st.held_hours = 0.0
+        st.sabotaged = False
         if not was_sacked:
             st.sponsor_guild = ""
         st.sync_prosperity()
-        verb = "drove the raiders out of the smoldering ruins at" if was_sacked else "cleared the raider camp at"
-        line = f"You {verb} {site.name}, allowing surveyors to pitch a new frontier bivouac."
-        self._remember(f"someone cleared the raiders out of {site.name} and raised a fresh bivouac")
+        if not was_sacked and prev_tier >= 2:
+            line = (
+                f"You razed the Tier {prev_tier} {prev_title} ({gband.label}) at {site.name}, "
+                f"clearing the ashes for a fresh Explorer bivouac!"
+            )
+            self._remember(f"someone burned down the Tier {prev_tier} {prev_title} at {site.name}")
+        else:
+            verb = f"drove {gband.label} out of the smoldering ruins at" if was_sacked else f"cleared {gband.label} from the camp at"
+            line = f"You {verb} {site.name}, allowing surveyors to pitch a new frontier bivouac."
+            self._remember(f"someone drove {gband.label} out of {site.name} and raised a fresh bivouac")
         return line
+
+    def can_sabotage(self, site_id: str) -> bool:
+        """True when a hostile Tier 3-5 Monster stronghold can be sabotaged to weaken its garrison & aura."""
+        st = self.states.get(site_id)
+        return (
+            st is not None
+            and st.skirmish is None
+            and st.stage == "raider_camp"
+            and st.tier >= 3
+            and not st.sabotaged
+        )
+
+    def sabotage_outpost(self, site_id: str) -> tuple[bool, str, str | None]:
+        """Sabotage a Monster T3-T5 Beast Pen / Shaman Altar, stripping its skirmish aura and slowing construction."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None:
+            return False, "Unknown frontier post.", None
+        if not self.can_sabotage(site_id):
+            return False, f"Nothing left to sabotage at {site.name}.", None
+        st.sabotaged = True
+        st.build_hours = max(TIER_BUILD_HOURS[st.tier - 1], st.build_hours - 36.0)
+        st.control = min(0.0, st.control + 12.0)
+        st.sync_prosperity()
+        target_name = "Shaman Altar" if st.tier >= 4 else "Beast Pen"
+        title = outpost_tier_title(st.stage, st.tier, site.primary_biome)
+        c_line = f"You sabotaged the {target_name} at {site.name}'s Tier {st.tier} {title}, weakening its garrison!"
+        self._remember(f"someone sabotaged the {target_name} inside {site.name}")
+        return True, f"Sabotaged the {target_name} at {site.name} — enemy garrison aura disrupted!", c_line
 
     def can_bolster(self, site_id: str) -> bool:
         st = self.states.get(site_id)
         return (
             st is not None
             and st.skirmish is None
-            and st.stage in ("bivouac", "waystation")
-            and st.prosperity < 96.0
+            and st.stage in FRIENDLY_OUTPOST_STAGES
+            and (st.tier < MAX_FORT_TIER or st.prosperity < 96.0)
         )
 
     def find_bolster_supply(
@@ -605,26 +869,41 @@ class FrontierOutpostsSim:
         st.guild_contrib[credit_guild] = st.guild_contrib.get(credit_guild, 0.0) + 22.0
         st.control = min(100.0, st.control + BOLSTER_PROSPERITY * 1.4)
         st.raid_pressure = max(0.0, st.raid_pressure - 14.0)
+        st.build_hours += BOLSTER_BUILD_HOURS
         st.sync_prosperity()
 
         chronicle_line: str | None = None
-        if st.stage == "bivouac" and st.control >= 30.0:
-            st.sponsor_guild = self._pick_sponsor_guild(site, st)
-            st.stage = "waystation"
+        new_tier = max(st.tier, tier_for_build_hours(st.build_hours))
+        # Also allow high control from active supply deliveries to lift T1->T2 (30+) and T2/T3->T4 (73+) cleanly
+        if st.tier == 1 and st.control >= 30.0:
+            new_tier = max(new_tier, 2)
+            st.build_hours = max(st.build_hours, TIER_BUILD_HOURS[1])
+        elif st.tier in (2, 3) and st.control >= 73.0:
+            new_tier = max(new_tier, 4)
+            st.build_hours = max(st.build_hours, TIER_BUILD_HOURS[3])
+        if new_tier > st.tier:
+            st.tier = min(MAX_FORT_TIER, new_tier)
             st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
-            gname = GUILD_BY_ID[st.sponsor_guild].name
-            chronicle_line = f"With fresh supplies delivered, {gname} raised a timber Waystation at {site.name}!"
-            self._remember(f"{gname} just raised a timber Waystation out at {site.name}")
-        elif st.stage == "waystation" and st.control >= 73.0:
-            st.sponsor_guild = self._pick_sponsor_guild(site, st, incumbent=st.sponsor_guild)
-            st.stage = "thriving_post"
-            st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
-            gname = GUILD_BY_ID[st.sponsor_guild].name
-            chronicle_line = f"{site.name} blossomed into a stone-and-timber Thriving Post under {gname}!"
-            self._remember(f"{site.name} has grown into a full stone post under {gname}")
+            if st.tier >= 4:
+                st.sponsor_guild = self._pick_sponsor_guild(site, st, incumbent=st.sponsor_guild)
+                st.stage = "thriving_post"
+            elif st.tier >= 2:
+                st.sponsor_guild = self._pick_sponsor_guild(site, st, incumbent=st.sponsor_guild)
+                st.stage = "waystation"
+            gname = GUILD_BY_ID.get(st.sponsor_guild, GUILD_SPECS[0]).name
+            t_title = outpost_tier_title(st.stage, st.tier, site.primary_biome)
+            chronicle_line = f"With fresh supplies delivered, {gname} expanded {site.name} into a Tier {st.tier} {t_title}!"
+            self._remember(f"{gname} just upgraded {site.name} into a Tier {st.tier} {t_title}")
+            st.sync_prosperity()
 
         noun = {"ore": "raw ore", "herbs": "wild herbs", "wood": "cut timber"}[chosen_good]
-        msg = f"Delivered {BOLSTER_QTY} {noun} to bolster {site.name} (Control {int(round(st.prosperity))}%)."
+        nxt_t, nxt_frac = next_tier_progress(st.tier, st.build_hours)
+        if nxt_t is not None:
+            nxt_lbl = next_building_label(st.stage, st.tier, site.primary_biome)
+            prog_txt = f" · T{nxt_t} {nxt_lbl}: {int(round(nxt_frac * 100))}%"
+        else:
+            prog_txt = " · Max Tier 5 Citadel!"
+        msg = f"Delivered {BOLSTER_QTY} {noun} to {site.name} (Tier {st.tier}{prog_txt})."
         return True, msg, chronicle_line
 
     def can_claim_rest(self, site_id: str, calendar_stamp: int) -> bool:
@@ -754,10 +1033,28 @@ class FrontierOutpostsSim:
         site_infest: dict[str, float] = {}
         site_storm: dict[str, bool] = {}
 
+        # Precompute cross-fort road pressure from Tier 4-5 citadels & bastions onto adjacent crossroads
+        neighbor_pressure: dict[str, float] = {s.site_id: 0.0 for s in OUTPOST_SITES}
+        for site in OUTPOST_SITES:
+            ost = self.states[site.site_id]
+            if ost.skirmish is not None or ost.tier < 4:
+                continue
+            if ost.stage in FRIENDLY_OUTPOST_STAGES:
+                push_val = 0.26 if ost.tier >= 5 else 0.12
+            elif ost.stage == "raider_camp" and not ost.sabotaged:
+                push_val = -0.26 if ost.tier >= 5 else -0.12
+            else:
+                push_val = 0.0
+            if push_val != 0.0:
+                for adj_id in OUTPOST_ADJACENCY.get(site.site_id, ()):
+                    if adj_id in neighbor_pressure:
+                        neighbor_pressure[adj_id] += push_val
+
         for site in OUTPOST_SITES:
             st = self.states[site.site_id]
             st.stage_cooldown_h = max(0.0, st.stage_cooldown_h - 1.0)
             st.skirmish_cooldown_h = max(0.0, st.skirmish_cooldown_h - 1.0)
+            st.held_hours += 1.0
 
             for gid in list(st.guild_contrib.keys()):
                 st.guild_contrib[gid] *= 0.985
@@ -789,17 +1086,20 @@ class FrontierOutpostsSim:
                         sk = st.skirmish
                         st.skirmish = None
                         st.skirmish_cooldown_h = SKIRMISH_SITE_COOLDOWN_HOURS
-                        # Deterministic off-screen battle odds weighted by real frontier conditions
+                        # Deterministic off-screen battle odds weighted by real frontier conditions & fort tier
                         exp_odds = 0.44 + 0.16 * min(1.5, norm_push) + 0.05 * (3 - friendly_count)
-                        if sk.kind == "raid_assault" and st.stage == "thriving_post":
-                            exp_odds += 0.08
+                        exp_odds += neighbor_pressure.get(site.site_id, 0.0) * 0.25
+                        if sk.kind == "raid_assault" and st.stage in FRIENDLY_OUTPOST_STAGES:
+                            exp_odds += 0.03 * max(0, st.tier - 1)  # watchtowers, barracks & citadel walls defend!
+                        elif sk.kind == "explorer_push" and st.stage == "raider_camp":
+                            exp_odds -= (0.015 if st.sabotaged else 0.035) * max(0, st.tier - 1)
                         if is_night:
                             exp_odds -= 0.08
                         if in_storm:
                             exp_odds -= 0.08
                         if raider_ab >= 1.10:
                             exp_odds -= 0.07
-                        exp_odds = max(0.22, min(0.76, exp_odds))
+                        exp_odds = max(0.18, min(0.80, exp_odds))
                         roll = (_crc(f"sk_res|{self._seed}|{site.site_id}|{sk.serial}") % 1000) / 1000.0
                         line, imp = self._apply_skirmish_result(
                             site, st, sk, explorers_won=(roll < exp_odds), player_helped=False, guilds=guilds
@@ -807,66 +1107,79 @@ class FrontierOutpostsSim:
                         out.append((site.primary_biome, line, imp))
                 continue
 
-            # 2. Sacked smoldering decay timer -> settles into entrenched Raider Encampment if unreclaimed
+            # 2. Sacked smoldering decay timer -> settles into Monster Tier 1 Raider Encampment if unreclaimed
             if st.stage == "sacked":
                 st.sacked_hours_left = max(0.0, st.sacked_hours_left - 1.0)
                 if st.sacked_hours_left <= 0.0:
                     st.stage = "raider_camp"
+                    st.tier = 1
+                    st.build_hours = 0.0
+                    st.sabotaged = False
+                    st.occupation_serial += 1
+                    st.garrison_cleared = False
                     st.control = min(st.control, -48.0)
                     st.sponsor_guild = ""
                     st.stage_cooldown_h = STAGE_COOLDOWN_HOURS * 0.5
                     st.sync_prosperity()
-                    line = f"Unreclaimed ruins at {site.name} hardened into an entrenched Raider Encampment."
-                    self._remember(f"raiders have fortified the old ruins at {site.name}")
+                    gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=1)
+                    line = f"Unreclaimed ruins at {site.name} hardened into a Tier 1 Raider Encampment held by {gband.label}."
+                    self._remember(f"{gband.label} have fortified the old ruins at {site.name}")
                     out.append((site.primary_biome, line, 1))
                 continue
 
-            # 3. Continuous frontline control drift (day/night pendulum + overextension + local activity)
+            # 3. Continuous frontline control drift (day/night + overextension + neighbor pressure + local activity)
             day_swing = -0.70 if is_night else 0.55
             raider_drag = max(0.0, raider_ab - 0.80) * 1.15 + infest * 0.65 + (0.55 if in_storm else 0.0)
             champ_boost = 0.22 if (st.sponsor_guild and st.sponsor_guild == champ_guild) else 0.0
             upkeep = 0.55 if st.stage == "thriving_post" else (0.28 if st.stage == "waystation" else 0.0)
-            delta_c = (0.95 * min(1.8, norm_push) + day_swing + balance_nudge + champ_boost) - upkeep - raider_drag
+            adj_nudge = neighbor_pressure.get(site.site_id, 0.0)
+            delta_c = (0.95 * min(1.8, norm_push) + day_swing + balance_nudge + champ_boost + adj_nudge) - upkeep - raider_drag
             st.control = max(-100.0, min(100.0, st.control + delta_c))
-            st.sync_prosperity()
 
-            # 4. Smooth friendly tier promotions/demotions (between skirmishes)
-            if st.stage_cooldown_h > 0.0:
-                continue
-            if st.stage == "bivouac" and st.control >= 30.0:
-                st.sponsor_guild = self._pick_sponsor_guild(site, st)
-                st.stage = "waystation"
-                st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
-                gname = GUILD_BY_ID[st.sponsor_guild].name
-                line = f"{gname.capitalize()} raised a fortified Guild Waystation at {site.name}!"
-                self._remember(f"{gname} raised a timber Waystation with their banners at {site.name}")
-                out.append((site.primary_biome, line, 2))
-            elif st.stage == "waystation":
-                if st.control >= 73.0:
-                    new_g = self._pick_sponsor_guild(site, st, incumbent=st.sponsor_guild)
-                    took_over = bool(st.sponsor_guild and new_g != st.sponsor_guild)
-                    st.sponsor_guild = new_g
-                    st.stage = "thriving_post"
-                    st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
-                    gname = GUILD_BY_ID[new_g].name
-                    if took_over:
-                        line = f"{gname.capitalize()} took stewardship of {site.name}, expanding it into a Thriving Frontier Post!"
-                    else:
-                        line = f"{site.name} flourished into a stone-and-timber Thriving Frontier Post under {gname}!"
-                    self._remember(f"{site.name} is booming — {gname} built a full stone post there")
-                    out.append((site.primary_biome, line, 2))
-                elif st.control < 14.0:
-                    st.stage = "bivouac"
-                    st.sponsor_guild = ""
-                    st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
-                    line = f"Thin road traffic forced the wardens at {site.name} to scale back to a simple bivouac."
-                    out.append((site.primary_biome, line, 1))
-            elif st.stage == "thriving_post" and st.control < 56.0:
-                st.stage = "waystation"
-                st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
-                gname = GUILD_BY_ID.get(st.sponsor_guild, GUILD_SPECS[0]).name
-                line = f"Lean trade along {site.name} trimmed {gname}'s post back to a timber Waystation."
-                out.append((site.primary_biome, line, 1))
+            # 4. Linear 5-Tier Faction Building Progression (Warcraft-style expansion over unbroken tenure!)
+            if st.stage in FRIENDLY_OUTPOST_STAGES:
+                st.build_hours += 1.0 + 0.35 * min(1.5, norm_push)
+                st.sync_prosperity()
+                if st.stage_cooldown_h <= 0.0:
+                    target_tier = tier_for_build_hours(st.build_hours)
+                    # Also allow high control to lift T1 -> T2 smoothly
+                    if st.tier == 1 and st.control >= 30.0:
+                        target_tier = max(target_tier, 2)
+                        st.build_hours = max(st.build_hours, TIER_BUILD_HOURS[1])
+                    if target_tier > st.tier:
+                        st.tier = min(MAX_FORT_TIER, st.tier + 1)
+                        st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
+                        if st.tier >= 4:
+                            new_g = self._pick_sponsor_guild(site, st, incumbent=st.sponsor_guild)
+                            st.sponsor_guild = new_g
+                            st.stage = "thriving_post"
+                        elif st.tier >= 2:
+                            st.sponsor_guild = self._pick_sponsor_guild(site, st, incumbent=st.sponsor_guild)
+                            st.stage = "waystation"
+                        gname = GUILD_BY_ID.get(st.sponsor_guild, GUILD_SPECS[0]).name
+                        t_title = outpost_tier_title(st.stage, st.tier, site.primary_biome)
+                        line = f"{gname.capitalize()} expanded {site.name} into a Tier {st.tier} {t_title}!"
+                        self._remember(f"{gname} completed a Tier {st.tier} {t_title} at {site.name}")
+                        out.append((site.primary_biome, line, 2))
+            elif st.stage == "raider_camp":
+                rate = 1.0 + 0.30 * max(0.0, raider_ab - 0.85) + 0.25 * infest
+                if st.sabotaged:
+                    rate *= 0.45
+                st.build_hours += rate
+                st.sync_prosperity()
+                if st.stage_cooldown_h <= 0.0:
+                    target_tier = tier_for_build_hours(st.build_hours)
+                    if target_tier > st.tier:
+                        st.tier = min(MAX_FORT_TIER, st.tier + 1)
+                        st.sabotaged = False  # new construction repairs prior sabotage
+                        st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
+                        t_title = outpost_tier_title(st.stage, st.tier, site.primary_biome)
+                        gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=st.tier)
+                        line = f"Raiders ({gband.label}) fortified {site.name} into a barbaric Tier {st.tier} {t_title}!"
+                        self._remember(f"monsters expanded {site.name} into a Tier {st.tier} {t_title}")
+                        out.append((site.primary_biome, line, 2))
+            else:
+                st.sync_prosperity()
 
         # 5. Spaced-out Realm Flashpoint Director (`10-18h` between new skirmishes; <= 1 active unless Blood Moon)
         self.next_flashpoint_h = max(0.0, self.next_flashpoint_h - 1.0)
@@ -1007,6 +1320,13 @@ class FrontierOutpostsSim:
 
     def sample_rumor(self, rng: random.Random | None = None, *, biome_id: str | None = None) -> str | None:
         r = rng or self.rng
+        fx = self.frontline_effects()
+        if fx.tier == "frontier_crisis" and r.random() < 0.30:
+            return f"raiders hold {fx.raiders_held} of the 6 frontier forts — caravans are being picked off and prices are climbing"
+        if fx.tier == "raider_ascendancy" and r.random() < 0.22:
+            return f"with raiders holding {fx.raiders_held} frontier posts, merchants are charging extra for borderland supplies"
+        if fx.tier == "realm_secured" and r.random() < 0.25:
+            return f"explorers hold {fx.explorers_held} of the 6 frontier forts — trade roads are safer and town stalls are well-stocked"
         active = self.active_skirmish_sites()
         if active and r.random() < 0.55:
             site, st = r.choice(active)
@@ -1022,9 +1342,11 @@ class FrontierOutpostsSim:
                 continue
             st = self.states[site.site_id]
             if st.stage == "sacked":
-                candidates.append(f"smoke is still curling above {site.name} after raiders torched the post")
+                gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed)
+                candidates.append(f"smoke is still curling above {site.name} — {gband.label} took over the ruins")
             elif st.stage == "raider_camp":
-                candidates.append(f"raiders have spiked barricades across the crossroads at {site.name}")
+                gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed)
+                candidates.append(f"{gband.label} have barricaded the crossroads at {site.name}")
             elif st.stage == "thriving_post" and st.sponsor_guild in GUILD_BY_ID:
                 g = GUILD_BY_ID[st.sponsor_guild]
                 candidates.append(f"{g.name} has a thriving stone post flying their banners out at {site.name}")
@@ -1043,17 +1365,22 @@ class FrontierOutpostsSim:
             return ""
         if st.skirmish is not None:
             kind_lbl = "Under Raider Assault" if st.skirmish.kind == "raid_assault" else "Explorer Reclamation Push"
-            return f"{site.name} — CONTESTED ({kind_lbl})"
-        pretty = STAGE_PRETTY.get(st.stage, st.stage)
-        if st.stage in ("waystation", "thriving_post") and st.sponsor_guild in GUILD_BY_ID:
-            gname = GUILD_BY_ID[st.sponsor_guild].name
-            return f"{site.name} — {pretty} ({gname}, {int(round(st.prosperity))}% Control)"
+            return f"{site.name} — CONTESTED ({kind_lbl}, T{st.tier})"
+        title = outpost_tier_title(st.stage, st.tier, site.primary_biome)
+        nxt_t, nxt_frac = next_tier_progress(st.tier, st.build_hours)
+        if st.stage in FRIENDLY_OUTPOST_STAGES:
+            gname = GUILD_BY_ID[st.sponsor_guild].name if st.sponsor_guild in GUILD_BY_ID else "Explorers"
+            days = self.tenure_days(site_id)
+            ten = f", {days}d" if days >= 1 else ""
+            prog = f" · Next T{nxt_t}: {int(round(nxt_frac * 100))}%" if nxt_t is not None else " · Max Citadel"
+            return f"{site.name} — T{st.tier} {title} ({gname}{ten}{prog})"
         if st.stage == "sacked":
             gname = GUILD_BY_ID[st.sponsor_guild].name if st.sponsor_guild in GUILD_BY_ID else "frontier"
-            return f"{site.name} — {pretty} ({gname} ruins, {max(1, int(round(st.sacked_hours_left)))}h left)"
-        if st.stage == "bivouac":
-            return f"{site.name} — {pretty} ({int(round(st.prosperity))}% Control)"
-        return f"{site.name} — {pretty} (Raider Controlled)"
+            gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=1)
+            return f"{site.name} — {title} ({gname} ruins, held by {gband.label}, {max(1, int(round(st.sacked_hours_left)))}h left)"
+        gband = pick_garrison_band(site, stage=st.stage, serial=st.occupation_serial, seed=self._seed, tier=st.tier)
+        sab = ", Sabotaged" if st.sabotaged else ""
+        return f"{site.name} — T{st.tier} {title} (Held by {gband.label}{sab})"
 
     def to_dict(self) -> dict[str, Any]:
         return {
