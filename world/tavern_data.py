@@ -497,7 +497,7 @@ class TavernWorldData:
             (-8.15, FLOOR2_Y, -0.3, -110.0), # 2F guarded stair overlook (south corner)
             (-7.85, FLOOR2_Y, 4.0, -75.0),   # 2F guarded stair overlook (north end)
             (-1.15, FLOOR1_Y, 6.2, 165.0),   # 1F warm stone hearth
-            (0.0, FLOOR1_Y, -1.2, 20.0),     # 1F red center rug
+            (0.0, FLOOR1_Y, -1.2, 20.0),     # 1F common-room carpet
         )
         sx, sy, sz, sf = self.rng.choice(perches)
         return Sara(

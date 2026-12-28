@@ -12,7 +12,7 @@ import textwrap
 
 from panda3d.core import Point2, Point3
 from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
-from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
+from ursina import Entity, Mesh, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.monsters.visuals import SaraVisual
@@ -29,6 +29,7 @@ from world.candle_props import (
 from world.painted_art import mount_art_frame
 from assets.npcs.townsfolk import EYE_SCLERA_RGB, resolve_eye_rgb
 from world.mesh_utils import batch_static_bucket, release_static_mesh_buffers
+from world.tavern_carpet import BROWN as CARPET_BACKING, Weave, hall_weave, merged_cells, odd_cell_count, runner_weave
 from world.tavern_data import (
     BAR_STOOL_X,
     BAR_STOOL_ZS,
@@ -48,6 +49,11 @@ from world.tavern_data import (
 )
 from assets.monsters.visuals._common import _world_to_ui
 from world.mesh_utils import lit_box
+
+
+# Dining-table finish: dark walnut planks with a honey-gold frame that outlines them against the carpet
+TABLE_PLANKS: tuple[tuple[int, int, int], tuple[int, int, int]] = ((52, 38, 36), (62, 46, 42))
+TABLE_FRAME: tuple[int, int, int] = (196, 152, 68)
 
 
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
@@ -931,20 +937,18 @@ class TavernScene:
         plaster_warm = (218, 202, 174)
         stone_dark = (76, 78, 86)
         stone_mid = (102, 106, 114)
-        rug_red = (148, 46, 44)
-        rug_gold = (196, 152, 68)
         iron_col = (44, 46, 52)
         candle_glow = (255, 212, 102)
         win_glow = (255, 206, 112)
 
         # =====================================================================
-        # 1. GROUND FLOOR SLAB & RED TARTAN PUB CARPET
+        # 1. GROUND FLOOR SLAB & LODGE '74 CARPET
         # =====================================================================
         self._box(lit_b, (0.0, y1 - 0.25, 0.0), (hx * 2.0 + 1.2, 0.50, hz * 2.0 + 1.2), timber_dark)
         # Warm dark oak floor perimeter border
         self._box(lit_b, (0.0, y1 + 0.006, 0.0), (hx * 2.0 - 0.1, 0.02, hz * 2.0 - 0.1), wood_plank_alt)
-        # Rich crimson-red tartan pub carpet spanning the common hall (all batched into 1 draw call!)
-        self._add_tartan_carpet(lit_b, 0.0, y1 + 0.028, 0.0, width=hx * 2.0 - 1.1, depth=hz * 2.0 - 1.1)
+        # Retro lodge carpet spanning the common hall (batched into lit_b, 0 extra draw calls)
+        self._add_lodge_carpet(lit_b, hall_weave, 0.0, y1 + 0.028, 0.0, width=hx * 2.0 - 1.1, depth=hz * 2.0 - 1.1)
 
         # =====================================================================
         # 2. OUTER PERIMETER WALLS (FULL 2-STORY HEIGHT) + BEAMS + WINDOWS
@@ -1152,16 +1156,7 @@ class TavernScene:
 
         # Communal Dining Tables & Benches (lit warmly by the roaring hearth — no table candles)
         for tx, tz, hw, hd in self.data.tables:
-            # Tabletop + 4 legs
-            self._box(lit_b, (tx, 0.84, tz), (hw * 2.0, 0.12, hd * 2.0), timber_warm)
-            for lx in (-hw + 0.2, hw - 0.2):
-                for lz in (-hd + 0.2, hd - 0.2):
-                    self._box(lit_b, (tx + lx, 0.40, tz + lz), (0.14, 0.80, 0.14), timber_dark)
-            # Two benches (North & South of table)
-            for bside in (-hd - 0.38, hd + 0.38):
-                self._box(lit_b, (tx, 0.44, tz + bside), (hw * 1.85, 0.09, 0.36), timber_mid)
-                self._box(lit_b, (tx - hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
-                self._box(lit_b, (tx + hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
+            self._add_dining_table(lit_b, tx, tz, hw, hd)
             # Tableware: Dice Table (-3.6, 1.8) keeps outer mugs clear of the center felt;
             # other tables' platters/mugs live in `_regular_tableware_root` so they clear during card tournaments.
             if abs(tx - (-3.6)) < 0.2 and abs(tz - 1.8) < 0.2:
@@ -1223,8 +1218,7 @@ class TavernScene:
             self._box(lit_b, (rx_r, y2 + 0.46, -2.0), (0.12, 0.92, 0.12), timber_dark)
 
         # Central Upper Hallway Carpet Runner (z = 0.0, x in [-8.2, +11.0])
-        # Upstairs Hallway Red Tartan Carpet Runner
-        self._add_tartan_carpet(lit_b, 1.4, y2 + 0.028, 0.0, width=19.0, depth=1.95, pitch=1.35)
+        self._add_lodge_carpet(lit_b, runner_weave, 1.4, y2 + 0.028, 0.0, width=19.0, depth=1.95)
 
         # Upper Hallway Ceiling Lanterns
         for hlx in (-7.8, -3.6, 2.6, 8.8):
@@ -1370,43 +1364,51 @@ class TavernScene:
         self._add_framed_painting(lit_b, (-4.60, y1 + 2.02, hz - 0.06), "S", "fruit_bowl", style="oil", width=1.76, height=1.16)
         self._add_framed_painting(lit_b, (4.44, y1 + 2.02, -hz + 0.06), "N", "woodland_birds", style="mosaic", width=1.56, height=1.08)
 
-    def _add_tartan_carpet(
+    def _add_dining_table(self, lit_b: Entity, tx: float, tz: float, hw: float, hd: float) -> None:
+        """One plank-topped table with two benches; the gold rim outlines it against the busy carpet."""
+        # Rim slab sits 0.02u below the plank tops, so it also shows as the seams between planks
+        self._box(lit_b, (tx, 0.82, tz), (hw * 2.0, 0.12, hd * 2.0), TABLE_FRAME)  # top: 0.88
+        for lx in (-hw + 0.2, hw - 0.2):
+            for lz in (-hd + 0.2, hd - 0.2):
+                self._box(lit_b, (tx + lx, 0.38, tz + lz), (0.14, 0.76, 0.14), TABLE_FRAME)
+        rim, seam, n_planks = 0.07, 0.03, 4
+        plank_d = (2.0 * (hd - rim) - seam * (n_planks - 1)) / n_planks
+        for k in range(n_planks):
+            pz = tz - hd + rim + plank_d * 0.5 + k * (plank_d + seam)
+            self._box(lit_b, (tx, 0.87, pz), ((hw - rim) * 2.0, 0.06, plank_d), TABLE_PLANKS[k % 2])  # top: 0.90
+        # Two benches (North & South of table)
+        for bside in (-hd - 0.38, hd + 0.38):
+            self._box(lit_b, (tx, 0.42, tz + bside), (hw * 1.85, 0.09, 0.36), TABLE_FRAME)  # top: 0.465
+            self._box(lit_b, (tx, 0.455, tz + bside), (hw * 1.85 - 0.10, 0.06, 0.26), TABLE_PLANKS[0])  # top: 0.485
+            for lx in (-hw * 0.7, hw * 0.7):
+                self._box(lit_b, (tx + lx, 0.19, tz + bside), (0.12, 0.38, 0.30), TABLE_FRAME)
+
+    def _add_lodge_carpet(
         self,
         lit_b: Entity,
+        weave: Weave,
         cx: float,
         y: float,
         cz: float,
         width: float,
         depth: float,
-        pitch: float = 1.65,
     ) -> None:
-        """Build a rich red tartan / plaid pub carpet batched directly into lit_b (0 extra draw calls)."""
-        base_red = (122, 28, 34)
-        green_band = (32, 64, 42)
-        dark_cross = (66, 20, 26)
-        gold_line = (194, 148, 58)
-        # Base crimson carpet slab (generous 0.007u layer steps eliminate all distant Z-fighting)
-        self._box(lit_b, (cx, y, cz), (width, 0.020, depth), base_red)  # top: y + 0.010
-        # Longitudinal (Z-running) forest-green & gold tartan stripes
-        nx = max(1, int(width / pitch))
-        x_start = cx - (nx - 1) * pitch * 0.5
-        xs = [x_start + i * pitch for i in range(nx)]
-        for sx in xs:
-            self._box(lit_b, (sx, y + 0.013, cz), (0.34, 0.010, depth - 0.04), green_band)  # top: y + 0.018
-            if abs(sx + pitch * 0.5 - cx) < width * 0.48:
-                self._box(lit_b, (sx + pitch * 0.5, y + 0.034, cz), (0.06, 0.010, depth - 0.04), gold_line)  # top: y + 0.039
-        # Transverse (X-running) forest-green & gold tartan stripes
-        nz = max(1, int(depth / pitch))
-        z_start = cz - (nz - 1) * pitch * 0.5
-        zs = [z_start + j * pitch for j in range(nz)]
-        for sz in zs:
-            self._box(lit_b, (cx, y + 0.020, sz), (width - 0.04, 0.010, 0.34), green_band)  # top: y + 0.025
-            if abs(sz + pitch * 0.5 - cz) < depth * 0.48:
-                self._box(lit_b, (cx, y + 0.041, sz + pitch * 0.5), (width - 0.04, 0.010, 0.06), gold_line)  # top: y + 0.046
-        # Deeper woven plaid intersections
-        for sx in xs:
-            for sz in zs:
-                self._box(lit_b, (sx, y + 0.028, sz), (0.34, 0.008, 0.34), dark_cross)  # top: y + 0.032
+        """Lay a woven carpet: a thin backing slab with the pattern as one flat vertex-coloured mesh."""
+        self._box(lit_b, (cx, y, cz), (width, 0.020, depth), CARPET_BACKING)  # top: y + 0.010
+        ni, nj = odd_cell_count(width), odd_cell_count(depth)
+        cell_x, cell_z = width / ni, depth / nj
+        verts: list[tuple[float, float, float]] = []
+        tris: list[int] = []
+        cols: list[tuple[float, float, float, float]] = []
+        for i0, i1, j0, j1, (r, g, b) in merged_cells(weave, ni // 2, nj // 2):
+            x0, x1 = (i0 - 0.5) * cell_x, (i1 + 0.5) * cell_x
+            z0, z1 = (j0 - 0.5) * cell_z, (j1 + 0.5) * cell_z
+            n = len(verts)
+            verts += [(x0, 0.0, z0), (x1, 0.0, z0), (x1, 0.0, z1), (x0, 0.0, z1)]
+            tris += [n, n + 1, n + 2, n + 2, n + 3, n]
+            cols += [(r / 255.0, g / 255.0, b / 255.0, 1.0)] * 4
+        # 0.008u above the backing: the weave is a single layer, so it cannot Z-fight with itself
+        Entity(parent=lit_b, model=Mesh(vertices=verts, triangles=tris, colors=cols), position=(cx, y + 0.018, cz))
 
     def _add_pinecrest_window(
         self,
