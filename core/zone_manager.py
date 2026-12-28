@@ -24,6 +24,7 @@ class ZoneSpec:
     exit_toast: str = ""
     history_entry: str = ""
     loading_label: str = ""
+    display_name: str = ""
     no_map_toast: str = ""
     on_enter: Callable[[], None] | None = None
     on_exit: Callable[[], None] | None = None
@@ -121,3 +122,28 @@ class ZoneRegistry:
             elif hasattr(active_sc, "root"):
                 active_sc.root.enabled = True
         return active_sc
+
+
+def resolve_overworld_map_coords(
+    current_zone: str,
+    zone_spec: ZoneSpec | None,
+    player_x: float,
+    player_y: float,
+    player_z: float,
+    player_facing_deg: float,
+    terrain_height_fn: Callable[[float, float], float] | None = None,
+) -> tuple[float, float, float, float, str | None]:
+    """Return `(x, y, z, facing_deg, location_label)` for the Overworld Map.
+
+    In the overworld this is the live player pose with `location_label=None`.
+    Inside a building whose `ZoneSpec` defines `exit_pos_fn`, it resolves to the
+    building's overworld entrance coordinates and its `display_name` so the full
+    overworld map pins the player at the building rather than local `(0, 0)`.
+    """
+    if current_zone != "overworld" and zone_spec is not None and zone_spec.exit_pos_fn is not None:
+        ox, oz, ofacing = zone_spec.exit_pos_fn()
+        ox_f, oz_f, of_f = float(ox), float(oz), float(ofacing)
+        oy_f = float(terrain_height_fn(ox_f, oz_f)) if terrain_height_fn is not None else 0.0
+        label = zone_spec.display_name or current_zone.replace("_", " ").title()
+        return (ox_f, oy_f, oz_f, of_f, label)
+    return (float(player_x), float(player_y), float(player_z), float(player_facing_deg), None)

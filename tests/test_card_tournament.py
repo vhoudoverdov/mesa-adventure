@@ -211,6 +211,33 @@ class TestCardTournament(unittest.TestCase):
                     f"Overlapping Pinecrest NPCs: {f1[i].name} ({f1[i].role}) and {f1[j].name} ({f1[j].role})",
                 )
 
+    def test_tabletop_card_world_to_board_cell_both_sides(self) -> None:
+        from world.tavern_cards_visuals import world_to_board_cell
+
+        tx, tz = -3.6, 1.8
+        sx, sz = 0.28, 0.34
+        # South bench (player_side = -1): +Z is far row (row 0), +X is right col (col 2)
+        self.assertEqual(
+            world_to_board_cell(tx, tz, table_x=tx, table_z=tz, player_side=-1, board_size=3, cell_step_x=sx, cell_step_z=sz),
+            (1, 1),
+        )
+        self.assertEqual(
+            world_to_board_cell(tx - sx, tz + sz, table_x=tx, table_z=tz, player_side=-1, board_size=3, cell_step_x=sx, cell_step_z=sz),
+            (0, 0),
+        )
+        self.assertEqual(
+            world_to_board_cell(tx + sx, tz - sz, table_x=tx, table_z=tz, player_side=-1, board_size=3, cell_step_x=sx, cell_step_z=sz),
+            (2, 2),
+        )
+        # North bench (player_side = +1): rotated 180 deg, so -Z is far row (row 0), -X is right col (col 2)
+        self.assertEqual(
+            world_to_board_cell(tx + sx, tz - sz, table_x=tx, table_z=tz, player_side=1, board_size=3, cell_step_x=sx, cell_step_z=sz),
+            (0, 0),
+        )
+        self.assertIsNone(
+            world_to_board_cell(tx + 5.0, tz, table_x=tx, table_z=tz, player_side=-1, board_size=3, cell_step_x=sx, cell_step_z=sz)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -728,6 +728,7 @@ class TavernScene:
         self._build_dynamic_windows()
         self._build_hearth_fire()
         self._regular_tableware_root: Entity = self._build_regular_tableware()
+        self._card_table_active: bool = False
         self._tournament_decor_root: Entity = self._build_tournament_decor()
         self._sync_npc_visuals()
         self._cat_visual = SaraVisual(self.data.cat, self.root, self.ui_root)
@@ -883,6 +884,14 @@ class TavernScene:
         decor.enabled = bool(getattr(self.data, "tournament_active", False))
         return decor
 
+    def set_card_table_active(self, active: bool) -> None:
+        """Hide regular dining tableware while a live 3D tabletop card match is in progress."""
+        self._card_table_active = bool(active)
+        if getattr(self, "_regular_tableware_root", None) is not None:
+            self._regular_tableware_root.enabled = not (
+                self._card_table_active or bool(getattr(self.data, "tournament_active", False))
+            )
+
     def _sync_npc_visuals(self) -> None:
         """Rebuild 3D NPC visuals whenever room occupancy changes (e.g. No Vacancy triggers or clears)."""
         if self._synced_occupancy_version == self.data.occupancy_version:
@@ -902,7 +911,9 @@ class TavernScene:
         if getattr(self, "_tournament_decor_root", None) is not None:
             self._tournament_decor_root.enabled = bool(getattr(self.data, "tournament_active", False))
         if getattr(self, "_regular_tableware_root", None) is not None:
-            self._regular_tableware_root.enabled = not bool(getattr(self.data, "tournament_active", False))
+            self._regular_tableware_root.enabled = not (
+                self._card_table_active or bool(getattr(self.data, "tournament_active", False))
+            )
         self._synced_occupancy_version = self.data.occupancy_version
 
     _box = staticmethod(lit_box)
