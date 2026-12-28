@@ -176,7 +176,7 @@ class TavernDartsVisuals:
         box((bx + 0.04, by + 0.04, bz - 1.08), (0.06, 0.92, 0.62), wood_mid)
         box((bx + 0.06, by + 0.04, bz - 1.08), (0.04, 0.78, 0.48), (34, 42, 38))
 
-        # Floor runner & brass oche throw-line removed to avoid overlapping the tartan carpet / gold stripes
+        # Floor runner & brass oche throw-line removed to avoid overlapping the patterned carpet
 
     def set_active(self, active: bool) -> None:
         self.ui_root.enabled = active
