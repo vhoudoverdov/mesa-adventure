@@ -7874,18 +7874,24 @@ class WorldScene:
                 for sgn in (-1.0, 1.0):
                     self._box((fx, sy + 0.10, sz + sgn * 0.14), (0.02, 0.24, 0.04), cream, parent=piv, rot_x=sgn * 28.0)
                     self._box((fx, sy + 0.20, sz + sgn * 0.24), (0.02, 0.12, 0.04), cream, parent=piv, rot_x=sgn * 52.0)
+            elif kind == "bank":      # three stacked gold coins under a single standing one
+                for i, w in enumerate((0.36, 0.32, 0.28)):
+                    self._box((fx, sy - 0.14 + i * 0.075, sz), (0.02, 0.055, w), gold, parent=piv)
+                self._box((fx, sy + 0.12, sz), (0.02, 0.14, 0.14), gold, parent=piv, rot_x=45.0)
+                self._box((fx + side * 0.02, sy + 0.12, sz), (0.02, 0.07, 0.04), dark, parent=piv)
             else:                     # anvil
                 self._box((fx, sy - 0.06, sz), (0.02, 0.10, 0.34), dark, parent=piv)
                 self._box((fx, sy + 0.04, sz), (0.02, 0.10, 0.22), dark, parent=piv)
                 self._box((fx, sy + 0.14, sz), (0.02, 0.07, 0.44), (86, 90, 100), parent=piv)
 
     def _build_shop_exteriors(self) -> None:
-        """Dress the four specialty shops: hanging signs on Crownwatch townhouses 1 and 3, and the two stand-alone
+        """Dress the shops and the bank: hanging signs on Crownwatch townhouses 1, 3 and 4, and the two stand-alone
         cabins (trapper's lodge in Boreal Taiga, the Deepforge in the Dwarven Mountains)."""
         from world.shop_sites import SHOP_SITES
 
         iron, timber, timber_mid = (46, 48, 54), (66, 46, 30), (112, 74, 46)
-        board_rgb = {"tailor": (96, 54, 112), "tanner": (122, 82, 50), "lodge": (52, 82, 70), "forge": (86, 44, 36)}
+        board_rgb = {"tailor": (96, 54, 112), "tanner": (122, 82, 50), "lodge": (52, 82, 70), "forge": (86, 44, 36),
+                     "bank": (30, 74, 60)}
         for site in SHOP_SITES:
             x, z = site.x, site.z
             y = float(sample_terrain_height(x, z))

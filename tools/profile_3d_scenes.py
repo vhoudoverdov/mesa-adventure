@@ -1,8 +1,8 @@
 """Offscreen OpenGL 3D scene, draw-call proxy, memory & teardown-leak profiler.
 
 Boots real Ursina(window_type="offscreen") + MesaUrsinaApp (--no-save) and:
-  1. Tours all 13 overworld biomes, all 11 peaceful interiors, and all 9 roguelike
-     TombDungeon themes (33 distinct 3D zones), measuring visible Panda3D GeomNodes
+  1. Tours all 13 overworld biomes, all 12 peaceful interiors, and all 9 roguelike
+     TombDungeon themes (34 distinct 3D zones), measuring visible Panda3D GeomNodes
      (draw-call proxy), Geoms, vertex rows, Ursina scene.entities, UI nodes, active
      LightAttrib lights on builtins.render, and Win32 process Working Set (RSS MB).
   2. Captures 12 real offscreen OpenGL screenshots and composites a 4x3 Chronicle-
@@ -201,7 +201,7 @@ def _render_chart_3d_metrics(summary: dict[str, Any], out_path: Path) -> None:
     )
     draw.text(
         (28, 44),
-        f"33 zones profiled (13 overworld biomes, 11 interiors, 9 roguelike dungeons) + 5-cycle enter/exit leak stress test",
+        f"34 zones profiled (13 overworld biomes, 12 interiors, 9 roguelike dungeons) + 5-cycle enter/exit leak stress test",
         fill=INK_MID,
         font=f_sub,
     )
@@ -230,7 +230,7 @@ def _render_chart_3d_metrics(summary: dict[str, Any], out_path: Path) -> None:
     x0, y0, x1, y1 = 804, 108, 1442, 415
     _draw_card(draw, x0, y0, x1, y1, "2. Category Averages: Visible GeomNodes, Entities & Vertex Rows", f_h2)
     cat_avgs = summary["category_averages"]
-    for i, (ckey, clabel) in enumerate((("biome", "Overworld Biomes (13)"), ("interior", "Peaceful Interiors (11)"), ("dungeon", "Tomb Dungeons (9)"))):
+    for i, (ckey, clabel) in enumerate((("biome", "Overworld Biomes (13)"), ("interior", "Peaceful Interiors (12)"), ("dungeon", "Tomb Dungeons (9)"))):
         info = cat_avgs.get(ckey, {})
         by0 = y0 + 22 + i * 92
         col = cat_cols[ckey]
@@ -273,9 +273,9 @@ def _render_chart_3d_metrics(summary: dict[str, Any], out_path: Path) -> None:
             font=f_tiny,
         )
 
-    # Panel 4 (Bottom-Right): Process Working-Set Memory (RSS MiB) Across Full 33-Zone Tour
+    # Panel 4 (Bottom-Right): Process Working-Set Memory (RSS MiB) Across Full 34-Zone Tour
     x0, y0, x1, y1 = 804, 508, 1442, 812
-    _draw_card(draw, x0, y0, x1, y1, "4. Process Working Set (RSS MiB) Across 33-Zone Tour & Leak Cycles", f_h2)
+    _draw_card(draw, x0, y0, x1, y1, "4. Process Working Set (RSS MiB) Across 34-Zone Tour & Leak Cycles", f_h2)
     rss_pts = [z["rss_mb"] for z in summary["zone_profiles"]] + [l["end_rss_mb"] for l in leaks]
     min_r = max(0.0, min(rss_pts) * 0.85) if rss_pts else 0.0
     max_r = max(100.0, max(rss_pts) * 1.10) if rss_pts else 500.0
@@ -397,6 +397,7 @@ def run_profiler(out_dir: Path) -> dict[str, Any]:
         ("auction_hall", "Crownwatch Auction Hall"),
         ("shop_tailor", "Odalys' Tailor Shop"),
         ("shop_tanner", "Hobb's Tannery"),
+        ("shop_bank", "Crownwatch Bank"),
         ("shop_lodge", "Kask Trapper's Lodge"),
         ("shop_forge", "Brokk's Deepforge"),
         ("temple", "Crownwatch Temple"),
@@ -453,7 +454,7 @@ def run_profiler(out_dir: Path) -> dict[str, Any]:
                     {"id": bid, "label": blabel, "path": str(sp), "geom_nodes": snap["visible_geom_nodes"], "verts": snap["visible_vertices"]}
                 )
 
-        # 2. Profile all 11 Peaceful Interiors
+        # 2. Profile all 12 Peaceful Interiors
         for zid, zlabel in interiors:
             _return_to_overworld(game)
             game.enter_interior(zid)

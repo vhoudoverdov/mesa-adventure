@@ -1,8 +1,9 @@
 """Batched Ursina interior for the specialty shops (static geometry in 2 draw calls, shopkeeper as a live NPC).
 
-One generic room, four themes (`ShopSite.theme`): cloth tailor (lavender plaster, bolts of cloth, mannequins),
+One generic room, five themes (`ShopSite.theme`): cloth tailor (lavender plaster, bolts of cloth, mannequins),
 tanner (hides, saddles, ranged kit), trapper's lodge (log walls, antlers, fur rugs, a hearth) and the Deepforge
-(dressed stone, glowing hearth, anvil, shields and maces on the wall).
+(dressed stone, glowing hearth, anvil, shields and maces on the wall). The Crownwatch Bank swaps the banner for a
+vault door and the wares for strongboxes.
 """
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ _THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
                   rug=(206, 200, 188), trim=(176, 190, 200), glow=(255, 190, 110)),
     "forge": dict(wall=(98, 100, 110), wain=(70, 72, 82), beam=(48, 40, 38), fa=(86, 88, 96), fb=(74, 76, 84),
                   rug=(72, 40, 34), trim=(214, 138, 54), glow=(255, 150, 60)),
+    "bank": dict(wall=(206, 198, 176), wain=(74, 46, 32), beam=(50, 34, 26), fa=(156, 152, 144), fb=(134, 130, 124),
+                 rug=(28, 78, 62), trim=(222, 182, 78), glow=(255, 222, 146)),
 }
 
 
@@ -103,17 +106,18 @@ class ShopHallScene:
             )
 
         # Counter across the middle, with a till and a ledger
-        cz = COUNTER_Z
-        box((0.0, 0.55, cz), (COUNTER_HALF[0] * 2, 1.10, COUNTER_HALF[1] * 2), th["wain"])
-        box((0.0, 1.13, cz), (COUNTER_HALF[0] * 2 + 0.2, 0.08, COUNTER_HALF[1] * 2 + 0.16), th["fa"])
-        box((0.0, 1.20, cz - COUNTER_HALF[1] + 0.02), (COUNTER_HALF[0] * 2 + 0.2, 0.05, 0.05), gold)
+        cz, chx = COUNTER_Z, self.data.counter_half_x
+        box((0.0, 0.55, cz), (chx * 2, 1.10, COUNTER_HALF[1] * 2), th["wain"])
+        box((0.0, 1.13, cz), (chx * 2 + 0.2, 0.08, COUNTER_HALF[1] * 2 + 0.16), th["fa"])
+        box((0.0, 1.20, cz - COUNTER_HALF[1] + 0.02), (chx * 2 + 0.2, 0.05, 0.05), gold)
         box((1.5, 1.22, cz), (0.5, 0.05, 0.36), (238, 228, 200))        # ledger
         box((-1.6, 1.28, cz), (0.30, 0.16, 0.24), iron)                    # till
         # Banner on the north wall behind the keeper
-        box((0.0, 4.4, hz - 0.08), (4.6, 4.4, 0.08), th["rug"])
-        box((0.0, 2.25, hz - 0.14), (4.9, 0.14, 0.06), gold)
-        box((0.0, 6.55, hz - 0.14), (4.9, 0.14, 0.06), gold)
-        glow((0.0, 4.4, hz - 0.18), (1.1, 1.1, 0.04), gold)
+        if self.data.site.theme != "bank":  # the bank has its vault door there
+            box((0.0, 4.4, hz - 0.08), (4.6, 4.4, 0.08), th["rug"])
+            box((0.0, 2.25, hz - 0.14), (4.9, 0.14, 0.06), gold)
+            box((0.0, 6.55, hz - 0.14), (4.9, 0.14, 0.06), gold)
+            glow((0.0, 4.4, hz - 0.18), (1.1, 1.1, 0.04), gold)
 
         # Display racks along the side walls
         for rx, rz, rhx, rhz in self.data.racks:
@@ -393,6 +397,84 @@ class ShopHallScene:
         box((hx - 1.20, 1.15, -4.85), (1.50, 2.30, 1.45), (84, 56, 48))
         box((hx - 1.20, 4.10, -4.85), (1.16, 3.60, 1.12), (70, 52, 48))     # chimney hood
         glow((hx - 1.20, 1.15, -4.10), (1.02, 0.82, 0.05), (255, 130, 40))
+
+    def _dress_bank(self, box, glow, th) -> None:
+        """Furnish the bank: vault door, teller grille, strongbox cabinets, coin scales and a waiting bench."""
+        hx, hz, cz = HALL_HALF_X, HALL_HALF_Z, COUNTER_Z
+        iron, steel, steel_hi = (44, 46, 54), (118, 126, 138), (170, 178, 192)
+        gold, wood_d, wood_m = th["trim"], th["beam"], (124, 80, 48)
+        parchment = (238, 228, 200)
+
+        # North wall: round vault door (each disc is six turned bars, a 12-gon) in a riveted iron frame, spoked brass wheel
+        vy = 2.95
+        box((0.0, vy, hz - 0.08), (4.30, 4.30, 0.14), iron)
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                box((sx * 1.88, vy + sy * 1.88, hz - 0.17), (0.24, 0.24, 0.06), gold)
+        for r, z0, rgb in ((1.80, hz - 0.18, steel), (1.62, hz - 0.28, iron), (1.48, hz - 0.38, steel_hi)):
+            for i in range(6):                                              # stepped 0.012 so the bars never z-fight
+                box((0.0, vy, z0 - i * 0.012), (r * 2.0, r * 0.536, 0.08), rgb, rot=(0.0, 0.0, i * 30.0))
+        for i, ang in enumerate((0.0, 60.0, 120.0)):
+            box((0.0, vy, hz - 0.52 - i * 0.015), (1.70, 0.12, 0.08), gold, rot=(0.0, 0.0, ang))
+        box((0.0, vy, hz - 0.60), (0.42, 0.42, 0.10), iron, rot=(0.0, 0.0, 45.0))
+        for sy in (-1.0, 1.0):                                              # hinges
+            box((1.76, vy + sy * 0.70, hz - 0.24), (0.50, 0.34, 0.20), gold)
+        box((0.0, 5.40, hz - 0.10), (4.60, 0.46, 0.10), th["rug"])          # green lintel band with gilt edges
+        for y in (5.14, 5.66):
+            box((0.0, y, hz - 0.14), (4.70, 0.08, 0.08), gold)
+
+        # Counter: brass teller grille with an open window in the middle, coin scales and coin stacks
+        for side in (-1.0, 1.0):
+            x0, x1 = 0.78, self.data.counter_half_x - 0.10
+            for k in range(15):
+                gx = side * (x0 + k * (x1 - x0) / 14)
+                box((gx, 1.72, cz + 0.26), (0.05, 1.10, 0.05), gold)
+            box((side * (x0 + x1) * 0.5, 2.30, cz + 0.26), (x1 - x0 + 0.14, 0.09, 0.10), gold)
+        box((-0.62, 1.20, cz - 0.10), (0.26, 0.05, 0.22), wood_d)           # scales: foot, post, beam, two pans
+        box((-0.62, 1.44, cz - 0.10), (0.05, 0.46, 0.05), gold)
+        box((-0.62, 1.68, cz - 0.10), (0.62, 0.05, 0.05), gold)
+        for side in (-1.0, 1.0):
+            box((-0.62 + side * 0.28, 1.55, cz - 0.10), (0.02, 0.22, 0.02), gold)
+            box((-0.62 + side * 0.28, 1.43, cz - 0.10), (0.22, 0.03, 0.22), gold)
+        for i, n in enumerate((3, 5, 2)):
+            box((0.28 + i * 0.20, 1.17 + n * 0.025, cz - 0.14), (0.13, n * 0.05, 0.13), gold)
+
+        # Side cabinets: walls of numbered strongbox drawers (front racks) and ledgers and coffers (rear racks)
+        for side in (-1.0, 1.0):
+            rx = side * (hx - 0.55)
+            box((rx, 1.98, -1.0), (0.70, 1.60, 3.00), iron)
+            for r in range(3):
+                for c in range(5):
+                    dz_, dy_ = -2.16 + c * 0.58, 1.48 + r * 0.50
+                    box((rx - side * 0.36, dy_, dz_), (0.06, 0.42, 0.50), steel if (r + c) % 2 else steel_hi)
+                    box((rx - side * 0.40, dy_ - 0.06, dz_), (0.05, 0.07, 0.07), gold)
+            box((rx, 2.83, -1.0), (0.80, 0.10, 3.10), wood_d)
+            for i, col in enumerate(((120, 36, 40), (38, 62, 116), (34, 92, 70), (150, 110, 52), (86, 48, 104))):
+                box((rx, 1.41, 3.08 + i * 0.17), (0.44, 0.46, 0.13), col)   # bound account books
+            box((rx, 1.36, 4.70), (0.56, 0.36, 0.70), wood_m)               # small open coffer of coin
+            box((rx, 1.56, 4.70), (0.44, 0.06, 0.58), gold)
+            for dz_ in (-0.22, 0.22):
+                box((rx, 1.36, 4.70 + dz_), (0.60, 0.40, 0.07), iron)
+
+        # West wall (window-free): framed charters with wax seals
+        for sz in (-2.6, -0.6, 3.4):
+            box((-hx + 0.08, 4.20, sz), (0.06, 1.40, 1.10), wood_d)
+            box((-hx + 0.13, 4.20, sz), (0.04, 1.20, 0.90), parchment)
+            for k in range(4):
+                box((-hx + 0.16, 4.58 - k * 0.17, sz), (0.02, 0.04, 0.66), (110, 92, 70))
+            box((-hx + 0.17, 3.76, sz + 0.24), (0.03, 0.18, 0.18), (176, 44, 48))
+
+        # South corners: iron-bound strongbox (SW) and a waiting bench (SE)
+        zf = -hz + 0.90
+        box((-3.6, 0.36, zf), (1.10, 0.66, 0.70), wood_m)
+        box((-3.6, 0.76, zf), (1.16, 0.18, 0.76), wood_d)
+        for dx_ in (-0.36, 0.36):
+            box((-3.6 + dx_, 0.45, zf), (0.12, 0.84, 0.82), iron)
+        box((-3.6, 0.62, zf + 0.40), (0.20, 0.24, 0.08), gold)
+        box((3.6, 0.46, -hz + 0.85), (1.16, 0.10, 0.54), wood_m)
+        for dx_ in (-0.46, 0.46):
+            box((3.6 + dx_, 0.21, -hz + 0.85), (0.12, 0.40, 0.46), wood_d)
+        box((3.6, 0.54, -hz + 0.85), (1.02, 0.06, 0.44), th["rug"])
 
     # --- lifecycle ---------------------------------------------------------------------------------------------
     def update(self, time_s: float, time_of_day: float = 12.0, show_ui: bool = True, dt: float = 0.016) -> None:

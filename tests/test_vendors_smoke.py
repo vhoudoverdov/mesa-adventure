@@ -17,6 +17,7 @@ class TestVendorsSmoke(unittest.TestCase):
         from world.shop_sites import SHOP_SITES
 
         _app, game = get_shared_offscreen_game()
+        shops = [s for s in SHOP_SITES if s.service == "shop"]  # the bank: tests/test_bank_smoke.py
         wd = game.world_data
         orig_pos = (game.player.x, game.player.z, game.player.facing_deg)
 
@@ -25,7 +26,7 @@ class TestVendorsSmoke(unittest.TestCase):
             patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=0.0),
         ):
             game.update()
-            for site in SHOP_SITES:
+            for site in shops:
                 dx, dz = site.door_point(site.entry_out)
                 ix = resolve_contextual_interaction(zone="overworld", px=dx, py=0.0, pz=dz, facing_deg=0.0, world_data=wd)
                 self.assertEqual((ix.kind, ix.target), ("enter_zone", site.zone_id), site.key)

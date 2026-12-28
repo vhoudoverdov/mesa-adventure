@@ -1,9 +1,9 @@
 """Engine-agnostic layout, collision and interaction for the four specialty shop interiors (tailor, tanner,
-trapper's lodge, Deepforge).
+trapper's lodge, Deepforge) and the Crownwatch Bank.
 
 One small room per shop: south door, a counter across the middle with the shopkeeper behind it, display racks along
 the side walls. The room holds no state of its own; `[F]` on the shopkeeper opens the normal merchant dialog, so the
-shelf, purse and prices come from the vendor's profile (`assets/npcs/vendors.py`).
+shelf, purse and prices come from the vendor's profile (`assets/npcs/vendors.py`). In the bank it opens the banker's menu.
 """
 from __future__ import annotations
 
@@ -31,15 +31,19 @@ class ShopHallWorldData:
         self.exit_pos: tuple[float, float] = HALL_EXIT_POS
         self.keeper: TownsfolkNPC = keeper
         self.npcs: list[TownsfolkNPC] = [keeper]
+        # The bank's counter runs wall to wall, so nobody walks round it to the teller's side and the vault.
+        bank = site.service == "bank"
+        self.counter_half_x: float = HALL_HALF_X if bank else COUNTER_HALF[0]
+        rear_z = 4.1 if bank else 3.6                      # the bank's rear cabinets stand clear of the long counter
         # Display racks along the side walls: (cx, cz, half_x, half_z)
         self.racks: tuple[tuple[float, float, float, float], ...] = (
             (-HALL_HALF_X + 0.55, -1.0, 0.45, 1.6),
             (HALL_HALF_X - 0.55, -1.0, 0.45, 1.6),
-            (-HALL_HALF_X + 0.55, 3.6, 0.45, 1.3),
-            (HALL_HALF_X - 0.55, 3.6, 0.45, 1.3),
+            (-HALL_HALF_X + 0.55, rear_z, 0.45, 1.3),
+            (HALL_HALF_X - 0.55, rear_z, 0.45, 1.3),
         )
         self._aabbs: list[tuple[float, float, float, float]] = [
-            (-COUNTER_HALF[0], COUNTER_HALF[0], COUNTER_Z - COUNTER_HALF[1], COUNTER_Z + COUNTER_HALF[1]),
+            (-self.counter_half_x, self.counter_half_x, COUNTER_Z - COUNTER_HALF[1], COUNTER_Z + COUNTER_HALF[1]),
             # South exit-door standoff so players stop at the closed door face before pressing [F]
             (-1.10, 1.10, -HALL_HALF_Z, -HALL_HALF_Z + 0.26),
         ]
@@ -62,6 +66,11 @@ class ShopHallWorldData:
             self._aabbs.extend([
                 (-4.08, -2.92, -HALL_HALF_Z + 0.74, -HALL_HALF_Z + 1.36),  # SW saddle horse
                 (3.19, 4.01, -HALL_HALF_Z + 0.54, -HALL_HALF_Z + 1.36),    # SE tanning barrel
+            ])
+        elif theme == "bank":
+            self._aabbs.extend([
+                (-4.20, -3.00, -HALL_HALF_Z + 0.50, -HALL_HALF_Z + 1.30),  # SW iron-bound strongbox
+                (3.00, 4.20, -HALL_HALF_Z + 0.55, -HALL_HALF_Z + 1.15),    # SE waiting bench
             ])
         else:  # tudor_cloth
             for side in (-1.0, 1.0):
