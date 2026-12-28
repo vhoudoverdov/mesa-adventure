@@ -1595,8 +1595,9 @@ class FullMapOverlay:
                     prgb = (224, 206, 156)
                 can_go, _travel_reason = fo.can_travel_to(site.site_id)
                 pin_sz = 0.018 if is_fighting else (0.0115 + 0.0012 * max(1, min(5, int(ost.tier))))
-                border_col = color.rgb32(236, 62, 54) if is_fighting else (
-                    color.rgb32(108, 226, 255) if can_go else color.rgb32(22, 24, 30)
+                # Cyan = click to travel (your own fort too while it is raided); red = contested, ride there.
+                border_col = color.rgb32(108, 226, 255) if can_go else (
+                    color.rgb32(236, 62, 54) if is_fighting else color.rgb32(22, 24, 30)
                 )
                 hit_kwargs: dict[str, Any] = {}
                 if on_travel_outpost is not None:

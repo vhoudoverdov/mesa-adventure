@@ -90,6 +90,7 @@ from core.black_market import (
 )
 from ui.auction_house_ui import AuctionHouseUI
 from ui.fort_command_ui import FortCommandUI
+from ui.war_table_ui import WarTableUI
 from ui.holdings_ledger_ui import HoldingsLedgerUI
 from ui.history_book_ui import HistoryBookUI
 from core.action_bar import SPELL, spell_key
@@ -439,6 +440,10 @@ class MesaUrsinaApp:
         self._auction_event_timer: float = 0.0
         # Warden's Charter fort window and the Ledger of Holdings (passive income), see `_open_fort_command`.
         self.fort_command_ui = FortCommandUI(on_action=self._on_fort_action)
+        self.war_table_ui = WarTableUI(on_leave=self._on_war_table_closed)
+        self._war_table_site: str = ""
+        self._war_table_serial: int = 0
+        self._raid_site: str = ""  # chartered fort whose raid is on the War Table right now
         self.holdings_ui = HoldingsLedgerUI(on_action=self._on_holdings_action)
         self._holdings_editable: tuple[str, ...] = ()
         self._holdings_event_timer: float = 0.0
@@ -708,6 +713,7 @@ class MesaUrsinaApp:
         self.modals.register("spellbook", self.spellbook_ui, close_on_zone_change=True)
         self.modals.register("auction_house", self.auction_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("fort_command", self.fort_command_ui, close_on_zone_change=True)
+        self.modals.register("war_table", self.war_table_ui, close_on_zone_change=True)
         self.modals.register("holdings_ledger", self.holdings_ui, close_on_zone_change=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
@@ -947,6 +953,7 @@ class MesaUrsinaApp:
             and not self.catch_book.is_open
             and not self.full_map.is_open
             and not self.card_game_ui.is_open
+            and not self.war_table_ui.is_open
         )
 
     @property
@@ -2663,6 +2670,35 @@ class MesaUrsinaApp:
                     fallen.append(c.unit_id)
         return fallen
 
+    def _reward_fort_battle(self, site, ost, *, won: bool, player_helped: bool, razed: bool) -> None:
+        """Deeds, standing and the toast after a contested fort is decided (3D skirmish or War Table), plus spoils when
+        a stronghold was `razed` (a successful defence of a young bivouac must not pay the old bounty again)."""
+        from core.frontier_outposts import RECLAIM_DEEDS, RECLAIM_STANDING, war_spoils_bounty
+
+        if not won:
+            self.set_toast(f"Raiders carried the skirmish at {site.name}!", 4.2)
+            return
+        if not player_helped:
+            return
+        razed_t = ost.razed_from_tier if razed and ost.stage == "bivouac" else 0
+        b_cop, b_xp, b_deeds, b_stand = war_spoils_bounty(razed_t) if razed_t >= 2 else (0, 0, 0.0, 0)
+        self.profile.emergence.guilds.note_player_deed(RECLAIM_DEEDS + b_deeds)
+        _, fac_line = self.profile.emergence.factions.adjust(
+            "crownwatch", RECLAIM_STANDING + b_stand, reason=f"defended {site.name}"
+        )
+        if b_cop > 0:
+            self.profile.currency.add(b_cop)
+        if b_xp > 0:
+            self._award_experience(b_xp, persist=False)
+        if fac_line:
+            self.world_history.record(fac_line, category="world", importance=1)
+        if razed_t >= 2 and b_cop > 0:
+            self.set_toast(
+                f"Razed Tier {razed_t} stronghold at {site.name}! War Spoils: {format_copper(b_cop)} & +{b_xp} XP!", 4.8
+            )
+        else:
+            self.set_toast(f"Victory at {site.name}! The frontier post is secured.", 4.2)
+
     def _teardown_skirmish_session(self, site_id: str, *, send_home: bool = False) -> None:
         """Release explorers, clear live skirmish raiders (if aborted), and destroy projectile FX."""
         sess = self._outpost_skirmishes.pop(site_id, None)
@@ -2725,6 +2761,7 @@ class MesaUrsinaApp:
             is_outpost_monster,
             raider_world_positions,
         )
+        from core.fort_garrison import FULL_STRENGTH
         from core.frontier_skirmish import FrontierSkirmishSession, skirmish_staging_positions, troop_staging_positions
         from world.overworld_data import sample_terrain_height
 
@@ -2781,6 +2818,12 @@ class MesaUrsinaApp:
             if sk is None:
                 if sess is not None:
                     self._teardown_skirmish_session(site.site_id, send_home=False)
+                continue
+
+            if self._raid_site == site.site_id and self.war_table_ui.is_open:
+                continue  # the player is at the War Table: the 3D fight waits, or is over for good once they command
+            if sk.battle is not None:  # a commanded raid cut short by quitting: the captains finish it
+                self._settle_raid(site.site_id)
                 continue
 
             if not in_near_overworld or (sess is not None and d2 > 115.0 * 115.0):
@@ -2847,6 +2890,12 @@ class MesaUrsinaApp:
                     sabotaged=ost.sabotaged,
                 )
                 self._outpost_skirmishes[site.site_id] = sess
+                if troops:  # regiments under strength ride out already hurt
+                    hold = fo.holdings.get(site.site_id)
+                    crew = [c for c in sess.combatants if c.unit_id]
+                    for c, (unit_id, idx) in zip(crew, roster):
+                        c.hp = max(1, int(c.max_hp * max(0.3, hold.strengths(unit_id)[idx] / FULL_STRENGTH)))
+                        sess._sync_sp_hp(c)
 
             player_engaged = any(
                 r.alive and r.engaged and math.hypot(r.x - px, r.z - pz) <= 10.0 for r in sess.raiders
@@ -2878,31 +2927,8 @@ class MesaUrsinaApp:
                     line, imp = res
                     self.world_history.record(line, category="world", importance=imp)
                     self.profile.emergence.rumors.post(line, origin_biome=site.primary_biome)
-                if explorers_won and sess.player_helped:
-                    from core.frontier_outposts import war_spoils_bounty
-                    from core.currency import format_copper
-
-                    razed_t = ost.razed_from_tier if ost.stage == "bivouac" else 0
-                    b_cop, b_xp, b_deeds, b_stand = war_spoils_bounty(razed_t) if razed_t >= 2 else (0, 0, 0.0, 0)
-                    self.profile.emergence.guilds.note_player_deed(RECLAIM_DEEDS + b_deeds)
-                    _, fac_line = self.profile.emergence.factions.adjust(
-                        "crownwatch", RECLAIM_STANDING + b_stand, reason=f"defended {site.name}"
-                    )
-                    if b_cop > 0:
-                        self.profile.currency.add(b_cop)
-                    if b_xp > 0:
-                        self._award_experience(b_xp, persist=False)
-                    if fac_line:
-                        self.world_history.record(fac_line, category="world", importance=1)
-                    if razed_t >= 2 and b_cop > 0:
-                        self.set_toast(
-                            f"Razed Tier {razed_t} stronghold at {site.name}! War Spoils: {format_copper(b_cop)} & +{b_xp} XP!",
-                            4.8,
-                        )
-                    else:
-                        self.set_toast(f"Victory at {site.name}! The frontier post is secured.", 4.2)
-                elif not explorers_won:
-                    self.set_toast(f"Raiders carried the skirmish at {site.name}!", 4.2)
+                self._reward_fort_battle(site, ost, won=explorers_won, player_helped=sess.player_helped,
+                                         razed=sk.kind == "explorer_push")
                 changed_visuals = True
 
         self._sync_skirmish_projectile_visuals()
@@ -5648,6 +5674,9 @@ class MesaUrsinaApp:
         if site is None or ost is None:
             return
 
+        if fo.can_command(site.site_id):
+            self._open_raid_command(site.site_id)
+            return
         if ost.skirmish is not None:
             self.set_toast(f"{fo.status_banner_text(site.site_id)} — jump in to help tip the battle!", 3.8)
             return
@@ -5702,6 +5731,123 @@ class MesaUrsinaApp:
             return
         self.fort_command_ui.open(view)
 
+    def _open_war_table(self, site_id: str) -> None:
+        """No-stakes practice battle for this fort's garrison (`core/war_table.py`); nothing is written back."""
+        from core.war_table import practice_battle
+
+        fo = self.profile.emergence.frontier_outposts
+        ost = fo.states.get(str(site_id))
+        if ost is None:
+            return
+        hold = fo.holdings.get(site_id)
+        troops = dict(hold.troops) if hold is not None else {}
+        tier = int(ost.tier)
+
+        def _new_battle(difficulty: str):
+            self._war_table_serial += 1
+            serial = self._fort_day_stamp() * 100 + self._war_table_serial
+            return practice_battle(site_id, tier=tier, troops=troops, difficulty=difficulty, serial=serial)
+
+        self._war_table_site, self._raid_site = str(site_id), ""
+        self.fort_command_ui.close()
+        self.war_table_ui.open(_new_battle)
+
+    def _on_war_table_closed(self) -> None:
+        """Back to the Fort Command window the practice battle was opened from (a raid leaves you at the gate)."""
+        if self._war_table_site:
+            self._open_fort_command(self._war_table_site)
+
+    def _open_raid_command(self, site_id: str) -> None:
+        """Offer command of the raid on the player's chartered fort (`FrontierOutpostsSim.begin_command`)."""
+        from ui.war_table_ui import RaidSetup
+
+        if self.war_table_ui.is_open:
+            return
+        em = self.profile.emergence
+        fo = em.frontier_outposts
+        ost, hold = fo.states[site_id], fo.holdings.get(site_id)
+        sk = ost.skirmish
+        sess = self._outpost_skirmishes.get(site_id)
+        conditions = fo.raid_conditions(
+            site_id, hour=self.time_of_day, weather_fronts=em.weather_fronts, ecology=em.ecology,
+            blood_moon_active=bool(em.blood_moon.active),
+        )
+        battle = fo.raid_battle(site_id, conditions, **self._skirmish_carry_over(sk, sess))
+        refuges = fo.refuge_names(site_id)
+        ours = [u for u in battle.units if u.side == "garrison"]
+        hired = sum(u.source == "troop" for u in ours)
+        stakes = [
+            f"Your side: {hired} of your regiments, {len(ours) - hired} explorers and volunteers.",
+            f"Raiders: {len(battle.units) - len(ours)} regiments."
+            + (f" {', '.join(label for label, _add in conditions)}." if conditions else ""),
+            "Win: the fort stands. Wounded regiments refit from the treasury.",
+            f"Lose: the charter, {format_copper(hold.treasury)} and all {hold.total_troops} hired regiments are gone.",
+            f"Retreat: the fort falls, survivors reach {refuges[0]}." if refuges
+            else "Retreat: no other fort of yours has room for the survivors.",
+            "Losses so far in the fighting are carried over." if sess is not None
+            else "Once you take command, the result stands.",
+        ]
+
+        def _begin() -> bool:
+            if not fo.begin_command(site_id, battle):
+                return False
+            self._teardown_skirmish_session(site_id, send_home=True)
+            self.persist()
+            return True
+
+        def _dismiss() -> None:
+            self._raid_site = ""
+            if ost.skirmish is not None and site_id not in self._outpost_skirmishes:
+                ost.skirmish.live_active = False
+
+        sk.live_active = True  # the off-screen countdown waits while the player decides
+        self._war_table_site, self._raid_site = "", site_id
+        self.war_table_ui.open_raid(RaidSetup(
+            battle, stakes, begin=_begin, settle=lambda: self._settle_raid(site_id), checkpoint=self.persist,
+            dismiss=_dismiss, refuge=refuges[0] if refuges else "",
+        ))
+
+    @staticmethod
+    def _skirmish_carry_over(sk, sess) -> dict:
+        """Losses of a 3D skirmish already under way, as `FrontierOutpostsSim.raid_battle` keywords."""
+        from core.fort_garrison import FULL_STRENGTH
+
+        if sess is None:
+            return {}
+
+        def _left(c) -> int:
+            return max(1, min(FULL_STRENGTH, math.ceil(FULL_STRENGTH * max(0, c.hp) / max(1, c.max_hp))))
+
+        by_handle = {c.handle: _left(c) for c in sess.combatants if not c.unit_id}
+        troops: dict[str, list[int]] = {}
+        for c in sess.combatants:
+            if c.unit_id:
+                troops.setdefault(c.unit_id, []).append(_left(c))
+        hp = sum(max(0, r.hp) for r in sess.live_raiders())
+        return {
+            "raiders_left": hp / max(1, sum(r.max_hp for r in sess.raiders)),
+            "explorer_strengths": tuple(by_handle.get(h, FULL_STRENGTH) for h in sk.explorer_handles),
+            "troop_strengths": troops,
+        }
+
+    def _settle_raid(self, site_id: str) -> list[str]:
+        """Apply a commanded raid's result and pay the usual rewards. Returns lines for the result screen."""
+        from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+
+        em = self.profile.emergence
+        site, ost = OUTPOST_SITE_BY_ID[site_id], em.frontier_outposts.states[site_id]
+        report = em.frontier_outposts.settle_command(site_id, em.guilds)
+        self._raid_site = ""
+        if report is None:
+            return []
+        self.world_history.record(report.line, category="world", importance=report.importance)
+        em.rumors.post(report.line, origin_biome=site.primary_biome)
+        self._reward_fort_battle(site, ost, won=report.won, player_helped=True, razed=False)
+        self._interaction_frame_cache = None
+        self._sync_frontier_outposts()
+        self.persist()
+        return list(report.notes)
+
     def _refresh_fort_command(self, message: str | None = None) -> None:
         if not self.fort_command_ui.is_open:
             return
@@ -5734,6 +5880,7 @@ class MesaUrsinaApp:
                 "unit_id": spec.unit_id,
                 "name": spec.name,
                 "count": hold.count(spec.unit_id) if hold is not None else 0,
+                "strength": sum(hold.strengths(spec.unit_id)) if hold is not None else 0,
                 "hire": spec.hire_copper,
                 "wage": spec.wage_copper,
                 "min_tier": spec.min_tier,
@@ -5799,6 +5946,9 @@ class MesaUrsinaApp:
         elif kind == "rest":
             self._fort_rest(sid)
             self._refresh_fort_command()
+            return
+        elif kind == "war_table":
+            self._open_war_table(sid)
             return
         else:
             return
@@ -5955,19 +6105,19 @@ class MesaUrsinaApp:
         rate = ph.deposit_rate(fo)
         garden, pond = self.profile.garden, self.profile.pond
         if not garden.unlocked:
-            g_txt = "Garden bed: not rented (ask Bramwell)"
+            g_txt = "not rented (ask Bramwell)"
         elif garden.beds[0].empty:
-            g_txt = "Garden bed: empty - plant a herb and the kitchen keeps it going"
+            g_txt = "empty - plant a herb and the kitchen keeps it going"
         else:
             left = garden.beds[0].hours_left(now)
-            g_txt = "Garden bed: ripe" if left <= 0 else f"Garden bed: ripens in {int(left) + 1}h"
+            g_txt = "ripe" if left <= 0 else f"ripens in {int(left) + 1}h"
         if not pond.unlocked:
-            p_txt = "Inn pond: not rented (ask Bramwell)"
+            p_txt = "not rented (ask Bramwell)"
         elif pond.empty:
-            p_txt = "Inn pond: empty - stock it with fish"
+            p_txt = "empty - stock it with fish"
         else:
             left = pond.hours_left(now)
-            p_txt = "Inn pond: ready" if left <= 0 else f"Inn pond: ready in {int(left) + 1}h"
+            p_txt = "ready" if left <= 0 else f"ready in {int(left) + 1}h"
         return {
             "purse": int(self.profile.currency.total_copper),
             "pending": dict(ph.pending),
@@ -6041,12 +6191,15 @@ class MesaUrsinaApp:
         self._refresh_holdings_ledger(msg)
 
     def _update_holdings_events(self, dt: float) -> None:
-        """Toast the two owner events (fort lost, troops deserted) and keep open holdings windows live."""
+        """Toast the owner events (raid begun, fort lost, troops deserted) and keep open holdings windows live."""
         self._holdings_event_timer += dt
         if self._holdings_event_timer < 1.5:
             return
         self._holdings_event_timer = 0.0
-        for ev in self.profile.emergence.frontier_outposts.holdings.pop_events():
+        fo = self.profile.emergence.frontier_outposts
+        for ev in fo.holdings.pop_events():
+            if ev.get("kind") == "raid" and not fo.can_command(str(ev.get("site_id", ""))):
+                continue  # already decided, e.g. while the player slept
             self.set_toast(str(ev.get("text", "")), 5.0)
         if self.fort_command_ui.is_open:
             self._refresh_fort_command()
@@ -6183,7 +6336,7 @@ class MesaUrsinaApp:
             self.mercenary_inv_ui.hide()
 
     def travel_to_outpost(self, site_id: str) -> None:
-        """Click-on-map waypoint travel directly to an uncontested established Frontier Outpost."""
+        """Click-on-map waypoint travel to an established Frontier Outpost, or to the player's own fort under attack."""
         from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, local_to_world
 
         reason = self.fast_travel_blocked_reason()
@@ -6215,7 +6368,10 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=facing)
         self._sync_mercenary_to_active_zone()
         self._last_merc_biome = site.primary_biome
-        self.set_toast(f"Traveled to {site.name}!", 3.2)
+        if fo.can_command(site_id):
+            self.set_toast(f"You reach {site.name} in the thick of the raid. Press [F] to take command!", 5.0)
+        else:
+            self.set_toast(f"Traveled to {site.name}!", 3.2)
 
     def fast_travel(self, biome_key: str) -> None:
         reason = self.fast_travel_blocked_reason()
@@ -8436,6 +8592,9 @@ class MesaUrsinaApp:
         if self.auction_ui.is_open:
             self.auction_ui.handle_input(key)
             return True
+        if self.war_table_ui.is_open:
+            self.war_table_ui.handle_input(key)
+            return True
         if self.fort_command_ui.is_open:
             self.fort_command_ui.handle_input(key)
             return True
@@ -8937,6 +9096,7 @@ class MesaUrsinaApp:
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
         self._flush_pending_save()
         self.spellbook_ui.update()  # hover description
+        self.war_table_ui.update(dt)  # raider turns & move playback
         self.card_game_ui.update(dt)  # AI turn beat & real-life holographic shimmer
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
@@ -9619,6 +9779,7 @@ class MesaUrsinaApp:
             and not self.history_book_ui.is_open
             and not self.spellbook_ui.is_open
             and not self.card_game_ui.is_open
+            and not self.war_table_ui.is_open
         )
         bx_a, by_a = self.health_bar_ui.buff_anchor
         bar = self.spell_bar_ui
@@ -9630,7 +9791,7 @@ class MesaUrsinaApp:
             cooldown_left=self.player_effects.cooldown_remaining,
             show_hud=(self.show_hud and not self.show_help and not self.catch_book.is_open
                       and not self.full_map.is_open and not self.history_book_ui.is_open
-                      and not self.card_game_ui.is_open),
+                      and not self.card_game_ui.is_open and not self.war_table_ui.is_open),
         )
         # buffs sit above the action bar while it is in their usual spot over the health bar
         if bar.visible and abs(bar.root.x - bx_a) < 0.3 and abs(bar.root.y - by_a) < 0.06:

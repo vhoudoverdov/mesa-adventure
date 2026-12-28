@@ -7,7 +7,9 @@ Features a continuous frontline tug-of-war (`control: -100..+100`) with a day/ni
 overextension rubber-banding (so the realm never stagnates at 6-0 or 0-6), and spaced-out
 contested flashpoints (`10-18h` realm cadence, `20h` per-site quiet window) that resolve
 off-screen when away or switch to unscripted real-time 3D combat (`core/frontier_skirmish.py`)
-when the player rides up.
+when the player rides up. A raid on a fort the player has chartered can also be commanded on the War Table
+(`begin_command` / `settle_command`, rules in `core/war_table.py`); the battle is kept on `ActiveSkirmish.battle`
+and saved with it, so a battle cut short by quitting is finished by the AI from where it stood.
 
 All deterministic rolls use `zlib.crc32` (never `hash()`). Persisted under `"frontier_outposts"`.
 """
@@ -117,6 +119,24 @@ def _control_to_prosperity(control: float) -> float:
     return round(max(0.0, min(100.0, (float(control) + 100.0) * 0.5)), 2)
 
 
+# Conditions that swell a real War Table raid: (label, extra raider strength).
+RAID_NIGHT: tuple[str, float] = ("Night attack", 0.08)
+RAID_STORM: tuple[str, float] = ("Storm", 0.08)
+RAID_PLENTY: tuple[str, float] = ("Raiders abound", 0.07)
+RAID_BLOOD_MOON: tuple[str, float] = ("Blood Moon", 0.12)
+
+
+@dataclass(frozen=True)
+class RaidReport:
+    """Outcome of a commanded raid."""
+
+    won: bool
+    retreated: bool
+    line: str                                # Chronicle line
+    importance: int
+    notes: tuple[str, ...] = ()              # what it cost, for the result screen
+
+
 @dataclass
 class ActiveSkirmish:
     """An active contested frontline skirmish at one Frontier Outpost."""
@@ -126,14 +146,18 @@ class ActiveSkirmish:
     hours_left: float = SKIRMISH_OFFSCREEN_HOURS
     serial: int = 1
     live_active: bool = False              # transient: True while playing out live near player
+    battle: Any | None = None              # `WarTableBattle` once the player has taken command
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out = {
             "k": self.kind,
             "ex": list(self.explorer_handles),
             "h": round(max(0.0, float(self.hours_left)), 2),
             "s": int(self.serial),
         }
+        if self.battle is not None:
+            out["wt"] = self.battle.to_dict()
+        return out
 
     @classmethod
     def from_dict(cls, data: Any) -> "ActiveSkirmish | None":
@@ -153,7 +177,12 @@ class ActiveSkirmish:
             serial = max(1, int(data.get("s", 1)))
         except (TypeError, ValueError):
             return None
-        return cls(kind=kind, explorer_handles=handles, hours_left=h_left, serial=serial)
+        battle = None
+        if data.get("wt") is not None:
+            from core.war_table import WarTableBattle
+
+            battle = WarTableBattle.from_dict(data["wt"])
+        return cls(kind=kind, explorer_handles=handles, hours_left=h_left, serial=serial, battle=battle)
 
 
 @dataclass(frozen=True)
@@ -441,11 +470,14 @@ class FrontierOutpostsSim:
         )
 
     def can_travel_to(self, site_id: str) -> tuple[bool, str]:
-        """True when `site_id` is an uncontested established fort (`waystation` / `thriving_post`) usable as a map waypoint."""
+        """True when `site_id` is an uncontested established fort (`waystation` / `thriving_post`) usable as a map waypoint,
+        or the player's own chartered fort while raiders assault it (the Warden rides to its defence)."""
         site = OUTPOST_SITE_BY_ID.get(site_id)
         st = self.states.get(site_id)
         if site is None or st is None:
             return False, "Unknown frontier outpost."
+        if self.can_command(site_id):
+            return True, ""
         if st.skirmish is not None:
             return False, f"{site.name} is under attack — ride out to join the skirmish!"
         if st.stage in HOSTILE_OUTPOST_STAGES:
@@ -588,6 +620,101 @@ class FrontierOutpostsSim:
             st.player_contrib += PLAYER_CONTRIB_DEFEND
         self._sync_holdings()
         return res
+
+    # --- Commanding a raid on the War Table (`core/war_table.py`) --------------------------------------------
+    def can_command(self, site_id: str) -> bool:
+        """True while raiders assault a fort the player has chartered and nobody commands the defence yet."""
+        st = self.states.get(site_id)
+        return (st is not None and st.skirmish is not None and st.skirmish.kind == "raid_assault"
+                and st.skirmish.battle is None and self.holdings.is_chartered(site_id))
+
+    def raid_conditions(self, site_id: str, *, hour: float | None = None, weather_fronts: Any | None = None,
+                        ecology: Any | None = None, blood_moon_active: bool = False) -> list[tuple[str, float]]:
+        """What swells the raiders right now, mirroring the off-screen odds: `[(label, extra strength), ...]`."""
+        site = OUTPOST_SITE_BY_ID[site_id]
+        out: list[tuple[str, float]] = []
+        if hour is not None and (hour >= 19.0 or hour < 5.5):
+            out.append(RAID_NIGHT)
+        harsh = weather_fronts.harsh_biomes() if weather_fronts is not None else set()
+        if any(b in harsh for b in site.linked_biomes):
+            out.append(RAID_STORM)
+        if ecology is not None and float(ecology.abundance("monster", "raiders")) >= 1.10:
+            out.append(RAID_PLENTY)
+        if blood_moon_active:
+            out.append(RAID_BLOOD_MOON)
+        return out
+
+    def raid_battle(self, site_id: str, conditions: Collection[tuple[str, float]] = (), *, raiders_left: float = 1.0,
+                    explorer_strengths: tuple[int, ...] = (), troop_strengths: dict[str, list[int]] | None = None) -> Any:
+        """Build (without starting) the War Table battle for the raid at `site_id`. The last three arguments carry
+        over losses from a 3D skirmish already under way."""
+        from core.war_table import raid_battle
+
+        st = self.states[site_id]
+        sk, h, band = st.skirmish, self.holdings.get(site_id), self.skirmish_band_for(site_id)
+        assert sk is not None and h is not None and band is not None
+        strengths = {u: h.strengths(u) for u in h.troops}
+        for u, vals in (troop_strengths or {}).items():
+            strengths[u] = [min(s, vals[i]) if i < len(vals) else s for i, s in enumerate(strengths.get(u, []))]
+        return raid_battle(
+            site_id, tier=st.tier, troops=dict(h.troops), strengths=strengths, heroes=sk.explorer_handles,
+            hero_strengths=explorer_strengths, band_label=band.label, species=band.species,
+            seed=_crc(f"raid|{self._seed}|{site_id}|{sk.serial}"),
+            raider_scale=(1.0 + sum(add for _label, add in conditions)) * max(0.0, min(1.0, raiders_left)),
+        )
+
+    def begin_command(self, site_id: str, battle: Any) -> bool:
+        """The player commits to `battle`. From here the raid is decided on the War Table and nowhere else."""
+        if not self.can_command(site_id):
+            return False
+        sk = self.states[site_id].skirmish
+        assert sk is not None
+        sk.battle, sk.live_active = battle, True
+        return True
+
+    def refuge_names(self, site_id: str) -> list[str]:
+        """The player's other forts with barracks room, for a retreat."""
+        return [OUTPOST_SITE_BY_ID[sid].name for sid, _n in self.holdings.refuges(site_id, self._fort_tiers())]
+
+    def _fort_tiers(self) -> dict[str, int]:
+        """Tier of every chartered fort that is not itself under attack."""
+        return {sid: self.states[sid].tier for sid in self.holdings.forts if self.states[sid].skirmish is None}
+
+    def settle_command(self, site_id: str, guilds: Any | None = None) -> RaidReport | None:
+        """Apply a commanded raid. The AI first finishes the battle if it was cut short."""
+        from core.war_table import GARRISON, WarTableAI
+
+        st = self.states.get(site_id)
+        if st is None or st.skirmish is None or st.skirmish.battle is None:
+            return None
+        sk, b, site = st.skirmish, st.skirmish.battle, OUTPOST_SITE_BY_ID[site_id]
+        if not b.finished:
+            WarTableAI.play_out(b)
+        won = b.winner == GARRISON
+        notes: list[str] = []
+        h = self.holdings.get(site_id)
+        finals = b.fielded_troops()
+        if h is not None and won:
+            fled = sum(u.source == "troop" and u.routed and u.strength > 0 for u in b.units)
+            if fled:
+                notes.append(f"{fled} regiment{'s' if fled != 1 else ''} that fled came back.")
+            notes += self.holdings.apply_battle(site_id, site.name, finals, str(sk.serial))
+        elif h is not None:
+            saved = 0
+            if b.retreated:
+                reserves = {u: h.strengths(u)[len(finals.get(u, ())):] for u in h.troops}
+                survivors = {u: sorted((s for s in finals.get(u, []) + reserves[u] if s > 0), reverse=True) for u in h.troops}
+                for sid, n in self.holdings.evacuate(site_id, survivors, self._fort_tiers()).items():
+                    saved += n
+                    notes.append(f"{n} regiment{'s' if n != 1 else ''} fell back to {OUTPOST_SITE_BY_ID[sid].name}.")
+            if h.total_troops:
+                notes.append(f"{h.total_troops} regiment{'s' if h.total_troops != 1 else ''} lost with the fort.")
+            notes.append(f"The charter is void and the treasury ({h.treasury}c) is gone.")
+            if saved:
+                self._remember(f"the garrison of {site.name} fell back in good order")
+        res = self.resolve_live_skirmish(site_id, explorers_won=won, player_helped=True, guilds=guilds)
+        assert res is not None
+        return RaidReport(won, b.retreated, res[0], res[1], tuple(notes))
 
     def _apply_skirmish_result(
         self,
@@ -1082,7 +1209,8 @@ class FrontierOutpostsSim:
             # Chartered fort: tolls into the treasury, weekly wages out, sappers raid a neighbour once a day.
             if self.holdings.is_chartered(site.site_id) and st.stage in FRIENDLY_OUTPOST_STAGES:
                 self.holdings.tick_hour(
-                    site.site_id, tier=st.tier, prosperity=st.prosperity, frontline_tier=fx_tier, site_name=site.name
+                    site.site_id, tier=st.tier, prosperity=st.prosperity, frontline_tier=fx_tier, site_name=site.name,
+                    under_attack=st.skirmish is not None,
                 )
                 st.raid_pressure = max(0.0, st.raid_pressure - self.holdings.raid_relief(site.site_id))
                 n_sap = self.holdings.take_sapper_turn(site.site_id)
@@ -1110,7 +1238,12 @@ class FrontierOutpostsSim:
 
             # 1. Tick active off-screen skirmish (paused while live near player!)
             if st.skirmish is not None:
-                if not st.skirmish.live_active:
+                if st.skirmish.battle is not None:
+                    if not st.skirmish.live_active:   # the player quit mid-battle: their captains finish it
+                        report = self.settle_command(site.site_id, guilds)
+                        if report is not None:
+                            out.append((site.primary_biome, report.line, report.importance))
+                elif not st.skirmish.live_active:
                     st.skirmish.hours_left = max(0.0, st.skirmish.hours_left - 1.0)
                     if st.skirmish.hours_left <= 0.0:
                         sk = st.skirmish
@@ -1399,6 +1532,7 @@ class FrontierOutpostsSim:
         who = ", ".join(squad[:2])
         if kind == "raid_assault":
             line = f"Skirmish erupting at {chosen.name}: raiders are assaulting the post while {who} rally to defend it!"
+            self.holdings.raid_alert(chosen.site_id, chosen.name, st.skirmish.hours_left)
             self._remember(f"raiders are attacking {chosen.name} right now — {who} are holding the line")
         else:
             line = f"Frontier push at {chosen.name}: {who} are clashing with raiders to reclaim the crossroads!"
@@ -1555,3 +1689,6 @@ class FrontierOutpostsSim:
         if isinstance(raw_r, list):
             self._recent_rumors = [str(x) for x in raw_r][-8:]
         self.holdings.load_dict(data.get("gar"), valid_sites=frozenset(OUTPOST_SITE_BY_ID))
+        for sid, st in self.states.items():             # remind the Warden of a raid that was under way when saved
+            if st.skirmish is not None and self.can_command(sid):
+                self.holdings.raid_alert(sid, OUTPOST_SITE_BY_ID[sid].name, st.skirmish.hours_left)
