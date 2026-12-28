@@ -58,7 +58,7 @@ def classify_explorer_role(sp: Any) -> tuple[str, bool, float]:
     weap_id = str(getattr(weap, "item_id", "") or "")
     has_shield = gear.equipped("offhand") is not None
     stats = getattr(gear, "stats", None)
-    armor_val = float(getattr(stats, "armor", 0) or 0)
+    armor_val = float(getattr(stats, "armor_rating", 0) or 0)
     mit = max(0.08, min(0.36, 0.08 + armor_val * 0.008))
     if bucket == "caster":
         return "caster", has_shield, mit

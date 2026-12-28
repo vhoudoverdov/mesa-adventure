@@ -306,6 +306,11 @@ class MarketSim:
         st.stock = max(0.0, min(GOOD_TARGET[good] * 4.0, st.stock + delta))
         self.player_net_units[good] += delta
 
+    def add_stock(self, good: str, units: float) -> None:
+        """An NPC side story delivered (or took) `units` of `good` outside the hourly gather / craft loop."""
+        st = self.goods[good]
+        st.stock = max(0.0, min(GOOD_TARGET[good] * 4.0, st.stock + float(units)))
+
     # --- simulation -----------------------------------------------------------------------------------------
     def _active(self, good: str, kind: str) -> float:
         m = 1.0

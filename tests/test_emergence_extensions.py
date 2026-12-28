@@ -159,7 +159,6 @@ class TestEmergenceExtensions(unittest.TestCase):
     def test_tavern_patron_games_purses_streaks_and_reactions(self) -> None:
         em = EmergenceManager(seed=707)
         em.history = WorldHistory()
-        start_ale = em.pantry.ale
         # Run ~20 in-game days of hourly ticks to exercise matches, streaks, rounds, and bust-outs
         saw_reaction = False
         for _ in range(40):
@@ -170,7 +169,9 @@ class TestEmergenceExtensions(unittest.TestCase):
         # Patrons should have game memories and varied purses
         patron_mems = [m for pid, _ in TAVERN_GAMERS for m in em.get_npc_state(pid).memories]
         self.assertTrue(any("Poker Dice" in m or "Tavern Darts" in m or "free mug" in m for m in patron_mems))
-        self.assertLess(em.pantry.ale, start_ale)
+        # Rounds and thirsty nights drain the casks; a fresh delivery comes in before they run dry
+        self.assertLess(em.pantry.ale, 90.0)
+        self.assertGreaterEqual(em.pantry.ale, 20.0)
 
         # Dialogue grammar surfaces new emergence rumors cleanly
         ctx, _reactive = build_emergence_context(em, rng=random.Random(11))

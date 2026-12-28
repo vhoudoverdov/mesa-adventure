@@ -35,7 +35,7 @@ from core.living_dungeons import LivingDungeonsSim
 from core.blood_moon import BloodMoonSim
 from core.rumors import RumorNetwork
 from core.world_events import WorldEventSim
-from core.world_scars import WorldScarsSim
+from core.world_scars import AMBUSH_SCAR_HOURS, AMBUSH_SPOTS, WorldScarsSim
 from core.work_orders import WorkOrderSim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
@@ -51,6 +51,7 @@ TAVERN_GAMERS: tuple[tuple[str, str], ...] = (
     ("tavern_guest_vesper", "Vesper"),
 )
 TAVERN_MATCH_INTERVAL_HOURS: float = 4.5
+RELATIONSHIP_NOTABLE: float = 0.25  # |affinity| at which a pair is worth gossiping about
 
 NOTICE_BOARD_SOURCE_ID = "pinecrest_notice_board"
 NOTICE_BOARD_TURN_IN_LABEL = "The Pinecrest Inn Notice Board"
@@ -382,7 +383,15 @@ class InnPantry:
             alerts.append("Bramwell ran low on fresh fish for the evening stew")
         if prev_herbs >= 25.0 and self.herbs < 25.0:
             alerts.append("Bramwell ran low on dried herbs for his pine tea")
+        if self.ale < 25.0:
+            self.ale = 90.0
+            alerts.append("Bramwell tapped a fresh delivery of ale casks at The Pinecrest Inn")
         return alerts
+
+    def restock(self, kind: str, units: float) -> None:
+        """Put gathered fish or herbs on the shelf (settled Notice Board errands)."""
+        if kind in ("fish", "herbs"):
+            setattr(self, kind, min(100.0, self.level_for(kind) + 8.0 * max(0.0, float(units))))
 
     def level_for(self, kind: str) -> float:
         return float(getattr(self, kind, 50.0))
@@ -530,7 +539,7 @@ class NPCRelationship:
 
 
 DEFAULT_RELATIONSHIPS: tuple[NPCRelationship, ...] = (
-    NPCRelationship("Doran", "Lyra", "rival", "Doran still owes Lyra 10c from last night's Poker Dice rematch"),
+    NPCRelationship("Doran", "Lyra", "rival", "Doran swears Lyra's lucky dice are weighted, and Lyra swears he just can't count"),
     NPCRelationship("Maren", "Sable", "friend", "Maren and Sable are planning a dawn foraging trek into Lantern Fen"),
     NPCRelationship("Tomas", "Lyra", "rival", "Tomas swears he can beat Lyra at darts, though nobody's seen it yet"),
     NPCRelationship("Bramwell", "Sable", "partner", "Bramwell buys half his evening tea herbs straight from Sable's satchel"),
@@ -559,19 +568,28 @@ class NPCMiniArc:
     title: str
     stages: tuple[str, str, str]
     stage_idx: int = 0
+    # Every project this NPC cycles through, `(title, stages)`; the current one is `projects[project_idx]`.
+    projects: tuple[tuple[str, tuple[str, str, str]], ...] = ()
+    project_idx: int = 0
+
+    def set_project(self, idx: int) -> None:
+        if self.projects:
+            self.project_idx = int(idx) % len(self.projects)
+            self.title, self.stages = self.projects[self.project_idx]
 
     @property
     def current_line(self) -> str:
         return self.stages[max(0, min(len(self.stages) - 1, self.stage_idx))]
 
     def advance(self) -> tuple[bool, str]:
-        """Advance to the next stage (wrapping gently to 0 after completion). Returns `(completed, event_text)`."""
+        """Advance one stage, or start the NPC's next project after a finished one. Returns `(completed, event_text)`."""
         if self.stage_idx < len(self.stages) - 1:
             self.stage_idx += 1
             if self.stage_idx == len(self.stages) - 1:
                 return True, f"{self.npc_name} finished {self.title}"
             return False, ""
         self.stage_idx = 0
+        self.set_project(self.project_idx + 1)
         return False, ""
 
 
@@ -637,6 +655,117 @@ DEFAULT_MINI_ARCS: tuple[tuple[str, str, str, tuple[str, str, str]], ...] = (
         ),
     ),
 )
+
+
+MINI_ARC_INTERVAL_HOURS: float = 16.0  # one patron makes progress; a project takes roughly two weeks
+
+# What each patron takes on after their `DEFAULT_MINI_ARCS` project, in order, before coming back round to it.
+LATER_PROJECTS: dict[str, tuple[tuple[str, tuple[str, str, str]], ...]] = {
+    "tavern_patron_lyra": (
+        ("her Lantern Fen lullaby", (
+            "Humming a slow tune that sounds like fen water. No words yet.",
+            "The fen lullaby has two verses now, and Sara the cat slept through both.",
+            "The Lantern Fen lullaby is finished. If you nod off, I'll take it as applause.",
+        )),
+        ("her song about the Forestmen's toll", (
+            "Trying to rhyme something with 'Greenwood'. It's harder than it looks.",
+            "The toll song has a chorus the whole bar can stamp to.",
+            "Finished the Forestmen's toll song. Don't hum it on the canopy road after dusk.",
+        )),
+        ("her sea shanty for Coral Cove", (
+            "Collecting pirate curses for a shanty. The polite ones, mostly.",
+            "My Coral Cove shanty needs one more verse and a louder drum.",
+            "The shanty's done! It takes three people to sing and four to carry home.",
+        )),
+    ),
+    "tavern_patron_doran": (
+        ("a folding camp stove", (
+            "Sketching a camp stove that folds flat enough for a saddlebag.",
+            "The camp stove folds now. Unfolding it is the next problem.",
+            "The folding camp stove works! Boiled a kettle on it in the yard.",
+        )),
+        ("a set of dwarven hinges", (
+            "Copying a hinge pattern I saw in the Dwarven Mountains. Clever folk.",
+            "Two of the three hinges swing true. The third squeals like a goblin.",
+            "All the dwarven hinges are hung, and not one of them squeaks.",
+        )),
+        ("a spring-loaded ore sieve", (
+            "Winding springs for a sieve that shakes the grit out of ore by itself.",
+            "The ore sieve shakes so hard it walked off the bench.",
+            "The ore sieve's finished, and bolted down this time.",
+        )),
+    ),
+    "tavern_patron_maren": (
+        ("a survey of the Alpine passes", (
+            "Pacing out the Alpine passes on paper before I do it in snow.",
+            "Half the Alpine passes are marked. The wolves can keep the other half for now.",
+            "The Alpine survey's done. Every safe ledge has a tick beside it.",
+        )),
+        ("a chart of the fen boardwalks", (
+            "Counting planks in Lantern Fen. Old Wick keeps losing my place for me.",
+            "The fen chart shows which boards to skip. There are a lot of them.",
+            "My boardwalk chart is finished, so nobody has to get wet boots twice.",
+        )),
+        ("a map of the canopy road", (
+            "Walking the canopy road by day and drawing it by night.",
+            "Marked every spot a Forestman could hide. I ran out of red ink.",
+            "The canopy road map is done. Bramwell has the spare copy.",
+        )),
+    ),
+    "tavern_patron_sable": (
+        ("a frostberry cordial", (
+            "Mashing taiga berries for a cordial. My fingers are purple.",
+            "The frostberry cordial is clear at last, and only slightly explosive.",
+            "The frostberry cordial's ready. Sip it. I mean that.",
+        )),
+        ("a sage and honey salve", (
+            "Working Crownwatch Sage into a salve that doesn't smell of feet.",
+            "Honey fixed the smell of my salve. Now the bees follow me.",
+            "The sage salve is potted up, a jar for every blister in the house.",
+        )),
+        ("a spiced mushroom broth", (
+            "Tasting Mushroom Hollow caps one at a time. Slowly.",
+            "The mushroom broth needs pepper, and braver tasters.",
+            "The spiced mushroom broth is on Bramwell's stove tonight.",
+        )),
+    ),
+    "tavern_patron_tomas": (
+        ("a woven eel trap", (
+            "Soaking willow for an eel trap. The bath is out of bounds for a while.",
+            "The eel trap holds water, which is the one thing it shouldn't do.",
+            "The eel trap's woven tight, and supper's in it.",
+        )),
+        ("a tin of hand-tied flies", (
+            "Tying flies out of Sara's shed fur. She hasn't noticed.",
+            "A dozen flies tied. Two of them fooled a real spider.",
+            "The fly tin's full. Pick one, tell me what bites.",
+        )),
+        ("a mended river skiff", (
+            "Patching an old skiff somebody left to rot by the bank.",
+            "The skiff floats if you bail with both hands.",
+            "The skiff's river-worthy again. Mostly dry, even.",
+        )),
+    ),
+    "tavern_guest_vesper": (
+        ("a glossary of tomb inscriptions", (
+            "Sorting rubbings from the Sunken Sun Tomb into words and scratches.",
+            "Half my glossary is names. The dead were very fond of names.",
+            "The tomb glossary is bound. It turns out most of them say 'keep out'.",
+        )),
+        ("a study of chapel candlework", (
+            "Drawing the candle dishes in Forsaken Chapel. From a distance.",
+            "I can tell a Sconce Crawler from a real dish now: count the legs.",
+            "My candlework study is finished, with a page on which dishes bite.",
+        )),
+        ("a tide table for the grotto", (
+            "Timing the tides in Smuggler's Grotto from a dry rock.",
+            "The grotto tide table is nearly right. My socks disagree.",
+            "The grotto tide table is done. Go in on the ebb.",
+        )),
+    ),
+}
+
+ROUTE_NOTES_HOURS: float = 48.0  # how long Maren's fresh map / Vesper's fresh notes keep helping travellers
 
 
 @dataclass(frozen=True)
@@ -766,7 +895,7 @@ TavernNotice = Quest
 # Cadence timers persisted so save/load does not restart every beat (pulses, arcs, visitor, tavern...).
 _SAVED_ACCUMS: tuple[str, ...] = (
     "_record_hours_accum", "_arc_hours_accum", "_pulse_hours_accum",
-    "_visitor_hours_accum", "_tavern_game_accum",
+    "_visitor_hours_accum", "_tavern_game_accum", "trail_map_hours", "delve_notes_hours",
 )
 
 
@@ -852,9 +981,12 @@ class EmergenceManager:
         self.relationships: list[NPCRelationship] = list(DEFAULT_RELATIONSHIPS)
         self.rel_affinities: dict[str, float] = {}
         self.mini_arcs: dict[str, NPCMiniArc] = {
-            nid: NPCMiniArc(nid, nm, ttl, stgs, stage_idx=0)
+            nid: NPCMiniArc(nid, nm, ttl, stgs, stage_idx=0, projects=((ttl, stgs), *LATER_PROJECTS.get(nid, ())))
             for nid, nm, ttl, stgs in DEFAULT_MINI_ARCS
         }
+        self.trail_map_hours: float = 0.0    # Maren's latest map is helping the caravans
+        self.delve_notes_hours: float = 0.0  # Vesper's latest notes are helping the delving parties
+        self.rel_notes: dict[str, dict[str, str]] = {}  # pair key -> {"neg"/"pos": what last soured or warmed it}
         self.active_pulses: list[WorldPulseCondition] = []
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
@@ -996,6 +1128,8 @@ class EmergenceManager:
             if p.biome_id == biome_id and p.effect_kind == "fish_fast":
                 mult *= 0.72
                 break
+        if biome_id == "savannah":
+            mult /= self.far_shore_sim.waterhole_fishing_mult()
         bite = self.weather_fronts.fishing_bite_mult(biome_id)
         if bite > 0.0:
             mult /= bite
@@ -1026,6 +1160,10 @@ class EmergenceManager:
                 return 0.75
         return 1.0
 
+    def mining_bonus_minerals(self, biome_id: str) -> int:
+        """Extra minerals a successful strike breaks loose while an `ore_rich` pulse is over `biome_id`."""
+        return int(any(p.biome_id == biome_id and p.effect_kind == "ore_rich" for p in self.active_pulses))
+
     def bonus_copper_for_biome(self, biome_id: str) -> int:
         for p in self.active_pulses:
             if p.biome_id == biome_id and p.effect_kind == "bonus_copper":
@@ -1037,15 +1175,28 @@ class EmergenceManager:
         a, b = sorted((str(npc_a).strip(), str(npc_b).strip()))
         return f"{a}|{b}"
 
-    def adjust_relationship(self, npc_a: str, npc_b: str, delta: float) -> float:
-        """Nudge pairwise social affinity (`-1.0..+1.0`) between two named NPCs."""
+    def adjust_relationship(self, npc_a: str, npc_b: str, delta: float, *, note: str = "") -> float:
+        """Nudge pairwise social affinity (`-1.0..+1.0`) between two named NPCs; `note` says what caused it."""
         if not npc_a or not npc_b or npc_a == npc_b:
             return 0.0
         key = self._rel_key(npc_a, npc_b)
         cur = float(self.rel_affinities.get(key, 0.0))
         nxt = max(-1.0, min(1.0, round(cur + float(delta), 3)))
         self.rel_affinities[key] = nxt
+        if note:
+            self.rel_notes.setdefault(key, {})["neg" if delta < 0 else "pos"] = note
         return nxt
+
+    def _cool_relationships(self, dt_game_hours: float) -> None:
+        """Grudges and favours both fade, so a pair's standing reflects the last week or two."""
+        keep = math.exp(-0.004 * dt_game_hours)
+        for key, val in list(self.rel_affinities.items()):
+            nxt = val * keep
+            if abs(nxt) < 0.02:
+                del self.rel_affinities[key]
+                self.rel_notes.pop(key, None)
+            else:
+                self.rel_affinities[key] = nxt
 
     def relationship_affinity(self, npc_a: str, npc_b: str) -> float:
         return float(self.rel_affinities.get(self._rel_key(npc_a, npc_b), 0.0))
@@ -1054,29 +1205,42 @@ class EmergenceManager:
         if not self.relationships:
             return None
         r = rng or self.rng
-        rel = r.choice(self.relationships)
-        aff = self.relationship_affinity(rel.npc_a, rel.npc_b)
-        if aff <= -0.35:
-            return f"{rel.npc_a} and {rel.npc_b} have been frosty with each other lately after a rough tavern wager"
-        if aff >= 0.45:
-            return f"{rel.npc_a} and {rel.npc_b} are thick as thieves lately — {rel.gossip_line[0].lower() + rel.gossip_line[1:]}"
-        return rel.gossip_line
+        # Pairs whose standing really moved are the talk of the inn; otherwise it's the old familiar stories.
+        strong = [k for k, v in self.rel_affinities.items() if abs(v) >= RELATIONSHIP_NOTABLE and "|" in k]
+        if strong and r.random() < 0.6:
+            key = r.choice(strong)
+            a, b = key.split("|", 1)
+            warm = self.rel_affinities[key] > 0.0
+            note = self.rel_notes.get(key, {}).get("pos" if warm else "neg", "")
+            mood = "getting along famously" if warm else "frosty with each other"
+            return f"{a} and {b} have been {mood} lately" + (f"; {note}" if note else "")
+        return r.choice(self.relationships).gossip_line
 
     def _apply_mini_arc_outcome(self, arc: NPCMiniArc) -> None:
         """Apply a small lasting world/economy outcome whenever an NPC completes their 3-stage project."""
         nid = arc.npc_id
         st = self.get_npc_state(nid)
-        st.remember(f"completed {arc.title}", mood_delta=0.22)
+        own = arc.title.replace("her ", "my ", 1) if arc.title.startswith("her ") else arc.title
+        st.remember(f"finished {own}", mood_delta=0.22)
         if nid == "tavern_patron_sable":
-            self.pantry.daily_special = "Sable's Shimmering Twilight Tea"
+            self.pantry.daily_special = (
+                "Sable's Shimmering Twilight Tea" if arc.project_idx == 0
+                else f"Sable's {arc.title.split(' ', 1)[1].title()}" if arc.project_idx != 2  # nobody eats the salve
+                else self.pantry.daily_special
+            )
             self.pantry.herbs = min(100.0, self.pantry.herbs + 8.0)
-        elif nid == "tavern_patron_doran" and hasattr(self.market, "stock") and "ore" in self.market.stock:
-            self.market.stock["ore"] = float(self.market.stock["ore"]) + 1.0
+        elif nid == "tavern_patron_doran":
+            self.market.add_stock("ore", 1.0)
         elif nid == "tavern_patron_tomas":
             self.pantry.fish = min(100.0, self.pantry.fish + 8.0)
         elif nid == "tavern_patron_lyra":
             for pid, _pname in TAVERN_GAMERS:
-                self.get_npc_state(pid).remember("heard Lyra's new Shattered Keep ballad", mood_delta=0.08)
+                if pid != nid:
+                    self.get_npc_state(pid).remember(f"heard Lyra play {arc.title}", mood_delta=0.08)
+        elif nid == "tavern_patron_maren":
+            self.trail_map_hours = ROUTE_NOTES_HOURS
+        elif nid == "tavern_guest_vesper":
+            self.delve_notes_hours = ROUTE_NOTES_HOURS
 
     def sample_world_pulse_rumor(self, rng: random.Random | None = None) -> str | None:
         if not self.active_pulses:
@@ -1186,18 +1350,21 @@ class EmergenceManager:
                 ("Frontier Watch", "Bramwell", f"Subdue {qty} {noun} so travelers can reach Crownwatch safely."),
             ])
             reward_mult = 1.0
+            purge_id = ""
             infested = self.living_dungeons.infested_dungeons() if hasattr(self.living_dungeons, "infested_dungeons") else []
             if infested:
-                top_d = infested[0]
+                # Milder dungeons are posted more often, so the bounty is usually one a newer explorer can take.
+                top_d = self.rng.choices(infested, weights=[1.0 / d.tier for d in infested], k=1)[0]
+                purge_id = top_d.dungeon_id
                 qty = max(qty, 5)
-                noun = "aggressive monsters"
+                noun = f"monsters inside {top_d.name}"
                 title = f"Purge {top_d.name}"
                 author = "Captain Vane"
                 desc = (
                     f"Infestation in {top_d.name} is spilling onto nearby roads. "
-                    f"Defeat {qty} {noun} to thin the threat."
+                    f"Defeat {qty} {noun} to thin them out."
                 )
-                reward_mult = 1.35
+                reward_mult = 1.25 + 0.10 * top_d.tier
             return Quest(
                 quest_id=f"notice_hunt_{seq}_{qty}",
                 template_id="notice_hunt",
@@ -1219,6 +1386,7 @@ class EmergenceManager:
                         current=0,
                         target=qty,
                         kind="defeat_monster",
+                        target_biome=purge_id or None,
                     )
                 ],
             )
@@ -1450,6 +1618,7 @@ class EmergenceManager:
             self.notice_ages.pop(claimed.quest_id, None)
             if hasattr(explorer, "purse_copper"):
                 explorer.purse_copper = int(explorer.purse_copper) + int(claimed.reward_copper)
+            self._settle_notice_supplies(claimed, by=str(explorer.handle))
             self.ensure_notices()
             self.record_event(
                 f"{explorer.handle} claimed the Pinecrest notice for '{claimed.title}'",
@@ -1457,6 +1626,18 @@ class EmergenceManager:
             )
             return claimed
         return None
+
+    def _settle_notice_supplies(self, q: Quest, *, by: str) -> None:
+        """A finished notice did what it asked for: larder and ore bins fill, a purged dungeon quietens."""
+        for obj in q.objectives:
+            if obj.kind == "gather_herb":
+                self.pantry.restock("herbs", obj.target)
+            elif obj.kind == "gather_fish":
+                self.pantry.restock("fish", obj.target)
+            elif obj.kind == "gather_mine":
+                self.market.add_stock("ore", 0.4 * obj.target)
+            elif obj.kind == "defeat_monster" and obj.target_biome:
+                self.living_dungeons.note_purge(str(obj.target_biome), obj.target, by=by)
 
     def turn_in_notice(
         self,
@@ -1468,6 +1649,7 @@ class EmergenceManager:
         ok, msg, q = quest_log.turn_in(quest_id, currency=currency)
         if not ok or q is None:
             return False, msg, q
+        self._settle_notice_supplies(q, by="You")
         bonus_mult = self.factions.notice_reward_multiplier()
         if bonus_mult > 1.0 and q.reward_copper > 0:
             extra = max(1, int(round(q.reward_copper * (bonus_mult - 1.0))))
@@ -1654,15 +1836,16 @@ class EmergenceManager:
             if st_b.purse_copper < 10:
                 st_b.adjust_purse(15)
 
-            game = self.rng.choice(("Poker Dice", "Tavern Darts"))
+            game = self.rng.choice(("Poker Dice", "Tavern Darts", "Bestiary Cards"))
             max_stake = min(st_a.purse_copper, st_b.purse_copper)
             fest_mult = self.festivals.tavern_stake_multiplier()
             desired = int(round(self.rng.choice((20, 40, 60)) * fest_mult))
             wager = max(10, min(desired, max_stake))
 
-            # Slight mood edge in skill/focus (stronger in Darts than in chance-heavy Poker Dice)
+            # Slight mood and tiredness edge in focus (stronger in Darts than in chance-heavy Poker Dice)
             if game == "Tavern Darts":
-                edge_a = 0.5 + max(-0.12, min(0.12, (st_a.mood - st_b.mood) * 0.15))
+                focus = (st_a.mood - st_b.mood) * 0.15 + (st_b.fatigue - st_a.fatigue) * 0.15
+                edge_a = 0.5 + max(-0.15, min(0.15, focus))
             else:
                 edge_a = 0.5 + max(-0.04, min(0.04, (st_a.mood - st_b.mood) * 0.04))
             if self.rng.random() < edge_a:
@@ -1676,7 +1859,13 @@ class EmergenceManager:
             l_st.adjust_purse(-wager)
             w_st.remember(f"won {wager}c off {l_name} at {game}", mood_delta=0.18)
             l_st.remember(f"lost {wager}c to {w_name} at {game}", mood_delta=-0.16)
-            self.adjust_relationship(w_name, l_name, -0.06 if wager >= 40 else -0.02)
+            self.adjust_relationship(
+                w_name, l_name, -0.12 if wager >= 40 else -0.04, note=f"{w_name} took {wager}c off {l_name} at {game}"
+            )
+            if game == "Bestiary Cards":
+                for c_line in self.careers.note_card_win(w_id):  # only named explorers keep a career
+                    if self.history is not None:
+                        self.history.record(c_line, category="inn", importance=1)
             self._patron_streaks[w_id] = self._patron_streaks.get(w_id, 0) + 1
             self._patron_streaks[l_id] = 0
             streak = self._patron_streaks[w_id]
@@ -1691,7 +1880,7 @@ class EmergenceManager:
                     self.records.darts_best_score = score
                     self.records.darts_holder = w_name
                     events.append(f"{w_name} beat {l_name} and set a new Pinecrest Darts record of {self.records.darts_best_score} points")
-            else:
+            elif game == "Poker Dice":
                 dice_key = f"dice:{w_id}"
                 dice_lose_key = f"dice:{l_id}"
                 self._patron_streaks[dice_key] = self._patron_streaks.get(dice_key, 0) + 1
@@ -1711,7 +1900,7 @@ class EmergenceManager:
                 for pid, _pname in TAVERN_GAMERS:
                     if pid != w_id:
                         self.get_npc_state(pid).remember(f"had a free mug on {w_name}'s tab", mood_delta=0.12)
-                        self.adjust_relationship(w_name, _pname, 0.08)
+                        self.adjust_relationship(w_name, _pname, 0.10, note=f"{w_name} stood {_pname} a drink")
                 events.append(f"{w_name} hit a {streak}-win streak at {game} and bought a round for The Pinecrest Inn")
 
             # Reaction 2: Bust-out -> loser pawns a keepsake or posts a personal Notice Board favor
@@ -1724,8 +1913,7 @@ class EmergenceManager:
                 else:
                     l_st.adjust_purse(55)
                     l_st.remember("pawned a keepsake to cover tavern losses", mood_delta=-0.08)
-                    if hasattr(self.market, "stock") and "charms" in self.market.stock:
-                        self.market.stock["charms"] = float(self.market.stock["charms"]) + 0.6
+                    self.market.add_stock("charms", 0.6)
                     events.append(f"{l_name} lost heavily to {w_name} at {game} and pawned a keepsake to settle up")
 
         return events
@@ -1746,9 +1934,13 @@ class EmergenceManager:
             self.record_event(ev, category="inn")
             new_events.append(ev)
 
-        # 4. Advance one NPC's personal mini-arc every ~5 in-game hours
+        self._cool_relationships(dt_game_hours)
+        self.trail_map_hours = max(0.0, self.trail_map_hours - dt_game_hours)
+        self.delve_notes_hours = max(0.0, self.delve_notes_hours - dt_game_hours)
+
+        # 4. Advance one NPC's personal project
         self._arc_hours_accum += dt_game_hours
-        if self._arc_hours_accum >= 5.0:
+        if self._arc_hours_accum >= MINI_ARC_INTERVAL_HOURS:
             self._arc_hours_accum = 0.0
             if self.mini_arcs:
                 arc = self.rng.choice(list(self.mini_arcs.values()))
@@ -1802,9 +1994,15 @@ class EmergenceManager:
             virtual_explorers=self.virtual_explorers,
             ecology=self.ecology,
             guilds=self.guilds,
+            busy_handles=self._busy_named_handles(),
+            safety_bonus=0.05 if self.delve_notes_hours > 0.0 else 0.0,
         ):
             if self.history is not None:
                 self.history.record(line, category=cat)
+        for handle, dname in self.living_dungeons.pop_named_clears():
+            for c_line in self.careers.note_delve_clear(handle, dname):
+                if self.history is not None:
+                    self.history.record(c_line, category="world", importance=1)
 
         # 8b. Age unaccepted Pinecrest Notice Board postings & tick staggered virtual explorers (LOD 2+).
         for q in self.notices:
@@ -1863,9 +2061,15 @@ class EmergenceManager:
             weather_fronts=self.weather_fronts,
             living_dungeons=self.living_dungeons,
             frontier_outposts=self.frontier_outposts,
+            route_risk_mult=0.80 if self.trail_map_hours > 0.0 else 1.0,
         ):
             if self.history is not None:
                 self.history.record(notice, category="economy", importance=2)
+        for route in self.caravans.pop_ambushes():
+            x, z = AMBUSH_SPOTS[route.biome]  # every route's biome has one (tested)
+            self.world_scars.add_scar(
+                "caravan_ambush", biome_id=route.biome, x=x, z=z, hours=AMBUSH_SCAR_HOURS, label=route.name
+            )
 
         # 8g2. Greenwood Fence: clock for hot goods, purse refill and a fresh shelf every two days (silent).
         self.black_market.collect_from_world(
@@ -1878,24 +2082,7 @@ class EmergenceManager:
         for cat, line in self.world_event_sim.tick_hours(dt_game_hours):
             if self.history is not None:
                 self.history.record(line, category=cat, importance=3)
-            # Record named explorer career milestones & physical battlefield scars on boss resolution
-            if "slain" in line or "fell" in line or "defeated" in line or "wiped" in line or "routed" in line:
-                spec = getattr(self.world_event_sim, "spec", None)
-                if spec is not None:
-                    is_wipe = ("wiped" in line) or ("routed" in line)
-                    bx, bz = getattr(spec, "boss_pos", (0.0, 0.0))
-                    self.world_scars.add_scar(
-                        "world_boss_wipe" if is_wipe else "world_boss_victory",
-                        biome_id="badlands" if spec.event_id == "ogre_warlord" else "alpine",
-                        x=float(bx),
-                        z=float(bz),
-                        label=spec.title,
-                    )
-                    if not is_wipe and hasattr(self.world_event_sim, "state"):
-                        party = list(getattr(self.world_event_sim.state, "party", ()) or ())
-                        for c_line in self.careers.note_world_boss_victory(party, boss_title=spec.title):
-                            if self.history is not None:
-                                self.history.record(c_line, category="world", importance=2)
+        self.settle_world_events()
 
         # 8i. Seasonal festivals, Far Shore savannah/maritime sim, spatial rumor propagation, & world scars.
         for f_line in self.festivals.tick_hours(dt_game_hours, calendar=cal, market=self.market):
@@ -1908,9 +2095,7 @@ class EmergenceManager:
         self.world_scars.tick_hours(dt_game_hours)
 
         # 8j. Frontier Outposts & Contested Roads (zero-GPU hourly tug-of-war across 6 crossroads).
-        busy_h = set(self.world_event_sim.away_handles()) if hasattr(self.world_event_sim, "away_handles") else set()
-        if self.visiting_explorer_handle:
-            busy_h.add(self.visiting_explorer_handle)
+        busy_h = self._busy_named_handles() | self.living_dungeons.away_handles()
         for origin_biome, fo_line, imp in self.frontier_outposts.tick_hours(
             dt_game_hours,
             virtual_explorers=self.virtual_explorers,
@@ -1927,6 +2112,38 @@ class EmergenceManager:
                 self.history.record(fo_line, category="world", importance=imp)
 
         return new_events
+
+    def _busy_named_handles(self) -> set[str]:
+        """Named explorers who can't be sent anywhere else: on a world-boss party or sitting at the inn."""
+        sim = self.world_event_sim
+        busy = set(sim.party_handles()) if sim.phase in ("recruiting", "mustering", "engaged") else set()
+        if self.visiting_explorer_handle:
+            busy.add(self.visiting_explorer_handle)
+        return busy
+
+    def settle_world_events(self) -> None:
+        """Chronicle finished world-boss fights, scar the battlefield and credit the winning party's careers.
+
+        Runs every hourly tick; `main.py` also calls it when a live fight ends so the credit is in that save.
+        """
+        sim = self.world_event_sim
+        if self.history is not None:
+            for cat, line in sim.pop_chronicle():
+                self.history.record(line, category=cat, importance=3)
+        for res in sim.pop_results():
+            spec = res.spec
+            self.world_scars.add_scar(
+                "world_boss_victory" if res.win else "world_boss_wipe",
+                biome_id="badlands" if spec.event_id == "ogre_warlord" else "alpine",
+                x=float(spec.boss_pos[0]),
+                z=float(spec.boss_pos[1]),
+                label=spec.title,
+            )
+            if not res.win:
+                continue
+            for c_line in self.careers.note_world_boss_victory(res.party, boss_title=spec.title):
+                if self.history is not None:
+                    self.history.record(c_line, category="world", importance=2)
 
     def tick_npc_needs(self, dt_real: float, time_of_day: float) -> None:
         """Throttled (~0.33 Hz) gentle mood/fatigue drift for tracked NPCs."""
@@ -2099,6 +2316,7 @@ class EmergenceManager:
             "records": self.records.to_dict(),
             "fish_records": {k: dict(v) for k, v in self.fish_records.items()},
             "arc_stages": {k: a.stage_idx for k, a in self.mini_arcs.items()},
+            "arc_projects": {k: a.project_idx for k, a in self.mini_arcs.items()},
             "active_pulse_ids": [p.pulse_id for p in self.active_pulses],
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
@@ -2129,6 +2347,7 @@ class EmergenceManager:
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
             "rel_affinities": {str(k): round(float(v), 3) for k, v in self.rel_affinities.items() if abs(float(v)) >= 0.01},
+            "rel_notes": {str(k): dict(v) for k, v in self.rel_notes.items()},
         }
 
     def load_dict(self, data: Any) -> None:
@@ -2162,6 +2381,11 @@ class EmergenceManager:
             for k, stg in raw_arcs.items():
                 if k in self.mini_arcs:
                     self.mini_arcs[k].stage_idx = max(0, min(2, int(stg)))
+        raw_projects = data.get("arc_projects", {})
+        if isinstance(raw_projects, dict):
+            for k, idx in raw_projects.items():
+                if k in self.mini_arcs and isinstance(idx, int):
+                    self.mini_arcs[k].set_project(idx)
 
         raw_pulses = data.get("active_pulse_ids")
         if isinstance(raw_pulses, list) and raw_pulses:
@@ -2222,6 +2446,13 @@ class EmergenceManager:
             for k, v in raw_aff.items():
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
                     self.rel_affinities[str(k)] = max(-1.0, min(1.0, float(v)))
+
+        raw_notes = data.get("rel_notes")
+        self.rel_notes = {}
+        if isinstance(raw_notes, dict):
+            for k, v in raw_notes.items():
+                if isinstance(v, dict):
+                    self.rel_notes[str(k)] = {s: str(v[s]) for s in ("neg", "pos") if v.get(s)}
 
         raw_seq = data.get("notice_seq")
         if isinstance(raw_seq, (int, float)) and not isinstance(raw_seq, bool):

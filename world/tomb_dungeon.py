@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import random
+import zlib
 from dataclasses import dataclass, field
 
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
@@ -554,6 +555,7 @@ _ASTRAL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
 }
 
 
+INFESTATION_SUFFIX = "~inf"  # id suffix of guardians added by `TombDungeon.apply_infestation`
 NON_REQUIRED_ROOM_FAMILIES: frozenset[str] = frozenset({"destructible", "critter"})
 
 
@@ -783,6 +785,36 @@ class TombDungeon:
         self.cleared_rooms: set[int] = set()  # rooms already reported to the living-dungeon sim this delve
         self._by_grid: dict[tuple[int, int], TombRoomSpec] = {(r.grid_x, r.grid_z): r for r in rooms}
         self.room_history: list[tuple[int, str]] = []
+        self.infestation_band: int = 0
+
+    def apply_infestation(self, band: int) -> int:
+        """Crowd the rooms to match the living-dungeon sim's `infestation_band` (0 as built, 1 stirring, 2 infested).
+
+        Extra guardians copy a creature already living in the room and stand on clear floor near it; their ids end in
+        `~inf`. A room the player had cleared fills up again only when the dungeon is fully infested. The entrance room
+        is left alone. Returns the number of guardians added.
+        """
+        band = max(0, min(2, int(band)))
+        if band == self.infestation_band:
+            return 0
+        self.infestation_band = band
+        added = 0
+        for rm in self.rooms:
+            rm.monsters = [m for m in rm.monsters if not m.id.endswith(INFESTATION_SUFFIX)]
+            rm._initial_monster_spawns = [s for s in rm._initial_monster_spawns if not s[1].endswith(INFESTATION_SUFFIX)]
+            if band == 0 or rm.room_id == 0 or (rm.room_id in self.cleared_rooms and band < 2):
+                continue
+            roll = zlib.crc32(f"infest|{self.seed}|{self.theme}|{rm.room_id}".encode()) % 100
+            if roll >= (35 if band == 1 else 80):
+                continue
+            for m in _infestation_guardians(rm, 1 if band == 1 or roll >= 30 else 2, self.seed):
+                rm.monsters.append(m)
+                rm._initial_monster_spawns.append(
+                    (m.species_id, m.id, m.home_x, m.home_z, m.y, m.temperament, m._initial_facing_deg, m._spawn_seed, {})
+                )
+                added += 1
+                self.cleared_rooms.discard(rm.room_id)
+        return added
 
     def record_room_transition(self, from_room_id: int, direction: str, to_room_id: int) -> None:
         """Record stepping from `from_room_id` through `direction` into `to_room_id` (for Wizard's Unwind)."""
@@ -2255,6 +2287,49 @@ class TombDungeon:
             }
 
         return {"kind": ix.kind, "message": "Nothing happens."}
+
+
+def _infestation_guardians(spec: TombRoomSpec, count: int, seed: int) -> list[Monster]:
+    """Up to `count` extra guardians for `spec`, copied from its ordinary (non-boss) residents."""
+    residents = [
+        m for m in spec.monsters
+        if m.family not in NON_REQUIRED_ROOM_FAMILIES
+        and m.temperament == "aggressive"
+        and not m.is_player_ally
+        and m.monster_rank != "boss"
+        and m.species_id not in TOMB_BOSS_BY_THEME.values()
+        and not getattr(m, "perched_on_ledge", False)
+        and abs(m.y) < 0.1
+    ]
+    if not residents:
+        return []
+    world = TombRoomWorldData(spec)
+    taken = [(m.home_x, m.home_z) for m in spec.monsters]
+    out: list[Monster] = []
+    for i in range(count):
+        base = residents[zlib.crc32(f"{seed}|{spec.room_id}|{i}".encode()) % len(residents)]
+        turn = zlib.crc32(f"{base.id}|{i}".encode()) % 12
+        for step in range(24):
+            ang = math.tau * ((turn + step) % 12) / 12.0
+            rad = 2.0 if step < 12 else 3.2
+            x, z = base.home_x + math.cos(ang) * rad, base.home_z + math.sin(ang) * rad
+            cx, cz = world.resolve_collisions(x, z, player_radius=max(0.5, base.collision_radius + 0.15))
+            floor_y, wet = world.sample_ground(x, z)
+            if (
+                math.hypot(cx - x, cz - z) < 1e-3
+                and not wet
+                and abs(floor_y) < 0.05
+                and _is_clear_of_doors(x, z, spec.half_x, spec.half_z, spec.doors, clearance=3.0)
+                and all(math.hypot(x - ox, z - oz) >= 1.2 for ox, oz in taken)
+            ):
+                out.append(spawn_monster(
+                    species_id=base.species_id, monster_id=f"{spec.theme}_r{spec.room_id:02d}_{i}{INFESTATION_SUFFIX}",
+                    x=round(x, 2), z=round(z, 2), y=0.0, temperament="aggressive",
+                    facing_deg=round(math.degrees(ang), 1), seed=seed + spec.room_id * 41 + i,
+                ))
+                taken.append((x, z))
+                break
+    return out
 
 
 class TombRoomWorldData:

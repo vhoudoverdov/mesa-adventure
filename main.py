@@ -97,7 +97,7 @@ from ui.spellbook_ui import SpellbookUI
 from ui.modal_manager import ModalManager
 from ui.tab_focus import TabFocus
 from ui.game_cursor import GameCursorController
-from ui.theme import install_ui_font
+from ui.theme import install_ui_font, wrap_to_width
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
 from assets.items.quest_items import is_quest_item, readable_page
@@ -294,6 +294,10 @@ class MesaUrsinaApp:
         # Kills from earlier sessions stay dead until their respawn ticket comes due.
         self.profile.emergence.ecology.bind_roster(self.world_data.monsters)
         self.world_scene = WorldScene(self.world_data, initial_pos=(spot.x, spot.z))
+        from world.living_marks_visuals import LivingMarksVisual
+        from world.overworld_data import sample_terrain_height
+
+        self.living_marks = LivingMarksVisual(self.world_scene.root, sample_terrain_height, self.world_data)
         self._sync_inn_stations()
         self._sync_frontier_outposts()
         self._base_tomb_seed = getattr(args, "tomb_seed", None)
@@ -364,9 +368,14 @@ class MesaUrsinaApp:
         for npc in trading_npcs:
             if npc.purse.total_copper > 0:
                 market.bind_purse(npc.npc_id, npc.purse)
+        from core.far_shore_life import is_far_good
+
         def _frontier_adjusted_price_index(item) -> float:
             base = self.profile.emergence.item_market.price_multiplier_for_item(item)
             fo_mult = self.profile.emergence.frontier_outposts.frontline_effects().vendor_price_mult
+            if is_far_good(item):
+                em = self.profile.emergence
+                base *= em.far_shore_sim.maritime_export_mult(factions=em.factions)
             return base * fo_mult
 
         set_price_index_provider(_frontier_adjusted_price_index)
@@ -700,15 +709,17 @@ class MesaUrsinaApp:
         self.npc_menu_ui = NpcContextMenuUI()
         self.modals.register("npc_menu", self.npc_menu_ui, close_on_zone_change=True)
         from ui.card_game_ui import CardGameUI
-        from core.card_catalog import set_card_market_provider
+        from core.card_catalog import set_card_market_provider, set_card_trade_listener
 
         set_card_market_provider(self.profile.emergence.card_market.multiplier_for)
+        set_card_trade_listener(self.profile.emergence.card_market.note_card_trade)
         self.card_game_ui = CardGameUI(
             get_collection=lambda: self.profile.card_collection,
             get_inventory=lambda: self.profile.inventory,
             get_currency=lambda: self.profile.currency,
             on_status=lambda msg: self.set_toast(msg, 3.0),
             on_persist=self.persist,
+            on_result=self._on_card_match_result,
             on_inventory_changed=lambda: self.inventory_ui.refresh(),
             on_rematch=lambda prev: self._start_card_match(
                 prev.opponent_id, prev.opponent_name, level=self.profile.level, board_size=prev.board_size
@@ -832,7 +843,8 @@ class MesaUrsinaApp:
         self.tab_focus = self._build_tab_focus()
         self.mmo = MMOSimulator(self.world_data)
         self.mmo.emergence = self.profile.emergence
-        self.profile.emergence.careers.sync_to_mmo(self.mmo)
+        self._career_rev: int = -1
+        self._sync_explorer_careers()
         self.mmo_vis = MMOVisuals(self.mmo)
 
         # 4. Simulation state
@@ -867,6 +879,7 @@ class MesaUrsinaApp:
         self._world_event_timer: float = 0.0
         self._blood_requests: list = []  # `core.blood_moon.SpawnRequest`s rolled by the clock, placed in the overworld
         self._world_event_rev: int = -1
+        self._far_life_timer: float = 0.0
         self._outpost_skirmishes: dict[str, Any] = {}
         self._skirmish_proj_ents: dict[int, Any] = {}
         self.time_speed_idx: int = 0
@@ -1897,6 +1910,8 @@ class MesaUrsinaApp:
         self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.64, -0.40), scale=(0.48, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
         self.hint_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0.64, -0.40), scale=0.72, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
 
+        self._hint_label: str = ""
+
         # Compact on-screen loading indicator pill (shown briefly while lazy scenes build; not a separate screen)
         self._loading_root = Entity(parent=camera.ui, enabled=False)
         self._loading_bg = _ui_layer(
@@ -2471,6 +2486,67 @@ class MesaUrsinaApp:
             options.append(NpcMenuOption(f"Collect ({ah.pending_claims()})", self._open_auction_house, ROW_COLOR_ALT, TXT_COLOR_WARM))
         self.npc_menu_ui.open_menu(npc.name, options, target=npc)
 
+    def _gain_standing(self, faction_id: str, amount: int, reason: str) -> None:
+        """Shift faction standing; a new tier is written to the Chronicle (never toasted)."""
+        _, line = self.profile.emergence.factions.adjust(faction_id, amount, reason=reason)
+        if line:
+            self.world_history.record(line, category="world", importance=2)
+
+    def _visit_exile(self, npc, *, delivered: bool) -> None:
+        """Company and errands are how the shunned scholars of Gallowmere come to trust someone."""
+        factions = self.profile.emergence.factions
+        if delivered:
+            self._gain_standing("exiled", 8, f"ran an errand for {npc.name}")
+        if not factions.first_visit_today(npc.npc_id, int(self.world_history.calendar.total_hours // 24)):
+            return
+        gift = factions.exile_gift_count()
+        self._gain_standing("exiled", 2, f"kept {npc.name} company")
+        if gift:
+            from assets.professions.herbalism import HERB_CATALOG
+
+            herb = random.choice([h for h in HERB_CATALOG if h.biome == "fen" and h.rarity in ("common", "uncommon")])
+            for _ in range(gift):
+                self._stash_ingredient(herb.id)
+            self.mmo.push_system(f"{npc.name} presses {gift}x {herb.name} into your hands.", rgb=(196, 178, 226))
+        self.persist()
+
+    def _open_clanfolk_menu(self, npc) -> None:
+        """Talk to one of the Hearthwind clans, or barter a realm fish, herb or stone they can't get out here."""
+        from core.far_shore_life import barter_staple, staple_offer
+
+        em = self.profile.emergence
+
+        def _say(line: str) -> None:
+            npc.chat_text = line
+            npc.chat_until = self.elapsed + 5.5
+            self.mmo.push_dialogue(npc.name, "Hearthwind Camp", line, rgb=(246, 232, 198))
+
+        def _talk() -> None:
+            if em.factions.first_visit_today(npc.npc_id, int(self.world_history.calendar.total_hours // 24)):
+                self._gain_standing("hearthwind", 1, f"shared the fire with {npc.name}")
+            _say(self._npc_talk_line(npc))
+
+        def _barter() -> None:
+            sold = barter_staple(self.profile.inventory, self.profile.currency, em.far_shore_sim)
+            if sold is None:
+                return
+            item, pay = sold
+            self._gain_standing("hearthwind", 1, "traded across the sea")
+            self.inventory_ui.refresh()
+            self.inventory_ui.refresh_currency()
+            self.persist()
+            _say(f"{item.name}, all the way from over the water! Here, {format_copper(pay)}.")
+
+        offer = staple_offer(self.profile.inventory, em.far_shore_sim)
+        if offer is None:
+            _talk()
+            return
+        _idx, item, pay = offer
+        self.npc_menu_ui.open_menu(npc.name, [
+            NpcMenuOption("Talk", _talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+            NpcMenuOption(f"Barter {item.name} ({format_copper(pay)})", _barter, ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+        ], target=npc)
+
     def _update_auction_events(self, dt: float) -> None:
         """Toast the player's own auction results (won / lost / sold); outbids and expiries stay quiet."""
         self._auction_event_timer += dt
@@ -2991,6 +3067,8 @@ class MesaUrsinaApp:
         if boss is not None and boss.alive and self._world_boss is boss:
             sim.state.boss_hp_frac = max(0.01, boss.hp / max(1, boss.max_hp))
 
+        self.profile.emergence.settle_world_events()  # careers & battlefield scars, before the save below
+
         # --- pay the player for any event that just ended (contribution-gated; see `compute_player_reward`) ---
         claim = sim.pop_player_claim()
         while claim is not None:
@@ -3084,6 +3162,13 @@ class MesaUrsinaApp:
             self._guild_rank_cache = (key, ranks)
         return self._guild_rank_cache[1]
 
+    def _sync_explorer_careers(self) -> None:
+        """Put newly earned epithets and gear on the named explorers' rigs (cheap no-op until something changes)."""
+        careers = self.profile.emergence.careers
+        if careers.revision != self._career_rev:
+            self._career_rev = careers.revision
+            careers.sync_to_mmo(self.mmo)
+
     def _npc_talk_line(self, npc) -> str:
         """Townsfolk dialogue: Sybil forecasts, Orin astral remarks, market/ledger asides, or round-robin lines."""
         em = self.profile.emergence
@@ -3169,6 +3254,20 @@ class MesaUrsinaApp:
         self.banner_bg.color = color.rgba32(34, 26, 46, 236)
         self.toast_until = self.elapsed + duration
 
+    def _set_hint_label(self, label: str) -> None:
+        """Show `label` in the hint pill, sized to contain it: grows left from its right edge, then wraps and grows up."""
+        if self._hint_label == label:
+            return
+        self._hint_label = label
+        txt, bg = self.hint_text, self.hint_bg
+        pad, max_w = 0.040, 0.62  # a wider pill would crowd the health and spell bars
+        txt.text = wrap_to_width(txt, label, max_w - pad)
+        bw = max(0.48, txt.width * txt.scale_x + pad)
+        bh = max(0.048, txt.height * txt.scale_y + 0.024)
+        bg.scale = (bw, bh)
+        bg.x = txt.x = 0.88 - bw * 0.5
+        bg.y = txt.y = -0.424 + bh * 0.5  # bottom edge stays put: the loading pill sits just below
+
     def enter_tomb(self, room_id: int = 0, entry_dir: str = "S", theme: str = "sun_tomb") -> None:
         """Transition cleanly from the overworld into a 25-room dungeon."""
         self.fishing.cancel()
@@ -3185,6 +3284,13 @@ class MesaUrsinaApp:
             if tomb_sc.dungeon is not target_dungeon:
                 tomb_sc.dungeon = target_dungeon
             target_dungeon.room_history.clear()
+            band = self.profile.emergence.living_dungeons.infestation_band(theme)
+            if target_dungeon.apply_infestation(band):
+                self.mmo.push_system(
+                    f"{target_dungeon.display_name} is crawling. Expect more guardians than usual." if band == 2
+                    else f"Something has been stirring in {target_dungeon.display_name}; there are a few extra guardians about.",
+                    rgb=(226, 178, 132),
+                )
             self.modals.close_zone_modals()
             self._cancel_spell_targeting()
             self.zones.set_only_active_scene("tomb")
@@ -4737,6 +4843,14 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
         self.explorer_trade_ui.open(session)
 
+    def _on_card_match_result(self, match) -> None:
+        """A named explorer who beats the player at Bestiary Cards gets the win on their career."""
+        kind, _, handle = str(match.opponent_id).partition(":")
+        if match.winner != "opponent" or kind != "explorer":
+            return
+        for line in self.profile.emergence.careers.note_card_win(handle):
+            self.world_history.record(line, category="inn", importance=1)
+
     def _on_explorer_trade_outcome(self, sp, outcome: str, msg: str) -> None:
         if isinstance(sp, FenceStall):
             if outcome in ("completed", "declined"):
@@ -6069,6 +6183,8 @@ class MesaUrsinaApp:
                     if caught is not None:
                         self.profile.pond.take(caught[0])
                 self._stash_ingredient(res.species.id, res.is_shiny)
+                if res.species.biome == "savannah" and not self.fishing.from_pond:
+                    self._gain_standing("hearthwind", 1, "fished the waterholes")
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
                 prog_q, done_notices = self.quest_log.record_gather(
                     "fish",
@@ -6130,6 +6246,10 @@ class MesaUrsinaApp:
             msg, res = self.mining.attempt_strike(self.profile)
             if res is not None:
                 self._stash_mineral(res.mineral.id, res.is_shiny)
+                extra = self.profile.emergence.mining_bonus_minerals(res.mineral.biome)
+                if extra:
+                    self._stash_mineral(res.mineral.id)
+                    msg += f" The brimming vein splits off {extra} more!"
                 prog_q, done_notices = self.quest_log.record_gather(
                     "mine",
                     item_id=getattr(res.mineral, "species_id", None),
@@ -6531,6 +6651,8 @@ class MesaUrsinaApp:
         shiny_bonus = self.profile.emergence.herb_shiny_bonus(node.biome)
         res = gather_herb_node(node, self.profile, shiny_bonus=shiny_bonus)
         self._stash_ingredient(res.spec.id, res.is_shiny)
+        if node.biome == "savannah":
+            self._gain_standing("hearthwind", 1, "gathered on the savannah")
         prog_q, done_notices = self.quest_log.record_gather(
             "herb",
             item_id=getattr(res.spec, "species_id", None),
@@ -6826,6 +6948,8 @@ class MesaUrsinaApp:
                 done_notices = []
                 if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
                     self._award_monster_kill_xp(ev)
+                    if cur_b in ("farshore", "savannah"):
+                        self._gain_standing("hearthwind", 1, "hunted the savannah")
                     bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                     if bonus_c > 0:
                         self.profile.currency.add(bonus_c)
@@ -7449,8 +7573,14 @@ class MesaUrsinaApp:
             )
             if npc.role == "necromancer":
                 loc_lbl = "Gallowmere Cemetery"
+            elif npc.role == "clanfolk":
+                loc_lbl = "Hearthwind Camp"
             delivered = self._try_deliver_quest_to_npc(npc, loc_lbl, rgb=(246, 232, 198))
-            if self._open_voyage(npc):
+            if npc.role == "necromancer":
+                self._visit_exile(npc, delivered=delivered is not None)
+            if npc.role == "clanfolk" and delivered is None:
+                self._open_clanfolk_menu(npc)
+            elif self._open_voyage(npc):
                 pass
             elif npc.npc_id == AUCTIONEER_ID:
                 self._open_auctioneer_menu(npc)
@@ -8502,6 +8632,7 @@ class MesaUrsinaApp:
         self.world_scene.sync_pond(self.profile.pond, self.world_history.calendar.total_hours)
         self._sync_inn_stations()
         self._sync_frontier_outposts()
+        self._sync_explorer_careers()
 
         if self.catch_book.is_open:
             from ursina import scene
@@ -8721,6 +8852,8 @@ class MesaUrsinaApp:
                 )
                 if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
                     self._award_monster_kill_xp(ev)
+                    if cur_b in ("farshore", "savannah"):
+                        self._gain_standing("hearthwind", 1, "hunted the savannah")
                     if self.current_zone == "tomb":
                         self._note_room_cleared()
                     bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
@@ -9064,6 +9197,18 @@ class MesaUrsinaApp:
         self.profile.emergence.tick_ecology_spawns(
             dt, self.world_data.monsters, self._ecology_respawn, avoid=ppos,
         )
+        self._far_life_timer -= dt
+        if self._far_life_timer <= 0.0:
+            self._far_life_timer = 2.0
+            from core.far_shore_life import sync_wildlife
+            from world.overworld_data import sample_terrain_height
+
+            sync_wildlife(
+                self.world_data.monsters, self.profile.emergence.far_shore_sim, *ppos, sample_terrain_height
+            )
+            self.profile.emergence.world_scars.thin_out_nodes(
+                self.world_data.herb_nodes, self.world_data.ore_deposits, self.profile.emergence.ecology, *ppos
+            )
         self.profile.emergence.tick_local_ecosystem(
             dt,
             self.player.x,
@@ -9081,6 +9226,11 @@ class MesaUrsinaApp:
             player_pos=ppos,
             show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
             view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
+        )
+        em = self.profile.emergence
+        self.living_marks.update(
+            dt, self.elapsed, *ppos, scars=em.world_scars.scars, festival_id=em.festivals.active_festival_id,
+            fronts=em.weather_fronts, snowing=dominant_biome(*ppos) in ("alpine", "taiga"),
         )
         suppress_vchat = (
             self.merchant_dialog_ui.is_open
@@ -9272,8 +9422,7 @@ class MesaUrsinaApp:
                 hint = self._compute_contextual_hint()
                 if hint is not None:
                     h_lbl, t_rgb, b_rgb = hint
-                    if self.hint_text.text != h_lbl:
-                        self.hint_text.text = h_lbl
+                    self._set_hint_label(h_lbl)
                     self.hint_text.color = color.rgb32(*t_rgb)
                     self.hint_bg.color = color.rgba32(b_rgb[0], b_rgb[1], b_rgb[2], 234)
                     if not self.hint_bg.enabled:

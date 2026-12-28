@@ -43,6 +43,21 @@ def card_market_multiplier(species_id: str, holo: bool = False) -> float:
     except Exception:
         return 1.0
 
+
+# Trade feedback hook (`CardMarket.note_card_trade`), so player trades and prizes move the prices they are quoted.
+_CARD_TRADE_LISTENER = None
+
+
+def set_card_trade_listener(fn) -> None:
+    global _CARD_TRADE_LISTENER
+    _CARD_TRADE_LISTENER = fn
+
+
+def note_card_trade(species_id: str, *, sold_by_player: bool, quantity: int = 1) -> None:
+    if _CARD_TRADE_LISTENER is not None:
+        _CARD_TRADE_LISTENER(species_id, sold_by_player=sold_by_player, quantity=quantity)
+
+
 # Element badge enamel colors (used by ui/card_art.py and UI tooltips)
 ELEMENT_BADGE_RGB: dict[Element, tuple[int, int, int]] = {
     Element.FIRE: (217, 72, 15),

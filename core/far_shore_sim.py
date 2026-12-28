@@ -63,6 +63,10 @@ class FarShoreSim:
         """Low waterholes concentrate Lungfish/Tigerfish (`0.80..1.25` bite speed multiplier)."""
         return round(_clamp(1.25 - 0.35 * self.waterhole_level, 0.80, 1.25), 3)
 
+    def note_staple_delivered(self) -> None:
+        """The clans got one more realm fish, herb or stone, so the next is worth a little less to them."""
+        self.hearthwind_staple_demand = _clamp(self.hearthwind_staple_demand - 0.02, 0.85, 1.45)
+
     def maritime_export_mult(self, *, factions: Any | None = None) -> float:
         """Effective multiplier for Far Shore exotic catches/trophies sold back in the realm."""
         bonus = 1.0
@@ -123,6 +127,8 @@ class FarShoreSim:
 
     def sample_rumor(self, rng: random.Random | None = None) -> str | None:
         r = rng or self.rng
+        if self.crownwatch_exotic_demand >= 1.22 and r.random() < 0.4:
+            return "buyers at the Faire are paying over the odds for savannah fish and herbs"
         if self._recent_rumors:
             return r.choice(self._recent_rumors)
         label = SECTOR_LABELS.get(self.herd_sector, "the savannah")

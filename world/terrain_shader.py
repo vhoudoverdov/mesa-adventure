@@ -71,6 +71,15 @@ float road_distance(vec2 p) {
     return min(lane, plaza);
 }
 
+// Winter drifts on bare ground, 0..1 cover at p. `snow` is vertex alpha above 1 (`season_palette.ground_snow`):
+// up to 0.8 gives light scattered patches, more than that lowers the threshold so drifts join up.
+float snow_cover(vec2 p, float snow) {
+    vec2 q = p + 2.4 * (vec2(th_noise(p * 0.22 + 31.0), th_noise(p * 0.22 - 47.0)) - 0.5);
+    float n = th_noise(q * 0.17 + 5.0) * 0.62 + th_noise(q * 0.38 - 23.0) * 0.28 + th_noise(q * 1.1 + 71.0) * 0.10;
+    float lo = 0.56 - 0.25 * max(snow - 0.8, 0.0);
+    return smoothstep(lo, lo + 0.22, n) * min(snow, 0.88);
+}
+
 vec3 terrain_detail(vec3 col, float shore_a) {
     // Slight height offset so cliff faces do not smear into straight streaks.
     vec2 p = wpos.xz + vec2(wpos.y * 0.61, -wpos.y * 0.43);
@@ -87,6 +96,10 @@ vec3 terrain_detail(vec3 col, float shore_a) {
     float flat_w = smoothstep(0.52, 0.72, wnorm.y);
     float shore_top = 0.26 + 0.06 * (broad - 0.5);
     float sand_w = (1.0 - smoothstep(0.06, shore_top, rel_wy)) * smoothstep(-0.24, -0.04, rel_wy) * flat_w;
+    float snow = max(shore_a - 1.0, 0.0);
+    if (snow > 0.0) {
+        col = mix(col, vec3(0.80, 0.84, 0.92), snow_cover(wpos.xz, snow) * smoothstep(0.70, 0.90, wnorm.y));
+    }
     vec3 sand_col = vec3(0.77, 0.69, 0.51);
     vec3 c = mix(col, sand_col, sand_w * 0.72);
     float wet_w = (1.0 - smoothstep(-0.02, 0.08, rel_wy)) * smoothstep(-0.26, -0.08, rel_wy) * flat_w;

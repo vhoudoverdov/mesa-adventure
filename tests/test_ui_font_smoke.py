@@ -51,6 +51,31 @@ class TestUiFontSmoke(unittest.TestCase):
         finally:
             destroy(probe)
 
+    def test_hint_pill_always_contains_its_label(self) -> None:
+        from tests.test_smoke import get_shared_offscreen_game
+
+        _app, game = get_shared_offscreen_game()
+        from core.frontier_outposts_site import OUTPOST_SITES
+
+        txt, bg = game.hint_text, game.hint_bg
+        labels = ["[F] Talk to Maren", "[F] Pick Up " + "Very Long Relic Name " * 6]
+        for site in OUTPOST_SITES:
+            labels.append(f"[F] Bolster {site.name} T4 -> T5 (2 Ore, Herbs, or Timber)")
+            labels.append(f"[F] Inspect {site.name} T4 (Defeat Raiders to Reclaim)")
+        labels.append("[F] Talk to Maren")  # shrinks back to one line
+        for label in labels:
+            with self.subTest(label=label):
+                game._set_hint_label(label)
+                self.assertEqual(txt.text.split(), label.split())
+                self.assertLess(txt.width * txt.scale_x, bg.scale_x)
+                self.assertLess(txt.height * txt.scale_y, bg.scale_y)
+                self.assertAlmostEqual(bg.y - bg.scale_y * 0.5, -0.424, places=4)
+                self.assertAlmostEqual(bg.x + bg.scale_x * 0.5, 0.88, places=4)
+                self.assertLessEqual(bg.scale_x, 0.6201)
+                if len(label) < 80:
+                    self.assertNotIn("\n", txt.text)
+        self.assertAlmostEqual(bg.scale_y, 0.048, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()

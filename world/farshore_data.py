@@ -100,6 +100,14 @@ WILDLIFE_SPAWNS: tuple[tuple[str, float, float, float], ...] = (
     ("grass_python", CENTER_X + 26.0, 84.0, 220.0),
     ("grass_python", CENTER_X + 40.0, 104.0, 200.0),
 )
+
+# Where the three Ironhorns graze for each `core.far_shore_sim` herd sector (checked dry, level and clear of props).
+HERD_HOMES: dict[str, tuple[tuple[float, float], ...]] = {
+    "waterholes": tuple((x, z) for species, x, z, _yaw in WILDLIFE_SPAWNS if species == "ironhorn"),
+    "north_bluffs": ((CENTER_X - 36.0, 114.0), (CENTER_X - 12.0, 112.0), (CENTER_X + 12.0, 114.0)),
+    "east_grass": ((CENTER_X + 86.0, 42.0), (CENTER_X + 98.0, 54.0), (CENTER_X + 110.0, 38.0)),
+    "hearthwind": ((CENTER_X + 52.0, 92.0), (CENTER_X + 58.0, 104.0), (CENTER_X + 66.0, 86.0)),
+}
 TALL_GRASS_Z = (72.0, 116.0)  # the deep meadow where the pythons lie
 TALL_GRASS_HALF_X = 62.0
 

@@ -40,6 +40,7 @@ class GreenDragon(Beast):
         super().__init__(monster_id, x, z, y=y, temperament=temperament, facing_deg=facing_deg, seed=seed)
         self.breath_timer: float = 0.0  # counts down through windup then fire
         self.breath_cooldown_timer: float = 1.5
+        self.restlessness: float = 0.35  # 0 basking .. 1 prowling, set by `core.far_shore_life.sync_wildlife`
         self._flame_timer: float = 0.0
         self._flame_seq: int = 0
         self._breath_yaw: float = 0.0
@@ -70,7 +71,11 @@ class GreenDragon(Beast):
 
     @property
     def sight_range(self) -> float:
-        return 18.0
+        return 15.2 + 8.0 * self.restlessness
+
+    @property
+    def wander_reach(self) -> float:
+        return 4.2 + 12.0 * max(0.0, self.restlessness - 0.35)
 
     @property
     def leash_range(self) -> float:

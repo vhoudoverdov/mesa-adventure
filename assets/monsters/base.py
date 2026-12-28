@@ -273,6 +273,11 @@ class Monster(ABC):
         return 1.25
 
     @property
+    def wander_reach(self) -> float:
+        """Farthest an idle creature strolls from its home."""
+        return 4.2
+
+    @property
     def sight_range(self) -> float:
         return 11.5
 
@@ -1453,7 +1458,7 @@ class Monster(ABC):
                     self._wander_wait = self._rng.uniform(5.0, 9.0)
                 elif self._wander_wait <= 0.0:
                     ang = self._rng.uniform(0.0, 2.0 * math.pi)
-                    rad = self._rng.uniform(1.2, 4.2)
+                    rad = self._rng.uniform(1.2, self.wander_reach)
                     self._wander_x = self.home_x + math.cos(ang) * rad
                     self._wander_z = self.home_z + math.sin(ang) * rad
                     self._wander_wait = self._rng.uniform(1.8, 4.5)

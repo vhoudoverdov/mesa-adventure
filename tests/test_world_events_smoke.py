@@ -93,7 +93,10 @@ class TestWorldEventsSmoke(unittest.TestCase):
                 for _ in range(130):  # ~6.5 s of sim: they vanish from the meet and are back home
                     game.mmo.update(0.05, spec.meet[0] + 6.0, spec.meet[1] - 4.0, "day")
                 self.assertTrue(all(not by_handle[h].event_hold for h in party), [(h, by_handle[h].event_hold, by_handle[h].event_linger, by_handle[h].in_tavern, by_handle[h].event_away, game.profile.emergence.visiting_explorer_handle) for h in party])
-                self.assertTrue(any("felled the Ogre Warlord" in e.text for e in game.world_history.entries[-12:]))
+                # Each victor may add an epithet line and a gear line after the result.
+                recent = game.world_history.entries[-(12 + 2 * len(party)):]
+                self.assertTrue(any("felled the Ogre Warlord" in e.text for e in recent))
+                self.assertTrue(all(em.careers.get(h).world_boss_kills >= 1 for h in party))
             finally:
                 game.player.teleport(*orig)
                 for m in list(wd.monsters):

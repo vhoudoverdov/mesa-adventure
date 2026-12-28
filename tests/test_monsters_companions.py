@@ -2483,7 +2483,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
             for prof in mmo_sim.WANDERER_ROSTER:
                 for gender in ("male", "female"):
-                    sp = types.SimpleNamespace(profile=replace(prof, gender=gender))
+                    sp = types.SimpleNamespace(profile=replace(prof, gender=gender), epithet="")
                     vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
                     node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
                     violations += _coplanar_violations(f"explorer:{prof.handle}/{gender}", node)
@@ -2701,7 +2701,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                             revision=1, char_level=5,
                             equipped=lambda s, _sl=sl, _it=it: _fake(_it) if s == _sl else None,
                         )
-                        sp = types.SimpleNamespace(profile=replace(prof, gender=gender), gear=gear)
+                        sp = types.SimpleNamespace(profile=replace(prof, gender=gender), gear=gear, epithet="")
                         vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
                         node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
                         violations += _coplanar_violations(f"explorer_{gender}:{sl}:{k}", node)
@@ -2712,7 +2712,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                     for c_ac, c_it in chest_by_cls.items():
                         slots = {"head": _fake(sample_head), "chest": _fake(c_it), "legs": _fake(plate_legs), "hands": _fake(caster_hands), "feet": _fake(tall_boots)}
                         gear = types.SimpleNamespace(revision=1, char_level=20, equipped=lambda s, _sl=slots: _sl.get(s))
-                        sp = types.SimpleNamespace(profile=replace(prof, gender=gender, pack_style=pack_style), gear=gear)
+                        sp = types.SimpleNamespace(profile=replace(prof, gender=gender, pack_style=pack_style), gear=gear, epithet="")
                         vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
                         node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
                         violations += _coplanar_violations(f"explorer_{gender}:{pack_style}:{c_ac}_combo", node)

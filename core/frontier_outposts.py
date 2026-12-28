@@ -1011,13 +1011,7 @@ class FrontierOutpostsSim:
             if (ecology is not None and hasattr(ecology, "abundance"))
             else 1.0
         )
-        active_storm_biomes: set[str] = set()
-        if weather_fronts is not None:
-            for fr in getattr(weather_fronts, "fronts", ()) or getattr(weather_fronts, "active_fronts", ()):
-                if getattr(fr, "kind", "") in ("storm", "early_frost"):
-                    fb = getattr(fr, "biome_id", "") or getattr(fr, "current_biome", "")
-                    if fb:
-                        active_storm_biomes.add(str(fb))
+        active_storm_biomes: set[str] = weather_fronts.harsh_biomes() if weather_fronts is not None else set()
 
         champ_guild = (
             guilds.active_champion_guild()

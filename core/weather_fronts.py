@@ -244,6 +244,13 @@ class WeatherFrontsSim:
                 best = max(best, f.strength_at(x, z))
         return best
 
+    def harsh_biomes(self) -> set[str]:
+        """Biomes whose center currently sits under a real storm or early frost."""
+        return {
+            b for b, (x, z) in BIOME_CENTERS.items()
+            if max(self.front_strength_at(x, z, "storm"), self.front_strength_at(x, z, "early_frost")) > 0.15
+        }
+
     def dominant_front_at(self, x: float, z: float) -> tuple[str | None, float]:
         best_kind: str | None = None
         best_s = 0.0

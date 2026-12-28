@@ -83,6 +83,74 @@ def _ensure_world_vocab() -> None:
     }
 
 
+# Who really lives in each dungeon (checked against the generated rosters by `tests/test_silent_couplings.py`).
+DUNGEON_DENIZENS: dict[str, dict[str, str]] = {
+    "Sunken Sun Tomb": {
+        "ghost": "phasing Ghosts", "skeleton": "rattle-boned Skeletons", "zombie": "shambling Zombies",
+        "mummy": "linen-wrapped Mummies", "undead_cleric": "armored Undead Clerics",
+    },
+    "Echoing Caverns": {"zombie_dwarf": "Zombie Dwarves", "cobalt_demon": "Cobalt Demons", "runeforge_sentinel": "Runeforge Sentinels"},
+    "Smuggler's Grotto": {
+        "drowned_deckhand": "Drowned Deckhands", "sea_hag": "staff-wielding Sea Hags",
+        "barnacled_hulk": "Barnacled Hulks", "pirate": "cutlass-wielding Pirates",
+    },
+    "The Ossuary": {
+        "dread_skull": "floating Dread Skulls", "petrified_golem": "Petrified Golems", "ogre_mage": "Ogre Mages",
+        "ogre": "towering Ogres",
+    },
+    "Forsaken Chapel": {
+        "sconce_crawler": "iron-legged Sconce Crawlers", "candelabra_wraith": "hovering Candelabra Wraiths",
+        "hierophant": "staff-bearing Hierophants", "censer_bearer": "incense-swinging Censer Bearers",
+        "brimstone_imp": "Brimstone Imps", "soot_imp": "Soot Imps", "acolyte": "robed Acolytes",
+        "chapel_guardian": "armored Chapel Guardians",
+    },
+    "Shattered Keep": {
+        "orc": "armored Orcs", "keep_sapper": "bomb-lobbing Keep Sappers", "banner_shaman": "Banner Shamans",
+        "goblin": "packs of Goblins",
+    },
+    "Desecrated Fane": {"machine_elf": "Machine Elves", "cobalt_demon": "Cobalt Demons", "revenant": "Revenants"},
+    "Astral Realm": {
+        "quicksilver": "metallic Quicksilver oozes", "cosmic_tear": "shimmering Cosmic Tears",
+        "echo_shade": "phasing Echo Shades", "tesseract": "geometric Tesseracts", "overseer": "floating Overseers",
+    },
+}
+
+_FAR_BIOMES = frozenset({"farshore", "savannah"})  # a ship's voyage away: nobody just hiked in from there
+
+
+def _bind_facts(
+    template: str, r: random.Random, context: Mapping[str, str | Sequence[str]] | None,
+) -> dict[str, str | Sequence[str]] | None:
+    """Tie slots that make one claim together: monsters to their own dungeon, a catch or a find to its own biome.
+
+    Returns extra context for the whole line, or None when nothing true can fill it (that biome has no fish, say).
+    """
+    ctx = context or {}
+    keys = {raw.split(":", 1)[-1] for raw in _TOKEN_RE.findall(template)}
+    if any(k.startswith("local_") and k not in ctx for k in keys):
+        return None
+    bound: dict[str, str | Sequence[str]] = {}
+    if keys & {"dungeon", "monster"} and "dungeon" not in ctx and "monster" not in ctx:
+        name = r.choice(tuple(DUNGEON_DENIZENS))
+        bound["dungeon"], bound["monster"] = name, tuple(DUNGEON_DENIZENS[name].values())
+    place = "home_biome" if "home_biome" in keys else ("biome" if "biome" in keys else "")
+    if place:
+        caches = {"fish": _BIOME_FISH_CACHE, "mineral": _BIOME_MINERAL_CACHE, "herb": _BIOME_HERB_CACHE}
+        needs = {k: c for k, c in caches.items() if k in keys and c is not None}
+        fixed = ctx.get(place)
+        fits = [
+            b for b, pretty in _BIOME_PRETTY.items()
+            if (pretty == fixed if isinstance(fixed, str) else b not in _FAR_BIOMES) and all(b in c for c in needs.values())
+        ]
+        if not fits:
+            return None if needs else bound
+        biome = r.choice(fits)
+        bound[place] = _BIOME_PRETTY[biome]
+        for k, c in needs.items():
+            bound[k] = c[biome]
+    return bound
+
+
 def _with_indefinite_article(phrase: str) -> str:
     s = phrase.strip()
     if not s:
@@ -241,7 +309,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Madame Sybil's crystal ball inside her indigo Faire tent practically glows in the dark",
         "Vespera's pavilion at the Grand Merchant Faire is stocked with Renowned amulets, scarabs, and pocket charms",
         "Mireille is selling freshly brewed Minor Healing Draughts and vials along the Crownwatch trade road",
-        "Master Garrick just racked up balanced Estocs, curved Tulwars, and two-handed Zweihanders at the Faire",
+        "Master Garrick racks up balanced Estocs, curved Tulwars, and two-handed Zweihanders at the Faire",
         "Toren the Armorer has everything from stitched cloth hoods to full steel plate cuirasses on display",
         "travelers have been comparing Magic and Renowned gear rolls side-by-side at the Grand Merchant Faire all afternoon",
     ),
@@ -254,7 +322,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Bog-Witch Maren's redcap toadstool cauldron in Lantern Fen smells way better than she lets on",
         "Old Wick strings fresh oil-lanterns every evening so travelers don't wander off the Lantern Fen planks",
         "Old Halvar's cabin stove on Alpine Peaks warms your frostbitten fingers in seconds",
-        "the World History Chronicle lectern in Crownwatch Library has pages of explorer deeds from today alone",
+        "the World History Chronicle lectern in Crownwatch Library has pages and pages of explorer deeds",
         "the six cross-stitch country samplers on the walls of The Pinecrest Inn make it feel right like home",
         "Bramwell has twenty-six colorful stoppered bottles lined up on the three-tier shelf behind the inn bar",
     ),
@@ -382,7 +450,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
 ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
     "tavern_innkeeper": (
         "Welcome to The Pinecrest Inn! Pull up a stool for #tavern_drink# and #tavern_food#.",
-        "Fresh #tavern_food# on the hearth and #tavern_drink# on tap tonight!",
+        "There's #tavern_food# on the hearth and #tavern_drink# on tap tonight!",
         "Try #tavern_game# if you've got a few spare copper jingling in your purse.",
         "Folks trek all the way from #biome# just for #tavern_drink# and a warm bed.",
         "Heard #monster# are #rumor_action# near #dungeon#—stay sharp out there.",
@@ -393,7 +461,7 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
     ),
     "tavern_scout": (
         "Hiked all the way back from #biome# #time_phrase#—this hearth feels like heaven.",
-        "Spotted #monster# #rumor_action# outside #dungeon#!",
+        "Spotted #monster# #rumor_action# at #dungeon#!",
         "If you're heading toward #biome#, pack #a:trade_item# and watch the ridgeline.",
         "Nothing beats #tavern_drink# after scouting #biome# all day.",
         "Always down for #tavern_game# once my boots dry out.",
@@ -488,6 +556,8 @@ def expand_grammar(
 
     _ensure_world_vocab()
     r = rng or random
+    if _depth == 0:
+        context = {**(context or {}), **(_bind_facts(template, r, context) or {})}
 
     def _replace(match: re.Match[str]) -> str:
         raw_key = match.group(1)
@@ -537,13 +607,17 @@ def build_biome_context(
     assert _BIOME_MINERAL_CACHE is not None
     assert _BIOME_HERB_CACHE is not None
     other_biomes = tuple(v for k, v in _BIOME_PRETTY.items() if k != biome_id) or _WORLD_VOCAB_CACHE["biome"]
-    return {
+    ctx: dict[str, str | tuple[str, ...]] = {
         "biome_name": _BIOME_PRETTY.get(biome_id, biome_id.title()),
         "other_biome": other_biomes,
-        "local_fish": _BIOME_FISH_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["fish"],
-        "local_mineral": _BIOME_MINERAL_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["mineral"],
-        "local_herb": _BIOME_HERB_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["herb"],
     }
+    # Only what really grows, swims or lies here: a line needing a missing `local_*` slot is never picked.
+    for slot, cache in (
+        ("local_fish", _BIOME_FISH_CACHE), ("local_mineral", _BIOME_MINERAL_CACHE), ("local_herb", _BIOME_HERB_CACHE),
+    ):
+        if biome_id in cache:
+            ctx[slot] = cache[biome_id]
+    return ctx
 
 
 def build_emergence_context(
@@ -721,6 +795,14 @@ def build_emergence_context(
             reactive.append("People at the inn are talking—#career_rumor#.")
 
     guilds = getattr(emergence, "guilds", None)
+    events = getattr(emergence, "world_event_sim", None)
+    if events is not None:
+        b_rumor = events.sample_rumor(rng=rng)
+        if b_rumor:
+            ctx["boss_rumor"] = b_rumor
+            reactive.append("Careful on the roads—#boss_rumor#.")
+            reactive.append("Have you heard? #cap:boss_rumor#!")
+
     if guilds is not None and hasattr(guilds, "champion_perk_summary"):
         champ_s = guilds.champion_perk_summary()
         if champ_s:
@@ -815,8 +897,11 @@ def generate_dialogue(
     best = ""
     for _ in range(8):
         tpl = r.choice(pool)
+        _ensure_world_vocab()
+        if _bind_facts(tpl, random.Random(0), context) is None:
+            continue
         cand = expand_grammar(tpl, rng=r, context=context)
         best = cand
         if cand not in recent_set:
             return cand
-    return best
+    return best or "Warm fire tonight, eh?"
