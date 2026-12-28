@@ -52,7 +52,7 @@ from ui.map_ui import (
     IndoorClockPill,
     OverworldMiniMap,
     TombBlockMiniMap,
-    cycle_overworld_map_mode,
+    next_map_mode,
 )
 from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal, DisenchantConfirmModal
@@ -242,7 +242,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
-  M                      Cycle Map (Overworld: Top-Left Minimap -> Full -> Off; Tomb: Full Map)
+  M                      Cycle Map (Minimap -> Full Map -> Zone & Time -> Off; no minimap in buildings)
   Tab                    Cycle tabs in the last-used tabbed window (yours by default)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
@@ -352,7 +352,7 @@ class MesaUrsinaApp:
         self._castle_room_lbl: str = ""
         self.cinder_city_data = CinderCityWorldData()
         self._cinder_city_district_lbl: str = ""
-        self.cinder_city_map_mode: str = "minimap"  # "off" | "minimap" | "full"
+        self.cinder_city_map_mode: str = "minimap"  # "off" | "minimap" | "full" | "clock"
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
@@ -932,7 +932,7 @@ class MesaUrsinaApp:
         self.show_exit_confirm: bool = False
         self._ft_keys: list[str] = list(FAST_TRAVEL_SPOTS.keys())
         self._ft_selected: int = 0
-        self.overworld_map_mode: str = "off"  # "off" | "full" | "minimap"
+        self.overworld_map_mode: str = "off"  # "off" | "minimap" | "full" | "clock"
         self.toast_until: float = 0.0
         self.repo_dir: Path = Path(__file__).resolve().parent
         self.updater = ManualUpdater(self.repo_dir)
@@ -1991,8 +1991,9 @@ class MesaUrsinaApp:
         self.overworld_minimap = OverworldMiniMap(parent=self.hud_root)
         self.cinder_city_minimap = CinderCityMiniMap(parent=self.hud_root)
         self.indoor_clock = IndoorClockPill(parent=self.hud_root)
-        self.tomb_minimap_closed: bool = False
-        self.indoor_clock_closed: bool = False
+        # Corner panel shown in tombs / buildings; the full map opens over it without changing it
+        self.tomb_map_mode: str = "minimap"  # "off" | "minimap" | "clock"
+        self.indoor_map_mode: str = "clock"  # "off" | "clock"
         self.mercenary_inv_ui.on_close = self._on_merc_inv_close_clicked
         self.tomb_minimap.on_close = self._on_tomb_minimap_closed
         self.overworld_minimap.on_close = self._on_overworld_minimap_closed
@@ -3632,7 +3633,7 @@ class MesaUrsinaApp:
         self.overworld_minimap.set_visible(False)
         self.tomb_minimap.set_visible(False)
         self.cinder_city_minimap.set_visible(False)
-        self.indoor_clock_closed = False
+        self.indoor_map_mode = "clock"
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(False)
         self.atmo.set_outdoor_enabled(False)
@@ -6837,8 +6838,8 @@ class MesaUrsinaApp:
         self.set_toast("Wizard's Portal carries your party into Crownwatch Temple.", 3.2)
 
     def _on_tomb_minimap_closed(self) -> None:
-        """Close button on the Tomb minimap: stay hidden until [M] is pressed again."""
-        self.tomb_minimap_closed = True
+        """Close button on the Tomb minimap: stay hidden until [M] brings it back."""
+        self.tomb_map_mode = "off"
 
     def _on_overworld_minimap_closed(self) -> None:
         """Close button on the Overworld minimap: switch map mode to Off (next [M] shows the minimap again)."""
@@ -6846,8 +6847,8 @@ class MesaUrsinaApp:
             self.overworld_map_mode = "off"
 
     def _on_indoor_clock_closed(self) -> None:
-        """Close button on the indoor clock pill: stay hidden until [M] is pressed or another building is entered."""
-        self.indoor_clock_closed = True
+        """Close button on the zone & time pill: switch the current area's map mode to Off."""
+        setattr(self, self._map_mode_attr, "off")
 
     def _overworld_map_coords(self) -> tuple[float, float, float, float, str | None]:
         """Resolve `(x, y, z, facing_deg, location_label)` for the Full Overworld Map."""
@@ -6863,89 +6864,39 @@ class MesaUrsinaApp:
             terrain_height_fn=sample_terrain_height,
         )
 
+    @property
+    def _map_mode_attr(self) -> str:
+        """Name of the attribute holding the current area's map mode."""
+        if self.current_zone in ("overworld", "tomb", "cinder_city"):
+            return f"{self.current_zone}_map_mode"
+        return "indoor_map_mode"
+
+    def _map_location_name(self) -> str:
+        """Current area's name for the zone & time pill."""
+        if self.current_zone == "overworld":
+            return BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+        if self.current_zone == "tomb":
+            return self.tomb_dungeon.display_name
+        if self.current_zone == "cinder_city":
+            return self.cinder_city_data.district_label(self.player.x, self.player.z).split("—")[0].strip()
+        zspec = self.zones.get(self.current_zone)
+        return (zspec.display_name if zspec is not None else "") or self.current_zone.replace("_", " ").title()
+
     def cycle_map_mode(self) -> None:
-        """Cycle map display on [M]: Overworld (off -> minimap -> full -> off), Tomb/Indoors (full toggle)."""
+        """Cycle map display on [M]: minimap -> full -> zone & time pill -> off (buildings have no minimap)."""
         zspec = self.zones.get(self.current_zone)
         if zspec is not None and zspec.no_map_toast:
             self.set_toast(zspec.no_map_toast, 2.2)
             return
-        if self.current_zone == "tomb":
-            self.tomb_minimap_closed = False
+        attr = self._map_mode_attr
+        mode = "full" if self.full_map.is_open else getattr(self, attr)
+        if mode == "full" and not self.full_map.is_open:
+            mode = "off"  # another window closed the full map
+        next_mode = next_map_mode(mode, has_minimap=attr != "indoor_map_mode")
+        if (next_mode == "full") != self.full_map.is_open:
             self.toggle_full_map()
-            return
-        if self.current_zone == "cinder_city":
-            next_mode = cycle_overworld_map_mode(self.cinder_city_map_mode)
-            self.cinder_city_map_mode = next_mode
-            if next_mode == "full":
-                self.cinder_city_minimap.set_visible(False)
-                self.show_help = False
-                self.help_root.enabled = False
-                self.combat_vis.set_ui_visible(False)
-                self.full_map.open_city_map(
-                    self.cinder_city_data,
-                    self.player.x,
-                    self.player.y,
-                    self.player.z,
-                    facing_deg=self.player.facing_deg,
-                )
-            elif next_mode == "minimap":
-                if self.full_map.is_open:
-                    self.full_map.close_map()
-                self.combat_vis.set_ui_visible(self.show_hud)
-                self.cinder_city_minimap.set_visible(self.show_hud)
-                self.cinder_city_minimap.update(
-                    self.cinder_city_data,
-                    self.player.x,
-                    self.player.z,
-                    self.player.facing_deg,
-                )
-            else:
-                if self.full_map.is_open:
-                    self.full_map.close_map()
-                self.cinder_city_minimap.set_visible(False)
-                self.combat_vis.set_ui_visible(self.show_hud)
-            return
-        if self.current_zone != "overworld":
-            self.indoor_clock_closed = False
-            self.toggle_full_map()
-            return
-
-        next_mode = cycle_overworld_map_mode(self.overworld_map_mode)
-        self.overworld_map_mode = next_mode
-        if next_mode == "full":
-            self.overworld_minimap.set_visible(False)
-            self.show_help = False
-            self.help_root.enabled = False
-            self.mmo_vis.set_visible(False)
-            self.combat_vis.set_ui_visible(False)
-            self.full_map.open_overworld_map(
-                self.world_data,
-                self.profile,
-                self.player.x,
-                self.player.y,
-                self.player.z,
-                self.player.facing_deg,
-                on_travel_outpost=self.travel_to_outpost,
-            )
-        elif next_mode == "minimap":
-            if self.full_map.is_open:
-                self.full_map.close_map()
-            self.mmo_vis.set_visible(self.show_hud)
-            self.combat_vis.set_ui_visible(self.show_hud)
-            self.overworld_minimap.set_visible(self.show_hud)
-            self.overworld_minimap.update(
-                self.world_data,
-                self.profile,
-                self.player.x,
-                self.player.z,
-                self.player.facing_deg,
-            )
-        else:
-            if self.full_map.is_open:
-                self.full_map.close_map()
-            self.overworld_minimap.set_visible(False)
-            self.mmo_vis.set_visible(self.show_hud)
-            self.combat_vis.set_ui_visible(self.show_hud)
+        if next_mode != "full":
+            setattr(self, attr, next_mode)  # `_tick_hud` shows the matching corner panel
 
     def toggle_full_map(self) -> None:
         if self.full_map.is_open:
@@ -10389,7 +10340,7 @@ class MesaUrsinaApp:
             if self.full_map.is_open:
                 self.full_map.update_status(self._status_line)
 
-            show_tomb_map = self.show_hud and self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open and not self.tomb_minimap_closed
+            show_tomb_map = self.show_hud and self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open and self.tomb_map_mode == "minimap"
             self.tomb_minimap.set_visible(show_tomb_map)
             if show_tomb_map:
                 self.tomb_minimap.update_heading(self.player.facing_deg)
@@ -10429,20 +10380,16 @@ class MesaUrsinaApp:
                     status_line=self._status_line,
                 )
 
-            _cur_zspec = self.zones.get(self.current_zone)
-            show_indoor_clock = (
+            show_clock = (
                 self.show_hud
-                and self.current_zone not in ("overworld", "tomb", "cinder_city")
-                and _cur_zspec is not None
+                and getattr(self, self._map_mode_attr) == "clock"
                 and not self.show_help
                 and not self.full_map.is_open
-                and not self.indoor_clock_closed
             )
-            self.indoor_clock.set_visible(show_indoor_clock)
-            if show_indoor_clock:
-                _loc_name = _cur_zspec.display_name or self.current_zone.replace("_", " ").title()
+            self.indoor_clock.set_visible(show_clock)
+            if show_clock:
                 self.indoor_clock.update(
-                    _loc_name,
+                    self._map_location_name(),
                     _format_clock(self.time_of_day),
                     sky.phase_name,
                     blood_moon=bool(self.profile.emergence.blood_moon.active),

@@ -40,14 +40,12 @@ def heading_arrow_rotation_z(yaw_deg: float) -> float:
     return float(yaw_deg % 360.0)
 
 
-def cycle_overworld_map_mode(current_mode: str) -> str:
-    """Cycle overworld map display state on [M]: off -> minimap -> full -> off."""
-    order = ("off", "minimap", "full")
-    try:
-        idx = order.index(current_mode)
-    except ValueError:
-        return "minimap"
-    return order[(idx + 1) % len(order)]
+def next_map_mode(current_mode: str, has_minimap: bool = True) -> str:
+    """Next [M] map mode: minimap -> full -> clock (zone & time pill) -> off; `has_minimap=False` skips the minimap."""
+    order = ("minimap", "full", "clock", "off") if has_minimap else ("full", "clock", "off")
+    if current_mode not in order:
+        return order[0]
+    return order[(order.index(current_mode) + 1) % len(order)]
 
 
 def _create_arrow_mesh() -> Mesh:
@@ -2635,7 +2633,7 @@ def indoor_clock_phase_style(phase_name: str, blood_moon: bool = False) -> tuple
 
 
 class IndoorClockPill(_DraggableCornerPanel):
-    """Compact draggable top-left time-of-day HUD bar shown while inside buildings.
+    """Compact draggable top-left zone name & time-of-day HUD bar: the "clock" [M] map mode in every area.
 
     Styled after `SpellBarUI` (leather frame, bronze drag-grip bars, stacked close/padlock buttons)
     paired with the dark-tan window surface (`TAN_PANEL`) and bold shadowed `ThemedText`.
@@ -2777,7 +2775,7 @@ class IndoorClockPill(_DraggableCornerPanel):
             28,
         )
 
-        # Bold shadowed ThemedText labels (location title, clock + phase verbiage, and [M] Map hint)
+        # Bold shadowed ThemedText labels (location title, clock + phase verbiage, and [M] Toggle hint)
         text_x = plaque_left + 0.010
         shadow_col = _rgba(LEATHER_DEEP, 238)
         self._header_shadow = _ui_layer(
@@ -2833,7 +2831,7 @@ class IndoorClockPill(_DraggableCornerPanel):
         _ui_layer(
             ThemedText(
                 parent=self.root,
-                text="[M] Map",
+                text="[M] Toggle",
                 origin=(0.5, 0),
                 position=(hint_x + 0.0012, cy - 0.015 - 0.0014),
                 scale=0.49,
@@ -2845,7 +2843,7 @@ class IndoorClockPill(_DraggableCornerPanel):
         _ui_layer(
             ThemedText(
                 parent=self.root,
-                text="[M] Map",
+                text="[M] Toggle",
                 origin=(0.5, 0),
                 position=(hint_x, cy - 0.015),
                 scale=0.49,

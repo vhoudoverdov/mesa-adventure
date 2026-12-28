@@ -69,7 +69,7 @@ from assets.professions.core import PlayerProfile
 from core.save_data import load_profile, save_profile
 from ui.map_ui import (
     compass_dir,
-    cycle_overworld_map_mode,
+    next_map_mode,
     format_overworld_coords,
     format_tomb_coords,
     heading_arrow_rotation_z,

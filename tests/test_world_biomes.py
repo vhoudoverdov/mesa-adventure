@@ -42,7 +42,7 @@ from tests._mesa_base import (
     biome_weight_map,
     biome_weights,
     compass_dir,
-    cycle_overworld_map_mode,
+    next_map_mode,
     dominant_biome,
     heading_arrow_rotation_z,
     indoor_isometric_pose,
@@ -321,10 +321,10 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertAlmostEqual(heading_arrow_rotation_z(-90.0), 270.0)
         self.assertAlmostEqual(heading_arrow_rotation_z(405.0), 45.0)
 
-        # Overworld [M] map cycle: off -> minimap -> full -> off
-        self.assertEqual(cycle_overworld_map_mode("off"), "minimap")
-        self.assertEqual(cycle_overworld_map_mode("full"), "off")
-        self.assertEqual(cycle_overworld_map_mode("minimap"), "full")
+        # [M] map cycle: minimap -> full -> zone & time pill -> off -> minimap (buildings have no minimap)
+        for has_minimap, order in ((True, ("minimap", "full", "clock", "off")), (False, ("full", "clock", "off"))):
+            for mode, following in zip(order, order[1:] + order[:1]):
+                self.assertEqual(next_map_mode(mode, has_minimap=has_minimap), following)
 
         # Tomb Compass is always active as a persistent HUD feature (never dropped from chests)
         d1 = TombDungeon.generate(num_rooms=25, seed=42)
