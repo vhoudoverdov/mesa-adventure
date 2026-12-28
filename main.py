@@ -3988,7 +3988,15 @@ class MesaUrsinaApp:
             self.set_toast(msg, 3.4)
         self.persist()
 
-    def _start_card_match(self, opponent_id: str, opponent_name: str, *, level: int = 12, board_size: int = 3) -> None:
+    def _start_card_match(
+        self,
+        opponent_id: str,
+        opponent_name: str,
+        *,
+        level: int = 12,
+        board_size: int = 3,
+        wager_override: int | None = None,
+    ) -> None:
         """Open a Bestiary Cards match against `opponent_name` using the player's Binder deck."""
         from core.card_game import BestiaryMatch, build_npc_deck
 
@@ -4000,6 +4008,8 @@ class MesaUrsinaApp:
             hand_size=hand_size,
             seed=int(self.elapsed * 10) + self.profile.card_collection.wins,
         )
+        if wager_override is not None:
+            wager = max(0, int(wager_override))
         match = BestiaryMatch(
             player_hand,
             opp_hand,
@@ -4010,6 +4020,87 @@ class MesaUrsinaApp:
             wager_copper=wager,
         )
         self.card_game_ui.open_match(match)
+
+    def _start_tournament_match(self) -> None:
+        """Launch the player's scheduled 1v1 match in The Pinecrest Card Cup."""
+        tourney = self.profile.emergence.card_tournament
+        opp = tourney.player_current_opponent()
+        if not opp:
+            self.set_toast(tourney.status_summary(self.world_history.calendar), 3.4)
+            return
+        round_levels = (16, 26, 38)
+        lvl = round_levels[min(tourney.current_round, len(round_levels) - 1)]
+        self._start_card_match(f"tourney:{opp}", opp, level=lvl, board_size=3, wager_override=0)
+
+    def _show_tournament_status(self) -> None:
+        """Print current Pinecrest Card Cup status and bracket to chat and toast."""
+        tourney = self.profile.emergence.card_tournament
+        summary = tourney.status_summary(self.world_history.calendar)
+        self.set_toast(summary, 4.2)
+        self.mmo.push_system(summary, rgb=(244, 214, 128))
+        if tourney.rounds:
+            for line in tourney.bracket_lines():
+                self.mmo.push_system(line, rgb=(226, 214, 178))
+
+    def _tournament_menu_options(self) -> list:
+        """Context-menu actions on Bramwell for The Pinecrest Card Cup."""
+        from core.card_tournament import ENTRY_FEE_COPPER, WITHDRAW_REFUND_COPPER
+
+        tourney = self.profile.emergence.card_tournament
+        opts: list[NpcMenuOption] = []
+        if tourney.phase == "registering":
+            if not tourney.player_registered:
+                def _reg() -> None:
+                    ok, msg = tourney.register_player(self.profile.currency, self.world_history.calendar)
+                    self.set_toast(msg, 3.8)
+                    self.mmo.push_system(msg, rgb=(166, 244, 184) if ok else (244, 176, 148))
+                    if ok:
+                        self.persist()
+
+                opts.append(
+                    NpcMenuOption(
+                        f"Register: Card Cup ({ENTRY_FEE_COPPER}c)",
+                        _reg,
+                        ROW_COLOR_ACTION,
+                        TXT_COLOR_GOLD,
+                    )
+                )
+            else:
+                def _withdraw() -> None:
+                    ok, msg = tourney.withdraw_player(self.profile.currency)
+                    self.set_toast(msg, 3.6)
+                    self.mmo.push_system(msg, rgb=(244, 214, 148))
+                    if ok:
+                        self.persist()
+
+                opts.append(
+                    NpcMenuOption(
+                        f"Withdraw: Card Cup (+{WITHDRAW_REFUND_COPPER}c)",
+                        _withdraw,
+                        ROW_COLOR_ALT,
+                        TXT_COLOR_WARM,
+                    )
+                )
+        elif tourney.phase == "active":
+            opp = tourney.player_current_opponent()
+            if opp:
+                opts.append(
+                    NpcMenuOption(
+                        f"Play Cup Match (vs. {opp})",
+                        self._start_tournament_match,
+                        ROW_COLOR_ACTION,
+                        TXT_COLOR_GOLD,
+                    )
+                )
+        opts.append(
+            NpcMenuOption(
+                "Card Cup Bracket" if tourney.rounds else "Card Cup Schedule",
+                self._show_tournament_status,
+                ROW_COLOR_ALT,
+                TXT_COLOR_LIGHT,
+            )
+        )
+        return opts
 
     def _on_explorer_play_cards(self, sp) -> None:
         handle = str(getattr(getattr(sp, "profile", None), "handle", "Explorer"))
@@ -4919,8 +5010,41 @@ class MesaUrsinaApp:
         self.explorer_trade_ui.open(session)
 
     def _on_card_match_result(self, match) -> None:
-        """A named explorer who beats the player at Bestiary Cards gets the win on their career."""
+        """Handle career credit and Pinecrest Card Cup bracket progression after a finished match."""
         kind, _, handle = str(match.opponent_id).partition(":")
+        if kind == "tourney":
+            tourney = self.profile.emergence.card_tournament
+            msg, reward = tourney.report_player_match(
+                self.profile.emergence,
+                won=(match.winner == "player"),
+                calendar=self.world_history.calendar,
+            )
+            if reward is not None:
+                from core.card_catalog import CARD_CATALOG
+
+                self.profile.currency.add(reward.copper)
+                self.profile.card_collection.add_card(reward.card_species_id, holo=reward.card_holo, qty=1)
+                spec = CARD_CATALOG[reward.card_species_id]
+                prize_msg = (
+                    f"{msg} Won {reward.copper}c and a Holographic {spec.name} Card!"
+                )
+                self.world_history.record(
+                    f"The traveler won Edition #{reward.edition} of The Pinecrest Card Cup!",
+                    category="inn",
+                    importance=2,
+                )
+                self.set_toast(prize_msg, 5.5)
+                self.mmo.push_system(prize_msg, rgb=(255, 224, 118))
+            else:
+                self.set_toast(msg, 4.5)
+                self.mmo.push_system(
+                    msg,
+                    rgb=(166, 244, 184) if match.winner == "player" else (244, 168, 148),
+                )
+            self.profile.emergence.visitor_version += 1
+            self.tavern_data.sync_visiting_explorer()
+            self.persist()
+            return
         if match.winner != "opponent" or kind != "explorer":
             return
         for line in self.profile.emergence.careers.note_card_win(handle):
@@ -5648,10 +5772,12 @@ class MesaUrsinaApp:
         self.set_toast("Stepped away from the Darts Corridor.", 1.8)
 
     def _sync_inn_stations(self) -> None:
-        """Keep the backyard inn-station props and colliders synced with unlocked stations."""
+        """Keep the backyard inn-station props, colliders, and exterior tournament banner synced."""
         unlocked = self.profile.emergence.inn_stations.unlocked
         self.world_data.set_inn_stations(unlocked)
         self.world_scene.sync_inn_stations(unlocked)
+        tourney = self.profile.emergence.card_tournament
+        self.world_scene.sync_card_tournament_banner(tourney.phase in ("registering", "active", "cooldown"))
 
     def _sync_frontier_outposts(self) -> None:
         """Keep the 6 roadside frontier outposts' 3D architecture, colliders, and hearth campfires in sync."""
@@ -7916,6 +8042,7 @@ class MesaUrsinaApp:
                         TXT_COLOR_GOLD,
                     ),
                 ]
+                inn_opts.extend(self._tournament_menu_options())
                 st = self.profile.emergence.inn_stations
                 st_lbl = f"Inn Stations ({len(st.unlocked)}/{len(INN_STATIONS)})"
                 inn_opts.append(
@@ -7959,17 +8086,39 @@ class MesaUrsinaApp:
                         is_economy=is_econ,
                     )
 
-                self.npc_menu_ui.open_menu(
-                    near_npc.name,
-                    [
-                        NpcMenuOption("Talk", _talk_patron, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+                patron_opts = [NpcMenuOption("Talk", _talk_patron, ROW_COLOR_TALK, TXT_COLOR_LIGHT)]
+                if near_npc.role == "tournament":
+                    tourney = self.profile.emergence.card_tournament
+                    if tourney.player_current_opponent() == near_npc.name:
+                        patron_opts.insert(
+                            0,
+                            NpcMenuOption(
+                                "Play Tournament Match",
+                                self._start_tournament_match,
+                                ROW_COLOR_ACTION,
+                                TXT_COLOR_GOLD,
+                            ),
+                        )
+                    patron_opts.append(
+                        NpcMenuOption(
+                            "Tournament Bracket",
+                            self._show_tournament_status,
+                            ROW_COLOR_ALT,
+                            TXT_COLOR_LIGHT,
+                        )
+                    )
+                else:
+                    patron_opts.append(
                         NpcMenuOption(
                             "Play Cards",
                             lambda p=near_npc: self._start_card_match(f"tavern:{p.name}", p.name, level=14),
                             ROW_COLOR_ACTION,
                             TXT_COLOR_GOLD,
-                        ),
-                    ],
+                        )
+                    )
+                self.npc_menu_ui.open_menu(
+                    near_npc.name,
+                    patron_opts,
                     target=near_npc,
                 )
         elif k == "tavern_notice_board":
@@ -9192,10 +9341,16 @@ class MesaUrsinaApp:
             self.profile.emergence.tick_game_hours(
                 dt_game_hours, inn_stash=self.profile.inn_stash, garden=self.profile.garden, pond=self.profile.pond
             )
+            for t_notice in self.profile.emergence.card_tournament.drain_player_notices():
+                self.mmo.push_system(t_notice, rgb=(244, 214, 128))
+                self.set_toast(t_notice, 4.8)
             new_packs = self.profile.emergence.blood_moon.update(self.time_of_day, dt_game_hours)
             if new_packs:
                 self._blood_requests = (self._blood_requests + new_packs)[-3:]
             self.tavern_data.sync_visiting_explorer()
+            self.world_scene.sync_card_tournament_banner(
+                self.profile.emergence.card_tournament.phase in ("registering", "active", "cooldown")
+            )
             if self.tavern_data.no_vacancy_hours_remaining > 0.0 or self.tavern_data.rented_room_hours_remaining > 0.0:
                 was_rented = self.tavern_data.rented_room_number
                 cleared = self.tavern_data.tick_in_game_hours(dt_game_hours)

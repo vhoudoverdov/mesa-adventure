@@ -2598,13 +2598,21 @@ class MMOSimulator:
 
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
         delvers = self.emergence.living_dungeons.away_handles() if self.emergence is not None else frozenset()
+        tourney_away = (
+            self.emergence.card_tournament.active_explorer_handles()
+            if self.emergence is not None and hasattr(self.emergence, "card_tournament")
+            else frozenset()
+        )
         for idx, sp in enumerate(self.players):
             if sp.profile.handle not in delvers:
                 sp.delving = False
             elif not sp.delving and not (sp.event_hold or sp.outpost_hold):  # slips away only once out of sight
                 sp.delving = math.hypot(sp.x - local_px, sp.z - local_pz) > 45.0
             sp.in_tavern = (
-                (visiting_handle is not None and sp.profile.handle == visiting_handle) or sp.event_away or sp.delving
+                (visiting_handle is not None and sp.profile.handle == visiting_handle)
+                or sp.profile.handle in tourney_away
+                or sp.event_away
+                or sp.delving
             )
             if sp.event_hold and sp.event_linger >= 0.0:  # dismissed after the fight: cheer a moment, then "go home"
                 sp.event_linger -= dt  # (counts down even for the tavern's visiting explorer, who may be in the party)

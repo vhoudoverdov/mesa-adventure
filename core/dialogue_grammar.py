@@ -780,6 +780,14 @@ def build_emergence_context(
             ctx["festival_rumor"] = fest_r
             reactive.append("Have you seen? #festival_rumor#!")
 
+    card_tourney = getattr(emergence, "card_tournament", None)
+    if card_tourney is not None and hasattr(card_tourney, "sample_rumor"):
+        cal = getattr(getattr(emergence, "history", None), "calendar", None)
+        ct_r = card_tourney.sample_rumor(rng=rng, calendar=cal)
+        if ct_r:
+            ctx["card_tourney_rumor"] = ct_r
+            reactive.append("Word from Pinecrest Inn: #card_tourney_rumor#.")
+
     fs_sim = getattr(emergence, "far_shore_sim", None)
     if fs_sim is not None and hasattr(fs_sim, "sample_rumor") and (biome_id in ("coast", "far_shore") or (rng or random).random() < 0.25):
         fs_r = fs_sim.sample_rumor(rng=rng)

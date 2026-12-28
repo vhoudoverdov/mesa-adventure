@@ -941,9 +941,12 @@ class EmergenceManager:
         from core.card_market import CardMarket
 
         from core.card_meets import CardMeetSim
+        from core.card_tournament import CardTournamentSim
 
         # Bestiary Card games between explorers who meet outdoors (the tavern tables are separate).
         self.card_meets: CardMeetSim = CardMeetSim(rng=random.Random(None if seed is None else seed + 515021))
+        # Seasonal Pinecrest Inn 1v1 Bestiary Card tournament (once per 25-day season, offset from festivals).
+        self.card_tournament: CardTournamentSim = CardTournamentSim()
         from core.explorer_cards import ExplorerCardStock
 
         # Cards the explorers carry for trade, restocked every couple of days.
@@ -2150,11 +2153,18 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(fo_line, category="world", importance=imp)
         self.explorer_cards.tick_hours(dt_game_hours)
-        # 8j2. Explorers who cross paths outdoors may play a hand of Bestiary Cards (silent).
+        # 8j2. Seasonal Pinecrest Inn Card Tournament & outdoor Bestiary Card meets (silent).
         in_skirmish = {
             h for s in self.frontier_outposts.states.values() if s.skirmish is not None for h in s.skirmish.explorer_handles
         }
-        self.card_meets.tick_hours(self, dt_game_hours, busy=busy_h | in_skirmish)
+        prev_tourney_ver = self.card_tournament.roster_version
+        for t_line in self.card_tournament.tick_hours(self, dt_game_hours, calendar=cal, busy=busy_h | in_skirmish):
+            self.record_event(t_line, category="inn", origin_biome="alpine")
+            new_events.append(t_line)
+        if self.card_tournament.roster_version != prev_tourney_ver:
+            self.visitor_version += 1
+        tourney_busy = self.card_tournament.active_explorer_handles()
+        self.card_meets.tick_hours(self, dt_game_hours, busy=busy_h | in_skirmish | tourney_busy)
         # 8k. The player's chartered forts (tolls, wages, desertions, losses) and passive investments: Chronicle only.
         for g_line in self.frontier_outposts.holdings.pop_chronicle():
             if self.history is not None:
@@ -2184,6 +2194,7 @@ class EmergenceManager:
         busy = set(sim.party_handles()) if sim.phase in ("recruiting", "mustering", "engaged") else set()
         if self.visiting_explorer_handle:
             busy.add(self.visiting_explorer_handle)
+        busy.update(self.card_tournament.active_explorer_handles())
         return busy
 
     def settle_world_events(self) -> None:
@@ -2392,6 +2403,7 @@ class EmergenceManager:
             "item_market": self.item_market.to_dict(),
             "card_market": self.card_market.to_dict(),
             "card_meets": self.card_meets.to_dict(),
+            "card_tournament": self.card_tournament.to_dict(),
             "explorer_cards": self.explorer_cards.to_dict(),
             "virtual_explorers": self.virtual_explorers.to_dict(),
             "guilds": self.guilds.to_dict(),
@@ -2472,6 +2484,8 @@ class EmergenceManager:
         self.item_market.load_dict(data.get("item_market"))
         self.card_market.load_dict(data.get("card_market"))
         self.card_meets.load_dict(data.get("card_meets"))
+        self.card_tournament.load_dict(data.get("card_tournament"))
+        self.visitor_version += 1
         self.explorer_cards.load_dict(data.get("explorer_cards"))
         self.virtual_explorers.load_dict(data.get("virtual_explorers"))
         self.guilds.bind(self.virtual_explorers)
