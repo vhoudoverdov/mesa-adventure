@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import random
 import textwrap
+import zlib
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -1005,6 +1006,9 @@ class MMOSimulator:
         self.world = world
         self.rng = random.Random(seed)
         self.players: list[SimulatedPlayer] = []
+        # Garrison troops riding out from a chartered fort to a live skirmish (`spawn_outpost_troops`); never roam.
+        self.troops: list[SimulatedPlayer] = []
+        self._troop_site: dict[int, str] = {}
         self.chat_log: list[ChatMessage] = []
         self.elapsed: float = 0.0
         self._max_log = 64
@@ -1702,6 +1706,78 @@ class MMOSimulator:
             sp.state = "idle"
             chosen.append(sp)
         return chosen
+
+    def spawn_outpost_troops(
+        self,
+        site_id: str,
+        roster: list[tuple[str, int]],
+        staging_positions: list[tuple[float, float, float]],
+    ) -> list[SimulatedPlayer]:
+        """Create temporary rigs for a chartered fort's garrison troops joining a live skirmish at `site_id`.
+
+        `roster` is `FortHoldings.live_roster` (`[(unit_id, idx), ...]`). Troops live in `self.troops`, not
+        `self.players`, so roaming, chat and careers never see them; `release_outpost_troops` removes them.
+        """
+        from assets.npcs.explorer_gear import build_troop_gear
+        from core.fort_garrison import TROOP_BY_ID, troop_display_name
+
+        self.release_outpost_troops(site_id)
+        bucket_by_role = {"fighter": "fighter", "ranger": "leather", "rogue": "leather", "caster": "caster"}
+        out: list[SimulatedPlayer] = []
+        for slot_i, (unit_id, idx) in enumerate(roster):
+            spec = TROOP_BY_ID.get(unit_id)
+            if spec is None or slot_i >= len(staging_positions):
+                continue
+            sx, sz, fdeg = staging_positions[slot_i]
+            sx, sz = self._snap_to_clear_ground(sx, sz, radius=0.35)
+            gy, _ = self.world.sample_ground(sx, sz)
+            handle = troop_display_name(site_id, unit_id, idx)
+            prof = WandererProfile(
+                handle=handle,
+                home_biome="crownwatch",
+                fishing_level=1,
+                cloak_rgb=spec.icon_rgb,
+                scarf_rgb=spec.accent_rgb,
+                pack_rgb=(92, 70, 48),
+                hat_rgb=spec.accent_rgb,
+                role="camper",
+                waypoints=((sx, sz),),
+                gender="female" if zlib.crc32(handle.encode("utf-8")) % 3 == 0 else "male",
+                pants_rgb=(58, 54, 64),
+                hat_style="none",
+                outfit_style="tunic",
+                pack_style="none",
+            )
+            sp = SimulatedPlayer(
+                profile=prof,
+                gear=build_troop_gear(unit_id, bucket_by_role.get(spec.role, "fighter"), spec.loadout),
+                x=sx,
+                y=gy,
+                z=sz,
+                ground_y=gy,
+                facing_deg=fdeg,
+                state="idle",
+            )
+            sp.outpost_hold = True
+            sp.troop_unit = unit_id          # read by `FrontierSkirmishSession` / `main.py`
+            sp.troop_power = spec.power
+            sp.troop_role = spec.role
+            self.troops.append(sp)
+            self._troop_site[id(sp)] = site_id
+            out.append(sp)
+        return out
+
+    def release_outpost_troops(self, site_id: str | None = None) -> None:
+        """Remove the temporary troop rigs for `site_id` (all sites when None)."""
+        if not self.troops:
+            return
+        keep: list[SimulatedPlayer] = []
+        for sp in self.troops:
+            if site_id is None or self._troop_site.get(id(sp)) == site_id:
+                self._troop_site.pop(id(sp), None)
+                continue
+            keep.append(sp)
+        self.troops = keep
 
     def release_outpost_skirmish(self, handles: Collection[str] | None = None, *, send_home: bool = False) -> None:
         """Release explorers from a live Frontier Outpost skirmish back to normal roaming."""

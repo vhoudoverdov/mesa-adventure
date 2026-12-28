@@ -86,6 +86,7 @@ class SkirmishCombatant:
     retreat_z: float = 0.0
     callout_cd: float = 3.5
     damage_dealt: int = 0
+    unit_id: str = ""              # garrison troop type (`core.fort_garrison`); "" for named explorers
 
 
 @dataclass
@@ -156,13 +157,15 @@ class FrontierSkirmishSession:
 
         for idx, sp in enumerate(explorers):
             role, has_shield, armor_mit = classify_explorer_role(sp)
-            hp_mult = {"fighter": 1.45, "rogue": 1.12, "ranger": 1.02, "caster": 0.96}[role]
+            role = str(getattr(sp, "troop_role", "") or role)
+            power = max(0.4, float(getattr(sp, "troop_power", 1.0) or 1.0))  # garrison troops scale by unit
+            hp_mult = {"fighter": 1.45, "rogue": 1.12, "ranger": 1.02, "caster": 0.96}[role] * power
             # Blend with gear vitality for individual character feel
             gear = getattr(sp, "gear", None)
             vit_bonus = 1.0 + min(0.25, float(getattr(getattr(gear, "stats", None), "vitality", 10) or 10) * 0.004)
             max_hp = max(45, int(round(max(ref_raider_hp * 0.95, ref_raider_dmg * 7.5) * hp_mult * vit_bonus)))
             dmg_mult = {"fighter": 0.16, "rogue": 0.14, "ranger": 0.17, "caster": 0.18}[role]
-            base_dmg = max(6, int(round(ref_raider_hp * dmg_mult)))
+            base_dmg = max(6, int(round(ref_raider_hp * dmg_mult * power)))
             bolt_rgb = (
                 _CASTER_BOLT_RGBS[idx % len(_CASTER_BOLT_RGBS)]
                 if role == "caster"
@@ -181,6 +184,7 @@ class FrontierSkirmishSession:
                 attack_cd=0.35 + idx * 0.25,
                 heal_cd=0.6,
                 callout_cd=2.0 + idx * 1.8,
+                unit_id=str(getattr(sp, "troop_unit", "") or ""),
             )
             self._sync_sp_hp(c)
             self.combatants.append(c)
@@ -522,6 +526,18 @@ class FrontierSkirmishSession:
         sp.facing_deg = math.degrees(math.atan2(dx, dz))
         sp.speed_ratio = min(1.0, spd / 3.8)
         sp.walk_phase += dt * spd * 2.6
+
+
+def troop_staging_positions(site: OutpostSiteSpec, n_troops: int) -> list[tuple[float, float, float]]:
+    """Clear `(x, z, facing_deg)` muster spots inside the courtyard for a chartered fort's garrison troops."""
+    offsets = ((-1.8, -1.7), (1.8, -1.7), (-5.0, -2.0), (5.0, -2.0))
+    out: list[tuple[float, float, float]] = []
+    for i in range(max(0, min(len(offsets), n_troops))):
+        ox, oz = offsets[i]
+        wx, wz = local_to_world(site, ox, oz)
+        facing = math.degrees(math.atan2(site.x - wx, site.z - wz)) + 180.0
+        out.append((wx, wz, facing))
+    return out
 
 
 def skirmish_staging_positions(site: OutpostSiteSpec, n_explorers: int) -> list[tuple[float, float, float]]:

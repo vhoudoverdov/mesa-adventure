@@ -26,6 +26,7 @@ from core.factions import FactionStandingSim
 from core.far_shore_sim import FarShoreSim
 from core.festivals import FestivalSim
 from core.frontier_outposts import FrontierOutpostsSim
+from core.passive_holdings import PassiveHoldingsSim
 from core.item_market import ItemMarket
 from core.guilds import GuildSim, set_active_guilds
 from core.black_market import BlackMarketSim, set_clock_provider as _set_fence_clock
@@ -973,6 +974,9 @@ class EmergenceManager:
             rng=random.Random(None if seed is None else seed + 515077),
         )
         set_active_guilds(self.guilds)
+        # Standing investments: trade charters, guild stakes, deposits, sponsorships, kitchen contract.
+        self.holdings: PassiveHoldingsSim = PassiveHoldingsSim()
+        self._kitchen_accum: float = 0.0
         self._patron_streaks: dict[str, int] = {}
         self._tavern_game_accum: float = 0.0
 
@@ -1918,7 +1922,14 @@ class EmergenceManager:
 
         return events
 
-    def tick_game_hours(self, dt_game_hours: float, inn_stash: Any | None = None) -> list[str]:
+    def tick_game_hours(
+        self,
+        dt_game_hours: float,
+        inn_stash: Any | None = None,
+        *,
+        garden: Any | None = None,
+        pond: Any | None = None,
+    ) -> list[str]:
         """Advance low-frequency world simulation: pantry decay, off-screen events, NPC records."""
         if dt_game_hours <= 0.0:
             return []
@@ -2110,6 +2121,26 @@ class EmergenceManager:
             self.rumors.post(fo_line, origin_biome=origin_biome)
             if self.history is not None:
                 self.history.record(fo_line, category="world", importance=imp)
+        # 8k. The player's chartered forts (tolls, wages, desertions, losses) and passive investments: Chronicle only.
+        for g_line in self.frontier_outposts.holdings.pop_chronicle():
+            if self.history is not None:
+                self.history.record(g_line, category="world", importance=1)
+        for h_line in self.holdings.tick_hours(
+            dt_game_hours,
+            frontier_outposts=self.frontier_outposts,
+            guilds=self.guilds,
+            careers=self.careers,
+            market=self.market,
+        ):
+            if self.history is not None:
+                self.history.record(h_line, category="economy", importance=1)
+        self._kitchen_accum += dt_game_hours
+        if self._kitchen_accum >= 1.0 and (garden is not None or pond is not None):
+            self._kitchen_accum = 0.0
+            now = float(getattr(cal, "total_hours", 0.0)) if cal is not None else 0.0
+            for k_line in self.holdings.settle_kitchen(garden, pond, now, pantry=self.pantry):
+                if self.history is not None:
+                    self.history.record(k_line, category="inn")
 
         return new_events
 
@@ -2344,6 +2375,7 @@ class EmergenceManager:
             "festivals": self.festivals.to_dict(),
             "world_scars": self.world_scars.to_dict(),
             "frontier_outposts": self.frontier_outposts.to_dict(),
+            "holdings": self.holdings.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
             "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
             "rel_affinities": {str(k): round(float(v), 3) for k, v in self.rel_affinities.items() if abs(float(v)) >= 0.01},
@@ -2422,6 +2454,7 @@ class EmergenceManager:
         self.festivals.load_dict(data.get("festivals"))
         self.world_scars.load_dict(data.get("world_scars"))
         self.frontier_outposts.load_dict(data.get("frontier_outposts"))
+        self.holdings.load_dict(data.get("holdings"))
         set_active_guilds(self.guilds)
         raw_accums = data.get("accums")
         if isinstance(raw_accums, dict):

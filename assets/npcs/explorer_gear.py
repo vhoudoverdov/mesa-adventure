@@ -206,6 +206,26 @@ def build_explorer_gear(handle: str) -> ExplorerGear | None:
 _GEAR_CACHE: dict[str, ExplorerGear | None] = {}
 
 
+def build_troop_gear(unit_id: str, bucket: str, slots: tuple[tuple[str, str], ...]) -> ExplorerGear | None:
+    """Shared `ExplorerGear` for a fort garrison troop type (`core.fort_garrison.TroopSpec.loadout`), cached per unit.
+
+    Equips at the lowest level that can wear the kit, exactly like `build_explorer_gear`; None when the kit is invalid.
+    """
+    key = f"troop:{unit_id}"
+    if key in _GEAR_CACHE:
+        return _GEAR_CACHE[key]
+    loadout = ExplorerLoadout(bucket, **{slot: iid for slot, iid in slots})
+    gear: ExplorerGear | None = None
+    for level in range(1, MAX_LEVEL + 1):
+        cand = ExplorerGear(key, loadout)
+        cand.set_char_level(level)
+        if cand._equip_loadout():
+            gear = cand
+            break
+    _GEAR_CACHE[key] = gear
+    return gear
+
+
 def gear_for_handle(handle: str) -> ExplorerGear | None:
     """Shared default `ExplorerGear` for `handle` (used by visuals built without a simulated player)."""
     if handle not in _GEAR_CACHE:
