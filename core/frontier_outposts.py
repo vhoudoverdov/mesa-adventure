@@ -96,18 +96,18 @@ _DEFAULT_STAGE_CONTROL: dict[str, float] = {
 
 # Preferred local named wanderers per biome corridor for realistic regional skirmish squads.
 _BIOME_WANDERERS: dict[str, tuple[str, ...]] = {
-    "badlands": ("badlands_kade", "cactus_jack", "mesa_milo", "sunset_sam"),
-    "mesa": ("cactus_jack", "mesa_milo", "sunset_sam", "smith_toren"),
+    "badlands": ("badlands_kade", "cactus_jack", "mesa_milo", "sunset_sam", "dusty_marisol"),
+    "mesa": ("cactus_jack", "mesa_milo", "sunset_sam", "smith_toren", "canyon_yara"),
     "valley": ("trout_wizard", "shiny_hunter99", "pine_lofi", "prairie_wren"),
-    "fen": ("fen_fiona", "trout_wizard", "briar_wren", "forest_rowan"),
-    "dark_forest": ("forest_rowan", "briar_wren", "fen_fiona", "watch_garrick"),
+    "fen": ("fen_fiona", "trout_wizard", "briar_wren", "forest_rowan", "bog_barnaby"),
+    "dark_forest": ("forest_rowan", "briar_wren", "fen_fiona", "watch_garrick", "thornwood_maeve"),
     "prairie": ("prairie_wren", "prairie_finn", "sunset_sam", "taiga_astrid"),
     "taiga": ("taiga_astrid", "taiga_tor", "pine_lofi", "prairie_finn"),
-    "alpine": ("frost_pip", "taiga_astrid", "taiga_tor", "watch_garrick"),
-    "dwarven": ("iron_bram", "smith_toren", "caldera_nora", "cactus_jack"),
-    "caldera": ("caldera_nora", "iron_bram", "badlands_kade", "wyrd_gideon"),
-    "coast": ("coral_claire", "dock_gremlin", "mesa_milo", "spore_sylvie"),
-    "hollow": ("spore_sylvie", "coral_claire", "briar_wren", "scribe_elara"),
+    "alpine": ("frost_pip", "taiga_astrid", "taiga_tor", "watch_garrick", "summit_kofi"),
+    "dwarven": ("iron_bram", "smith_toren", "caldera_nora", "cactus_jack", "copper_dagna"),
+    "caldera": ("caldera_nora", "iron_bram", "badlands_kade", "wyrd_gideon", "ember_idris", "ashen_tobias"),
+    "coast": ("coral_claire", "dock_gremlin", "mesa_milo", "spore_sylvie", "tidepool_remy"),
+    "hollow": ("spore_sylvie", "coral_claire", "briar_wren", "scribe_elara", "glimmer_odette"),
 }
 
 

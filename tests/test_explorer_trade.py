@@ -5,6 +5,7 @@ import pathlib
 import random
 import sys
 import unittest
+from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -21,6 +22,7 @@ from core.explorer_trade import (
     ExplorerTradeSession,
     ensure_explorer_coin_purse,
     ensure_explorer_resources,
+    explorer_level,
     find_nearby_explorer,
     item_trade_value_copper,
     TRADE_COOLDOWN_MAX,
@@ -79,6 +81,24 @@ class TestExplorerTrade(unittest.TestCase):
         self.assertGreater(p1.total_copper, 0)
         p2 = ensure_explorer_coin_purse(sp)
         self.assertIs(p1, p2)
+
+    def test_purse_and_cards_follow_the_real_explorer_level(self) -> None:
+        from assets.npcs.explorer_gear import gear_for_handle
+
+        def explorer(handle: str, geared: bool) -> SimpleNamespace:
+            return SimpleNamespace(
+                profile=SimpleNamespace(handle=handle), gear=gear_for_handle(handle) if geared else None
+            )
+
+        for handle in ("watch_garrick", "trout_wizard", "mesa_milo"):
+            geared, bare = explorer(handle, True), explorer(handle, False)
+            level = geared.gear.char_level
+            self.assertGreater(level, 1)
+            self.assertEqual((explorer_level(geared), explorer_level(bare, default=10)), (level, 10))
+            extra = ensure_explorer_coin_purse(geared).total_copper - ensure_explorer_coin_purse(bare).total_copper
+            self.assertEqual(extra, (level - 1) * 120)
+        garrick = explorer("watch_garrick", True), explorer("watch_garrick", False)
+        self.assertNotEqual(ensure_explorer_resources(garrick[0]), ensure_explorer_resources(garrick[1]))
 
     def test_roll_trade_initiation_can_accept_or_refuse(self) -> None:
         sp = _DummyExplorer("smith_toren")

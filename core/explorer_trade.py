@@ -29,6 +29,8 @@ TRADE_INIT_ACCEPT_CHANCE: float = 0.72
 EXPLORER_WAIT_FIRST_CHANCE: float = 0.40
 # Very rare chance an explorer puts a piece of their currently equipped gear on the table.
 EQUIPPED_GEAR_OFFER_CHANCE: float = 0.08
+# Chance an explorer who holds a Holographic card shows it off as part of their offer.
+HOLO_SHOW_CHANCE: float = 0.25
 EQUIPPED_SLOTS: tuple[str, ...] = ("weapon", "offhand", "head", "chest", "legs", "hands", "feet")
 
 TRADE_GEAR_REPLACEMENT_DECLINE_LINES: tuple[str, ...] = (
@@ -82,14 +84,18 @@ def _stable_seed(key: str) -> int:
     return int.from_bytes(hashlib.blake2b(key.encode("utf-8"), digest_size=4).digest(), "little")
 
 
+def explorer_level(sp: Any, default: int = 1) -> int:
+    """Character level of an explorer (`ExplorerGear.char_level`), or `default` when it has no gear."""
+    return int(getattr(getattr(sp, "gear", None), "char_level", default) or default)
+
+
 def ensure_explorer_coin_purse(sp: Any) -> Currency:
     """Ensure `sp.coin_purse` is a `Currency` instance seeded like a vendor purse."""
     purse = getattr(sp, "coin_purse", None)
     if isinstance(purse, Currency):
         return purse
     handle = str(getattr(getattr(sp, "profile", None), "handle", "explorer"))
-    gear = getattr(sp, "gear", None)
-    lvl = int(getattr(getattr(gear, "progression", None), "level", 1) or 1)
+    lvl = explorer_level(sp)
     rng = random.Random(_stable_seed(f"explorer_purse:{handle}"))
     # Scaled similarly to traveling vendors: modest at low level, healthy at high level.
     base_copper = 350 + lvl * 120 + rng.randint(0, 600)
@@ -142,24 +148,21 @@ def ensure_explorer_resources(sp: Any) -> dict[str, int]:
     if role == "wood":
         _seed_pool([s.id for s in WOOD_SPECS], 2, 2, 5)
 
-    # Seed 2-4 tradeable Bestiary Cards using an isolated RNG so existing resource rolls never shift.
-    # Trading with explorers is intentionally the richest avenue for collecting cards (incl. rare Holos).
-    from assets.items.card_items import card_item_id
-    from core.card_catalog import CARD_CATALOG, EXPLORER_HOLO_CHANCE
-
-    card_rng = random.Random(_stable_seed(f"explorer_cards:{handle}"))
-    gear = getattr(sp, "gear", None)
-    lvl = int(getattr(getattr(gear, "progression", None), "level", 1) or 1)
-    max_power = 5 if lvl < 15 else (7 if lvl < 35 else (8 if lvl < 60 else 9))
-    eligible_sids = [sid for sid, spec in CARD_CATALOG.items() if spec.power <= max_power]
-    if eligible_sids:
-        for sid in card_rng.sample(eligible_sids, k=min(card_rng.randint(2, 4), len(eligible_sids))):
-            is_holo = lvl >= 25 and card_rng.random() < EXPLORER_HOLO_CHANCE
-            cid = card_item_id(sid, holo=is_holo)
-            stash[cid] = stash.get(cid, 0) + 1
+    for cid in starting_cards(handle, explorer_level(sp)):
+        stash[cid] = stash.get(cid, 0) + 1
 
     sp.resources = stash
     return stash
+
+
+def starting_cards(handle: str, level: int) -> list[str]:
+    """The 2-4 plain Bestiary Cards an explorer starts with (`core/explorer_cards.py` restocks them, Holos included)."""
+    from assets.items.card_items import card_item_id
+    from core.explorer_cards import tradeable_species
+
+    card_rng = random.Random(_stable_seed(f"explorer_cards:{handle}"))  # isolated, so resource rolls never shift
+    species = tradeable_species(level)
+    return [card_item_id(sid) for sid in card_rng.sample(species, k=min(card_rng.randint(2, 4), len(species)))]
 
 
 def find_nearby_explorer(
@@ -227,7 +230,7 @@ class TradeOffer:
 
 
 def _is_persistent_resource_id(item_id: str) -> bool:
-    return item_id.startswith(("ing_", "rg_", "hide_", "wood_"))
+    return item_id.startswith(("ing_", "rg_", "hide_", "wood_", "card_"))
 
 
 def _slot_key_for_item(item: Any) -> str | None:
@@ -338,6 +341,17 @@ def _roll_explorer_ephemeral_items(
     return picked
 
 
+def _roll_holo_offer(sp: Any, rng: random.Random) -> InventoryItem | None:
+    """Sometimes an explorer puts the Holographic card they are carrying on the table, on its own."""
+    from assets.items.card_items import parse_card_item_id
+    from assets.items.catalog import get_item
+
+    holos = [k for k, n in ensure_explorer_resources(sp).items() if n > 0 and (parse_card_item_id(k) or ("", False))[1]]
+    if not holos or rng.random() >= HOLO_SHOW_CHANCE:
+        return None
+    return get_item(rng.choice(holos)).to_inventory_item(quantity=1, rng=rng)
+
+
 def _roll_explorer_offer_items(
     sp: Any,
     rng: random.Random,
@@ -345,6 +359,9 @@ def _roll_explorer_offer_items(
     max_items: int = 2,
 ) -> list[InventoryItem]:
     """Roll a natural mix of persistent explorer resources (herbs, fish, reagents) and ephemeral gear/potions."""
+    holo = _roll_holo_offer(sp, rng)
+    if holo is not None:
+        return [holo]
     picked: list[InventoryItem] = []
     # Prefer offering persistent resources (herbs, fish, reagents) most of the time.
     if rng.random() < 0.75:
@@ -404,11 +421,16 @@ class ExplorerTradeSession:
         rng: random.Random | None = None,
         explorer_items: Sequence[InventoryItem] | None = None,
         explorer_copper: int | None = None,
+        card_stock: Any = None,
     ) -> None:
         self.explorer = explorer
         self.explorer_name = str(getattr(getattr(explorer, "profile", None), "handle", "Explorer"))
         self.explorer_purse: Currency = ensure_explorer_coin_purse(explorer)
         self.explorer_resources: dict[str, int] = ensure_explorer_resources(explorer)
+        self.card_stock = card_stock  # `emergence.explorer_cards`: restocks the cards and remembers trades
+        if card_stock is not None:
+            level = explorer_level(explorer)
+            card_stock.sync(self.explorer_name, level, self.explorer_resources, starting_cards(self.explorer_name, level))
         self.player_inventory = player_inventory
         self.player_currency = player_currency
         self.rng = rng if rng is not None else random.Random()
@@ -671,6 +693,9 @@ class ExplorerTradeSession:
                 self.explorer_resources[it.item_id] = (
                     int(self.explorer_resources.get(it.item_id, 0)) + max(1, int(it.quantity or 1))
                 )
+
+        if self.card_stock is not None:
+            self.card_stock.capture(self.explorer_name, self.explorer_resources)
 
         if self.player_offer.copper > 0:
             self.player_currency.spend(self.player_offer.copper)

@@ -93,7 +93,7 @@ class TestLazyCardItemsAndTrading(unittest.TestCase):
 
         fake_sp = SimpleNamespace(
             profile=SimpleNamespace(handle="card_trader_test"),
-            gear=SimpleNamespace(progression=SimpleNamespace(level=30)),
+            gear=SimpleNamespace(char_level=30),
         )
         stash = ensure_explorer_resources(fake_sp)
         card_keys = [k for k in stash if k.startswith("card_")]

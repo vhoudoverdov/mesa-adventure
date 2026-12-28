@@ -8,7 +8,7 @@ and simulates off-screen delving squads drawn from the explorer roster.
   an old lost relic), retreat (generating tavern/explorer rumors), or wipe (marking a high-tier
   `ItemMarket` lot as `lost_in = dungeon_id` so the player can find and recover that exact piece
   from a deep `LootChest` inside that dungeon!).
-- About a third of the crews are led by one of the 24 named explorers, who leave the overworld while they
+- About a third of the crews are led by one of the named explorers, who leave the overworld while they
   are down there and build their careers on the clears (`away_handles`, `pop_named_clears`).
 - Infestation is what the player walks into: `world/tomb_dungeon.py` adds guardians to the rooms by `infestation_band`.
 - Persisted by `EmergenceManager` under `"living_dungeons"`.

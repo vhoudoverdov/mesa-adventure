@@ -110,6 +110,8 @@ PATRONS: tuple[Patron, ...] = (
     Patron("castle_captain_aldric", "Captain Aldric", 120_000, ("weapon", "shield")),
     Patron("scribe_elara", "Elara the scribe", 90_000, ("trinket",)),
     Patron("iron_bram", "Iron Bram", 70_000, ("weapon", "armor")),
+    Patron("copper_dagna", "Copper Dagna", 65_000, ("shield", "armor")),
+    Patron("glimmer_odette", "Odette of the Hollow", 60_000, ("trinket",)),
     Patron("pinecrest_inn", "the Pinecrest Inn", 60_000),
 )
 

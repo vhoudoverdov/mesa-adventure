@@ -640,13 +640,13 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         handles = {p.handle for p in WANDERER_ROSTER}
         self.assertEqual(set(EXPLORER_LOADOUTS), handles)
         buckets = [EXPLORER_LOADOUTS[h].bucket for h in sorted(handles)]
-        expected_buckets = {"caster": 8, "leather": 9, "fighter": 8}
+        expected_buckets = {"caster": 11, "leather": 12, "fighter": 12}
         for b, want in expected_buckets.items():
             self.assertEqual(buckets.count(b), want, b)
 
         weapon_ok = {
             "caster": {"staff", "slingshot"},
-            "leather": {"dagger", "crossbow", "sword"},
+            "leather": {"dagger", "crossbow", "sword", "bow"},
             "fighter": {"sword", "mace"},
         }
         for handle in sorted(handles):
@@ -750,8 +750,8 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         em2.load_dict(saved)
         self.assertEqual([p.pulse_id for p in em2.active_pulses], [p.pulse_id for p in em.active_pulses])
 
-        # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all 24 explorers
-        self.assertEqual(len(WANDERER_ROSTER), 25)
+        # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all explorers
+        self.assertEqual(len(WANDERER_ROSTER), 35)
         skins_used = {p.skin_rgb for p in WANDERER_ROSTER}
         eyes_used = {p.eye_rgb for p in WANDERER_ROSTER}
         self.assertEqual(skins_used, set(NATURAL_SKIN_TONES))
@@ -1601,9 +1601,10 @@ class TestCollection(unittest.TestCase):
 class TestExplorerRoster(unittest.TestCase):
     def test_roster_matches_rendered_wanderers(self) -> None:
         from assets.npcs.mmo_sim import WANDERER_ROSTER
-        from core.explorer_roster import WANDERER_HANDLES
+        from core.explorer_roster import WANDERER_HANDLES, WANDERER_HOMES
 
         self.assertEqual(set(WANDERER_HANDLES), {p.handle for p in WANDERER_ROSTER})
+        self.assertEqual(WANDERER_HOMES, {p.handle: p.home_biome for p in WANDERER_ROSTER})
 
     def test_sims_derive_from_roster(self) -> None:
         from core.explorer_roster import WANDERER_HANDLES
@@ -1614,6 +1615,82 @@ class TestExplorerRoster(unittest.TestCase):
         self.assertTrue(set(GATHERERS) <= set(WANDERER_HANDLES))
         self.assertTrue(set(_DELVER_HANDLES) <= set(WANDERER_HANDLES))
         self.assertTrue(set(WANDERER_HANDLES) <= RESERVED_HANDLES)
+
+    def test_explorers_are_spread_over_every_biome(self) -> None:
+        import collections
+
+        from assets.npcs.mmo_sim import WANDERER_ROSTER
+        from world.overworld_data import BIOME_IDS, dominant_biome
+
+        homes = collections.Counter(p.home_biome for p in WANDERER_ROSTER)
+        self.assertEqual({b for b in BIOME_IDS if not 2 <= homes[b] <= 4}, set())
+        for p in WANDERER_ROSTER:
+            if p.handle == "scribe_elara":  # strolls the Faire's western edge, where the Dark Forest begins
+                continue
+            for wp in p.waypoints:
+                self.assertEqual(dominant_biome(*wp), p.home_biome, f"{p.handle} patrols outside home at {wp}")
+
+    def test_every_explorer_has_gear_a_trade_and_a_fort_to_defend(self) -> None:
+        from assets.npcs.explorer_gear import EXPLORER_LOADOUTS, build_explorer_gear
+        from core.explorer_roster import WANDERER_HANDLES
+        from core.frontier_outposts import _BIOME_WANDERERS
+        from core.market import CRAFTERS, GATHERERS
+
+        self.assertEqual(set(EXPLORER_LOADOUTS), set(WANDERER_HANDLES))
+        working = set(GATHERERS) | {c.actor for c in CRAFTERS} | {"scribe_elara"}  # the scribe keeps the library
+        self.assertEqual(set(WANDERER_HANDLES) - working, set())
+        defenders = {h for squad in _BIOME_WANDERERS.values() for h in squad}
+        self.assertTrue(defenders <= set(WANDERER_HANDLES))
+        self.assertEqual(set(WANDERER_HANDLES) - defenders, {"baker_marta"})  # the baker only fills in
+        for h in WANDERER_HANDLES:
+            self.assertIsNotNone(build_explorer_gear(h), h)
+
+    def test_bow_carriers_defend_forts_at_range(self) -> None:
+        from types import SimpleNamespace
+
+        from assets.npcs.explorer_gear import build_explorer_gear
+        from core.frontier_skirmish import classify_explorer_role
+
+        for h, role in (("dusty_marisol", "ranger"), ("thornwood_maeve", "ranger"), ("prairie_wren", "ranger"),
+                        ("mesa_milo", "rogue"), ("frost_pip", "caster"), ("summit_kofi", "fighter")):
+            self.assertEqual(classify_explorer_role(SimpleNamespace(gear=build_explorer_gear(h)))[0], role, h)
+
+    def test_explorers_walk_their_patrols_without_getting_stuck(self) -> None:
+        import math
+
+        from world.overworld_data import WorldData
+
+        sim = MMOSimulator(WorldData(), seed=11)
+        everyone = list(sim.players)
+        for handle in ("fen_fiona", "copper_dagna", "glimmer_odette", "dusty_marisol", "ember_idris",
+                       "ashen_tobias", "summit_kofi", "thornwood_maeve", "canyon_yara"):
+            sp = next(p for p in everyone if p.profile.handle == handle)
+            sim.players = [sp]
+            for i, (wx, wz) in enumerate(sp.profile.waypoints):
+                sp.x, sp.z = sp.profile.waypoints[i - 1]
+                sp.y, _ = sim.world.sample_ground(sp.x, sp.z)
+                sim._reset_nav_tracking(sp, wx, wz)
+                result = ""
+                for _ in range(500):
+                    result = sim._step_toward(sp, wx, wz, 3.3, 0.05, 0.65, sp.x + 20.0, sp.z)
+                    sp.y, _ = sim.world.sample_ground(sp.x, sp.z)
+                    if result in ("arrived", "stuck"):
+                        break
+                self.assertEqual(result, "arrived", f"{handle} leg {i} ended at ({sp.x:.1f}, {sp.z:.1f})")
+                self.assertLess(math.hypot(sp.x - wx, sp.z - wz), 1.0)
+
+    def test_anglers_cast_from_their_fishing_spots(self) -> None:
+        sim = MMOSimulator(self._world(), seed=3)
+        for sp in sim.players:
+            if sp.profile.role == "angler":
+                sp.x, sp.z, sp.facing_deg = sp.profile.fishing_spot
+                self.assertTrue(sim._start_fishing(sp), sp.profile.handle)
+
+    @staticmethod
+    def _world():
+        from world.overworld_data import WorldData
+
+        return WorldData()
 
 
 class TestAccumPersistence(unittest.TestCase):

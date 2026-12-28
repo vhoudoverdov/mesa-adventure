@@ -27,7 +27,7 @@ MAX_SLOTS_PER_TICK: int = 72 * SLOTS_PER_HOUR
 MAX_PENDING_CHATS: int = 12
 
 # Share of the calibrated ~15.1 raw units/hr baseline supply routed through virtual explorers
-# when active; the remaining 20% stays on the 20 LOD 1 handles in `core.market.GATHERERS`.
+# when active; the remaining 20% stays on the named LOD 1 handles in `core.market.GATHERERS`.
 TARGET_RAW_SUPPLY_PER_HOUR: float = 15.1
 VIRTUAL_SUPPLY_SHARE: float = 0.80
 

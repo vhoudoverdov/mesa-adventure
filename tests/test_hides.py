@@ -39,7 +39,7 @@ class TestHides(unittest.TestCase):
             self.assertIsNotNone(Inventory().add_item(hides[0].item))
 
     def test_market_has_hunters_and_consumers(self) -> None:
-        self.assertEqual(sum(1 for good, _ in GATHERERS.values() if good == "hides"), 3)
+        self.assertEqual(sum(1 for good, _ in GATHERERS.values() if good == "hides"), 5)
         users = {c.actor for c in CRAFTERS if any(g == "hides" for g, _ in c.inputs)}
         self.assertEqual(users, {"crown_tanner_hobb", "taiga_trapper_ysolde"})
 

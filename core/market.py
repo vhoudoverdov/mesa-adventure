@@ -82,18 +82,25 @@ PURSE_CAP_MULT = 2.5
 MAX_STEPS_PER_TICK = 72
 
 # handle -> (good, units gathered per hour). Handles match `core.emergence` / `assets.npcs.mmo_sim` rosters.
+# Prices depend on each good's total (ore 4.30, herbs 6.65, fish 3.60, hides 0.74, wood 0.70): a new gatherer takes a
+# share from the others instead of adding supply (`tests/test_market.py`).
 GATHERERS: dict[str, tuple[str, float]] = {
-    "iron_bram": ("ore", 1.1), "caldera_nora": ("ore", 0.9), "badlands_kade": ("ore", 0.9),
-    "mesa_milo": ("ore", 0.75), "cactus_jack": ("ore", 0.65),
-    "fen_fiona": ("herbs", 1.1), "spore_sylvie": ("herbs", 1.1), "taiga_astrid": ("herbs", 0.95),
-    "prairie_wren": ("herbs", 0.95), "prairie_finn": ("herbs", 0.85), "briar_wren": ("herbs", 0.95),
-    "sunset_sam": ("herbs", 0.75),
-    "trout_wizard": ("fish", 0.8), "shiny_hunter99": ("fish", 0.6), "dock_gremlin": ("fish", 0.7),
-    "frost_pip": ("fish", 0.6), "coral_claire": ("fish", 0.9),
-    "taiga_tor": ("hides", 0.3),
-    "watch_garrick": ("hides", 0.22), "wyrd_gideon": ("hides", 0.22),
-    "forest_rowan": ("wood", 0.38), "pine_lofi": ("wood", 0.32),
+    "iron_bram": ("ore", 0.82), "caldera_nora": ("ore", 0.68), "badlands_kade": ("ore", 0.68),
+    "mesa_milo": ("ore", 0.56), "cactus_jack": ("ore", 0.49), "copper_dagna": ("ore", 0.60),
+    "ember_idris": ("ore", 0.47),
+    "fen_fiona": ("herbs", 0.86), "spore_sylvie": ("herbs", 0.86), "taiga_astrid": ("herbs", 0.74),
+    "prairie_wren": ("herbs", 0.74), "prairie_finn": ("herbs", 0.66), "briar_wren": ("herbs", 0.74),
+    "sunset_sam": ("herbs", 0.58), "glimmer_odette": ("herbs", 0.80), "canyon_yara": ("herbs", 0.67),
+    "trout_wizard": ("fish", 0.58), "shiny_hunter99": ("fish", 0.43), "dock_gremlin": ("fish", 0.50),
+    "frost_pip": ("fish", 0.43), "coral_claire": ("fish", 0.65), "bog_barnaby": ("fish", 0.50),
+    "tidepool_remy": ("fish", 0.51),
+    "taiga_tor": ("hides", 0.20), "watch_garrick": ("hides", 0.15), "wyrd_gideon": ("hides", 0.15),
+    "dusty_marisol": ("hides", 0.13), "summit_kofi": ("hides", 0.11),
+    "forest_rowan": ("wood", 0.24), "pine_lofi": ("wood", 0.20), "thornwood_maeve": ("wood", 0.15),
+    "ashen_tobias": ("wood", 0.11),
 }
+# Hourly living costs per gatherer (copper). Scaled with the rates above so purses still hover near baseline.
+GATHERER_UPKEEP: float = 4.8
 
 
 @dataclass(frozen=True)
@@ -373,7 +380,7 @@ class MarketSim:
 
         eco = self.ecology
         # 1. Gatherers bring in raw goods (price-responsive) and are paid wholesale. When the unified virtual
-        # explorer pool contributed staggered gathers during this hour, scale the 20 LOD 1 gatherers to their
+        # explorer pool contributed staggered gathers during this hour, scale the named LOD 1 gatherers to their
         # 20% share so total raw supply stays calibrated around equilibrium.
         from core.virtual_explorers import VIRTUAL_SUPPLY_SHARE
 
@@ -385,7 +392,7 @@ class MarketSim:
                 out *= eco.supply_mult(good)
                 eco.note_npc_harvest(good, out)
             g[good].stock += out * RAW_YIELD.get(good, 1.0)
-            self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - 7.0 * share)
+            self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - GATHERER_UPKEEP * share)
             self._recover(handle)
         self._virtual_gather_received = {"ore": 0.0, "herbs": 0.0, "fish": 0.0, "hides": 0.0, "wood": 0.0}
 
