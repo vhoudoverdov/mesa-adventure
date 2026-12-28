@@ -57,6 +57,13 @@ class TestFortHoldingsSmoke(unittest.TestCase):
                 game._open_holdings_ledger(tab, editable)
                 self.assertTrue(game.holdings_ui.is_open)
                 game.update()
+            # Kitchen rows name the bed and the pond once each (the ledger adds the label, the view only the state)
+            garden, pond = game.profile.garden, game.profile.pond
+            for unlocked, state in ((False, "not rented"), (True, "empty")):
+                with patch.object(garden, "unlocked", unlocked), patch.object(pond, "unlocked", unlocked):
+                    game._refresh_holdings_ledger()
+                for row, label in ((1, "Garden bed: "), (2, "Inn pond: ")):
+                    self.assertTrue(game.holdings_ui._rows[row]["solo"].text.startswith(label + state))
             game._open_holdings_ledger("bank", ("bank", "guild", "sponsor"))
             game._on_holdings_action("deposit", "1000")
             self.assertEqual(game.profile.emergence.holdings.deposit, 1000)

@@ -3,7 +3,7 @@
 Pure view. `open(view)` / `refresh(view)` draw a plain dict assembled by the caller (see `FortCommandUI.refresh`
 for the keys); every button only calls `on_action(kind, arg)` and the caller re-sends the view afterwards and
 replies through `set_message`. Actions: ("charter", ""), ("deposit", "100"|"1000"), ("withdraw", "all"),
-("hire", unit_id), ("dismiss", unit_id), ("bolster", ""), ("rest", ""). Esc / F closes.
+("hire", unit_id), ("dismiss", unit_id), ("bolster", ""), ("rest", ""), ("war_table", ""). Esc / F closes.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any, Callable
 from ursina import Entity, Text, camera, color, destroy, mouse
 
 from core.currency import format_copper
+from core.fort_garrison import FULL_STRENGTH
 from ui.padlock_widget import CloseToggleButton
 from ui.theme import ui_layer as _ui_layer, wrap_to_width
 from ui.troop_icons import build_troop_icon, set_troop_icon_dimmed
@@ -207,6 +208,8 @@ class FortCommandUI:
                                   (120, 96, 52))
         self._b_rest = _Button(self.root, -0.285, -0.348, 0.22, 0.040, "Warm Up at Hearth", self._act("rest"),
                                (150, 98, 40))
+        self._b_war = _Button(self.root, 0.515, -0.348, 0.22, 0.040, "War Table", self._act("war_table"), _BLUE_BTN,
+                              text_scale=0.66)
         self._msg = self._text(-0.160, -0.348, 0.58, _RED)
         self._foot = self._text(0.0, -0.392, 0.58, (110, 90, 60), (0, 0),
                                 "Hire fees and weekly wages come from the fort treasury.   [Esc] Close")
@@ -229,7 +232,7 @@ class FortCommandUI:
 
     def set_message(self, text: str) -> None:
         self._ensure_built()
-        self._msg.text = fit_line(self._msg, str(text or ""), 0.78)
+        self._msg.text = fit_line(self._msg, str(text or ""), 0.55)
 
     def handle_input(self, key: str) -> bool:
         if not self.is_open:
@@ -355,6 +358,8 @@ class FortCommandUI:
             caption = f"Unlocks at T{int(u.get('min_tier', 1))}"
         elif not chartered:
             caption = "Charter required"
+        elif int(u.get("strength", count * FULL_STRENGTH)) < count * FULL_STRENGTH:
+            caption = f"Refitting: {int(u['strength'])}/{count * FULL_STRENGTH} strength"
         elif not can_hire:
             caption = str(u.get("hire_reason", ""))
         else:

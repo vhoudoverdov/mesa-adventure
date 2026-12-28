@@ -576,14 +576,15 @@ def in_outpost_clearing(x: float, z: float, margin: float = 1.8) -> bool:
     return False
 
 
-def nearest_outpost_site(px: float, pz: float) -> OutpostSiteSpec | None:
-    """Return the closest `OutpostSiteSpec` when the player is within interaction reach of its charter post."""
+def nearest_outpost_site(px: float, pz: float, reach: float | None = None) -> OutpostSiteSpec | None:
+    """Return the closest `OutpostSiteSpec` when the player is within interaction reach of its charter post
+    (`reach` overrides the site's own)."""
     best: OutpostSiteSpec | None = None
     best_d2 = float("inf")
     for site in OUTPOST_SITES:
         cx, cz = charter_world_pos(site)
         d2 = (px - cx) ** 2 + (pz - cz) ** 2
-        if d2 <= site.reach * site.reach and d2 < best_d2:
+        if d2 <= (reach or site.reach) ** 2 and d2 < best_d2:
             best_d2 = d2
             best = site
     return best

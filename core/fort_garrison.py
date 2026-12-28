@@ -16,13 +16,18 @@ Builds the latent-RTS layer on top of `core/frontier_outposts.py`:
 - **Upkeep and loss.** Every `WAGE_PERIOD_HOURS` the bill is paid; when the treasury is short, the most
   expensive troops desert until it is affordable (no debt, no back pay). If the fort falls (or is otherwise
   no longer friendly) the charter is void: treasury and troops are lost, nothing is refunded.
+- **Regiment strength.** Each hire is a regiment of `FULL_STRENGTH`. War Table raids (`core/war_table.py`) leave
+  survivors under strength (`FortHolding.wounds`); weakened regiments push and defend less, and refit one point
+  every `REFIT_PERIOD_HOURS` for `refit_cost` each. Refits only spend treasury surplus above one week of wages.
+  A retreat order moves survivors to the player's other forts (`evacuate`); the treasury is still lost.
 
-Pure logic (no Ursina). Chronicle lines go through `pop_chronicle()` and the two owner events (`lost`,
+Pure logic (no Ursina). Chronicle lines go through `pop_chronicle()` and the owner events (`raid`, `lost`,
 `deserted`) through `pop_events()`, which `main.py` toasts like Auction House results. All rolls use
 `zlib.crc32`. Persisted inside the `"frontier_outposts"` save key under `"gar"`.
 """
 from __future__ import annotations
 
+import math
 import zlib
 from dataclasses import dataclass, field
 from typing import Any
@@ -51,6 +56,13 @@ CAPTAIN_BONUS: float = 0.25                 # Knight-Captain: +25% to every troo
 MAX_TREASURY: int = 250_000
 SAPPER_PERIOD_HOURS: float = 24.0
 LIVE_TROOP_SLOTS: int = 4                   # most troops that ride out to a live 3D skirmish
+FULL_STRENGTH: int = 10                     # a regiment at full strength (same scale as the War Table)
+REFIT_PERIOD_HOURS: float = 4.0             # each weakened regiment regains 1 strength per period
+REFIT_COST_SHARE: float = 0.10              # refilling a whole regiment costs this share of its hire fee
+MEDIC_REFIT_MULT: float = 0.5               # a Field Medic halves refit costs
+CADRE_STRENGTH: int = 2                     # a destroyed regiment that regroups comes back this strong
+DESTROYED_LOSS_CHANCE: float = 0.15         # ...unless it is lost for good
+DESTROYED_LOSS_CHANCE_MEDIC: float = 0.06
 
 PLAYER_CONTRIB_BOLSTER: float = 22.0
 PLAYER_CONTRIB_RECLAIM: float = 30.0
@@ -166,6 +178,12 @@ def barracks_capacity(tier: int) -> int:
     return BARRACKS_CAPACITY[max(1, min(5, int(tier))) - 1]
 
 
+def refit_cost(unit_id: str, medic: bool = False) -> int:
+    """Copper to restore one strength to a `unit_id` regiment."""
+    raw = TROOP_BY_ID[unit_id].hire_copper * REFIT_COST_SHARE / FULL_STRENGTH
+    return max(1, int(raw * (MEDIC_REFIT_MULT if medic else 1.0) + 0.5))
+
+
 def troop_display_name(site_id: str, unit_id: str, idx: int) -> str:
     """Stable personal name for the `idx`-th troop of `unit_id` at `site_id` (live nameplates)."""
     spec = TROOP_BY_ID.get(unit_id)
@@ -197,6 +215,8 @@ class FortHolding:
     lifetime_wages: int = 0
     sapper_hours: float = 0.0
     log: list[str] = field(default_factory=list)
+    wounds: dict[str, list[int]] = field(default_factory=dict)   # unit_id -> strengths of its weakened regiments
+    refit_hours: float = 0.0
 
     def count(self, unit_id: str) -> int:
         return max(0, int(self.troops.get(unit_id, 0)))
@@ -204,6 +224,41 @@ class FortHolding:
     @property
     def total_troops(self) -> int:
         return sum(self.count(u) for u in self.troops)
+
+    # --- regiment strength (only weakened regiments are stored) ---
+    def strengths(self, unit_id: str) -> list[int]:
+        """Strength of every `unit_id` regiment, strongest first."""
+        n = self.count(unit_id)
+        hurt = sorted((max(1, min(FULL_STRENGTH, int(s))) for s in self.wounds.get(unit_id, ())), reverse=True)[:n]
+        return [FULL_STRENGTH] * (n - len(hurt)) + hurt
+
+    def set_strengths(self, unit_id: str, values: list[int]) -> None:
+        """Replace the `unit_id` regiments: one entry per regiment, and entries at 0 are gone."""
+        kept = sorted((min(FULL_STRENGTH, int(v)) for v in values if int(v) > 0), reverse=True)
+        self.troops.pop(unit_id, None)
+        self.wounds.pop(unit_id, None)
+        if kept:
+            self.troops[unit_id] = len(kept)
+        hurt = [v for v in kept if v < FULL_STRENGTH]
+        if hurt:
+            self.wounds[unit_id] = hurt
+
+    def lose_weakest(self, unit_id: str) -> bool:
+        """Remove one `unit_id` regiment (the weakest)."""
+        have = self.strengths(unit_id)
+        if not have:
+            return False
+        self.set_strengths(unit_id, have[:-1])
+        return True
+
+    def effective(self, unit_id: str) -> float:
+        """Regiment count weighted by strength (a half-strength regiment counts as half)."""
+        return sum(self.strengths(unit_id)) / FULL_STRENGTH
+
+    def refit_bill(self) -> int:
+        """Copper needed to bring every regiment back to full strength."""
+        medic = self.count("medic") > 0
+        return sum(refit_cost(u, medic) * (FULL_STRENGTH - s) for u in self.troops for s in self.strengths(u))
 
     def wage_bill(self) -> int:
         return sum(TROOP_BY_ID[u].wage_copper * self.count(u) for u in self.troops if u in TROOP_BY_ID)
@@ -224,6 +279,8 @@ class FortHolding:
             "lw": int(self.lifetime_wages),
             "sp": round(max(0.0, self.sapper_hours), 2),
             "lg": list(self.log[-6:]),
+            "wn": {u: [s for s in self.strengths(u) if s < FULL_STRENGTH] for u in self.wounds if self.count(u) > 0},
+            "rf": round(max(0.0, self.refit_hours), 2),
         }
 
     @classmethod
@@ -237,6 +294,14 @@ class FortHolding:
                 for u, n in raw_tp.items():
                     if str(u) in TROOP_BY_ID and int(n) > 0:
                         troops[str(u)] = int(n)
+            wounds: dict[str, list[int]] = {}
+            raw_wn = data.get("wn")
+            if isinstance(raw_wn, dict):
+                for u, vals in raw_wn.items():
+                    if str(u) in troops and isinstance(vals, list):
+                        hurt = [max(1, int(v)) for v in vals if int(v) < FULL_STRENGTH][:troops[str(u)]]
+                        if hurt:
+                            wounds[str(u)] = hurt
             raw_log = data.get("lg")
             return cls(
                 site_id=site_id,
@@ -249,6 +314,8 @@ class FortHolding:
                 lifetime_wages=max(0, int(data.get("lw", 0))),
                 sapper_hours=max(0.0, float(data.get("sp", 0.0))),
                 log=[str(x) for x in raw_log][-6:] if isinstance(raw_log, list) else [],
+                wounds=wounds,
+                refit_hours=max(0.0, min(REFIT_PERIOD_HOURS, float(data.get("rf", 0.0)))),
             )
         except (TypeError, ValueError):
             return None
@@ -282,7 +349,7 @@ class FortHoldings:
         h = self.forts.get(site_id)
         if h is None:
             return 0.0
-        raw = sum(TROOP_BY_ID[u].push * h.count(u) for u in h.troops if u in TROOP_BY_ID)
+        raw = sum(TROOP_BY_ID[u].push * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
         return min(MAX_PUSH_PER_HOUR, raw * self._effect_mult(h))
 
     def defense_bonus(self, site_id: str) -> float:
@@ -290,7 +357,7 @@ class FortHoldings:
         h = self.forts.get(site_id)
         if h is None:
             return 0.0
-        raw = sum(TROOP_BY_ID[u].defense * h.count(u) for u in h.troops if u in TROOP_BY_ID)
+        raw = sum(TROOP_BY_ID[u].defense * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
         return min(MAX_DEFENSE_BONUS, raw * self._effect_mult(h))
 
     def escort_multiplier(self, site_id: str) -> float:
@@ -360,9 +427,7 @@ class FortHoldings:
         spec = TROOP_BY_ID.get(unit_id)
         if h is None or spec is None or h.count(unit_id) <= 0:
             return False, "No such troop to dismiss."
-        h.troops[unit_id] = h.count(unit_id) - 1
-        if h.troops[unit_id] <= 0:
-            del h.troops[unit_id]
+        h.lose_weakest(unit_id)
         h.note(f"Dismissed a {spec.name}.")
         return True, f"Dismissed a {spec.name}. No refund; their wages stop."
 
@@ -398,8 +463,10 @@ class FortHoldings:
         return True, f"Withdrew {amt}c of surplus from the treasury."
 
     # --- simulation ---------------------------------------------------------------------------------------
-    def tick_hour(self, site_id: str, *, tier: int, prosperity: float, frontline_tier: str, site_name: str) -> None:
-        """One in-game hour for one chartered fort: tolls in, payday countdown, desertion on a shortfall."""
+    def tick_hour(self, site_id: str, *, tier: int, prosperity: float, frontline_tier: str, site_name: str,
+                  under_attack: bool = False) -> None:
+        """One in-game hour for one chartered fort: tolls in, refits (not `under_attack`), payday countdown, desertion
+        on a shortfall."""
         h = self.forts.get(site_id)
         if h is None:
             return
@@ -411,6 +478,8 @@ class FortHoldings:
             h.treasury += min(whole, max(0, room))
             h.lifetime_tolls += whole
         h.sapper_hours += 1.0 if h.count("sapper") > 0 else 0.0
+        if not under_attack:
+            self._refit(h, site_name)
         h.wage_hours_left -= 1.0
         if h.wage_hours_left > 0.0:
             return
@@ -421,9 +490,7 @@ class FortHoldings:
         deserted: list[str] = []
         while h.wage_bill() > h.treasury and h.total_troops > 0:
             worst = max((u for u in h.troops if h.count(u) > 0), key=lambda u: TROOP_BY_ID[u].wage_copper)
-            h.troops[worst] -= 1
-            if h.troops[worst] <= 0:
-                del h.troops[worst]
+            h.lose_weakest(worst)
             deserted.append(TROOP_BY_ID[worst].name)
         paid = h.wage_bill()
         h.treasury -= paid
@@ -437,6 +504,90 @@ class FortHoldings:
         elif paid > 0:
             h.note(f"Paid {paid}c weekly wages.")
             self._chronicle.append(f"The garrison at {site_name} drew its weekly pay ({paid}c) from the fort treasury.")
+
+    def _refit(self, h: FortHolding, site_name: str) -> None:
+        """One hour of refitting: every `REFIT_PERIOD_HOURS` each weakened regiment regains 1 strength."""
+        if not h.wounds:
+            h.refit_hours = 0.0
+            return
+        h.refit_hours += 1.0
+        if h.refit_hours < REFIT_PERIOD_HOURS:
+            return
+        h.refit_hours = 0.0
+        medic = h.count("medic") > 0
+        for u in [u for u in LIVE_PRIORITY if u in h.wounds]:
+            cost = refit_cost(u, medic)
+            vals = h.strengths(u)
+            for i, s in enumerate(vals):
+                if s < FULL_STRENGTH and h.treasury - cost >= h.wage_bill():
+                    h.treasury -= cost
+                    vals[i] = s + 1
+            h.set_strengths(u, vals)
+        if not h.wounds:
+            h.note("The garrison is back to full strength.")
+            self._chronicle.append(f"The garrison at {site_name} is back to full strength.")
+
+    # --- War Table raids ----------------------------------------------------------------------------------
+    def apply_battle(self, site_id: str, site_name: str, fielded: dict[str, list[int]], key: str) -> list[str]:
+        """Write a won War Table raid back. `fielded[unit_id]` is each fielded regiment's final strength, in
+        `strengths()` order (0 = destroyed). Returns report lines."""
+        h = self.forts.get(site_id)
+        if h is None:
+            return []
+        chance = DESTROYED_LOSS_CHANCE_MEDIC if h.count("medic") > 0 else DESTROYED_LOSS_CHANCE
+        lost: list[str] = []
+        regrouped = 0
+        for u, finals in fielded.items():
+            have = h.strengths(u)
+            after: list[int] = []
+            for i, s in enumerate(finals[:len(have)]):
+                if s <= 0:
+                    if _roll(f"destroyed|{site_id}|{key}|{u}|{i}") < chance:
+                        lost.append(TROOP_BY_ID[u].name)
+                        continue
+                    s = CADRE_STRENGTH
+                    regrouped += 1
+                after.append(s)
+            h.set_strengths(u, after + have[len(finals):])
+        out = []
+        if lost:
+            who = ", ".join(lost)
+            out.append(f"Lost for good: {who}.")
+            h.note(f"Lost in battle: {who}.")
+            self._chronicle.append(f"The garrison at {site_name} held, but lost: {who}.")
+        if regrouped:
+            out.append(f"{regrouped} shattered regiment{'s' if regrouped != 1 else ''} regrouped at strength {CADRE_STRENGTH}.")
+        if h.wounds:
+            out.append(f"Refitting the garrison will cost the treasury {h.refit_bill()}c.")
+        return out
+
+    def refuges(self, site_id: str, tiers: dict[str, int]) -> list[tuple[str, int]]:
+        """`[(other chartered site_id, free barracks places), ...]`, roomiest first. `tiers` maps site to fort tier."""
+        free = [(sid, barracks_capacity(tiers.get(sid, 1)) - h.total_troops)
+                for sid, h in self.forts.items() if sid != site_id and sid in tiers]
+        return sorted((f for f in free if f[1] > 0), key=lambda f: (-f[1], f[0]))
+
+    def evacuate(self, site_id: str, survivors: dict[str, list[int]], tiers: dict[str, int]) -> dict[str, int]:
+        """Move `survivors` (unit_id -> strengths) from `site_id` to the player's other forts while places last, best
+        troops first. Returns `{site_id: regiments moved}`; whoever is left stays and falls with the fort."""
+        h = self.forts.get(site_id)
+        moved: dict[str, int] = {}
+        if h is None:
+            return moved
+        for sid, room in self.refuges(site_id, tiers):
+            to = self.forts[sid]
+            for u in LIVE_PRIORITY:
+                cap = TROOP_BY_ID[u].max_count
+                left = survivors.get(u) or []
+                while left and room > 0 and h.count(u) > 0 and not (cap and to.count(u) >= cap):
+                    s = left.pop(0)
+                    h.lose_weakest(u)
+                    to.set_strengths(u, to.strengths(u) + [s])
+                    room -= 1
+                    moved[sid] = moved.get(sid, 0) + 1
+            if sid in moved:
+                to.note(f"{moved[sid]} regiment{'s' if moved[sid] != 1 else ''} fell back here.")
+        return moved
 
     def take_sapper_turn(self, site_id: str) -> int:
         """Sappers present and a day elapsed: reset the clock and return how many sappers act (else 0)."""
@@ -470,10 +621,7 @@ class FortHoldings:
             return None
         fallen: list[str] = []
         for u in unit_ids:
-            if h.count(u) > 0:
-                h.troops[u] -= 1
-                if h.troops[u] <= 0:
-                    del h.troops[u]
+            if h.lose_weakest(u):
                 fallen.append(TROOP_BY_ID[u].name)
         if not fallen:
             return None
@@ -496,6 +644,16 @@ class FortHoldings:
         self._chronicle.append(line)
         self._events.append({"kind": "lost", "site_id": site_id, "text": line})
         return line
+
+    def raid_alert(self, site_id: str, site_name: str, hours_left: float) -> None:
+        """Raiders are attacking a chartered fort: warn its Warden (nothing for other forts)."""
+        h = self.forts.get(site_id)
+        if h is None:
+            return
+        n = max(1, math.ceil(hours_left))
+        self._events.append({"kind": "raid", "site_id": site_id, "text": (
+            f"Raiders are attacking {site_name}! You have about {n} hour{'s' if n != 1 else ''} to reach it and take "
+            "command. You can fast travel there from the map.")})
 
     def pop_chronicle(self) -> list[str]:
         out, self._chronicle = self._chronicle, []

@@ -22,6 +22,8 @@ from world.tomb_dungeon import DIR_LABELS, OVERWORLD_EXIT_ID
 
 DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {d.dungeon_id: d.exit_label for d in DUNGEON_SPECS}
 
+RAID_COMMAND_REACH: float = 30.0            # how far from the charter post a raided fort can be commanded
+
 INTERIOR_EXIT_KINDS: frozenset[str] = frozenset(
     {
         "tavern_exit",
@@ -519,6 +521,16 @@ def resolve_contextual_interaction(
 
     if frontier_outposts is not None and hasattr(frontier_outposts, "state_for"):
         near_outpost = nearest_outpost_site(px, pz)
+        # A raid on the player's own fort can be commanded from anywhere on its grounds, not only the charter post.
+        raided = near_outpost or nearest_outpost_site(px, pz, RAID_COMMAND_REACH)
+        if raided is not None and frontier_outposts.can_command(raided.site_id):
+            return ContextualInteraction(
+                "frontier_outpost",
+                f"[F] Take Command of {raided.name} (Raid!)",
+                (255, 204, 108),
+                (62, 34, 20),
+                target=raided.site_id,
+            )
         if near_outpost is not None:
             ost = frontier_outposts.state_for(near_outpost.site_id)
             if getattr(ost, "skirmish", None) is not None:
