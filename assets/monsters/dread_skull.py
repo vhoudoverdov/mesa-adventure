@@ -134,28 +134,26 @@ class DreadSkull(Undead):
             slot.tick(dt)
         if not self.alive:
             return super().update_ai(dt, player_x, player_z, world, player_alive=player_alive)
-        if not player_alive:
-            self.engaged = False
-            return False
 
         self.tick_restorative_effects(dt)
+        dx = player_x - self.x
+        dz = player_z - self.z
+        dist = math.hypot(dx, dz)
+        if player_alive and not self.engaged and self.temperament == "aggressive" and dist <= self.sight_range:
+            self.engaged = True
+        elif not player_alive or dist > self.leash_range or math.hypot(self.x - self.home_x, self.z - self.home_z) > self.leash_range * 1.4:
+            self.engaged = False
+        if not self.engaged:
+            # Idle: the shared drift around home (`player_alive=False` keeps it from picking the fight itself)
+            return super().update_ai(dt, player_x, player_z, world, player_alive=False)
+
         if self.hit_flash_timer > 0.0:
             self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
         if self.attack_swing_timer > 0.0:
             self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
         if self.attack_cooldown_timer > 0.0:
             self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt)
-
-        dx = player_x - self.x
-        dz = player_z - self.z
-        dist = math.hypot(dx, dz)
-        if not self.engaged and self.temperament == "aggressive" and dist <= self.sight_range:
-            self.engaged = True
-        elif dist > self.leash_range or math.hypot(self.x - self.home_x, self.z - self.home_z) > self.leash_range * 1.4:
-            self.engaged = False
-        if not self.engaged:
-            return False
-
+        self.vx = self.vz = self.speed_ratio = 0.0  # leftovers from drifting
         self.facing_deg = math.degrees(math.atan2(dx, dz))
         spd = self.move_speed
         if dist < self.flee_range and dist > 0.1:

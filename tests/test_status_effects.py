@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 
 from assets.combat import CombatController
@@ -206,6 +207,48 @@ class TestSpellEdgeCases(unittest.TestCase):
                 self._run(CombatController(max_hp=10**6), [m], 2.0)
                 self.assertGreater((m.x**2 + m.z**2) ** 0.5, 5.0)
 
+    def test_turned_undead_flee_then_return(self) -> None:
+        import random
+
+        from core.elements import TURN_UNDEAD_SECONDS, apply_elemental_hit
+
+        always = random.Random()
+        always.random = lambda: 0.0
+        for kind in ("skeleton", "mage", "dread_skull", "candelabra_wraith", "revenant", "undead_cleric"):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                m.z = 4.0
+                m.engaged = True
+                combat = CombatController(max_hp=10**6)
+                self.assertIn("Turned", apply_elemental_hit(m, "holy", 1, rng=always).note)
+                self._run(combat, [m], TURN_UNDEAD_SECONDS - 0.2)
+                self.assertGreater(math.hypot(m.x, m.z), 6.5)
+                self.assertFalse(m.engaged)
+                self._run(combat, [m], 0.5)
+                self.assertFalse(m.is_turned)
+                m.x, m.z = 0.0, 6.0  # back within sight
+                self._run(combat, [m], 0.2)
+                self.assertTrue(m.engaged)
+        lich = _mon("lich")
+        self.assertNotIn("Turned", apply_elemental_hit(lich, "holy", 1, rng=always).note)
+        self.assertFalse(lich.is_turned)
+
+    def test_terror_stops_at_deep_water(self) -> None:
+        class Lake(_FlatWorld):
+            is_high_tide = False
+
+            def sample_ground(self, x, z):
+                return (-1.5, True) if z > 6.0 else (0.0, False)
+
+        m = _mon("skeleton")
+        m.z = 4.0
+        m.apply_turn(3.5, 0.0, 0.0)
+        combat = CombatController(max_hp=10**6)
+        for _ in range(60):
+            combat.update(0.05, 0.0, 0.0, 0.0, [m], Lake(), player_effects=PlayerEffectManager())
+        self.assertLessEqual(m.z, 6.0)
+        self.assertGreater(m.z, 5.5)
+
     def test_poison_arrows_poison_the_living_only(self) -> None:
         for kind, poisoned in (("ogre", True), ("skeleton", False)):
             with self.subTest(monster=kind):
@@ -222,6 +265,31 @@ class TestSpellEdgeCases(unittest.TestCase):
                     hp = m.hp
                     self._run(combat, [m], 1.0)
                     self.assertEqual(hp - m.hp, 2)
+
+    def test_idle_casters_roam_and_wade_shallows_without_pushing_at_deep_water(self) -> None:
+        class Shore(_FlatWorld):
+            is_high_tide = False
+
+            def sample_ground(self, x, z):
+                return (-1.0, True) if x > 1.5 else ((-0.2, True) if x > 0.5 else (0.0, False))
+
+        for kind in ("mage", "mushroom", "ogre_mage", "soot_imp", "brimstone_imp", "dread_skull", "candelabra_wraith"):
+            with self.subTest(monster=kind):
+                m = _mon(kind)
+                xs, stuck, longest = [], 0, 0
+                for _ in range(3000):
+                    ox, oz = m.x, m.z
+                    m.update_ai(0.05, 900.0, 900.0, Shore())
+                    goal = m._wander_goal if kind == "ogre_mage" else (m._wander_x, m._wander_z)
+                    waiting = goal is None or math.hypot(goal[0] - m.x, goal[1] - m.z) < 0.65
+                    stuck = 0 if waiting or math.hypot(m.x - ox, m.z - oz) > 1e-4 else stuck + 1
+                    longest = max(longest, stuck)
+                    xs.append(m.x)
+                self.assertGreater(max(xs) - min(xs), 2.0)
+                self.assertGreater(max(xs), 0.5)
+                self.assertLess(longest, 10)
+                if not m.floats:
+                    self.assertLessEqual(max(xs), 1.5)
 
     def test_world_bosses_cannot_be_charmed(self) -> None:
         for kind in ("ogre_warlord", "yeti_patriarch"):

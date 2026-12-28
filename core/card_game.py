@@ -243,6 +243,26 @@ class BestiaryMatch:
             winner=self.winner,
         )
 
+    @property
+    def has_unclaimed_prize(self) -> bool:
+        return self.winner == "player" and not self.prize_claimed and bool(self.opponent_initial_hand)
+
+    def best_prize_index(self) -> int:
+        """The prize taken for a winner who leaves without choosing: a Holographic card first, then the highest Power."""
+        hand = self.opponent_initial_hand
+        return max(range(len(hand)), key=lambda i: (hand[i][1], CARD_CATALOG[hand[i][0]].power))
+
+    @property
+    def leaving_concedes(self) -> bool:
+        """True for a Card Cup match in progress: once a card is down, walking away loses it."""
+        started = any(cell is not None for row in self.board for cell in row)
+        return self.opponent_id.startswith("tourney:") and started and not self.finished
+
+    def concede(self) -> None:
+        """The player gives up the match."""
+        self.finished = True
+        self.winner = "opponent"
+
     def clone(self) -> BestiaryMatch:
         """Lightweight deep copy used by Master AI lookahead."""
         m = BestiaryMatch(

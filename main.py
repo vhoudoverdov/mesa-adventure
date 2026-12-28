@@ -5252,14 +5252,15 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
         self.explorer_trade_ui.open(session)
 
-    def _on_card_match_result(self, match) -> None:
-        """Handle career credit and Pinecrest Card Cup bracket progression after a finished match."""
+    def _on_card_match_result(self, match) -> str | None:
+        """Career credit and Pinecrest Card Cup progression after a finished match; returns the cup line to show at the table."""
         kind, _, handle = str(match.opponent_id).partition(":")
         if kind == "tourney":
             tourney = self.profile.emergence.card_tournament
             msg, reward = tourney.report_player_match(
                 self.profile.emergence,
                 won=(match.winner == "player"),
+                drawn=(match.winner == "draw"),
                 calendar=self.world_history.calendar,
             )
             if reward is not None:
@@ -5278,6 +5279,7 @@ class MesaUrsinaApp:
                 )
                 self.set_toast(prize_msg, 5.5)
                 self.mmo.push_system(prize_msg, rgb=(255, 224, 118))
+                msg = prize_msg
             else:
                 self.set_toast(msg, 4.5)
                 self.mmo.push_system(
@@ -5287,11 +5289,12 @@ class MesaUrsinaApp:
             self.profile.emergence.visitor_version += 1
             self.tavern_data.sync_visiting_explorer()
             self.persist()
-            return
+            return msg
         if match.winner != "opponent" or kind != "explorer":
-            return
+            return None
         for line in self.profile.emergence.careers.note_card_win(handle):
             self.world_history.record(line, category="inn", importance=1)
+        return None
 
     def _on_explorer_trade_outcome(self, sp, outcome: str, msg: str) -> None:
         if isinstance(sp, FenceStall):
@@ -10140,6 +10143,7 @@ class MesaUrsinaApp:
             and self.elapsed >= self._last_toll_until
             and self.profile.currency.total_copper >= 30
             and not self.forestman_toll_ui.is_open
+            and not self._is_tavern_cards_active()
             and not self.show_help
             and not self.full_map.is_open
             and not self.inventory_ui.is_open
@@ -10317,6 +10321,8 @@ class MesaUrsinaApp:
         )
         if self.hud_root.enabled != want_hud:
             self.hud_root.enabled = want_hud
+        if self._is_tavern_cards_active() and self.elapsed < self.toast_until:
+            self.toast_until += dt  # the HUD is hidden at the card table: hold the message until the player stands up
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
         if self.show_hud or self.full_map.is_open:
             self._hud_refresh_accum += dt

@@ -498,8 +498,14 @@ class CardGameUI:
 
     # --- Public open / close API ----------------------------------------------
 
+    def _take_unclaimed_prize(self) -> None:
+        """Leaving a won match without choosing a card takes the best one."""
+        if self.mode == "match" and self.match is not None and self.match.has_unclaimed_prize:
+            self._claim_prize(self.match.best_prize_index())
+
     def open_match(self, match: BestiaryMatch) -> None:
         self._ensure_built()
+        self._take_unclaimed_prize()
         self.mode = "match"
         self.match = match
         self._selected_hand_idx = 0 if match.player_hand else None
@@ -514,6 +520,7 @@ class CardGameUI:
 
     def open_binder(self) -> None:
         self._ensure_built()
+        self._take_unclaimed_prize()
         col = self._get_collection()
         col.ensure_starter_pack()
         self.mode = "binder"
@@ -529,6 +536,7 @@ class CardGameUI:
         self._padlock_btn.set_locked(self.panel_locked)
 
     def close(self) -> None:
+        self._take_unclaimed_prize()
         self.is_open = False
         self._dragging_panel = False
         self.root.enabled = False

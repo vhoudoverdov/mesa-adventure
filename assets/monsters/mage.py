@@ -179,6 +179,7 @@ class Mage(Undead):
                 diff = _wrap_deg(tgt_deg - self.facing_deg)
                 self.facing_deg = _wrap_deg(self.facing_deg + diff * (1.0 - math.exp(-7.0 * dt)))
 
+        target_speed *= self.water_speed_multiplier(world, self.x, self.z)
         blend = 1.0 - math.exp(-7.5 * dt)
         self.vx += (wish_x * target_speed - self.vx) * blend
         self.vz += (wish_z * target_speed - self.vz) * blend
@@ -187,11 +188,12 @@ class Mage(Undead):
         nz = self.z + self.vz * dt
         nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
         gy, in_water = world.sample_ground(nx, nz)
-        if in_water or abs(gy - self.y) > 0.95:
+        gy = self.water_surface_y(world, nx, nz, gy, in_water)
+        if self.is_water_blocked(world, gy, in_water) or abs(gy - self.y) > 0.95:
             nx, nz = self.x, self.z
             self.vx *= -0.25
             self.vz *= -0.25
-            gy = world.sample_ground(nx, nz)[0]
+            gy = self.water_surface_y(world, nx, nz, *world.sample_ground(nx, nz))
             if not self.engaged:
                 self._wander_x, self._wander_z = self.home_x, self.home_z
 
