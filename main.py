@@ -46,7 +46,14 @@ from assets.professions.fishing import HABITAT_NAMES, FishingSession
 from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import HERB_BY_ID, find_nearby_herb, gather_herb_node, tick_herbs
 from ui.padlock_widget import close_click_recent
-from ui.map_ui import CinderCityMiniMap, FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
+from ui.map_ui import (
+    CinderCityMiniMap,
+    FullMapOverlay,
+    IndoorClockPill,
+    OverworldMiniMap,
+    TombBlockMiniMap,
+    cycle_overworld_map_mode,
+)
 from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal, DisenchantConfirmModal
 from ui.story_note_ui import StoryNoteUI
@@ -144,7 +151,7 @@ from core.merc_errand import (
 )
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
-from core.zone_manager import ZoneRegistry, ZoneSpec
+from core.zone_manager import ZoneRegistry, ZoneSpec, resolve_overworld_map_coords
 from assets.professions.mining import MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
@@ -187,6 +194,7 @@ if TYPE_CHECKING:
     from world.cinder_city_scene import CinderCityScene
     from world.tavern_bar_visuals import TavernBarVisuals
     from world.tavern_dice_visuals import TavernDiceVisuals
+    from world.tavern_cards_visuals import TavernCardsVisuals
     from world.tavern_darts_visuals import TavernDartsVisuals
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
@@ -320,6 +328,11 @@ class MesaUrsinaApp:
         self.tavern_data.sync_visiting_explorer()
         self.tavern_dice = TavernDiceSession()
         self.tavern_dice_vis: TavernDiceVisuals | None = None
+        self.tavern_cards_vis: TavernCardsVisuals | None = None
+        self._tavern_cards_seated_npc: bool = False
+        self._overworld_cards_explorer: tuple | None = None
+        self._cards_hid_combat_vis: bool = False
+        self._overworld_cards_hidden_npcs: list = []
         self.tavern_bar = TavernBarSession()
         self.tavern_bar_vis: TavernBarVisuals | None = None
         self.tavern_darts = TavernDartsSession()
@@ -544,7 +557,7 @@ class MesaUrsinaApp:
                 landmark_id="valley_tavern",
                 exit_toast="Stepped back outside into Emerald Valley",
                 loading_label="Loading The Pinecrest Inn...",
-                no_map_toast="No map needed inside The Pinecrest Inn — explore both floors!",
+                display_name="The Pinecrest Inn",
                 on_enter=self._on_enter_tavern,
                 on_exit=self._on_exit_tavern,
             )
@@ -563,7 +576,7 @@ class MesaUrsinaApp:
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Library.",
                 loading_label="Loading Crownwatch Library...",
-                no_map_toast="No map needed inside Crownwatch Library!",
+                display_name="Crownwatch Library",
                 sun_rgb=(236, 212, 174),
                 ambient_rgb=(158, 138, 114),
             )
@@ -581,7 +594,7 @@ class MesaUrsinaApp:
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered the Crownwatch Auction House.",
                 loading_label="Loading the Auction House...",
-                no_map_toast="No map needed inside the Auction House!",
+                display_name="Auction House",
                 sun_rgb=(240, 214, 170),
                 ambient_rgb=(160, 138, 112),
             )
@@ -600,7 +613,7 @@ class MesaUrsinaApp:
                     exit_toast="Stepped back outside",
                     history_entry=f"You visited {_site.name}.",
                     loading_label=f"Loading {_site.name}...",
-                    no_map_toast="No map needed inside the shop!",
+                    display_name=_site.name,
                     sun_rgb=(240, 214, 170),
                     ambient_rgb=(160, 138, 112),
                 )
@@ -618,7 +631,7 @@ class MesaUrsinaApp:
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Temple.",
                 loading_label="Loading Crownwatch Temple...",
-                no_map_toast="No map needed inside Crownwatch Temple!",
+                display_name="Crownwatch Temple",
                 sun_rgb=(226, 236, 252),
                 ambient_rgb=(154, 166, 188),
             )
@@ -637,7 +650,7 @@ class MesaUrsinaApp:
                 exit_toast="Stepped back outside into the Dark Forest",
                 history_entry="You entered the Hollow Tree Fortress in Dark Forest.",
                 loading_label="Loading Hollow Tree Fortress...",
-                no_map_toast="No map needed inside Hollow Tree Fortress!",
+                display_name="Hollow Tree Fortress",
                 sun_rgb=(236, 206, 156),
                 ambient_rgb=(142, 130, 112),
             )
@@ -656,7 +669,7 @@ class MesaUrsinaApp:
                 exit_toast="Stepped back outside into Lantern Fen",
                 history_entry="You entered the Sunken Bell-Shrine in Lantern Fen.",
                 loading_label="Loading Sunken Bell-Shrine...",
-                no_map_toast="No map needed inside the Sunken Bell-Shrine!",
+                display_name="Sunken Bell-Shrine",
                 on_exit=self.bell_shrine_data.reset_to_upper,
             )
         )
@@ -674,7 +687,7 @@ class MesaUrsinaApp:
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Castle.",
                 loading_label="Loading Crownwatch Castle...",
-                no_map_toast="No map needed inside Crownwatch Castle!",
+                display_name="Crownwatch Castle",
                 on_enter=self._on_enter_castle,
             )
         )
@@ -702,6 +715,18 @@ class MesaUrsinaApp:
         self.modals.register("cooking", self.cooking_ui, close_on_zone_change=True, is_item_window=True)
         self.modals.register("full_map", self.full_map, close_on_zone_change=True)
         self.modals.register("tavern_dice", self.tavern_dice, close_on_zone_change=False)
+        self.modals.register(
+            "tavern_cards",
+            type(
+                "_CardsModalProxy",
+                (),
+                {
+                    "is_open": property(lambda _s: self._is_tavern_cards_active()),
+                    "close": lambda _s: self.stop_tavern_cards(),
+                },
+            )(),
+            close_on_zone_change=True,
+        )
         self.modals.register("tavern_bar", self.tavern_bar, close_on_zone_change=False)
         self.modals.register("tavern_darts", self.tavern_darts, close_on_zone_change=False)
         self.modals.register("inn_lodging", self.inn_lodging_ui, close_on_zone_change=True)
@@ -954,6 +979,7 @@ class MesaUrsinaApp:
             and not self.catch_book.is_open
             and not self.full_map.is_open
             and not self.card_game_ui.is_open
+            and not self._is_tavern_cards_active()
             and not self.war_table_ui.is_open
         )
 
@@ -991,6 +1017,7 @@ class MesaUrsinaApp:
 
         sc = TavernScene(self.tavern_data)
         self.tavern_dice_vis = TavernDiceVisuals(sc.root)
+        self._ensure_cards_table_vis()._tavern_root = sc.root
         self.tavern_darts_vis = TavernDartsVisuals(sc.root)
         self.tavern_bar_vis = TavernBarVisuals(sc.root)
         return sc
@@ -1039,6 +1066,10 @@ class MesaUrsinaApp:
         if self.tavern_dice_vis is not None:
             self.tavern_dice_vis.destroy()
             self.tavern_dice_vis = None
+        if self.tavern_cards_vis is not None:
+            if self._is_tavern_cards_active():
+                self.stop_tavern_cards()
+            self.tavern_cards_vis._tavern_root = None
         if self.tavern_darts_vis is not None:
             self.tavern_darts_vis.destroy()
             self.tavern_darts_vis = None
@@ -1959,11 +1990,14 @@ class MesaUrsinaApp:
         # Top-left WoW-style persistent local Overworld Mini-Map (cycled via [M])
         self.overworld_minimap = OverworldMiniMap(parent=self.hud_root)
         self.cinder_city_minimap = CinderCityMiniMap(parent=self.hud_root)
+        self.indoor_clock = IndoorClockPill(parent=self.hud_root)
         self.tomb_minimap_closed: bool = False
+        self.indoor_clock_closed: bool = False
         self.mercenary_inv_ui.on_close = self._on_merc_inv_close_clicked
         self.tomb_minimap.on_close = self._on_tomb_minimap_closed
         self.overworld_minimap.on_close = self._on_overworld_minimap_closed
         self.cinder_city_minimap.on_close = self._on_cinder_city_minimap_closed
+        self.indoor_clock.on_close = self._on_indoor_clock_closed
         # Animated overhead white thought bubble for nearby Fishing / Mining interactables
         self.thought_bubble = ProfessionThoughtBubble(parent=self.hud_root)
         self._active_thought_kind: str | None = None
@@ -2361,6 +2395,10 @@ class MesaUrsinaApp:
             tx, ty = pos["tomb_minimap"]
             self.tomb_minimap.root.x = tx
             self.tomb_minimap.root.y = ty
+        if "indoor_clock" in pos:
+            icx, icy = pos["indoor_clock"]
+            self.indoor_clock.root.x = icx
+            self.indoor_clock.root.y = icy
         if "chat" in pos:
             cx, cy = pos["chat"]
             self.mmo_vis._compact_pos = self.mmo_vis._clamp_chat_pos(cx, cy)
@@ -2389,6 +2427,7 @@ class MesaUrsinaApp:
         current: dict[str, tuple[float, float]] = {
             "overworld_minimap": (round(float(self.overworld_minimap.root.x), 3), round(float(self.overworld_minimap.root.y), 3)),
             "tomb_minimap": (round(float(self.tomb_minimap.root.x), 3), round(float(self.tomb_minimap.root.y), 3)),
+            "indoor_clock": (round(float(self.indoor_clock.root.x), 3), round(float(self.indoor_clock.root.y), 3)),
             "inventory": (round(float(self.inventory_ui.root.x), 3), round(float(self.inventory_ui.root.y), 3)),
             "health_bar": (round(float(self.health_bar_ui.root.x), 3), round(float(self.health_bar_ui.root.y), 3)),
             "merc_health_bar": (round(float(self.merc_health_bar_ui.root.x), 3), round(float(self.merc_health_bar_ui.root.y), 3)),
@@ -2409,7 +2448,7 @@ class MesaUrsinaApp:
                     or (k == "health_bar" and (abs(xy[0]) > 0.002 or abs(xy[1] - (-0.452)) > 0.002))
                     or (k == "spell_bar" and (abs(xy[0] - bdef[0]) > 0.002 or abs(xy[1] - bdef[1]) > 0.002))
                     or (k == "merc_health_bar" and (abs(xy[0] - mdef[0]) > 0.002 or abs(xy[1] - mdef[1]) > 0.002))
-                    or (k in ("overworld_minimap", "tomb_minimap", "inventory") and (abs(xy[0]) > 0.002 or abs(xy[1]) > 0.002))
+                    or (k in ("overworld_minimap", "tomb_minimap", "indoor_clock", "inventory") and (abs(xy[0]) > 0.002 or abs(xy[1]) > 0.002))
                 ):
                     self.profile.hud_positions[k] = xy
                     changed = True
@@ -3579,6 +3618,7 @@ class MesaUrsinaApp:
         self.overworld_minimap.set_visible(False)
         self.tomb_minimap.set_visible(False)
         self.cinder_city_minimap.set_visible(False)
+        self.indoor_clock_closed = False
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(False)
         self.atmo.set_outdoor_enabled(False)
@@ -3622,6 +3662,7 @@ class MesaUrsinaApp:
             self.combat_vis.clear_projectiles()
             self.combat_vis.clear_popups()
         self.cinder_city_minimap.set_visible(False)
+        self.indoor_clock.set_visible(False)
 
         self.current_zone = "overworld"
         self.zones.set_only_active_scene("overworld")
@@ -3665,6 +3706,8 @@ class MesaUrsinaApp:
     def _on_exit_tavern(self) -> None:
         if self.tavern_dice.is_active:
             self.stop_tavern_dice()
+        if self._is_tavern_cards_active():
+            self.stop_tavern_cards()
         if self.tavern_darts.is_active:
             self.stop_tavern_darts()
         if self.tavern_bar.is_active:
@@ -4019,7 +4062,190 @@ class MesaUrsinaApp:
             board_size=board_size,
             wager_copper=wager,
         )
+        if self.current_zone == "tavern":
+            self._start_tavern_cards_table(match)
+            return
+        if self.current_zone == "overworld":
+            self._start_overworld_cards_table(match)
+            return
         self.card_game_ui.open_match(match)
+
+    def _ensure_cards_table_vis(self) -> TavernCardsVisuals:
+        if self.tavern_cards_vis is None:
+            from world.tavern_cards_visuals import TavernCardsVisuals
+
+            tavern_root = self.tavern_scene.root if self.tavern_scene is not None else None
+            self.tavern_cards_vis = TavernCardsVisuals(
+                tavern_root,
+                get_collection=lambda: self.profile.card_collection,
+                get_currency=lambda: self.profile.currency,
+                on_status=lambda msg: self.set_toast(msg, 3.0),
+                on_persist=self.persist,
+                on_result=self._on_card_match_result,
+                on_rematch=lambda prev: self._start_card_match(
+                    prev.opponent_id, prev.opponent_name, level=self.profile.level, board_size=prev.board_size
+                ),
+                on_close=self.stop_tavern_cards,
+            )
+        return self.tavern_cards_vis
+
+    def _is_tavern_cards_active(self) -> bool:
+        return bool(self.tavern_cards_vis is not None and self.tavern_cards_vis.is_active)
+
+    def _restore_overworld_cards_explorer(self) -> None:
+        if self._overworld_cards_explorer is not None:
+            sp, snap = self._overworld_cards_explorer
+            self._overworld_cards_explorer = None
+            for k, v in snap.items():
+                setattr(sp, k, v)
+            w = self.mmo_vis._wanderer_by_id.get(id(sp)) if hasattr(self.mmo_vis, "_wanderer_by_id") else None
+            if w is not None:
+                w._set_weapons_visible(True)
+        if self._overworld_cards_hidden_npcs:
+            for nvis in self._overworld_cards_hidden_npcs:
+                if getattr(nvis, "root", None) is not None:
+                    nvis.root.enabled = True
+            self._overworld_cards_hidden_npcs.clear()
+        if self._cards_hid_combat_vis:
+            self._cards_hid_combat_vis = False
+            self.combat_vis.set_world_visible(True)
+
+    def _start_tavern_cards_table(self, match) -> None:
+        """Sit down at a Pinecrest Inn dining table for a 3D tabletop Bestiary Cards match."""
+        vis = self._ensure_cards_table_vis()
+        if self._tavern_cards_seated_npc:
+            self.tavern_data.restore_npc_from_dice_table()
+            self._tavern_cards_seated_npc = False
+        self._restore_overworld_cards_explorer()
+
+        # Find table & seat: reuse tournament opponent's table if already seated, else nearest dining table
+        tables = self.tavern_data.tables
+        opp_npc = next((n for n in self.tavern_data.npcs if n.name == match.opponent_name and n.floor == 1), None)
+        if opp_npc is not None and opp_npc.role == "tournament":
+            tx, tz, _hw, _hd = min(tables, key=lambda t: (t[0] - opp_npc.x) ** 2 + (t[1] - opp_npc.z) ** 2)
+            # Sit opposite the tournament opponent
+            player_side = -1 if opp_npc.z >= tz else 1
+        else:
+            tx, tz, _hw, hd = min(tables, key=lambda t: (t[0] - self.player.x) ** 2 + (t[1] - self.player.z) ** 2)
+            player_side = -1
+            if opp_npc is not None and opp_npc.role != "innkeeper":
+                self.tavern_data.seat_npc_at_dice_table(opp_npc, seat_pos=(tx, 0.0, tz + hd + 0.38))
+                self._tavern_cards_seated_npc = True
+
+        board_parent = self.tavern_scene.root if self.tavern_scene is not None else None
+        vis.start(
+            match,
+            table_x=tx,
+            table_z=tz,
+            player_side=player_side,
+            board_parent=board_parent,
+            makeshift_table=False,
+        )
+        if self.tavern_scene is not None:
+            self.tavern_scene.set_card_table_active(True)
+        self.player.set_visible(False)
+        self.combat_vis.set_sword_visible(False)
+        self.toast_until = 0.0
+        self.banner_bg.enabled = False
+        self.banner_text.enabled = False
+
+    def _start_overworld_cards_table(self, match) -> None:
+        """Set up a makeshift camp crate table outdoors for a 3D Bestiary Cards match with an explorer."""
+        from ursina import scene as u_scene
+
+        vis = self._ensure_cards_table_vis()
+        self._restore_overworld_cards_explorer()
+
+        sp = None
+        if str(match.opponent_id).startswith("explorer:"):
+            handle = str(match.opponent_id).split(":", 1)[1]
+            sp = next(
+                (p for p in self.mmo.players if getattr(getattr(p, "profile", None), "handle", None) == handle),
+                None,
+            )
+
+        if sp is not None:
+            dist = math.hypot(sp.x - self.player.x, sp.z - self.player.z)
+            if 0.2 < dist <= 6.0:
+                tx = (self.player.x + sp.x) * 0.5
+                tz = (self.player.z + sp.z) * 0.5
+            else:
+                yaw_r = math.radians(getattr(self.player, "facing_deg", 0.0))
+                tx = self.player.x + math.sin(yaw_r) * 1.15
+                tz = self.player.z + math.cos(yaw_r) * 1.15
+            player_side = -1 if sp.z >= tz else 1
+        else:
+            tx = self.player.x
+            tz = self.player.z + 1.15
+            player_side = -1
+
+        gy, _water = self.active_world.sample_ground(tx, tz)
+        table_y = gy + 0.52
+
+        if sp is not None:
+            opp_z = tz - player_side * 1.22
+            gy_opp, _ = self.active_world.sample_ground(tx, opp_z)
+            self._overworld_cards_explorer = (
+                sp,
+                {
+                    "x": sp.x,
+                    "y": sp.y,
+                    "z": sp.z,
+                    "ground_y": sp.ground_y,
+                    "facing_deg": sp.facing_deg,
+                    "interact_held": sp.interact_held,
+                    "active_emote": sp.active_emote,
+                    "emote_timer": sp.emote_timer,
+                    "emote_duration": sp.emote_duration,
+                    "sit_progress": sp.sit_progress,
+                },
+            )
+            sp.x = tx
+            sp.z = opp_z
+            sp.y = gy_opp
+            sp.ground_y = gy_opp
+            sp.grounded = True
+            sp.facing_deg = 180.0 if player_side == -1 else 0.0
+            sp.interact_held = True
+            sp.active_emote = "sit"
+            sp.emote_timer = 0.0
+            sp.emote_duration = 9999.0
+            sp.sit_progress = 1.0
+            sp.speed_ratio = 0.0
+
+        vis.start(
+            match,
+            table_x=tx,
+            table_y=table_y,
+            table_z=tz,
+            player_side=player_side,
+            board_parent=u_scene,
+            makeshift_table=True,
+        )
+        # Clear the area around the camp table: hide mercenary, summons, monsters, and player rig
+        if getattr(self.combat_vis.world_root, "enabled", True):
+            self.combat_vis.set_world_visible(False)
+            self._cards_hid_combat_vis = True
+        self.player.set_visible(False)
+        self.combat_vis.set_sword_visible(False)
+        self.toast_until = 0.0
+        self.banner_bg.enabled = False
+        self.banner_text.enabled = False
+
+    def stop_tavern_cards(self) -> None:
+        """Stand up from the 3D card table (Pinecrest Inn or overworld camp) and restore exploration."""
+        if not self._is_tavern_cards_active():
+            return
+        if self.tavern_cards_vis is not None:
+            self.tavern_cards_vis.stop()
+        if self.tavern_scene is not None:
+            self.tavern_scene.set_card_table_active(False)
+        if self._tavern_cards_seated_npc:
+            self.tavern_data.restore_npc_from_dice_table()
+            self._tavern_cards_seated_npc = False
+        self._restore_overworld_cards_explorer()
+        self.player.set_visible(True)
+        self.cam_rig.snap_to(self.player, yaw_deg=self.cam_rig.yaw_deg, frame_room=False)
 
     def _start_tournament_match(self) -> None:
         """Launch the player's scheduled 1v1 match in The Pinecrest Card Cup."""
@@ -4203,6 +4429,7 @@ class MesaUrsinaApp:
             or self.catch_book.is_open
             or self.full_map.is_open
             or self.tavern_dice.is_active
+            or self._is_tavern_cards_active()
             or self.tavern_darts.is_active
             or self.tavern_bar.is_active
         ):
@@ -4243,6 +4470,7 @@ class MesaUrsinaApp:
             or self.mmo_vis.is_pointer_over_chat()
             or self.overworld_minimap.is_pointer_over()
             or self.tomb_minimap.is_pointer_over()
+            or self.indoor_clock.is_pointer_over()
             or self.buff_bar_ui.is_pointer_over()
             or self.spell_bar_ui.is_pointer_over()
         ):
@@ -4322,6 +4550,7 @@ class MesaUrsinaApp:
             or self.mmo_vis.is_pointer_over_chat()
             or self.overworld_minimap.is_pointer_over()
             or self.tomb_minimap.is_pointer_over()
+            or self.indoor_clock.is_pointer_over()
             or self.buff_bar_ui.is_pointer_over()
             or self.spell_bar_ui.is_pointer_over()
         ):
@@ -4960,7 +5189,7 @@ class MesaUrsinaApp:
             dt, p.x, p.y, p.z, p.facing_deg, self._pet_ground, self._pet_collide, zone_key=self.current_zone
         )
         if self._pet_vis is not None:
-            self._pet_vis.update(dt, self.elapsed, visible=True)
+            self._pet_vis.update(dt, self.elapsed, visible=not self._is_tavern_cards_active())
 
     def _on_explorer_menu_closed(self) -> None:
         pass
@@ -5687,6 +5916,7 @@ class MesaUrsinaApp:
             self.current_zone != "tavern"
             or self.tavern_bar.is_active
             or self.tavern_dice.is_active
+            or self._is_tavern_cards_active()
             or self.tavern_darts.is_active
         ):
             return
@@ -6589,8 +6819,26 @@ class MesaUrsinaApp:
         if self.overworld_map_mode == "minimap":
             self.overworld_map_mode = "off"
 
+    def _on_indoor_clock_closed(self) -> None:
+        """Close button on the indoor clock pill: stay hidden until [M] is pressed or another building is entered."""
+        self.indoor_clock_closed = True
+
+    def _overworld_map_coords(self) -> tuple[float, float, float, float, str | None]:
+        """Resolve `(x, y, z, facing_deg, location_label)` for the Full Overworld Map."""
+        from world.overworld_data import sample_terrain_height
+
+        return resolve_overworld_map_coords(
+            self.current_zone,
+            self.zones.get(self.current_zone),
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.player.facing_deg,
+            terrain_height_fn=sample_terrain_height,
+        )
+
     def cycle_map_mode(self) -> None:
-        """Cycle map display on [M]: Overworld (off -> minimap -> full -> off), Tomb (full toggle)."""
+        """Cycle map display on [M]: Overworld (off -> minimap -> full -> off), Tomb/Indoors (full toggle)."""
         zspec = self.zones.get(self.current_zone)
         if zspec is not None and zspec.no_map_toast:
             self.set_toast(zspec.no_map_toast, 2.2)
@@ -6630,6 +6878,10 @@ class MesaUrsinaApp:
                     self.full_map.close_map()
                 self.cinder_city_minimap.set_visible(False)
                 self.combat_vis.set_ui_visible(self.show_hud)
+            return
+        if self.current_zone != "overworld":
+            self.indoor_clock_closed = False
+            self.toggle_full_map()
             return
 
         next_mode = cycle_overworld_map_mode(self.overworld_map_mode)
@@ -6685,6 +6937,7 @@ class MesaUrsinaApp:
             self.combat_vis.set_ui_visible(False)
             self.overworld_minimap.set_visible(False)
             self.cinder_city_minimap.set_visible(False)
+            self.indoor_clock.set_visible(False)
             if self.current_zone == "tomb":
                 self.full_map.open_tomb_map(
                     self.tomb_dungeon,
@@ -6704,15 +6957,18 @@ class MesaUrsinaApp:
                     facing_deg=self.player.facing_deg,
                 )
             else:
-                self.overworld_map_mode = "full"
+                if self.current_zone == "overworld":
+                    self.overworld_map_mode = "full"
+                mx, my, mz, mfacing, loc_label = self._overworld_map_coords()
                 self.full_map.open_overworld_map(
                     self.world_data,
                     self.profile,
-                    self.player.x,
-                    self.player.y,
-                    self.player.z,
-                    self.player.facing_deg,
+                    mx,
+                    my,
+                    mz,
+                    mfacing,
                     on_travel_outpost=self.travel_to_outpost,
+                    location_label=loc_label,
                 )
 
     def toggle_catch_book(self) -> None:
@@ -8521,7 +8777,15 @@ class MesaUrsinaApp:
         if self.show_help:
             return
 
-        if key in ("enter", "return") and not self.catch_book.is_open and not self.full_map.is_open and not self.tavern_dice.is_active and not self.tavern_darts.is_active and not self.tavern_bar.is_active:
+        if (
+            key in ("enter", "return")
+            and not self.catch_book.is_open
+            and not self.full_map.is_open
+            and not self.tavern_dice.is_active
+            and not self._is_tavern_cards_active()
+            and not self.tavern_darts.is_active
+            and not self.tavern_bar.is_active
+        ):
             self.mmo_vis.open_chat_input()
             return
 
@@ -8537,6 +8801,14 @@ class MesaUrsinaApp:
 
         if self._input_tavern_dice(key):
             return
+        if self._is_tavern_cards_active() and self.tavern_cards_vis is not None:
+            if self.tavern_cards_vis.handle_input(key):
+                return True
+            if key == "p":
+                out_p = self.save_screenshot()
+                self.set_toast(f"Saved screenshot: {out_p.name}")
+                return True
+            return True
         return False
 
     def _input_tavern_darts(self, key) -> bool:
@@ -9061,6 +9333,7 @@ class MesaUrsinaApp:
                     or self.mmo_vis.is_pointer_over_chat()
                     or self.overworld_minimap.is_pointer_over()
                     or self.tomb_minimap.is_pointer_over()
+                    or self.indoor_clock.is_pointer_over()
                     or self.buff_bar_ui.is_pointer_over()
                     or self.spell_bar_ui.is_pointer_over()
                     or close_click_recent()
@@ -9074,6 +9347,7 @@ class MesaUrsinaApp:
                 or self.mmo_vis.is_pointer_over_chat()
                 or self.overworld_minimap.is_pointer_over()
                 or self.tomb_minimap.is_pointer_over()
+                or self.indoor_clock.is_pointer_over()
                 or self.health_bar_ui.is_pointer_over()
                 or self.merc_health_bar_ui.is_pointer_over()
                 or self.summon_buff_bars_ui.is_pointer_over()
@@ -9775,6 +10049,8 @@ class MesaUrsinaApp:
                     opp.chat_until = self.elapsed + 5.5
                     self.mmo.push_dialogue(opp.name, "Tavern", opp.chat_text, rgb=(255, 228, 152))
             self.tavern_dice_vis.update(dt, self.tavern_dice, self.profile.currency)
+        if self._is_tavern_cards_active() and self.tavern_cards_vis is not None:
+            self.tavern_cards_vis.update(dt)
         if self.tavern_darts.is_active:
             finished_d = self.tavern_darts.update(dt, self.profile.currency)
             if finished_d:
@@ -9817,7 +10093,14 @@ class MesaUrsinaApp:
             player_y=self.player.y,
             time_of_day=self.time_of_day,
         )
-        self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
+        self.mmo_vis.update_chat_only(
+            show_chat=(
+                ui_ok
+                and not self.tavern_dice.is_active
+                and not self._is_tavern_cards_active()
+                and not self.tavern_darts.is_active
+            )
+        )
 
     def _tick_zone_tomb(self, dt):
         """Frame update while the player is in the tomb."""
@@ -9881,9 +10164,16 @@ class MesaUrsinaApp:
             sky=sky,
             mining_session=self.mining,
             player_pos=ppos,
-            show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
+            show_npc_ui=(
+                not self.merchant_dialog_ui.is_open
+                and not self.merchant_shop_ui.is_open
+                and not self.inventory_ui.is_open
+                and not self._is_tavern_cards_active()
+            ),
             view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
         )
+        if self._is_tavern_cards_active() and self.tavern_cards_vis is not None:
+            self.tavern_cards_vis.update(dt)
         em = self.profile.emergence
         self.living_marks.update(
             dt, self.elapsed, *ppos, scars=em.world_scars.scars, festival_id=em.festivals.active_festival_id,
@@ -9904,6 +10194,13 @@ class MesaUrsinaApp:
             local_is_fishing=(self.fishing.state != FishingSession.IDLE),
             suppress_virtual_chat=suppress_vchat,
         )
+        # Keep the seated overworld card opponent squarely facing the board & player
+        if self._is_tavern_cards_active() and self._overworld_cards_explorer is not None and self.tavern_cards_vis is not None:
+            opp_sp = self._overworld_cards_explorer[0]
+            opp_sp.facing_deg = 180.0 if self.tavern_cards_vis.player_side == -1 else 0.0
+            opp_sp.active_emote = "sit"
+            opp_sp.sit_progress = 1.0
+            opp_sp.speed_ratio = 0.0
         if self.current_zone == "overworld":
             self._update_blood_moon(dt)
             self._update_frontier_outposts(dt)
@@ -9912,6 +10209,24 @@ class MesaUrsinaApp:
             ui_visible=(self.is_hud_unobstructed),
             player_pos=ppos,
         )
+        # Artificially clear bystanders & stow the opponent's weapon around the makeshift card table
+        if self._is_tavern_cards_active() and self.tavern_cards_vis is not None:
+            tx = self.tavern_cards_vis.table_x
+            tz = self.tavern_cards_vis.table_z
+            opp_sp = self._overworld_cards_explorer[0] if self._overworld_cards_explorer is not None else None
+            for w in self.mmo_vis.wanderers:
+                if w.sp is opp_sp:
+                    w._set_weapons_visible(False)
+                elif (w.sp.x - tx) ** 2 + (w.sp.z - tz) ** 2 < 36.0:
+                    w.root.enabled = False
+                    w.shadow.enabled = False
+                    w.fish_root.enabled = False
+            for nvis in getattr(self.world_scene, "_overworld_npc_visuals", ()):
+                npc = getattr(nvis, "npc", None)
+                if npc is not None and (npc.x - tx) ** 2 + (npc.z - tz) ** 2 < 36.0:
+                    if getattr(nvis, "root", None) is not None and nvis.root.enabled:
+                        nvis.root.enabled = False
+                        self._overworld_cards_hidden_npcs.append(nvis)
 
     def _tick_player_effects(self, dt):
         """Advance spell effects and draw their aura, candlelight and buff bar."""
@@ -9934,6 +10249,7 @@ class MesaUrsinaApp:
             and not self.history_book_ui.is_open
             and not self.spellbook_ui.is_open
             and not self.card_game_ui.is_open
+            and not self._is_tavern_cards_active()
             and not self.war_table_ui.is_open
         )
         bx_a, by_a = self.health_bar_ui.buff_anchor
@@ -9946,7 +10262,8 @@ class MesaUrsinaApp:
             cooldown_left=self.player_effects.cooldown_remaining,
             show_hud=(self.show_hud and not self.show_help and not self.catch_book.is_open
                       and not self.full_map.is_open and not self.history_book_ui.is_open
-                      and not self.card_game_ui.is_open and not self.war_table_ui.is_open),
+                      and not self.card_game_ui.is_open and not self._is_tavern_cards_active()
+                      and not self.war_table_ui.is_open),
         )
         # buffs sit above the action bar while it is in their usual spot over the health bar
         if bar.visible and abs(bar.root.x - bx_a) < 0.3 and abs(bar.root.y - by_a) < 0.06:
@@ -9972,6 +10289,14 @@ class MesaUrsinaApp:
 
     def _tick_hud(self, dt, sky):
         """Status line, health bars, minimaps, toast, contextual hint and open windows."""
+        want_hud = (
+            self.show_hud
+            and not self.catch_book.is_open
+            and not self.card_game_ui.is_open
+            and not self._is_tavern_cards_active()
+        )
+        if self.hud_root.enabled != want_hud:
+            self.hud_root.enabled = want_hud
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
         if self.show_hud or self.full_map.is_open:
             self._hud_refresh_accum += dt
@@ -9987,9 +10312,13 @@ class MesaUrsinaApp:
                         else f"{clk} {sky.phase_name}"
                     )
                 )
+                if self.current_zone not in ("overworld", "tomb", "cinder_city") and self.full_map.is_open:
+                    sx, sy, sz, _, _ = self._overworld_map_coords()
+                else:
+                    sx, sy, sz = self.player.x, self.player.y, self.player.z
                 self._status_line = (
                     f"{time_part} · {self.fps_ema:.0f} FPS · "
-                    f"({int(round(self.player.x))}, {int(round(self.player.y))}, {int(round(self.player.z))})"
+                    f"({int(round(sx))}, {int(round(sy))}, {int(round(sz))})"
                 )
 
             if self.show_hud:
@@ -10063,6 +10392,25 @@ class MesaUrsinaApp:
                     self.player.z,
                     self.player.facing_deg,
                     status_line=self._status_line,
+                )
+
+            _cur_zspec = self.zones.get(self.current_zone)
+            show_indoor_clock = (
+                self.show_hud
+                and self.current_zone not in ("overworld", "tomb", "cinder_city")
+                and _cur_zspec is not None
+                and not self.show_help
+                and not self.full_map.is_open
+                and not self.indoor_clock_closed
+            )
+            self.indoor_clock.set_visible(show_indoor_clock)
+            if show_indoor_clock:
+                _loc_name = _cur_zspec.display_name or self.current_zone.replace("_", " ").title()
+                self.indoor_clock.update(
+                    _loc_name,
+                    _format_clock(self.time_of_day),
+                    sky.phase_name,
+                    blood_moon=bool(self.profile.emergence.blood_moon.active),
                 )
 
             # Toast banner (fishing/mining wait & bite/strike prompts stay invisible)

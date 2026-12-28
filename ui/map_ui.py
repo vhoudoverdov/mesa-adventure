@@ -1063,6 +1063,7 @@ class FullMapOverlay:
         yaw_deg: float,
         *,
         on_travel_outpost: Callable[[str], None] | None = None,
+        location_label: str | None = None,
     ) -> None:
         """Draw the realm map: biome regions, landmarks, camps and the player's position and heading."""
         self._ensure_built()
@@ -1070,7 +1071,11 @@ class FullMapOverlay:
         self.root.enabled = True
         self._clear_content()
 
-        self.header.text = "MESA-ADVENTURE — OVERWORLD MAP"
+        self.header.text = (
+            f"MESA-ADVENTURE — OVERWORLD MAP ({location_label.upper()})"
+            if location_label
+            else "MESA-ADVENTURE — OVERWORLD MAP"
+        )
         self.coord_line.text = ""
         self.coord_line.enabled = False
         self.legend.text = (
@@ -2611,3 +2616,284 @@ class CinderCityMiniMap(_DraggableCornerPanel):
                 ent.color = color.rgb32(*rgb)
             elif ent.enabled:
                 ent.enabled = False
+
+
+def indoor_clock_phase_style(phase_name: str, blood_moon: bool = False) -> tuple[str, tuple[int, int, int]]:
+    """Return `(label, rgb)` for the compact indoor time-of-day HUD bar."""
+    if blood_moon:
+        return ("Night · Blood Moon", (255, 122, 112))
+    key = (phase_name or "").strip().upper()
+    if key == "DAWN":
+        return ("Dawn", (255, 210, 138))
+    if key == "DAY":
+        return ("Day", (252, 232, 154))
+    if key == "SUNSET":
+        return ("Dusk", (255, 170, 102))
+    if key == "NIGHT":
+        return ("Night", (166, 204, 255))
+    return (key.title() if key else "Day", (241, 228, 196))
+
+
+class IndoorClockPill(_DraggableCornerPanel):
+    """Compact draggable top-left time-of-day HUD bar shown while inside buildings.
+
+    Styled after `SpellBarUI` (leather frame, bronze drag-grip bars, stacked close/padlock buttons)
+    paired with the dark-tan window surface (`TAN_PANEL`) and bold shadowed `ThemedText`.
+    """
+
+    def __init__(self, parent: Entity) -> None:
+        self.root = Entity(parent=parent, enabled=False)
+        self._built: bool = False
+        self.on_close = None
+        self._cx: float = -0.690
+        self._cy: float = 0.442
+        self._panel_w: float = 0.370
+        self._panel_h: float = 0.080
+        self._last_header: str = ""
+        self._last_clock: str = ""
+        self._last_rgb: tuple[int, int, int] = (252, 232, 154)
+
+    def _ensure_built(self) -> None:
+        if self._built:
+            return
+        from ui.theme import (
+            CREAM_DIM,
+            GOLD_TEXT,
+            LEATHER,
+            LEATHER_DEEP,
+            SLOT_BG,
+            TAN_PANEL,
+            TRIM_BRONZE,
+            ThemedText,
+            rgb as _rgb,
+            rgba as _rgba,
+        )
+
+        self._built = True
+        saved_close = self.on_close
+        cx, cy = self._cx, self._cy
+        pw, ph = self._panel_w, self._panel_h
+        bx = cx + pw * 0.5 - 0.019
+        self._init_drag_controls(
+            base_cx=cx,
+            base_cy=cy,
+            panel_w=pw,
+            panel_h=ph,
+            lock_pos=(bx, cy + 0.015),
+            lock_size=(0.024, 0.024),
+        )
+        # Stack Close (top) and Padlock (bottom) on the right edge like SpellBarUI, with warm leather tones
+        self._close_btn.root.position = (bx, cy + 0.015, 0.0)
+        self._lock_btn.root.position = (bx, cy - 0.015, 0.0)
+        self._close_btn.bg.color = _rgba(SLOT_BG, 240)
+        if self.locked:
+            self._lock_btn.bg.color = _rgba(SLOT_BG, 240)
+        if saved_close is not None:
+            self.on_close = saved_close
+
+        # Leather outer frame + deep leather edge trim
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy),
+                scale=(pw + 0.006, ph + 0.006),
+                color=_rgba(LEATHER_DEEP, 248),
+            ),
+            12,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy),
+                scale=(pw, ph),
+                color=_rgba(LEATHER, 250),
+            ),
+            13,
+        )
+        # 3 bronze drag-grip bars on the left edge (matches SpellBarUI)
+        left_edge = cx - pw * 0.5
+        for i in range(3):
+            _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(left_edge + 0.012, cy + 0.011 - i * 0.011),
+                    scale=(0.010, 0.003),
+                    color=_rgba(TRIM_BRONZE, 226),
+                ),
+                15,
+            )
+
+        # Recessed dark-tan plaque (`TAN_PANEL`) with `TRIM_BRONZE` border
+        plaque_left = left_edge + 0.023
+        plaque_right = cx + pw * 0.5 - 0.036
+        plaque_w = plaque_right - plaque_left
+        plaque_h = ph - 0.014
+        plaque_cx = 0.5 * (plaque_left + plaque_right)
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(plaque_cx, cy),
+                scale=(plaque_w + 0.004, plaque_h + 0.004),
+                color=_rgba(TRIM_BRONZE, 224),
+            ),
+            14,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(plaque_cx, cy),
+                scale=(plaque_w, plaque_h),
+                color=_rgba(TAN_PANEL, 248),
+            ),
+            15,
+        )
+
+        # Phase-colored square pip on the clock line
+        pip_x = plaque_left + 0.013
+        pip_y = cy - 0.015
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(pip_x, pip_y),
+                scale=(0.011, 0.011),
+                color=_rgba(LEATHER_DEEP, 240),
+            ),
+            27,
+        )
+        self._accent = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(pip_x, pip_y),
+                scale=(0.008, 0.008),
+                color=color.rgb32(252, 232, 154),
+            ),
+            28,
+        )
+
+        # Bold shadowed ThemedText labels (location title, clock + phase verbiage, and [M] Map hint)
+        text_x = plaque_left + 0.010
+        shadow_col = _rgba(LEATHER_DEEP, 238)
+        self._header_shadow = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="",
+                origin=(-0.5, 0),
+                position=(text_x + 0.0014, cy + 0.015 - 0.0016),
+                scale=0.60,
+                color=shadow_col,
+                use_tags=False,
+            ),
+            29,
+        )
+        self._header = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="",
+                origin=(-0.5, 0),
+                position=(text_x, cy + 0.015),
+                scale=0.60,
+                color=_rgb(GOLD_TEXT),
+                use_tags=False,
+            ),
+            30,
+        )
+        clock_x = plaque_left + 0.023
+        self._clock_shadow = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="",
+                origin=(-0.5, 0),
+                position=(clock_x + 0.0014, cy - 0.015 - 0.0016),
+                scale=0.62,
+                color=shadow_col,
+                use_tags=False,
+            ),
+            29,
+        )
+        self._clock_text = _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="",
+                origin=(-0.5, 0),
+                position=(clock_x, cy - 0.015),
+                scale=0.62,
+                color=color.rgb32(252, 232, 154),
+                use_tags=False,
+            ),
+            30,
+        )
+        hint_x = plaque_right - 0.007
+        _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="[M] Map",
+                origin=(0.5, 0),
+                position=(hint_x + 0.0012, cy - 0.015 - 0.0014),
+                scale=0.49,
+                color=shadow_col,
+                use_tags=False,
+            ),
+            29,
+        )
+        _ui_layer(
+            ThemedText(
+                parent=self.root,
+                text="[M] Map",
+                origin=(0.5, 0),
+                position=(hint_x, cy - 0.015),
+                scale=0.49,
+                color=_rgb(CREAM_DIM),
+                use_tags=False,
+            ),
+            30,
+        )
+
+    def toggle_lock(self) -> bool:
+        from ui.theme import SLOT_BG, rgba as _rgba
+
+        locked = super().toggle_lock()
+        if locked and hasattr(self, "_lock_btn"):
+            self._lock_btn.bg.color = _rgba(SLOT_BG, 240)
+        return locked
+
+    def set_visible(self, vis: bool) -> None:
+        if vis and not self._built:
+            self._ensure_built()
+        self.root.enabled = vis
+
+    def update(
+        self,
+        location_name: str,
+        clock_str: str,
+        phase_name: str,
+        *,
+        blood_moon: bool = False,
+    ) -> None:
+        if not self.root.enabled:
+            return
+        self.update_drag()
+        hdr = (location_name or "INDOORS").upper()
+        if len(hdr) > 22:
+            hdr = hdr[:21].rstrip() + "…"
+        if self._last_header != hdr:
+            self._last_header = hdr
+            self._header.text = hdr
+            self._header_shadow.text = hdr
+        phase_lbl, rgb = indoor_clock_phase_style(phase_name, blood_moon=blood_moon)
+        line = f"{clock_str} {phase_lbl}"
+        if self._last_clock != line:
+            self._last_clock = line
+            self._clock_text.text = line
+            self._clock_shadow.text = line
+        if self._last_rgb != rgb:
+            self._last_rgb = rgb
+            col = color.rgb32(*rgb)
+            self._clock_text.color = col
+            self._accent.color = col
