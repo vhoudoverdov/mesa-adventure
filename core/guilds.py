@@ -112,7 +112,7 @@ class GuildSim:
     states: dict[str, GuildState] = field(default_factory=lambda: {g.guild_id: GuildState() for g in GUILD_SPECS})
     deeds: list[float] = field(default_factory=list)
     player_deeds: float = 0.0
-    # Lifetime deeds of the 24 *named wanderers* (they are not in the virtual roster): earned from world events
+    # Lifetime deeds of the *named wanderers* (they are not in the virtual roster): earned from world events
     # (`core/world_events.py`), listed on the Realm Leaders board next to the virtual explorers and the player.
     named_deeds: dict[str, float] = field(default_factory=dict)
     moot_no: int = 0

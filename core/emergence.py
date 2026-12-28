@@ -556,6 +556,16 @@ DEFAULT_RELATIONSHIPS: tuple[NPCRelationship, ...] = (
     NPCRelationship("Old Halvar", "Astrid", "friend", "Old Halvar brings smoked Alpine char up the ridge whenever Astrid pulls an all-night watch at The Star Sanctum"),
     NPCRelationship("Brother Aldric", "Curator Isolde", "friend", "Brother Aldric borrows freshly mended restorative treatises from Curator Isolde every week"),
     NPCRelationship("Captain Vane", "forest_rowan", "partner", "Captain Vane checks with forest_rowan on Forsaken Chapel hazards before sending newly hired mercenaries west"),
+    NPCRelationship("bog_barnaby", "fen_fiona", "friend", "bog_barnaby saves the quiet pools for fen_fiona's reed cutting, and she never tells anyone where he fishes"),
+    NPCRelationship("copper_dagna", "iron_bram", "rival", "copper_dagna and iron_bram each swear the other is working the poorer seam up in the Dwarven Mountains"),
+    NPCRelationship("tidepool_remy", "coral_claire", "rival", "tidepool_remy and coral_claire measure every catch at Coral Cove twice, because neither trusts the other's string"),
+    NPCRelationship("glimmer_odette", "spore_sylvie", "partner", "glimmer_odette and spore_sylvie are mapping which Mushroom Hollow caps glow brightest after rain"),
+    NPCRelationship("dusty_marisol", "badlands_kade", "partner", "dusty_marisol reads the tracks and badlands_kade reads the sky, and between them nobody gets lost in the Badlands"),
+    NPCRelationship("ember_idris", "caldera_nora", "friend", "ember_idris taught caldera_nora to listen for the hiss before the Caldera's vents blow"),
+    NPCRelationship("ashen_tobias", "wyrd_gideon", "friend", "ashen_tobias keeps a charcoal fire lit past the Cinderstead rim so wyrd_gideon can find the way home"),
+    NPCRelationship("summit_kofi", "Old Halvar", "friend", "summit_kofi leaves a brace of snow hare at Old Halvar's door whenever the ridge trail ices over"),
+    NPCRelationship("thornwood_maeve", "forest_rowan", "rival", "thornwood_maeve says a tree marked is a tree felled, and forest_rowan keeps rubbing out her marks"),
+    NPCRelationship("canyon_yara", "Sable", "partner", "canyon_yara trades canyon sage to Sable for fen moss, a satchel for a satchel"),
     NPCRelationship("Madame Sybil", "Astrid", "partner", "Madame Sybil at the Faire compares her crystal-ball omens against Astrid's star charts from Alpine Peaks"),
 )
 
@@ -886,6 +896,16 @@ VISITING_EXPLORER_POOL: tuple[str, ...] = (
     "frost_pip",
     "briar_wren",
     "wyrd_gideon",
+    "canyon_yara",
+    "summit_kofi",
+    "copper_dagna",
+    "tidepool_remy",
+    "thornwood_maeve",
+    "bog_barnaby",
+    "glimmer_odette",
+    "dusty_marisol",
+    "ember_idris",
+    "ashen_tobias",
 )
 
 
@@ -920,6 +940,14 @@ class EmergenceManager:
         self.item_market: ItemMarket = ItemMarket(random.Random(None if seed is None else seed + 600011), self.market)
         from core.card_market import CardMarket
 
+        from core.card_meets import CardMeetSim
+
+        # Bestiary Card games between explorers who meet outdoors (the tavern tables are separate).
+        self.card_meets: CardMeetSim = CardMeetSim(rng=random.Random(None if seed is None else seed + 515021))
+        from core.explorer_cards import ExplorerCardStock
+
+        # Cards the explorers carry for trade, restocked every couple of days.
+        self.explorer_cards: ExplorerCardStock = ExplorerCardStock(salt=seed)
         self.card_market: CardMarket = CardMarket(rng=random.Random(None if seed is None else seed + 712349))
         self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
             seed=None if seed is None else seed + 424242
@@ -942,7 +970,7 @@ class EmergenceManager:
             rng=random.Random(None if seed is None else seed + 693147)
         )
         self.inn_stations: InnStationsSim = InnStationsSim()
-        # Weekly announced world events (the Ogre Warlord boss): recruiting, muster and fight over the 24 explorers.
+        # Weekly announced world events (the Ogre Warlord boss): recruiting, muster and fight over the named explorers.
         self.world_event_sim: WorldEventSim = WorldEventSim(
             rng=random.Random(None if seed is None else seed + 1618033)
         )
@@ -2121,6 +2149,12 @@ class EmergenceManager:
             self.rumors.post(fo_line, origin_biome=origin_biome)
             if self.history is not None:
                 self.history.record(fo_line, category="world", importance=imp)
+        self.explorer_cards.tick_hours(dt_game_hours)
+        # 8j2. Explorers who cross paths outdoors may play a hand of Bestiary Cards (silent).
+        in_skirmish = {
+            h for s in self.frontier_outposts.states.values() if s.skirmish is not None for h in s.skirmish.explorer_handles
+        }
+        self.card_meets.tick_hours(self, dt_game_hours, busy=busy_h | in_skirmish)
         # 8k. The player's chartered forts (tolls, wages, desertions, losses) and passive investments: Chronicle only.
         for g_line in self.frontier_outposts.holdings.pop_chronicle():
             if self.history is not None:
@@ -2357,6 +2391,8 @@ class EmergenceManager:
             "ecology": self.ecology.to_dict(),
             "item_market": self.item_market.to_dict(),
             "card_market": self.card_market.to_dict(),
+            "card_meets": self.card_meets.to_dict(),
+            "explorer_cards": self.explorer_cards.to_dict(),
             "virtual_explorers": self.virtual_explorers.to_dict(),
             "guilds": self.guilds.to_dict(),
             "living_dungeons": self.living_dungeons.to_dict(),
@@ -2435,6 +2471,8 @@ class EmergenceManager:
         self.ecology.load_dict(data.get("ecology"))
         self.item_market.load_dict(data.get("item_market"))
         self.card_market.load_dict(data.get("card_market"))
+        self.card_meets.load_dict(data.get("card_meets"))
+        self.explorer_cards.load_dict(data.get("explorer_cards"))
         self.virtual_explorers.load_dict(data.get("virtual_explorers"))
         self.guilds.bind(self.virtual_explorers)
         self.guilds.load_dict(data.get("guilds"))

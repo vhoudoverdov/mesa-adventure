@@ -136,6 +136,11 @@ EVENT_SPECS: dict[str, WorldEventSpec] = {
 }
 
 
+# `lead_interest` / `join_interest` are tuned for a pool of this many explorers. A larger roster rolls more often per hour,
+# so each roll is scaled down to keep how quickly parties form (and how often they win) unchanged.
+INTEREST_REF_ROSTER: int = 25
+
+
 def explorer_skill(handle: str) -> float:
     """Stable 0.70..1.40 combat strength for a named explorer (no saved state)."""
     return 0.70 + (zlib.crc32(f"wev|{handle}".encode()) % 71) / 100.0
@@ -410,18 +415,19 @@ class WorldEventSim:
         rng = _seeded(spec.event_id, st.serial, "recruit", st.phase_hour)
         free = [h for h in self.roster if h not in st.party]
         rng.shuffle(free)
+        crowd = min(1.0, INTEREST_REF_ROSTER / max(1, len(self.roster)))
         for h in free:
             if len(st.party) >= spec.max_party:
                 break
             skill = explorer_skill(h)
             if not st.leader:
-                if rng.random() < spec.lead_interest * skill:
+                if rng.random() < spec.lead_interest * skill * crowd:
                     st.leader = h
                     st.party.append(h)
                     self._say(h, spec.fmt(rng.choice(spec.leader_lines)))
                     self._log(f"{h} rallied explorers to hunt the {spec.title} in the {spec.zone_label}.")
                     self._bump()
-            elif rng.random() < spec.join_interest * skill:
+            elif rng.random() < spec.join_interest * skill * crowd:
                 st.party.append(h)
                 self._say(h, spec.fmt(rng.choice(spec.join_lines)))
                 self._bump()

@@ -176,6 +176,16 @@ class TestMarket(unittest.TestCase):
         self.assertTrue(all("Trade shock" not in e for e in em.world_events))
         self.assertTrue(all(isinstance(e.cause, str) and e.good in GOODS for e in EVENT_CATALOG))
 
+    def test_named_gatherers_share_a_fixed_raw_supply(self) -> None:
+        """New explorers split each good's supply; adding to it would sink prices realm-wide."""
+        from core.market import GATHERERS
+
+        totals: dict[str, float] = {}
+        for good, rate in GATHERERS.values():
+            totals[good] = totals.get(good, 0.0) + rate
+        for good, want in {"ore": 4.30, "herbs": 6.65, "fish": 3.60, "hides": 0.74, "wood": 0.70}.items():
+            self.assertAlmostEqual(totals[good], want, places=6, msg=good)
+
     def test_pointless_fishing_lines_removed(self) -> None:
         from assets.npcs.mmo_sim import _FISH_WAIT_LINES, _HERB_DONE_LINES, _MINE_DONE_LINES
 

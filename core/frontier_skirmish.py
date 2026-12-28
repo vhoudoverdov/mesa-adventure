@@ -22,7 +22,7 @@ from typing import Any
 
 from core.frontier_outposts_site import OutpostSiteSpec, local_to_world
 
-_RANGED_WEAPONS: frozenset[str] = frozenset({"crossbow", "slingshot"})
+_RANGED_SUBTYPES: frozenset[str] = frozenset({"bow", "crossbow", "slingshot"})
 _CASTER_BOLT_RGBS: tuple[tuple[int, int, int], ...] = (
     (255, 142, 54),   # ember fire
     (114, 212, 255),  # glacial frost
@@ -55,7 +55,7 @@ def classify_explorer_role(sp: Any) -> tuple[str, bool, float]:
     loadout = getattr(gear, "loadout", None)
     bucket = str(getattr(loadout, "bucket", "fighter"))
     weap = gear.equipped("weapon")
-    weap_id = str(getattr(weap, "item_id", "") or "")
+    weap_kind = str(getattr(weap, "subtype", "") or "").lower()
     has_shield = gear.equipped("offhand") is not None
     stats = getattr(gear, "stats", None)
     armor_val = float(getattr(stats, "armor_rating", 0) or 0)
@@ -63,7 +63,7 @@ def classify_explorer_role(sp: Any) -> tuple[str, bool, float]:
     if bucket == "caster":
         return "caster", has_shield, mit
     if bucket == "leather":
-        return ("ranger" if weap_id in _RANGED_WEAPONS else "rogue"), has_shield, mit
+        return ("ranger" if weap_kind in _RANGED_SUBTYPES else "rogue"), has_shield, mit
     return "fighter", has_shield, mit
 
 

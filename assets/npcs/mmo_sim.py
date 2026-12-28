@@ -42,6 +42,33 @@ from world.overworld_data import (
 )
 
 
+# --- Bestiary Cards between explorers who meet near the player (`_scan_card_meetings`) ---
+CARD_STATES: frozenset[str] = frozenset({"card_walk", "card_ready", "card_game"})
+CARD_MEET_RADIUS: float = 14.0          # close enough to notice each other and wander over
+CARD_MEET_CHANCE: float = 0.30          # per meeting; a refusal keeps both from asking again for a while
+CARD_REFUSE_COOLDOWN: tuple[float, float] = (45.0, 90.0)
+CARD_REMATCH_COOLDOWN: tuple[float, float] = (300.0, 600.0)
+CARD_GAME_SECONDS: tuple[float, float] = (22.0, 34.0)
+CARD_WALK_TIMEOUT: float = 14.0
+CARD_SEAT_OFFSET: float = 0.95          # each player sits this far from the crate between them
+VISIT_NEIGHBOR_CHANCE: float = 0.08     # a roaming explorer drops in on another who lives in the same biome
+VISIT_NEIGHBOR_RADIUS: float = 45.0
+
+_CARD_INVITE_LINES: tuple[str, ...] = (
+    "Got your deck on you? Quick game of Bestiary Cards?",
+    "Sit a minute. I've been dying to try this new card opener.",
+    "Cards? Loser buys the next round at the Pinecrest.",
+)
+_CARD_WIN_LINES: tuple[str, ...] = (
+    "And that flips the whole row! Good game.",
+    "Ha! Never leave a corner open. Good game, though.",
+    "That's the match. Same time next week?",
+)
+_CARD_LOSS_LINES: tuple[str, ...] = (
+    "I had you until that last card. Well played.",
+    "Back to the Binder for me. Good game.",
+)
+
 ECONOMY_CHAT_RGB: tuple[int, int, int] = (56, 156, 88)
 
 
@@ -213,7 +240,7 @@ _KLX, _KLZ = CALDERA_CENTER
 _CSX, _CSZ = CINDERSTEAD_CENTER
 _DFX, _DFZ = DARK_FOREST_CENTER
 _CWX, _CWZ = CROWNWATCH_CENTER
-_FX, _FZ = FAIRE_CENTER
+_FAX, _FAZ = FAIRE_CENTER
 
 _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
     # --- Red-Rock Mesa Canyon (2 explorers) ---
@@ -454,7 +481,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(114, 78, 52),
         hat_rgb=(64, 102, 78),
         role="roamer",
-        waypoints=((_FX - 4.0, _FZ - 12.0), (_FX - 6.0, _FZ + 4.0), (_FX + 4.0, _FZ - 2.0), (_FX + 6.0, _FZ + 16.0)),
+        waypoints=((_FX + 6.5, _FZ + 5.6), (_FX + 16.6, _FZ + 13.7), (_FX + 7.6, _FZ + 13.2), (_FX + 14.4, _FZ + 3.9)),
         personality="zen",
         gender="female",
         hair_rgb=(162, 74, 46),
@@ -547,7 +574,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(136, 92, 54),
         hat_rgb=(236, 226, 204),
         role="roamer",
-        waypoints=((_FX + 8.0, _FZ), (_FX + 4.0, _FZ + 10.0), (_FX + 20.0, _FZ - 12.0), (_FX + 6.0, _FZ - 12.0)),
+        waypoints=((_FAX + 8.0, _FAZ), (_FAX + 4.0, _FAZ + 10.0), (_FAX + 20.0, _FAZ - 12.0), (_FAX + 6.0, _FAZ - 12.0)),
         personality="hype",
         gender="female",
         hair_rgb=(228, 186, 96),
@@ -583,7 +610,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(118, 82, 52),
         hat_rgb=(44, 72, 132),
         role="roamer",
-        waypoints=((_FX - 16.0, _FZ + 8.0), (_FX - 8.0, _FZ), (_FX - 6.0, _FZ + 12.0), (_FX - 4.0, _FZ - 10.0)),
+        waypoints=((_FAX - 16.0, _FAZ + 8.0), (_FAX - 8.0, _FAZ), (_FAX - 6.0, _FAZ + 12.0), (_FAX - 4.0, _FAZ - 10.0)),
         personality="zen",
         gender="female",
         hair_rgb=(92, 56, 38),
@@ -686,6 +713,198 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         hat_style="hood",
         outfit_style="tunic",
         pack_style="mining_pack",
+    ),
+    # --- Lantern Fen (heron-patient angler of the western pools) ---
+    WandererProfile(
+        handle="bog_barnaby",
+        home_biome="fen",
+        fishing_level=7,
+        cloak_rgb=(96, 112, 78),
+        scarf_rgb=(228, 176, 84),
+        pack_rgb=(104, 82, 56),
+        hat_rgb=(82, 96, 70),
+        role="angler",
+        waypoints=((_FX - 35.1, _FZ + 13.7), (_FX - 22.8, _FZ + 0.9), (_FX - 43.6, _FZ + 2.3), (_FX - 29.0, _FZ + 4.5)),
+        fishing_spot=(_FX - 35.1, _FZ + 13.7, -60.0),
+        personality="zen",
+        gender="male",
+        hair_rgb=(142, 136, 124),
+        pants_rgb=(58, 62, 48),
+        hat_style="wide_brim",
+        outfit_style="poncho",
+        pack_style="satchel",
+    ),
+    # --- Dwarven Mountains (copper prospector working the southern scree) ---
+    WandererProfile(
+        handle="copper_dagna",
+        home_biome="dwarven",
+        fishing_level=2,
+        cloak_rgb=(186, 104, 58),
+        scarf_rgb=(86, 166, 176),
+        pack_rgb=(108, 72, 48),
+        hat_rgb=(148, 96, 62),
+        role="roamer",
+        waypoints=((_DX - 1.3, _DZ - 40.7), (_DX - 6.7, _DZ - 9.3), (_DX - 31.2, _DZ - 9.7), (_DX - 32.3, _DZ - 42.8)),
+        personality="hype",
+        gender="female",
+        hair_rgb=(204, 112, 52),
+        pants_rgb=(66, 54, 46),
+        hat_style="bandana",
+        outfit_style="coat",
+        pack_style="mining_pack",
+    ),
+    # --- Coral Cove (surf angler below the navigator's landing) ---
+    WandererProfile(
+        handle="tidepool_remy",
+        home_biome="coast",
+        fishing_level=8,
+        cloak_rgb=(236, 132, 96),
+        scarf_rgb=(68, 164, 196),
+        pack_rgb=(182, 140, 92),
+        hat_rgb=(238, 214, 152),
+        role="angler",
+        waypoints=((_CX + 44.3, _CZ - 15.3), (_CX + 43.1, _CZ - 34.5), (_CX + 28.7, _CZ - 41.3), (_CX + 33.6, _CZ - 24.0)),
+        fishing_spot=(_CX + 44.3, _CZ - 15.3, -120.0),
+        personality="hype",
+        gender="male",
+        hair_rgb=(58, 40, 30),
+        pants_rgb=(92, 128, 142),
+        hat_style="bandana",
+        outfit_style="vest",
+        pack_style="rucksack",
+    ),
+    # --- Mushroom Hollow (spore-lamp botanist of the southern ring) ---
+    WandererProfile(
+        handle="glimmer_odette",
+        home_biome="hollow",
+        fishing_level=4,
+        cloak_rgb=(92, 118, 208),
+        scarf_rgb=(238, 160, 226),
+        pack_rgb=(126, 94, 72),
+        hat_rgb=(74, 88, 164),
+        role="roamer",
+        waypoints=((_HX + 9.2, _HZ - 47.4), (_HX + 7.9, _HZ - 17.2), (_HX + 30.0, _HZ - 19.1), (_HX + 33.3, _HZ - 42.0)),
+        personality="zen",
+        gender="female",
+        hair_rgb=(236, 220, 206),
+        pants_rgb=(76, 72, 118),
+        hat_style="hood",
+        outfit_style="cloak",
+        pack_style="herb_basket",
+    ),
+    # --- Petrified Badlands (big-game tracker on the western flats) ---
+    WandererProfile(
+        handle="dusty_marisol",
+        home_biome="badlands",
+        fishing_level=3,
+        cloak_rgb=(204, 146, 92),
+        scarf_rgb=(72, 142, 132),
+        pack_rgb=(136, 92, 58),
+        hat_rgb=(172, 122, 74),
+        role="roamer",
+        waypoints=((_BX - 45.6, _BZ + 34.0), (_BX - 37.9, _BZ + 3.7), (_BX - 20.6, _BZ + 32.9), (_BX - 15.7, _BZ + 2.4)),
+        personality="hype",
+        gender="female",
+        hair_rgb=(46, 32, 26),
+        pants_rgb=(108, 80, 56),
+        hat_style="wide_brim",
+        outfit_style="vest",
+        pack_style="quiver",
+    ),
+    # --- Obsidian Caldera (ember-reading geomancer west of the keep) ---
+    WandererProfile(
+        handle="ember_idris",
+        home_biome="caldera",
+        fishing_level=3,
+        cloak_rgb=(152, 52, 44),
+        scarf_rgb=(248, 196, 92),
+        pack_rgb=(86, 66, 58),
+        hat_rgb=(72, 44, 48),
+        role="roamer",
+        waypoints=((_KLX - 35.1, _KLZ - 27.6), (_KLX - 10.9, _KLZ - 26.0), (_KLX - 35.0, _KLZ - 3.2), (_KLX - 12.9, _KLZ - 3.8)),
+        personality="zen",
+        gender="male",
+        hair_rgb=(32, 26, 28),
+        pants_rgb=(52, 44, 48),
+        hat_style="hood",
+        outfit_style="cloak",
+        pack_style="mining_pack",
+    ),
+    # --- Cinderstead (charcoal burner past the crater rim) ---
+    WandererProfile(
+        handle="ashen_tobias",
+        home_biome="cinderstead",
+        fishing_level=3,
+        cloak_rgb=(112, 108, 106),
+        scarf_rgb=(232, 108, 58),
+        pack_rgb=(84, 68, 54),
+        hat_rgb=(88, 84, 84),
+        role="roamer",
+        waypoints=((_CSX - 29.3, _CSZ - 26.0), (_CSX - 32.1, _CSZ - 6.5), (_CSX - 9.8, _CSZ - 2.0), (_CSX - 10.3, _CSZ - 29.9)),
+        personality="chill",
+        gender="male",
+        hair_rgb=(168, 160, 150),
+        pants_rgb=(60, 56, 54),
+        hat_style="beanie",
+        outfit_style="coat",
+        pack_style="bedroll_pack",
+    ),
+    # --- Alpine Snow Peaks (ridge trapper below the Star Sanctum) ---
+    WandererProfile(
+        handle="summit_kofi",
+        home_biome="alpine",
+        fishing_level=4,
+        cloak_rgb=(58, 112, 188),
+        scarf_rgb=(250, 206, 98),
+        pack_rgb=(122, 84, 58),
+        hat_rgb=(232, 238, 246),
+        role="roamer",
+        waypoints=((_AX + 36.8, _AZ + 5.8), (_AX + 31.8, _AZ + 32.2), (_AX + 9.2, _AZ + 30.8), (_AX + 10.5, _AZ + 10.5)),
+        personality="chill",
+        gender="male",
+        hair_rgb=(28, 24, 24),
+        pants_rgb=(58, 66, 92),
+        hat_style="beanie",
+        outfit_style="coat",
+        pack_style="quiver",
+    ),
+    # --- Dark Forest (woodcutter of the chapel road) ---
+    WandererProfile(
+        handle="thornwood_maeve",
+        home_biome="dark_forest",
+        fishing_level=4,
+        cloak_rgb=(122, 68, 54),
+        scarf_rgb=(172, 196, 96),
+        pack_rgb=(94, 64, 42),
+        hat_rgb=(86, 60, 44),
+        role="roamer",
+        waypoints=((_DFX - 47.4, _DFZ - 2.7), (_DFX - 68.5, _DFZ + 4.9), (_DFX - 47.2, _DFZ - 25.5), (_DFX - 71.8, _DFZ - 24.2)),
+        personality="chill",
+        gender="female",
+        hair_rgb=(44, 34, 32),
+        pants_rgb=(72, 60, 44),
+        hat_style="feather_cap",
+        outfit_style="tunic",
+        pack_style="bedroll_pack",
+    ),
+    # --- Red-Rock Mesa Canyon (sage gatherer of the western rim) ---
+    WandererProfile(
+        handle="canyon_yara",
+        home_biome="mesa",
+        fishing_level=3,
+        cloak_rgb=(216, 88, 62),
+        scarf_rgb=(82, 196, 186),
+        pack_rgb=(142, 98, 62),
+        hat_rgb=(202, 150, 88),
+        role="roamer",
+        waypoints=((-45.7, 8.8), (-26.0, 5.1), (-21.7, -22.0), (-42.6, -10.6)),
+        personality="zen",
+        gender="female",
+        hair_rgb=(38, 28, 26),
+        pants_rgb=(112, 72, 54),
+        hat_style="wide_brim",
+        outfit_style="poncho",
+        pack_style="herb_basket",
     ),
 )
 
@@ -963,6 +1182,13 @@ class SimulatedPlayer:
     gather_z: float = 0.0
     gather_label: str = ""
 
+    # Bestiary Cards with another explorer met on the trail (see `MMOSimulator._start_card_meeting`)
+    card_partner: "SimulatedPlayer | None" = field(default=None, repr=False, compare=False)
+    card_host: bool = False          # one of the pair runs the clock, settles the game and shows the crate
+    card_x: float = 0.0              # the crate between the two seats
+    card_z: float = 0.0
+    card_cooldown_until: float = 0.0
+
     # Overhead speech bubble & animated emote state
     speech_text: str = ""
     speech_until: float = 0.0
@@ -1015,6 +1241,7 @@ class MMOSimulator:
         self._recent_idle: list[str] = []
         self._remote_chat_cooldown: float = self.rng.uniform(38.0, 66.0)
         self._virtual_chat_cooldown: float = self.rng.uniform(60.0, 150.0)
+        self._card_scan_timer: float = 1.0
         self._last_local_pos: tuple[float, float] | None = None
         self._last_local_biome: str | None = None
         self.emergence: object | None = None
@@ -1081,6 +1308,9 @@ class MMOSimulator:
                 self._reset_nav_tracking(sp, tx, tz)
                 return
 
+        if not skip_current and self.rng.random() < VISIT_NEIGHBOR_CHANCE and self._try_visit_neighbor(sp):
+            return
+
         wps = sp.profile.waypoints
         n = len(wps)
         if n > 1:
@@ -1102,6 +1332,157 @@ class MMOSimulator:
         if sp.active_emote == "sit":
             sp.active_emote = None
         self._reset_nav_tracking(sp, tx, tz)
+
+    def _try_visit_neighbor(self, sp: SimulatedPlayer) -> bool:
+        """Stroll over to another explorer of the same biome (which is how neighbours come to meet)."""
+        near = [
+            o for o in self.players
+            if o is not sp and o.profile.home_biome == sp.profile.home_biome and self._free_for_cards(o)
+            and CARD_MEET_RADIUS < math.hypot(o.x - sp.x, o.z - sp.z) < VISIT_NEIGHBOR_RADIUS
+        ]
+        if not near:
+            return False
+        other = self.rng.choice(near)
+        tx, tz = self._snap_to_clear_ground(
+            other.x + self.rng.uniform(-2.0, 2.0), other.z + self.rng.uniform(-2.0, 2.0), radius=0.35
+        )
+        if self.world.sample_ground(tx, tz)[1]:
+            return False
+        sp.state = "roam"
+        sp.state_timer = 0.0
+        sp.state_duration = 22.0
+        if sp.active_emote == "sit":
+            sp.active_emote = None
+        self._reset_nav_tracking(sp, tx, tz)
+        return True
+
+    # --- Bestiary Cards on the trail --------------------------------------------------------------------------
+    def _free_for_cards(self, sp: SimulatedPlayer) -> bool:
+        """Out in the open with nothing better to do."""
+        return (
+            sp.state in ("roam", "idle") and sp.grounded and sp.active_emote is None and sp.card_partner is None
+            and not self._pulled_away(sp) and not sp.interact_held and self.elapsed >= sp.interact_hold_until
+        )
+
+    @staticmethod
+    def _pulled_away(sp: SimulatedPlayer) -> bool:
+        return bool(
+            sp.in_tavern or sp.event_away or sp.event_hold or sp.delving or sp.outpost_hold or sp.skirmish_timer > 0.0
+        )
+
+    def _scan_card_meetings(self, px: float, pz: float) -> None:
+        """Once a second: let two free explorers who meet near the player decide whether to play."""
+        near = [sp for sp in self.players if math.hypot(sp.x - px, sp.z - pz) <= 68.0 and not sp.in_tavern]
+        meets = getattr(self.emergence, "card_meets", None)
+        if meets is not None:
+            meets.note_onscreen(sp.profile.handle for sp in near)
+        for sp in self.players:  # called away mid-game (fort raid, boss party, undead): the seat is empty now
+            if sp.card_partner is not None and sp.state not in CARD_STATES:
+                sp.card_partner = None
+                sp.card_host = False
+        free = [sp for sp in near if self.elapsed >= sp.card_cooldown_until and self._free_for_cards(sp)]
+        for i, a in enumerate(free):
+            for b in free[i + 1:]:
+                if a.card_partner is not None or self.elapsed < a.card_cooldown_until:
+                    break
+                if b.card_partner is not None or self.elapsed < b.card_cooldown_until:
+                    continue
+                if math.hypot(a.x - b.x, a.z - b.z) > CARD_MEET_RADIUS:
+                    continue
+                if self.rng.random() < CARD_MEET_CHANCE and self._start_card_meeting(a, b):
+                    if math.hypot(a.x - px, a.z - pz) < 18.0 and self.elapsed >= a.quiet_until:
+                        self._say(a, self.rng.choice(_CARD_INVITE_LINES), duration=4.0, to_log=True)
+                else:
+                    for sp in (a, b):
+                        sp.card_cooldown_until = self.elapsed + self.rng.uniform(*CARD_REFUSE_COOLDOWN)
+
+    def _start_card_meeting(self, a: SimulatedPlayer, b: SimulatedPlayer) -> bool:
+        """Pick flat, dry, open ground between `a` and `b` and send both to their seats."""
+        base = math.atan2(b.x - a.x, b.z - a.z)
+        mx, mz = (a.x + b.x) * 0.5, (a.z + b.z) * 0.5
+        for ox, oz in ((0.0, 0.0), (1.5, 0.0), (-1.5, 0.0), (0.0, 1.5), (0.0, -1.5), (2.5, 2.5), (-2.5, -2.5)):
+            cx, cz = mx + ox, mz + oz
+            for turn in (0.0, 0.8, -0.8, 1.57):
+                dx, dz = math.sin(base + turn) * CARD_SEAT_OFFSET, math.cos(base + turn) * CARD_SEAT_OFFSET
+                spots = ((cx - dx, cz - dz), (cx, cz), (cx + dx, cz + dz))
+                heights = []
+                for x, z in spots:
+                    rx, rz = self.world.resolve_collisions(x, z, player_radius=0.36)
+                    gy, wet = self.world.sample_ground(x, z)
+                    if wet or math.hypot(rx - x, rz - z) > 0.02:
+                        break
+                    heights.append(gy)
+                if len(heights) < 3 or max(heights) - min(heights) > 0.16:
+                    continue
+                for sp, partner, seat in ((a, b, spots[0]), (b, a, spots[2])):
+                    sp.card_partner = partner
+                    sp.card_host = sp is a
+                    sp.card_x, sp.card_z = cx, cz
+                    sp.state = "card_walk"
+                    sp.state_timer = 0.0
+                    sp.state_duration = CARD_WALK_TIMEOUT
+                    self._reset_nav_tracking(sp, *seat)
+                return True
+        return False
+
+    def _leave_card_game(self, sp: SimulatedPlayer, cooldown: tuple[float, float] = CARD_REFUSE_COOLDOWN) -> None:
+        """Stand up and go back to roaming (also used when the other player was called away)."""
+        sp.card_partner = None
+        sp.card_host = False
+        sp.card_cooldown_until = self.elapsed + self.rng.uniform(*cooldown)
+        self._pick_roam_target(sp, skip_current=False)
+
+    def _update_card_player(self, sp: SimulatedPlayer, dt: float, local_px: float, local_pz: float) -> None:
+        """Walk to the seat, wait for the other player, then play until the host settles the game."""
+        partner = sp.card_partner
+        if (
+            partner is None or partner.card_partner is not sp or partner.state not in CARD_STATES
+            or self._pulled_away(partner)
+        ):
+            self._leave_card_game(sp)
+            return
+        if sp.state == "card_walk":
+            nav = self._step_toward(sp, sp.nav_x, sp.nav_z, 2.8, dt, 0.22, local_px, local_pz)
+            if nav == "arrived":
+                sp.state = "card_ready"
+                sp.state_timer = 0.0
+                sp.state_duration = CARD_WALK_TIMEOUT
+            elif nav == "stuck" or sp.state_timer >= sp.state_duration:
+                self._leave_card_game(sp)
+            return
+        # Seated: face the crate (a wave or bow to the player may have replaced the sitting pose for a moment).
+        sp.speed_ratio = 0.0
+        sp.facing_deg = math.degrees(math.atan2(sp.card_x - sp.x, sp.card_z - sp.z))
+        if sp.active_emote != "sit":
+            sp.active_emote = "sit"
+            sp.emote_timer = 0.0
+            sp.emote_duration = 0.0
+        if sp.state == "card_ready":
+            if sp.card_host and partner.state == "card_ready":
+                length = self.rng.uniform(*CARD_GAME_SECONDS)
+                for p in (sp, partner):
+                    p.state = "card_game"
+                    p.state_timer = 0.0
+                    p.state_duration = length
+            elif sp.state_timer >= sp.state_duration:
+                self._leave_card_game(sp)
+        elif sp.card_host and sp.state_timer >= sp.state_duration:
+            self._finish_card_game(sp, partner, local_px, local_pz)
+        elif sp.state_timer >= sp.state_duration + CARD_WALK_TIMEOUT:
+            self._leave_card_game(sp)  # the host never settled up
+
+    def _finish_card_game(self, a: SimulatedPlayer, b: SimulatedPlayer, px: float, pz: float) -> None:
+        em = self.emergence
+        if em is not None and getattr(em, "card_meets", None) is not None:
+            won = em.card_meets.play(em, a.profile.handle, b.profile.handle).winner
+        else:
+            won = self.rng.choice((a, b)).profile.handle
+        winner, loser = (a, b) if won == a.profile.handle else (b, a)
+        if math.hypot(a.x - px, a.z - pz) < 18.0:
+            speaker, pool = (winner, _CARD_WIN_LINES) if self.rng.random() < 0.65 else (loser, _CARD_LOSS_LINES)
+            self._say(speaker, self.rng.choice(pool), duration=4.2, to_log=True)
+        for sp in (a, b):
+            self._leave_card_game(sp, CARD_REMATCH_COOLDOWN)
 
     def _try_start_campfire_rest(self, sp: SimulatedPlayer, phase_name: str) -> bool:
         """Walk to a clear dry spot facing a nearby campfire to sit and warm up."""
@@ -1618,7 +1999,9 @@ class MMOSimulator:
 
         dt = min(dt, 0.05)
         for sp in self.players:
-            if sp.in_tavern or sp.event_hold or sp.event_away or sp.sit_progress > 1e-3:
+            if sp.in_tavern or sp.event_hold or sp.event_away:
+                continue
+            if sp.sit_progress > 1e-3 and sp.state not in CARD_STATES:
                 continue
             if sp.interact_held or self.elapsed < sp.interact_hold_until:
                 continue
@@ -1633,6 +2016,10 @@ class MMOSimulator:
                 continue
             sp.skirmish_timer = 0.5
             sp.active_emote = None
+            if sp.state in CARD_STATES:  # the undead break up a card game: on their feet at once
+                sp.state = "idle"
+                sp.state_timer = sp.state_duration
+                sp.sit_progress = 0.0
             if sp.state in ("fish_walk", "fish_wait", "fish_bite", "fish_caught"):
                 sp.state = "idle"
                 sp.state_timer = sp.state_duration
@@ -2204,6 +2591,11 @@ class MMOSimulator:
         self._last_local_pos = (local_px, local_pz)
         self._last_local_biome = local_biome
 
+        self._card_scan_timer -= dt
+        if self._card_scan_timer <= 0.0:
+            self._card_scan_timer = 1.0
+            self._scan_card_meetings(local_px, local_pz)
+
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
         delvers = self.emergence.living_dungeons.away_handles() if self.emergence is not None else frozenset()
         for idx, sp in enumerate(self.players):
@@ -2326,7 +2718,10 @@ class MMOSimulator:
                 continue
 
             # Behavior state transitions
-            if sp.state == "roam":
+            if sp.state in CARD_STATES:
+                self._update_card_player(sp, dt, local_px, local_pz)
+
+            elif sp.state == "roam":
                 spd = 2.6 if sp.profile.personality == "zen" else 3.3
                 nav_res = self._step_toward(sp, sp.nav_x, sp.nav_z, spd, dt, 0.65, local_px, local_pz)
                 if nav_res == "arrived":

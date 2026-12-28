@@ -70,6 +70,7 @@ from ui.npc_context_menu_ui import (
 from core.explorer_trade import (
     EXPLORER_INTERACT_RADIUS,
     ExplorerTradeSession,
+    explorer_level,
     find_nearby_explorer,
     pester_during_cooldown,
     roll_trade_initiation,
@@ -4012,9 +4013,7 @@ class MesaUrsinaApp:
 
     def _on_explorer_play_cards(self, sp) -> None:
         handle = str(getattr(getattr(sp, "profile", None), "handle", "Explorer"))
-        gear = getattr(sp, "gear", None)
-        lvl = int(getattr(getattr(gear, "progression", None), "level", 10) or 10)
-        self._start_card_match(f"explorer:{handle}", handle, level=lvl)
+        self._start_card_match(f"explorer:{handle}", handle, level=explorer_level(sp, default=10))
 
     def _maybe_drop_familiar(self, ev) -> None:
         """Very rarely a slain foe leaves a drop-only familiar charm: into the pack, or at its feet if full."""
@@ -4898,6 +4897,7 @@ class MesaUrsinaApp:
             sp,
             self.profile.inventory,
             self.profile.currency,
+            card_stock=self.profile.emergence.explorer_cards,
         )
         sp.interact_hold_until = self.mmo.elapsed + 60.0
         self._present_trade_session(session)

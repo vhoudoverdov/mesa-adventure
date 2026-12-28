@@ -1,4 +1,4 @@
-"""Real catalog gear, level and stats for the 24 on-screen explorers (`WANDERER_ROSTER`).
+"""Real catalog gear, level and stats for the on-screen explorers (`WANDERER_ROSTER`).
 
 Every explorer carries an actual `Inventory` + `CharacterProgression` exactly like a mercenary: the head / chest /
 legs armor and weapon (and optional shield) named in `EXPLORER_LOADOUTS` are real `ITEM_CATALOG` items, equipped
@@ -69,6 +69,9 @@ EXPLORER_LOADOUTS: dict[str, ExplorerLoadout] = {
     "caldera_nora": _c(head="cantors_silver_circlet", chest="astral_thread_mantle", weapon="emberthorn_wand"),
     "baker_marta": _c(head="pleated_linen_wimple", chest="linen_surplice", weapon="simple_wooden_staff"),
     "pine_lofi": _c(head="hammered_brass_circlet", chest="scholars_houppelande", weapon="rowan_ward_staff"),
+    "bog_barnaby": _c(head="novice_cloth_hood", chest="travelers_linen_shroud", feet="rope_soled_sandals", weapon="tidecaller_driftwood_staff"),
+    "glimmer_odette": _c(head="silver_wire_chaplet", chest="embroidered_chasuble", hands="silk_prayer_gloves", weapon="witch_hazel_seeker_rod"),
+    "ember_idris": _c(head="velvet_coronet", chest="canticles_vestment", feet="scholars_soft_shoes", weapon="powder_keg_blasting_rod"),
     # --- Leather: skullcaps/coifs, gambesons/brigandines, leggings + daggers, crossbow, rapier, seax ------------
     "mesa_milo": _l(head="padded_arming_cap", chest="rogues_fitted_doublet", legs="scouts_leather_leggings", weapon="twin_daggers"),
     "prairie_wren": _l(head="soft_leather_coif", chest="suede_scout_jerkin", legs="bards_soft_breeches", weapon="crossbow"),
@@ -79,6 +82,12 @@ EXPLORER_LOADOUTS: dict[str, ExplorerLoadout] = {
     "dock_gremlin": _l(head="rawhide_skullcap", chest="quilted_linen_aketon", legs="padded_leather_chausses", weapon="twin_daggers"),
     "coral_claire": _l(head="leather_brigandine_cap", chest="masterwork_brigandine", legs="brigandine_leggings", weapon="gale_cutter_rapier"),
     "wyrd_gideon": _l(head="rangers_leather_cowl", chest="rogues_fitted_doublet", legs="scouts_leather_leggings", weapon="twin_daggers"),
+    "tidepool_remy": _l(head="feathered_minstrel_cap", chest="cuir_bouilli_corslet", legs="cuir_bouilli_cuisses", feet="soft_deerskin_boots",
+                        weapon="gale_twin_dirks"),
+    "dusty_marisol": _l(head="banded_leather_cap", chest="jack_of_plates", legs="splinted_leather_trousers", hands="archers_shooting_gloves",
+                        weapon="horn_recurve_bow"),
+    "thornwood_maeve": _l(head="forestmans_hood", chest="forestmans_jerkin", legs="forestmans_breeches", feet="forestmans_boots",
+                          weapon="yew_hunting_bow"),
     # --- Fighters: mail / plate + swords, axe, hammer, shields -------------------------------------------------
     "sunset_sam": _f(head="iron_cervelliere", chest="iron_ring_byrnie", legs="iron_mail_chausses", weapon="arming_sword", offhand="umbo_linden_round_shield"),
     "iron_bram": _f(head="crusader_great_helm", chest="laced_lamellar_cuirass", legs="scale_plated_chausses", weapon="tundra_gothic_axe"),  # two-handed: no shield
@@ -92,6 +101,14 @@ EXPLORER_LOADOUTS: dict[str, ExplorerLoadout] = {
                        weapon="wardwrights_arming_sword", offhand="heraldic_azure_heater"),
     "watch_garrick": _f(head="armet_of_unbroken_valor", chest="aegis_plate_of_the_bastion", legs="greaves_of_the_unyielding_stride",
                         weapon="dawnbringer_longsword", offhand="suncrest_paladin_heater"),
+    "copper_dagna": _f(head="infantry_kettle_hat", chest="riveted_mail_hauberk", legs="hinged_steel_greaves", hands="splinted_iron_gloves",
+                       weapon="flanged_mace", offhand="steel_rondache", focus=("strength", "magic", "vitality")),
+    "ashen_tobias": _f(head="open_face_bascinet", chest="transitional_breastplate", legs="poleyn_guarded_leggings",
+                       feet="hobnailed_marching_boots", weapon="two_handed_mace", focus=("strength", "magic", "vitality")),
+    "summit_kofi": _f(head="gothic_sallet", chest="forged_steel_cuirass", legs="tasset_cuisse_harness", feet="frostwalker_sollerets",
+                      weapon="backsword", offhand="teardrop_kite_shield"),
+    "canyon_yara": _f(head="iron_cervelliere", chest="iron_scale_hauberk", legs="iron_mail_chausses", weapon="spatha",
+                      offhand="studded_oak_targe"),
 }
 
 _EQUIP_ORDER: tuple[str, ...] = ("chest", "head", "legs", "hands", "feet", "weapon", "offhand")

@@ -1,6 +1,6 @@
 """Named Explorer Careers & Visual Gear Upgrades (zero-GPU, engine-independent).
 
-Tracks persistent career milestones for the 24 named overworld explorers (`WANDERER_HANDLES`):
+Tracks persistent career milestones for the named overworld explorers (`WANDERER_HANDLES`):
   - `world_boss_kills`: victories in `WorldEventSim`
   - `delves_cleared`: dungeon clears credited to named explorers
   - `fish_records`: personal-best fishing records beaten
@@ -41,6 +41,10 @@ CAREER_UPGRADE_POOLS: dict[str, tuple[tuple[str, str], ...]] = {
         ("head", "storm_crested_sallet"),
     ),
 }
+
+
+# Explorers also play when they meet outdoors (`core/card_meets.py`), so the nickname takes a longer record to earn.
+CARDSHARP_WINS: int = 6
 
 
 def _crc(text: str) -> int:
@@ -197,7 +201,7 @@ class ExplorerCareerSim:
             return []
         c = self.get(handle)
         c.card_wins += 1
-        if c.card_wins >= 3 and not c.epithet:
+        if c.card_wins >= CARDSHARP_WINS and not c.epithet:
             c.epithet = "Cardsharp"
             self.revision += 1
             self._remember(f"{handle} has earned the nickname 'Cardsharp' at the card tables")

@@ -45,6 +45,7 @@ def _set_enabled(ent: Entity, vis: bool) -> None:
 WANDERER_SPAWN_RANGE: float = 66.0
 WANDERER_DESPAWN_RANGE: float = 92.0
 WANDERER_STREAM_PERIOD: float = 0.5
+CARD_BACK_RGBS: tuple[tuple[int, int, int], ...] = ((196, 62, 54), (58, 104, 186))  # the two players' cards
 
 
 class WandererVisual:
@@ -61,6 +62,9 @@ class WandererVisual:
         """Build one explorer's rig (limbs, clothing or catalog gear, sitting pose), nameplate and speech bubble."""
         self.sp = sim_player
         self._ui_root = ui_root
+        self._world_root = world_root
+        self._card_root = None       # crate + cards, built only while hosting a game
+        self._card_ents: list = []
         prof = sim_player.profile
         # Real catalog gear (head/chest/legs/weapon/shield) replaces the legacy hat + outfit silhouettes.
         self.gear = getattr(sim_player, "gear", None) or gear_for_handle(prof.handle)
@@ -567,6 +571,41 @@ class WandererVisual:
         self._gear_parts = batch_entity_group_by_parent(self._gear_parts)
         self._weapon_parts = batch_part_tuples_by_parent(self._weapon_parts)
 
+    def _update_card_table(self) -> None:
+        """Crate and a growing grid of Bestiary Cards between two explorers; drawn by the hosting player only."""
+        sp = self.sp
+        if not (sp.state == "card_game" and getattr(sp, "card_host", False)):
+            self._clear_card_table()
+            return
+        if self._card_root is None:
+            gy = self._card_ground_y()
+            yaw = math.degrees(math.atan2(sp.card_x - sp.x, sp.card_z - sp.z))
+            self._card_root = Entity(parent=self._world_root, position=(sp.card_x, gy, sp.card_z), rotation_y=yaw)
+            wood, dark = color.rgb32(142, 100, 62), color.rgb32(104, 70, 42)
+            for y, size, tint in ((0.12, (0.62, 0.36, 0.62), wood), (0.315, (0.70, 0.03, 0.70), dark)):
+                Entity(parent=self._card_root, model="cube", y=y, scale=size, color=tint, shader=lit_with_shadows_shader)
+            for i in range(9):
+                side = CARD_BACK_RGBS[i % 2]
+                self._card_ents.append(Entity(
+                    parent=self._card_root, model="cube", enabled=False, color=color.rgb32(*side),
+                    position=((i % 3 - 1) * 0.20, 0.336, (i // 3 - 1) * 0.21), scale=(0.14, 0.012, 0.17),
+                    shader=lit_with_shadows_shader,
+                ))
+        dealt = int(9.0 * min(1.0, sp.state_timer / max(1.0, sp.state_duration * 0.92)))
+        for i, slot in enumerate((4, 0, 8, 2, 6, 1, 7, 3, 5)):
+            _set_enabled(self._card_ents[slot], i < dealt)
+
+    def _card_ground_y(self) -> float:
+        from world.overworld_data import sample_terrain_height
+
+        return max(self.sp.ground_y, float(sample_terrain_height(self.sp.card_x, self.sp.card_z)))
+
+    def _clear_card_table(self) -> None:
+        if self._card_root is not None:
+            destroy(self._card_root)
+            self._card_root = None
+            self._card_ents = []
+
     def _clear_fish(self) -> None:
         if self._caught_fish is not None:
             destroy(self._caught_fish)
@@ -576,6 +615,7 @@ class WandererVisual:
     def destroy(self) -> None:
         """Tear down all 3D rig, shadow, fishing gear, and world-space plate entities cleanly."""
         self._clear_fish()
+        self._clear_card_table()
         if hasattr(self._ui_root, "remove_plate"):
             self._ui_root.remove_plate(self.plate)
         destroy(self.plate)
@@ -598,6 +638,7 @@ class WandererVisual:
             _set_enabled(self.root, False)
             _set_enabled(self.shadow, False)
             _set_enabled(self.fish_root, False)
+            self._clear_card_table()
             self._hide_ui_plates()
             return
         _set_enabled(self.root, True)
@@ -720,6 +761,8 @@ class WandererVisual:
                     self.root.setColorScale(0.76, 1.38, 0.82, 1.0)
                 else:
                     self.root.setColorScale(1.0, 1.0, 1.0, 1.0)
+
+        self._update_card_table()
 
         # 3D Fishing visuals
         is_fishing = sp.state in ("fish_wait", "fish_bite", "fish_caught")
@@ -1708,6 +1751,7 @@ class MMOVisuals:
                         _set_enabled(w.root, False)
                         _set_enabled(w.shadow, False)
                         _set_enabled(w.fish_root, False)
+                        w._clear_card_table()
                         w._hide_ui_plates()
                     continue
             w.update(time_s, self.sim.elapsed, show_ui=ui_visible)

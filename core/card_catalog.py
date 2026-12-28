@@ -16,7 +16,7 @@ from core.elements import Element
 
 HOLO_VALUE_MULTIPLIER: int = 25
 HOLO_CHANCE: float = 0.004  # 1 in 250 card drops (~15-35x rarer than profession shinies)
-EXPLORER_HOLO_CHANCE: float = 0.012  # 1.2% chance on level 25+ explorer card stashes (trading is the prime avenue)
+EXPLORER_HOLO_CHANCE: float = 0.012  # 1.2% per card explorers restock (`core/explorer_cards.py`) or a master duelist holds
 
 # Monster drops are rare treasures rather than a grindable faucet; trading & tavern matches are the primary avenue.
 RARITY_BASE_DROP_CHANCE: dict[str, float] = {
