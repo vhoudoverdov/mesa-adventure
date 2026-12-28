@@ -879,6 +879,70 @@ def bivouac_boxes() -> list[BoxSpec]:
     return boxes
 
 
+def _emit_signal_beacon(
+    boxes: list[BoxSpec],
+    *,
+    bx: float,
+    bz: float,
+    guild_id: str = "wayfarers",
+) -> None:
+    """Emit a tall stone-and-iron watchtower signal brazier beacon visible across the biome."""
+    primary_rgb, trim_rgb, _ = _guild_palette(guild_id)
+    # Stone base plinth + stepped collar (zero coplanar faces)
+    boxes.append(_spec((bx, 0.16, bz), (0.62, 0.56, 0.62), STONE_BASE))
+    boxes.append(_spec((bx, 0.52, bz), (0.46, 0.16, 0.46), STONE_QUOIN))
+    # Tall iron-banded signal mast rising to y = 5.95
+    boxes.append(_spec((bx, 3.28, bz), (0.18, 5.36, 0.18), TIMBER_DARK))
+    for band_y in (1.45, 2.85, 4.25, 5.45):
+        boxes.append(_spec((bx, band_y, bz), (0.24, 0.09, 0.24), IRON_DARK))
+    # Pennant tab beneath brazier
+    boxes.append(_spec((bx + 0.36, 5.05, bz), (0.50, 0.28, 0.04), primary_rgb))
+    boxes.append(_spec((bx + 0.64, 5.05, bz), (0.06, 0.22, 0.06), trim_rgb))
+    # Iron brazier bowl & glowing signal beacon flame (y = 5.96..6.86)
+    boxes.append(_spec((bx, 6.02, bz), (0.52, 0.12, 0.52), IRON_DARK))
+    for sx in (-0.28, 0.28):
+        boxes.append(_spec((bx + sx, 6.24, bz), (0.06, 0.32, 0.56), IRON_MID))
+    for sz in (-0.28, 0.28):
+        boxes.append(_spec((bx, 6.24, bz + sz), (0.48, 0.32, 0.06), IRON_MID))
+    boxes.append(_spec((bx, 6.20, bz), (0.38, 0.18, 0.38), EMBER_BED, emissive=True, fx_tag="ember"))
+    boxes.append(_spec((bx, 6.52, bz), (0.30, 0.44, 0.30), FLAME_OUTER, emissive=True, fx_tag="flame"))
+    boxes.append(_spec((bx, 6.72, bz), (0.16, 0.30, 0.16), FLAME_CORE, emissive=True, fx_tag="flame"))
+
+
+def _emit_fort_warden(
+    boxes: list[BoxSpec],
+    *,
+    wx: float,
+    wz: float,
+    guild_id: str = "wayfarers",
+) -> None:
+    """Emit a standing guild-armored Frontier Warden sentinel with kettle helm & planted halberd (zero Z-fighting)."""
+    primary_rgb, trim_rgb, dark_rgb = _guild_palette(guild_id)
+    skin = (224, 184, 148)
+    # Boots & greaves (strictly separated left/right legs)
+    for lx in (-0.11, 0.11):
+        boxes.append(_spec((wx + lx, 0.11, wz), (0.14, 0.22, 0.20), IRON_DARK))
+        boxes.append(_spec((wx + lx, 0.38, wz), (0.12, 0.32, 0.14), IRON_MID))
+    # Guild tabard torso + leather belt + brass buckle
+    boxes.append(_spec((wx, 0.84, wz), (0.40, 0.58, 0.24), primary_rgb))
+    boxes.append(_spec((wx, 0.62, wz), (0.44, 0.08, 0.28), LEATHER_BROWN))
+    boxes.append(_spec((wx, 0.62, wz - 0.155), (0.12, 0.10, 0.04), trim_rgb))
+    # Pauldrons & arms
+    for sx in (-1.0, 1.0):
+        boxes.append(_spec((wx + sx * 0.27, 1.08, wz), (0.14, 0.14, 0.22), IRON_MID))
+        boxes.append(_spec((wx + sx * 0.27, 0.80, wz), (0.11, 0.40, 0.13), dark_rgb))
+    # Head, iron kettle helm & guild crest plume
+    boxes.append(_spec((wx, 1.28, wz), (0.24, 0.24, 0.24), skin))
+    boxes.append(_spec((wx, 1.44, wz), (0.34, 0.08, 0.34), IRON_MID))
+    boxes.append(_spec((wx, 1.54, wz), (0.26, 0.12, 0.26), IRON_DARK))
+    boxes.append(_spec((wx, 1.66, wz), (0.06, 0.12, 0.20), primary_rgb))
+    # Tall planted steel halberd beside right hand (`wx + 0.40`)
+    hx = wx + 0.40
+    boxes.append(_spec((hx, 1.08, wz - 0.04), (0.05, 2.16, 0.05), TIMBER_DARK))
+    boxes.append(_spec((hx + 0.11, 1.98, wz - 0.04), (0.16, 0.30, 0.04), STEEL_BRIGHT))
+    boxes.append(_spec((hx, 2.26, wz - 0.04), (0.07, 0.20, 0.07), STEEL_BRIGHT))
+
+
 def waystation_boxes(sponsor_guild: str = "wayfarers") -> list[BoxSpec]:
     """Stage 2: Fortified Guild Waystation — masonry plinth, timber watchtower, palisade, guild standard & cart."""
     boxes: list[BoxSpec] = []
@@ -951,8 +1015,9 @@ def waystation_boxes(sponsor_guild: str = "wayfarers") -> list[BoxSpec]:
     boxes.append(_spec((wx - post_dx, 2.74, wz - post_dz - 0.38), (0.16, 0.22, 0.16), LANTERN_GLOW, emissive=True))
     boxes.append(_spec((wx - post_dx, 2.88, wz - post_dz - 0.38), (0.22, 0.05, 0.22), BRASS))
 
-    # Towering Guild Standard (`wx + 1.46, wz - 1.12` cleanly outside plinth ashlar & eave beam)
-    _emit_guild_banner(boxes, guild_id=sponsor_guild, px=wx + 1.46, pz=wz - 1.12, base_y=0.0, pole_h=3.20)
+    # Towering Guild Standard (`wx + 1.46, wz - 1.12` cleanly outside plinth ashlar & eave beam) + Guild Warden!
+    _emit_guild_banner(boxes, guild_id=sponsor_guild, px=wx + 1.46, pz=wz - 1.12, base_y=0.0, pole_h=3.85)
+    _emit_fort_warden(boxes, wx=-2.85, wz=-0.75, guild_id=sponsor_guild)
 
     # East Apron `(2.05, 0.62)`: Two-Wheel Supply Handcart & Hooped Barrels
     cx_e, cz_e = 2.05, 0.62
@@ -1080,7 +1145,10 @@ def thriving_post_boxes(sponsor_guild: str = "wayfarers") -> list[BoxSpec]:
     _emit_guild_emblem_z(
         boxes, guild_id=sponsor_guild, cx=px - 0.80, cy=1.86, z_face=sh_z - 0.02, normal_sign=-1.0, trim_rgb=trim_rgb, scale=0.80
     )
-    _emit_guild_banner(boxes, guild_id=sponsor_guild, px=px + 1.86, pz=pz - 1.62, base_y=0.0, pole_h=3.45)
+    _emit_guild_banner(boxes, guild_id=sponsor_guild, px=px + 1.86, pz=pz - 1.62, base_y=0.0, pole_h=5.20)
+    # Tall Iron Signal Beacon Brazier (`-2.84, 1.10`) visible across the biome + Guild Warden sentinel!
+    _emit_signal_beacon(boxes, bx=-2.84, bz=1.10, guild_id=sponsor_guild)
+    _emit_fort_warden(boxes, wx=-2.85, wz=-0.75, guild_id=sponsor_guild)
 
     # Bespoke Guild-Signature Trade Workshop on East Apron `(2.22, 0.62)`!
     _emit_guild_trade_workshop(boxes, sponsor_guild or "wayfarers")
@@ -1123,7 +1191,7 @@ def sacked_boxes(former_guild: str = "") -> list[BoxSpec]:
     boxes.append(_spec((rx + 0.36, by + 0.018, rz - 0.78), (0.62, 0.036, 0.38), fallen_rgb))
     boxes.append(_spec((rx + 0.32, by + 0.064, rz - 0.96), (1.24, 0.05, 0.05), TIMBER_DARK, rot=(0.0, 12.0, 0.0)))
 
-    # Seven staggered translucent rising smoke wisps (`smoke_0..smoke_6`, animated like `cooking_visuals.py` steam)
+    # Rising smoke wisps + tall distant smoke column (`smoke_0..smoke_11`) visible across the biome
     wisp_specs = (
         (-0.48, 0.62, 0.14, 0.12, 0.54, SMOKE_DARK),
         (0.16, 0.88, -0.18, 0.14, 0.58, ASH_GREY),
@@ -1132,6 +1200,11 @@ def sacked_boxes(former_guild: str = "") -> list[BoxSpec]:
         (-0.34, 1.68, -0.12, 0.12, 0.52, ASH_GREY),
         (0.04, 1.94, 0.04, 0.15, 0.60, (108, 100, 98)),
         (-0.08, 2.20, -0.22, 0.11, 0.48, SMOKE_DARK),
+        (0.08, 3.15, 0.06, 0.38, 0.66, (54, 52, 58)),
+        (-0.14, 4.25, -0.08, 0.48, 0.76, (66, 64, 70)),
+        (0.22, 5.45, 0.12, 0.56, 0.82, (78, 76, 82)),
+        (-0.18, 6.68, -0.10, 0.64, 0.86, (90, 88, 94)),
+        (0.26, 7.92, 0.14, 0.72, 0.88, (102, 100, 106)),
     )
     for w_i, (wx_o, wy_o, wz_o, ww, wh, wrgb) in enumerate(wisp_specs):
         boxes.append(_spec((rx + wx_o, by + wy_o, rz + wz_o), (ww, wh, ww), wrgb, emissive=True, fx_tag=f"smoke_{w_i}"))
@@ -1151,16 +1224,206 @@ def sacked_boxes(former_guild: str = "") -> list[BoxSpec]:
     return boxes
 
 
-def outpost_stage_boxes(stage: str, sponsor_guild: str = "") -> list[BoxSpec]:
-    """Build pure `BoxSpec` list for `(stage, sponsor_guild)` — used by both Ursina and headless coplanar audits."""
+def _emit_explorer_east_watchtower(boxes: list[BoxSpec], *, cx: float, cz: float, guild_id: str) -> None:
+    """Modular Explorer T3+ 2nd Archer Watchtower with raised parapet, pitched roof & guild shield."""
+    primary_rgb, trim_rgb, _ = _guild_palette(guild_id)
+    # Stone plinth (`y in [-0.36, 0.36]`)
+    boxes.append(_spec((cx, 0.0, cz), (1.42, 0.72, 1.32), STONE_BASE))
+    boxes.append(_spec((cx, 0.40, cz), (1.50, 0.08, 1.40), TIMBER_MID))
+    # 4 corner timber posts (`y in [0.44, 2.74]`)
+    for sx in (-0.56, 0.56):
+        for sz in (-0.50, 0.50):
+            boxes.append(_spec((cx + sx, 1.59, cz + sz), (0.14, 2.30, 0.14), TIMBER_DARK))
+    # Elevated archer deck (`y in [1.80, 1.90]`) & 4 breastwork rails cleanly between posts
+    boxes.append(_spec((cx, 1.85, cz), (1.36, 0.10, 1.26), TIMBER_WARM))
+    for sz in (-0.50, 0.50):
+        boxes.append(_spec((cx, 2.12, cz + sz), (0.94, 0.40, 0.08), TIMBER_MID))
+    for sx in (-0.56, 0.56):
+        boxes.append(_spec((cx + sx, 2.12, cz), (0.08, 0.40, 0.82), TIMBER_MID))
+    # Guild shield mounted proud on South (`-Z`) parapet
+    boxes.append(_spec((cx, 2.14, cz - 0.58), (0.38, 0.42, 0.04), primary_rgb))
+    boxes.append(_spec((cx, 2.14, cz - 0.62), (0.18, 0.18, 0.03), trim_rgb))
+    # Compact pitched shingle roof (`eave_y = 2.78`)
+    boxes.append(_spec((cx, 2.78, cz - 0.50), (1.46, 0.10, 0.12), TIMBER_DARK))
+    boxes.append(_spec((cx, 2.78, cz + 0.50), (1.46, 0.10, 0.12), TIMBER_DARK))
+    _emit_shingled_gable_roof(
+        boxes, cx=cx, cz=cz, eave_y=2.84, span_x=1.64, half_span_z=0.72,
+        pitch_deg=26.0, courses=2, cols=3, seed_tag=f"ewt_{guild_id}"
+    )
+
+
+def _emit_explorer_barracks_forge(boxes: list[BoxSpec], *, cx: float, cz: float, guild_id: str) -> None:
+    """Modular Explorer T4+ Frontier Barracks Hut & Field Forge hearth on West-North flank."""
+    primary_rgb, _, _ = _guild_palette(guild_id)
+    # Flagstone foundation (`y in [-0.36, 0.22]`)
+    boxes.append(_spec((cx, -0.07, cz), (1.52, 0.58, 1.34), STONE_BASE))
+    boxes.append(_spec((cx, 0.25, cz), (1.42, 0.06, 1.24), STONE_CURB))
+    # Timber-framed barracks walls (`y in [0.28, 1.72]`, cleanly between corner posts `cx ± 0.52`, `cz ± 0.40`)
+    boxes.append(_spec((cx, 1.00, cz + 0.46), (1.02, 1.44, 0.12), TIMBER_MID))
+    boxes.append(_spec((cx - 0.58, 1.00, cz), (0.12, 1.44, 0.78), TIMBER_MID))
+    boxes.append(_spec((cx + 0.58, 1.00, cz), (0.12, 1.44, 0.78), TIMBER_MID))
+    for sx in (-0.60, 0.60):
+        for sz in (-0.48, 0.48):
+            boxes.append(_spec((cx + sx, 1.04, cz + sz), (0.16, 1.52, 0.16), TIMBER_DARK))
+    # Glowing field forge firebox & iron anvil inside open South bay
+    boxes.append(_spec((cx - 0.22, 0.60, cz + 0.06), (0.48, 0.64, 0.44), STONE_CHAR))
+    boxes.append(_spec((cx - 0.22, 0.96, cz + 0.06), (0.34, 0.08, 0.30), EMBER_BED, emissive=True, fx_tag="ember"))
+    boxes.append(_spec((cx + 0.26, 0.52, cz - 0.04), (0.28, 0.48, 0.24), IRON_DARK))
+    boxes.append(_spec((cx + 0.26, 0.80, cz - 0.04), (0.38, 0.08, 0.20), STEEL_BRIGHT))
+    # Guild pennant over doorway
+    boxes.append(_spec((cx, 1.62, cz - 0.56), (0.42, 0.24, 0.04), primary_rgb))
+    # Pitched slate roof
+    _emit_shingled_gable_roof(
+        boxes, cx=cx, cz=cz, eave_y=1.82, span_x=1.68, half_span_z=0.72,
+        pitch_deg=25.0, sub_rgb=SLATE_SUB, tile_rgb=SLATE_BASE, courses=2, cols=3, seed_tag=f"bfg_{guild_id}"
+    )
+
+
+def _emit_explorer_citadel_keep(boxes: list[BoxSpec], *, cx: float, cz: float, guild_id: str) -> None:
+    """Modular Explorer T5 Regional Citadel Keep — tall crenellated ashlar tower with beacon crown."""
+    primary_rgb, trim_rgb, _ = _guild_palette(guild_id)
+    kw, kd = 2.30, 1.32
+    # Heavy ashlar tower core (`y in [-0.36, 4.44]`)
+    boxes.append(_spec((cx, 2.04, cz), (kw, 4.80, kd), MORTAR_DARK))
+    _emit_corner_quoins(boxes, cx=cx, cz=cz, width=kw, depth=kd, y0=0.08, y1=4.36, rows=6)
+    _emit_ashlar_wall_z(boxes, cx=cx, z_outer=cz - kd * 0.5, normal_sign=-1.0, width=kw, y0=0.08, y1=4.36, rows=6, cols=3, seed_tag="keep_fz")
+    _emit_ashlar_wall_z(boxes, cx=cx, z_outer=cz + kd * 0.5, normal_sign=1.0, width=kw, y0=0.08, y1=4.36, rows=6, cols=3, seed_tag="keep_bz")
+    _emit_ashlar_wall_x(boxes, x_outer=cx - kw * 0.5, cz=cz, normal_sign=-1.0, depth=kd, y0=0.08, y1=4.36, rows=6, cols=2, seed_tag="keep_lx")
+    _emit_ashlar_wall_x(boxes, x_outer=cx + kw * 0.5, cz=cz, normal_sign=1.0, depth=kd, y0=0.08, y1=4.36, rows=6, cols=2, seed_tag="keep_rx")
+    # Glowing upper lancet windows on South face
+    for ox in (-0.54, 0.54):
+        boxes.append(_spec((cx + ox, 3.20, cz - kd * 0.5 - 0.055), (0.34, 0.72, 0.05), STONE_QUOIN))
+        boxes.append(_spec((cx + ox, 3.20, cz - kd * 0.5 - 0.095), (0.20, 0.52, 0.04), LANTERN_GLOW, emissive=True))
+    # Proud stone battlement cornice (`y in [4.44, 4.66]`)
+    boxes.append(_spec((cx, 4.55, cz), (kw + 0.24, 0.22, kd + 0.24), STONE_QUOIN))
+    # Crenellated merlons around parapet (`y in [4.66, 5.14]`)
+    for mx in (-0.98, -0.32, 0.32, 0.98):
+        for mz in (-0.64, 0.64):
+            boxes.append(_spec((cx + mx, 4.90, cz + mz), (0.36, 0.48, 0.22), STONE_CURB))
+    # Crown guild crest banner & elevated glowing beacon spire (`y in [4.66, 6.28]`)
+    boxes.append(_spec((cx, 5.16, cz), (0.64, 1.00, 0.64), STONE_BASE))
+    boxes.append(_spec((cx, 5.74, cz), (0.78, 0.16, 0.78), IRON_DARK))
+    boxes.append(_spec((cx, 6.02, cz), (0.44, 0.40, 0.44), FLAME_OUTER, emissive=True, fx_tag="flame_outer"))
+    boxes.append(_spec((cx, 6.05, cz), (0.26, 0.28, 0.26), FLAME_CORE, emissive=True, fx_tag="flame_core"))
+    # Guild heraldic shield on keep breast
+    sh_z = cz - kd * 0.5 - 0.06
+    boxes.append(_spec((cx, 2.20, sh_z), (0.64, 0.76, 0.05), primary_rgb))
+    _emit_guild_emblem_z(boxes, guild_id=guild_id, cx=cx, cy=2.20, z_face=sh_z - 0.025, normal_sign=-1.0, trim_rgb=trim_rgb, scale=0.95)
+
+
+def _emit_monster_lookout_perch(boxes: list[BoxSpec], *, cx: float, cz: float) -> None:
+    """Modular Monster T2+ Barbaric Lookout Perch & Hex Totem on West flank."""
+    # Jagged crooked timber stilts (`y in [-0.28, 2.52]`)
+    for sx in (-0.42, 0.42):
+        for sz in (-0.38, 0.38):
+            boxes.append(_spec((cx + sx, 1.12, cz + sz), (0.14, 2.80, 0.14), TIMBER_CHAR))
+    # Crude lashed slat platform (`y in [1.92, 2.04]`)
+    boxes.append(_spec((cx, 1.98, cz), (1.16, 0.12, 1.08), TIMBER_DARK))
+    # Spiked bone-and-timber front breastwork + crimson war-rag
+    for sx in (-0.40, 0.0, 0.40):
+        boxes.append(_spec((cx + sx, 2.48, cz - 0.46), (0.12, 0.88, 0.12), TIMBER_MID))
+        boxes.append(_spec((cx + sx, 2.98, cz - 0.46), (0.08, 0.12, 0.08), BONE_PALE))
+    boxes.append(_spec((cx, 2.34, cz - 0.56), (0.62, 0.48, 0.04), RAIDER_CRIMSON))
+    # Tall hex skull totem pole rising to `y ≈ 3.85`
+    boxes.append(_spec((cx + 0.42, 3.12, cz + 0.38), (0.12, 1.20, 0.12), TIMBER_DARK))
+    boxes.append(_spec((cx + 0.42, 3.84, cz + 0.38), (0.28, 0.24, 0.26), BONE_PALE))
+    boxes.append(_spec((cx + 0.42, 3.84, cz + 0.22), (0.14, 0.08, 0.04), EMBER_BED, emissive=True))
+
+
+def _emit_monster_beast_pen(boxes: list[BoxSpec], *, cx: float, cz: float) -> None:
+    """Modular Monster T3+ Spiked Beast Pen & War-Horn Tower on East-North flank."""
+    # Mud-and-charred floor pad
+    boxes.append(_spec((cx, -0.06, cz), (1.56, 0.24, 1.36), STONE_CHAR))
+    # Sharpened stake stockade walls (`y in [0.06, 1.56]`)
+    for sx in (-0.66, -0.34, 0.0, 0.34, 0.66):
+        boxes.append(_spec((cx + sx, 0.82, cz + 0.58), (0.13, 1.52, 0.13), TIMBER_CHAR))
+    for sz in (-0.42, 0.0, 0.42):
+        boxes.append(_spec((cx - 0.66, 0.78, cz + sz), (0.13, 1.44, 0.13), TIMBER_DARK))
+        boxes.append(_spec((cx + 0.66, 0.78, cz + sz), (0.13, 1.44, 0.13), TIMBER_DARK))
+    # Iron cage bars across front + bone trophy rack
+    for sx in (-0.44, -0.14, 0.14, 0.44):
+        boxes.append(_spec((cx + sx, 0.74, cz - 0.58), (0.07, 1.36, 0.07), IRON_DARK))
+    boxes.append(_spec((cx, 1.46, cz - 0.58), (1.38, 0.10, 0.12), TIMBER_MID))
+    # Tall bone War-Horn pole on rear corner (`y up to 3.60`)
+    boxes.append(_spec((cx + 0.56, 2.38, cz + 0.48), (0.14, 1.64, 0.14), TIMBER_CHAR))
+    boxes.append(_spec((cx + 0.38, 3.06, cz + 0.48), (0.44, 0.18, 0.18), BONE_AGED, rot=(0.0, 0.0, 18.0)))
+    boxes.append(_spec((cx + 0.56, 3.30, cz + 0.48), (0.24, 0.20, 0.24), RAIDER_CRIMSON))
+
+
+def _emit_monster_blood_altar(boxes: list[BoxSpec], *, cx: float, cz: float) -> None:
+    """Modular Monster T4+ Blood Forge & Shaman Altar with glowing hex braziers."""
+    # Stepped obsidian-charred dais
+    boxes.append(_spec((cx, 0.02, cz), (1.22, 0.36, 1.06), SOOT_BLACK))
+    boxes.append(_spec((cx, 0.30, cz), (0.94, 0.20, 0.80), STONE_CHAR))
+    # Blood-iron altar slab & glowing crimson rune core
+    boxes.append(_spec((cx, 0.74, cz), (0.64, 0.68, 0.48), IRON_DARK))
+    boxes.append(_spec((cx, 1.14, cz), (0.76, 0.12, 0.58), IRON_MID))
+    boxes.append(_spec((cx, 1.24, cz), (0.42, 0.08, 0.32), EMBER_BED, emissive=True, fx_tag="ember"))
+    # Twin horned ritual pillars with burning shaman flames
+    for sx in (-0.48, 0.48):
+        boxes.append(_spec((cx + sx, 1.08, cz + 0.28), (0.16, 1.36, 0.16), STONE_CHAR))
+        boxes.append(_spec((cx + sx, 1.88, cz + 0.28), (0.20, 0.24, 0.20), FLAME_OUTER, emissive=True, fx_tag="flame_outer"))
+        boxes.append(_spec((cx + sx, 1.90, cz + 0.28), (0.11, 0.14, 0.11), FLAME_CORE, emissive=True, fx_tag="flame_core"))
+
+
+def _emit_monster_dread_bastion(boxes: list[BoxSpec], *, cx: float, cz: float) -> None:
+    """Modular Monster T5 Warlord's Dread Bastion — looming spiked iron & bone fortress keep."""
+    kw, kd = 2.48, 1.44
+    # Brutal dark-iron & blackened stone bastion core (`y in [-0.36, 4.16]`)
+    boxes.append(_spec((cx, 1.90, cz), (kw, 4.52, kd), STONE_CHAR))
+    # Heavy vertical iron rib buttresses on front & back (`±Z` proud)
+    for ox in (-0.98, -0.32, 0.32, 0.98):
+        boxes.append(_spec((cx + ox, 2.02, cz - kd * 0.5 - 0.08), (0.22, 4.12, 0.16), IRON_DARK))
+        boxes.append(_spec((cx + ox, 2.02, cz + kd * 0.5 + 0.08), (0.22, 4.12, 0.16), IRON_DARK))
+    # Glowing crimson slit eyes / furnace grate on bastion face
+    for ox in (-0.64, 0.64):
+        boxes.append(_spec((cx + ox, 3.06, cz - kd * 0.5 - 0.06), (0.36, 0.48, 0.06), EMBER_BED, emissive=True))
+    # Huge crimson war-banner hanging between ribs
+    boxes.append(_spec((cx, 2.12, cz - kd * 0.5 - 0.06), (0.54, 1.48, 0.04), RAIDER_CRIMSON))
+    boxes.append(_spec((cx, 2.34, cz - kd * 0.5 - 0.10), (0.28, 0.30, 0.04), BONE_PALE))
+    # Spiked battlement parapet (`y in [4.16, 4.44]`) & jagged corner horns (`y up to 5.44`)
+    boxes.append(_spec((cx, 4.30, cz), (kw + 0.28, 0.28, kd + 0.28), IRON_DARK))
+    for sx in (-1.18, 0.0, 1.18):
+        for sz in (-0.68, 0.68):
+            boxes.append(_spec((cx + sx, 4.86, cz + sz), (0.26, 0.84, 0.24), IRON_MID))
+            boxes.append(_spec((cx + sx, 5.42, cz + sz), (0.14, 0.28, 0.14), BONE_PALE))
+    # Crown Dread Brazier (`y in [4.44, 5.88]`)
+    boxes.append(_spec((cx, 4.86, cz), (0.78, 0.84, 0.78), IRON_DARK))
+    boxes.append(_spec((cx, 5.54, cz), (0.52, 0.52, 0.52), FLAME_OUTER, emissive=True, fx_tag="flame_outer"))
+    boxes.append(_spec((cx, 5.58, cz), (0.30, 0.34, 0.30), FLAME_CORE, emissive=True, fx_tag="flame_core"))
+
+
+def outpost_stage_boxes(stage: str, sponsor_guild: str = "", tier: int = 1) -> list[BoxSpec]:
+    """Build pure `BoxSpec` list for `(stage, sponsor_guild, tier)` — used by both Ursina and headless audits."""
+    t = max(1, min(5, int(tier)))
     if stage == "raider_camp":
-        return raider_camp_boxes()
+        boxes = raider_camp_boxes()
+        if t >= 2:
+            _emit_monster_lookout_perch(boxes, cx=-2.85, cz=1.45)
+        if t >= 3:
+            _emit_monster_beast_pen(boxes, cx=2.55, cz=2.25)
+        if t >= 4:
+            _emit_monster_blood_altar(boxes, cx=-2.95, cz=-0.30)
+        if t >= 5:
+            _emit_monster_dread_bastion(boxes, cx=-0.45, cz=3.05)
+        return boxes
     if stage == "bivouac":
         return bivouac_boxes()
     if stage == "waystation":
-        return waystation_boxes(sponsor_guild or "wayfarers")
+        guild = sponsor_guild or "wayfarers"
+        boxes = waystation_boxes(guild)
+        if t >= 3:
+            _emit_explorer_east_watchtower(boxes, cx=2.35, cz=2.55, guild_id=guild)
+        return boxes
     if stage == "thriving_post":
-        return thriving_post_boxes(sponsor_guild or "wayfarers")
+        guild = sponsor_guild or "wayfarers"
+        boxes = thriving_post_boxes(guild)
+        if t >= 4:
+            _emit_explorer_east_watchtower(boxes, cx=2.35, cz=2.55, guild_id=guild)
+            _emit_explorer_barracks_forge(boxes, cx=-3.35, cz=2.35, guild_id=guild)
+        if t >= 5:
+            _emit_explorer_citadel_keep(boxes, cx=-0.62, cz=3.15, guild_id=guild)
+        return boxes
     if stage == "sacked":
         return sacked_boxes(sponsor_guild)
     return bivouac_boxes()
@@ -1187,7 +1450,7 @@ class FrontierOutpostsVisual:
         self._height_fn = height_fn
         self._roots: dict[str, Any] = {}
         self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in OUTPOST_SITES}
-        self._active_keys: dict[str, tuple[str, str]] = {}
+        self._active_keys: dict[str, tuple[str, str, int]] = {}
         self._in_range: dict[str, bool] = {s.site_id: True for s in OUTPOST_SITES}
         self._fx_nodes: dict[
             str, list[tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]]
@@ -1212,7 +1475,7 @@ class FrontierOutpostsVisual:
                 ch.enabled = False
             _bulk_destroy_subtree_entities(children, recursive=True)
 
-    def _build_site_stage(self, site_id: str, stage: str, sponsor_guild: str) -> None:
+    def _build_site_stage(self, site_id: str, stage: str, sponsor_guild: str, tier: int = 1) -> None:
         from ursina import Entity, application, color
         from ursina.shaders import lit_with_shadows_shader, unlit_shader
         from world.mesh_utils import batch_static_bucket
@@ -1225,7 +1488,7 @@ class FrontierOutpostsVisual:
             tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]
         ] = []
 
-        for pos, scale, rgb, rot, emissive, fx_tag in outpost_stage_boxes(stage, sponsor_guild):
+        for pos, scale, rgb, rot, emissive, fx_tag in outpost_stage_boxes(stage, sponsor_guild, tier):
             if emissive and (fx_tag in ("flame_outer", "flame_core") or fx_tag.startswith("smoke_")):
                 is_smoke = fx_tag.startswith("smoke_")
                 if is_smoke:
@@ -1274,13 +1537,14 @@ class FrontierOutpostsVisual:
             if getattr(static_unlit_bucket, "children", None):
                 batch_static_bucket(static_unlit_bucket, emissive=True, name=f"outpost_unlit_{site_id}")
 
-    def sync(self, snapshot: Mapping[str, tuple[str, str]]) -> None:
-        """Rebuild only those outposts whose `(stage, sponsor_guild)` changed."""
+    def sync(self, snapshot: Mapping[str, tuple[Any, ...]]) -> None:
+        """Rebuild only those outposts whose `(stage, sponsor_guild, tier)` changed."""
         for sid, root in self._roots.items():
-            want_key = snapshot.get(sid, ("bivouac", ""))
+            raw = snapshot.get(sid, ("bivouac", "", 1))
+            want_key = (str(raw[0]), str(raw[1]) if len(raw) >= 2 else "", int(raw[2]) if len(raw) >= 3 else 1)
             if self._active_keys.get(sid) != want_key:
                 self._active_keys[sid] = want_key
-                self._build_site_stage(sid, want_key[0], want_key[1])
+                self._build_site_stage(sid, want_key[0], want_key[1], want_key[2])
             want_enabled = self._in_range.get(sid, True)
             if root.enabled != want_enabled:
                 root.enabled = want_enabled

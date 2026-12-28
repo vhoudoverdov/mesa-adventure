@@ -205,15 +205,10 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         ok_good, _, _ = self.world.validate_camp_spot(12.0, -4.0, player_positions=[(0.0, 0.0)])
         self.assertTrue(ok_good)
 
-        # Persists player_camps cleanly in save.json
+        # Player camps are no longer persisted/tracked in save.json
         prof = PlayerProfile()
-        prof.player_camps.append({"x": 12.0, "z": -4.0, "yaw_deg": 45.0})
-        with tempfile.TemporaryDirectory() as tmp:
-            p = Path(tmp) / "save.json"
-            self.assertTrue(save_profile(prof, p))
-            loaded = load_profile(p)
-            self.assertEqual(len(loaded.player_camps), 1)
-            self.assertAlmostEqual(loaded.player_camps[0]["x"], 12.0)
+        self.assertFalse(hasattr(prof, "player_camps"))
+        self.assertNotIn("player_camps", prof.to_dict())
 
     def test_crisp_hd_only_no_pixel_presets(self) -> None:
         self.assertFalse(hasattr(atmosphere, "PIXEL_MODES"))
@@ -345,29 +340,6 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         d2 = TombDungeon.generate(num_rooms=25, seed=99)
         self.assertTrue(d2.has_compass)
         self.assertIsNone(d2.compass_room_id)
-
-    def test_camp_unattended_decay_after_six_game_hours(self) -> None:
-        prof = PlayerProfile()
-        prof.player_camps.append({"x": 10.0, "z": 10.0, "yaw_deg": 0.0, "unattended_hours": 0.0})
-
-        # While player stays near the camp (<= 18 units), unattended_hours stays 0 and camp never expires
-        self.assertEqual(prof.tick_camps(4.0, 12.0, 12.0, in_overworld=True), [])
-        self.assertEqual(prof.player_camps[0]["unattended_hours"], 0.0)
-
-        # Walking far away for 5.5 in-game hours accumulates unattended time without expiring yet
-        self.assertEqual(prof.tick_camps(5.5, 90.0, 90.0, in_overworld=True), [])
-        self.assertEqual(len(prof.player_camps), 1)
-        self.assertAlmostEqual(prof.player_camps[0]["unattended_hours"], 5.5, places=3)
-
-        # Returning near the camp resets unattended_hours back to 0!
-        self.assertEqual(prof.tick_camps(0.5, 10.0, 15.0, in_overworld=True), [])
-        self.assertEqual(prof.player_camps[0]["unattended_hours"], 0.0)
-
-        # Leaving it unattended for >= 6.0 in-game hours (e.g., far away or inside the Tomb) phases it out!
-        self.assertEqual(prof.tick_camps(3.0, 10.0, 10.0, in_overworld=False), [])
-        expired = prof.tick_camps(3.1, 10.0, 10.0, in_overworld=False)
-        self.assertEqual(len(expired), 1)
-        self.assertEqual(len(prof.player_camps), 0)
 
     def test_five_new_expansion_biomes_and_critters(self) -> None:
         for bid in ("fen", "badlands", "coast", "hollow", "caldera"):

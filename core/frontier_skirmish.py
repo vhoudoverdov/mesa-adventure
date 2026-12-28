@@ -125,10 +125,16 @@ class FrontierSkirmishSession:
         raiders: list[Any],
         *,
         rng: random.Random | None = None,
+        fort_tier: int = 1,
+        fort_faction: str = "explorers",
+        sabotaged: bool = False,
     ) -> None:
         self.site = site
         self.serial = int(skirmish_serial)
         self.rng = rng or random.Random(skirmish_serial * 7919 + 17)
+        self.fort_tier = max(1, min(5, int(fort_tier)))
+        self.fort_faction = str(fort_faction)
+        self.sabotaged = bool(sabotaged)
         self.raiders: list[Any] = list(raiders)
         self.combatants: list[SkirmishCombatant] = []
         self.projectiles: list[SkirmishProjectile] = []
@@ -137,6 +143,12 @@ class FrontierSkirmishSession:
         self.player_helped: bool = False
         self.elapsed: float = 0.0
         self.outcome: str | None = None   # None | "explorers_won" | "raiders_won"
+        # Active watchtower / lookout perch firing slots (T2: 1 tower, T3+: 2 towers)
+        self._tower_cds: list[float] = []
+        if self.fort_tier >= 2:
+            self._tower_cds.append(1.8)
+        if self.fort_tier >= 3:
+            self._tower_cds.append(3.1)
 
         # Scale explorer HP & damage from real raider stats + explorer gear so fights stay tense (20-50s)
         ref_raider_hp = max(40, int(sum(max(1, int(getattr(r, "max_hp", 80))) for r in self.raiders) / max(1, len(self.raiders))))
@@ -367,9 +379,16 @@ class FrontierSkirmishSession:
                 if self._raider_cds[rid] <= 0.0:
                     r.attack_swing_timer = 0.34
                     self._raider_cds[rid] = max(1.20, float(getattr(r, "attack_cooldown", 1.55)))
-                    raw_dmg = max(4, int(round(float(getattr(r, "attack_damage", 10)) * self.rng.uniform(0.85, 1.15))))
+                    base_atk = float(getattr(r, "attack_damage", 10))
+                    # Monster T4-T5 Shaman Altar Aura (+20% raider attack damage unless sabotaged!)
+                    if self.fort_faction == "raiders" and self.fort_tier >= 4 and not self.sabotaged:
+                        base_atk *= 1.20
+                    raw_dmg = max(4, int(round(base_atk * self.rng.uniform(0.85, 1.15))))
                     blocked = target_c.has_shield and self.rng.random() < 0.28
                     mit_mult = (1.0 - target_c.armor_mit) * (0.45 if blocked else 1.0)
+                    # Explorer T5 Regional Citadel Aura (-15% incoming damage to defenders!)
+                    if self.fort_faction == "explorers" and self.fort_tier >= 5:
+                        mit_mult *= 0.85
                     final_dmg = max(2, int(round(raw_dmg * mit_mult)))
                     target_c.hp = max(0, target_c.hp - final_dmg)
                     self._sync_sp_hp(target_c)
@@ -384,6 +403,58 @@ class FrontierSkirmishSession:
                             actor=target_c.handle,
                         )
                     )
+
+        # 3b. Active Watchtower Archers (Explorer T2+: 1 tower, T3+: 2 towers) & Monster Lookout Perches!
+        if self._tower_cds:
+            tower_locals = ((-0.55, 0.78), (2.35, 2.55)) if self.fort_faction == "explorers" else ((-2.85, 1.45), (2.55, 2.25))
+            for ti in range(len(self._tower_cds)):
+                self._tower_cds[ti] = max(0.0, self._tower_cds[ti] - dt)
+                if self._tower_cds[ti] > 0.0:
+                    continue
+                tlx, tlz = tower_locals[ti % len(tower_locals)]
+                twx, twz = local_to_world(self.site, tlx, tlz)
+                twy = float(world_data.sample_ground(twx, twz)[0]) + 3.0
+                if self.fort_faction == "explorers" and raiders:
+                    foe = min(raiders, key=lambda r: math.hypot(r.x - twx, r.z - twz))
+                    dx, dz = foe.x - twx, foe.z - twz
+                    dy = (foe.y + 0.95) - twy
+                    dist = max(0.05, math.sqrt(dx * dx + dy * dy + dz * dz))
+                    spd = 14.5
+                    tower_dmg = max(6, int(round(max(1, int(getattr(foe, "max_hp", 80))) * 0.11)))
+                    self.projectiles.append(
+                        SkirmishProjectile(
+                            proj_id=self._next_proj_id,
+                            x=twx,
+                            y=twy,
+                            z=twz,
+                            vx=(dx / dist) * spd,
+                            vy=(dy / dist) * spd,
+                            vz=(dz / dist) * spd,
+                            target_id=str(getattr(foe, "id", "")),
+                            damage=tower_dmg,
+                            rgb=(252, 224, 118),
+                            ttl=min(1.6, dist / spd + 0.35),
+                        )
+                    )
+                    self._next_proj_id += 1
+                    self._tower_cds[ti] = 3.2
+                elif self.fort_faction == "raiders" and active_ex and not self.sabotaged:
+                    tgt_c = min(active_ex, key=lambda c: math.hypot(c.sp.x - twx, c.sp.z - twz))
+                    perch_dmg = max(3, int(round(tgt_c.max_hp * 0.06 * (1.0 - tgt_c.armor_mit))))
+                    tgt_c.hp = max(0, tgt_c.hp - perch_dmg)
+                    self._sync_sp_hp(tgt_c)
+                    tgt_c.sp.skirmish_hit_flash = 0.22
+                    events.append(
+                        SkirmishEvent(
+                            "hit_explorer",
+                            tgt_c.sp.x,
+                            tgt_c.sp.y + 1.55,
+                            tgt_c.sp.z,
+                            amount=perch_dmg,
+                            actor=tgt_c.handle,
+                        )
+                    )
+                    self._tower_cds[ti] = 3.6
 
         # 4. Unscripted Victory / Defeat Check
         if not self.live_raiders():

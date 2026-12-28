@@ -856,6 +856,7 @@ class FullMapOverlay:
         total = len(dungeon.rooms)
         has_compass = bool(dungeon.has_compass)
         self.header.text = f"{dungeon.display_name.upper()} — EXPLORED BLOCK MAP  ({dungeon.visited_count}/{total} CHAMBERS DISCOVERED)"
+        self.coord_line.enabled = True
         if has_compass:
             hdg = compass_dir(facing_deg)
             self.coord_line.text = (
@@ -933,6 +934,7 @@ class FullMapOverlay:
         total_d = len(DISTRICTS)
         dist_lbl = city_data.district_label(px, pz)
         self.header.text = f"OLD CINDERSTEAD — THE CURSED WARD  ({disc}/{total_d} DISTRICTS DISCOVERED)"
+        self.coord_line.enabled = True
         self.coord_line.text = f"DISTRICT: {dist_lbl}  |  {format_overworld_coords(px, py, pz, facing_deg)}"
         self.legend.text = (
             "[GOLD ARROW] You   [GREEN] Ritual Exit   [CRIMSON] Boss   "
@@ -1059,6 +1061,8 @@ class FullMapOverlay:
         py: float,
         pz: float,
         yaw_deg: float,
+        *,
+        on_travel_outpost: Callable[[str], None] | None = None,
     ) -> None:
         """Draw the realm map: biome regions, landmarks, camps and the player's position and heading."""
         self._ensure_built()
@@ -1067,16 +1071,22 @@ class FullMapOverlay:
         self._clear_content()
 
         self.header.text = "MESA-ADVENTURE — OVERWORLD MAP"
-        self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
+        self.coord_line.text = ""
+        self.coord_line.enabled = False
         self.legend.text = (
-            "[YELLOW ARROW] You   [GOLD/RED] Frontier Posts   "
-            "[GREEN] Camps   [CYAN] Landmarks   [M] / [Esc] Close"
+            "[YELLOW ARROW] You   [CLICK FORT] Travel   "
+            "[CYAN] Landmarks   [M] / [Esc] Close"
         )
 
-        map_w, map_h = 0.62, 0.56
-        cx0, cy0 = 0.0, -0.015
-
         at_far = farshore.is_far(px)
+        fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
+        show_frontier_bar = fo is not None and not at_far
+        if show_frontier_bar:
+            map_w, map_h = 0.60, 0.54
+            cx0, cy0 = 0.0, -0.025
+        else:
+            map_w, map_h = 0.62, 0.56
+            cx0, cy0 = 0.0, -0.015
         map_x, map_bound = (farshore.CENTER_X, farshore.HALF) if at_far else (0.0, WORLD_BOUND)
 
         def w2m(wx: float, wz: float) -> tuple[float, float]:
@@ -1183,48 +1193,393 @@ class FullMapOverlay:
                 )
             )
 
-        # Player-pitched camps
-        for camp in profile.player_camps:
-            if farshore.is_far(camp["x"]) != at_far:
-                continue
-            kx, ky = w2m(camp["x"], camp["z"])
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(parent=self._content_holder, model="quad", position=(kx, ky), scale=(0.012, 0.012), color=color.rgb32(106, 232, 138)),
-                    58,
-                )
-            )
-
         # Frontier Outposts (guild-tinted banners when held, canvas tan for bivouac, crimson when overrun/sacked)
-        fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
-        if fo is not None and not at_far:
+        if show_frontier_bar and fo is not None:
             from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
             from core.guilds import GUILD_BY_ID
 
             exp_n, con_n, rai_n = fo.frontline_counts()
-            tally_txt = f"Frontier: Explorers {exp_n}  |  Contested {con_n}  |  Raiders {rai_n}"
+            total_posts = max(1, exp_n + con_n + rai_n)
+            exp_frac, con_frac, rai_frac, needle_frac, status_txt, status_rgb = frontier_tug_of_war_layout(
+                exp_n, con_n, rai_n
+            )
+
+            # Tug-of-War Faction Bar positioned cleanly between `coord_line` (y=0.315) and map frame top (y=0.228)
+            bar_w = map_w
+            bar_h = 0.020
+            bar_y = cy0 + map_h * 0.5 + 0.026
+            bar_left = cx0 - bar_w * 0.5
+            lbl_y = bar_y + 0.024
+
+            # Header row: Explorers count (left), dominance readout (center), Raiders count (right)
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(bar_left + 0.006, lbl_y),
+                        scale=(0.011, 0.011),
+                        color=color.rgb32(79, 156, 249),
+                    ),
+                    59,
+                )
+            )
             self._content_entities.append(
                 _ui_layer(
                     Text(
                         parent=self._content_holder,
-                        text=tally_txt,
-                        origin=(0, 0),
-                        position=(cx0, cy0 + map_h * 0.5 + 0.018),
+                        text=f"Explorers {exp_n}",
+                        origin=(-0.5, 0),
+                        position=(bar_left + 0.017, lbl_y),
                         scale=0.48,
-                        color=color.rgb32(248, 214, 134) if con_n else color.rgb32(198, 212, 232),
+                        color=color.rgb32(108, 178, 255),
                         use_tags=False,
                     ),
                     59,
                 )
             )
+            self._content_entities.append(
+                _ui_layer(
+                    Text(
+                        parent=self._content_holder,
+                        text=status_txt,
+                        origin=(0, 0),
+                        position=(cx0, lbl_y),
+                        scale=0.48,
+                        color=color.rgb32(*status_rgb),
+                        use_tags=False,
+                    ),
+                    59,
+                )
+            )
+            bar_right = cx0 + bar_w * 0.5
+            self._content_entities.append(
+                _ui_layer(
+                    Text(
+                        parent=self._content_holder,
+                        text=f"{rai_n} Raiders",
+                        origin=(0.5, 0),
+                        position=(bar_right - 0.017, lbl_y),
+                        scale=0.48,
+                        color=color.rgb32(248, 113, 113),
+                        use_tags=False,
+                    ),
+                    59,
+                )
+            )
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(bar_right - 0.006, lbl_y),
+                        scale=(0.011, 0.011),
+                        color=color.rgb32(220, 60, 60),
+                    ),
+                    59,
+                )
+            )
 
-            tag_for = {
-                "raider_camp": "RAID",
-                "bivouac": "CAMP",
-                "waystation": "POST",
-                "thriving_post": "FORT",
-                "sacked": "SACKED",
-            }
+            # Bar frame & dark track background
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(cx0, bar_y),
+                        scale=(bar_w + 0.006, bar_h + 0.006),
+                        color=color.rgba32(58, 68, 88, 240),
+                    ),
+                    57,
+                )
+            )
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(cx0, bar_y),
+                        scale=(bar_w, bar_h),
+                        color=color.rgba32(18, 22, 32, 245),
+                    ),
+                    58,
+                )
+            )
+
+            # Three-zone fill: Explorers (left, blue) -> Contested (middle, amber) -> Raiders (right, crimson)
+            cursor_x = bar_left
+            for frac, seg_rgb in (
+                (exp_frac, (66, 146, 244)),
+                (con_frac, (248, 174, 48)),
+                (rai_frac, (220, 62, 62)),
+            ):
+                seg_w = bar_w * frac
+                if seg_w > 1e-4:
+                    self._content_entities.append(
+                        _ui_layer(
+                            Entity(
+                                parent=self._content_holder,
+                                model="quad",
+                                position=(cursor_x + seg_w * 0.5, bar_y),
+                                scale=(seg_w, bar_h),
+                                color=color.rgb32(*seg_rgb),
+                            ),
+                            59,
+                        )
+                    )
+                    cursor_x += seg_w
+
+            # Subtle 1/N fort-notch divider ticks (center balance tick slightly brighter)
+            for tick_i in range(1, total_posts):
+                tx = bar_left + bar_w * (tick_i / float(total_posts))
+                is_mid = (tick_i * 2 == total_posts)
+                self._content_entities.append(
+                    _ui_layer(
+                        Entity(
+                            parent=self._content_holder,
+                            model="quad",
+                            position=(tx, bar_y),
+                            scale=(0.0028 if is_mid else 0.0018, bar_h),
+                            color=color.rgba32(12, 14, 20, 185 if is_mid else 120),
+                        ),
+                        60,
+                    )
+                )
+
+            # Sliding frontline marker (crisp white outer pill + dark obsidian core)
+            needle_x = bar_left + bar_w * needle_frac
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(needle_x, bar_y),
+                        scale=(0.010, bar_h + 0.010),
+                        color=color.rgb32(248, 250, 255),
+                    ),
+                    60,
+                )
+            )
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(needle_x, bar_y),
+                        scale=(0.0055, bar_h + 0.004),
+                        color=color.rgb32(22, 24, 32),
+                    ),
+                    61,
+                )
+            )
+
+            # Right-hand Active Frontier Bonuses / Debuffs panel (shown whenever realm-wide modifiers are active)
+            active_mods = frontier_active_modifiers(fo)
+            if active_mods:
+                fx = fo.frontline_effects()
+                all_bonuses = all(is_b for _, _, is_b in active_mods)
+                accent_rgb = (78, 162, 248) if all_bonuses else (228, 76, 76)
+                hdr_txt = "FRONTIER BONUSES" if all_bonuses else "FRONTIER DEBUFFS"
+                panel_w = 0.325
+                row_h = 0.062
+                hdr_h = 0.072
+                panel_h = hdr_h + len(active_mods) * row_h + 0.014
+                panel_cx = cx0 + map_w * 0.5 + 0.024 + panel_w * 0.5
+                panel_top = cy0 + map_h * 0.5
+                panel_cy = panel_top - panel_h * 0.5
+                panel_left = panel_cx - panel_w * 0.5
+
+                # Accent frame & dark card backing
+                self._content_entities.append(
+                    _ui_layer(
+                        Entity(
+                            parent=self._content_holder,
+                            model="quad",
+                            position=(panel_cx, panel_cy),
+                            scale=(panel_w + 0.006, panel_h + 0.006),
+                            color=color.rgba32(*accent_rgb, 210),
+                        ),
+                        57,
+                    )
+                )
+                self._content_entities.append(
+                    _ui_layer(
+                        Entity(
+                            parent=self._content_holder,
+                            model="quad",
+                            position=(panel_cx, panel_cy),
+                            scale=(panel_w, panel_h),
+                            color=color.rgba32(18, 22, 34, 242),
+                        ),
+                        58,
+                    )
+                )
+                # Panel header & tier sub-label
+                self._content_entities.append(
+                    _ui_layer(
+                        Text(
+                            parent=self._content_holder,
+                            text=hdr_txt,
+                            origin=(-0.5, 0),
+                            position=(panel_left + 0.016, panel_top - 0.022),
+                            scale=0.48,
+                            color=color.rgb32(*accent_rgb),
+                            use_tags=False,
+                        ),
+                        59,
+                    )
+                )
+                self._content_entities.append(
+                    _ui_layer(
+                        Text(
+                            parent=self._content_holder,
+                            text=fx.label,
+                            origin=(-0.5, 0),
+                            position=(panel_left + 0.016, panel_top - 0.046),
+                            scale=0.40,
+                            color=color.rgb32(188, 202, 224),
+                            use_tags=False,
+                        ),
+                        59,
+                    )
+                )
+                self._content_entities.append(
+                    _ui_layer(
+                        Entity(
+                            parent=self._content_holder,
+                            model="quad",
+                            position=(panel_cx, panel_top - 0.064),
+                            scale=(panel_w - 0.026, 0.0020),
+                            color=color.rgba32(*accent_rgb, 120),
+                        ),
+                        59,
+                    )
+                )
+                # Individual passive modifier rows
+                for m_i, (m_title, m_detail, is_b) in enumerate(active_mods):
+                    ry = panel_top - hdr_h - m_i * row_h - 0.022
+                    pip_rgb = (92, 224, 142) if is_b else (244, 96, 92)
+                    self._content_entities.append(
+                        _ui_layer(
+                            Entity(
+                                parent=self._content_holder,
+                                model="quad",
+                                position=(panel_left + 0.022, ry),
+                                scale=(0.010, 0.010),
+                                color=color.rgb32(*pip_rgb),
+                            ),
+                            59,
+                        )
+                    )
+                    self._content_entities.append(
+                        _ui_layer(
+                            Text(
+                                parent=self._content_holder,
+                                text=m_title,
+                                origin=(-0.5, 0),
+                                position=(panel_left + 0.036, ry + 0.004),
+                                scale=0.44,
+                                color=color.rgb32(*pip_rgb),
+                                use_tags=False,
+                            ),
+                            59,
+                        )
+                    )
+                    self._content_entities.append(
+                        _ui_layer(
+                            Text(
+                                parent=self._content_holder,
+                                text=m_detail,
+                                origin=(-0.5, 0),
+                                position=(panel_left + 0.036, ry - 0.019),
+                                scale=0.38,
+                                color=color.rgb32(204, 214, 230),
+                                use_tags=False,
+                            ),
+                            59,
+                        )
+                    )
+
+            from core.frontier_outposts_site import next_tier_progress, outpost_tier_short_tag
+
+            # Compact Frontier Forts Tier & Build-Progress Card below active modifiers on right side
+            panel_w = 0.325
+            panel_cx = cx0 + map_w * 0.5 + 0.024 + panel_w * 0.5
+            panel_left = panel_cx - panel_w * 0.5
+            mods_bottom = (
+                (cy0 + map_h * 0.5) - (0.072 + len(active_mods) * 0.062 + 0.014) - 0.018
+                if active_mods
+                else (cy0 + map_h * 0.5)
+            )
+            f_row_h = 0.036
+            f_hdr_h = 0.034
+            f_panel_h = f_hdr_h + len(OUTPOST_SITES) * f_row_h + 0.010
+            f_panel_cy = mods_bottom - f_panel_h * 0.5
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(panel_cx, f_panel_cy),
+                        scale=(panel_w + 0.005, f_panel_h + 0.005),
+                        color=color.rgba32(72, 86, 112, 200),
+                    ),
+                    57,
+                )
+            )
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder,
+                        model="quad",
+                        position=(panel_cx, f_panel_cy),
+                        scale=(panel_w, f_panel_h),
+                        color=color.rgba32(18, 22, 34, 240),
+                    ),
+                    58,
+                )
+            )
+            self._content_entities.append(
+                _ui_layer(
+                    Text(
+                        parent=self._content_holder,
+                        text="FRONTIER FORTS (T1-T5)",
+                        origin=(-0.5, 0),
+                        position=(panel_left + 0.014, mods_bottom - 0.018),
+                        scale=0.42,
+                        color=color.rgb32(184, 206, 236),
+                        use_tags=False,
+                    ),
+                    59,
+                )
+            )
+            for s_i, site in enumerate(OUTPOST_SITES):
+                ost = fo.state_for(site.site_id)
+                ry = mods_bottom - f_hdr_h - s_i * f_row_h - 0.014
+                is_hostile = ost.stage in HOSTILE_OUTPOST_STAGES
+                r_rgb = (255, 174, 52) if ost.skirmish is not None else ((236, 98, 92) if is_hostile else (120, 194, 255))
+                nxt_t, nxt_frac = next_tier_progress(ost.tier, ost.build_hours)
+                prog_s = f" ->T{nxt_t} {int(round(nxt_frac * 100))}%" if (nxt_t is not None and ost.stage != "sacked") else " MAX"
+                if ost.skirmish is not None:
+                    prog_s = " FIGHT!"
+                elif ost.sabotaged:
+                    prog_s += " [SAB]"
+                short_nm = site.name.split()[0]
+                self._content_entities.append(
+                    _ui_layer(
+                        Text(
+                            parent=self._content_holder,
+                            text=f"{short_nm}: T{ost.tier}{prog_s}",
+                            origin=(-0.5, 0),
+                            position=(panel_left + 0.014, ry),
+                            scale=0.38,
+                            color=color.rgb32(*r_rgb),
+                            use_tags=False,
+                        ),
+                        59,
+                    )
+                )
+
             for site in OUTPOST_SITES:
                 ost = fo.state_for(site.site_id)
                 ox, oy = w2m(site.x, site.z)
@@ -1238,11 +1593,25 @@ class FullMapOverlay:
                     prgb = (min(255, gr[0] + 64), min(255, gr[1] + 64), min(255, gr[2] + 64))
                 else:
                     prgb = (224, 206, 156)
-                pin_sz = 0.017 if is_fighting else (0.015 if ost.stage == "thriving_post" else 0.013)
-                border_col = color.rgb32(236, 62, 54) if is_fighting else color.rgb32(22, 24, 30)
+                can_go, _travel_reason = fo.can_travel_to(site.site_id)
+                pin_sz = 0.018 if is_fighting else (0.0115 + 0.0012 * max(1, min(5, int(ost.tier))))
+                border_col = color.rgb32(236, 62, 54) if is_fighting else (
+                    color.rgb32(108, 226, 255) if can_go else color.rgb32(22, 24, 30)
+                )
+                hit_kwargs: dict[str, Any] = {}
+                if on_travel_outpost is not None:
+                    hit_kwargs["collider"] = "box"
+                    hit_kwargs["on_click"] = (lambda sid=site.site_id, cb=on_travel_outpost: cb(sid))
                 self._content_entities.append(
                     _ui_layer(
-                        Entity(parent=self._content_holder, model="quad", position=(ox, oy), scale=(pin_sz + 0.005, pin_sz + 0.005), color=border_col),
+                        Entity(
+                            parent=self._content_holder,
+                            model="quad",
+                            position=(ox, oy),
+                            scale=(pin_sz + (0.011 if can_go else 0.006), pin_sz + (0.011 if can_go else 0.006)),
+                            color=border_col,
+                            **hit_kwargs,
+                        ),
                         58,
                     )
                 )
@@ -1253,7 +1622,7 @@ class FullMapOverlay:
                     )
                 )
                 short_nm = site.name.split()[0]
-                stg_tag = "FIGHT" if is_fighting else tag_for.get(ost.stage, "POST")
+                stg_tag = f"FIGHT T{ost.tier}" if is_fighting else outpost_tier_short_tag(ost.stage, ost.tier)
                 self._content_entities.append(
                     _ui_layer(
                         Text(
@@ -1292,6 +1661,79 @@ class FullMapOverlay:
             )
         )
         _boost_layers(self._content_holder)
+
+
+def frontier_tug_of_war_layout(
+    exp_n: int,
+    con_n: int,
+    rai_n: int,
+) -> tuple[float, float, float, float, str, tuple[int, int, int]]:
+    """Compute `(exp_frac, con_frac, rai_frac, needle_frac, status_text, status_rgb)` for the Overworld Map tug-of-war bar."""
+    e = max(0, int(exp_n))
+    c = max(0, int(con_n))
+    r = max(0, int(rai_n))
+    total = e + c + r
+    if total <= 0:
+        return 0.5, 0.0, 0.5, 0.5, "Frontier Stalemate", (198, 212, 232)
+
+    exp_frac = e / float(total)
+    con_frac = c / float(total)
+    rai_frac = r / float(total)
+    needle_frac = max(0.0, min(1.0, (e + 0.5 * c) / float(total)))
+
+    if c > 0:
+        status_txt = f"Frontline Contested ({c} Clash)" if c == 1 else f"Frontline Contested ({c} Clashes)"
+        status_rgb = (252, 198, 72)
+    elif e >= 5:
+        status_txt = f"Realm Secured ({e}/{total})"
+        status_rgb = (108, 178, 255)
+    elif e >= 4:
+        status_txt = f"Explorer Advantage ({e}/{total})"
+        status_rgb = (108, 178, 255)
+    elif r >= 5:
+        status_txt = f"Frontier Crisis ({r}/{total})"
+        status_rgb = (248, 113, 113)
+    elif r >= 4:
+        status_txt = f"Raider Ascendancy ({r}/{total})"
+        status_rgb = (248, 113, 113)
+    else:
+        status_txt = f"Frontier Stalemate ({e}-{r})"
+        status_rgb = (198, 212, 232)
+    return exp_frac, con_frac, rai_frac, needle_frac, status_txt, status_rgb
+
+
+def frontier_active_modifiers(fo: Any) -> list[tuple[str, str, bool]]:
+    """Return `[(title, detail, is_bonus), ...]` for active realm-wide Frontier Outpost bonuses or debuffs.
+
+    Returns an empty list during a neutral stalemate so the Overworld Map side panel only appears
+    when at least one passive bonus or debuff is active.
+    """
+    if fo is None or not hasattr(fo, "frontline_effects"):
+        return []
+    fx = fo.frontline_effects()
+    if fx.tier == "realm_secured":
+        return [
+            ("Caravan Safety", "-20% ambush risk on trade roads", True),
+            ("Vendor Discount", "-8% town merchant prices", True),
+            ("Hearth Vigor", "3m Speed & Regen at Thriving Posts", True),
+        ]
+    if fx.tier == "explorer_advantage":
+        return [
+            ("Caravan Safety", "-8% ambush risk on trade roads", True),
+            ("Vendor Discount", "-4% town merchant prices", True),
+            ("Hearth Vigor", "2.5m Speed & Regen at Thriving Posts", True),
+        ]
+    if fx.tier == "raider_ascendancy":
+        return [
+            ("Perilous Roads", "+18% caravan ambush risk", False),
+            ("Supply Surcharge", "+6% town merchant prices", False),
+        ]
+    if fx.tier == "frontier_crisis":
+        return [
+            ("Roads Under Siege", "+32% caravan ambush risk", False),
+            ("Wartime Scarcity", "+12% town merchant prices", False),
+        ]
+    return []
 
 
 OVERWORLD_MAP_BIOME_STYLE: dict[str, tuple[str, tuple[int, int, int]]] = {
@@ -1825,8 +2267,6 @@ class OverworldMiniMap(_DraggableCornerPanel):
 
         for lm in world.landmarks:
             add_blip(lm.x, lm.z, 0.009, (106, 224, 246))
-        for camp in profile.player_camps:
-            add_blip(camp["x"], camp["z"], 0.010, (96, 236, 132))
         fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
         if fo is not None:
             from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES

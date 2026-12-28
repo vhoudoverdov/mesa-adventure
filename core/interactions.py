@@ -530,19 +530,20 @@ def resolve_contextual_interaction(
                     target=near_outpost.site_id,
                 )
             if ost.stage in HOSTILE_OUTPOST_STAGES:
+                if hasattr(frontier_outposts, "can_sabotage") and frontier_outposts.can_sabotage(near_outpost.site_id):
+                    tgt_lbl = "Shaman Altar" if getattr(ost, "tier", 1) >= 4 else "Beast Pen"
+                    return ContextualInteraction(
+                        "frontier_outpost",
+                        f"[F] Sabotage {near_outpost.name} {tgt_lbl} (T{getattr(ost, 'tier', 1)})",
+                        (255, 168, 128),
+                        (62, 26, 22),
+                        target=near_outpost.site_id,
+                    )
                 return ContextualInteraction(
                     "frontier_outpost",
-                    f"[F] Inspect {near_outpost.name} (Defeat Raiders to Reclaim)",
+                    f"[F] Inspect {near_outpost.name} T{getattr(ost, 'tier', 1)} (Defeat Raiders to Reclaim)",
                     (255, 168, 152),
                     (56, 24, 24),
-                    target=near_outpost.site_id,
-                )
-            if frontier_outposts.can_bolster(near_outpost.site_id):
-                return ContextualInteraction(
-                    "frontier_outpost",
-                    f"[F] Bolster {near_outpost.name} (2 Ore, Herbs, or Timber)",
-                    (255, 226, 144),
-                    (50, 36, 20),
                     target=near_outpost.site_id,
                 )
             if ost.stage == "thriving_post" and frontier_outposts.can_claim_rest(near_outpost.site_id, calendar_day_stamp):
@@ -551,6 +552,16 @@ def resolve_contextual_interaction(
                     f"[F] Warm Up at {near_outpost.name} Hearth",
                     (176, 244, 188),
                     (24, 48, 30),
+                    target=near_outpost.site_id,
+                )
+            if frontier_outposts.can_bolster(near_outpost.site_id):
+                tier_i = getattr(ost, "tier", 1)
+                nxt_lbl = f" -> T{tier_i + 1}" if tier_i < 5 else ""
+                return ContextualInteraction(
+                    "frontier_outpost",
+                    f"[F] Bolster {near_outpost.name} T{tier_i}{nxt_lbl} (2 Ore, Herbs, or Timber)",
+                    (255, 226, 144),
+                    (50, 36, 20),
                     target=near_outpost.site_id,
                 )
             return ContextualInteraction(

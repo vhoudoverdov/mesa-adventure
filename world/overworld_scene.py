@@ -1513,6 +1513,17 @@ class WorldScene:
         self._player_camp_records.append((piv, cx, cz, fire_piv, fx, fz, tent_col, fire_col))
         return fx, fy, fz
 
+    def find_nearby_player_camp(self, px: float, pz: float, max_dist: float = 4.4) -> tuple[float, float] | None:
+        """Return `(cx, cz)` of the nearest session-pitched camp within `max_dist`, or None."""
+        best: tuple[float, float] | None = None
+        best_d = float(max_dist)
+        for _piv, rcx, rcz, *_rest in self._player_camp_records:
+            d = math.hypot(px - rcx, pz - rcz)
+            if d < best_d:
+                best_d = d
+                best = (rcx, rcz)
+        return best
+
     def remove_player_camp(self, cx: float, cz: float) -> tuple[float, float] | None:
         """Cleanly remove an expired player-pitched camp's 3D meshes, flames, and colliders."""
         for idx, rec in enumerate(self._player_camp_records):
@@ -3641,8 +3652,12 @@ class WorldScene:
         # tapered prow & shattered stern transom + staggered planked weather deck with breached cargo hatch
         self._box((0.0, 0.78, 2.92), (1.36, 1.14, 0.86), (96, 64, 38), parent=sw_p)
         self._box((0.0, 0.84, -2.72), (2.28, 1.10, 0.22), (88, 58, 34), parent=sw_p)
-        for dp_i, dx_p in enumerate((-0.82, -0.28, 0.28, 0.82)):
-            self._box((dx_p, 1.34, -0.65), (0.48, 0.08, 3.45), (134, 94, 58) if dp_i % 2 == 0 else (118, 82, 50), parent=sw_p)
+        self._add_staggered_plank_deck(
+            sw_p,
+            x0=-1.08, x1=1.08, z0=-2.40, z1=1.10, y_base=1.28,
+            n_strips_x=4, n_boards_z=4, base_rgb=(132, 92, 56), seed_tag=242,
+            gap_x=0.024, gap_z=0.026, d_out_std=0.048, d_out_boss=0.068, tone_spread=13,
+        )
         self._box((0.42, 1.44, 1.52), (0.86, 0.08, 1.32), (126, 88, 54), rot_z=16.0, parent=sw_p)
         self._box((0.0, 2.85, -0.4), (0.28, 3.2, 0.28), (94, 64, 40), rot_z=12, parent=sw_p)
         self._box((0.0, 3.45, -0.4), (2.2, 0.18, 0.18), (94, 64, 40), rot_y=18, parent=sw_p)
@@ -4086,9 +4101,13 @@ class WorldScene:
             for gp_z in (-1.6 * s, -0.4 * s, 0.8 * s, 2.0 * s):
                 self._box((sx_h * 1.42 * s, 1.02 * s, gp_z), (0.05 * s, 0.16 * s, 0.22 * s), (36, 38, 46), parent=piv)
         self._box((0.0, 1.02 * s, 0.0), (2.82 * s, 0.20 * s, 6.50 * s), stripe_col, parent=piv)
-        self._box((0.0, 1.26 * s, 0.0), (2.94 * s, 0.22 * s, 6.60 * s), hull_mid, parent=piv)
-        for dp_i, dx_d in enumerate((-0.96, -0.32, 0.32, 0.96)):
-            self._box((dx_d * s, 1.39 * s, 0.35 * s), (0.58 * s, 0.05 * s, 5.40 * s), trim_col if dp_i % 2 == 0 else hull_mid, parent=piv)
+        self._box((0.0, 1.26 * s, 0.0), (2.94 * s, 0.22 * s, 6.60 * s), (68, 44, 26), parent=piv)
+        self._add_staggered_plank_deck(
+            piv,
+            x0=-1.24 * s, x1=1.24 * s, z0=-1.06 * s, z1=3.02 * s, y_base=1.37 * s,
+            n_strips_x=5, n_boards_z=4, base_rgb=trim_col, seed_tag=245,
+            gap_x=0.022 * s, gap_z=0.024 * s, d_out_std=0.024 * s, d_out_boss=0.040 * s, tone_spread=13,
+        )
         # Side railing posts & bowsprit with carved golden figurehead
         for rx in (-1.34 * s, 1.34 * s):
             self._box((rx, 1.56 * s, 0.5 * s), (0.12 * s, 0.34 * s, 4.2 * s), trim_col, parent=piv)
@@ -4112,7 +4131,24 @@ class WorldScene:
             n_rows=4, n_cols=3, base_rgb=hull_mid, seed_tag=248,
             gap_u=0.020 * s, gap_y=0.018 * s, d_out_std=0.018 * s, d_out_boss=0.028 * s, tone_spread=11,
         )
-        self._box((0.0, 2.42 * s, -2.15 * s), (2.65 * s, 0.20 * s, 2.25 * s), trim_col, parent=piv)
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-1.13 * s, out_s=1.0,
+            u0=-1.15 * s, u1=1.15 * s, y0=1.40 * s, y1=2.30 * s,
+            n_rows=4, n_cols=3, base_rgb=hull_mid, seed_tag=249,
+            gap_u=0.020 * s, gap_y=0.018 * s, d_out_std=0.018 * s, d_out_boss=0.028 * s, tone_spread=11,
+        )
+        # Quarterdeck cabin roof: recessed dark sub-deck + staggered light-brown planking + trim gunwale fascia
+        self._box((0.0, 2.41 * s, -2.15 * s), (2.64 * s, 0.16 * s, 2.24 * s), (68, 46, 28), parent=piv)
+        self._add_staggered_plank_deck(
+            piv,
+            x0=-1.26 * s, x1=1.26 * s, z0=-3.21 * s, z1=-1.09 * s, y_base=2.49 * s,
+            n_strips_x=5, n_boards_z=3, base_rgb=trim_col, seed_tag=250,
+            gap_x=0.022 * s, gap_z=0.024 * s, d_out_std=0.024 * s, d_out_boss=0.042 * s, tone_spread=14,
+        )
+        for sx_r in (-1.0, 1.0):
+            self._box((sx_r * 1.34 * s, 2.45 * s, -2.15 * s), (0.07 * s, 0.21 * s, 2.30 * s), hull_dark, parent=piv)
+        for sz_r in (-3.285 * s, -1.015 * s):
+            self._box((0.0, 2.45 * s, sz_r), (2.60 * s, 0.21 * s, 0.07 * s), hull_dark, parent=piv)
         if half_submerged:
             # Barnacle & kelp patches along the listing capsized hull + shattered hull breach timbers!
             for bz_m in (-1.8 * s, 0.2 * s, 1.8 * s):
@@ -6822,6 +6858,70 @@ class WorldScene:
         else:
             self._box((ch_x, y_p0 + 0.14, ch_z), (0.26, 0.28, 0.22), pot_rgb, parent=piv)
             self._box((ch_x, y_p0 + 0.31, ch_z), (0.32, 0.06, 0.28), pot_rim, parent=piv)
+
+    def _add_staggered_plank_deck(
+        self,
+        piv: Entity,
+        *,
+        x0: float,
+        x1: float,
+        z0: float,
+        z1: float,
+        y_base: float,
+        n_strips_x: int,
+        n_boards_z: int,
+        base_rgb: tuple[int, int, int],
+        seed_tag: int = 0,
+        gap_x: float = 0.022,
+        gap_z: float = 0.024,
+        d_out_std: float = 0.024,
+        d_out_boss: float = 0.040,
+        tone_spread: int = 13,
+    ) -> None:
+        """Emit running-bond staggered horizontal timber planks proud of a recessed dark sub-deck."""
+        if n_strips_x <= 0 or n_boards_z <= 0 or (x1 - x0) <= gap_x or (z1 - z0) <= gap_z:
+            return
+
+        def _shift(d: int) -> tuple[int, int, int]:
+            return (
+                max(16, min(248, base_rgb[0] + d)),
+                max(16, min(248, base_rgb[1] + int(round(d * 0.90)))),
+                max(16, min(248, base_rgb[2] + int(round(d * 0.80)))),
+            )
+
+        shades = (
+            base_rgb,
+            _shift(tone_spread),
+            _shift(-tone_spread),
+            _shift(max(4, tone_spread // 2)),
+        )
+        strip_w = (x1 - x0) / float(n_strips_x)
+        board_l = (z1 - z0) / float(n_boards_z)
+        d_in = 0.010
+        for sx_i in range(n_strips_x):
+            xc = x0 + (sx_i + 0.5) * strip_w
+            is_odd = (sx_i % 2 == 1) and n_boards_z > 1
+            wts = ([0.5] + [1.0] * (n_boards_z - 1) + [0.5]) if is_odd else ([1.0] * n_boards_z)
+            z_cur = z0
+            prev_sh = -1
+            for bz_i, wt in enumerate(wts):
+                seg_l = wt * board_l
+                zc = z_cur + 0.5 * seg_l
+                z_cur += seg_l
+                sh_i = (seed_tag * 13 + sx_i * 7 + bz_i * 11) % 4
+                if bz_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((sx_i + bz_i) % 2)) % 4
+                prev_sh = sh_i
+                bossed = ((seed_tag * 5 + sx_i * 3 + bz_i * 7) % 4 == 1)
+                d_out = d_out_boss if bossed else d_out_std
+                thick = d_in + d_out
+                yc = y_base + 0.5 * (d_out - d_in)
+                self._box(
+                    (xc, yc, zc),
+                    (max(0.06, strip_w - gap_x), thick, max(0.08, seg_l - gap_z)),
+                    shades[sh_i],
+                    parent=piv,
+                )
 
     def _add_staggered_wall_panel(
         self,
