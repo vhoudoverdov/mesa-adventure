@@ -2540,14 +2540,28 @@ class MesaUrsinaApp:
         ]
         if ah.pending_claims():
             options.append(NpcMenuOption(f"Collect ({ah.pending_claims()})", self._open_auction_house, ROW_COLOR_ALT, TXT_COLOR_WARM))
-        ph = self.profile.emergence.holdings
-        bank_lbl = f"Counting House ({format_copper(ph.total_pending())})" if ph.total_pending() else "Counting House"
-        options.append(NpcMenuOption(
-            bank_lbl,
-            lambda: self._open_holdings_ledger("bank", ("bank", "guild", "sponsor")),
-            ROW_COLOR_ALT,
-            TXT_COLOR_GOLD,
-        ))
+        self.npc_menu_ui.open_menu(npc.name, options, target=npc)
+
+    def _open_banker_menu(self, npc) -> None:
+        """Banker Maud's menu: the tabs of the Ledger of Holdings that are managed at the Crownwatch Bank."""
+        def _talk() -> None:
+            line = self._npc_talk_line(npc)
+            npc.chat_text = line
+            npc.chat_until = self.elapsed + 5.5
+            self.mmo.push_dialogue(npc.name, "Crownwatch Bank", line, rgb=(206, 238, 214))
+
+        def _ledger(tab: str):
+            return lambda: self._open_holdings_ledger(tab, ("bank", "guild", "sponsor"))
+
+        options = [
+            NpcMenuOption("Talk", _talk, ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+            NpcMenuOption("Deposits", _ledger("bank"), ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption("Guild Stakes", _ledger("guild"), ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption("Sponsorships", _ledger("sponsor"), ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+        ]
+        pending = self.profile.emergence.holdings.total_pending()
+        if pending:
+            options.append(NpcMenuOption(f"Collect ({format_copper(pending)})", _ledger("bank"), ROW_COLOR_ALT, TXT_COLOR_WARM))
         self.npc_menu_ui.open_menu(npc.name, options, target=npc)
 
     def _gain_standing(self, faction_id: str, amount: int, reason: str) -> None:
@@ -6400,9 +6414,9 @@ class MesaUrsinaApp:
     _HOLDINGS_HOSTS: dict[str, str] = {
         "forts": "each fort's Quartermaster",
         "trade": "Captain Vane at the Merchant Faire",
-        "guild": "the Counting House (Crownwatch Auction House)",
-        "bank": "the Counting House (Crownwatch Auction House)",
-        "sponsor": "the Counting House (Crownwatch Auction House)",
+        "guild": "the Crownwatch Bank",
+        "bank": "the Crownwatch Bank",
+        "sponsor": "the Crownwatch Bank",
         "kitchen": "Bramwell at The Pinecrest Inn",
     }
 
@@ -8415,6 +8429,10 @@ class MesaUrsinaApp:
             self._try_deliver_quest_to_npc(npc, "Merchant Shop", rgb=(255, 224, 134))
             self._active_merchant = npc
             self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id, target=npc)
+        elif k == "bank_teller":
+            npc = ix.target
+            self._try_deliver_quest_to_npc(npc, "Crownwatch Bank", rgb=(206, 238, 214))
+            self._open_banker_menu(npc)
         elif k == "temple_cleric":
             near_cleric = ix.target
             self._try_deliver_quest_to_npc(
@@ -8542,7 +8560,8 @@ class MesaUrsinaApp:
             self.set_toast("No need to pitch a tent inside the Auction House!", 2.4)
             return False
         if self.current_zone in SITE_BY_ZONE:
-            self.set_toast("No need to pitch a tent inside the shop!", 2.4)
+            place = "bank" if SITE_BY_ZONE[self.current_zone].service == "bank" else "shop"
+            self.set_toast(f"No need to pitch a tent inside the {place}!", 2.4)
             return False
         if self.current_zone == "castle":
             self.set_toast("Can't pitch a camp inside Crownwatch Castle!", 2.4)
@@ -9990,7 +10009,8 @@ class MesaUrsinaApp:
                 self.elapsed,
                 time_of_day=self.time_of_day,
                 show_ui=(not self.merchant_shop_ui.is_open and not self.merchant_dialog_ui.is_open
-                         and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open),
+                         and not self.npc_menu_ui.is_open and not self.inventory_ui.is_open
+                         and not self.holdings_ui.is_open),
                 dt=dt,
             )
         ui_ok = self.is_hud_unobstructed

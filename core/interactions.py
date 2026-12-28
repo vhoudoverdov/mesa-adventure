@@ -315,9 +315,15 @@ def resolve_contextual_interaction(
         return None
 
     if zone.startswith("shop_") and shop_hall_data is not None:
+        is_bank = shop_hall_data.site.service == "bank"
         if shop_hall_data.is_near_exit(px, pz):
-            return ContextualInteraction("shop_hall_exit", "[F] Leave the Shop", (255, 224, 134), (48, 32, 18))
+            place = "Bank" if is_bank else "Shop"
+            return ContextualInteraction("shop_hall_exit", f"[F] Leave the {place}", (255, 224, 134), (48, 32, 18))
         keeper = shop_hall_data.find_nearby_npc(px, pz)
+        if keeper is not None and is_bank:
+            return ContextualInteraction(
+                "bank_teller", f"[F] Talk to {keeper.name}", (246, 216, 128), (26, 52, 44), target=keeper,
+            )
         if keeper is not None:
             return ContextualInteraction(
                 "shop_hall_npc", f"[F] Browse {keeper.name}'s Wares", (255, 224, 134), (56, 32, 24), target=keeper,
@@ -456,7 +462,7 @@ def resolve_contextual_interaction(
         verb = "Close" if world_data.cemetery_gate_open else "Open"
         return ContextualInteraction("cemetery_gate", f"[F] {verb} the Cemetery Gate", (206, 214, 222), (36, 30, 46))
 
-    # Specialty shop doors (Crownwatch tailor/tanner, taiga lodge, Deepforge)
+    # Specialty shop doors (Crownwatch tailor/tanner/bank, taiga lodge, Deepforge)
     shop_at = getattr(world_data, "shop_site_at", None)
     if shop_at is not None:
         site = shop_at(px, pz)

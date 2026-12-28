@@ -7,11 +7,11 @@ clock owned by `EmergenceManager` and follow the silence rule (Chronicle lines o
   pays a dividend per share that falls as the route gets riskier (`FrontierOutpostsSim.caravan_risk_multiplier`,
   so friendly forts and chartered Outriders raise returns) and follows the route good's market index. Every
   week a charter convoy may be ambushed (risk-scaled crc32 roll) and pay only a quarter.
-- **Guild Stakes** (Counting House): stakes in a `core.guilds.GUILD_SPECS` guild; dividends follow the guild's
+- **Guild Stakes** (Crownwatch Bank): stakes in a `core.guilds.GUILD_SPECS` guild; dividends follow the guild's
   current rank, +25% for the Moot champion, +10% when the guild sponsors one of the player's chartered forts.
-- **Counting House deposits**: coin held at the Crownwatch Counting House earns weekly interest whose rate
+- **Bank deposits**: coin held at the Crownwatch Bank earns weekly interest whose rate
   follows the realm frontline (`FrontlineEffects.tier`): safe roads pay more than a frontier crisis.
-- **Sponsored Explorers**: fund a named wanderer's kit for `SPONSOR_WEEKS`; each payday they send a cut of
+- **Sponsored Explorers** (Crownwatch Bank): fund a named wanderer's kit for `SPONSOR_WEEKS`; each payday they send a cut of
   their takings plus a bonus for every new career milestone (`core.explorer_careers`) and Realm Deed.
 - **Kitchen Contract** (Bramwell, per season): his kitchen hands harvest a ripe garden bed (selling the yield
   and replanting one herb) and net a ripe inn pond (selling ordinary fish; hybrids and shinies stay for the
@@ -70,7 +70,7 @@ SOURCES: tuple[str, ...] = ("trade", "guild", "bank", "sponsor", "kitchen")
 SOURCE_LABEL: dict[str, str] = {
     "trade": "Trade Charters",
     "guild": "Guild Stakes",
-    "bank": "Counting House",
+    "bank": "Bank Deposits",
     "sponsor": "Sponsorships",
     "kitchen": "Kitchen Contract",
 }
@@ -222,7 +222,7 @@ class PassiveHoldingsSim:
         if spec is None:
             return False, "Unknown guild."
         if self.guild_stakes.get(guild_id, 0) >= GUILD_STAKE_MAX:
-            return False, f"The Counting House caps stakes in {spec.name} at {GUILD_STAKE_MAX}."
+            return False, f"The Crownwatch Bank caps stakes in {spec.name} at {GUILD_STAKE_MAX}."
         if not currency.spend(GUILD_STAKE_PRICE):
             return False, f"A stake costs {GUILD_STAKE_PRICE}c."
         self.guild_stakes[guild_id] = self.guild_stakes.get(guild_id, 0) + 1
@@ -244,12 +244,12 @@ class PassiveHoldingsSim:
     def deposit_coin(self, amount: int, currency: Any) -> tuple[bool, str]:
         amt = min(int(amount), DEPOSIT_MAX - self.deposit, int(getattr(currency, "total_copper", 0)))
         if amt <= 0:
-            return False, "The Counting House holds at most 50,000c for you." if self.deposit >= DEPOSIT_MAX else "Nothing to deposit."
+            return False, "The Crownwatch Bank holds at most 50,000c for you." if self.deposit >= DEPOSIT_MAX else "Nothing to deposit."
         if not currency.spend(amt):
             return False, "You can't afford that."
         self.deposit += amt
         self._note(f"Deposited {amt}c.")
-        return True, f"Deposited {amt}c at the Counting House."
+        return True, f"Deposited {amt}c at the Crownwatch Bank."
 
     def withdraw_coin(self, amount: int, currency: Any) -> tuple[bool, str]:
         amt = min(int(amount), self.deposit)
@@ -258,7 +258,7 @@ class PassiveHoldingsSim:
         self.deposit -= amt
         currency.add(amt)
         self._note(f"Withdrew {amt}c.")
-        return True, f"Withdrew {amt}c from the Counting House."
+        return True, f"Withdrew {amt}c from the Crownwatch Bank."
 
     def sponsor(self, handle: str, currency: Any, *, careers: Any = None, guilds: Any = None) -> tuple[bool, str]:
         if handle not in WANDERER_HANDLES:
@@ -379,13 +379,13 @@ class PassiveHoldingsSim:
             rec["h"] = float(rec.get("h", 0.0)) - PAYOUT_PERIOD_HOURS
             if rec["h"] <= 0.0:
                 del self.sponsorships[handle]
-                lines.append(f"Your sponsorship of {handle} has ended. Renew it at the Counting House.")
+                lines.append(f"Your sponsorship of {handle} has ended. Renew it at the Crownwatch Bank.")
         if sponsor_total:
             self._credit("sponsor", sponsor_total)
             parts.append(f"{sponsor_total}c sponsorships")
 
         if parts:
-            summary = "Payday: " + ", ".join(parts) + " waiting at the Counting House ledger."
+            summary = "Payday: " + ", ".join(parts) + " waiting at the Crownwatch Bank."
             self._note(summary)
             lines.insert(0, summary)
         return lines

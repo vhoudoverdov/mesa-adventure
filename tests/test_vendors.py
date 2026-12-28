@@ -148,16 +148,48 @@ class TestShopSites(unittest.TestCase):
         from world.shop_sites import JESTER_STOPS, SHOP_SITES, SITE_BY_KEY, jester_stop
 
         self.assertEqual(CROWNWATCH_CENTER, (128.0, 194.0))
-        self.assertEqual(len({s.zone_id for s in SHOP_SITES}), 4)
+        self.assertEqual(len({s.zone_id for s in SHOP_SITES}), 5)
         lodge, forge = SITE_BY_KEY["lodge"], SITE_BY_KEY["forge"]
         self.assertLess(math.hypot(lodge.x - 117.0, lodge.z - 10.0), 4.0)   # the Boreal Trapper's Cabin
         self.assertEqual((lodge.x, lodge.z), (TAIGA_CENTER[0] - 7.5, TAIGA_CENTER[1] - 5.5))
         self.assertLess(math.hypot(forge.x - DWARVEN_CENTER[0], forge.z - DWARVEN_CENTER[1]), 30.0)
         for site in SHOP_SITES:
-            self.assertIn(site.vendor_id, V.VENDOR_PROFILES)
+            self.assertEqual(site.vendor_id in V.VENDOR_PROFILES, site.service == "shop", site.key)
+        bank, tanner = SITE_BY_KEY["bank"], SITE_BY_KEY["tanner"]            # the bank faces the tannery across the street
+        self.assertEqual(bank.service, "bank")
+        self.assertLess(abs(bank.z - tanner.z), 1.0)
+        self.assertLess(tanner.x, CROWNWATCH_CENTER[0])
+        self.assertGreater(bank.x, CROWNWATCH_CENTER[0])
         weeks = [jester_stop(w)[0] for w in range(60)]
         self.assertTrue(all(a != b for a, b in zip(weeks, weeks[1:])), "the jester never stays two weeks running")
         self.assertEqual(set(weeks[: len(JESTER_STOPS)]), {s[0] for s in JESTER_STOPS})
+
+    def test_bank_counter_seals_off_the_vault(self) -> None:
+        from assets.npcs.townsfolk import make_shop_keepers
+        from world.shop_hall_data import COUNTER_Z, HALL_EXIT_POS, ShopHallWorldData
+        from world.shop_sites import SITE_BY_KEY
+
+        def reached(key: str) -> list[tuple[float, float]]:
+            """Flood the room from the door in small steps, the way a player can walk."""
+            hall = ShopHallWorldData(SITE_BY_KEY[key], make_shop_keepers()[key])
+            start = hall.resolve_collisions(*HALL_EXIT_POS)
+            seen, todo = {(round(start[0] / 0.2), round(start[1] / 0.2))}, [start]
+            out = []
+            while todo:
+                x, z = todo.pop()
+                out.append((x, z))
+                for dx, dz in ((0.2, 0.0), (-0.2, 0.0), (0.0, 0.2), (0.0, -0.2)):
+                    nxt = hall.resolve_collisions(x + dx, z + dz)
+                    cell = (round(nxt[0] / 0.2), round(nxt[1] / 0.2))
+                    if cell not in seen:
+                        seen.add(cell)
+                        todo.append(nxt)
+            keeper = hall.keeper
+            self.assertTrue(any(hall.find_nearby_npc(x, z) is keeper for x, z in out), key)
+            return out
+
+        self.assertLess(max(z for _x, z in reached("bank")), COUNTER_Z)
+        self.assertGreater(max(z for _x, z in reached("tanner")), COUNTER_Z)  # shop counters keep their gaps
 
     def test_world_places_jester_and_shop_doors(self) -> None:
         from world.overworld_data import WorldData

@@ -429,6 +429,7 @@ def make_hall_auctioneer(x: float, z: float) -> TownsfolkNPC:
             "Going once, going twice... every piece on the block is honest steel and honestly appraised!",
             "Bid early or bid late, friend, but mind the clock: when the hour runs out, the gavel falls.",
             "The House keeps a modest cut on a sale and a small deposit to hold your place. Fair is fair.",
+            "Savings and guild stakes? Banker Maud keeps those ledgers now, across the street from Hobb's Tannery.",
         ),
     )
 
@@ -664,7 +665,7 @@ JESTER_NPC_ID: str = "wandering_jester_quill"
 
 
 def make_shop_keepers() -> dict[str, TownsfolkNPC]:
-    """The four interior shopkeepers keyed by `ShopSite.key`: they stand behind the counter of their shop hall."""
+    """The interior shopkeepers and the banker keyed by `ShopSite.key`: they stand behind the counter of their hall."""
     purse = lambda silver: Currency(total_copper=silver * COPPER_PER_SILVER * NPC_PURSE_SCALE)  # noqa: E731
     return {
         "tailor": TownsfolkNPC(
@@ -687,6 +688,18 @@ def make_shop_keepers() -> dict[str, TownsfolkNPC]:
                 "Good leather has a smell, friend. That smell is honest work.",
                 "Slings and crossbows hang on the rack; a hunter without kit is just a person in the woods.",
                 "The Greenhand folk send me hides by the cartload. What I do not cure, I cut.",
+            ),
+        ),
+        "bank": TownsfolkNPC(   # no `shop_id`: `[F]` opens the banker's menu (`main._open_banker_menu`)
+            npc_id="crown_banker_maud", name="Banker Maud Sterling", title="Keeper of the Crownwatch Bank", role="banker",
+            zone="shop_bank", x=0.0, y=0.0, z=3.7, facing_deg=180.0,
+            robe_primary_rgb=(34, 74, 62), robe_accent_rgb=(222, 182, 78), hair_rgb=(92, 88, 96), hair_style="bun",
+            skin_rgb=(224, 186, 156), held_item="book", book_rgb=(52, 40, 34),
+            dialogue_lines=(
+                "Coin in a pack buys nothing while you sleep. Coin in my vault earns its keep every week.",
+                "Safe roads make for generous interest. When the raiders press the frontier, my rates tighten with my nerves.",
+                "A guild stake pays by the guild's standing. Back a champion and you will hear no complaints from me.",
+                "Sponsor an explorer and they send a cut home. Most of them even come back to thank you.",
             ),
         ),
         "lodge": TownsfolkNPC(

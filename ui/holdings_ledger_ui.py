@@ -21,7 +21,7 @@ from ui.theme import ui_layer as _ui_layer
 RGB = tuple[int, int, int]
 
 TABS: tuple[tuple[str, str], ...] = (
-    ("forts", "Forts"), ("trade", "Trade Charters"), ("guild", "Guild Stakes"), ("bank", "Counting House"),
+    ("forts", "Forts"), ("trade", "Trade Charters"), ("guild", "Guild Stakes"), ("bank", "Bank Deposits"),
     ("sponsor", "Sponsorships"), ("kitchen", "Kitchen Contract"),
 )
 _TAB_IDS: tuple[str, ...] = tuple(t for t, _l in TABS)
