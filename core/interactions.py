@@ -546,27 +546,31 @@ def resolve_contextual_interaction(
                     (56, 24, 24),
                     target=near_outpost.site_id,
                 )
+            # Friendly fort: [F] opens the Fort Command window (charter, treasury, garrison, bolster, hearth).
+            hold = getattr(frontier_outposts, "holdings", None)
+            owned = bool(hold is not None and hold.is_chartered(near_outpost.site_id))
+            tier_i = getattr(ost, "tier", 1)
+            own_tag = " · Your Charter" if owned else ""
             if ost.stage == "thriving_post" and frontier_outposts.can_claim_rest(near_outpost.site_id, calendar_day_stamp):
                 return ContextualInteraction(
                     "frontier_outpost",
-                    f"[F] Warm Up at {near_outpost.name} Hearth",
+                    f"[F] {near_outpost.name} Command (Warm Up at Hearth){own_tag}",
                     (176, 244, 188),
                     (24, 48, 30),
                     target=near_outpost.site_id,
                 )
             if frontier_outposts.can_bolster(near_outpost.site_id):
-                tier_i = getattr(ost, "tier", 1)
                 nxt_lbl = f" -> T{tier_i + 1}" if tier_i < 5 else ""
                 return ContextualInteraction(
                     "frontier_outpost",
-                    f"[F] Bolster {near_outpost.name} T{tier_i}{nxt_lbl} (2 Ore, Herbs, or Timber)",
+                    f"[F] {near_outpost.name} Command (Bolster T{tier_i}{nxt_lbl}){own_tag}",
                     (255, 226, 144),
                     (50, 36, 20),
                     target=near_outpost.site_id,
                 )
             return ContextualInteraction(
                 "frontier_outpost",
-                f"[F] Inspect {near_outpost.name} Charter",
+                f"[F] {near_outpost.name} Command (T{tier_i}){own_tag}",
                 (224, 228, 240),
                 (32, 38, 50),
                 target=near_outpost.site_id,

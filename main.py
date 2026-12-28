@@ -89,6 +89,8 @@ from core.black_market import (
     FenceTradeSession,
 )
 from ui.auction_house_ui import AuctionHouseUI
+from ui.fort_command_ui import FortCommandUI
+from ui.holdings_ledger_ui import HoldingsLedgerUI
 from ui.history_book_ui import HistoryBookUI
 from core.action_bar import SPELL, spell_key
 from core.spellbook import spell_id_from_page
@@ -435,6 +437,11 @@ class MesaUrsinaApp:
         self.history_book_ui = HistoryBookUI(on_close=self._on_history_book_closed)
         self.auction_ui = AuctionHouseUI()
         self._auction_event_timer: float = 0.0
+        # Warden's Charter fort window and the Ledger of Holdings (passive income), see `_open_fort_command`.
+        self.fort_command_ui = FortCommandUI(on_action=self._on_fort_action)
+        self.holdings_ui = HoldingsLedgerUI(on_action=self._on_holdings_action)
+        self._holdings_editable: tuple[str, ...] = ()
+        self._holdings_event_timer: float = 0.0
         self.inventory_ui.on_open_chronicle = self._open_chronicle_from_inventory
         self.inventory_ui.on_use_pet = self._on_use_pet_item
         # Cosmetic familiar (never a monster/companion; see core/pets.py). Restored lazily in `_update_pet`.
@@ -700,6 +707,8 @@ class MesaUrsinaApp:
         )
         self.modals.register("spellbook", self.spellbook_ui, close_on_zone_change=True)
         self.modals.register("auction_house", self.auction_ui, close_on_zone_change=True, is_item_window=True)
+        self.modals.register("fort_command", self.fort_command_ui, close_on_zone_change=True)
+        self.modals.register("holdings_ledger", self.holdings_ui, close_on_zone_change=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True, is_item_window=True)
@@ -2484,6 +2493,14 @@ class MesaUrsinaApp:
         ]
         if ah.pending_claims():
             options.append(NpcMenuOption(f"Collect ({ah.pending_claims()})", self._open_auction_house, ROW_COLOR_ALT, TXT_COLOR_WARM))
+        ph = self.profile.emergence.holdings
+        bank_lbl = f"Counting House ({format_copper(ph.total_pending())})" if ph.total_pending() else "Counting House"
+        options.append(NpcMenuOption(
+            bank_lbl,
+            lambda: self._open_holdings_ledger("bank", ("bank", "guild", "sponsor")),
+            ROW_COLOR_ALT,
+            TXT_COLOR_GOLD,
+        ))
         self.npc_menu_ui.open_menu(npc.name, options, target=npc)
 
     def _gain_standing(self, faction_id: str, amount: int, reason: str) -> None:
@@ -2627,12 +2644,32 @@ class MesaUrsinaApp:
         if live:
             self.mmo.update_skirmishes(monsters, dt, px, pz)
 
+    def _troop_casualties(self, site_id: str, sess) -> list[str]:
+        """Garrison troops lost in a live skirmish: anyone cut down, plus some of the wounded (a medic helps)."""
+        import zlib
+
+        hold = self.profile.emergence.frontier_outposts.holdings.get(site_id)
+        medic = hold is not None and hold.count("medic") > 0
+        chance = 0.15 if medic else 0.35
+        fallen: list[str] = []
+        for c in sess.combatants:
+            if not c.unit_id:
+                continue
+            if c.hp <= 0:
+                fallen.append(c.unit_id)
+            elif c.retreated or c.retreating:
+                roll = (zlib.crc32(f"troop_wound|{site_id}|{sess.serial}|{c.handle}".encode("utf-8")) % 1000) / 1000.0
+                if roll < chance:
+                    fallen.append(c.unit_id)
+        return fallen
+
     def _teardown_skirmish_session(self, site_id: str, *, send_home: bool = False) -> None:
         """Release explorers, clear live skirmish raiders (if aborted), and destroy projectile FX."""
         sess = self._outpost_skirmishes.pop(site_id, None)
         if sess is None:
             return
         self.mmo.release_outpost_skirmish([c.handle for c in sess.combatants], send_home=send_home)
+        self.mmo.release_outpost_troops(site_id)
         if send_home:
             for r in sess.raiders:
                 if getattr(r, "alive", False):
@@ -2688,7 +2725,7 @@ class MesaUrsinaApp:
             is_outpost_monster,
             raider_world_positions,
         )
-        from core.frontier_skirmish import FrontierSkirmishSession, skirmish_staging_positions
+        from core.frontier_skirmish import FrontierSkirmishSession, skirmish_staging_positions, troop_staging_positions
         from world.overworld_data import sample_terrain_height
 
         fo = self.profile.emergence.frontier_outposts
@@ -2757,7 +2794,14 @@ class MesaUrsinaApp:
                     continue
                 staging = skirmish_staging_positions(site, len(sk.explorer_handles))
                 explorers = self.mmo.attach_outpost_skirmish(sk.explorer_handles, staging)
-                if not explorers:
+                troops: list = []
+                if sk.kind == "raid_assault" and fo.holdings.is_chartered(site.site_id):
+                    # The player's garrison musters in the courtyard beside the rallying explorers.
+                    roster = fo.holdings.live_roster(site.site_id)
+                    troops = self.mmo.spawn_outpost_troops(
+                        site.site_id, roster, troop_staging_positions(site, len(roster))
+                    )
+                if not explorers and not troops:
                     continue
                 band = bm.local_level_band(monsters, site.x, site.z)
                 sk_band = fo.skirmish_band_for(site.site_id)
@@ -2788,6 +2832,7 @@ class MesaUrsinaApp:
                     sk_raiders.append(rm)
                 if not sk_raiders:
                     self.mmo.release_outpost_skirmish([sp.profile.handle for sp in explorers], send_home=True)
+                    self.mmo.release_outpost_troops(site.site_id)
                     continue
                 sk.live_active = True
                 from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES
@@ -2795,7 +2840,7 @@ class MesaUrsinaApp:
                 sess = FrontierSkirmishSession(
                     site,
                     sk.serial,
-                    explorers,
+                    [*explorers, *troops],
                     sk_raiders,
                     fort_tier=ost.tier,
                     fort_faction=fort_fac,
@@ -2818,6 +2863,10 @@ class MesaUrsinaApp:
 
             if outcome is not None:
                 explorers_won = outcome == "explorers_won"
+                if explorers_won and fo.holdings.is_chartered(site.site_id):
+                    fallen = self._troop_casualties(site.site_id, sess)
+                    if fallen:
+                        fo.holdings.apply_casualties(site.site_id, fallen, site.name)
                 res = fo.resolve_live_skirmish(
                     site.site_id,
                     explorers_won=explorers_won,
@@ -5089,6 +5138,8 @@ class MesaUrsinaApp:
         from core import vendor_services as vs
 
         rows: list[tuple[str, str]] = []
+        if shop_id == "faire_mercenaries":
+            rows.append(("trade_charters", "Trade Charters"))
         for sid in vs.services_for_shop(shop_id):
             if sid == vs.POTION_AGING:
                 rows.append((sid, vs.aging_label(self.profile.inventory)))
@@ -5098,6 +5149,9 @@ class MesaUrsinaApp:
         from core import vendor_services as vs
 
         npc = self._active_merchant
+        if npc is not None and service_id == "trade_charters" and getattr(npc, "shop_id", "") == "faire_mercenaries":
+            self._open_holdings_ledger("trade", ("trade",))
+            return
         if npc is None or service_id not in vs.services_for_shop(getattr(npc, "shop_id", "")):
             return
         if service_id == vs.POTION_AGING:
@@ -5584,14 +5638,8 @@ class MesaUrsinaApp:
         self.world_scene.sync_frontier_outposts(snap)
 
     def _handle_frontier_outpost_prop(self, site_id: str) -> None:
-        """Handle `[F]` on a Frontier Outpost charter post: inspect status, bolster fortifications, or warm up."""
-        from core.frontier_outposts import (
-            BOLSTER_DEEDS,
-            BOLSTER_PROSPERITY,
-            BOLSTER_QTY,
-            BOLSTER_STANDING,
-            BOLSTER_XP,
-        )
+        """Handle `[F]` on a Frontier Outpost charter post: sabotage a hostile camp, or open the Fort Command window
+        (charter, treasury, garrison, bolster, hearth rest) at a friendly one."""
         from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITE_BY_ID
 
         fo = self.profile.emergence.frontier_outposts
@@ -5641,92 +5689,369 @@ class MesaUrsinaApp:
             self.set_toast(f"{fo.status_banner_text(site.site_id)} — defeat the occupying raiders to reclaim it!", 3.8)
             return
 
+        self._open_fort_command(site.site_id)
+
+    # --- Warden's Charter fort window (`core/fort_garrison.py`, `ui/fort_command_ui.py`) ----------------------
+    def _fort_day_stamp(self) -> int:
         cal = self.world_history.calendar
-        day_stamp = int(cal.year) * 100 + int(cal.day)
-        if ost.stage == "thriving_post" and fo.can_claim_rest(site.site_id, day_stamp):
-            if any(m.engaged and m.alive and not m.is_player_ally for m in self.world_data.monsters):
-                self.set_toast("Cannot rest at the hearth while engaged in combat!", 3.2)
-                return
-            ok, msg = fo.claim_rest(site.site_id, day_stamp)
-            if ok:
-                from core.player_effects import ActiveSpellEffect
+        return int(cal.year) * 100 + int(cal.day)
 
-                self._interaction_frame_cache = None
-                self.combat.hp = self.combat.max_hp
-                self.profile.spellbook.restore_all()
-                fx = fo.frontline_effects()
-                buff_s = fx.hearth_buff_seconds + (30.0 if ost.tier >= 5 else 0.0)
-                self.player_effects.apply_potion(
-                    ActiveSpellEffect(
-                        spell_id="frontier_hearth_vigor",
-                        name="Frontier Vigor",
-                        effect_type="buff",
-                        remaining_s=buff_s,
-                        duration_s=buff_s,
-                        speed_multiplier=1.12,
-                        regen_tick_hp=2,
-                        regen_tick_interval=5.0,
-                        color_rgb=(255, 198, 92),
-                        core_rgb=(255, 240, 188),
-                        icon_style="green_cross",
-                        caster_name=site.name,
-                        is_potion=True,
-                        stack_group="frontier_hearth",
-                    )
-                )
-                self.persist()
-                mins = round(buff_s / 60.0, 1)
-                msg = f"{msg} (+12% Speed & Regen for {mins:g}m)"
-            self.set_toast(msg, 4.0)
+    def _open_fort_command(self, site_id: str) -> None:
+        view = self._build_fort_view(site_id)
+        if view is None:
             return
+        self.fort_command_ui.open(view)
 
-        if fo.can_bolster(site.site_id):
-            chosen_good, _slot_refs, counts = fo.find_bolster_supply(site.site_id, self.profile.inventory)
-            if not chosen_good:
-                self.set_toast(
-                    f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name} "
-                    f"(have {counts['ore']} ore, {counts['herbs']} herbs, {counts['wood']} timber).",
-                    3.8,
+    def _refresh_fort_command(self, message: str | None = None) -> None:
+        if not self.fort_command_ui.is_open:
+            return
+        view = self._build_fort_view(self.fort_command_ui.site_id)
+        if view is None:
+            self.fort_command_ui.close()
+            return
+        self.fort_command_ui.refresh(view)
+        if message is not None:
+            self.fort_command_ui.set_message(message)
+
+    def _build_fort_view(self, site_id: str) -> dict | None:
+        """Plain view model for `FortCommandUI` (all rules stay in `FrontierOutpostsSim` / `FortHoldings`)."""
+        from core.fort_garrison import CHARTER_MIN_CONTRIB, TROOP_SPECS, barracks_capacity
+        from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_SITE_BY_ID, outpost_tier_title
+
+        fo = self.profile.emergence.frontier_outposts
+        site = OUTPOST_SITE_BY_ID.get(str(site_id))
+        ost = fo.states.get(str(site_id))
+        if site is None or ost is None:
+            return None
+        deeds = float(self.profile.emergence.guilds.player_deeds)
+        status = fo.charter_status(site.site_id)
+        can_ch, why = fo.can_charter(site.site_id, deeds)
+        hold = fo.holdings.get(site.site_id)
+        units = []
+        for spec in TROOP_SPECS:
+            ok_hire, why_hire = fo.holdings.hire_check(site.site_id, spec.unit_id, ost.tier)
+            units.append({
+                "unit_id": spec.unit_id,
+                "name": spec.name,
+                "count": hold.count(spec.unit_id) if hold is not None else 0,
+                "hire": spec.hire_copper,
+                "wage": spec.wage_copper,
+                "min_tier": spec.min_tier,
+                "locked": ost.tier < spec.min_tier,
+                "can_hire": ok_hire,
+                "hire_reason": why_hire,
+                "max_count": spec.max_count,
+                "blurb": spec.blurb,
+            })
+        friendly = ost.stage in FRIENDLY_OUTPOST_STAGES and ost.skirmish is None
+        can_bolster = friendly and fo.can_bolster(site.site_id)
+        nxt = f" -> T{ost.tier + 1}" if ost.tier < 5 else ""
+        title = outpost_tier_title(ost.stage, ost.tier, site.primary_biome)
+        if not can_ch and not status["chartered"] and ost.player_contrib < CHARTER_MIN_CONTRIB and not why:
+            why = "Support this fort first."
+        return {
+            "site_id": site.site_id,
+            "title": f"{site.name} — T{ost.tier} {title}",
+            "status": fo.status_banner_text(site.site_id),
+            "tier": int(ost.tier),
+            "chartered": bool(status["chartered"]),
+            "can_charter": bool(can_ch),
+            "charter_reason": why,
+            "charter_fee": int(status["fee"]),
+            "purse": int(self.profile.currency.total_copper),
+            "treasury": int(status["treasury"]),
+            "wage_bill": int(status["wage_bill"]),
+            "payday_hours": int(status["payday_hours"]),
+            "toll_per_day": int(status["toll_per_day"]),
+            "withdrawable": int(status["withdrawable"]),
+            "capacity": barracks_capacity(ost.tier),
+            "troop_total": int(status["troops"]),
+            "player_contrib": float(status["player_contrib"]),
+            "can_bolster": bool(can_bolster),
+            "bolster_label": f"Bolster T{ost.tier}{nxt}",
+            "can_rest": bool(friendly and fo.can_claim_rest(site.site_id, self._fort_day_stamp())),
+            "log": list(status["log"]),
+            "units": units,
+        }
+
+    def _on_fort_action(self, kind: str, arg: str) -> None:
+        """Buttons in the Fort Command window."""
+        fo = self.profile.emergence.frontier_outposts
+        sid = self.fort_command_ui.site_id
+        cur = self.profile.currency
+        msg = ""
+        if kind == "charter":
+            ok, msg, c_line = fo.buy_charter(sid, cur, float(self.profile.emergence.guilds.player_deeds))
+            if ok and c_line:
+                self.world_history.record(c_line, category="world", importance=2)
+        elif kind == "hire":
+            ok, msg = fo.hire_troop(sid, arg)
+        elif kind == "dismiss":
+            ok, msg = fo.holdings.dismiss(sid, arg)
+        elif kind == "deposit":
+            ok, msg = fo.holdings.deposit(sid, int(arg) if arg.isdigit() else cur.total_copper, cur)
+        elif kind == "withdraw":
+            ok, msg = fo.holdings.withdraw(sid, fo.holdings.withdrawable(sid), cur)
+        elif kind == "bolster":
+            self._fort_bolster(sid)
+            self._refresh_fort_command()
+            return
+        elif kind == "rest":
+            self._fort_rest(sid)
+            self._refresh_fort_command()
+            return
+        else:
+            return
+        self._interaction_frame_cache = None
+        self.inventory_ui.refresh_currency()
+        self.persist()
+        self._refresh_fort_command(msg)
+
+    def _fort_rest(self, site_id: str) -> None:
+        """Daily Hearth Vigor at a Thriving Frontier Post."""
+        from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+
+        fo = self.profile.emergence.frontier_outposts
+        site = OUTPOST_SITE_BY_ID.get(str(site_id))
+        ost = fo.states.get(str(site_id))
+        if site is None or ost is None:
+            return
+        day_stamp = self._fort_day_stamp()
+        if not fo.can_claim_rest(site.site_id, day_stamp):
+            self.set_toast(f"You already rested at {site.name}'s hearth today.", 3.0)
+            return
+        if any(m.engaged and m.alive and not m.is_player_ally for m in self.world_data.monsters):
+            self.set_toast("Cannot rest at the hearth while engaged in combat!", 3.2)
+            return
+        ok, msg = fo.claim_rest(site.site_id, day_stamp)
+        if ok:
+            from core.player_effects import ActiveSpellEffect
+
+            self._interaction_frame_cache = None
+            self.combat.hp = self.combat.max_hp
+            self.profile.spellbook.restore_all()
+            fx = fo.frontline_effects()
+            buff_s = fx.hearth_buff_seconds + (30.0 if ost.tier >= 5 else 0.0)
+            self.player_effects.apply_potion(
+                ActiveSpellEffect(
+                    spell_id="frontier_hearth_vigor",
+                    name="Frontier Vigor",
+                    effect_type="buff",
+                    remaining_s=buff_s,
+                    duration_s=buff_s,
+                    speed_multiplier=1.12,
+                    regen_tick_hp=2,
+                    regen_tick_interval=5.0,
+                    color_rgb=(255, 198, 92),
+                    core_rgb=(255, 240, 188),
+                    icon_style="green_cross",
+                    caster_name=site.name,
+                    is_potion=True,
+                    stack_group="frontier_hearth",
                 )
-                return
+            )
+            self.persist()
+            mins = round(buff_s / 60.0, 1)
+            msg = f"{msg} (+12% Speed & Regen for {mins:g}m)"
+        self.set_toast(msg, 4.0)
 
-            good_noun = {"ore": "raw ore", "herbs": "wild herbs", "wood": "cut timber"}[chosen_good]
+    def _fort_bolster(self, site_id: str) -> None:
+        """Deliver raw ore/herbs/timber to speed up a friendly fort's construction."""
+        from core.frontier_outposts import BOLSTER_DEEDS, BOLSTER_QTY, BOLSTER_STANDING, BOLSTER_XP
+        from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
 
-            def _do_bolster() -> None:
-                ok, msg, c_line = fo.bolster_from_inventory(
-                    site.site_id,
-                    self.profile.inventory,
-                    guilds=self.profile.emergence.guilds,
-                )
-                if not ok:
-                    self.set_toast(msg, 3.6)
-                    return
-                self._interaction_frame_cache = None
-                self.profile.emergence.guilds.note_player_deed(BOLSTER_DEEDS)
-                _, fac_line = self.profile.emergence.factions.adjust(
-                    "crownwatch", BOLSTER_STANDING, reason=f"bolstered {site.name}"
-                )
-                self._award_experience(BOLSTER_XP, persist=False)
-                if c_line:
-                    self.world_history.record(c_line, category="world", importance=2)
-                    self.profile.emergence.rumors.post(c_line, origin_biome=site.primary_biome)
-                if fac_line:
-                    self.world_history.record(fac_line, category="world", importance=1)
-                self._sync_frontier_outposts()
-                self.inventory_ui.refresh()
-                self.persist()
-                self.set_toast(msg, 3.8)
-
-            self._confirm_side_job(
-                f"Bolster {site.name}",
-                f"{fo.status_banner_text(site.site_id)}.\n\n"
-                f"Contribute {BOLSTER_QTY} {good_noun} from your pack to accelerate construction "
-                f"(+2d Build Progress, +{BOLSTER_XP} XP, +{int(BOLSTER_DEEDS)} Realm Deeds)?",
-                _do_bolster,
+        fo = self.profile.emergence.frontier_outposts
+        site = OUTPOST_SITE_BY_ID.get(str(site_id))
+        if site is None or not fo.can_bolster(site.site_id):
+            return
+        chosen_good, _slot_refs, counts = fo.find_bolster_supply(site.site_id, self.profile.inventory)
+        if not chosen_good:
+            self.set_toast(
+                f"Need {BOLSTER_QTY} raw ore, wild herbs, or cut timber in your pack to bolster {site.name} "
+                f"(have {counts['ore']} ore, {counts['herbs']} herbs, {counts['wood']} timber).",
+                3.8,
             )
             return
+        ok, msg, c_line = fo.bolster_from_inventory(site.site_id, self.profile.inventory, guilds=self.profile.emergence.guilds)
+        if not ok:
+            self.set_toast(msg, 3.6)
+            return
+        self._interaction_frame_cache = None
+        self.profile.emergence.guilds.note_player_deed(BOLSTER_DEEDS)
+        _, fac_line = self.profile.emergence.factions.adjust("crownwatch", BOLSTER_STANDING, reason=f"bolstered {site.name}")
+        self._award_experience(BOLSTER_XP, persist=False)
+        if c_line:
+            self.world_history.record(c_line, category="world", importance=2)
+            self.profile.emergence.rumors.post(c_line, origin_biome=site.primary_biome)
+        if fac_line:
+            self.world_history.record(fac_line, category="world", importance=1)
+        self._sync_frontier_outposts()
+        self.inventory_ui.refresh()
+        self.persist()
+        self.set_toast(f"{msg} (+{BOLSTER_XP} XP, +{int(BOLSTER_DEEDS)} Realm Deeds)", 3.8)
 
-        self.set_toast(fo.status_banner_text(site.site_id), 3.8)
+    # --- Ledger of Holdings: passive income (`core/passive_holdings.py`, `ui/holdings_ledger_ui.py`) ---------
+    _HOLDINGS_HOSTS: dict[str, str] = {
+        "forts": "each fort's Quartermaster",
+        "trade": "Captain Vane at the Merchant Faire",
+        "guild": "the Counting House (Crownwatch Auction House)",
+        "bank": "the Counting House (Crownwatch Auction House)",
+        "sponsor": "the Counting House (Crownwatch Auction House)",
+        "kitchen": "Bramwell at The Pinecrest Inn",
+    }
+
+    def _open_holdings_ledger(self, tab: str, editable: tuple[str, ...]) -> None:
+        self._holdings_editable = tuple(editable)
+        self.holdings_ui.open(self._build_holdings_view(), tab)
+
+    def _refresh_holdings_ledger(self, message: str | None = None) -> None:
+        if not self.holdings_ui.is_open:
+            return
+        self.holdings_ui.refresh(self._build_holdings_view())
+        if message is not None:
+            self.holdings_ui.set_message(message)
+
+    def _build_holdings_view(self) -> dict:
+        """Plain view model for `HoldingsLedgerUI`."""
+        from core import passive_holdings as phm
+        from core.caravans import CARAVAN_ROUTES
+        from core.explorer_roster import WANDERER_HANDLES
+        from core.fort_garrison import barracks_capacity
+        from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+        from core.guilds import GUILD_SPECS
+
+        em = self.profile.emergence
+        ph = em.holdings
+        fo = em.frontier_outposts
+        now = float(self.world_history.calendar.total_hours)
+        forts = []
+        for sid in fo.holdings.forts:
+            site = OUTPOST_SITE_BY_ID.get(sid)
+            st = fo.states.get(sid)
+            if site is None or st is None:
+                continue
+            s = fo.charter_status(sid)
+            forts.append({
+                "name": site.name, "tier": int(st.tier), "treasury": int(s["treasury"]), "wage_bill": int(s["wage_bill"]),
+                "troops": int(s["troops"]), "capacity": barracks_capacity(st.tier), "toll_per_day": int(s["toll_per_day"]),
+                "payday_hours": int(s["payday_hours"]),
+            })
+        trade = [{
+            "route_id": r.route_id, "name": r.name, "good": r.good, "shares": ph.trade_shares.get(r.route_id, 0),
+            "max": phm.TRADE_SHARE_MAX_PER_ROUTE, "price": phm.TRADE_SHARE_PRICE,
+            "dividend": ph.trade_dividend_per_share(r.route_id, fo, em.market),
+            "ambush_pct": int(round(ph.convoy_ambush_chance(r.route_id, fo) * 100)),
+            "sellback": int(phm.TRADE_SHARE_PRICE * phm.SELLBACK_FRACTION),
+        } for r in CARAVAN_ROUTES]
+        ranked = [spec.guild_id for spec, _st in em.guilds.ranked_guilds()]
+        champ = em.guilds.active_champion_guild()
+        guild = [{
+            "guild_id": g.guild_id, "name": g.name,
+            "rank": (ranked.index(g.guild_id) + 1) if g.guild_id in ranked else len(GUILD_SPECS),
+            "stakes": ph.guild_stakes.get(g.guild_id, 0), "max": phm.GUILD_STAKE_MAX, "price": phm.GUILD_STAKE_PRICE,
+            "dividend": ph.guild_dividend_per_stake(g.guild_id, em.guilds, fo), "champion": champ == g.guild_id,
+            "sellback": int(phm.GUILD_STAKE_PRICE * phm.SELLBACK_FRACTION),
+        } for g in GUILD_SPECS]
+        rate = ph.deposit_rate(fo)
+        garden, pond = self.profile.garden, self.profile.pond
+        if not garden.unlocked:
+            g_txt = "Garden bed: not rented (ask Bramwell)"
+        elif garden.beds[0].empty:
+            g_txt = "Garden bed: empty - plant a herb and the kitchen keeps it going"
+        else:
+            left = garden.beds[0].hours_left(now)
+            g_txt = "Garden bed: ripe" if left <= 0 else f"Garden bed: ripens in {int(left) + 1}h"
+        if not pond.unlocked:
+            p_txt = "Inn pond: not rented (ask Bramwell)"
+        elif pond.empty:
+            p_txt = "Inn pond: empty - stock it with fish"
+        else:
+            left = pond.hours_left(now)
+            p_txt = "Inn pond: ready" if left <= 0 else f"Inn pond: ready in {int(left) + 1}h"
+        return {
+            "purse": int(self.profile.currency.total_copper),
+            "pending": dict(ph.pending),
+            "total_pending": ph.total_pending(),
+            "payday_hours": int(round(ph.payout_hours_left)),
+            "history": list(ph.history),
+            "editable_tabs": list(self._holdings_editable),
+            "hosts": dict(self._HOLDINGS_HOSTS),
+            "forts": forts,
+            "trade": trade,
+            "guild": guild,
+            "bank": {
+                "deposit": ph.deposit, "max": phm.DEPOSIT_MAX, "rate_pct": round(rate * 100.0, 2),
+                "interest": int(ph.deposit * rate), "frontline_label": fo.frontline_effects().label,
+            },
+            "sponsor": {
+                "active": [
+                    {"handle": h, "weeks_left": max(1, int(round(rec.get("h", 0.0) / phm.PAYOUT_PERIOD_HOURS))),
+                     "base": phm.sponsor_base_cut(h)}
+                    for h, rec in ph.sponsorships.items()
+                ],
+                "candidates": [h for h in WANDERER_HANDLES if h not in ph.sponsorships],
+                "fee": phm.SPONSOR_FEE, "max": phm.SPONSOR_MAX, "weeks": phm.SPONSOR_WEEKS,
+            },
+            "kitchen": {
+                "active": ph.kitchen_active(now), "hours_left": ph.kitchen_hours_left(now), "fee": phm.KITCHEN_FEE,
+                "garden": g_txt, "pond": p_txt,
+            },
+        }
+
+    def _on_holdings_action(self, kind: str, arg: str) -> None:
+        """Buttons in the Ledger of Holdings."""
+        from core.passive_holdings import SOURCE_LABEL, SOURCES
+
+        em = self.profile.emergence
+        ph = em.holdings
+        cur = self.profile.currency
+        tab_of = {
+            "buy_share": "trade", "sell_share": "trade", "buy_stake": "guild", "sell_stake": "guild",
+            "deposit": "bank", "withdraw": "bank", "sponsor": "sponsor", "sign_kitchen": "kitchen",
+        }
+        if kind in tab_of and tab_of[kind] not in self._holdings_editable:
+            self._refresh_holdings_ledger(f"Visit {self._HOLDINGS_HOSTS[tab_of[kind]]} to manage this.")
+            return
+        msg = ""
+        if kind == "claim":
+            srcs = SOURCES if arg in ("", "all") else ((arg,) if arg in SOURCES else ())
+            got = ph.claim(cur, srcs)
+            label = "all holdings" if len(srcs) > 1 else SOURCE_LABEL.get(arg, arg)
+            msg = f"Collected {format_copper(got)} from {label}." if got else "Nothing to collect yet."
+        elif kind == "buy_share":
+            _ok, msg = ph.buy_trade_share(arg, cur)
+        elif kind == "sell_share":
+            _ok, msg = ph.sell_trade_share(arg, cur)
+        elif kind == "buy_stake":
+            _ok, msg = ph.buy_guild_stake(arg, cur)
+        elif kind == "sell_stake":
+            _ok, msg = ph.sell_guild_stake(arg, cur)
+        elif kind == "deposit":
+            _ok, msg = ph.deposit_coin(int(arg) if arg.isdigit() else cur.total_copper, cur)
+        elif kind == "withdraw":
+            _ok, msg = ph.withdraw_coin(int(arg) if arg.isdigit() else ph.deposit, cur)
+        elif kind == "sponsor":
+            _ok, msg = ph.sponsor(arg, cur, careers=em.careers, guilds=em.guilds)
+        elif kind == "sign_kitchen":
+            _ok, msg = ph.sign_kitchen(float(self.world_history.calendar.total_hours), cur)
+        else:
+            return
+        self.inventory_ui.refresh_currency()
+        self.persist()
+        self._refresh_holdings_ledger(msg)
+
+    def _update_holdings_events(self, dt: float) -> None:
+        """Toast the two owner events (fort lost, troops deserted) and keep open holdings windows live."""
+        self._holdings_event_timer += dt
+        if self._holdings_event_timer < 1.5:
+            return
+        self._holdings_event_timer = 0.0
+        for ev in self.profile.emergence.frontier_outposts.holdings.pop_events():
+            self.set_toast(str(ev.get("text", "")), 5.0)
+        if self.fort_command_ui.is_open:
+            self._refresh_fort_command()
+        if self.holdings_ui.is_open:
+            self._refresh_holdings_ledger()
 
     def _unlock_inn_station(self, station_id: str, npc=None) -> None:
         st = self.profile.emergence.inn_stations
@@ -7447,6 +7772,14 @@ class MesaUrsinaApp:
                 )
                 inn_opts.extend(self._garden_menu_options(near_npc))
                 inn_opts.extend(self._pond_menu_options(near_npc))
+                inn_opts.append(
+                    NpcMenuOption(
+                        "Kitchen Contract",
+                        lambda: self._open_holdings_ledger("kitchen", ("kitchen",)),
+                        ROW_COLOR_ALT,
+                        TXT_COLOR_GOLD,
+                    )
+                )
                 self.npc_menu_ui.open_menu(
                     near_npc.name,
                     inn_opts,
@@ -8103,6 +8436,12 @@ class MesaUrsinaApp:
         if self.auction_ui.is_open:
             self.auction_ui.handle_input(key)
             return True
+        if self.fort_command_ui.is_open:
+            self.fort_command_ui.handle_input(key)
+            return True
+        if self.holdings_ui.is_open:
+            self.holdings_ui.handle_input(key)
+            return True
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return True
@@ -8602,6 +8941,7 @@ class MesaUrsinaApp:
         self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
         self.auction_ui.tick(dt)
         self._update_auction_events(dt)
+        self._update_holdings_events(dt)
         self._update_portal_teleport(dt)
         self._update_world_event(dt)
         self._drain_blood_moon_notices()
@@ -8689,7 +9029,9 @@ class MesaUrsinaApp:
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
             self.world_history.advance_hours(dt_game_hours)
             self.profile.merc_wage_hours_left = merc_wages.tick(self.profile.merc_wage_hours_left, dt_game_hours)
-            self.profile.emergence.tick_game_hours(dt_game_hours, inn_stash=self.profile.inn_stash)
+            self.profile.emergence.tick_game_hours(
+                dt_game_hours, inn_stash=self.profile.inn_stash, garden=self.profile.garden, pond=self.profile.pond
+            )
             new_packs = self.profile.emergence.blood_moon.update(self.time_of_day, dt_game_hours)
             if new_packs:
                 self._blood_requests = (self._blood_requests + new_packs)[-3:]

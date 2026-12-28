@@ -39,6 +39,15 @@ from core.frontier_outposts_site import (
     pick_skirmish_raiders,
     tier_for_build_hours,
 )
+from core.fort_garrison import (
+    CHARTER_MIN_CONTRIB,
+    PLAYER_CONTRIB_BOLSTER,
+    PLAYER_CONTRIB_DEFEND,
+    PLAYER_CONTRIB_RECLAIM,
+    FortHoldings,
+    charter_cap,
+    charter_fee,
+)
 from core.guilds import GUILD_BY_ID, GUILD_SPECS
 from core.virtual_explorers import rhythm_factor
 
@@ -185,6 +194,7 @@ class OutpostState:
     build_hours: float = 0.0               # cumulative construction/entrenchment hours in current ownership
     sabotaged: bool = False                # True when player sabotaged a T3-T5 Monster altar/pen
     razed_from_tier: int = 0               # tier burned down on last flip (for ruins, spoils, Chronicle)
+    player_contrib: float = 0.0            # the player's personal support (bolster/reclaim/defend); gates charters
 
     def sync_prosperity(self) -> None:
         self.control = round(max(-100.0, min(100.0, float(self.control))), 2)
@@ -221,6 +231,8 @@ class OutpostState:
             out["sb"] = True
         if self.razed_from_tier > 0:
             out["rt"] = int(self.razed_from_tier)
+        if self.player_contrib >= 0.05:
+            out["pc"] = round(self.player_contrib, 2)
         if self.skirmish is not None:
             out["sk"] = self.skirmish.to_dict()
         return out
@@ -278,6 +290,7 @@ class OutpostState:
             build_hours=bh,
             sabotaged=bool(data.get("sb", False)),
             razed_from_tier=max(0, min(MAX_FORT_TIER, int(data.get("rt", 0)))),
+            player_contrib=max(0.0, float(data.get("pc", 0.0))),
         )
         obj.sync_prosperity()
         return obj
@@ -325,6 +338,8 @@ class FrontierOutpostsSim:
         self._recent_rumors: list[str] = []
         self.flashpoint_serial: int = 0
         self.next_flashpoint_h: float = self._roll_flashpoint_wait(0, initial=True)
+        # The player's Warden's Charters: fort treasuries, garrison troops and road tolls (`core/fort_garrison.py`).
+        self.holdings: FortHoldings = FortHoldings()
 
     def _roll_flashpoint_wait(self, serial: int, *, initial: bool = False) -> float:
         span = FLASHPOINT_MAX_HOURS - FLASHPOINT_MIN_HOURS
@@ -511,6 +526,7 @@ class FrontierOutpostsSim:
             if ost.skirmish is not None:
                 mult *= 1.18
             elif ost.stage in FRIENDLY_OUTPOST_STAGES:
+                mult *= self.holdings.escort_multiplier(site.site_id)  # chartered Outriders escort the road
                 if ost.tier >= 5:
                     mult *= 0.58
                 elif ost.tier == 4 or ost.stage == "thriving_post":
@@ -565,9 +581,13 @@ class FrontierOutpostsSim:
         sk = st.skirmish
         st.skirmish = None
         st.skirmish_cooldown_h = SKIRMISH_SITE_COOLDOWN_HOURS
-        return self._apply_skirmish_result(
+        res = self._apply_skirmish_result(
             site, st, sk, explorers_won=explorers_won, player_helped=player_helped, guilds=guilds
         )
+        if explorers_won and player_helped and st.stage in FRIENDLY_OUTPOST_STAGES:
+            st.player_contrib += PLAYER_CONTRIB_DEFEND
+        self._sync_holdings()
+        return res
 
     def _apply_skirmish_result(
         self,
@@ -698,6 +718,7 @@ class FrontierOutpostsSim:
         st.build_hours = 0.0
         st.held_hours = 0.0
         st.sabotaged = False
+        st.player_contrib = max(st.player_contrib, PLAYER_CONTRIB_RECLAIM)
         if not was_sacked:
             st.sponsor_guild = ""
         st.sync_prosperity()
@@ -867,6 +888,7 @@ class FrontierOutpostsSim:
                 ):
                     credit_guild = champ
         st.guild_contrib[credit_guild] = st.guild_contrib.get(credit_guild, 0.0) + 22.0
+        st.player_contrib += PLAYER_CONTRIB_BOLSTER
         st.control = min(100.0, st.control + BOLSTER_PROSPERITY * 1.4)
         st.raid_pressure = max(0.0, st.raid_pressure - 14.0)
         st.build_hours += BOLSTER_BUILD_HOURS
@@ -1022,6 +1044,7 @@ class FrontierOutpostsSim:
         friendly_count = sum(1 for st in self.states.values() if st.stage in FRIENDLY_OUTPOST_STAGES)
         # Overextension rubber-banding: holding >=4 posts stretches garrisons; <=2 rallies counter-pushes!
         balance_nudge = (3 - friendly_count) * 0.55
+        fx_tier = self.frontline_effects().tier if self.holdings.forts else "stalemate"
 
         site_push: dict[str, float] = {}
         site_infest: dict[str, float] = {}
@@ -1054,6 +1077,19 @@ class FrontierOutpostsSim:
                 st.guild_contrib[gid] *= 0.985
                 if st.guild_contrib[gid] < 0.05:
                     del st.guild_contrib[gid]
+            st.player_contrib = st.player_contrib * 0.985 if st.player_contrib >= 0.05 else 0.0
+
+            # Chartered fort: tolls into the treasury, weekly wages out, sappers raid a neighbour once a day.
+            if self.holdings.is_chartered(site.site_id) and st.stage in FRIENDLY_OUTPOST_STAGES:
+                self.holdings.tick_hour(
+                    site.site_id, tier=st.tier, prosperity=st.prosperity, frontline_tier=fx_tier, site_name=site.name
+                )
+                st.raid_pressure = max(0.0, st.raid_pressure - self.holdings.raid_relief(site.site_id))
+                n_sap = self.holdings.take_sapper_turn(site.site_id)
+                if n_sap:
+                    sap_line = self._sapper_raid(site, n_sap)
+                    if sap_line:
+                        out.append((site.primary_biome, sap_line, 1))
 
             local_eff = 0.0
             for lb in site.linked_biomes:
@@ -1085,20 +1121,27 @@ class FrontierOutpostsSim:
                         exp_odds += neighbor_pressure.get(site.site_id, 0.0) * 0.25
                         if sk.kind == "raid_assault" and st.stage in FRIENDLY_OUTPOST_STAGES:
                             exp_odds += 0.03 * max(0, st.tier - 1)  # watchtowers, barracks & citadel walls defend!
+                            garrison_def = self.holdings.defense_bonus(site.site_id)
                         elif sk.kind == "explorer_push" and st.stage == "raider_camp":
                             exp_odds -= (0.015 if st.sabotaged else 0.035) * max(0, st.tier - 1)
+                            garrison_def = 0.0
+                        else:
+                            garrison_def = 0.0
                         if is_night:
                             exp_odds -= 0.08
                         if in_storm:
                             exp_odds -= 0.08
                         if raider_ab >= 1.10:
                             exp_odds -= 0.07
-                        exp_odds = max(0.18, min(0.80, exp_odds))
+                        exp_odds = max(0.18, min(0.80, exp_odds)) + garrison_def  # a garrison lifts the cap too
                         roll = (_crc(f"sk_res|{self._seed}|{site.site_id}|{sk.serial}") % 1000) / 1000.0
+                        defended = sk.kind == "raid_assault" and roll < exp_odds
                         line, imp = self._apply_skirmish_result(
                             site, st, sk, explorers_won=(roll < exp_odds), player_helped=False, guilds=guilds
                         )
                         out.append((site.primary_biome, line, imp))
+                        if defended and self.holdings.is_chartered(site.site_id):
+                            self.holdings.offscreen_attrition(site.site_id, site.name, f"{sk.serial}")
                 continue
 
             # 2. Sacked smoldering decay timer -> settles into Monster Tier 1 Raider Encampment if unreclaimed
@@ -1127,7 +1170,8 @@ class FrontierOutpostsSim:
             champ_boost = 0.22 if (st.sponsor_guild and st.sponsor_guild == champ_guild) else 0.0
             upkeep = 0.55 if st.stage == "thriving_post" else (0.28 if st.stage == "waystation" else 0.0)
             adj_nudge = neighbor_pressure.get(site.site_id, 0.0)
-            delta_c = (0.95 * min(1.8, norm_push) + day_swing + balance_nudge + champ_boost + adj_nudge) - upkeep - raider_drag
+            garrison_push = self.holdings.push_bonus(site.site_id) if st.stage in FRIENDLY_OUTPOST_STAGES else 0.0
+            delta_c = (0.95 * min(1.8, norm_push) + day_swing + balance_nudge + champ_boost + adj_nudge + garrison_push) - upkeep - raider_drag
             st.control = max(-100.0, min(100.0, st.control + delta_c))
 
             # 4. Linear 5-Tier Faction Building Progression (Warcraft-style expansion over unbroken tenure!)
@@ -1193,7 +1237,106 @@ class FrontierOutpostsSim:
             if started is not None:
                 out.append(started)
 
+        self._sync_holdings()
         return out
+
+    # --- Warden's Charters, treasuries & garrisons (`core/fort_garrison.py`) ------------------------------
+    def _sync_holdings(self) -> None:
+        """Void any charter whose fort is no longer friendly or changed hands (treasury and troops are lost)."""
+        for sid in list(self.holdings.forts.keys()):
+            st = self.states.get(sid)
+            h = self.holdings.forts[sid]
+            if st is None or st.stage not in FRIENDLY_OUTPOST_STAGES or st.occupation_serial != h.serial:
+                site = OUTPOST_SITE_BY_ID.get(sid)
+                self.holdings.forfeit(sid, site.name if site is not None else sid)
+
+    def _sapper_raid(self, site: OutpostSiteSpec, n_sappers: int) -> str | None:
+        """Once a day a chartered fort's Sappers may sabotage one adjacent Tier 3+ raider stronghold."""
+        chance = min(0.60, 0.30 * max(1, int(n_sappers)))
+        for adj_id in OUTPOST_ADJACENCY.get(site.site_id, ()):
+            if not self.can_sabotage(adj_id):
+                continue
+            if (_crc(f"sap|{self._seed}|{site.site_id}|{adj_id}|{self.states[adj_id].build_hours:.1f}") % 1000) / 1000.0 >= chance:
+                continue
+            adj_site = OUTPOST_SITE_BY_ID[adj_id]
+            ast = self.states[adj_id]
+            ast.sabotaged = True
+            ast.build_hours = max(TIER_BUILD_HOURS[ast.tier - 1], ast.build_hours - 36.0)
+            ast.control = min(0.0, ast.control + 8.0)
+            ast.sync_prosperity()
+            target = "Shaman Altar" if ast.tier >= 4 else "Beast Pen"
+            self._remember(f"sappers from {site.name} wrecked the {target} at {adj_site.name}")
+            return f"Sappers from your garrison at {site.name} slipped out and wrecked the {target} at {adj_site.name}!"
+        return None
+
+    def can_charter(self, site_id: str, player_deeds: float = 0.0) -> tuple[bool, str]:
+        """Whether the Quartermaster at `site_id` will sell the player a Warden's Charter right now."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None:
+            return False, "Unknown frontier post."
+        if self.holdings.is_chartered(site_id):
+            return False, f"You already hold the charter for {site.name}."
+        if st.stage not in FRIENDLY_OUTPOST_STAGES:
+            return False, f"{site.name} must be in friendly hands before it can be chartered."
+        if st.skirmish is not None:
+            return False, f"{site.name} is under attack. No charters during a battle."
+        cap = charter_cap(player_deeds)
+        if len(self.holdings.forts) >= cap:
+            return False, f"You can hold {cap} charter{'s' if cap != 1 else ''} at your Realm Deeds. Earn more Deeds for another."
+        if st.player_contrib < CHARTER_MIN_CONTRIB:
+            return False, (
+                f"The Quartermaster wants proof of support first (yours: {int(st.player_contrib)}/{int(CHARTER_MIN_CONTRIB)}). "
+                "Bolster, reclaim or defend this fort."
+            )
+        return True, ""
+
+    def buy_charter(self, site_id: str, currency: Any, player_deeds: float = 0.0) -> tuple[bool, str, str | None]:
+        """Pay the tier-scaled fee from the purse and become patron of `site_id`. Returns `(ok, msg, chronicle)`."""
+        ok, why = self.can_charter(site_id, player_deeds)
+        if not ok:
+            return False, why, None
+        site = OUTPOST_SITE_BY_ID[site_id]
+        st = self.states[site_id]
+        fee = charter_fee(st.tier)
+        if not currency.spend(fee):
+            return False, f"A Tier {st.tier} charter costs {fee}c.", None
+        self.holdings.add_charter(site_id, st.occupation_serial)
+        self.holdings.forts[site_id].note(f"Charter granted ({fee}c).")
+        self._remember(f"a new Warden holds the charter for {site.name}")
+        return True, f"You are now Warden of {site.name}. Fund its treasury to raise a garrison.", (
+            f"You bought the Warden's Charter for {site.name} (Tier {st.tier}) for {fee}c."
+        )
+
+    def hire_troop(self, site_id: str, unit_id: str) -> tuple[bool, str]:
+        st = self.states.get(site_id)
+        if st is None:
+            return False, "Unknown frontier post."
+        if st.stage not in FRIENDLY_OUTPOST_STAGES:
+            return False, "This fort is not in friendly hands."
+        return self.holdings.hire(site_id, unit_id, st.tier)
+
+    def charter_status(self, site_id: str) -> dict[str, Any]:
+        """Read-only numbers for the Fort Command window."""
+        st = self.states.get(site_id)
+        h = self.holdings.get(site_id)
+        fx_tier = self.frontline_effects().tier
+        tier = st.tier if st is not None else 1
+        pros = st.prosperity if st is not None else 50.0
+        return {
+            "chartered": h is not None,
+            "treasury": h.treasury if h is not None else 0,
+            "wage_bill": h.wage_bill() if h is not None else 0,
+            "payday_hours": int(round(h.wage_hours_left)) if h is not None else 0,
+            "toll_per_day": int(round(self.holdings.toll_estimate(site_id, tier, pros, fx_tier) * 24.0)),
+            "withdrawable": self.holdings.withdrawable(site_id),
+            "troops": h.total_troops if h is not None else 0,
+            "player_contrib": st.player_contrib if st is not None else 0.0,
+            "fee": charter_fee(tier),
+            "log": list(h.log) if h is not None else [],
+            "lifetime_tolls": h.lifetime_tolls if h is not None else 0,
+            "lifetime_wages": h.lifetime_wages if h is not None else 0,
+        }
 
     def _maybe_start_flashpoint(
         self,
@@ -1383,6 +1526,7 @@ class FrontierOutpostsSim:
             "fp_s": int(self.flashpoint_serial),
             "sites": {sid: st.to_dict() for sid, st in self.states.items()},
             "rumors": list(self._recent_rumors[-8:]),
+            "gar": self.holdings.to_dict(),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -1391,6 +1535,7 @@ class FrontierOutpostsSim:
         self._recent_rumors = []
         self.flashpoint_serial = 0
         self.next_flashpoint_h = self._roll_flashpoint_wait(0, initial=True)
+        self.holdings = FortHoldings()
         if not isinstance(data, dict):
             return
         try:
@@ -1409,3 +1554,4 @@ class FrontierOutpostsSim:
         raw_r = data.get("rumors")
         if isinstance(raw_r, list):
             self._recent_rumors = [str(x) for x in raw_r][-8:]
+        self.holdings.load_dict(data.get("gar"), valid_sites=frozenset(OUTPOST_SITE_BY_ID))
