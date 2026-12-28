@@ -10,7 +10,7 @@ entry for any element it names) layered over `FAMILY_AFFINITY[family]`. A monste
 elements; a multiplier above 1 is a weakness, below 1 a resistance, and anything not listed is neutral (1.0).
 
 `apply_elemental_hit()` is the single combat hook: it scales the damage and applies the family's signature holy
-mechanic (Undead are **Turned** and flee; Fiends are **Banished**: their buffs are stripped and they are slowed).
+mechanic (Undead are **Turned** and flee, bosses excepted; Fiends are **Banished**: their buffs are stripped and they are slowed).
 """
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ import random
 import re
 from dataclasses import dataclass
 from enum import Enum
+
+from core.status_effects import is_boss_monster
 
 
 class Element(str, Enum):
@@ -291,8 +293,12 @@ def apply_elemental_hit(
         fam = str(monster.family).lower()
         if fam == "undead" and mult > 1.0:
             r = rng or random
-            if r.random() < TURN_UNDEAD_CHANCE and not monster.is_player_ally:
-                monster.trigger_flee(from_x, from_z, duration=TURN_UNDEAD_SECONDS)
+            if (
+                r.random() < TURN_UNDEAD_CHANCE
+                and not monster.is_player_ally
+                and not is_boss_monster(monster)  # bosses hold their ground
+                and monster.apply_turn(TURN_UNDEAD_SECONDS, from_x, from_z)
+            ):
                 notes.append(f"{name} is Turned and flees the holy light!")
         elif fam == "fiend" and mult > 1.0 and not monster.is_player_ally:
             _banish(monster)

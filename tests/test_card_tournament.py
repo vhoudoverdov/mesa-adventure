@@ -14,6 +14,7 @@ from core.card_tournament import (
     ROUND_DURATION_HOURS,
     TOURNAMENT_DAYS,
     WITHDRAW_REFUND_COPPER,
+    edition_label,
     edition_reg_open_hours,
     edition_start_hours,
 )
@@ -151,6 +152,35 @@ class TestCardTournament(unittest.TestCase):
         self.assertEqual(t.phase, "idle")
         self.assertEqual(len(t.history), 1)
         self.assertNotEqual(t.history[0].champion, PLAYER_TOKEN)
+
+    def test_cup_names_read_naturally(self) -> None:
+        hist, em = _make_world(seed=5)
+        t = em.card_tournament
+        self.assertEqual(edition_label(1), "Spring Pinecrest Card Cup (Year 1, Day 21)")
+        lines = [t.status_summary(hist.calendar)]
+        _advance_to(hist, em, edition_reg_open_hours(1) + 1.0, step=12.0)
+        lines.append(t.status_summary(hist.calendar))
+        _advance_to(hist, em, edition_start_hours(1) + 0.1, step=2.0)
+        td = TavernWorldData(seed=5)
+        td.emergence = em
+        td.sync_visiting_explorer()
+        lines += [e.text for e in hist.filtered("inn")]
+        lines += [ln for n in td.npcs if n.role == "tournament" for ln in n.dialogue_lines]
+        for line in lines:
+            self.assertNotRegex(line, r"(?i)\bthe the\b|\b(next|spring|summer|autumn|winter) the\b")
+
+    def test_drawn_match_is_replayed(self) -> None:
+        hist, em = _make_world(seed=99)
+        t = em.card_tournament
+        _advance_to(hist, em, edition_reg_open_hours(1) + 1.0, step=12.0)
+        t.register_player(Currency(300), hist.calendar)
+        _advance_to(hist, em, edition_start_hours(1) + PLAYER_ROUND_WINDOW_HOURS - 0.1, step=1.0)
+        opp = t.player_current_opponent()
+        msg, reward = t.report_player_match(em, won=False, drawn=True, calendar=hist.calendar)
+        self.assertIsNone(reward)
+        self.assertIn("replayed", msg)
+        _advance_to(hist, em, hist.calendar.total_hours + 0.5, step=0.25)
+        self.assertEqual((t.player_status, t.player_current_opponent()), ("active", opp))
 
     def test_registered_player_forfeit_on_missed_deadline(self) -> None:
         hist, em = _make_world(seed=101)

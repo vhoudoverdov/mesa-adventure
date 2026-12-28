@@ -125,11 +125,13 @@ class Gravestepper(Undead):
         away_x = (self.x - px) / dist
         away_z = (self.z - pz) / dist
         speed = self.RETREAT_SPEED * (self.haste_speed_multiplier if self.is_hasted else 1.0)
+        speed *= self.water_speed_multiplier(world, self.x, self.z)
         halt, nx, nz, ux, uz = self.step_flee_with_corner_guard(dt, away_x, away_z, speed, world)
         if halt or math.hypot(nx - self.x, nz - self.z) < 1e-5:
             return
         gy, in_water = world.sample_ground(nx, nz)
-        if in_water or abs(gy - self.y) > 0.95:
+        gy = self.water_surface_y(world, nx, nz, gy, in_water)
+        if self.is_water_blocked(world, gy, in_water) or abs(gy - self.y) > 0.95:
             return
         self.vx, self.vz = ux * speed, uz * speed
         self.x, self.y, self.z = nx, gy, nz

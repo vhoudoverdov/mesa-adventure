@@ -10,7 +10,7 @@ offset from the four seasonal festivals on days 10/35/60/85):
     resolve naturally over 3 rounds (~2 in-game hours per round, 14:00 -> 20:00).
   - With the player: player + 7 explorers compete. Winning a match advances the player and settles
     the parallel NPC tables immediately; losing disqualifies the player while the remaining rounds
-    finish naturally over in-game hours. Cards claimed during individual matches are kept as usual.
+    finish naturally over in-game hours. A draw is replayed; walking out mid-match concedes it. Cards claimed during individual matches are kept as usual.
   - First place wins `CHAMPION_PRIZE_COPPER` (600c) plus (for the player) a guaranteed Holographic
     rare Bestiary Card added to their Card Binder.
 
@@ -34,6 +34,7 @@ from core.history import DAYS_PER_SEASON, DAYS_PER_YEAR, HOURS_PER_DAY, SEASONS
 # Centralized naming constants (easy to rename once a final game title is chosen).
 CARD_GAME_TITLE: str = "Bestiary Cards"
 TOURNAMENT_NAME: str = "The Pinecrest Card Cup"
+TOURNAMENT_SHORT_NAME: str = TOURNAMENT_NAME.removeprefix("The ")  # after an article or a season
 
 # Schedule: once per 25-day season, offset from seasonal festivals (days 10, 35, 60, 85).
 TOURNAMENT_DAYS: tuple[int, ...] = (20, 45, 70, 95)
@@ -45,6 +46,7 @@ BRACKET_SIZE: int = 8
 ROUND_NAMES: tuple[str, ...] = ("Quarterfinals", "Semifinals", "Final")
 ROUND_DURATION_HOURS: float = 2.0
 PLAYER_ROUND_WINDOW_HOURS: float = 3.0
+REPLAY_WINDOW_HOURS: float = 1.0  # least time left to replay a drawn match
 COOLDOWN_HOURS: float = 3.0
 
 # Economy
@@ -93,13 +95,13 @@ def edition_reg_open_hours(edition: int) -> float:
 
 
 def edition_label(edition: int) -> str:
-    """Human-readable label like 'Spring Cup (Year 1, Day 21)'."""
+    """Human-readable label like 'Spring Pinecrest Card Cup (Year 1, Day 21)' (put "the" before it)."""
     idx = max(0, int(edition) - 1)
     year = idx // len(TOURNAMENT_DAYS) + 1
     season_idx = idx % len(TOURNAMENT_DAYS)
     season = SEASONS[season_idx] if season_idx < len(SEASONS) else "Seasonal"
     day_1 = TOURNAMENT_DAYS[season_idx] + 1
-    return f"{season} {TOURNAMENT_NAME} (Year {year}, Day {day_1})"
+    return f"{season.title()} {TOURNAMENT_SHORT_NAME} (Year {year}, Day {day_1})"
 
 
 def next_edition_after(total_hours: float) -> int:
@@ -300,8 +302,7 @@ class CardTournamentSim:
             hrs = self.hours_until_start(calendar)
             reg_note = "You are registered!" if self.player_registered else f"Entry fee: {ENTRY_FEE_COPPER}c."
             return (
-                f"{TOURNAMENT_NAME} opens in ~{max(1, int(round(hrs)))}h "
-                f"({edition_label(self.edition)}). {reg_note}"
+                f"The {edition_label(self.edition)} opens in ~{max(1, int(round(hrs)))}h. {reg_note}"
             )
         if self.phase == "active":
             rname = self.round_name()
@@ -320,7 +321,7 @@ class CardTournamentSim:
         hrs = self.hours_until_start(calendar)
         days = hrs / HOURS_PER_DAY
         last = f" Last champion: {_display_name(self.history[-1].champion)}." if self.history else ""
-        return f"Next {TOURNAMENT_NAME}: {edition_label(ed)} (~{days:.1f} days away).{last}"
+        return f"Next up: the {edition_label(ed)}, ~{days:.1f} days away.{last}"
 
     def bracket_lines(self) -> list[str]:
         """Readable multi-line bracket summary for chat or inspection."""
@@ -376,7 +377,7 @@ class CardTournamentSim:
         self.player_registered = True
         self.player_status = "registered"
         return True, (
-            f"Registered for {edition_label(self.edition)} ({ENTRY_FEE_COPPER}c)! "
+            f"Registered for the {edition_label(self.edition)} ({ENTRY_FEE_COPPER}c)! "
             f"Be at The Pinecrest Inn when play begins."
         )
 
@@ -422,7 +423,7 @@ class CardTournamentSim:
                 self.champion = ""
                 self.runner_up = ""
                 chronicle.append(
-                    f"Registration opened at The Pinecrest Inn for {edition_label(ed)} "
+                    f"Registration opened at The Pinecrest Inn for the {edition_label(ed)} "
                     f"({ENTRY_FEE_COPPER}c entry)."
                 )
 
@@ -430,7 +431,7 @@ class CardTournamentSim:
         if self.phase == "registering" and now >= edition_start_hours(self.edition):
             self._begin_tournament(em, now, busy=busy)
             chronicle.append(
-                f"{edition_label(self.edition)} began at The Pinecrest Inn with {len(self.entrants)} competitors."
+                f"The {edition_label(self.edition)} began at The Pinecrest Inn with {len(self.entrants)} competitors."
             )
             if self.player_registered:
                 opp = self.player_current_opponent() or "your opponent"
@@ -457,9 +458,12 @@ class CardTournamentSim:
 
     # --- Player Interactive Match Resolution ---------------------------------
 
-    def report_player_match(self, em: Any, *, won: bool, calendar: Any | None = None) -> tuple[str, ChampionReward | None]:
+    def report_player_match(
+        self, em: Any, *, won: bool, drawn: bool = False, calendar: Any | None = None
+    ) -> tuple[str, ChampionReward | None]:
         """Record the outcome of the player's live `BestiaryMatch` in the current round.
 
+        A draw settles nothing: the match stays pending and is played again.
         Returns `(status_message, ChampionReward | None)`.
         """
         pm = self.player_pending_match()
@@ -468,6 +472,10 @@ class CardTournamentSim:
 
         opp = pm.opponent_of(PLAYER_TOKEN)
         now = _calendar_total_hours(calendar) if calendar is not None else self.round_deadline_hours
+
+        if drawn:
+            self.round_deadline_hours = max(self.round_deadline_hours, now + REPLAY_WINDOW_HOURS)
+            return f"A draw with {opp}! The {self.round_name()} match must be replayed: see Bramwell to sit down again.", None
 
         if won:
             pm.winner = PLAYER_TOKEN
@@ -487,7 +495,7 @@ class CardTournamentSim:
                     card_holo=is_holo,
                 )
                 return (
-                    f"Champion! You defeated {opp} to win {edition_label(self.edition)}!",
+                    f"Champion! You defeated {opp} to win the {edition_label(self.edition)}!",
                     reward,
                 )
             rname_won = self.round_name()

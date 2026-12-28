@@ -229,6 +229,8 @@ class Monster(ABC):
         self.song_stat_deltas: dict[str, int] = {}
         self.dread_timer: float = 0.0
         self.dread_from: tuple[float, float] = (0.0, 0.0)
+        self.turn_timer: float = 0.0  # Turn Undead: holy light drives it off (`apply_turn`)
+        self.turn_from: tuple[float, float] = (0.0, 0.0)
         self.charm_timer: float = 0.0
         self._charm_was_ally: bool = False
         self.status_slots: list = []  # SpellSlots of affliction spells this monster casts (see `try_cast_status`)
@@ -472,6 +474,10 @@ class Monster(ABC):
         return self.alive and self.dread_timer > 0.0
 
     @property
+    def is_turned(self) -> bool:
+        return self.alive and self.turn_timer > 0.0
+
+    @property
     def is_charmed(self) -> bool:
         return self.alive and self.charm_timer > 0.0
 
@@ -533,6 +539,15 @@ class Monster(ABC):
         self.trigger_flee(fx, fz, duration=float(duration))
         return True
 
+    def apply_turn(self, duration: float, from_x: float, from_z: float) -> bool:
+        """Turn Undead: bolt from the holy light. Kept apart from Dread, which undead are immune to."""
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.turn_timer = max(self.turn_timer, float(duration))
+        self.turn_from = (float(from_x), float(from_z))
+        self.trigger_flee(from_x, from_z, duration=float(duration))
+        return True
+
     def apply_charm(self, duration: float) -> bool:
         """Charm: switch sides until the timer ends (a hostile fights for the player; a player summon turns on them)."""
         if not self.alive or not self.is_spell_targetable:
@@ -572,6 +587,8 @@ class Monster(ABC):
             self.dread_timer = max(0.0, self.dread_timer - dt)
             if self.flee_timer < 0.5 and self.dread_timer > 0.0:
                 self.trigger_flee(self.dread_from[0], self.dread_from[1], duration=min(1.5, self.dread_timer))
+        if self.turn_timer > 0.0:
+            self.turn_timer = max(0.0, self.turn_timer - dt)
         if self.charm_timer > 0.0:
             self.charm_timer = max(0.0, self.charm_timer - dt)
             if self.charm_timer <= 0.0:
@@ -1094,11 +1111,13 @@ class Monster(ABC):
         self._flee_from_x = float(from_x)
         self._flee_from_z = float(from_z)
 
-    def step_dread(self, dt: float, world) -> None:
-        """One frame of bolting from the Dread caster; replaces the species AI so nothing re-engages mid-terror."""
+    def step_terror(self, dt: float, world) -> None:
+        """One frame of bolting from Dread or Turn Undead; replaces the species AI so nothing re-engages mid-terror."""
         self.engaged = False
         self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
-        fx, fz = self.x - self.dread_from[0], self.z - self.dread_from[1]
+        self.flee_timer = max(0.0, self.flee_timer - dt)
+        from_x, from_z = self.dread_from if self.dread_timer > 0.0 else self.turn_from
+        fx, fz = self.x - from_x, self.z - from_z
         dist = math.hypot(fx, fz)
         if dist < 1e-4:
             fx, fz, dist = 1.0, 0.0, 1.0
@@ -1108,8 +1127,14 @@ class Monster(ABC):
         self.speed_ratio = 0.0
         if halt:
             return
-        self.x, self.z = nx, nz
-        self.y = world.sample_ground(nx, nz)[0]
+        if hasattr(type(world), "sample_ground_3d"):
+            gy, in_water = world.sample_ground_3d(nx, nz, self.y)
+        else:
+            gy, in_water = world.sample_ground(nx, nz)
+        gy = self.water_surface_y(world, nx, nz, gy, in_water)
+        if self.is_water_blocked(world, gy, in_water) or abs(gy - self.y) > 0.95:
+            return  # cornered at deep water or a drop
+        self.x, self.y, self.z = nx, gy, nz
         self.facing_deg = math.degrees(math.atan2(ux, uz))
         self.speed_ratio = 1.0
         self.walk_phase = (self.walk_phase + dt * (4.5 + speed * 1.65)) % math.tau
@@ -1269,6 +1294,31 @@ class Monster(ABC):
         # Deeply cornered with no open escape tangent -> halt cleanly
         self._flee_lock_dir = None
         return True, self.x, self.z, dir_x, dir_z
+
+    def is_water_blocked(self, world, gy: float, in_water: bool) -> bool:
+        """True if this monster cannot stand on ground sampled as `(gy, in_water)`: shallows can be waded, deep water not."""
+        if self.floats or self.is_water_walking:
+            return False
+        if self.aquatic:
+            return not in_water
+        return in_water and gy < -0.35 and not getattr(world, "is_high_tide", False)
+
+    def pick_wander_spot(self, world, min_r: float, max_r: float) -> tuple[float, float]:
+        """Random stroll target around home whose straight path stays out of deep water (else stay put)."""
+        for _ in range(5):
+            ang = self._rng.uniform(0.0, 2.0 * math.pi)
+            rad = self._rng.uniform(min_r, max_r)
+            tx = self.home_x + math.cos(ang) * rad
+            tz = self.home_z + math.sin(ang) * rad
+            steps = max(1, math.ceil(math.hypot(tx - self.x, tz - self.z) / 0.8))
+            if not any(
+                self.is_water_blocked(
+                    world, *world.sample_ground(self.x + (tx - self.x) * i / steps, self.z + (tz - self.z) * i / steps)
+                )
+                for i in range(1, steps + 1)
+            ):
+                return tx, tz
+        return self.x, self.z
 
     def water_speed_multiplier(self, world, x: float, z: float) -> float:
         """Ground-speed factor applied to every monster movement step.
@@ -1487,14 +1537,7 @@ class Monster(ABC):
         else:
             gy, in_water = world.sample_ground(nx, nz)
         gy = self.water_surface_y(world, nx, nz, gy, in_water)
-        is_shallow_water = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
-        if self.floats or self.is_water_walking:
-            blocked_by_water = False
-        elif self.aquatic:
-            blocked_by_water = not in_water
-        else:
-            blocked_by_water = in_water and not is_shallow_water
-        if blocked_by_water or abs(gy - self.y) > 0.95:
+        if self.is_water_blocked(world, gy, in_water) or abs(gy - self.y) > 0.95:
             nx, nz = self.x, self.z
             self.vx *= -0.25
             self.vz *= -0.25
@@ -1594,14 +1637,7 @@ class Monster(ABC):
                 nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
                 gy, in_water = world.sample_ground(nx, nz)
                 gy = self.water_surface_y(world, nx, nz, gy, in_water)
-                is_shallow = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
-                if self.floats or self.is_water_walking:
-                    blocked = False
-                elif self.aquatic:
-                    blocked = not in_water
-                else:
-                    blocked = in_water and not is_shallow
-                if not blocked and abs(gy - self.y) <= 0.95:
+                if not self.is_water_blocked(world, gy, in_water) and abs(gy - self.y) <= 0.95:
                     actual_step = math.hypot(nx - self.x, nz - self.z)
                     self.x, self.z = nx, nz
                 else:

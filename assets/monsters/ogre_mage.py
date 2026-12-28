@@ -222,9 +222,7 @@ class OgreMage(Humanoid):
                     self._wander_goal = None
                     self._wander_timer = self._rng.uniform(1.6, 3.2)
                 else:
-                    ang = self._rng.uniform(0.0, math.tau)
-                    rad = self._rng.uniform(1.5, 4.2)
-                    self._wander_goal = (self.home_x + math.cos(ang) * rad, self.home_z + math.sin(ang) * rad)
+                    self._wander_goal = self.pick_wander_spot(world, 1.5, 4.2)
                     self._wander_timer = self._rng.uniform(2.5, 4.8)
             if self._wander_goal is not None:
                 gx, gz = self._wander_goal
@@ -239,6 +237,9 @@ class OgreMage(Humanoid):
                 else:
                     self._wander_goal = None
 
+        wade = self.water_speed_multiplier(world, self.x, self.z)
+        desired_vx *= wade
+        desired_vz *= wade
         blend = min(1.0, dt * 7.0)
         self.vx += (desired_vx - self.vx) * blend
         self.vz += (desired_vz - self.vz) * blend
@@ -247,7 +248,8 @@ class OgreMage(Humanoid):
         cand_z = self.z + self.vz * dt
         cand_x, cand_z = world.resolve_collisions(cand_x, cand_z, player_radius=self.collision_radius)
         gy, in_water = world.sample_ground(cand_x, cand_z)
-        if in_water:
+        gy = self.water_surface_y(world, cand_x, cand_z, gy, in_water)
+        if self.is_water_blocked(world, gy, in_water):
             self._wander_goal = None
             self.vx *= -0.25
             self.vz *= -0.25

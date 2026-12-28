@@ -86,11 +86,15 @@ def is_status_immune(monster, kind: str) -> bool:
     return False
 
 
+def is_boss_monster(monster) -> bool:
+    return str(monster.monster_rank).lower() in CHARM_BOSS_RANKS or bool(getattr(monster, "WORLD_BOSS", False))
+
+
 def charm_block_reason(monster) -> str:
     """Why `monster` cannot be charmed (`""` when it can)."""
     if is_status_immune(monster, "charm"):
         return "cannot be charmed"
-    if str(monster.monster_rank).lower() in CHARM_BOSS_RANKS or getattr(monster, "WORLD_BOSS", False):
+    if is_boss_monster(monster):
         return "is too mighty to charm"
     if bool(monster.is_mercenary):
         return "has a will of its own"

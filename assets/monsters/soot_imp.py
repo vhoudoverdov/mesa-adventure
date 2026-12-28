@@ -176,10 +176,7 @@ class SootImp(Fiend):
             if wdist < 0.65:
                 self._wander_wait -= dt
                 if self._wander_wait <= 0.0:
-                    ang = self._rng.uniform(0.0, 2.0 * math.pi)
-                    rad = self._rng.uniform(1.4, 4.4)
-                    self._wander_x = self.home_x + math.cos(ang) * rad
-                    self._wander_z = self.home_z + math.sin(ang) * rad
+                    self._wander_x, self._wander_z = self.pick_wander_spot(world, 1.4, 4.4)
                     self._wander_wait = self._rng.uniform(0.6, 1.8)
             else:
                 wish_x = wdx / wdist
@@ -188,6 +185,7 @@ class SootImp(Fiend):
                 tgt_deg = math.degrees(math.atan2(wish_x, wish_z))
                 self.facing_deg = _wrap_deg(self.facing_deg + _wrap_deg(tgt_deg - self.facing_deg) * min(1.0, 9.5 * dt))
 
+        target_speed *= self.water_speed_multiplier(world, self.x, self.z)
         accel = 12.0 if target_speed > 0.0 else 9.0
         blend = 1.0 - math.exp(-accel * dt)
         self.vx += (wish_x * target_speed - self.vx) * blend
@@ -197,12 +195,15 @@ class SootImp(Fiend):
         nz = self.z + self.vz * dt
         nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
         gy, in_water = world.sample_ground(nx, nz)
-        if not in_water:
+        gy = self.water_surface_y(world, nx, nz, gy, in_water)
+        if not self.is_water_blocked(world, gy, in_water):
             self.x, self.z = nx, nz
             self.y = gy
         else:
             self.vx *= -0.35
             self.vz *= -0.35
+            if not self.engaged:
+                self._wander_x, self._wander_z = self.x, self.z  # give up on that spot and pick another
 
         h_spd = math.hypot(self.vx, self.vz)
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))

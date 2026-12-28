@@ -1127,7 +1127,7 @@ class TavernWorldData:
         tourney_handles: set[str] = set()
 
         if tourney_active and tourney is not None:
-            from core.card_tournament import PLAYER_TOKEN, TOURNAMENT_NAME
+            from core.card_tournament import PLAYER_TOKEN, TOURNAMENT_NAME, TOURNAMENT_SHORT_NAME
 
             rname = tourney.round_name()
             player_opp = tourney.player_current_opponent()
@@ -1201,7 +1201,7 @@ class TavernWorldData:
                     )
                 else:
                     d_lines = (
-                        f"The {TOURNAMENT_NAME} tables are fierce today — glad I hiked in from {b_pretty}!",
+                        f"The {TOURNAMENT_SHORT_NAME} tables are fierce today — glad I hiked in from {b_pretty}!",
                         f"Nothing beats a full house of cards by Bramwell's hearth.",
                     )
                 self.npcs.append(

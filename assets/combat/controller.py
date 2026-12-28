@@ -1305,7 +1305,7 @@ class CombatController:
     def _tick_monster_status(self, m: Monster, dt: float, events: list[CombatEvent]) -> None:
         """Advance one monster's afflictions (poison ticks, sleep, silence, dread, charm expiry)."""
         if not (m.poison_timer > 0.0 or m.frailty_timer > 0.0 or m.silence_timer > 0.0 or m.sleep_timer > 0.0
-                or m.dread_timer > 0.0 or m.charm_timer > 0.0):
+                or m.dread_timer > 0.0 or m.turn_timer > 0.0 or m.charm_timer > 0.0):
             return
         was_charmed = m.charm_timer > 0.0
         lost = m.tick_status_effects(dt)
@@ -4915,9 +4915,9 @@ class CombatController:
                 m.cast_gcd = max(0.0, m.cast_gcd - dt)
         if m.summon_materialize_timer > 0.0 and not m.is_player_ally:
             m.tick_summon_materialize(dt)
-        if m.is_dreading and not m.is_stopped and not m.is_dissipating:
+        if (m.is_dreading or m.is_turned) and not m.is_stopped and not m.is_dissipating:
             m.tick_restorative_effects(dt)
-            m.step_dread(dt, world)
+            m.step_terror(dt, world)
             return any_engaged
         if m.is_player_ally:
             self._update_player_ally(

@@ -20,6 +20,7 @@ from core.card_catalog import CARD_CATALOG, note_card_trade
 from core.card_game import BestiaryMatch, CardAI
 from core.currency import format_copper
 from ui.card_art import HOLO_PHASE_COUNT, card_texture
+from ui.theme import wrap_to_width
 
 TABLE_TOP_Y: float = 0.90
 BOARD_SURFACE_Y: float = TABLE_TOP_Y + 0.082  # clears regular platters and tournament placeholder cards cleanly
@@ -216,7 +217,7 @@ class TavernCardsVisuals:
         get_currency: Callable,
         on_status: Callable[[str], None] | None = None,
         on_persist: Callable[[], None] | None = None,
-        on_result: Callable[[BestiaryMatch], None] | None = None,
+        on_result: Callable[[BestiaryMatch], str | None] | None = None,  # may return a line for the finish screen
         on_rematch: Callable[[BestiaryMatch], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ) -> None:
@@ -243,6 +244,8 @@ class TavernCardsVisuals:
 
         self._selected_hand_idx: int | None = None
         self._grid_pick_mode: bool = False
+        self._leave_warned: bool = False  # first [Esc] of a cup match only warns
+        self._result_note: str = ""
         self._hover_cell: tuple[int, int] | None = None
         self._hand_block_x: float = 0.62
         self._ai_timer: float = 0.0
@@ -513,8 +516,11 @@ class TavernCardsVisuals:
         board_parent: Entity | None = None,
         makeshift_table: bool = False,
     ) -> None:
+        self._settle_before_leaving()
         self._clear_board()
         self.match = match
+        self._leave_warned = False
+        self._result_note = ""
         self.table_x = float(table_x)
         self.table_y = float(table_y)
         self.table_z = float(table_z)
@@ -541,7 +547,19 @@ class TavernCardsVisuals:
         self._finish_panel.enabled = False
         self._refresh_hud()
 
+    def _settle_before_leaving(self) -> None:
+        """Leaving the table: a cup match in progress is conceded and an unclaimed prize is picked for the player."""
+        m = self.match
+        if m is None:
+            return
+        if m.leaving_concedes:
+            m.concede()
+            self._record_result(m)
+        elif m.has_unclaimed_prize:
+            self._claim_prize(m.best_prize_index())
+
     def stop(self) -> None:
+        self._settle_before_leaving()
         self.is_active = False
         self.match = None
         self._selected_hand_idx = None
@@ -764,6 +782,7 @@ class TavernCardsVisuals:
         if 0 <= idx < len(m.player_hand):
             self._selected_hand_idx = idx
             self._grid_pick_mode = False
+            self._leave_warned = False
             self._refresh_hud()
 
     def handle_input(self, key: str) -> bool:
@@ -772,6 +791,10 @@ class TavernCardsVisuals:
         if key == "escape":
             if self._grid_pick_mode:
                 self._grid_pick_mode = False
+                self._refresh_hud()
+                return True
+            if self.match is not None and self.match.leaving_concedes and not self._leave_warned:
+                self._leave_warned = True
                 self._refresh_hud()
                 return True
             self._trigger_close()
@@ -854,6 +877,7 @@ class TavernCardsVisuals:
                 c3.trigger_flip("player")
         self._selected_hand_idx = 0 if m.player_hand else None
         self._grid_pick_mode = False
+        self._leave_warned = False
         self._after_turn()
 
     def _spawn_card_3d(
@@ -889,22 +913,25 @@ class TavernCardsVisuals:
         if not m.finished and m.turn == "opponent":
             self._ai_timer = 0.55
         elif m.finished:
-            col = self._get_collection()
-            cur = self._get_currency()
-            if m.winner == "player":
-                col.wins += 1
-                col.opponents_beaten.add(m.opponent_id)
-                if m.wager_copper > 0 and cur is not None:
-                    cur.add(m.wager_copper)
-            elif m.winner == "opponent":
-                col.losses += 1
-            else:
-                col.draws += 1
-            if self._on_result is not None:
-                self._on_result(m)
-            if self._on_persist is not None:
-                self._on_persist()
+            self._record_result(m)
         self._refresh_hud()
+
+    def _record_result(self, m: BestiaryMatch) -> None:
+        col = self._get_collection()
+        cur = self._get_currency()
+        if m.winner == "player":
+            col.wins += 1
+            col.opponents_beaten.add(m.opponent_id)
+            if m.wager_copper > 0 and cur is not None:
+                cur.add(m.wager_copper)
+        elif m.winner == "opponent":
+            col.losses += 1
+        else:
+            col.draws += 1
+        if self._on_result is not None:
+            self._result_note = self._on_result(m) or ""
+        if self._on_persist is not None:
+            self._on_persist()
 
     def _claim_prize(self, idx: int) -> None:
         m = self.match
@@ -1080,6 +1107,14 @@ class TavernCardsVisuals:
 
     # --- HUD Refresh ----------------------------------------------------------
 
+    def _fit_hint(self) -> None:
+        """Wrap the hint line and grow its plate downward from under the score bar."""
+        txt = self._hint_text
+        txt.text = wrap_to_width(txt, txt.text, 1.12)
+        h = max(0.036, txt.height * txt.scale_y + 0.014)
+        self._hint_bg.scale = (max(0.86, txt.width * txt.scale_x + 0.05), h)
+        self._hint_bg.y = txt.y = 0.396 - h * 0.5
+
     def _refresh_hud(self) -> None:
         m = self.match
         if m is None:
@@ -1115,7 +1150,9 @@ class TavernCardsVisuals:
                 self._hint_text.text = "Pick a card [1-5], then press [Space] or click a square   |   [Esc] Stand Up"
             else:
                 self._hint_text.text = f"{m.opponent_name} is eyeing the board..."
-            self._hint_bg.scale_x = max(0.86, self._hint_text.width * self._hint_text.scale_x + 0.05)
+            if self._leave_warned:
+                self._hint_text.text = "Standing up now forfeits this cup match. Press [Esc] again to concede, or play on."
+            self._fit_hint()
 
             n_hand = len(m.player_hand)
             card_w, card_h = (0.094, 0.106) if n_hand > 5 else (0.122, 0.158)
@@ -1187,4 +1224,6 @@ class TavernCardsVisuals:
             else:
                 self._finish_title.text = f"DRAW ({p_score} - {o_score}) — An even match across the board."
                 self._hint_text.text = "Press [Esc] or click Stand Up to return to The Pinecrest Inn."
-            self._hint_bg.scale_x = max(0.86, self._hint_text.width * self._hint_text.scale_x + 0.05)
+            if self._result_note:
+                self._hint_text.text = f"{self._result_note}\n{self._hint_text.text}"
+            self._fit_hint()
