@@ -129,6 +129,8 @@ BUILD_DATE = "$buildDate"
 Set-Content -Path $metaPath -Value $metaContent -Encoding UTF8
 
 # 5. Run PyInstaller
+$IconPath = Join-Path $RepoPath "assets\app_icon\mesa_adventure.ico"
+if (-not (Test-Path $IconPath)) { throw "App icon not found at $IconPath (run tools\make_app_icon.py)" }
 $pyiArgs = @(
     "-m", "PyInstaller",
     "--onedir",
@@ -139,6 +141,8 @@ $pyiArgs = @(
     "--distpath", $DistDir,
     "--workpath", $WorkDir,
     "--specpath", $BuildRoot,
+    "--icon", $IconPath,
+    "--add-data", "$IconPath;assets/app_icon",
     "--collect-all", "ursina",
     "--collect-all", "panda3d",
     "--collect-all", "panda3d_gltf",
