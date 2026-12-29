@@ -10,8 +10,8 @@ A flat-shaded 3D adventure RPG built in Python with **Ursina Engine (Panda3D)**,
 
 Zero multiplayer required: hundreds of simulated adventurers, rival guilds, shifting markets, dynamic frontlines, and roaming world events keep moving on an hourly clock—reacting to each other and to your actions.
 
-- **300+ Roaming Explorers, Careers & Trading** — Two dozen named adventurers roam the overworld in real gear that visibly upgrades as they earn Chronicle epithets from boss kills, delves, and fishing records—and you can stop and barter with them. Alongside them, 300 virtual explorers mine, fish, forage, chop timber, migrate away from depleted biomes, and chat.
-- **World Bosses, Blood Moons & Frontier Outposts** — Rotating weekly world bosses (*Ogre Warlord*, *Yeti Patriarch*) prompt named explorers to recruit raid parties that fight off-screen or alongside you in live joint battles. On red-sky **Blood Moon** nights, undead packs roam and nearby explorers skirmish beside you. Six contested roadside **Frontier Outposts** shift between raider camps and thriving waystations through dynamic skirmishes and player supply bolstering.
+- **300+ Roaming Explorers, Careers & Trading** — Thirty-five named adventurers roam the overworld in real gear that visibly upgrades as they earn Chronicle epithets from boss kills, delves, and fishing records—and you can stop and barter or play cards with them. Alongside them, 300 virtual explorers mine, fish, forage, chop timber, migrate away from depleted biomes, and chat.
+- **World Bosses, Blood Moons & Walled Frontier Strongholds** — Rotating weekly world bosses (*Ogre Warlord*, *Yeti Patriarch*) prompt named explorers to recruit raid parties that fight off-screen or alongside you in live joint battles. On red-sky **Blood Moon** nights, undead packs roam and nearby explorers skirmish beside you. Eight contested **Frontier Outposts** (six mainland crossroads and two Far Shore footholds) shift between raider camps and 5-tier walled strongholds, with charterable player garrisons, hired workers, and a turn-based **War Table**.
 - **Living Economy, Auction House & Black Market** — Hourly NPC gathering and crafting across ore, herbs, fish, hides, timber, and gear nudge vendor prices. At the **Crownwatch Auction House**, patrons, shopkeepers, and explorers wage bidding wars and buy your consigned delve supplies. At night, the **Greenwood Fence** traffics hijacked caravan cargo, unsold auction estates, and lost dungeon relics, while a **Card Market** tracks collectible Bestiary Cards.
 - **Player-Backed Supply Chains** — Fill live **Shortage Bounties** and gear **Work Orders**, dispatch regional **Trade Caravans** and **Supply Runs** (whose risk reacts to raider pressure, storms, and your hired mercenary), and install passive refining stations behind The Pinecrest Inn.
 - **Six Rival Guilds, Factions & Living Dungeons** — Guilds compete in 5-day **Moots** alongside you on the **Realm Leaders** board, and regional faction standing unlocks local perks. Off-screen delve crews clear or wipe in dungeons—leaving lost collector relics in chests or letting infested sites spill raiders onto nearby roads.
@@ -99,10 +99,10 @@ Press **`F8`** in-game to hot-relaunch immediately after editing code.
 | Key | Action |
 | :--- | :--- |
 | `W` / `A` / `S` / `D` | Move (`Shift` sprint, `Space` jump / profession action) |
-| `Left-Click` / `J` | Attack or cast equipped weapon / staff |
-| `Right-Click` | Raise shield to block; aim action-bar spell; use charged pack item |
-| `F` / `R` / `B` | Contextual interact / Secondary action (lodging, minigames) / Place camp |
-| `I` / `O` / `L` | Character window / Mercenary bag / Spellbook |
+| `Left-Click` / `J` | Attack or cast equipped weapon / staff (`Ctrl + Left-Click` casts imbued mace/weapon spell) |
+| `Right-Click` | Raise shield to block; aim action-bar spell; use charged pack item; drag to orbit camera |
+| `F` / `R` / `E` / `B` | Contextual interact / Secondary action (lodging, KO respawn) / Tend bar at inn / Pitch or pack camp |
+| `I` / `O` / `L` / `Tab` | Character window / Mercenary bag / Spellbook / Cycle tabs in active window |
 | `C` / `Y` | 3D Catch Book / Bestiary Card Binder |
 | `M` / `U` / `G` | Cycle map / Fast-travel / Cycle chat (`K` switches tab) |
 | `H` / `?` / `Esc` | Toggle HUD / Full Help & keybinds overlay / Close modal or exit |
