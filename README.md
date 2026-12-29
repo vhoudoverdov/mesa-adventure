@@ -50,7 +50,7 @@ See [`AGENTS.md`](AGENTS.md) for invariants and subsystem file maps, or the [Dev
 
 ### One-Click Launch
 1. Clone with Git (`git clone https://github.com/vhoudoverdov/mesa-adventure.git`, recommended for in-game `[F5]` updates) or download the ZIP.
-2. Double-click **`Play Mesa Adventure.bat`** (Windows) or **`Play Mesa Adventure.command`** (macOS / Linux) to auto-create `.venv`, install `requirements.lock`, and launch.
+2. Double-click **`Play Mesa Adventure.bat`** (Windows) or **`Play Mesa Adventure.command`** (macOS / Linux) to auto-create `.venv`, install `requirements.lock`, and launch. On Windows, run `.\tools\make_shortcut.ps1` for a **Mesa Adventure** shortcut with the game's icon (add `-Desktop` to put it on the desktop).
 
 ### Manual CLI (Python 3.10+)
 ```bash

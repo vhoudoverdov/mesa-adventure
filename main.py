@@ -10535,6 +10535,14 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def app_icon_filename() -> str:
+    """Panda3D-style path of the window icon (redraw it with `tools/make_app_icon.py`)."""
+    from panda3d.core import Filename
+
+    icon_path = Path(__file__).resolve().parent / "assets" / "app_icon" / "mesa_adventure.ico"
+    return Filename.from_os_specific(str(icon_path)).get_fullpath()
+
+
 def configure_ursina_environment() -> None:
     """Point Ursina's asset folder at `assets/` (never repo root with `.venv`/`.git`) and install runtime fixes."""
     application.asset_folder = Path(__file__).resolve().parent / "assets"
@@ -10546,6 +10554,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_ursina_environment()
     app = Ursina(
         title="mesa-adventure — Blocky 3D Exploration Sandbox",
+        icon=app_icon_filename(),
         size=(1280, 720),
         borderless=False,
         development_mode=False,

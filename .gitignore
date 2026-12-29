@@ -16,4 +16,5 @@ tools/exe-builder/_build_meta.py
 tools/exe-builder/*.spec
 .DS_Store
 Thumbs.db
+*.lnk
 tools/live_realm/out/
