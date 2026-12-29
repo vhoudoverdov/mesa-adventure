@@ -5,6 +5,7 @@ import math
 
 from assets.magic import ApprenticeMagicBolt, MagicAttack, SpellSlot
 from assets.monsters.base import Undead, _wrap_deg
+from core.steering import nav_of
 
 
 class Mage(Undead):
@@ -186,7 +187,7 @@ class Mage(Undead):
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        nx, nz = self.steer(world, nx, nz, dt)
         gy, in_water = world.sample_ground(nx, nz)
         gy = self.water_surface_y(world, nx, nz, gy, in_water)
         if self.is_water_blocked(world, gy, in_water) or abs(gy - self.y) > 0.95:
@@ -198,7 +199,7 @@ class Mage(Undead):
                 self._wander_x, self._wander_z = self.home_x, self.home_z
 
         self.x, self.y, self.z = nx, gy, nz
-        h_spd = math.hypot(self.vx, self.vz)
+        h_spd = math.hypot(self.vx, self.vz) * nav_of(self).pace
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))
         if h_spd > 0.2:
             self.walk_phase += dt * (4.5 + h_spd * 1.65)

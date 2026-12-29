@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 from assets.monsters.base import Critter, _wrap_deg
+from core.steering import nav_of
 
 
 class Sara(Critter):
@@ -80,6 +81,9 @@ class Sara(Critter):
         self.hit_flash_timer = 0.0
         return 0, False
 
+    def reroute_wander(self, world, near: float = 0.5) -> None:
+        super().reroute_wander(world, near)  # small steps: she keeps to her perch
+
     def update_ai(
         self,
         dt: float,
@@ -131,11 +135,10 @@ class Sara(Critter):
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        if hasattr(world, "resolve_collisions_3d"):
-            nx, nz = world.resolve_collisions_3d(nx, nz, self.y, player_radius=self.collision_radius)
+        nx, nz = self.steer(world, nx, nz, dt)
+        if hasattr(world, "sample_ground_3d"):
             gy, in_water = world.sample_ground_3d(nx, nz, self.y)
         else:
-            nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
             gy, in_water = world.sample_ground(nx, nz)
 
         # Keep Sara safely on her current floor (never tumbles down stairs or into water)
@@ -146,7 +149,7 @@ class Sara(Critter):
             self.vx *= -0.2
             self.vz *= -0.2
 
-        h_spd = math.hypot(self.vx, self.vz)
+        h_spd = math.hypot(self.vx, self.vz) * nav_of(self).pace
         self.speed_ratio = min(1.0, h_spd / max(0.3, self.wander_speed))
         if h_spd > 0.08:
             self.walk_phase += dt * (5.5 + h_spd * 2.5)

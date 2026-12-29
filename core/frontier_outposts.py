@@ -686,20 +686,6 @@ class FrontierOutpostsSim:
         st = self.states.get(site_id)
         return int(max(0.0, st.held_hours) // 24.0) if st is not None else 0
 
-    def active_campfires(self, height_fn: Any) -> list[tuple[float, float, float]]:
-        """World `(x, y, z)` hearth campfires for all currently friendly (`bivouac`/`waystation`/`thriving_post`) sites."""
-        from core.frontier_outposts_site import campfire_world_pos
-
-        fires: list[tuple[float, float, float]] = []
-        for site in ALL_OUTPOST_SITES:
-            st = self.states[site.site_id]
-            if st.stage not in FRIENDLY_OUTPOST_STAGES:
-                continue
-            fx, fz = campfire_world_pos(site)
-            fy = float(height_fn(fx, fz)) if callable(height_fn) else 0.0
-            fires.append((fx, fy, fz))
-        return fires
-
     def established_sites_near(self, x: float, z: float, radius: float = 55.0) -> list[OutpostSiteSpec]:
         """Return established (`waystation` / `thriving_post`) outposts within `radius` of `(x, z)`."""
         r2 = float(radius) * float(radius)

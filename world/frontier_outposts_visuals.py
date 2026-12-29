@@ -75,7 +75,6 @@ EMBER_BED = (238, 88, 28)
 FLAME_OUTER = (255, 134, 36)
 FLAME_CORE = (255, 218, 92)
 LANTERN_GLOW = (255, 214, 118)
-STEW_SIMMER = (196, 122, 58)
 SMOKE_DARK = (62, 60, 66)
 
 DEFAULT_GUILD_RGB: tuple[int, int, int] = (116, 92, 58)
@@ -433,7 +432,7 @@ def _emit_shingled_gable_roof(
     return apex_y
 
 
-# --- Bespoke 3D Guild Heraldic Emblems & Campfire / Charter Fixtures ---------------------------------------
+# --- Bespoke 3D Guild Heraldic Emblems & Charter Fixtures ---------------------------------------
 def _emit_guild_emblem_z(
     boxes: list[BoxSpec],
     *,
@@ -532,54 +531,6 @@ def _emit_guild_banner(
         trim_rgb=trim_rgb,
         scale=1.05,
     )
-
-
-def _emit_hearth_campfire(
-    boxes: list[BoxSpec],
-    *,
-    fx: float,
-    fz: float,
-    with_tripod_kettle: bool = False,
-    with_bench: bool = False,
-) -> None:
-    """Stone-ringed friendly outpost campfire at `(fx, fz)` with concentric animated flames (`0` PointLights)."""
-    # Sunk ash pit & 8-stone cobble ring (non-overlapping octants around radius 0.54)
-    boxes.append(_spec((fx, -0.10, fz), (1.26, 0.28, 1.26), STONE_CHAR))
-    for idx in range(8):
-        ang = idx * (math.pi * 0.25)
-        sx = fx + math.cos(ang) * 0.54
-        sz = fz + math.sin(ang) * 0.54
-        rgb = STONE_CURB if (idx % 2 == 0) else STONE_BASE
-        h = 0.18 if (idx % 2 == 0) else 0.15
-        boxes.append(_spec((sx, 0.02 + h * 0.5, sz), (0.22, h, 0.22), rgb))
-
-    # Glowing ember bed strictly inside cobble ring (`y in [0.04, 0.09]`)
-    boxes.append(_spec((fx, 0.065, fz), (0.46, 0.05, 0.46), EMBER_BED, emissive=True, fx_tag="ember"))
-    # Crossed split-firewood billets resting atop ember bed (`y >= 0.09`, stepped Y levels)
-    boxes.append(_spec((fx, 0.135, fz - 0.11), (0.52, 0.09, 0.11), TIMBER_DARK))
-    boxes.append(_spec((fx, 0.135, fz + 0.11), (0.52, 0.09, 0.11), TIMBER_MID))
-    boxes.append(_spec((fx - 0.10, 0.225, fz), (0.11, 0.09, 0.48), TIMBER_WARM))
-
-    # Concentric outer/core flames (`|0.28 - 0.17| = 0.11 >= 0.014u`, distinct Y bases!)
-    boxes.append(_spec((fx, 0.37, fz), (0.28, 0.32, 0.28), FLAME_OUTER, emissive=True, fx_tag="flame_outer"))
-    boxes.append(_spec((fx, 0.40, fz), (0.17, 0.22, 0.17), FLAME_CORE, emissive=True, fx_tag="flame_core"))
-
-    if with_tripod_kettle:
-        # Wrought-iron tripod crossbar frame standing outside cobble ring (`fx ± 0.72`, `y_bottom = 0.04`)
-        boxes.append(_spec((fx - 0.72, 0.62, fz), (0.07, 1.16, 0.07), IRON_DARK))
-        boxes.append(_spec((fx + 0.72, 0.62, fz), (0.07, 1.16, 0.07), IRON_DARK))
-        boxes.append(_spec((fx, 1.23, fz), (1.56, 0.07, 0.09), IRON_MID))
-        boxes.append(_spec((fx, 1.04, fz), (0.04, 0.30, 0.04), IRON_DARK))  # pot hook chain
-        boxes.append(_spec((fx, 0.74, fz), (0.38, 0.28, 0.38), IRON_DARK))  # cauldron belly
-        boxes.append(_spec((fx, 0.895, fz), (0.42, 0.03, 0.42), IRON_MID))  # pot rim
-        boxes.append(_spec((fx, 0.92, fz), (0.32, 0.02, 0.32), STEW_SIMMER))
-
-    if with_bench:
-        # Split-log resting bench placed `1.15u` West of the fire (`x = fx - 1.12`), facing the flames
-        bx = fx - 1.12
-        boxes.append(_spec((bx, 0.13, fz - 0.46), (0.28, 0.26, 0.18), STONE_BASE))
-        boxes.append(_spec((bx, 0.13, fz + 0.46), (0.28, 0.26, 0.18), STONE_BASE))
-        boxes.append(_spec((bx, 0.31, fz), (0.36, 0.10, 1.28), TIMBER_WARM))
 
 
 def _emit_charter_post(
@@ -793,10 +744,7 @@ def raider_camp_boxes() -> list[BoxSpec]:
     boxes.append(_spec((wx + 0.52, 0.36, wz - 0.48), (0.56, 0.56, 0.09), TIMBER_DARK, rot=(14.0, 0.0, 0.0)))
     boxes.append(_spec((wx - 0.48, 0.20, wz + 0.42), (0.42, 0.32, 0.42), TIMBER_WARM))
 
-    # Smoldering raider fire-bowl at `(-1.65, -1.95)` & crude spiked skull marker at `(1.65, -1.85)`
-    fx, fz = -1.65, -1.95
-    boxes.append(_spec((fx, -0.06, fz), (0.94, 0.28, 0.94), STONE_CHAR))
-    boxes.append(_spec((fx, 0.11, fz), (0.54, 0.06, 0.54), EMBER_BED, emissive=True, fx_tag="ember"))
+    # Crude spiked skull marker at `(1.65, -1.85)`
     mx, mz = 1.65, -1.85
     boxes.append(_spec((mx, -0.06, mz), (0.58, 0.32, 0.58), STONE_CHAR))
     boxes.append(_spec((mx, 0.72, mz), (0.12, 1.24, 0.12), TIMBER_CHAR))
@@ -806,7 +754,7 @@ def raider_camp_boxes() -> list[BoxSpec]:
 
 
 def bivouac_boxes() -> list[BoxSpec]:
-    """Stage 1: Surveyor's Bivouac — A-frame canvas tent, map table, sighting transit, kettle fire & charter post."""
+    """Stage 1: Surveyor's Bivouac — A-frame canvas tent, map table, sighting transit & charter post."""
     boxes: list[BoxSpec] = []
     tx, tz = -0.35, 0.78
     _emit_flagstone_pad(
@@ -873,8 +821,7 @@ def bivouac_boxes() -> list[BoxSpec]:
     boxes.append(_spec((sx + 0.48, 0.78, sz + 0.34), (0.06, 1.30, 0.06), PARCHMENT))
     boxes.append(_spec((sx + 0.48, 1.32, sz + 0.46), (0.03, 0.16, 0.20), RAIDER_CRIMSON))
 
-    # Kettle tripod hearth campfire (`-1.65, -1.95`) & Charter Notice Post (`1.65, -1.85`)
-    _emit_hearth_campfire(boxes, fx=-1.65, fz=-1.95, with_tripod_kettle=True, with_bench=False)
+    # Charter Notice Post (`1.65, -1.85`)
     _emit_charter_post(boxes, cx=1.65, cz=-1.85, ornate=False)
     return boxes
 
@@ -1028,8 +975,7 @@ def waystation_boxes(sponsor_guild: str = "wayfarers") -> list[BoxSpec]:
     boxes.append(_spec((cx_e - 0.20, 0.74, cz_e + 0.20), (0.42, 0.40, 0.42), TIMBER_MID))
     boxes.append(_spec((cx_e + 0.22, 0.78, cz_e - 0.10), (0.38, 0.48, 0.38), primary_rgb))
 
-    # Friendly Hearth Campfire with Log Bench (`-1.65, -1.95`) & Ornate Guild Charter Board (`1.65, -1.85`)
-    _emit_hearth_campfire(boxes, fx=-1.65, fz=-1.95, with_tripod_kettle=True, with_bench=True)
+    # Ornate Guild Charter Board (`1.65, -1.85`)
     _emit_charter_post(boxes, cx=1.65, cz=-1.85, guild_id=sponsor_guild, ornate=True)
     return boxes
 
@@ -1153,8 +1099,7 @@ def thriving_post_boxes(sponsor_guild: str = "wayfarers") -> list[BoxSpec]:
     # Bespoke Guild-Signature Trade Workshop on East Apron `(2.22, 0.62)`!
     _emit_guild_trade_workshop(boxes, sponsor_guild or "wayfarers")
 
-    # Hearth Campfire Circle with Bench (`-1.65, -1.95`) & Ornate Guild Charter Kiosk (`1.65, -1.85`)
-    _emit_hearth_campfire(boxes, fx=-1.65, fz=-1.95, with_tripod_kettle=True, with_bench=True)
+    # Ornate Guild Charter Kiosk (`1.65, -1.85`)
     _emit_charter_post(boxes, cx=1.65, cz=-1.85, guild_id=sponsor_guild, ornate=True)
     return boxes
 
@@ -1217,9 +1162,7 @@ def sacked_boxes(former_guild: str = "") -> list[BoxSpec]:
     boxes.append(_spec((ex - 0.26, 2.34, ez), (0.28, 0.26, 0.24), BONE_PALE))
     boxes.append(_spec((ex + 0.34, 0.22, ez + 0.34), (0.44, 0.30, 0.42), TIMBER_MID, rot=(0.0, 22.0, 0.0)))
 
-    # Doused charred fire pit (`-1.65, -1.95`) & scorched Charter Post (`1.65, -1.85`)
-    boxes.append(_spec((-1.65, -0.06, -1.95), (1.04, 0.26, 1.04), STONE_CHAR))
-    boxes.append(_spec((-1.65, 0.10, -1.95), (0.48, 0.05, 0.48), EMBER_BED, emissive=True, fx_tag="ember"))
+    # Scorched Charter Post (`1.65, -1.85`)
     _emit_charter_post(boxes, cx=1.65, cz=-1.85, guild_id=former_guild, ornate=False)
     return boxes
 
@@ -1559,7 +1502,7 @@ class FrontierOutpostsVisual:
                 root.enabled = near
 
     def update(self, time_s: float) -> None:
-        """Animate hearth campfire flicker and smoldering sacked-outpost smoke plumes while visible."""
+        """Animate beacon and brazier flicker and smoldering sacked-outpost smoke plumes while visible."""
         from ursina import color
 
         for sid, root in self._roots.items():

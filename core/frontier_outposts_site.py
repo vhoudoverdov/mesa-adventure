@@ -202,8 +202,8 @@ class OutpostSiteSpec:
     clear_half_x: float = 4.6
     clear_half_z: float = 4.2
     # Local offsets relative to `(x, z)` rotated by `rot_deg` (Ursina `rotation_y` convention):
-    # South (-Z) apron stays completely open for player walking, campfire sitting, and charter interaction.
-    campfire_local: tuple[float, float] = (-1.65, -1.95)
+    # South (-Z) apron stays completely open for player walking, gathering, and charter interaction.
+    gather_local: tuple[float, float] = (-1.65, -1.95)
     charter_local: tuple[float, float] = (1.65, -1.85)
     raider_locals: tuple[tuple[float, float], ...] = (
         (-1.25, -2.15),
@@ -448,9 +448,9 @@ def local_to_world(site: OutpostSiteSpec, lx: float, lz: float) -> tuple[float, 
     return site.x + lx * cr + lz * sr, site.z - lx * sr + lz * cr
 
 
-def campfire_world_pos(site: OutpostSiteSpec) -> tuple[float, float]:
-    """World `(x, z)` of the outpost's friendly hearth campfire."""
-    return local_to_world(site, site.campfire_local[0], site.campfire_local[1])
+def gather_world_pos(site: OutpostSiteSpec) -> tuple[float, float]:
+    """World `(x, z)` of the open front-apron spot where visiting explorers gather."""
+    return local_to_world(site, site.gather_local[0], site.gather_local[1])
 
 
 def charter_world_pos(site: OutpostSiteSpec) -> tuple[float, float]:
@@ -578,7 +578,7 @@ def stage_collider_boxes(
 ) -> list[tuple[float, float, float, float, float]]:
     """Return `[(wx, wz, half_x, half_z, rot_deg), ...]` solid footprints for `site` at `(stage, tier)`.
 
-    Keeps the South (`lz < -1.1`) apron — including `campfire_local` and `charter_local` — walkable.
+    Keeps the South (`lz < -1.1`) apron — including `gather_local` and `charter_local` — walkable.
     """
     st = stage if stage in OUTPOST_STAGES else "bivouac"
     t = max(1, min(MAX_FORT_TIER, int(tier)))

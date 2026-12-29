@@ -164,11 +164,7 @@ class DreadSkull(Undead):
                 self.walk_phase += dt * 4.0
         elif dist > self.preferred_range + 2.5:
             ux, uz = dx / dist, dz / dist
-            nx, nz = world.resolve_collisions(
-                self.x + ux * spd * dt,
-                self.z + uz * spd * dt,
-                player_radius=self.collision_radius,
-            )
+            nx, nz = self.steer(world, self.x + ux * spd * dt, self.z + uz * spd * dt, dt)
             ny, _ = world.sample_ground(nx, nz)
             self.x, self.y, self.z = nx, ny, nz
             self.walk_phase += dt * 4.0

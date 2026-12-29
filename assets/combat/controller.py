@@ -24,6 +24,7 @@ from core.currency import CoinDrop, Currency, format_copper, roll_monster_curren
 from core import threat as _threat
 from core.elements import apply_elemental_hit, scale_incoming_elemental
 from core import status_effects as _status
+from core.steering import face_detour, nav_of, steer_step
 from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
 from core.emergence import (
@@ -3018,6 +3019,9 @@ class CombatController:
     def _seek_sight(m: Monster, dt: float, x: float, z: float, tx: float, tz: float, world) -> None:
         """Walk a fighter whose view is blocked toward its target, sliding round the obstacle, instead of
         letting it hold a standoff distance behind cover forever."""
+        nav = nav_of(m)
+        if nav.stepped and nav.is_detouring:
+            return  # already being led round the obstacle
         dist = math.hypot(tx - x, tz - z)
         speed = float(m.move_speed or getattr(m, "RETREAT_SPEED", 0.0))  # planted snipers report 0
         if speed <= 0.0 or dist <= 1.2:
@@ -3033,9 +3037,14 @@ class CombatController:
         step = speed * min(dt, 0.05)
         ux, uz = (tx - x) / dist, (tz - z) / dist
         radius = m.collision_radius
-        nx, nz = world.resolve_collisions(x + ux * step, z + uz * step, player_radius=radius)
-        if math.hypot(nx - x, nz - z) < step * 0.35:  # pressed head-on: sidestep along the obstacle
-            nx, nz = world.resolve_collisions(x - uz * step, z + ux * step, player_radius=radius)
+        if nav.stepped:
+            nx, nz = world.resolve_collisions(x + ux * step, z + uz * step, player_radius=radius)
+            if math.hypot(nx - x, nz - z) < step * 0.35:  # pressed head-on: sidestep along the obstacle
+                nx, nz = world.resolve_collisions(x - uz * step, z + ux * step, player_radius=radius)
+        else:  # its own AI is standing still, so nothing else is watching for a dead end
+            m.x, m.z = x, z
+            nx, nz = steer_step(m, world, x + ux * step, z + uz * step, dt, radius)
+            face_detour(m)
         gy = world.sample_ground(nx, nz)[0]
         if abs(gy - m.y) > 0.72:
             return
@@ -3734,7 +3743,8 @@ class CombatController:
                         step = min(spd * dt, dp - follow_leash * 0.85)
                         nx = ally.x + ((px - ally.x) / max(1e-4, dp)) * step
                         nz = ally.z + ((pz - ally.z) / max(1e-4, dp)) * step
-                        nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                        nx, nz = steer_step(ally, world, nx, nz, dt, ally.collision_radius)
+                        face_detour(ally)
                         moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
                         ally.x, ally.z = nx, nz
                 else:
@@ -3747,7 +3757,8 @@ class CombatController:
                         if step > 0.0:
                             nx = ally.x + (dx / dist) * step
                             nz = ally.z + (dz / dist) * step
-                            nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                            nx, nz = steer_step(ally, world, nx, nz, dt, ally.collision_radius)
+                            face_detour(ally)
                             moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
                             ally.x, ally.z = nx, nz
                             dx = best_enemy.x - ally.x
@@ -3872,7 +3883,8 @@ class CombatController:
                     step = min(spd * dt, dist - reach * 0.72)
                     nx = ally.x + (dx / dist) * step
                     nz = ally.z + (dz / dist) * step
-                    nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                    nx, nz = steer_step(ally, world, nx, nz, dt, ally.collision_radius)
+                    face_detour(ally)
                     gy_c = (
                         world.sample_ground_3d(nx, nz, ally.y)[0]
                         if hasattr(type(world), "sample_ground_3d")
@@ -3986,7 +3998,10 @@ class CombatController:
                 if new_facing is not None:
                     ally.facing_deg = new_facing
                 if abs(step_x) > 1e-5 or abs(step_z) > 1e-5:
-                    if hasattr(type(world), "resolve_collisions_3d"):
+                    if ally._follow_catching_up:
+                        nx, nz = steer_step(ally, world, ally.x + step_x, ally.z + step_z, dt, ally.collision_radius)
+                        face_detour(ally)
+                    elif hasattr(type(world), "resolve_collisions_3d"):
                         nx, nz = world.resolve_collisions_3d(
                             ally.x + step_x,
                             ally.z + step_z,
@@ -4006,7 +4021,7 @@ class CombatController:
                         gy_cand, _ = world.sample_ground(nx, nz)
                     if gy_cand - ally.y > 0.72:
                         nx, nz = ally.x, ally.z
-                    if math.hypot(nx - ally.x, nz - ally.z) < math.hypot(step_x, step_z) * 0.25:
+                    if not nav_of(ally).is_detouring and math.hypot(nx - ally.x, nz - ally.z) < math.hypot(step_x, step_z) * 0.25:
                         ally._follow_vx *= 0.35
                         ally._follow_vz *= 0.35
                     ally.x, ally.z = nx, nz
@@ -4168,10 +4183,8 @@ class CombatController:
             if step > 0.0:
                 nx = ally.x + (dx / dist) * step
                 nz = ally.z + (dz / dist) * step
-                if hasattr(type(world), "resolve_collisions_3d"):
-                    nx, nz = world.resolve_collisions_3d(nx, nz, ally.y, player_radius=ally.collision_radius)
-                else:
-                    nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                nx, nz = steer_step(ally, world, nx, nz, dt, ally.collision_radius)
+                face_detour(ally)
                 moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
                 ally.x, ally.z = nx, nz
         elif dist < 3.0:
@@ -5062,6 +5075,7 @@ class CombatController:
                     m.engaged = False
                     ai_alive = False
             before_x, before_z = m.x, m.z
+            nav_of(m).stepped = False
             dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=ai_alive)
             if ai_alive and m.engaged and m.alive and m.flee_timer <= 0.0:
                 self._seek_sight(m, dt, before_x, before_z, tx_ai, tz_ai, world)

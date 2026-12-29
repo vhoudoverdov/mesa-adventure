@@ -5,6 +5,7 @@ import math
 
 from assets.magic import AdeptMagicBolt, ArchmageFlameField, GroundHazard, MagicAttack, MagicProjectile, SpellSlot
 from assets.monsters.base import Undead
+from core.steering import nav_of
 
 
 class CandelabraWraith(Undead):
@@ -203,11 +204,7 @@ class CandelabraWraith(Undead):
                 self.walk_phase += dt * 4.0
         elif dist > self.preferred_range:
             ux, uz = dx / dist, dz / dist
-            nx, nz = world.resolve_collisions(
-                self.x + ux * spd * 0.85 * dt,
-                self.z + uz * spd * 0.85 * dt,
-                player_radius=self.collision_radius,
-            )
+            nx, nz = self.steer(world, self.x + ux * spd * 0.85 * dt, self.z + uz * spd * 0.85 * dt, dt)
             ny, _ = world.sample_ground(nx, nz)
             self.x, self.y, self.z = nx, ny, nz
             self.walk_phase += dt * 4.0
@@ -216,11 +213,9 @@ class CandelabraWraith(Undead):
             side = self._strafe_sign
             sx = (-dz / max(dist, 0.1)) * side
             sz = (dx / max(dist, 0.1)) * side
-            nx, nz = world.resolve_collisions(
-                self.x + sx * spd * 0.45 * dt,
-                self.z + sz * spd * 0.45 * dt,
-                player_radius=self.collision_radius,
-            )
+            nx, nz = self.steer(world, self.x + sx * spd * 0.45 * dt, self.z + sz * spd * 0.45 * dt, dt)
+            if nav_of(self).stuck:
+                self._strafe_sign = -side
             ny, _ = world.sample_ground(nx, nz)
             self.x, self.y, self.z = nx, ny, nz
             self.walk_phase += dt * 3.0

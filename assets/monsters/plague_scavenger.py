@@ -5,6 +5,7 @@ import math
 
 from assets.magic import MagicProjectile
 from assets.monsters.base import Humanoid, _wrap_deg
+from core.steering import nav_of
 
 
 class PlagueScavenger(Humanoid):
@@ -158,9 +159,9 @@ class PlagueScavenger(Humanoid):
             inv_d = 1.0 / max(1e-4, dist_p)
             nx = self.x + dx * inv_d * spd * dt
             nz = self.z + dz * inv_d * spd * dt
-            self.x, self.z = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+            self.x, self.z = self.steer(world, nx, nz, dt)
             self.y = world.sample_ground(self.x, self.z)[0]
-            self.speed_ratio = 0.85
+            self.speed_ratio = 0.85 * nav_of(self).pace
             self.walk_phase += dt * 5.6
         elif dist_p < self.BOMB_MIN_RANGE:
             # Close-quarters dagger strike fallback
@@ -171,9 +172,9 @@ class PlagueScavenger(Humanoid):
             inv_d = 1.0 / max(1e-4, dist_p)
             nx = self.x - dx * inv_d * spd * dt
             nz = self.z - dz * inv_d * spd * dt
-            self.x, self.z = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+            self.x, self.z = self.steer(world, nx, nz, dt)
             self.y = world.sample_ground(self.x, self.z)[0]
-            self.speed_ratio = 0.70
+            self.speed_ratio = 0.70 * nav_of(self).pace
             self.walk_phase += dt * 5.2
         else:
             self.speed_ratio = 0.15

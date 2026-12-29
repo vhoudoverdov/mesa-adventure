@@ -2175,19 +2175,15 @@ class WorldData:
     def set_frontier_outposts(
         self,
         snapshot: dict[str, tuple[str, ...]],
-        active_campfires: list[tuple[float, float, float]] | tuple[tuple[float, float, float], ...] = (),
     ) -> None:
-        """Register stage- and tier-matched solid box colliders and friendly hearth campfires for the 6 frontier outposts."""
+        """Register stage- and tier-matched solid box colliders for the frontier outposts."""
         def _stg_tier(sid: str) -> tuple[str, int]:
             v = snapshot.get(sid, ("bivouac", "", 1))
             stg = str(v[0])
             tier = int(v[2]) if len(v) >= 3 else 1
             return stg, tier
 
-        key = (
-            tuple((site.site_id, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES),
-            tuple(active_campfires),
-        )
+        key = tuple((site.site_id, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES)
         if key == getattr(self, "_frontier_outpost_key", None):
             return
         for box in getattr(self, "_frontier_outpost_boxes", ()):
@@ -2199,7 +2195,6 @@ class WorldData:
             for bspec in stage_collider_boxes(site, stg, tier):
                 boxes.append(self.add_box_collider(*bspec))
         self._frontier_outpost_boxes = boxes
-        self._outpost_campfires = list(active_campfires)
 
     def is_near_garden_gate(self, px: float, pz: float) -> bool:
         return near_garden_gate(px, pz)
@@ -2417,10 +2412,10 @@ class WorldData:
         return False
 
     def find_nearby_campfire(self, x: float, z: float, radius: float = 2.6) -> tuple[float, float, float] | None:
-        """Closest outdoor campfire (world, friendly frontier outpost, or explorer-pitched) within `radius`."""
+        """Closest outdoor campfire (world or explorer-pitched) within `radius`."""
         best = None
         best_d2 = float(radius) * float(radius)
-        for fx, fy, fz in (*self.campfires, *getattr(self, "_outpost_campfires", ())):
+        for fx, fy, fz in self.campfires:
             d2 = (x - fx) ** 2 + (z - fz) ** 2
             if d2 <= best_d2:
                 best_d2 = d2
