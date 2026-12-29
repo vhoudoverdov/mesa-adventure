@@ -6,6 +6,7 @@ Run on demand (boots real Ursina offscreen):
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from core.card_game import BestiaryMatch
 from core.card_tournament import PLAYER_TOKEN, CardTournamentSim, edition_start_hours
@@ -106,6 +107,22 @@ class TestCardTableSmoke(unittest.TestCase):
             game.update()
         self.assertGreaterEqual(game.combat.hp, hp)
         self.assertEqual((foe.x, foe.z), spot)
+
+    def test_trail_table_moves_off_a_wall_or_falls_back_to_the_card_window(self) -> None:
+        game = self.game
+        p, world = game.player, game.world_data
+        wall = world.add_box_collider(p.x - 0.8, p.z + 1.15, 0.3, 3.0)
+        self.addCleanup(lambda: wall in world.box_colliders and world.remove_box_collider(wall))
+        game._start_card_match("explorer:Nobody", "Nobody")
+        vis = game.tavern_cards_vis
+        self.assertTrue(vis.is_active)
+        self.assertGreaterEqual(vis.table_x - 0.8, wall.x + wall.half_x)
+        game.stop_tavern_cards()
+
+        with mock.patch("core.card_table_spot.find_card_table_spot", return_value=None):
+            game._start_card_match("explorer:Nobody", "Nobody")
+        self.assertFalse(vis.is_active)
+        self.assertTrue(game.card_game_ui.is_open)
 
 
 if __name__ == "__main__":

@@ -77,6 +77,7 @@ from ui.npc_context_menu_ui import (
 from core.explorer_trade import (
     EXPLORER_INTERACT_RADIUS,
     ExplorerTradeSession,
+    TownsfolkTrader,
     explorer_level,
     find_nearby_explorer,
     pester_during_cooldown,
@@ -156,7 +157,7 @@ from assets.professions.mining import MiningSession, find_nearby_deposit, tick_d
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
 from assets.npcs.mmo_visuals import MMOVisuals
-from assets.npcs.townsfolk import AUCTIONEER_ID
+from assets.npcs.townsfolk import AUCTIONEER_ID, TownsfolkNPC
 from core.player import CameraRig, ExplorerController, front_facing_cam_yaw
 from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
 from core.updater import ManualUpdater, spawn_restarted_game
@@ -333,6 +334,7 @@ class MesaUrsinaApp:
         self._overworld_cards_explorer: tuple | None = None
         self._cards_hid_combat_vis: bool = False
         self._overworld_cards_hidden_npcs: list = []
+        self._townsfolk_traders: dict[str, TownsfolkTrader] = {}
         self.tavern_bar = TavernBarSession()
         self.tavern_bar_vis: TavernBarVisuals | None = None
         self.tavern_darts = TavernDartsSession()
@@ -2589,6 +2591,32 @@ class MesaUrsinaApp:
             self.mmo.push_system(f"{npc.name} presses {gift}x {herb.name} into your hands.", rgb=(196, 178, 226))
         self.persist()
 
+    def _open_miner_menu(self, npc) -> None:
+        """The living dwarves outside the Echoing Caverns: talk, trade from their pack, or play cards."""
+        trader = self._townsfolk_traders.setdefault(npc.npc_id, TownsfolkTrader(npc))
+        self.npc_menu_ui.open_menu(npc.name, [
+            NpcMenuOption("Talk", lambda: self._townsfolk_say(npc, self._npc_talk_line(npc)), ROW_COLOR_TALK, TXT_COLOR_LIGHT),
+            NpcMenuOption("Trade", lambda: self._on_explorer_trade(trader), ROW_COLOR_ACTION, TXT_COLOR_GOLD),
+            NpcMenuOption(
+                "Play Cards",
+                lambda: self._start_card_match(npc.npc_id, npc.name, level=12),
+                ROW_COLOR_ACTION,
+                TXT_COLOR_GOLD,
+            ),
+        ], target=npc)
+
+    def _townsfolk_say(self, npc, line: str) -> None:
+        npc.chat_text = line
+        npc.chat_until = self.elapsed + 5.5
+        self.mmo.push_dialogue(npc.name, "Dwarven Mountains", line, rgb=(246, 232, 198))
+
+    def _trader_say(self, sp, line: str, duration: float = 4.0) -> None:
+        """A line from the other side of a trade: an explorer's bubble, or a townsperson's dialogue."""
+        if isinstance(sp, TownsfolkTrader):
+            self._townsfolk_say(sp.npc, line)
+        else:
+            self.mmo.explorer_say(sp, line, px=self.player.x, pz=self.player.z, duration=duration)
+
     def _open_clanfolk_menu(self, npc) -> None:
         """Talk to one of the Hearthwind clans, or barter a realm fish, herb or stone they can't get out here."""
         from core.far_shore_life import barter_staple, staple_offer
@@ -4114,6 +4142,8 @@ class MesaUrsinaApp:
             self._overworld_cards_explorer = None
             for k, v in snap.items():
                 setattr(sp, k, v)
+            if isinstance(sp, TownsfolkNPC):
+                self.world_scene._update_overworld_npc_visuals(self.player.x, self.player.z, force=True)
             w = self.mmo_vis._wanderer_by_id.get(id(sp)) if hasattr(self.mmo_vis, "_wanderer_by_id") else None
             if w is not None:
                 w._set_weapons_visible(True)
@@ -4169,6 +4199,8 @@ class MesaUrsinaApp:
         """Set up a makeshift camp crate table outdoors for a 3D Bestiary Cards match with an explorer."""
         from ursina import scene as u_scene
 
+        from core.card_table_spot import find_card_table_spot
+
         vis = self._ensure_cards_table_vis()
         self._restore_overworld_cards_explorer()
 
@@ -4179,6 +4211,8 @@ class MesaUrsinaApp:
                 (p for p in self.mmo.players if getattr(getattr(p, "profile", None), "handle", None) == handle),
                 None,
             )
+        else:  # a townsperson out here (the dwarven miners) sits down at the table too
+            sp = next((n for n in self.world_data.overworld_npcs if n.npc_id == match.opponent_id), None)
 
         if sp is not None:
             dist = math.hypot(sp.x - self.player.x, sp.z - self.player.z)
@@ -4195,39 +4229,37 @@ class MesaUrsinaApp:
             tz = self.player.z + 1.15
             player_side = -1
 
+        spot = find_card_table_spot(self.active_world, self.player.x, self.player.z, tx, tz)
+        if spot is None:  # hemmed in by walls, water or cliffs: play in the flat card window instead
+            self.stop_tavern_cards()
+            self.card_game_ui.open_match(match)
+            return
+        tx, tz = spot
         gy, _water = self.active_world.sample_ground(tx, tz)
         table_y = gy + 0.52
 
         if sp is not None:
             opp_z = tz - player_side * 1.22
             gy_opp, _ = self.active_world.sample_ground(tx, opp_z)
-            self._overworld_cards_explorer = (
-                sp,
-                {
-                    "x": sp.x,
-                    "y": sp.y,
-                    "z": sp.z,
-                    "ground_y": sp.ground_y,
-                    "facing_deg": sp.facing_deg,
-                    "interact_held": sp.interact_held,
-                    "active_emote": sp.active_emote,
-                    "emote_timer": sp.emote_timer,
-                    "emote_duration": sp.emote_duration,
-                    "sit_progress": sp.sit_progress,
-                },
-            )
-            sp.x = tx
-            sp.z = opp_z
-            sp.y = gy_opp
-            sp.ground_y = gy_opp
-            sp.grounded = True
-            sp.facing_deg = 180.0 if player_side == -1 else 0.0
-            sp.interact_held = True
-            sp.active_emote = "sit"
-            sp.emote_timer = 0.0
-            sp.emote_duration = 9999.0
-            sp.sit_progress = 1.0
-            sp.speed_ratio = 0.0
+            seat = {"x": tx, "y": gy_opp, "z": opp_z, "facing_deg": 180.0 if player_side == -1 else 0.0}
+            if isinstance(sp, TownsfolkNPC):
+                seat["seated"] = True
+            else:
+                seat |= {
+                    "ground_y": gy_opp,
+                    "interact_held": True,
+                    "active_emote": "sit",
+                    "emote_timer": 0.0,
+                    "emote_duration": 9999.0,
+                    "sit_progress": 1.0,
+                }
+                sp.grounded = True
+                sp.speed_ratio = 0.0
+            self._overworld_cards_explorer = (sp, {k: getattr(sp, k) for k in seat})
+            for k, v in seat.items():
+                setattr(sp, k, v)
+            if isinstance(sp, TownsfolkNPC):  # rebuild their rig at the table now
+                self.world_scene._update_overworld_npc_visuals(self.player.x, self.player.z, force=True)
 
         vis.start(
             match,
@@ -5230,12 +5262,12 @@ class MesaUrsinaApp:
         now = self.mmo.elapsed
         if trade_cooldown_remaining(sp, now) > 0.0:
             line = pester_during_cooldown(sp, now)
-            self.mmo.explorer_say(sp, line, px=self.player.x, pz=self.player.z, duration=4.0)
+            self._trader_say(sp, line)
             return
         accepted, refusal = roll_trade_initiation(sp)
         if not accepted:
             start_trade_cooldown(sp, now)
-            self.mmo.explorer_say(sp, refusal, px=self.player.x, pz=self.player.z, duration=4.0)
+            self._trader_say(sp, refusal)
             return
         session = ExplorerTradeSession(
             sp,
@@ -5314,7 +5346,7 @@ class MesaUrsinaApp:
                 self.persist()
             return
         if sp is not None and outcome in ("completed", "declined"):
-            self.mmo.explorer_say(sp, msg, px=self.player.x, pz=self.player.z, duration=4.2)
+            self._trader_say(sp, msg, duration=4.2)
 
     def _on_explorer_trade_closed(self) -> None:
         self.inventory_ui.set_tabs_locked(False)
@@ -8450,11 +8482,15 @@ class MesaUrsinaApp:
                 loc_lbl = "Gallowmere Cemetery"
             elif npc.role == "clanfolk":
                 loc_lbl = "Hearthwind Camp"
+            elif npc.role == "dwarf_miner":
+                loc_lbl = "Dwarven Mountains"
             delivered = self._try_deliver_quest_to_npc(npc, loc_lbl, rgb=(246, 232, 198))
             if npc.role == "necromancer":
                 self._visit_exile(npc, delivered=delivered is not None)
             if npc.role == "clanfolk" and delivered is None:
                 self._open_clanfolk_menu(npc)
+            elif npc.role == "dwarf_miner":
+                self._open_miner_menu(npc)
             elif self._open_voyage(npc):
                 pass
             elif npc.npc_id == AUCTIONEER_ID:
@@ -10207,7 +10243,7 @@ class MesaUrsinaApp:
                     w.fish_root.enabled = False
             for nvis in getattr(self.world_scene, "_overworld_npc_visuals", ()):
                 npc = getattr(nvis, "npc", None)
-                if npc is not None and (npc.x - tx) ** 2 + (npc.z - tz) ** 2 < 36.0:
+                if npc is not None and npc is not opp_sp and (npc.x - tx) ** 2 + (npc.z - tz) ** 2 < 36.0:
                     if getattr(nvis, "root", None) is not None and nvis.root.enabled:
                         nvis.root.enabled = False
                         self._overworld_cards_hidden_npcs.append(nvis)

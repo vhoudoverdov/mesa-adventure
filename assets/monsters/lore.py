@@ -226,10 +226,6 @@ MONSTER_LORE: dict[str, str] = {
         "A warm bay mare with dark mane and stockings, keeping steady watch beside "
         "the Royal Forest Road wagon."
     ),
-    "dwarven_miner": (
-        "A stout, bearded prospector working the southwest granite ridges with a "
-        "trusty pickaxe—content to mine in peace unless crossed."
-    ),
     "mushroom": (
         "A plump wandering toadstool of Mushroom Hollow ringed by drifting golden motes, "
         "placid until disturbed, when it looses glowing spore bolts."

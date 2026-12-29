@@ -1574,6 +1574,7 @@ class WorldData:
             make_cemetery_necromancers,
             make_cinderstead_residents,
             make_coral_cove_residents,
+            make_dwarven_miners,
             make_faire_merchants,
             make_fen_residents,
         )
@@ -1583,6 +1584,7 @@ class WorldData:
             + make_fen_residents(fen_x, fen_z, sample_terrain_height, fen_deck_y + 0.06, wcx, wcz)
             + make_cinderstead_residents(out_x, out_z, sample_terrain_height)
             + make_coral_cove_residents(sample_terrain_height)
+            + make_dwarven_miners(*DWARVEN_CENTER, sample_terrain_height)
         )
         # Personal-space colliders on stationary overworld vendors/residents
         self.colliders.extend(CircleCollider(n.x, n.z, 0.38) for n in self.overworld_npcs)
@@ -1763,10 +1765,6 @@ class WorldData:
             # Boreal Taiga (two passive Bears spread out in the outer pine ridges away from the fast-travel clearing)
             ("bear", "taiga_bear_1", tx - 24.5, tz - 12.0, "passive", 120.0, 501),
             ("bear", "taiga_bear_2", tx + 23.0, tz - 11.5, "passive", -60.0, 502),
-            # Dwarven Mountains (exactly three passive Dwarven Miners wielding Pickaxes)
-            ("dwarven_miner", "dwarven_miner_1", dx - 1.5, dz + 3.0, "passive", 140.0, 601),
-            ("dwarven_miner", "dwarven_miner_2", dx + 10.5, dz - 5.0, "passive", -45.0, 602),
-            ("dwarven_miner", "dwarven_miner_3", dx - 13.5, dz - 11.0, "passive", 55.0, 603),
             # Alpine Peaks Critters: small colony of harmless waddling Penguins (Alpine Peaks only!)
             ("penguin", "alpine_penguin_1", ax - 7.0, az - 5.0, "passive", 35.0, 701),
             ("penguin", "alpine_penguin_2", ax - 5.2, az - 6.8, "passive", -25.0, 702),
@@ -2244,6 +2242,22 @@ class WorldData:
         if ty < wy - 0.04:
             return max(ty, wy - 0.34), True
         return ty, False
+
+    def is_clear(self, x: float, z: float, radius: float) -> bool:
+        """True when a circle (`radius` <= 2) touches no solid collider and lies inside the world bounds."""
+        if x > farshore.SPLIT_X:
+            if farshore.clamp(x, z) != (x, z):
+                return False
+        elif abs(x) > WORLD_BOUND or abs(z) > WORLD_BOUND:
+            return False
+        cx = int(math.floor(x / 16.0))
+        cz = int(math.floor(z / 16.0))
+        for ix in (cx - 1, cx, cx + 1):
+            for iz in (cz - 1, cz, cz + 1):
+                for col in self._col_grid.get((ix, iz), ()):
+                    if (x - col.x) ** 2 + (z - col.z) ** 2 < (col.radius + radius) ** 2:
+                        return False
+        return all(box.push_out(x, z, radius) == (x, z) for box in self._box_grid.get((cx, cz), ()))
 
     def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
         """Push entity smoothly out of nearby solid circular prop colliders & clamp to world bounds."""

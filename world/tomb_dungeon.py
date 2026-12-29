@@ -2057,7 +2057,7 @@ class TombDungeon:
         """Populate one echoing caverns room with its monsters."""
         # Echoing Caverns (Sunken Runeforge Hold of Ironpeak):
         # Depth-paced Dwarven ecosystem led by Zombie Dwarves (>=14 across the 25 rooms),
-        # Crazed Dwarven Miners, Sconce Crawlers, Keep Sappers, Cobalt Demons, and
+        # Sconce Crawlers, Keep Sappers, Cobalt Demons, and
         # awakened Runeforge Sentinels guarding the deep smelter vaults & Eternal Anvil!
         clear_slots = [
             (mx, mz)
@@ -2095,26 +2095,26 @@ class TombDungeon:
                     sp_id = (
                         "zombie_dwarf"
                         if rng.random() < 0.72
-                        else ("dwarven_miner" if depth <= 3 else "cobalt_demon")
+                        else ("sconce_crawler" if depth <= 3 else "cobalt_demon")
                     )
                 else:
                     if depth >= 4:
-                        pool = ["zombie_dwarf", "keep_sapper", "cobalt_demon", "dwarven_miner"]
-                        wts = [0.38, 0.20, 0.22, 0.20]
+                        pool = ["zombie_dwarf", "keep_sapper", "cobalt_demon"]
+                        wts = [0.58, 0.20, 0.22]
                         if not has_sentinel_in_room:
                             pool.append("runeforge_sentinel")
                             wts.append(0.24)
                         sp_id = rng.choices(pool, weights=wts, k=1)[0]
                     elif depth >= 2:
                         sp_id = rng.choices(
-                            ["zombie_dwarf", "dwarven_miner", "sconce_crawler", "cobalt_demon"],
-                            weights=[0.46, 0.24, 0.18, 0.12],
+                            ["zombie_dwarf", "sconce_crawler", "cobalt_demon"],
+                            weights=[0.70, 0.18, 0.12],
                             k=1,
                         )[0]
                     else:
                         sp_id = rng.choices(
-                            ["zombie_dwarf", "sconce_crawler", "dwarven_miner"],
-                            weights=[0.62, 0.22, 0.16],
+                            ["zombie_dwarf", "sconce_crawler"],
+                            weights=[0.78, 0.22],
                             k=1,
                         )[0]
                 if sp_id == "runeforge_sentinel":

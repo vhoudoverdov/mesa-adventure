@@ -38,7 +38,6 @@ from assets.monsters.church_mouse import ChurchMouse
 from assets.monsters.cosmic_tear import CosmicTear
 from assets.monsters.crab import Crab
 from assets.monsters.crownwatch_guard import CrownwatchGuard
-from assets.monsters.dwarven_miner import DwarvenMiner
 from assets.monsters.echo_shade import EchoShade
 from assets.monsters.firefly import Firefly
 from assets.monsters.forestman import Forestman
@@ -177,7 +176,6 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "plague_scavenger": PlagueScavenger,
     "brown_horse": BrownHorse,
     "chapel_guardian": ChapelGuardian,
-    "dwarven_miner": DwarvenMiner,
     "zombie_dwarf": ZombieDwarf,
     "mushroom": Mushroom,
     "red_salamander": RedSalamander,
@@ -317,7 +315,6 @@ __all__ = [
     "Horse",
     "BrownHorse",
     "ChapelGuardian",
-    "DwarvenMiner",
     "ZombieDwarf",
     "Mushroom",
     "RedSalamander",

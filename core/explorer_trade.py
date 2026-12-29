@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import hashlib
 import math
 import random
+from types import SimpleNamespace
 from typing import Any, Sequence
 
 from assets.items.quest_items import is_quest_item
@@ -407,6 +408,29 @@ def pester_during_cooldown(sp: Any, now: float, rng: random.Random | None = None
     until = float(now) + min(TRADE_COOLDOWN_MAX, trade_cooldown_remaining(sp, now) + TRADE_PESTER_EXTENSION)
     sp.trade_cooldown_until = until
     return r.choice(TRADE_COOLDOWN_LINES)
+
+
+class TownsfolkTrader:
+    """Duck-typed stand-in for an explorer, so a townsperson can barter from their own pack in the trade window.
+
+    Keep one per NPC for the session: it holds their purse, pack and refusal cooldown.
+    """
+
+    gear = None
+    in_tavern = False
+
+    def __init__(self, npc: Any) -> None:
+        self.npc = npc
+        self.profile = SimpleNamespace(handle=npc.name)
+        self.interact_hold_until: float = 0.0
+
+    @property
+    def x(self) -> float:
+        return self.npc.x
+
+    @property
+    def z(self) -> float:
+        return self.npc.z
 
 
 class ExplorerTradeSession:

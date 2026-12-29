@@ -14,7 +14,6 @@ from tests._mesa_base import (
     CombatController,
     Critter,
     DWARVEN_CENTER,
-    DwarvenMiner,
     FAST_TRAVEL_SPOTS,
     Humanoid,
     LootChest,
@@ -451,9 +450,6 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertIsInstance(WEAPON_CATALOG["pickaxe"], Pickaxe)
         self.assertIsInstance(WEAPON_CATALOG["pickaxe"], MeleeWeapon)
 
-        # DwarvenMiner is a Humanoid registered in MONSTER_TYPES
-        self.assertIn("dwarven_miner", MONSTER_TYPES)
-        self.assertTrue(issubclass(DwarvenMiner, Humanoid))
         self.assertIn("dwarven", FAST_TRAVEL_SPOTS)
 
         # Dwarven Mountains extends SW of Mesa while leaving outer SW/W/S space inside WORLD_BOUND
@@ -462,17 +458,18 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertGreater(DWARVEN_CENTER[0], -WORLD_BOUND + 60.0)
         self.assertGreater(DWARVEN_CENTER[1], -WORLD_BOUND + 60.0)
 
-        # Exactly three passive Dwarven Miners spawn in the Dwarven Mountains holding a Pickaxe
-        miners = [m for m in self.world.monsters if m.species_id == "dwarven_miner"]
+        # The three living Dwarven Miners are townsfolk, not monsters: nothing can target them
+        self.assertNotIn("dwarven_miner", MONSTER_TYPES)
+        miners = [n for n in self.world.overworld_npcs if n.role == "dwarf_miner"]
         self.assertEqual(len(miners), 3)
+        self.assertFalse({n.npc_id for n in miners} & {m.id for m in self.world.monsters})
         for miner in miners:
-            self.assertIsInstance(miner, DwarvenMiner)
-            self.assertIsInstance(miner, Humanoid)
-            self.assertEqual(miner.temperament, "passive")
-            self.assertIsInstance(miner.weapon, Pickaxe)
+            self.assertEqual(miner.held_item, "pickaxe")
+            self.assertGreaterEqual(len(miner.dialogue_lines), 3)
             self.assertEqual(dominant_biome(miner.x, miner.z), "dwarven")
             _, in_water = self.world.sample_ground(miner.x, miner.z)
-            self.assertFalse(in_water, f"DwarvenMiner {miner.id} spawned in water!")
+            self.assertFalse(in_water, f"{miner.name} stands in water!")
+            self.assertIs(self.world.find_nearby_overworld_npc(miner.x + 1.0, miner.z), miner)
 
         # Zero ore deposits in Emerald Valley, Golden Prairie, or Sunken Sun Tomb
         for dep in self.world.ore_deposits:
@@ -1840,7 +1837,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "brimstone_imp", "soot_imp", "arch_tesseract", "quicksilver",
             "skeleton", "zombie", "mage", "undead_cleric", "mummy", "drowned_deckhand", "dread_skull",
             "badger", "bear", "brown_bear", "brown_horse", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
-            "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
+            "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
             "sara", "petrified_golem", "dweller", "embalmed", "gravestepper", "congregation",
@@ -2499,6 +2496,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         npcs += townsfolk.make_fen_residents(0.0, 0.0, lambda x, z: 0.0, 0.0)
         npcs += townsfolk.make_cinderstead_residents(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_coral_cove_residents(lambda x, z: 0.0)
+        npcs += townsfolk.make_dwarven_miners(0.0, 0.0, lambda x, z: 0.0)
         npcs += townsfolk.make_cemetery_necromancers(0.0, 0.0, lambda x, z: 0.0)
         npcs += [townsfolk.make_hall_auctioneer(0.0, 0.0)]
         npcs += townsfolk.make_hall_regulars()

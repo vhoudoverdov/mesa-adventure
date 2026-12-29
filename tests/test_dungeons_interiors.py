@@ -161,7 +161,8 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         all_species = {m.species_id for rm in caverns.rooms for m in rm.monsters}
         self.assertIn("runeforge_sentinel", all_species)
         self.assertIn("zombie_dwarf", all_species)
-        self.assertTrue(all_species & {"dwarven_miner", "sconce_crawler", "cobalt_demon", "keep_sapper"})
+        self.assertTrue(all_species & {"sconce_crawler", "cobalt_demon", "keep_sapper"})
+        self.assertNotIn("dwarven_miner", all_species)  # living dwarves are townsfolk, never foes
 
         # Runeforge Sentinel affinities & Runic Furnace Overdrive self-enrage at <= 50% HP
         sentinel = spawn_monster("runeforge_sentinel", "rs_test", 0.0, 0.0, seed=11)

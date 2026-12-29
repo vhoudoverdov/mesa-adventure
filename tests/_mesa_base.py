@@ -23,7 +23,6 @@ from assets.monsters import (
     Butterfly,
     Crab,
     Critter,
-    DwarvenMiner,
     Frog,
     GlowMoth,
     Humanoid,

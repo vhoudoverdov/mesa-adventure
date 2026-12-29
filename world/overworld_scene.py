@@ -3172,13 +3172,6 @@ class WorldScene:
                         rot_y=rang,
                     )
 
-        def _add_rail_track(x0: float, z0: float, x1: float, z1: float, n_ties: int) -> None:
-            pts = [
-                (x0 + (x1 - x0) * (ti / max(1, n_ties)), z0 + (z1 - z0) * (ti / max(1, n_ties)))
-                for ti in range(max(1, n_ties) + 1)
-            ]
-            _add_rail_polyline(pts)
-
         # Main minehead track: starts flush with the Echoing Caverns threshold rails (local z=1.94, y=0.185),
         # exits straight at CAVERNS_EXTERIOR_ROT (36 deg), curves smoothly (R=6.0) clockwise into the rail yard
         mh_rot = math.radians(CAVERNS_EXTERIOR_ROT)
@@ -3204,7 +3197,6 @@ class WorldScene:
         main_stations.append((p_arc1[0] + 13.64 * main_dir[0], p_arc1[1] + 13.64 * main_dir[1]))
 
         _add_rail_polyline(main_stations, gauge=0.42, y_start=mhy + 0.185)
-        _add_rail_track(dx - 6.0, dz - 6.0, dx - 16.5, dz - 16.0, 12)
 
         # 7b-ii. Dwarven Minecart Dispatch & Receiving Station (straddling the rail yard terminus)
         st_x = p_arc1[0] + 12.60 * main_dir[0]
@@ -3351,7 +3343,6 @@ class WorldScene:
         minecart_spots = [
             (dx + 0.72, dz + 0.65, 105.4, (246, 198, 62)),   # Gold-laden cart near Minehead curve exit
             (dx + 8.24, dz - 1.42, 105.4, (218, 128, 72)),   # Copper-laden cart in Rail Yard
-            (dx - 11.8, dz - 11.5, 45.0, (192, 112, 238)),   # Amethyst cart on SW spur
             (dx + 16.5, dz + 11.5, -32.0, (246, 198, 62)),   # Outpost gold cart toward Mesa pass
         ]
         for mcx, mcz, mrot, mrgb in minecart_spots:

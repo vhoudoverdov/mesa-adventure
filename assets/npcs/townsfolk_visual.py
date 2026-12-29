@@ -67,6 +67,8 @@ class TownsfolkVisual:
             self._build_necromancer(npc, part)
         elif npc.role == "clanfolk":
             self._build_clanfolk(npc, part)
+        elif npc.role == "dwarf_miner":
+            self._build_dwarf_miner(npc, part)
         else:
             # Boots peeking out under long floor-length robe hem
             part((-0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
@@ -498,6 +500,59 @@ class TownsfolkVisual:
             part((0.0, 0.05, -0.22), (0.40, 0.30, 0.08), hair_dark, par=self.head_pivot)
             part((0.13, 0.50, -0.12), (0.035, 0.24, 0.07), mark, par=self.head_pivot, rot=(-25.0, 0.0, 12.0))  # feather
 
+    def _build_dwarf_miner(self, npc: TownsfolkNPC, part) -> None:
+        """Stout, braid-bearded dwarf in a leather vest and headlamp helmet, pickaxe in the right hand."""
+        tunic, leather, skin, beard = npc.robe_primary_rgb, npc.robe_accent_rgb, npc.skin_rgb, npc.hair_rgb
+        beard_shade = tuple(int(c * 0.76) for c in beard)
+        nose = tuple(int(c * 0.9) for c in skin)
+        boot, steel, tip = (58, 42, 32), (176, 186, 200), (218, 228, 240)
+
+        def glow(pos, sc, rgb, par) -> Entity:
+            return Entity(parent=par, model="cube", position=pos, scale=sc, color=color.rgb32(*rgb), shader=unlit_shader, unlit=True)
+
+        # Short, sturdy legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.42, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.42, 0.0))
+        for leg in (self.leg_l, self.leg_r):
+            part((0.0, -0.18, 0.0), (0.18, 0.34, 0.20), tunic, par=leg)
+            part((0.0, -0.36, 0.04), (0.20, 0.14, 0.26), boot, par=leg)
+
+        # Barrel torso, leather vest and brass-buckled belt
+        part((0.0, 0.72, 0.0), (0.58, 0.56, 0.34), tunic)
+        part((0.0, 0.72, 0.02), (0.52, 0.50, 0.36), leather)
+        part((0.0, 0.48, 0.0), (0.60, 0.12, 0.38), boot)
+        part((0.0, 0.48, 0.195), (0.14, 0.10, 0.04), (224, 178, 66))
+
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.385, 0.92, 0.0))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.385, 0.92, 0.0), rotation=(-14.0, 0.0, 0.0))
+        for arm in (self.arm_l, self.arm_r):
+            part((0.0, -0.20, 0.0), (0.185, 0.40, 0.185), tunic, par=arm)
+            part((0.0, -0.40, 0.02), (0.16, 0.14, 0.165), skin, par=arm)
+
+        # Pickaxe: oak handle, forged collar and a curved two-point head
+        self.pickaxe_pivot = Entity(parent=self.arm_r, position=(0.0, -0.38, 0.16), rotation=(42.0, 0.0, 0.0))
+        pick = self.pickaxe_pivot
+        part((0.0, 0.18, 0.0), (0.07, 0.92, 0.07), (128, 82, 46), par=pick)
+        part((0.0, 0.58, 0.0), (0.12, 0.14, 0.16), steel, par=pick)
+        part((0.0, 0.58, 0.22), (0.08, 0.10, 0.34), steel, par=pick, rot=(14.0, 0.0, 0.0))
+        part((0.0, 0.53, 0.40), (0.054, 0.08, 0.16), tip, par=pick, rot=(28.0, 0.0, 0.0))
+        part((0.0, 0.58, -0.22), (0.08, 0.10, 0.32), steel, par=pick, rot=(-14.0, 0.0, 0.0))
+        part((0.0, 0.53, -0.38), (0.054, 0.08, 0.14), tip, par=pick, rot=(-26.0, 0.0, 0.0))
+
+        # Head, braided beard and an iron helmet with a lit headlamp
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))
+        head = self.head_pivot
+        part((0.0, 0.20, 0.0), (0.42, 0.38, 0.40), skin, par=head)
+        part((0.0, 0.17, 0.235), (0.10, 0.09, 0.08), nose, par=head)
+        part((0.0, 0.08, 0.215), (0.35, 0.11, 0.09), beard, par=head)
+        part((0.0, -0.10, 0.20), (0.38, 0.27, 0.10), beard, par=head)
+        part((0.0, -0.28, 0.18), (0.28, 0.18, 0.09), beard_shade, par=head)
+        part((0.0, 0.38, 0.0), (0.48, 0.18, 0.46), (118, 126, 140), par=head)
+        part((0.0, 0.30, 0.02), (0.54, 0.08, 0.52), (86, 94, 108), par=head)
+        glow((0.0, 0.38, 0.255), (0.16, 0.12, 0.08), (255, 224, 108), head)
+        for ex in (-0.10, 0.10):
+            glow((ex, 0.23, 0.212), (0.06, 0.06, 0.03), (42, 34, 28), head)
+
     def _build_jester(self, npc: TownsfolkNPC, part) -> None:
         """Wandering jester-minstrel: harlequin motley tunic, striped hose, curled shoes, belled two-horn cap, a ruff,
         face paint, a satchel of far-off curios and three juggled balls that orbit his raised hand."""
@@ -693,6 +748,13 @@ class TownsfolkVisual:
         if npc.role == "necromancer":  # head bowed, slow to look up
             self.head_pivot.rotation_x = 8.0
             self.head_pivot.rotation_y = math.sin(time_s * 0.35 + self._phase) * 6.0
+        if npc.role == "dwarf_miner":
+            sway = math.sin(time_s * 2.2 + self._phase) * 2.4
+            self.arm_l.rotation_x = -34.0 if npc.seated else sway
+            self.arm_r.rotation_x = -34.0 if npc.seated else -14.0 - sway
+            self.leg_l.rotation_x = self.leg_r.rotation_x = -84.0 if npc.seated else 0.0
+            if self.pickaxe_pivot.enabled == npc.seated:
+                self.pickaxe_pivot.enabled = not npc.seated
         if self._juggle:
             # Jester: three balls arc between the raised hand and the air; belled cap jingles; a jaunty sway.
             self.body_pivot.rotation_z = math.sin(time_s * 2.2 + self._phase) * 2.5
@@ -707,7 +769,7 @@ class TownsfolkVisual:
             self.set_ui_enabled(False)
             return
 
-        ui_pos = anchor_plate(self.plate, Vec3(npc.x, npc.y + 1.98, npc.z))
+        ui_pos = anchor_plate(self.plate, Vec3(npc.x, npc.y + (1.85 if npc.role == "dwarf_miner" else 1.98), npc.z))
         if ui_pos is None:
             self.set_ui_enabled(False)
             return

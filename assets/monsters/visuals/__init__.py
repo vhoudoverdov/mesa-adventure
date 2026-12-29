@@ -85,7 +85,6 @@ from assets.monsters.visuals.beasts import (
 )
 from assets.monsters.visuals import humanoids as _mod_humanoids
 from assets.monsters.visuals.humanoids import (
-    DwarvenMinerVisual,
     OgreVisual,
     OgreMageVisual,
     OgreWarlordVisual,
@@ -217,7 +216,6 @@ MONSTER_VISUAL_BUILDERS = {
     "snow_wolf": SnowWolfVisual,
     "brown_horse": BrownHorseVisual,
     "chapel_guardian": ChapelGuardianVisual,
-    "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
     "mushroom": MushroomVisual,
     "red_salamander": RedSalamanderVisual,
