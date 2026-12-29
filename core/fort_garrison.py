@@ -16,6 +16,11 @@ Builds the latent-RTS layer on top of `core/frontier_outposts.py`:
 - **Upkeep and loss.** Every `WAGE_PERIOD_HOURS` the bill is paid; when the treasury is short, the most
   expensive troops desert until it is affordable (no debt, no back pay). If the fort falls (or is otherwise
   no longer friendly) the charter is void: treasury and troops are lost, nothing is refunded.
+- **Workers.** `WORKER_SPECS` (woodcutters, miners, herbalists) are civilians with their own quarters
+  (`WORKER_CAPACITY`), hired and paid from the same treasury; each extra worker costs more to hire. They gather goods
+  into `FortHolding.stores`, and every `WORKER_LOAD_QTY` goods become one supply load of building work
+  (`work_hour`, applied by `FrontierOutpostsSim._step_one_hour`). They never fight and are the first to leave when
+  wages run short.
 - **Regiment strength.** Each hire is a regiment of `FULL_STRENGTH`. War Table raids (`core/war_table.py`) leave
   survivors under strength (`FortHolding.wounds`); weakened regiments push and defend less, and refit one point
   every `REFIT_PERIOD_HOURS` for `refit_cost` each. Refits only spend treasury surplus above one week of wages.
@@ -75,6 +80,16 @@ MEDIC_REFIT_MULT: float = 0.5               # a Field Medic halves refit costs
 CADRE_STRENGTH: int = 2                     # a destroyed regiment that regroups comes back this strong
 DESTROYED_LOSS_CHANCE: float = 0.15         # ...unless it is lost for good
 DESTROYED_LOSS_CHANCE_MEDIC: float = 0.06
+
+WORKER_CAPACITY: tuple[int, ...] = (2, 3, 4, 5, 6)                # workers housed at tier 1..5 (beside the barracks)
+WORKER_HOURS_PER_GOOD: float = 60.0         # one worker brings in one good per this many in-game hours
+WORKER_RICH_BONUS: float = 0.25             # +25% gathering when the good is plentiful in the fort's biome
+WORKER_HIRE_STEP: float = 0.25              # each worker already on the crew adds this share to the next hire fee
+WORKER_LOAD_QTY: int = 2                    # goods per supply load
+WORKER_LOAD_BUILD_HOURS: float = 48.0       # building progress per load (the same as a player's delivery)
+WORKER_LOAD_CONTROL: float = 4.0            # far less than a player's delivery, which also rallies the realm
+WORKER_LOAD_RELIEF: float = 3.0             # raid pressure removed per load
+WORKER_STORE_CAP: int = 8                   # goods kept while the fort has no use for them
 
 PLAYER_CONTRIB_BOLSTER: float = 22.0
 PLAYER_CONTRIB_RECLAIM: float = 30.0
@@ -217,6 +232,33 @@ TROOP_BY_ID: dict[str, TroopSpec] = {t.unit_id: t for t in TROOP_SPECS}
 # Order in which troops ride out to a live skirmish (front line first).
 LIVE_PRIORITY: tuple[str, ...] = ("captain", "shieldwall", "militia", "crossbowman", "ballista", "outrider", "medic", "sapper")
 
+
+@dataclass(frozen=True)
+class WorkerSpec:
+    """One hireable civilian worker type."""
+
+    unit_id: str
+    name: str
+    plural: str
+    good: str                     # "wood" | "ore" | "herbs" (same goods the player can deliver)
+    min_tier: int
+    hire_copper: int              # base fee, see `worker_hire_cost`
+    wage_copper: int
+    icon_rgb: tuple[int, int, int]
+    accent_rgb: tuple[int, int, int]
+
+
+WORKER_SPECS: tuple[WorkerSpec, ...] = (
+    WorkerSpec("woodcutter", "Woodcutter", "Woodcutters", "wood", 1, 150, 40, (108, 142, 78), (170, 118, 66)),
+    WorkerSpec("miner", "Miner", "Miners", "ore", 1, 180, 45, (122, 128, 146), (222, 150, 84)),
+    WorkerSpec("herbalist", "Herbalist", "Herbalists", "herbs", 2, 180, 45, (84, 150, 104), (222, 206, 120)),
+)
+WORKER_BY_ID: dict[str, WorkerSpec] = {w.unit_id: w for w in WORKER_SPECS}
+WORKER_GOODS: tuple[str, ...] = tuple(w.good for w in WORKER_SPECS)
+_RICH_GOOD: dict[str, str] = {
+    "badlands": "ore", "mesa": "ore", "dwarven": "ore", "caldera": "ore", "dark_forest": "wood", "taiga": "wood",
+}
+
 _TROOP_NAMES: tuple[str, ...] = (
     "Bren", "Hale", "Ivo", "Marek", "Tamsin", "Oda", "Corwin", "Ysolde", "Pell", "Garra", "Rook", "Edda",
     "Fenn", "Lisbet", "Holt", "Wynn", "Dace", "Maud", "Tobin", "Sabra",
@@ -238,6 +280,15 @@ def charter_cap(player_deeds: float, *, marshal_commission: bool = False) -> int
 
 def barracks_capacity(tier: int) -> int:
     return BARRACKS_CAPACITY[max(1, min(5, int(tier))) - 1]
+
+
+def worker_capacity(tier: int) -> int:
+    return WORKER_CAPACITY[max(1, min(5, int(tier))) - 1]
+
+
+def rich_good(biome: str) -> str:
+    """The good that workers gather faster around a fort in `biome` (herbs unless it is ore or timber country)."""
+    return _RICH_GOOD.get(biome, "herbs")
 
 
 def refit_cost(unit_id: str, medic: bool = False, *, foundry: bool = False) -> int:
@@ -287,6 +338,8 @@ class FortHolding:
     refit_hours: float = 0.0
     veterancy: dict[str, list[int]] = field(default_factory=dict)  # unit_id -> battle wins of veteran regiments (0..3)
     specialization: str = ""                 # T5 Citadel wing id ("foundry"|"relay"|"staging"|"apothecary"|"")
+    workers: dict[str, int] = field(default_factory=dict)          # civilians, never part of `troops`
+    stores: dict[str, float] = field(default_factory=dict)         # good -> amount gathered, not yet used
 
     def count(self, unit_id: str) -> int:
         return max(0, int(self.troops.get(unit_id, 0)))
@@ -294,6 +347,41 @@ class FortHolding:
     @property
     def total_troops(self) -> int:
         return sum(self.count(u) for u in self.troops)
+
+    # --- workers ---
+    def worker_count(self, unit_id: str) -> int:
+        return max(0, int(self.workers.get(unit_id, 0)))
+
+    @property
+    def total_workers(self) -> int:
+        return sum(self.worker_count(u) for u in self.workers)
+
+    def worker_hire_cost(self, unit_id: str) -> int:
+        """Hire fee for the next `unit_id`: rises with every worker already here."""
+        return int(round(WORKER_BY_ID[unit_id].hire_copper * (1.0 + WORKER_HIRE_STEP * self.total_workers)))
+
+    def goods_per_hour(self, biome: str) -> dict[str, float]:
+        """Hourly amount of each good the crew brings in around a fort in `biome`."""
+        rich = rich_good(biome)
+        return {
+            WORKER_BY_ID[u].good: self.worker_count(u) / WORKER_HOURS_PER_GOOD
+            * (1.0 + (WORKER_RICH_BONUS if WORKER_BY_ID[u].good == rich else 0.0))
+            for u in self.workers if self.worker_count(u) > 0
+        }
+
+    def worker_build_rate(self, biome: str) -> float:
+        """Average extra `build_hours` per hour from the crew."""
+        return sum(self.goods_per_hour(biome).values()) * WORKER_LOAD_BUILD_HOURS / WORKER_LOAD_QTY
+
+    def remove_worker(self, unit_id: str) -> bool:
+        n = self.worker_count(unit_id)
+        if n <= 0:
+            return False
+        if n == 1:
+            del self.workers[unit_id]
+        else:
+            self.workers[unit_id] = n - 1
+        return True
 
     # --- regiment strength & veterancy (only weakened / veteran entries are stored) ---
     def strengths(self, unit_id: str) -> list[int]:
@@ -371,7 +459,9 @@ class FortHolding:
         )
 
     def wage_bill(self) -> int:
-        return sum(TROOP_BY_ID[u].wage_copper * self.count(u) for u in self.troops if u in TROOP_BY_ID)
+        """Weekly wages of the garrison and the workers."""
+        return (sum(TROOP_BY_ID[u].wage_copper * self.count(u) for u in self.troops if u in TROOP_BY_ID)
+                + sum(WORKER_BY_ID[u].wage_copper * self.worker_count(u) for u in self.workers))
 
     def note(self, line: str) -> None:
         self.log.append(line)
@@ -398,6 +488,11 @@ class FortHolding:
             out["vt"] = vt
         if self.specialization in CITADEL_SPEC_BY_ID:
             out["spz"] = self.specialization
+        if self.total_workers > 0:
+            out["wk"] = {u: self.worker_count(u) for u in self.workers if self.worker_count(u) > 0}
+        stores = {g: round(v, 3) for g, v in self.stores.items() if v >= 0.001}
+        if stores:
+            out["st"] = stores
         return out
 
     @classmethod
@@ -430,6 +525,15 @@ class FortHolding:
             spz = str(data.get("spz", ""))
             if spz not in CITADEL_SPEC_BY_ID:
                 spz = ""
+            raw_wk = data.get("wk")
+            workers = {
+                str(u): int(n) for u, n in raw_wk.items() if str(u) in WORKER_BY_ID and int(n) > 0
+            } if isinstance(raw_wk, dict) else {}
+            raw_st = data.get("st")
+            stores = {
+                str(g): min(float(WORKER_STORE_CAP), float(n))
+                for g, n in raw_st.items() if str(g) in WORKER_GOODS and float(n) > 0.0
+            } if isinstance(raw_st, dict) else {}
             raw_log = data.get("lg")
             return cls(
                 site_id=site_id,
@@ -446,6 +550,8 @@ class FortHolding:
                 refit_hours=max(0.0, min(REFIT_PERIOD_HOURS, float(data.get("rf", 0.0)))),
                 veterancy=veterancy,
                 specialization=spz,
+                workers=workers,
+                stores=stores,
             )
         except (TypeError, ValueError):
             return None
@@ -625,6 +731,42 @@ class FortHoldings:
         h.note(f"Dismissed a {spec.name}.")
         return True, f"Dismissed a {spec.name}. No refund; their wages stop."
 
+    def worker_hire_check(self, site_id: str, unit_id: str, tier: int) -> tuple[bool, str]:
+        h = self.forts.get(site_id)
+        spec = WORKER_BY_ID.get(unit_id)
+        if spec is None:
+            return False, "Unknown worker."
+        if h is None:
+            return False, "Charter this fort before hiring workers."
+        if int(tier) < spec.min_tier:
+            return False, f"{spec.plural} need a Tier {spec.min_tier} fort."
+        if h.total_workers >= worker_capacity(tier):
+            return False, f"Quarters full ({worker_capacity(tier)} at Tier {int(tier)})."
+        cost = h.worker_hire_cost(unit_id)
+        if h.treasury < cost:
+            return False, f"The treasury needs {cost}c to hire a {spec.name}."
+        return True, ""
+
+    def hire_worker(self, site_id: str, unit_id: str, tier: int) -> tuple[bool, str]:
+        ok, why = self.worker_hire_check(site_id, unit_id, tier)
+        if not ok:
+            return False, why
+        h = self.forts[site_id]
+        spec = WORKER_BY_ID[unit_id]
+        cost = h.worker_hire_cost(unit_id)
+        h.treasury -= cost
+        h.workers[unit_id] = h.worker_count(unit_id) + 1
+        h.note(f"Hired a {spec.name} ({cost}c).")
+        return True, f"Hired a {spec.name} for {cost}c from the treasury (+{spec.wage_copper}c weekly wages)."
+
+    def dismiss_worker(self, site_id: str, unit_id: str) -> tuple[bool, str]:
+        h = self.forts.get(site_id)
+        if h is None or not h.remove_worker(unit_id):
+            return False, "No such worker to dismiss."
+        spec = WORKER_BY_ID[unit_id]
+        h.note(f"Dismissed a {spec.name}.")
+        return True, f"Dismissed a {spec.name}. No refund; their wages stop."
+
     def deposit(self, site_id: str, amount: int, currency: Any) -> tuple[bool, str]:
         h = self.forts.get(site_id)
         amt = int(amount)
@@ -706,6 +848,12 @@ class FortHoldings:
                     sis.note(f"Corridor relief: sent {give}c to {site_name}.")
                     h.note(f"Corridor relief: received {give}c.")
         deserted: list[str] = []
+        # Civilians walk out before any soldier does (the best paid first).
+        while h.wage_bill() > h.treasury and h.total_workers > 0:
+            worst_w = max((u for u in h.workers if h.worker_count(u) > 0), key=lambda u: WORKER_BY_ID[u].wage_copper)
+            h.remove_worker(worst_w)
+            deserted.append(WORKER_BY_ID[worst_w].name)
+        soldiers_before = h.total_troops
         while h.wage_bill() > h.treasury and h.total_troops > 0:
             worst = max((u for u in h.troops if h.count(u) > 0), key=lambda u: TROOP_BY_ID[u].wage_copper)
             h.lose_weakest(worst)
@@ -715,13 +863,34 @@ class FortHoldings:
         h.lifetime_wages += paid
         if deserted:
             who = ", ".join(deserted[:3]) + (f" and {len(deserted) - 3} more" if len(deserted) > 3 else "")
-            line = f"Unpaid at {site_name}: {who} deserted the garrison (treasury short of {bill}c)."
+            verb = "deserted the garrison" if h.total_troops < soldiers_before else "walked out"
+            line = f"Unpaid at {site_name}: {who} {verb} (treasury short of {bill}c)."
             h.note(f"Payday short: {len(deserted)} deserted.")
             self._chronicle.append(line)
             self._events.append({"kind": "deserted", "site_id": site_id, "text": line})
         elif paid > 0:
             h.note(f"Paid {paid}c weekly wages.")
-            self._chronicle.append(f"The garrison at {site_name} drew its weekly pay ({paid}c) from the fort treasury.")
+            who = "garrison" if h.total_troops > 0 else "work crew"
+            self._chronicle.append(f"The {who} at {site_name} drew its weekly pay ({paid}c) from the fort treasury.")
+
+    def work_hour(self, site_id: str, biome: str, *, needs_supplies: bool) -> int:
+        """One hour of gathering. Returns the supply loads the fort uses now; while it needs none, goods wait in
+        `stores` up to `WORKER_STORE_CAP` in all."""
+        h = self.forts.get(site_id)
+        if h is None:
+            return 0
+        room = max(0.0, WORKER_STORE_CAP - sum(h.stores.values()))
+        for good, amount in h.goods_per_hour(biome).items():
+            add = min(amount, room)
+            h.stores[good] = h.stores.get(good, 0.0) + add
+            room -= add
+        loads = int(sum(h.stores.values()) / WORKER_LOAD_QTY + 1e-6) if needs_supplies else 0
+        need = float(loads * WORKER_LOAD_QTY)
+        for good in sorted(h.stores, key=lambda g: (-h.stores[g], g)):
+            take = min(need, h.stores[good])
+            h.stores[good] -= take
+            need -= take
+        return loads
 
     def _refit(self, h: FortHolding, site_name: str, *, apothecary_aura: bool = False) -> None:
         """One hour of refitting: every `REFIT_PERIOD_HOURS` (halved with Apothecary Bastion) each weakened
@@ -875,9 +1044,11 @@ class FortHoldings:
         if h is None:
             return None
         lost_troops = h.total_troops
+        n_workers = h.total_workers
+        crew = f" The {n_workers} worker{'s' if n_workers != 1 else ''} fled." if n_workers else ""
         line = (
             f"{site_name} has fallen. Your Warden's Charter is void: the treasury ({h.treasury}c) "
-            f"and {lost_troops} garrison troop{'s' if lost_troops != 1 else ''} are lost."
+            f"and {lost_troops} garrison troop{'s' if lost_troops != 1 else ''} are lost.{crew}"
         )
         self._chronicle.append(line)
         self._events.append({"kind": "lost", "site_id": site_id, "text": line})

@@ -14,6 +14,9 @@ from core.fort_garrison import (
     TROOP_BY_ID,
     TROOP_SPECS,
     WAGE_PERIOD_HOURS,
+    WORKER_BY_ID,
+    WORKER_CAPACITY,
+    WORKER_STORE_CAP,
     FortHoldings,
     charter_cap,
     charter_fee,
@@ -278,6 +281,87 @@ class TestFortGarrison(unittest.TestCase):
         self.assertGreater(captain.max_hp, militia.max_hp)
         self.assertGreater(captain.base_damage, militia.base_damage)
         self.assertEqual(len(troop_staging_positions(site, 4)), 4)
+
+    def _workers_sim(self, tier: int, crew: tuple[str, ...], treasury: int = 50_000):
+        fo, sid = _friendly_sim(tier=tier)
+        hold = fo.holdings.add_charter(sid, fo.states[sid].occupation_serial)
+        hold.treasury = treasury
+        for unit in crew:
+            ok, msg = fo.hire_worker(sid, unit)
+            self.assertTrue(ok, msg)
+        return fo, sid, hold
+
+    def test_worker_hiring_tiers_quarters_and_rising_fees(self) -> None:
+        fo, sid = _friendly_sim(tier=1)
+        self.assertFalse(fo.hire_worker(sid, "miner")[0])            # no charter yet
+        fo, sid, hold = self._workers_sim(1, ("miner",))
+        spec = WORKER_BY_ID["miner"]
+        self.assertEqual(hold.treasury, 50_000 - spec.hire_copper)
+        self.assertGreater(hold.worker_hire_cost("miner"), spec.hire_copper)
+        self.assertIn("Tier 2", fo.hire_worker(sid, "herbalist")[1])
+        self.assertTrue(fo.hire_worker(sid, "woodcutter")[0])
+        self.assertIn("full", fo.hire_worker(sid, "miner")[1])
+        self.assertEqual(hold.total_workers, WORKER_CAPACITY[0])
+        self.assertEqual(hold.total_troops, 0)                       # workers leave the barracks free
+        self.assertTrue(fo.hire_troop(sid, "militia")[0])
+        self.assertEqual(hold.wage_bill(), spec.wage_copper + WORKER_BY_ID["woodcutter"].wage_copper
+                         + TROOP_BY_ID["militia"].wage_copper)
+        self.assertTrue(fo.holdings.dismiss_worker(sid, "miner")[0])
+        self.assertFalse(fo.holdings.dismiss_worker(sid, "miner")[0])
+        hold.treasury = 10
+        self.assertIn("treasury needs", fo.hire_worker(sid, "miner")[1])
+
+    def test_more_workers_build_the_fort_faster(self) -> None:
+        gained = []
+        for crew in ((), ("miner",), ("miner", "woodcutter", "herbalist")):
+            fo, sid, hold = self._workers_sim(2, crew)
+            st = fo.states[sid]
+            start = st.build_hours
+            for _ in range(120):
+                fo.next_flashpoint_h = 99.0                          # no raids: compare pure building work
+                fo.tick_hours(1.0)
+            self.assertTrue(fo.holdings.is_chartered(sid))
+            gained.append(st.build_hours - start)
+        self.assertGreaterEqual(gained[1], gained[0] + 47.0)
+        self.assertGreaterEqual(gained[2], gained[1] + 95.0)
+
+    def test_goods_wait_in_store_until_the_fort_needs_them(self) -> None:
+        fo, sid, hold = self._workers_sim(2, ("miner", "woodcutter", "herbalist"))
+        for _ in range(500):
+            self.assertEqual(fo.holdings.work_hour(sid, "badlands", needs_supplies=False), 0)
+        self.assertAlmostEqual(sum(hold.stores.values()), WORKER_STORE_CAP)
+        self.assertEqual(fo.holdings.work_hour(sid, "badlands", needs_supplies=True), WORKER_STORE_CAP // 2)
+        self.assertAlmostEqual(sum(hold.stores.values()), 0.0)
+
+    def test_workers_stop_during_a_raid(self) -> None:
+        from core.frontier_outposts import ActiveSkirmish
+
+        fo, sid, hold = self._workers_sim(2, ("miner",))
+        fo.states[sid].skirmish = ActiveSkirmish("raid_assault", (), hours_left=3.0)
+        fo.tick_hours(1.0)
+        self.assertEqual(sum(hold.stores.values()), 0.0)
+
+    def test_unpaid_workers_leave_before_soldiers(self) -> None:
+        fo, sid, hold = self._workers_sim(2, ("miner", "woodcutter"))
+        self.assertTrue(fo.hire_troop(sid, "crossbowman")[0])
+        hold.treasury = TROOP_BY_ID["crossbowman"].wage_copper
+        hold.wage_hours_left = 1.0
+        fo.holdings.tick_hour(sid, tier=2, prosperity=0.0, frontline_tier="stalemate", site_name="Test Fort")
+        self.assertEqual((hold.total_workers, hold.total_troops), (0, 1))
+        self.assertGreaterEqual(hold.treasury, 0)
+        self.assertIn("walked out", fo.holdings.pop_events()[0]["text"])
+
+    def test_workers_round_trip_and_old_saves_load(self) -> None:
+        fo, sid, hold = self._workers_sim(3, ("miner", "miner", "herbalist"))
+        hold.stores = {"ore": 1.25}
+        data = fo.holdings.to_dict()
+        back = FortHoldings()
+        back.load_dict(data)
+        self.assertEqual((back.get(sid).workers, back.get(sid).stores), (hold.workers, hold.stores))
+        for key in ("wk", "st"):
+            del data["f"][sid][key]
+        back.load_dict(data)
+        self.assertEqual((back.get(sid).workers, back.get(sid).stores), ({}, {}))
 
     def test_holdings_load_ignores_garbage(self) -> None:
         h = FortHoldings()

@@ -1,4 +1,4 @@
-"""Flat 2D emblems for the frontier-fort garrison troops (`core/fort_garrison.TROOP_SPECS`).
+"""Flat 2D emblems for the frontier-fort troops and workers (`core/fort_garrison.TROOP_SPECS` / `WORKER_SPECS`).
 
 `build_troop_icon(parent, unit_id, x, y, size, order)` returns a root `Entity` scaled to `size` whose children are
 flat `quad` / `circle` / `diamond` pieces laid out in a unit tile (-0.5..0.5). Every piece goes through
@@ -11,7 +11,7 @@ from typing import Callable
 
 from ursina import Entity, color
 
-from core.fort_garrison import TROOP_BY_ID, TROOP_SPECS
+from core.fort_garrison import TROOP_BY_ID, TROOP_SPECS, WORKER_BY_ID
 from ui.theme import ui_layer as _ui_layer
 
 RGB = tuple[int, int, int]
@@ -155,15 +155,47 @@ def _captain(p: _Painter, ic: RGB, ac: RGB) -> None:
     p(0.0, -0.36, 0.34, 0.04, ac)
 
 
+def _woodcutter(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.30, 0.66, 0.20, ac)                                   # log
+    p(0.33, -0.30, 0.20, 0.20, _shade(ac, 1.35), model="circle")    # cut end
+    p(0.33, -0.30, 0.09, 0.09, _shade(ac, 0.8), model="circle")
+    p(-0.04, 0.06, 0.07, 0.68, _WOOD, rot=28)                       # axe haft
+    p(0.05, 0.26, 0.30, 0.20, _STEEL_DARK, rot=28)                  # axe head
+    p(-0.10, 0.34, 0.10, 0.30, _STEEL, rot=28)                      # bit
+
+
+def _miner(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(-0.22, -0.28, 0.34, 0.26, ic, model="diamond")                # ore heap
+    p(0.02, -0.30, 0.36, 0.28, _shade(ic, 0.8), model="diamond")
+    p(0.02, -0.28, 0.12, 0.12, ac, model="diamond")                 # vein
+    p(-0.22, -0.26, 0.09, 0.09, ac, model="diamond")
+    p(0.08, 0.04, 0.07, 0.72, _WOOD, rot=-35)                       # pick haft
+    p(0.12, 0.33, 0.30, 0.09, _STEEL, rot=-52 + 90)                 # pick arms
+    p(0.33, 0.14, 0.30, 0.09, _STEEL, rot=72)
+    p(0.25, 0.27, 0.13, 0.13, _STEEL_DARK, model="circle")          # eye
+
+
+def _herbalist(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.05, 0.045, 0.66, _shade(ic, 0.75))                    # stem
+    for y, w in ((-0.12, 0.34), (0.06, 0.28)):                      # paired leaves
+        p(-0.16, y, w, 0.15, ic, rot=28, model="circle")
+        p(0.16, y, w, 0.15, _shade(ic, 1.2), rot=-28, model="circle")
+    for dx, dy in ((-0.09, 0.27), (0.09, 0.27), (0.0, 0.36), (0.0, 0.19)):   # flower
+        p(dx, dy, 0.16, 0.16, ac, model="circle")
+    p(0.0, 0.27, 0.10, 0.10, _WOOD, model="circle")
+    p(0.0, -0.36, 0.34, 0.08, _WOOD)                                # basket rim
+
+
 _EMBLEMS: dict[str, Callable[[_Painter, RGB, RGB], None]] = {
     "militia": _militia, "crossbowman": _crossbowman, "outrider": _outrider, "medic": _medic,
     "shieldwall": _shieldwall, "sapper": _sapper, "ballista": _ballista, "captain": _captain,
+    "woodcutter": _woodcutter, "miner": _miner, "herbalist": _herbalist,
 }
 
 
 def build_troop_icon(parent: Entity, unit_id: str, x: float, y: float, size: float = 0.06, order: int = 150) -> Entity:
     """Build the emblem for `unit_id` centred at (x, y) under `parent`; returns its root entity."""
-    spec = TROOP_BY_ID.get(unit_id)
+    spec = TROOP_BY_ID.get(unit_id) or WORKER_BY_ID.get(unit_id)
     ic: RGB = spec.icon_rgb if spec else (150, 140, 120)
     ac: RGB = spec.accent_rgb if spec else (230, 220, 190)
     root = Entity(parent=parent, position=(x, y, 0), scale=(size, size, 1))
