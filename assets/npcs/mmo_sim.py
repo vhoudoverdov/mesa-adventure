@@ -1235,6 +1235,7 @@ class MMOSimulator:
         # Garrison troops riding out from a chartered fort to a live skirmish (`spawn_outpost_troops`); never roam.
         self.troops: list[SimulatedPlayer] = []
         self._troop_site: dict[int, str] = {}
+        self._troop_patrol: dict[int, dict[str, Any]] = {}
         self.chat_log: list[ChatMessage] = []
         self.elapsed: float = 0.0
         self._max_log = 64
@@ -2162,7 +2163,108 @@ class MMOSimulator:
         for sp in self.troops:
             if site_id is None or self._troop_site.get(id(sp)) == site_id:
                 self._troop_site.pop(id(sp), None)
+                self._troop_patrol.pop(id(sp), None)
                 continue
+            keep.append(sp)
+        self.troops = keep
+
+    def start_outpost_troop_patrol(
+        self,
+        site_id: str,
+        center: tuple[float, float],
+        *,
+        duration_s: float = 36.0,
+        alive_handles: Collection[str] | None = None,
+    ) -> int:
+        """Keep surviving garrison troops for `site_id` on a brief close patrol around the fort after victory."""
+        if not self.troops:
+            return 0
+        allowed = None if alive_handles is None else set(alive_handles)
+        cx, cz = float(center[0]), float(center[1])
+        keep: list[SimulatedPlayer] = []
+        patrolling = 0
+        for sp in self.troops:
+            if self._troop_site.get(id(sp)) != site_id:
+                keep.append(sp)
+                continue
+            if allowed is not None and sp.profile.handle not in allowed:
+                self._troop_site.pop(id(sp), None)
+                self._troop_patrol.pop(id(sp), None)
+                continue
+            sp.outpost_hold = False
+            sp.skirmish_hp = 0
+            sp.skirmish_max_hp = 0
+            sp.skirmish_hit_flash = 0.0
+            sp.skirmish_heal_flash = 0.0
+            sp.fight_swing = False
+            sp.speed_ratio = 0.0
+            sp.state = "idle"
+            # Build 4 close-in perimeter patrol points around the fort apron/walls (snapped to clear ground).
+            base_ang = (patrolling * 1.57) + ((zlib.crc32(sp.profile.handle.encode("utf-8")) % 100) / 100.0) * 0.6
+            pts: list[tuple[float, float]] = []
+            for step in range(4):
+                ang = base_ang + step * (math.pi * 0.5)
+                rad = 4.6 + (step % 2) * 1.4
+                wx, wz = self._snap_to_clear_ground(cx + math.cos(ang) * rad, cz + math.sin(ang) * rad, radius=0.35)
+                pts.append((wx, wz))
+            self._troop_patrol[id(sp)] = {
+                "site_id": site_id,
+                "center": (cx, cz),
+                "waypoints": tuple(pts),
+                "idx": 0,
+                "pause": 0.6 + 0.45 * patrolling,
+                "left": max(5.0, float(duration_s)),
+            }
+            keep.append(sp)
+            patrolling += 1
+        self.troops = keep
+        return patrolling
+
+    def _update_troop_patrols(self, dt: float, local_px: float, local_pz: float) -> None:
+        """Step any garrison troops currently on a brief post-skirmish close patrol around their fort."""
+        if not self._troop_patrol or not self.troops:
+            return
+        keep: list[SimulatedPlayer] = []
+        speed = 2.1
+        for sp in self.troops:
+            pat = self._troop_patrol.get(id(sp))
+            if pat is None:
+                keep.append(sp)
+                continue
+            pat["left"] -= dt
+            cx, cz = pat["center"]
+            if pat["left"] <= 0.0 or math.hypot(local_px - cx, local_pz - cz) > 95.0:
+                self._troop_site.pop(id(sp), None)
+                self._troop_patrol.pop(id(sp), None)
+                continue
+            if pat["pause"] > 0.0:
+                pat["pause"] -= dt
+                sp.state = "idle"
+                sp.speed_ratio = 0.0
+                keep.append(sp)
+                continue
+            pts = pat["waypoints"]
+            tx, tz = pts[pat["idx"] % len(pts)]
+            dx, dz = tx - sp.x, tz - sp.z
+            d = math.hypot(dx, dz)
+            if d <= 0.35:
+                pat["idx"] = (pat["idx"] + 1) % len(pts)
+                pat["pause"] = self.rng.uniform(1.5, 3.0)
+                sp.state = "idle"
+                sp.speed_ratio = 0.0
+            else:
+                step = min(d, speed * dt)
+                nx, nz = sp.x + (dx / d) * step, sp.z + (dz / d) * step
+                if not self.world.is_blocked(nx, nz, radius=0.32):
+                    sp.x, sp.z = nx, nz
+                    gy, _ = self.world.sample_ground(sp.x, sp.z)
+                    sp.y = sp.ground_y = gy
+                else:
+                    pat["idx"] = (pat["idx"] + 1) % len(pts)
+                    pat["pause"] = 1.0
+                sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                sp.state = "walk"
+                sp.speed_ratio = 0.55
             keep.append(sp)
         self.troops = keep
 
@@ -2574,6 +2676,7 @@ class MMOSimulator:
         """Advance the simulated explorers: movement, professions, emotes and staggered chat, cheaply for distant ones."""
         dt = min(dt, 0.05)
         self.elapsed += dt
+        self._update_troop_patrols(dt, local_px, local_pz)
         self._remote_chat_cooldown = max(0.0, self._remote_chat_cooldown - dt)
         self._virtual_chat_cooldown = max(0.0, self._virtual_chat_cooldown - dt)
         local_biome = dominant_biome(local_px, local_pz)

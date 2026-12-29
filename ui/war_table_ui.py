@@ -179,10 +179,10 @@ class WarTableUI:
     def _build_side(self) -> None:
         r = self.root
         lx = _SIDE_X - _SIDE_W / 2 + 0.015
-        # Round pips
+        # Round pips (up to 10 for Assault / Grand Siege)
         self._turn = self._label(r, _SIDE_X - _SIDE_W / 2, 0.377, 0.64, _GOLD, 164)
-        self._pips = [self._quad(r, _SIDE_X + _SIDE_W / 2 - 0.012 - (MAX_ROUNDS - 1 - i) * 0.021, 0.377, 0.016, 0.016,
-                                 (60, 42, 28), 164) for i in range(MAX_ROUNDS)]
+        self._pips = [self._quad(r, _SIDE_X + _SIDE_W / 2 - 0.012 - (10 - 1 - i) * 0.018, 0.377, 0.014, 0.014,
+                                 (60, 42, 28), 164) for i in range(10)]
         # Regiment card
         self._quad(r, _SIDE_X, 0.221, _SIDE_W, 0.258, _CARD, 163)
         self._card_strip = self._quad(r, _SIDE_X, 0.346, _SIDE_W, 0.008, _BLUE, 164)
@@ -409,12 +409,12 @@ class WarTableUI:
         self._over.enabled = True
         self._show_overlay_buttons()
         self._o_head.color = color.rgb32(*(_BLUE if won else _RED))
-        self._o_title.text = "Victory!" if won else "The Fort Has Fallen"
+        self._o_title.text = "Victory!" if won else ("Assault Repulsed" if b.is_assault else "The Fort Has Fallen")
         self._o_sub.text = b.reason
         ours, foes = [u for u in b.units if u.side == GARRISON], [u for u in b.units if u.side == RAIDERS]
         kept = [u for u in ours if not u.routed]
         best = max(kept or ours, key=lambda u: (u.strength, u.cls.points))
-        lines = [f"Rounds fought: {b.round} of {MAX_ROUNDS}",
+        lines = [f"Rounds fought: {b.round} of {b.max_rounds}",
                  f"Regiments standing: {len(kept)} of {len(ours)}",
                  f"Raider regiments routed: {sum(u.routed for u in foes)} of {len(foes)}",
                  f"{'Strongest survivor' if kept else 'Last to stand'}: {best.name}"]
@@ -514,6 +514,8 @@ class WarTableUI:
             if found[0] != u.cell:
                 b.move(u.uid, found[0])
             b.attack(u.uid, there.uid)
+        elif cell in b.wall_targets(u):
+            b.batter_wall(u.uid, cell)
         elif not b.move(u.uid, cell):
             return
         self._after_command()
@@ -795,6 +797,9 @@ class WarTableUI:
                 self._mark(e.cell, (255, 50, 40), 255)
                 self._tokens[e.uid].color = color.rgb32(255, 196, 186)
                 foes += 1
+        for w in b.wall_targets(u):
+            self._mark(w, (235, 130, 50), 210)
+            foes += 1
         if b.active == u.uid:
             self._set_hint("Attack, turn or hold to finish this regiment's turn." if foes else "Turn if you like, then hold to finish.")
         else:
@@ -818,6 +823,7 @@ class WarTableUI:
         whose = "Battle over" if b.finished else "Auto-play" if self.auto_play else "Your turn" if b.side == GARRISON else "Raiders' turn"
         self._turn.text = f"Round {b.round}: {whose}"
         for i, p in enumerate(self._pips):
+            p.enabled = i < b.max_rounds
             p.color = color.rgb32(*((252, 214, 110) if i < b.round else (60, 42, 28)))
         u = self._sel()
         over = b.at(self._hover) if self._hover is not None else None
@@ -851,13 +857,17 @@ class WarTableUI:
         ours = u.side == GARRISON
         self._card_strip.color = color.rgb32(*(_BLUE if ours else _RED))
         self._portrait.texture = token_texture(u)
-        self._c_name.text = fit_line(self._c_name, u.name, 0.255)
+        stars = " ★★" if u.vet >= 2 else (" ★" if u.vet == 1 else "")
+        self._c_name.text = fit_line(self._c_name, f"{u.name}{stars}", 0.255)
         state = "shaken" if u.shaken else "braced" if u.braced else "steady"
         self._c_class.text = f"{u.cls.label}, {state}"
-        for (fill, num), v, top in zip(self._stat_rows, (u.strength, u.nerve), (MAX_STRENGTH, u.cls.nerve)):
+        for (fill, num), v, top in zip(self._stat_rows, (u.strength, u.nerve), (MAX_STRENGTH, u.max_nerve)):
             fill.scale_x = max(0.001, 0.16 * v / max(1, top))
             num.text = f"{v}/{top}"
-        for n, v in zip(self._nums, (u.cls.attack, u.cls.armor + u.cls.shield, u.cls.move, u.cls.shot or "-")):
+        atk_v = u.cls.attack + (1 if u.vet >= 1 else 0)
+        arm_v = u.cls.armor + u.cls.shield + (1 if u.vet >= 2 else 0)
+        shot_v = (u.cls.shot + (1 if u.vet >= 1 else 0)) if u.cls.shot else "-"
+        for n, v in zip(self._nums, (atk_v, arm_v, u.cls.move, shot_v)):
             n.text = str(v)
         self._c_hint.text = wrap_lines(self._c_hint, u.cls.hint, _SIDE_W - 0.03, 2)
 

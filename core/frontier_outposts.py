@@ -22,7 +22,9 @@ from typing import Any, Collection
 
 from core.explorer_roster import WANDERER_HANDLES
 from core.frontier_outposts_site import (
+    ALL_OUTPOST_SITES,
     ESTABLISHED_OUTPOST_STAGES,
+    FAR_SHORE_OUTPOST_SITES,
     FRIENDLY_OUTPOST_STAGES,
     HOSTILE_OUTPOST_STAGES,
     MAX_FORT_TIER,
@@ -30,10 +32,12 @@ from core.frontier_outposts_site import (
     OUTPOST_SITE_BY_ID,
     OUTPOST_SITES,
     OUTPOST_STAGES,
+    SEA_LANE_PORT,
     STAGE_PRETTY,
     TIER_BUILD_HOURS,
     GarrisonBand,
     OutpostSiteSpec,
+    is_far_site,
     next_building_label,
     next_tier_progress,
     outpost_tier_title,
@@ -43,9 +47,13 @@ from core.frontier_outposts_site import (
 )
 from core.fort_garrison import (
     CHARTER_MIN_CONTRIB,
+    CORRIDOR_TOLL_CAP,
+    CORRIDOR_TOLL_STEP,
     PLAYER_CONTRIB_BOLSTER,
     PLAYER_CONTRIB_DEFEND,
     PLAYER_CONTRIB_RECLAIM,
+    RELAY_ESCORT_BONUS,
+    SHIP_REGIMENT_FEE,
     FortHoldings,
     charter_cap,
     charter_fee,
@@ -74,8 +82,13 @@ SABOTAGE_DEEDS: float = 16.0
 SABOTAGE_STANDING: int = 3
 
 
-def war_spoils_bounty(razed_tier: int) -> tuple[int, int, float, int]:
-    """Return `(copper, xp, deeds, standing)` bounty for razing a Monster fort of `razed_tier` (1..5)."""
+GRAND_SIEGE_COOLDOWN_HOURS: float = 120.0
+GRAND_SIEGE_BOUNTY: tuple[int, int, float, int] = (1200, 600, 60.0, 12)
+
+
+def war_spoils_bounty(razed_tier: int, *, dread_hegemony: bool = False) -> tuple[int, int, float, int]:
+    """Return `(copper, xp, deeds, standing)` bounty for razing a Monster fort of `razed_tier` (1..5).
+    Pays a +50% crusade bonus when shattering a Dread Hegemony (4+ unsabotaged Monster T5 Bastions)."""
     t = max(1, min(MAX_FORT_TIER, int(razed_tier)))
     table: dict[int, tuple[int, int, float, int]] = {
         1: (0, 0, 0.0, 0),
@@ -84,7 +97,10 @@ def war_spoils_bounty(razed_tier: int) -> tuple[int, int, float, int]:
         4: (260, 190, 22.0, 5),
         5: (450, 320, 35.0, 8),
     }
-    return table[t]
+    c, xp, deeds, stand = table[t]
+    if dread_hegemony and t >= 4:
+        return (int(round(c * 1.5)), int(round(xp * 1.5)), round(deeds * 1.5, 1), int(round(stand * 1.5)))
+    return (c, xp, deeds, stand)
 
 _DEFAULT_STAGE_CONTROL: dict[str, float] = {
     "raider_camp": -62.0,
@@ -108,6 +124,8 @@ _BIOME_WANDERERS: dict[str, tuple[str, ...]] = {
     "caldera": ("caldera_nora", "iron_bram", "badlands_kade", "wyrd_gideon", "ember_idris", "ashen_tobias"),
     "coast": ("coral_claire", "dock_gremlin", "mesa_milo", "spore_sylvie", "tidepool_remy"),
     "hollow": ("spore_sylvie", "coral_claire", "briar_wren", "scribe_elara", "glimmer_odette"),
+    "savannah": ("coral_claire", "badlands_kade", "caldera_nora", "iron_bram", "watch_garrick"),
+    "farshore": ("coral_claire", "dock_gremlin", "badlands_kade", "caldera_nora"),
 }
 
 
@@ -128,13 +146,16 @@ RAID_BLOOD_MOON: tuple[str, float] = ("Blood Moon", 0.12)
 
 @dataclass(frozen=True)
 class RaidReport:
-    """Outcome of a commanded raid."""
+    """Outcome of a commanded raid, Grand Siege, or offensive assault."""
 
     won: bool
     retreated: bool
     line: str                                # Chronicle line
     importance: int
     notes: tuple[str, ...] = ()              # what it cost, for the result screen
+    grand_siege_won: bool = False
+    razed_tier: int = 0
+    dread_hegemony: bool = False
 
 
 @dataclass
@@ -147,9 +168,11 @@ class ActiveSkirmish:
     serial: int = 1
     live_active: bool = False              # transient: True while playing out live near player
     battle: Any | None = None              # `WarTableBattle` once the player has taken command
+    grand_siege: bool = False              # True for a Raider Coalition Grand Siege
+    relief: list[tuple[str, int, int]] = field(default_factory=list)  # [(unit_id, strength, vet_wins), ...]
 
     def to_dict(self) -> dict[str, Any]:
-        out = {
+        out: dict[str, Any] = {
             "k": self.kind,
             "ex": list(self.explorer_handles),
             "h": round(max(0.0, float(self.hours_left)), 2),
@@ -157,6 +180,10 @@ class ActiveSkirmish:
         }
         if self.battle is not None:
             out["wt"] = self.battle.to_dict()
+        if self.grand_siege:
+            out["gs"] = True
+        if self.relief:
+            out["rl"] = [[u, int(s), int(w)] for u, s, w in self.relief]
         return out
 
     @classmethod
@@ -182,7 +209,16 @@ class ActiveSkirmish:
             from core.war_table import WarTableBattle
 
             battle = WarTableBattle.from_dict(data["wt"])
-        return cls(kind=kind, explorer_handles=handles, hours_left=h_left, serial=serial, battle=battle)
+        relief: list[tuple[str, int, int]] = []
+        raw_rl = data.get("rl")
+        if isinstance(raw_rl, list):
+            for item in raw_rl:
+                if isinstance(item, list) and len(item) >= 3:
+                    relief.append((str(item[0]), max(1, int(item[1])), max(0, int(item[2]))))
+        return cls(
+            kind=kind, explorer_handles=handles, hours_left=h_left, serial=serial, battle=battle,
+            grand_siege=bool(data.get("gs", False)), relief=relief,
+        )
 
 
 @dataclass(frozen=True)
@@ -361,7 +397,7 @@ class FrontierOutpostsSim:
         self._seed: int = 0 if seed is None else int(seed)
         self.rng: random.Random = rng or random.Random(seed)
         self.states: dict[str, OutpostState] = {
-            s.site_id: OutpostState.seeded_default(s, self._seed) for s in OUTPOST_SITES
+            s.site_id: OutpostState.seeded_default(s, self._seed) for s in ALL_OUTPOST_SITES
         }
         self._hour_accum: float = 0.0
         self._recent_rumors: list[str] = []
@@ -369,6 +405,8 @@ class FrontierOutpostsSim:
         self.next_flashpoint_h: float = self._roll_flashpoint_wait(0, initial=True)
         # The player's Warden's Charters: fort treasuries, garrison troops and road tolls (`core/fort_garrison.py`).
         self.holdings: FortHoldings = FortHoldings()
+        self.grand_sieges_won: int = 0
+        self.grand_siege_cooldown_h: float = 0.0
 
     def _roll_flashpoint_wait(self, serial: int, *, initial: bool = False) -> float:
         span = FLASHPOINT_MAX_HOURS - FLASHPOINT_MIN_HOURS
@@ -387,16 +425,17 @@ class FrontierOutpostsSim:
         """Return `[(site, state), ...]` for every outpost with an active contested skirmish."""
         return [
             (s, self.states[s.site_id])
-            for s in OUTPOST_SITES
+            for s in ALL_OUTPOST_SITES
             if self.states[s.site_id].skirmish is not None
         ]
 
     def frontline_counts(self) -> tuple[int, int, int]:
-        """Return `(explorers_held, contested, raiders_held)` across the 6 frontier outposts."""
+        """Return `(explorers_held, contested, raiders_held)` across the 6 near-side frontier outposts."""
         exp_n = 0
         con_n = 0
         rai_n = 0
-        for st in self.states.values():
+        for s in OUTPOST_SITES:
+            st = self.states[s.site_id]
             if st.skirmish is not None:
                 con_n += 1
             elif st.stage in FRIENDLY_OUTPOST_STAGES:
@@ -404,6 +443,160 @@ class FrontierOutpostsSim:
             else:
                 rai_n += 1
         return exp_n, con_n, rai_n
+
+    def far_shore_counts(self) -> tuple[int, int, int]:
+        """Return `(explorers_held, contested, raiders_held)` across the Far Shore footholds."""
+        exp_n = con_n = rai_n = 0
+        for s in FAR_SHORE_OUTPOST_SITES:
+            st = self.states[s.site_id]
+            if st.skirmish is not None:
+                con_n += 1
+            elif st.stage in FRIENDLY_OUTPOST_STAGES:
+                exp_n += 1
+            else:
+                rai_n += 1
+        return exp_n, con_n, rai_n
+
+    # --- T5 Corridors, Symmetrical Hostile Mirrors & Marshal's Commission ------------------------------------
+    def linked_t5_corridors(self) -> list[tuple[str, str]]:
+        """Unique adjacent pairs of friendly T5 Citadels along `OUTPOST_ADJACENCY`."""
+        pairs: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for sid, st in self.states.items():
+            if st.stage not in FRIENDLY_OUTPOST_STAGES or st.tier < 5:
+                continue
+            for adj_id in OUTPOST_ADJACENCY.get(sid, ()):
+                ast = self.states.get(adj_id)
+                if ast is None or ast.stage not in FRIENDLY_OUTPOST_STAGES or ast.tier < 5:
+                    continue
+                edge = (sid, adj_id) if sid < adj_id else (adj_id, sid)
+                if edge not in seen:
+                    seen.add(edge)
+                    pairs.append(edge)
+        return pairs
+
+    def corridor_neighbors(self, site_id: str) -> list[str]:
+        """Adjacent friendly T5 Citadels linked to `site_id` (empty unless `site_id` is itself a friendly T5)."""
+        st = self.states.get(site_id)
+        if st is None or st.stage not in FRIENDLY_OUTPOST_STAGES or st.tier < 5:
+            return []
+        return [
+            adj for adj in OUTPOST_ADJACENCY.get(site_id, ())
+            if adj in self.states and self.states[adj].stage in FRIENDLY_OUTPOST_STAGES and self.states[adj].tier >= 5
+        ]
+
+    def linked_hostile_t5_corridors(self) -> list[tuple[str, str]]:
+        """Unique adjacent pairs of unsabotaged Monster T5 Warlord's Bastions (Raider Gauntlets)."""
+        pairs: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for sid, st in self.states.items():
+            if st.stage != "raider_camp" or st.tier < 5 or st.sabotaged:
+                continue
+            for adj_id in OUTPOST_ADJACENCY.get(sid, ()):
+                ast = self.states.get(adj_id)
+                if ast is None or ast.stage != "raider_camp" or ast.tier < 5 or ast.sabotaged:
+                    continue
+                edge = (sid, adj_id) if sid < adj_id else (adj_id, sid)
+                if edge not in seen:
+                    seen.add(edge)
+                    pairs.append(edge)
+        return pairs
+
+    def hostile_corridor_neighbors(self, site_id: str) -> list[str]:
+        """Adjacent unsabotaged Monster T5 Bastions linked to `site_id`."""
+        st = self.states.get(site_id)
+        if st is None or st.stage != "raider_camp" or st.tier < 5 or st.sabotaged:
+            return []
+        return [
+            adj for adj in OUTPOST_ADJACENCY.get(site_id, ())
+            if adj in self.states and self.states[adj].stage == "raider_camp"
+            and self.states[adj].tier >= 5 and not self.states[adj].sabotaged
+        ]
+
+    def hostile_bastion_projection(self, site_id: str) -> str:
+        """Biome-matched passive threat for an unsabotaged Monster T5 Bastion:
+        `'plunder'` (badlands/coast), `'hex'` (dark_forest/hollow), `'war_forge'` (dwarven/taiga), `'wyrm'` (savannah)."""
+        st = self.states.get(site_id)
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        if st is None or site is None or st.stage != "raider_camp" or st.tier < 5 or st.sabotaged:
+            return ""
+        return {
+            "badlands": "plunder",
+            "coast": "plunder",
+            "dark_forest": "hex",
+            "hollow": "hex",
+            "dwarven": "war_forge",
+            "taiga": "war_forge",
+            "savannah": "wyrm",
+        }.get(site.primary_biome, "")
+
+    def dread_hegemony_active(self) -> bool:
+        """True when raiders hold 4+ unsabotaged near-side T5 Warlord's Bastions."""
+        n = sum(
+            1 for s in OUTPOST_SITES
+            if self.states[s.site_id].stage == "raider_camp"
+            and self.states[s.site_id].tier >= 5
+            and not self.states[s.site_id].sabotaged
+        )
+        return n >= 4
+
+    def far_shore_hostile_t5_pair(self) -> bool:
+        """True when both Far Shore footholds are unsabotaged Monster T5 Bastions."""
+        return all(
+            self.states[s.site_id].stage == "raider_camp"
+            and self.states[s.site_id].tier >= 5
+            and not self.states[s.site_id].sabotaged
+            for s in FAR_SHORE_OUTPOST_SITES
+        )
+
+    def has_marshal_commission(self) -> bool:
+        """True once the player has won a Grand Siege OR holds 2+ friendly near-side T5 Citadels."""
+        if self.grand_sieges_won > 0:
+            return True
+        t5_friendly = sum(
+            1 for s in OUTPOST_SITES
+            if self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES and self.states[s.site_id].tier >= 5
+        )
+        return t5_friendly >= 2
+
+    def has_relay_coverage(self, site_id: str) -> bool:
+        """True when `site_id` or an adjacent friendly fort is a dedicated Signal & Relay Keep."""
+        if self.holdings.specialization_of(site_id) == "relay":
+            return True
+        for adj in OUTPOST_ADJACENCY.get(site_id, ()):
+            ast = self.states.get(adj)
+            if ast is not None and ast.stage in FRIENDLY_OUTPOST_STAGES and self.holdings.specialization_of(adj) == "relay":
+                return True
+        return False
+
+    def has_apothecary_aura(self, site_id: str) -> bool:
+        """True when `site_id` or an adjacent friendly fort is a dedicated Apothecary Bastion."""
+        if self.holdings.specialization_of(site_id) == "apothecary":
+            return True
+        for adj in OUTPOST_ADJACENCY.get(site_id, ()):
+            ast = self.states.get(adj)
+            if ast is not None and ast.stage in FRIENDLY_OUTPOST_STAGES and self.holdings.specialization_of(adj) == "apothecary":
+                return True
+        return False
+
+    def dungeon_infestation_deltas(self) -> dict[str, float]:
+        """Hourly infestation delta per biome from Delver's Staging Keeps (-0.015), Raider Gauntlets (+0.015),
+        Hex/Spore Bastions (+0.012), and Dread Hegemony (+0.010 realm-wide)."""
+        deltas: dict[str, float] = {}
+        dread = self.dread_hegemony_active()
+        for site in OUTPOST_SITES:
+            st = self.states[site.site_id]
+            d = 0.010 if dread else 0.0
+            if st.stage in FRIENDLY_OUTPOST_STAGES and self.holdings.specialization_of(site.site_id) == "staging":
+                d -= 0.015
+            if self.hostile_corridor_neighbors(site.site_id):
+                d += 0.015
+            if self.hostile_bastion_projection(site.site_id) == "hex":
+                d += 0.012
+            if d != 0.0:
+                for b in site.linked_biomes:
+                    deltas[b] = deltas.get(b, 0.0) + d
+        return deltas
 
     def frontline_effects(self) -> FrontlineEffects:
         """Compute realm-wide trade, caravan, and hearth-buff effects from current fort control."""
@@ -495,7 +688,7 @@ class FrontierOutpostsSim:
         from core.frontier_outposts_site import campfire_world_pos
 
         fires: list[tuple[float, float, float]] = []
-        for site in OUTPOST_SITES:
+        for site in ALL_OUTPOST_SITES:
             st = self.states[site.site_id]
             if st.stage not in FRIENDLY_OUTPOST_STAGES:
                 continue
@@ -509,7 +702,7 @@ class FrontierOutpostsSim:
         r2 = float(radius) * float(radius)
         return [
             s
-            for s in OUTPOST_SITES
+            for s in ALL_OUTPOST_SITES
             if self.states[s.site_id].stage in ESTABLISHED_OUTPOST_STAGES
             and self.states[s.site_id].skirmish is None
             and ((s.x - x) ** 2 + (s.z - z) ** 2) <= r2
@@ -549,8 +742,11 @@ class FrontierOutpostsSim:
 
     # --- Caravan couplings -----------------------------------------------------------------------------------
     def caravan_risk_multiplier(self, route_id: str) -> float:
-        """Scale caravan ambush probability along `route_id` from linked frontier outposts and realm-wide balance."""
+        """Scale caravan ambush probability along `route_id` from linked frontier outposts, corridors,
+        Signal & Relay Keeps, Raider Gauntlets, Plunder Bastions, and Dread Hegemony."""
         mult = self.frontline_effects().caravan_risk_mult
+        if self.dread_hegemony_active():
+            mult *= 1.10
         for site in OUTPOST_SITES:
             if route_id not in site.caravan_route_ids:
                 continue
@@ -559,6 +755,11 @@ class FrontierOutpostsSim:
                 mult *= 1.18
             elif ost.stage in FRIENDLY_OUTPOST_STAGES:
                 mult *= self.holdings.escort_multiplier(site.site_id)  # chartered Outriders escort the road
+                if self.has_relay_coverage(site.site_id):
+                    mult *= (1.0 - RELAY_ESCORT_BONUS)
+                c_links = len(self.corridor_neighbors(site.site_id))
+                if c_links > 0:
+                    mult *= max(0.85, 1.0 - 0.05 * c_links)
                 if ost.tier >= 5:
                     mult *= 0.58
                 elif ost.tier == 4 or ost.stage == "thriving_post":
@@ -570,11 +771,16 @@ class FrontierOutpostsSim:
             elif ost.stage in HOSTILE_OUTPOST_STAGES:
                 if ost.tier >= 5 and not ost.sabotaged:
                     mult *= 1.28
+                    if self.hostile_bastion_projection(site.site_id) == "plunder":
+                        mult *= 1.10
+                    h_links = len(self.hostile_corridor_neighbors(site.site_id))
+                    if h_links > 0:
+                        mult *= 1.0 + 0.12 * min(2, h_links)
                 elif ost.tier >= 4 and not ost.sabotaged:
                     mult *= 1.22
                 else:
                     mult *= 1.18
-        return max(0.45, min(1.45, mult))
+        return max(0.38, min(1.55, mult))
 
     def note_caravan_outcome(self, route_id: str, *, ambushed: bool) -> list[tuple[str, str, int]]:
         """Feed a completed or ambushed Trade Caravan back into linked frontier outposts."""
@@ -586,6 +792,10 @@ class FrontierOutpostsSim:
             if ambushed:
                 st.control -= 10.0
                 st.raid_pressure = min(100.0, st.raid_pressure + 25.0)
+                # Ambushes on a Raider Gauntlet corridor feed plunder back into the linked T5 Bastions.
+                if self.hostile_corridor_neighbors(site.site_id):
+                    st.control -= 3.0
+                    st.raid_pressure = min(100.0, st.raid_pressure + 8.0)
             else:
                 st.control += 11.0
                 st.raid_pressure = max(0.0, st.raid_pressure - 8.0)
@@ -646,14 +856,14 @@ class FrontierOutpostsSim:
 
     def raid_battle(self, site_id: str, conditions: Collection[tuple[str, float]] = (), *, raiders_left: float = 1.0,
                     explorer_strengths: tuple[int, ...] = (), troop_strengths: dict[str, list[int]] | None = None) -> Any:
-        """Build (without starting) the War Table battle for the raid at `site_id`. The last three arguments carry
-        over losses from a 3D skirmish already under way."""
+        """Build (without starting) the War Table battle for the raid (or Grand Siege) at `site_id`."""
         from core.war_table import raid_battle
 
         st = self.states[site_id]
         sk, h, band = st.skirmish, self.holdings.get(site_id), self.skirmish_band_for(site_id)
         assert sk is not None and h is not None and band is not None
         strengths = {u: h.strengths(u) for u in h.troops}
+        veterancies = {u: h.veterancies(u) for u in h.troops}
         for u, vals in (troop_strengths or {}).items():
             strengths[u] = [min(s, vals[i]) if i < len(vals) else s for i, s in enumerate(strengths.get(u, []))]
         return raid_battle(
@@ -661,6 +871,8 @@ class FrontierOutpostsSim:
             hero_strengths=explorer_strengths, band_label=band.label, species=band.species,
             seed=_crc(f"raid|{self._seed}|{site_id}|{sk.serial}"),
             raider_scale=(1.0 + sum(add for _label, add in conditions)) * max(0.0, min(1.0, raiders_left)),
+            veterancies=veterancies, specialization=h.specialization, relief=list(sk.relief),
+            grand_siege=bool(sk.grand_siege),
         )
 
     def begin_command(self, site_id: str, battle: Any) -> bool:
@@ -681,13 +893,14 @@ class FrontierOutpostsSim:
         return {sid: self.states[sid].tier for sid in self.holdings.forts if self.states[sid].skirmish is None}
 
     def settle_command(self, site_id: str, guilds: Any | None = None) -> RaidReport | None:
-        """Apply a commanded raid. The AI first finishes the battle if it was cut short."""
+        """Apply a commanded raid or Grand Siege. The AI first finishes the battle if it was cut short."""
         from core.war_table import GARRISON, WarTableAI
 
         st = self.states.get(site_id)
         if st is None or st.skirmish is None or st.skirmish.battle is None:
             return None
         sk, b, site = st.skirmish, st.skirmish.battle, OUTPOST_SITE_BY_ID[site_id]
+        was_grand_siege = bool(sk.grand_siege)
         if not b.finished:
             WarTableAI.play_out(b)
         won = b.winner == GARRISON
@@ -698,7 +911,12 @@ class FrontierOutpostsSim:
             fled = sum(u.source == "troop" and u.routed and u.strength > 0 for u in b.units)
             if fled:
                 notes.append(f"{fled} regiment{'s' if fled != 1 else ''} that fled came back.")
-            notes += self.holdings.apply_battle(site_id, site.name, finals, str(sk.serial))
+            notes += self.holdings.apply_battle(site_id, site.name, finals, str(sk.serial), award_veterancy=True)
+            if was_grand_siege:
+                self.grand_sieges_won += 1
+                self.grand_siege_cooldown_h = GRAND_SIEGE_COOLDOWN_HOURS
+                notes.append("Grand Siege broken! Marshal's Commission earned (charter cap raised & Far Shore unlocked).")
+                self._remember(f"the Raider Coalition's Grand Siege was shattered at {site.name}")
         elif h is not None:
             saved = 0
             if b.retreated:
@@ -714,7 +932,202 @@ class FrontierOutpostsSim:
                 self._remember(f"the garrison of {site.name} fell back in good order")
         res = self.resolve_live_skirmish(site_id, explorers_won=won, player_helped=True, guilds=guilds)
         assert res is not None
-        return RaidReport(won, b.retreated, res[0], res[1], tuple(notes))
+        return RaidReport(won, b.retreated, res[0], res[1], tuple(notes), grand_siege_won=(won and was_grand_siege))
+
+    # --- Offensive Campaigns, Relief Columns, Specializations & Maritime Shipping ----------------------------
+    def can_assault(self, origin_site_id: str, target_site_id: str) -> tuple[bool, str]:
+        """Whether a chartered T5 Citadel can launch an offensive War Table siege on an adjacent hostile fort."""
+        ost = self.states.get(origin_site_id)
+        tst = self.states.get(target_site_id)
+        h = self.holdings.get(origin_site_id)
+        if ost is None or tst is None or h is None:
+            return False, "You must hold a charter for the launching Citadel."
+        if ost.stage not in FRIENDLY_OUTPOST_STAGES or ost.tier < 5:
+            return False, "Offensive campaigns require a Tier 5 Regional Citadel."
+        if ost.skirmish is not None:
+            return False, "Cannot launch an assault while this Citadel is under attack."
+        if h.total_troops <= 0:
+            return False, "Hire at least one regiment before marching out."
+        if target_site_id not in OUTPOST_ADJACENCY.get(origin_site_id, ()):
+            return False, "Target stronghold must be adjacent along the road network."
+        if tst.stage not in HOSTILE_OUTPOST_STAGES:
+            return False, "Target crossroads is already in friendly hands."
+        if tst.skirmish is not None:
+            return False, "A skirmish is already underway at that stronghold."
+        return True, ""
+
+    def assault_targets(self, origin_site_id: str) -> list[str]:
+        """Adjacent hostile site IDs eligible for a War Table siege from `origin_site_id`."""
+        return [adj for adj in OUTPOST_ADJACENCY.get(origin_site_id, ()) if self.can_assault(origin_site_id, adj)[0]]
+
+    def build_assault_battle(self, origin_site_id: str, target_site_id: str) -> Any | None:
+        """Build an offensive War Table battle from `origin_site_id` against `target_site_id`."""
+        from core.war_table import assault_battle
+
+        ok, _why = self.can_assault(origin_site_id, target_site_id)
+        if not ok:
+            return None
+        tst = self.states[target_site_id]
+        h = self.holdings.forts[origin_site_id]
+        origin_site = OUTPOST_SITE_BY_ID[origin_site_id]
+        target_site = OUTPOST_SITE_BY_ID[target_site_id]
+        squad = self._pick_skirmish_squad(origin_site, frozenset())
+        n_heroes = 2 if h.count("captain") > 0 else 1
+        # Hostile mirror: unsabotaged Raider Gauntlet reinforces defenders (+15%); biome projection shapes roster.
+        scale = 1.15 if self.hostile_corridor_neighbors(target_site_id) else 1.0
+        proj = self.hostile_bastion_projection(target_site_id)
+        extra_species: tuple[str, ...] = ()
+        if proj == "hex":
+            extra_species = ("cultist", "ghost")
+        elif proj == "war_forge":
+            extra_species = ("ogre", "keep_sapper")
+        seed = _crc(f"assault|{self._seed}|{origin_site_id}|{target_site_id}|{tst.occupation_serial}|{tst.siege_serial}")
+        return assault_battle(
+            origin_site_id, target_site_id, target_tier=tst.tier, troops=dict(h.troops),
+            strengths={u: h.strengths(u) for u in h.troops}, heroes=squad[:n_heroes], seed=seed,
+            veterancies={u: h.veterancies(u) for u in h.troops}, specialization=h.specialization,
+            sabotaged=tst.sabotaged, raider_scale=scale, extra_species=extra_species,
+        )
+
+    def settle_assault(self, origin_site_id: str, target_site_id: str, battle: Any,
+                       guilds: Any | None = None) -> RaidReport | None:
+        """Apply the outcome of an offensive War Table assault. Origin fort is never lost on defeat;
+        only the expeditionary column takes casualties. Victory razes the target stronghold."""
+        from core.war_table import GARRISON, WarTableAI
+
+        ost = self.states.get(origin_site_id)
+        tst = self.states.get(target_site_id)
+        h = self.holdings.get(origin_site_id)
+        if ost is None or tst is None or h is None or battle is None:
+            return None
+        origin_site = OUTPOST_SITE_BY_ID[origin_site_id]
+        target_site = OUTPOST_SITE_BY_ID[target_site_id]
+        if not battle.finished:
+            WarTableAI.play_out(battle)
+        won = battle.winner == GARRISON
+        finals = battle.fielded_troops()
+        tst.siege_serial += 1
+        was_dread = self.dread_hegemony_active()
+        notes = self.holdings.apply_battle(
+            origin_site_id, origin_site.name, finals, f"assault|{target_site_id}|{tst.siege_serial}",
+            award_veterancy=won,
+        )
+        razed_tier = 0
+        if won:
+            razed_tier = max(1, int(tst.tier))
+            tst.razed_from_tier = razed_tier
+            tst.stage = "bivouac"
+            tst.tier = 1
+            tst.build_hours = 0.0
+            tst.control = 22.0
+            tst.raid_pressure = 8.0
+            tst.sacked_hours_left = 0.0
+            tst.sabotaged = False
+            tst.garrison_cleared = True
+            tst.occupation_serial += 1
+            tst.flips += 1
+            tst.held_hours = 0.0
+            tst.player_contrib += PLAYER_CONTRIB_RECLAIM
+            tst.sync_prosperity()
+            line = (
+                f"Campaign victory! Your garrison from {origin_site.name} stormed {target_site.name} "
+                f"and razed its Tier {razed_tier} stronghold!"
+            )
+            notes.insert(0, f"{target_site.name} (T{razed_tier}) was razed and reclaimed for the Explorers!")
+            h.note(f"Stormed and razed {target_site.name} (T{razed_tier}).")
+            self._remember(f"an expedition from {origin_site.name} stormed and razed {target_site.name}")
+            return RaidReport(True, False, line, 2, tuple(notes), razed_tier=razed_tier, dread_hegemony=was_dread)
+        line = f"Your assault from {origin_site.name} on {target_site.name} was repulsed; the column fell back."
+        h.note(f"Assault on {target_site.name} repulsed.")
+        return RaidReport(False, bool(battle.retreated), line, 1, tuple(notes))
+
+    def can_send_relief(self, origin_site_id: str, target_site_id: str) -> tuple[bool, str]:
+        """Whether a chartered T5 fort can march a relief column to an adjacent raided friendly fort."""
+        ost = self.states.get(origin_site_id)
+        tst = self.states.get(target_site_id)
+        h = self.holdings.get(origin_site_id)
+        if ost is None or tst is None or h is None:
+            return False, "Origin must be a chartered fort."
+        if ost.stage not in FRIENDLY_OUTPOST_STAGES or ost.tier < 5:
+            return False, "Relief columns march from Tier 5 Citadels."
+        if ost.skirmish is not None:
+            return False, "Cannot send relief while this fort is under attack."
+        if h.total_troops < 2:
+            return False, "Keep at least 2 regiments before dispatching relief."
+        if target_site_id not in OUTPOST_ADJACENCY.get(origin_site_id, ()):
+            return False, "Target fort must be adjacent."
+        if tst.skirmish is None or tst.skirmish.kind != "raid_assault":
+            return False, "Target fort is not under raider assault."
+        if tst.skirmish.battle is not None:
+            return False, "Battle is already joined at the target fort."
+        if tst.skirmish.relief:
+            return False, "A relief column is already on the way there."
+        return True, ""
+
+    def relief_targets(self, origin_site_id: str) -> list[str]:
+        return [adj for adj in OUTPOST_ADJACENCY.get(origin_site_id, ()) if self.can_send_relief(origin_site_id, adj)[0]]
+
+    def send_relief(self, origin_site_id: str, target_site_id: str, max_regiments: int = 2) -> tuple[bool, str]:
+        """Dispatch up to `max_regiments` strongest regiments to reinforce an adjacent raided fort."""
+        from core.fort_garrison import LIVE_PRIORITY
+
+        ok, why = self.can_send_relief(origin_site_id, target_site_id)
+        if not ok:
+            return False, why
+        h = self.holdings.forts[origin_site_id]
+        sk = self.states[target_site_id].skirmish
+        assert sk is not None
+        sent: list[tuple[str, int, int]] = []
+        for u in LIVE_PRIORITY:
+            if len(sent) >= max_regiments:
+                break
+            if h.count(u) > 0:
+                s = h.strengths(u)[0]
+                w = h.veterancies(u)[0]
+                sent.append((u, s, w))
+        if not sent:
+            return False, "No regiments available."
+        sk.relief = sent
+        origin_name = OUTPOST_SITE_BY_ID[origin_site_id].name
+        target_name = OUTPOST_SITE_BY_ID[target_site_id].name
+        h.note(f"Dispatched {len(sent)} relief regiment{'s' if len(sent) != 1 else ''} to {target_name}.")
+        self._remember(f"a relief column from {origin_name} marched to reinforce {target_name}")
+        return True, f"Dispatched {len(sent)} relief regiment{'s' if len(sent) != 1 else ''} to {target_name}!"
+
+    def dedicate_citadel(self, site_id: str, spec_id: str) -> tuple[bool, str]:
+        """Dedicate a chartered T5 Citadel to a specialization wing."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None:
+            return False, "Unknown frontier post."
+        if st.stage not in FRIENDLY_OUTPOST_STAGES or st.skirmish is not None:
+            return False, "The Citadel must be peaceful and in friendly hands."
+        return self.holdings.set_specialization(site_id, spec_id, st.tier, site.name)
+
+    def can_ship_regiment(self, from_site_id: str, to_site_id: str, unit_id: str) -> tuple[bool, str]:
+        """Whether a regiment can be shipped across the sea between a near-side fort and a Far Shore foothold."""
+        if is_far_site(from_site_id) == is_far_site(to_site_id):
+            return False, "Maritime shipping connects near-side forts and Far Shore footholds."
+        if not self.has_marshal_commission():
+            return False, "Requires a Marshal's Commission."
+        port = self.states.get(SEA_LANE_PORT)
+        if port is None or port.stage not in FRIENDLY_OUTPOST_STAGES:
+            return False, f"{OUTPOST_SITE_BY_ID[SEA_LANE_PORT].name} must be in friendly hands to run sea transport."
+        if not self.holdings.is_chartered(from_site_id) or not self.holdings.is_chartered(to_site_id):
+            return False, "Both forts must be chartered."
+        if self.states[from_site_id].skirmish is not None or self.states[to_site_id].skirmish is not None:
+            return False, "Cannot ship regiments during an active siege."
+        return True, ""
+
+    def ship_regiment(self, from_site_id: str, to_site_id: str, unit_id: str) -> tuple[bool, str]:
+        """Ship the strongest/most-veteran `unit_id` regiment across the sea (`SHIP_REGIMENT_FEE` from origin treasury)."""
+        ok, why = self.can_ship_regiment(from_site_id, to_site_id, unit_id)
+        if not ok:
+            return False, why
+        to_tier = self.states[to_site_id].tier
+        return self.holdings.transfer_regiment(
+            from_site_id, to_site_id, unit_id, to_tier=to_tier, fee=SHIP_REGIMENT_FEE, label="Shipped",
+        )
 
     def _apply_skirmish_result(
         self,
@@ -1090,6 +1503,7 @@ class FrontierOutpostsSim:
         calendar: Any | None = None,
         blood_moon_active: bool = False,
         busy_handles: Collection[str] = (),
+        far_shore_sim: Any | None = None,
     ) -> list[tuple[str, str, int]]:
         """Advance frontier outposts in whole in-game hours. Returns `[(origin_biome, line, importance), ...]`."""
         if dt_game_hours <= 0.0:
@@ -1115,6 +1529,7 @@ class FrontierOutpostsSim:
                     weather_fronts=weather_fronts,
                     blood_moon_active=blood_moon_active,
                     busy_handles=busy,
+                    far_shore_sim=far_shore_sim,
                 )
             )
         return events
@@ -1130,8 +1545,29 @@ class FrontierOutpostsSim:
         weather_fronts: Any | None,
         blood_moon_active: bool,
         busy_handles: frozenset[str],
+        far_shore_sim: Any | None = None,
     ) -> list[tuple[str, str, int]]:
         out: list[tuple[str, str, int]] = []
+        self.grand_siege_cooldown_h = max(0.0, self.grand_siege_cooldown_h - 1.0)
+
+        # Apply hourly dungeon infestation nudges from Delver's Staging Keeps (-), Raider Gauntlets (+),
+        # Hex/Spore Bastions (+), and Dread Hegemony (+).
+        if living_dungeons is not None and hasattr(living_dungeons, "states"):
+            inf_deltas = self.dungeon_infestation_deltas()
+            if inf_deltas:
+                from core.living_dungeons import DUNGEON_SPECS
+                for dspec in DUNGEON_SPECS:
+                    dst = living_dungeons.states.get(dspec.dungeon_id)
+                    if dst is not None and dspec.adjacent_biome in inf_deltas:
+                        dst.infestation = max(0.55, min(1.50, float(dst.infestation) + inf_deltas[dspec.adjacent_biome]))
+
+        # Symmetrical Far Shore mirror: if both Far Shore footholds are unsabotaged Monster T5 Bastions,
+        # they stir up dragon restlessness and depress maritime exotic demand until reclaimed.
+        if far_shore_sim is not None and self.far_shore_hostile_t5_pair():
+            if hasattr(far_shore_sim, "dragon_restlessness"):
+                far_shore_sim.dragon_restlessness = min(0.98, float(far_shore_sim.dragon_restlessness) + 0.02)
+            if hasattr(far_shore_sim, "crownwatch_exotic_demand"):
+                far_shore_sim.crownwatch_exotic_demand = max(0.85, float(far_shore_sim.crownwatch_exotic_demand) - 0.01)
 
         # Aggregate active virtual explorer effort by biome & guild in one O(N) pass
         biome_effort: dict[str, float] = {}
@@ -1168,7 +1604,7 @@ class FrontierOutpostsSim:
             else ""
         )
         is_night = hour_of_day is not None and (hour_of_day >= 19.0 or hour_of_day < 5.5)
-        friendly_count = sum(1 for st in self.states.values() if st.stage in FRIENDLY_OUTPOST_STAGES)
+        friendly_count = sum(1 for s in OUTPOST_SITES if self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES)
         # Overextension rubber-banding: holding >=4 posts stretches garrisons; <=2 rallies counter-pushes!
         balance_nudge = (3 - friendly_count) * 0.55
         fx_tier = self.frontline_effects().tier if self.holdings.forts else "stalemate"
@@ -1178,8 +1614,10 @@ class FrontierOutpostsSim:
         site_storm: dict[str, bool] = {}
 
         # Precompute cross-fort road pressure from Tier 4-5 citadels & bastions onto adjacent crossroads
-        neighbor_pressure: dict[str, float] = {s.site_id: 0.0 for s in OUTPOST_SITES}
-        for site in OUTPOST_SITES:
+        neighbor_pressure: dict[str, float] = {s.site_id: 0.0 for s in ALL_OUTPOST_SITES}
+        war_forge_drag: dict[str, float] = {s.site_id: 0.0 for s in ALL_OUTPOST_SITES}
+        plunder_toll_drag: dict[str, float] = {s.site_id: 1.0 for s in ALL_OUTPOST_SITES}
+        for site in ALL_OUTPOST_SITES:
             ost = self.states[site.site_id]
             if ost.skirmish is not None or ost.tier < 4:
                 continue
@@ -1189,12 +1627,16 @@ class FrontierOutpostsSim:
                 push_val = -0.26 if ost.tier >= 5 else -0.12
             else:
                 push_val = 0.0
-            if push_val != 0.0:
-                for adj_id in OUTPOST_ADJACENCY.get(site.site_id, ()):
-                    if adj_id in neighbor_pressure:
-                        neighbor_pressure[adj_id] += push_val
+            proj = self.hostile_bastion_projection(site.site_id)
+            for adj_id in OUTPOST_ADJACENCY.get(site.site_id, ()):
+                if push_val != 0.0 and adj_id in neighbor_pressure:
+                    neighbor_pressure[adj_id] += push_val
+                if proj == "war_forge" and adj_id in war_forge_drag:
+                    war_forge_drag[adj_id] += 1.2
+                elif proj == "plunder" and adj_id in plunder_toll_drag:
+                    plunder_toll_drag[adj_id] *= 0.88
 
-        for site in OUTPOST_SITES:
+        for site in ALL_OUTPOST_SITES:
             st = self.states[site.site_id]
             st.stage_cooldown_h = max(0.0, st.stage_cooldown_h - 1.0)
             st.skirmish_cooldown_h = max(0.0, st.skirmish_cooldown_h - 1.0)
@@ -1206,13 +1648,23 @@ class FrontierOutpostsSim:
                     del st.guild_contrib[gid]
             st.player_contrib = st.player_contrib * 0.985 if st.player_contrib >= 0.05 else 0.0
 
-            # Chartered fort: tolls into the treasury, weekly wages out, sappers raid a neighbour once a day.
+            # Chartered fort: tolls into the treasury, weekly wages out, corridor relief, sappers raid once a day.
             if self.holdings.is_chartered(site.site_id) and st.stage in FRIENDLY_OUTPOST_STAGES:
+                c_nbrs = self.corridor_neighbors(site.site_id)
+                c_bonus = min(CORRIDOR_TOLL_CAP, CORRIDOR_TOLL_STEP * len(c_nbrs))
+                fs_mult = plunder_toll_drag.get(site.site_id, 1.0)
+                if site.region == "far" and far_shore_sim is not None:
+                    fs_mult *= float(getattr(far_shore_sim, "crownwatch_exotic_demand", 1.15))
                 self.holdings.tick_hour(
                     site.site_id, tier=st.tier, prosperity=st.prosperity, frontline_tier=fx_tier, site_name=site.name,
-                    under_attack=st.skirmish is not None,
+                    under_attack=st.skirmish is not None, corridor_bonus=c_bonus,
+                    relay_bonus=self.has_relay_coverage(site.site_id),
+                    apothecary_aura=self.has_apothecary_aura(site.site_id),
+                    far_shore_mult=fs_mult, sister_site_ids=tuple(c_nbrs),
                 )
                 st.raid_pressure = max(0.0, st.raid_pressure - self.holdings.raid_relief(site.site_id))
+                if war_forge_drag.get(site.site_id, 0.0) > 0.0:
+                    st.raid_pressure = min(100.0, st.raid_pressure + war_forge_drag[site.site_id])
                 n_sap = self.holdings.take_sapper_turn(site.site_id)
                 if n_sap:
                     sap_line = self._sapper_raid(site, n_sap)
@@ -1254,7 +1706,9 @@ class FrontierOutpostsSim:
                         exp_odds += neighbor_pressure.get(site.site_id, 0.0) * 0.25
                         if sk.kind == "raid_assault" and st.stage in FRIENDLY_OUTPOST_STAGES:
                             exp_odds += 0.03 * max(0, st.tier - 1)  # watchtowers, barracks & citadel walls defend!
-                            garrison_def = self.holdings.defense_bonus(site.site_id)
+                            garrison_def = self.holdings.defense_bonus(site.site_id) + (0.12 if sk.relief else 0.0)
+                            if sk.grand_siege:
+                                exp_odds -= 0.12
                         elif sk.kind == "explorer_push" and st.stage == "raider_camp":
                             exp_odds -= (0.015 if st.sabotaged else 0.035) * max(0, st.tier - 1)
                             garrison_def = 0.0
@@ -1414,7 +1868,10 @@ class FrontierOutpostsSim:
             return False, f"{site.name} must be in friendly hands before it can be chartered."
         if st.skirmish is not None:
             return False, f"{site.name} is under attack. No charters during a battle."
-        cap = charter_cap(player_deeds)
+        marshal = self.has_marshal_commission()
+        if site.region == "far" and not marshal:
+            return False, "Far Shore footholds require a Marshal's Commission (hold 2+ near-side T5 Citadels or break a Grand Siege)."
+        cap = charter_cap(player_deeds, marshal_commission=marshal)
         if len(self.holdings.forts) >= cap:
             return False, f"You can hold {cap} charter{'s' if cap != 1 else ''} at your Realm Deeds. Earn more Deeds for another."
         if st.player_contrib < CHARTER_MIN_CONTRIB:
@@ -1456,12 +1913,17 @@ class FrontierOutpostsSim:
         fx_tier = self.frontline_effects().tier
         tier = st.tier if st is not None else 1
         pros = st.prosperity if st is not None else 50.0
+        c_nbrs = self.corridor_neighbors(site_id)
+        c_bonus = min(CORRIDOR_TOLL_CAP, CORRIDOR_TOLL_STEP * len(c_nbrs))
+        toll_hr = self.holdings.toll_estimate(
+            site_id, tier, pros, fx_tier, corridor_bonus=c_bonus, relay_bonus=self.has_relay_coverage(site_id),
+        )
         return {
             "chartered": h is not None,
             "treasury": h.treasury if h is not None else 0,
             "wage_bill": h.wage_bill() if h is not None else 0,
             "payday_hours": int(round(h.wage_hours_left)) if h is not None else 0,
-            "toll_per_day": int(round(self.holdings.toll_estimate(site_id, tier, pros, fx_tier) * 24.0)),
+            "toll_per_day": int(round(toll_hr * 24.0)),
             "withdrawable": self.holdings.withdrawable(site_id),
             "troops": h.total_troops if h is not None else 0,
             "player_contrib": st.player_contrib if st is not None else 0.0,
@@ -1469,6 +1931,12 @@ class FrontierOutpostsSim:
             "log": list(h.log) if h is not None else [],
             "lifetime_tolls": h.lifetime_tolls if h is not None else 0,
             "lifetime_wages": h.lifetime_wages if h is not None else 0,
+            "specialization": h.specialization if h is not None else "",
+            "corridor_neighbors": c_nbrs,
+            "assault_targets": self.assault_targets(site_id),
+            "relief_targets": self.relief_targets(site_id),
+            "marshal_commission": self.has_marshal_commission(),
+            "grand_sieges_won": int(self.grand_sieges_won),
         }
 
     def _maybe_start_flashpoint(
@@ -1481,10 +1949,52 @@ class FrontierOutpostsSim:
         site_storm: dict[str, bool],
         busy_handles: frozenset[str],
     ) -> tuple[str, str, int] | None:
+        # Grand Siege trigger: holding >= 4 near-side T5 Citadels (or all 6 near-side forts with 2+ T5s)
+        # provokes a Raider Coalition counter-siege on a chartered T5 Citadel!
+        t5_friendly_near = [
+            s for s in OUTPOST_SITES
+            if self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES and self.states[s.site_id].tier >= 5
+        ]
+        if (
+            self.grand_siege_cooldown_h <= 0.0
+            and (len(t5_friendly_near) >= 4 or (friendly_count >= 6 and len(t5_friendly_near) >= 2))
+        ):
+            gs_candidates = [
+                s for s in t5_friendly_near
+                if self.states[s.site_id].skirmish is None and self.holdings.is_chartered(s.site_id)
+            ] or [s for s in t5_friendly_near if self.states[s.site_id].skirmish is None]
+            if gs_candidates:
+                chosen = gs_candidates[_crc(f"gs|{self._seed}|{self.flashpoint_serial}") % len(gs_candidates)]
+                squad = self._pick_skirmish_squad(chosen, busy_handles)
+                if squad:
+                    st = self.states[chosen.site_id]
+                    st.siege_serial += 1
+                    st.skirmish = ActiveSkirmish(
+                        kind="raid_assault",
+                        explorer_handles=squad,
+                        hours_left=SKIRMISH_OFFSCREEN_HOURS + 1.5,
+                        serial=st.siege_serial,
+                        grand_siege=True,
+                    )
+                    self.grand_siege_cooldown_h = GRAND_SIEGE_COOLDOWN_HOURS
+                    line = (
+                        f"GRAND SIEGE at {chosen.name}! A united Raider Coalition is marching on the Tier 5 Citadel "
+                        f"under a Coalition Warlord!"
+                    )
+                    if self.holdings.is_chartered(chosen.site_id):
+                        self.holdings.events.append({
+                            "kind": "raid",
+                            "site_id": chosen.site_id,
+                            "text": f"GRAND SIEGE at {chosen.name}! A Raider Coalition is storming your Citadel! Fast travel there to command the War Table.",
+                        })
+                    self._remember(f"a Raider Coalition launched a Grand Siege on {chosen.name}")
+                    return (chosen.primary_biome, line, 2)
+
         eligible = [
             s
-            for s in OUTPOST_SITES
+            for s in ALL_OUTPOST_SITES
             if self.states[s.site_id].skirmish is None and self.states[s.site_id].skirmish_cooldown_h <= 0.0
+            and (s.region == "near" or self.holdings.is_chartered(s.site_id) or self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES)
         ]
         if not eligible:
             return None
@@ -1654,7 +2164,7 @@ class FrontierOutpostsSim:
         return f"{site.name} — T{st.tier} {title} (Held by {gband.label}{sab})"
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "accum": round(self._hour_accum, 3),
             "fp_h": round(max(0.0, self.next_flashpoint_h), 2),
             "fp_s": int(self.flashpoint_serial),
@@ -1662,14 +2172,21 @@ class FrontierOutpostsSim:
             "rumors": list(self._recent_rumors[-8:]),
             "gar": self.holdings.to_dict(),
         }
+        if self.grand_sieges_won > 0:
+            out["gsw"] = int(self.grand_sieges_won)
+        if self.grand_siege_cooldown_h > 0.0:
+            out["gsc"] = round(self.grand_siege_cooldown_h, 2)
+        return out
 
     def load_dict(self, data: Any) -> None:
-        self.states = {s.site_id: OutpostState.seeded_default(s, self._seed) for s in OUTPOST_SITES}
+        self.states = {s.site_id: OutpostState.seeded_default(s, self._seed) for s in ALL_OUTPOST_SITES}
         self._hour_accum = 0.0
         self._recent_rumors = []
         self.flashpoint_serial = 0
         self.next_flashpoint_h = self._roll_flashpoint_wait(0, initial=True)
         self.holdings = FortHoldings()
+        self.grand_sieges_won = 0
+        self.grand_siege_cooldown_h = 0.0
         if not isinstance(data, dict):
             return
         try:
@@ -1678,11 +2195,13 @@ class FrontierOutpostsSim:
                 self.next_flashpoint_h = max(0.0, float(data.get("fp_h", self.next_flashpoint_h)))
             if "fp_s" in data:
                 self.flashpoint_serial = max(0, int(data.get("fp_s", 0)))
+            self.grand_sieges_won = max(0, int(data.get("gsw", 0)))
+            self.grand_siege_cooldown_h = max(0.0, float(data.get("gsc", 0.0)))
         except (TypeError, ValueError):
             pass
         raw_sites = data.get("sites")
         if isinstance(raw_sites, dict):
-            for site in OUTPOST_SITES:
+            for site in ALL_OUTPOST_SITES:
                 if site.site_id in raw_sites:
                     self.states[site.site_id] = OutpostState.from_dict(site, raw_sites[site.site_id])
         raw_r = data.get("rumors")

@@ -2136,7 +2136,7 @@ class EmergenceManager:
         self.rumors.tick_hours(dt_game_hours)
         self.world_scars.tick_hours(dt_game_hours)
 
-        # 8j. Frontier Outposts & Contested Roads (zero-GPU hourly tug-of-war across 6 crossroads).
+        # 8j. Frontier Outposts & Contested Roads (zero-GPU hourly tug-of-war across near-side & Far Shore).
         busy_h = self._busy_named_handles() | self.living_dungeons.away_handles()
         for origin_biome, fo_line, imp in self.frontier_outposts.tick_hours(
             dt_game_hours,
@@ -2148,6 +2148,7 @@ class EmergenceManager:
             calendar=cal,
             blood_moon_active=bool(getattr(self.blood_moon, "active", False)),
             busy_handles=busy_h,
+            far_shore_sim=self.far_shore_sim,
         ):
             self.rumors.post(fo_line, origin_biome=origin_biome)
             if self.history is not None:

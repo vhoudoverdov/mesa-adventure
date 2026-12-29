@@ -112,7 +112,7 @@ CLASS_GLYPH: dict[str, str] = {
     "militia": "sword", "crossbowman": "bow", "outrider": "horse", "medic": "cross", "shieldwall": "shield",
     "sapper": "pick", "ballista": "bolt", "captain": "crown", "hero": "star",
     "swarm": "swarm", "warrior": "sword", "brute": "fist", "beast": "claw", "shooter": "bow", "caster": "hex",
-    "leader": "flag", "breacher": "bomb", "horror": "skull",
+    "leader": "flag", "breacher": "bomb", "horror": "skull", "warlord": "crown",
 }
 _BADGE_RGB: dict[str, RGB] = {
     "sword": (120, 74, 40), "bow": (56, 112, 58), "horse": (112, 70, 150), "cross": (196, 44, 48),
@@ -247,10 +247,11 @@ def render_board(b: WarTableBattle) -> np.ndarray:
     a[..., 3] = 255
     g0, g1 = _GROUND.get(b.biome, ((140, 172, 92), (130, 162, 84)))
     rng = np.random.default_rng(b.seed & 0xFFFF)
+    wc = b.wall_col
     for r in range(ROWS):
         for c in range(COLS):
             x, y = c * TILE, r * TILE
-            inside = c < WALL_COL
+            inside = (c > wc) if b.is_assault else (c < wc)
             base = ((176, 160, 134), (168, 152, 126))[(r + c) % 2] if inside else (g0, g1)[(r + c) % 2]
             _rect(a, x, y, TILE, TILE, base)
             if r in GATE_ROWS and not inside:           # trodden road to the gate
@@ -265,13 +266,14 @@ def render_board(b: WarTableBattle) -> np.ndarray:
                 _rect(a, x + (10 if r % 2 else 20), y, 1, TILE // 2, (150, 134, 110))
             _rect(a, x, y, TILE, 1, tuple(int(v * 0.86) for v in base))  # type: ignore[arg-type]
             _rect(a, x, y, 1, TILE, tuple(int(v * 0.86) for v in base))  # type: ignore[arg-type]
-    for c, r in KEEP_CELLS:                             # the prize: a blue carpet with a gold star
+    keep_rgb = (142, 40, 38) if b.is_assault else (38, 70, 140)
+    for c, r in b.keep_cells:                           # the prize: a blue (or crimson) carpet with a gold star
         x, y = c * TILE, r * TILE
         _rect(a, x + 2, y + 2, TILE - 4, TILE - 4, (196, 152, 48))
-        _rect(a, x + 4, y + 4, TILE - 8, TILE - 8, (38, 70, 140))
+        _rect(a, x + 4, y + 4, TILE - 8, TILE - 8, keep_rgb)
         _glyph(a, "star", x + 9, y + 9, _GOLD, 2)
     for r in GATE_ROWS:                                 # gate threshold planks
-        x, y = WALL_COL * TILE, r * TILE
+        x, y = wc * TILE, r * TILE
         for i in range(4):
             _rect(a, x + i * 8, y + 1, 7, TILE - 1, (134, 92, 54))
             _rect(a, x + i * 8, y + 1, 1, TILE - 1, (168, 122, 76))

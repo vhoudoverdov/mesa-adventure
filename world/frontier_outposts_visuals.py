@@ -16,7 +16,7 @@ import math
 import zlib
 from typing import Any, Mapping
 
-from core.frontier_outposts_site import OUTPOST_SITES, OutpostSiteSpec
+from core.frontier_outposts_site import ALL_OUTPOST_SITES, OutpostSiteSpec
 from core.guilds import GUILD_BY_ID
 
 # Pure box spec: (pos, scale, rgb, rot_xyz, emissive, fx_tag)
@@ -1449,14 +1449,14 @@ class FrontierOutpostsVisual:
         self._parent = parent
         self._height_fn = height_fn
         self._roots: dict[str, Any] = {}
-        self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in OUTPOST_SITES}
+        self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in ALL_OUTPOST_SITES}
         self._active_keys: dict[str, tuple[str, str, int]] = {}
-        self._in_range: dict[str, bool] = {s.site_id: True for s in OUTPOST_SITES}
+        self._in_range: dict[str, bool] = {s.site_id: True for s in ALL_OUTPOST_SITES}
         self._fx_nodes: dict[
             str, list[tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]]
         ] = {}
 
-        for site in OUTPOST_SITES:
+        for site in ALL_OUTPOST_SITES:
             gy = site_ground_y(site, height_fn)
             root = Entity(parent=parent, position=(site.x, gy, site.z), rotation_y=site.rot_deg, enabled=True)
             self._roots[site.site_id] = root

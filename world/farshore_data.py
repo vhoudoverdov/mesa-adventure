@@ -233,6 +233,8 @@ def ground_rgb(x: np.ndarray, z: np.ndarray, y: np.ndarray, par: np.ndarray, ste
 
 def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
     """Deterministic scenery as (kind, x, z, scale, yaw), for the scene builder. None of it is solid."""
+    from core.frontier_outposts_site import in_outpost_clearing
+
     rng = random.Random(20261224)
     out: list[tuple[str, float, float, float, float]] = []
 
@@ -244,7 +246,7 @@ def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
             x = rng.uniform(X_MIN + 14.0, X_MAX - 14.0)
             z = rng.uniform(z_lo, z_hi)
             d = z - float(_shore_z(x))
-            if d < 3.0 or math.hypot(x - LANDING[0], z - LANDING[1]) < 9.0:
+            if d < 3.0 or math.hypot(x - LANDING[0], z - LANDING[1]) < 9.0 or in_outpost_clearing(x, z):
                 continue
             if any(math.hypot(x - dx, z - dz) < 9.0 for dx, dz, _ in DRAGON_SPAWNS):
                 continue
