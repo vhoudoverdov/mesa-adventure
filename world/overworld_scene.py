@@ -126,6 +126,7 @@ from world.overworld_data import (
     WorldData,
     biome_weight_map,
     biome_weights,
+    dominant_biome,
     sample_terrain_height,
     sample_water_level,
 )
@@ -2402,6 +2403,8 @@ class WorldScene:
             bi = int(rng.integers(0, 3)) if rng.random() < 0.38 else -1
             self._add_cactus(cx, cz, sc=sc, rot_deg=float(rng.uniform(-60, 60)), palette_idx=k, bloom_idx=bi)
 
+        self._scatter_south_flats_cacti()
+
         # Longhorn skulls bleaching among the cacti: hand-spaced (>= 18u apart), some with ribcages
         for sx, sz, rot_d, ribs in (
             (10.0, -10.0, 150.0, True), (-22.0, -3.7, 215.0, False), (29.9, -17.8, 95.0, False),
@@ -2410,6 +2413,33 @@ class WorldScene:
         ):
             self._add_longhorn_skull(sx, sz, rot_deg=rot_d, with_ribs=ribs)
         return rng
+
+    def _scatter_south_flats_cacti(self) -> None:
+        """A few lone cacti, far apart, on the bare flats south of the Sunken Sun Tomb.
+
+        Uses its own generator so the rest of the mesa's props stay where they were.
+        """
+        rng = np.random.default_rng(7319)
+        skulls = ((10.0, -10.0), (29.9, -17.8), (-26.7, -23.7))
+        planted: list[tuple[float, float]] = []
+        for _ in range(400):
+            if len(planted) >= 4:
+                break
+            cx, cz = float(rng.uniform(-16.0, 54.0)), float(rng.uniform(-50.0, -7.0))
+            if any(math.hypot(cx - px, cz - pz) < rng.uniform(16.0, 26.0) for px, pz in planted):
+                continue
+            if dominant_biome(cx, cz) != "mesa" or in_outpost_clearing(cx, cz):
+                continue
+            if any(math.hypot(cx - sx, cz - sz) < 2.2 for sx, sz in skulls):
+                continue
+            # Only on open sand, well away from the cacti and rocks already there
+            if any(math.hypot(cx - c.x, cz - c.z) < c.radius + 6.0 for c in self.data.colliders):
+                continue
+            self._add_cactus(
+                cx, cz, sc=float(rng.uniform(0.75, 1.6)), rot_deg=float(rng.uniform(-180.0, 180.0)),
+                palette_idx=len(planted), bloom_idx=0 if len(planted) == 1 else -1,
+            )
+            planted.append((cx, cz))
 
     def _props_borderlands(self, rng):
         """Scatter the props of the mixed foothill trees between biomes."""
@@ -5272,6 +5302,40 @@ class WorldScene:
                 sc=float(rng.uniform(0.95, 1.55)),
                 rot_deg=float(rng.uniform(0.0, 360.0)),
             )
+        self._thicken_dark_forest(clear_zones)
+
+    def _thicken_dark_forest(self, clear_zones: tuple[tuple[float, float, float], ...]) -> None:
+        """A few more old trees, two in three along the north and south edges, so the woodland closes in.
+
+        Uses its own generator so everything placed before and after stays where it was.
+        """
+        rng = np.random.default_rng(4417)
+        df_x, df_z = DARK_FOREST_CENTER
+        keep_open = [
+            *clear_zones, (df_x, df_z - 16.5, 6.0),
+            *((h.x, h.z, 2.5) for h in self.data.herb_nodes),
+            *((m.x, m.z, 2.5) for m in self.data.monsters),
+        ]
+        planted = 0
+        for _ in range(600):
+            if planted >= 20:
+                break
+            x = df_x + float(rng.uniform(-90.0, 90.0))
+            if planted % 3:
+                z = df_z + float(rng.choice((-1.0, 1.0))) * float(rng.uniform(17.0, 28.0))
+            else:
+                z = df_z + float(rng.uniform(-17.0, 17.0))
+            if dominant_biome(x, z) != "dark_forest" or in_outpost_clearing(x, z):
+                continue
+            if any(math.hypot(x - cx, z - cz) < rad for cx, cz, rad in keep_open):
+                continue
+            # Trunks stay far enough apart to walk between
+            if any(math.hypot(x - c.x, z - c.z) < c.radius + 3.0 for c in self.data.colliders):
+                continue
+            self._add_dark_forest_tree(
+                x, z, sc=float(rng.uniform(1.0, 1.6)), rot_deg=float(rng.uniform(0.0, 360.0))
+            )
+            planted += 1
 
     def _add_crownwatch_temple_exterior(self, cx: float, cz: float) -> None:
         """Build a dressed pale-limestone sanctuary Temple facing East (+X) with staggered ashlar masonry, quoins, portico, blue slate tile roof & spire."""

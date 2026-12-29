@@ -1643,6 +1643,11 @@ class MMOSimulator:
         progress = (nx - sp.x) * dx + (nz - sp.z) * dz
         return progress >= probe_dist * 0.48, nx, nz, ngy, progress
 
+    def _fort_waypoint(self, x: float, z: float, tx: float, tz: float) -> tuple[float, float]:
+        """`WorldData.fort_waypoint`, or the target itself in worlds without forts."""
+        find = getattr(self.world, "fort_waypoint", None)
+        return find(x, z, tx, tz) if find is not None else (tx, tz)
+
     def _step_toward(
         self,
         sp: SimulatedPlayer,
@@ -1664,6 +1669,12 @@ class MMOSimulator:
             sp.detour_timer = 0.0
             sp.stuck_timer = 0.0
             return "arrived"
+
+        # A fort wall in between: head for its gate or corner first.
+        via_x, via_z = self._fort_waypoint(sp.x, sp.z, tx, tz)
+        if (via_x, via_z) != (tx, tz):
+            dx, dz = via_x - sp.x, via_z - sp.z
+            dist = max(1e-3, math.hypot(dx, dz))
 
         prev_x, prev_z = sp.x, sp.z
         _, currently_in_water = self.world.sample_ground(sp.x, sp.z)
@@ -2243,8 +2254,11 @@ class MMOSimulator:
                 continue
             pts = pat["waypoints"]
             tx, tz = pts[pat["idx"] % len(pts)]
-            dx, dz = tx - sp.x, tz - sp.z
-            d = math.hypot(dx, dz)
+            d = math.hypot(tx - sp.x, tz - sp.z)
+            via_x, via_z = self._fort_waypoint(sp.x, sp.z, tx, tz)
+            dx, dz = via_x - sp.x, via_z - sp.z
+            if d > 0.35:
+                d = max(1e-3, math.hypot(dx, dz))
             if d <= 0.35:
                 pat["idx"] = (pat["idx"] + 1) % len(pts)
                 pat["pause"] = self.rng.uniform(1.5, 3.0)

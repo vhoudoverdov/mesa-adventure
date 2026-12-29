@@ -51,7 +51,7 @@ EXPLORER_TIER_BUILDINGS: dict[int, str] = {
     2: "1st Archer Watchtower",
     3: "2nd Watchtower & Stables",
     4: "Barracks & Field Forge",
-    5: "Crenellated Keep & Spire",
+    5: "Stone Walls & Great Keep",
 }
 
 EXPLORER_TIER_SHORT: dict[int, str] = {
@@ -199,8 +199,8 @@ class OutpostSiteSpec:
     default_stage: str = "bivouac"
     default_guild: str = ""
     region: str = "near"                   # "near" (x < SPLIT_X) | "far" (Far Shore, x > SPLIT_X)
-    clear_half_x: float = 4.6
-    clear_half_z: float = 4.2
+    clear_half_x: float = 8.9              # covers the curtain wall and corner towers at any `rot_deg`
+    clear_half_z: float = 8.9
     # Local offsets relative to `(x, z)` rotated by `rot_deg` (Ursina `rotation_y` convention):
     # South (-Z) apron stays completely open for player walking, gathering, and charter interaction.
     gather_local: tuple[float, float] = (-1.65, -1.95)
@@ -571,6 +571,89 @@ def garrison_level_fractions(
     return tuple(round(min(0.98, f + bonus), 3) for f in base)
 
 
+# --- Fort enclosure (walls, gate and towers ringing the courtyard) ----------------------------------------
+# Local footprint. The South gate faces the approach; the smaller East and West gates are barred shut.
+WALL_HALF_X: float = 6.6
+WALL_SOUTH_Z: float = -7.6   # far enough out that the gate never hides the yard from a camera behind it
+WALL_NORTH_Z: float = 5.75
+GATE_HALF_W: float = 1.9
+SIDE_GATE_Z: float = -2.2
+SIDE_GATE_HALF_W: float = 1.3
+
+
+@dataclass(frozen=True)
+class WallRun:
+    """One straight stretch of wall from `a` to `b` along `axis` ("x" or "z"), centred on `at` across it."""
+
+    axis: str
+    at: float
+    a: float
+    b: float
+    outward: float   # -1 / +1: which way along the other axis is outside
+
+
+@dataclass(frozen=True)
+class FortEnclosure:
+    """Walls and towers for one fort; the 3D model and the colliders are both built from this."""
+
+    level: int                                       # 1 corner stakes, 2 palisade, 3 timber fort, 4 stone fort
+    hostile: bool
+    half_thick: float
+    runs: tuple[WallRun, ...]
+    corner_towers: tuple[tuple[float, float], ...]
+    corner_half: float
+    gate_towers: tuple[tuple[float, float], ...]
+    gate_half: float
+    side_gates: tuple[tuple[float, float], ...]      # barred gates in the side walls: `(x, outward)` at `SIDE_GATE_Z`
+
+    def collider_rects(self) -> list[tuple[float, float, float, float]]:
+        rects: list[tuple[float, float, float, float]] = []
+        for r in self.runs:
+            mid, half = (r.a + r.b) * 0.5, (r.b - r.a) * 0.5
+            rects.append((mid, r.at, half, self.half_thick) if r.axis == "x" else (r.at, mid, self.half_thick, half))
+        rects.extend((x, z, self.corner_half, self.corner_half) for x, z in self.corner_towers)
+        rects.extend((x, z, self.gate_half, self.gate_half) for x, z in self.gate_towers)
+        # Overlaps the wall ends a little so no gap is left beside the posts
+        rects.extend((x, SIDE_GATE_Z, self.half_thick, SIDE_GATE_HALF_W + 0.3) for x, _o in self.side_gates)
+        return rects
+
+
+def fort_enclosure(stage: str, tier: int) -> FortEnclosure | None:
+    """Walls for `(stage, tier)`: corner stakes at T2, a palisade at T3, a towered timber fort at T4, stone at T5."""
+    level = max(1, min(MAX_FORT_TIER, int(tier))) - 1
+    if level == 0 or stage not in ("waystation", "thriving_post", "raider_camp"):
+        return None
+    w, s, n = WALL_HALF_X, WALL_SOUTH_Z, WALL_NORTH_Z
+    if level == 1:
+        arm = 2.2
+        runs = [WallRun("x", z, x0, x0 + arm, o) for z, o in ((s, -1.0), (n, 1.0)) for x0 in (-w, w - arm)]
+        runs += [WallRun("z", x, z0, z0 + arm, o) for x, o in ((-w, -1.0), (w, 1.0)) for z0 in (s, n - arm)]
+    else:
+        runs = [
+            WallRun("x", s, -w, -GATE_HALF_W, -1.0),
+            WallRun("x", s, GATE_HALF_W, w, -1.0),
+            WallRun("x", n, -w, w, 1.0),
+        ]
+        for x, o in ((-w, -1.0), (w, 1.0)):
+            runs.append(WallRun("z", x, s, SIDE_GATE_Z - SIDE_GATE_HALF_W, o))
+            runs.append(WallRun("z", x, SIDE_GATE_Z + SIDE_GATE_HALF_W, n, o))
+    corner_half = {3: 0.75, 4: 1.15}.get(level, 0.0)
+    gate_half = {2: 0.22, 3: 0.40, 4: 0.95}.get(level, 0.0)
+    corners = tuple((x, z) for x in (-w, w) for z in (s, n)) if corner_half else ()
+    gates = tuple((sx * (GATE_HALF_W + gate_half), s) for sx in (-1.0, 1.0)) if gate_half else ()
+    return FortEnclosure(
+        level=level,
+        hostile=stage == "raider_camp",
+        half_thick=0.36 if level == 4 else 0.17,
+        runs=tuple(runs),
+        corner_towers=corners,
+        corner_half=corner_half,
+        gate_towers=gates,
+        gate_half=gate_half,
+        side_gates=((-w, -1.0), (w, 1.0)) if level >= 2 else (),
+    )
+
+
 def stage_collider_boxes(
     site: OutpostSiteSpec,
     stage: str,
@@ -595,7 +678,7 @@ def stage_collider_boxes(
         if t >= 4:
             local_rects.append((-2.85, -0.20, 0.68, 0.62))  # T4 blood forge / shaman altar
         if t >= 5:
-            local_rects.append((-0.45, 2.85, 1.45, 0.88))   # T5 warlord's dread bastion
+            local_rects.append((-0.45, 4.15, 1.80, 1.20))   # T5 warlord's dread bastion
     elif st == "bivouac":
         local_rects = [
             (-0.35, 0.78, 1.46, 1.18),   # surveyor A-frame canvas tent
@@ -616,12 +699,16 @@ def stage_collider_boxes(
         if t >= 4:
             local_rects.append((-3.25, 2.05, 0.96, 0.96))   # T4 frontier barracks & field forge
         if t >= 5:
-            local_rects.append((-0.62, 3.00, 1.50, 0.86))   # T5 crenellated regional keep spire
+            local_rects.append((-0.62, 4.15, 1.76, 1.16))   # T5 great keep
     else:  # "sacked"
         local_rects = [
             (-0.52, 0.78, 1.70, 1.40),   # smoldering collapsed rafters & charred plinth
             (1.95, 0.58, 0.80, 0.82),    # planted raider standard & wrecked crates
         ]
+
+    enclosure = fort_enclosure(st, t)
+    if enclosure is not None:
+        local_rects.extend(enclosure.collider_rects())
 
     out: list[tuple[float, float, float, float, float]] = []
     for lx, lz, hx, hz in local_rects:
