@@ -26,7 +26,7 @@ TABS: tuple[tuple[str, str], ...] = (
 )
 _TAB_IDS: tuple[str, ...] = tuple(t for t, _l in TABS)
 _BLURBS: dict[str, str] = {
-    "forts": "Chartered frontier forts: tolls fill each fort's treasury, which pays its own troops.",
+    "forts": "Chartered frontier forts: tolls fill each fort's treasury, which pays its own troops and workers.",
     "trade": "Shares in Captain Vane's caravan routes. Safer roads pay more; raiders can hit a convoy.",
     "guild": "Dividends follow your guild's rank on the Realm Leaders board.",
     "bank": "Weekly interest rises when explorers hold the frontier.",
@@ -325,7 +325,7 @@ class HoldingsLedgerUI:
         for i, f in enumerate(rows):
             self._row(i, f"{f.get('name', '?')}  —  Tier {int(f.get('tier', 1))}",
                       f"Treasury {fc(int(f.get('treasury', 0)))}  ·  Wages {fc(int(f.get('wage_bill', 0)))}/wk  ·  "
-                      f"Troops {int(f.get('troops', 0))}/{int(f.get('capacity', 0))}  ·  "
+                      f"Troops {int(f.get('troops', 0))}/{int(f.get('capacity', 0))}  ·  Workers {int(f.get('workers', 0))}  ·  "
                       f"Tolls ~{fc(int(f.get('toll_per_day', 0)))}/day  ·  Payday in {int(f.get('payday_hours', 0))}h")
 
     def _draw_trade(self, v: dict, editable: bool) -> None:

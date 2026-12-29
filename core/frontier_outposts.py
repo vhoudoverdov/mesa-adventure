@@ -54,6 +54,9 @@ from core.fort_garrison import (
     PLAYER_CONTRIB_RECLAIM,
     RELAY_ESCORT_BONUS,
     SHIP_REGIMENT_FEE,
+    WORKER_LOAD_BUILD_HOURS,
+    WORKER_LOAD_CONTROL,
+    WORKER_LOAD_RELIEF,
     FortHoldings,
     charter_cap,
     charter_fee,
@@ -1764,6 +1767,13 @@ class FrontierOutpostsSim:
             # 4. Linear 5-Tier Faction Building Progression (Warcraft-style expansion over unbroken tenure!)
             if st.stage in FRIENDLY_OUTPOST_STAGES:
                 st.build_hours += 1.0 + 0.35 * min(1.5, norm_push)
+                # Hired workers bring in goods; nobody gathers while the fort is raided (skirmishes `continue` above).
+                loads = self.holdings.work_hour(
+                    site.site_id, site.primary_biome, needs_supplies=self.can_bolster(site.site_id))
+                if loads:
+                    st.build_hours += WORKER_LOAD_BUILD_HOURS * loads
+                    st.control = min(100.0, st.control + WORKER_LOAD_CONTROL * loads)
+                    st.raid_pressure = max(0.0, st.raid_pressure - WORKER_LOAD_RELIEF * loads)
                 st.sync_prosperity()
                 if st.stage_cooldown_h <= 0.0:
                     target_tier = tier_for_build_hours(st.build_hours)
@@ -1906,6 +1916,14 @@ class FrontierOutpostsSim:
             return False, "This fort is not in friendly hands."
         return self.holdings.hire(site_id, unit_id, st.tier)
 
+    def hire_worker(self, site_id: str, unit_id: str) -> tuple[bool, str]:
+        st = self.states.get(site_id)
+        if st is None:
+            return False, "Unknown frontier post."
+        if st.stage not in FRIENDLY_OUTPOST_STAGES:
+            return False, "This fort is not in friendly hands."
+        return self.holdings.hire_worker(site_id, unit_id, st.tier)
+
     def charter_status(self, site_id: str) -> dict[str, Any]:
         """Read-only numbers for the Fort Command window."""
         st = self.states.get(site_id)
@@ -1926,6 +1944,7 @@ class FrontierOutpostsSim:
             "toll_per_day": int(round(toll_hr * 24.0)),
             "withdrawable": self.holdings.withdrawable(site_id),
             "troops": h.total_troops if h is not None else 0,
+            "workers": h.total_workers if h is not None else 0,
             "player_contrib": st.player_contrib if st is not None else 0.0,
             "fee": charter_fee(tier),
             "log": list(h.log) if h is not None else [],

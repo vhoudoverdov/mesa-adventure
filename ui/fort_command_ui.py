@@ -2,8 +2,8 @@
 
 Pure view. `open(view)` / `refresh(view)` draw a plain dict assembled by the caller (see `FortCommandUI.refresh`
 for the keys); every button only calls `on_action(kind, arg)` and the caller re-sends the view afterwards and
-replies through `set_message`. Actions: ("charter", ""), ("deposit", "100"|"1000"), ("withdraw", "all"),
-("hire", unit_id), ("dismiss", unit_id), ("bolster", ""), ("rest", ""), ("war_table", ""). Esc / F closes.
+replies through `set_message`. The right-hand cards show the garrison or the workers (`_set_tab`, view only). Actions: ("charter", ""), ("deposit", "100"|"1000"), ("withdraw", "all"),
+("hire", unit_id), ("dismiss", unit_id), ("hire_worker", unit_id), ("dismiss_worker", unit_id), ("bolster", ""), ("rest", ""), ("war_table", ""). Esc / F closes.
 """
 from __future__ import annotations
 
@@ -98,6 +98,8 @@ _BLUE: RGB = (40, 48, 96)
 _RED: RGB = (140, 50, 40)
 _GREEN_BTN: RGB = (46, 120, 70)
 _BLUE_BTN: RGB = (46, 98, 150)
+_TAB_ON: RGB = (62, 72, 128)
+_TAB_OFF: RGB = (118, 126, 154)
 _RED_BTN: RGB = (140, 60, 50)
 
 _CARD_W = 0.205
@@ -124,6 +126,7 @@ class FortCommandUI:
         self._icons: list[Entity | None] = []
         self._icon_ids: list[str] = []
         self._card_units: list[str] = []
+        self._tab = "garrison"
 
     # --- build ----------------------------------------------------------------------------------------------
     def _text(self, x: float, y: float, s: float = 0.62, rgb: RGB = _INK, origin=(-0.5, 0), txt: str = "",
@@ -181,7 +184,11 @@ class FortCommandUI:
         self._log = [self._text(lx0 + 0.015, -0.056 - i * 0.034, 0.50, _INK, (-0.5, 0.5)) for i in range(_LOG_LINES)]
 
         # Right area: garrison cards
-        self._text(-0.225, 0.268, 0.70, _BLUE, txt="GARRISON")
+        self._b_tab_garrison = _Button(self.root, -0.150, 0.270, 0.150, 0.036, "Garrison",
+                                       lambda: self._set_tab("garrison"), _TAB_ON)
+        self._b_tab_workers = _Button(self.root, 0.010, 0.270, 0.150, 0.036, "Workers",
+                                      lambda: self._set_tab("workers"), _TAB_OFF)
+        self._crew_info = self._text(-0.225, -0.060, 0.60, _INK, (-0.5, 0.5))
         self._garrison_cap = self._text(0.625, 0.268, 0.60, _INK_SOFT, (0.5, 0))
         self._cards: list[dict[str, Any]] = []
         for i in range(8):
@@ -227,6 +234,7 @@ class FortCommandUI:
         self.root.enabled = True
         self._backdrop_root.enabled = True
         self._msg.text = ""
+        self._tab = "garrison"
         self.refresh(view)
 
     def close(self) -> None:
@@ -254,15 +262,23 @@ class FortCommandUI:
         return (abs(float(mouse.x) - float(self.root.x)) <= self._PANEL_W * 0.5
                 and abs(float(mouse.y) - float(self.root.y)) <= self._PANEL_H * 0.5)
 
+    def _set_tab(self, tab: str) -> None:
+        if tab != self._tab:
+            self._tab = tab
+            self._msg.text = ""
+            self.refresh(self._view)
+
     def _card_action(self, kind: str, idx: int) -> None:
         if 0 <= idx < len(self._card_units) and self._card_units[idx]:
+            if self._tab == "workers":
+                kind += "_worker"
             self._on_action(kind, self._card_units[idx])
 
     # --- draw -----------------------------------------------------------------------------------------------
     def refresh(self, view: dict) -> None:
         """Redraw from `view` (keys: site_id, title, status, tier, chartered, can_charter, charter_reason,
         charter_fee, purse, treasury, wage_bill, payday_hours, toll_per_day, withdrawable, capacity, troop_total,
-        player_contrib, can_bolster, bolster_label, can_rest, log, units)."""
+        player_contrib, can_bolster, bolster_label, can_rest, log, units, workers, worker_total, worker_capacity, crew_info)."""
         self._ensure_built()
         v = dict(view or {})
         self._view = v
@@ -273,7 +289,16 @@ class FortCommandUI:
         chartered = bool(v.get("chartered", False))
         cap = int(v.get("capacity", 0))
         total = int(v.get("troop_total", 0))
-        self._garrison_cap.text = f"Barracks {total}/{cap}   ·   Tier {int(v.get('tier', 1))}"
+        on_workers = self._tab == "workers"
+        w_total, w_cap = int(v.get("worker_total", 0)), int(v.get("worker_capacity", 0))
+        housed = f"Workers' quarters {w_total}/{w_cap}" if on_workers else f"Barracks {total}/{cap}"
+        self._garrison_cap.text = f"{housed}   ·   Tier {int(v.get('tier', 1))}"
+        for tab_btn, chosen in ((self._b_tab_garrison, not on_workers), (self._b_tab_workers, on_workers)):
+            tab_btn.rgb = _TAB_ON if chosen else _TAB_OFF
+            tab_btn.set_active(True)
+        self._b_tab_workers.label(f"Workers ({w_total})" if w_total else "Workers")
+        self._crew_info.text = "\n\n".join(
+            wrap_to_width(self._crew_info, str(s), 0.83) for s in (v.get("crew_info") or ())) if on_workers else ""
 
         for t in self._c_lines + self._c_vals:
             t.text = ""
@@ -319,7 +344,7 @@ class FortCommandUI:
             for i, t in enumerate(self._log):
                 t.text = fit_line(t, log[i], 0.345) if i < len(log) else ""
 
-        units = list(v.get("units") or [])
+        units = list(v.get("workers" if on_workers else "units") or [])
         for i, card in enumerate(self._cards):
             self._draw_card(i, card, units[i] if i < len(units) else None, chartered)
 
@@ -380,7 +405,9 @@ class FortCommandUI:
         elif not can_hire:
             caption = str(u.get("hire_reason", ""))
         else:
-            caption = ""
+            caption = str(u.get("note", ""))
+        good_news = bool(u.get("note")) and caption == u.get("note")
+        card["cap"].color = color.rgb32(*(_GREEN_BTN if good_news else _RED))
         card["cap"].text = fit_line(card["cap"], caption, _CARD_W - 0.010)
         show_btns = chartered and not locked
         card["hire"].show(show_btns)

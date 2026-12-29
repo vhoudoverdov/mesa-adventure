@@ -6362,7 +6362,10 @@ class MesaUrsinaApp:
 
     def _build_fort_view(self, site_id: str) -> dict | None:
         """Plain view model for `FortCommandUI` (all rules stay in `FrontierOutpostsSim` / `FortHoldings`)."""
-        from core.fort_garrison import CHARTER_MIN_CONTRIB, CITADEL_SPEC_BY_ID, CITADEL_SPECS, TROOP_SPECS, barracks_capacity
+        from core.fort_garrison import (
+            CHARTER_MIN_CONTRIB, CITADEL_SPEC_BY_ID, CITADEL_SPECS, TROOP_SPECS, WORKER_HOURS_PER_GOOD, WORKER_LOAD_QTY,
+            WORKER_SPECS, barracks_capacity, rich_good, worker_capacity,
+        )
         from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_SITE_BY_ID, is_far_site, outpost_tier_title
 
         fo = self.profile.emergence.frontier_outposts
@@ -6393,6 +6396,36 @@ class MesaUrsinaApp:
                 "max_count": spec.max_count,
                 "blurb": spec.blurb,
             })
+        workers = []
+        local_good = rich_good(site.primary_biome)
+        for wspec in WORKER_SPECS:
+            ok_hire, why_hire = fo.holdings.worker_hire_check(site.site_id, wspec.unit_id, ost.tier)
+            workers.append({
+                "unit_id": wspec.unit_id,
+                "name": wspec.name,
+                "count": hold.worker_count(wspec.unit_id) if hold is not None else 0,
+                "hire": hold.worker_hire_cost(wspec.unit_id) if hold is not None else wspec.hire_copper,
+                "wage": wspec.wage_copper,
+                "min_tier": wspec.min_tier,
+                "locked": ost.tier < wspec.min_tier,
+                "can_hire": ok_hire,
+                "hire_reason": why_hire,
+                "note": "Plentiful here: +25%" if wspec.good == local_good else "",
+            })
+        crew_info = [
+            f"Each worker gathers one good about every {int(WORKER_HOURS_PER_GOOD)}h. Every {WORKER_LOAD_QTY} goods go "
+            "into the fort as a supply load that speeds up its next tier.",
+            "More workers build faster, but each one costs more to hire and all of them draw weekly wages.",
+        ]
+        if hold is not None and hold.total_workers > 0:
+            stored = sum(hold.stores.values())
+            if ost.skirmish is not None:
+                crew_info.append("The crew is sheltering from the raid.")
+            elif ost.tier < 5:
+                crew_info.append(f"Building speed: x{1.0 + hold.worker_build_rate(site.primary_biome):.1f}   ·   "
+                                 f"In store: {stored:.1f} goods")
+            else:
+                crew_info.append(f"The Citadel is complete: supply loads now keep it secure.   ·   In store: {stored:.1f} goods")
         friendly = ost.stage in FRIENDLY_OUTPOST_STAGES and ost.skirmish is None
         can_bolster = friendly and fo.can_bolster(site.site_id)
         nxt = f" -> T{ost.tier + 1}" if ost.tier < 5 else ""
@@ -6448,6 +6481,10 @@ class MesaUrsinaApp:
             "campaign_label": campaign_label,
             "log": list(status["log"]),
             "units": units,
+            "workers": workers,
+            "worker_total": int(status["workers"]),
+            "worker_capacity": worker_capacity(ost.tier),
+            "crew_info": crew_info,
         }
 
     def _on_fort_action(self, kind: str, arg: str) -> None:
@@ -6467,6 +6504,10 @@ class MesaUrsinaApp:
             ok, msg = fo.hire_troop(sid, arg)
         elif kind == "dismiss":
             ok, msg = fo.holdings.dismiss(sid, arg)
+        elif kind == "hire_worker":
+            ok, msg = fo.hire_worker(sid, arg)
+        elif kind == "dismiss_worker":
+            ok, msg = fo.holdings.dismiss_worker(sid, arg)
         elif kind == "deposit":
             ok, msg = fo.holdings.deposit(sid, int(arg) if arg.isdigit() else cur.total_copper, cur)
         elif kind == "withdraw":
@@ -6642,7 +6683,7 @@ class MesaUrsinaApp:
             s = fo.charter_status(sid)
             forts.append({
                 "name": site.name, "tier": int(st.tier), "treasury": int(s["treasury"]), "wage_bill": int(s["wage_bill"]),
-                "troops": int(s["troops"]), "capacity": barracks_capacity(st.tier), "toll_per_day": int(s["toll_per_day"]),
+                "troops": int(s["troops"]), "workers": int(s["workers"]), "capacity": barracks_capacity(st.tier), "toll_per_day": int(s["toll_per_day"]),
                 "payday_hours": int(s["payday_hours"]),
             })
         trade = [{
