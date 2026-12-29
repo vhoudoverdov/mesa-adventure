@@ -71,9 +71,17 @@ def _obb_coplanar_violations(boxes: list, *, eps: float = 0.0059, check_same_col
 
     hits: list[tuple] = []
     for grp in buckets.values():
+        # Sorted by plane distance, then bulk-reject faces whose bounds do not meet: only near neighbours get the full test
+        grp.sort(key=lambda idx: faces[idx][3])
+        dist = np.array([faces[idx][3] for idx in grp])
+        lo = np.array([faces[idx][4].min(axis=0) for idx in grp]) - eps
+        hi = np.array([faces[idx][4].max(axis=0) for idx in grp]) + eps
+        ends = np.searchsorted(dist, dist + eps)
         for a in range(len(grp)):
             bi, rgbi, ni, di, ci = faces[grp[a]]
-            for b in range(a + 1, len(grp)):
+            near = slice(a + 1, int(ends[a]))
+            touching = np.all((lo[near] <= hi[a]) & (hi[near] >= lo[a]), axis=1)
+            for b in (np.flatnonzero(touching) + a + 1):
                 bj, rgbj, nj, dj, cj = faces[grp[b]]
                 if bi == bj:
                     continue
@@ -132,6 +140,47 @@ class FrontierOutpostsTests(unittest.TestCase):
                         0.05,
                         f"{site.site_id} ({stg}) blocks apron point {pt}",
                     )
+
+    def test_walled_forts_keep_the_yard_clear_and_let_walkers_through_the_gates(self) -> None:
+        from types import SimpleNamespace
+
+        from core.frontier_outposts_site import local_to_world
+        from core.frontier_skirmish import skirmish_staging_positions, troop_staging_positions
+        from core.steering import steer_step
+
+        wd = WorldData(seed=42)
+
+        def arrives(start: tuple[float, float], goal: tuple[float, float]) -> bool:
+            w = SimpleNamespace(x=start[0], z=start[1], y=wd.sample_ground(*start)[0])
+            for _ in range(600):
+                if math.hypot(goal[0] - w.x, goal[1] - w.z) < 1.0:
+                    return True
+                vx, vz = wd.fort_waypoint(w.x, w.z, *goal)
+                d = max(1e-3, math.hypot(vx - w.x, vz - w.z))
+                step = min(d, 0.15)
+                w.x, w.z = steer_step(w, wd, w.x + (vx - w.x) / d * step, w.z + (vz - w.z) / d * step, 0.05, 0.35)
+                w.y = wd.sample_ground(w.x, w.z)[0]
+            return False
+
+        for stage, tier in (("waystation", 3), ("thriving_post", 4), ("thriving_post", 5), ("raider_camp", 5)):
+            wd.set_frontier_outposts({s.site_id: (stage, "ironvein", tier) for s in OUTPOST_SITES})
+            for site in OUTPOST_SITES:
+                spots = [gather_world_pos(site), charter_world_pos(site), *raider_world_positions(site)]
+                spots += [p[:2] for p in (*troop_staging_positions(site, 4), *skirmish_staging_positions(site, 3))]
+                for x, z in spots:
+                    rx, rz = wd.resolve_collisions(x, z, player_radius=0.36)
+                    self.assertLess(math.hypot(rx - x, rz - z), 0.05, (site.site_id, stage, tier, x, z))
+            site = OUTPOST_SITES[0]
+            yard = gather_world_pos(site)
+            for side in (-6.6, 6.6):  # the side gates are shut: nothing can stand anywhere across the opening
+                for lz in (-3.5, -2.9, -2.2, -1.5, -0.9):
+                    x, z = local_to_world(site, side, lz)
+                    rx, rz = wd.resolve_collisions(x, z, player_radius=0.3)
+                    self.assertGreater(math.hypot(rx - x, rz - z), 0.3, (stage, tier, side, lz))
+            for lx, lz in ((0.0, -15.0), (15.0, 0.0), (-15.0, 3.0), (2.0, 15.0)):
+                outside = local_to_world(site, lx, lz)
+                self.assertTrue(arrives(outside, yard), (stage, tier, "in", lx, lz))
+                self.assertTrue(arrives(yard, outside), (stage, tier, "out", lx, lz))
 
     def test_no_fort_model_has_a_campfire(self) -> None:
         for stg in OUTPOST_STAGES:

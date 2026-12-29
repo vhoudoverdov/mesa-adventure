@@ -513,11 +513,13 @@ class FrontierSkirmishSession:
 
     @staticmethod
     def _move_sp_toward(sp: Any, tx: float, tz: float, spd: float, dt: float, world_data: Any) -> None:
-        dx, dz = tx - sp.x, tz - sp.z
-        dist = math.hypot(dx, dz)
-        if dist < 0.05:
+        if math.hypot(tx - sp.x, tz - sp.z) < 0.05:
             sp.speed_ratio = 0.0
             return
+        if hasattr(world_data, "fort_waypoint"):    # walk out by the gate, not into the wall
+            tx, tz = world_data.fort_waypoint(sp.x, sp.z, tx, tz)
+        dx, dz = tx - sp.x, tz - sp.z
+        dist = max(1e-3, math.hypot(dx, dz))
         step_d = min(dist, spd * dt)
         nx = sp.x + (dx / dist) * step_d
         nz = sp.z + (dz / dist) * step_d

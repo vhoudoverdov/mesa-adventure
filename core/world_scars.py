@@ -3,7 +3,7 @@
 Tracks temporary, sim-driven physical marks on the world that scene/ecology systems can query
 without adding per-frame GPU overhead:
   - 24-hour battlefields where a World Boss party won or was wiped out, and 18-hour wrecks where a Trade Caravan
-    was ambushed (drawn by `world/living_marks_visuals.py`, with rain and puddles from `WeatherFrontsSim`)
+    was ambushed (drawn by `world/living_marks_visuals.py`, with rain from `WeatherFrontsSim`)
   - `thin_out_nodes`: over-harvested herb and mineral pools lose a share of their nodes until they recover
 
 Persisted by `EmergenceManager` under `"world_scars"`.

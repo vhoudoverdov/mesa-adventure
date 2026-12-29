@@ -1,7 +1,7 @@
-"""What the living-world sims leave on the ground of the realm: rain, puddles, battlefields and festival garlands.
+"""What the living-world sims leave on the ground of the realm: rain, battlefields and festival garlands.
 
 Drives nothing itself. `LivingMarksVisual.sync` reads `core.world_scars`, `core.festivals` and `core.weather_fronts`;
-rain and puddles follow the player. Props are pure box specs (`*_boxes()`), so headless tests can check them for
+the rain follows the player. Props are pure box specs (`*_boxes()`), so headless tests can check them for
 coplanar faces. All of it is unloaded when unused: no lights, one or two batched meshes per mark.
 """
 from __future__ import annotations
@@ -127,48 +127,6 @@ def scar_clusters(kind: str) -> tuple[Cluster, ...]:
     return tuple(out)
 
 
-# --- puddles ----------------------------------------------------------------------------------------------------
-PUDDLE_CELL = 4.5
-PUDDLE_RANGE = 30.0
-PUDDLE_POOL = 40
-_DRY_BIOMES = frozenset({"alpine", "taiga"})  # what falls there stays snow
-
-
-def puddle_site(ix: int, iz: int) -> tuple[float, float, float, float, float]:
-    """`(x, z, size, yaw, soak it needs)` for one grid cell: each hollow always fills at the same wetness."""
-    r = zlib.crc32(f"puddle|{ix}|{iz}".encode())
-    u = [((r >> s) & 0xFF) / 255.0 for s in (0, 8, 16, 24)]
-    return (
-        (ix + 0.15 + 0.7 * u[0]) * PUDDLE_CELL, (iz + 0.15 + 0.7 * u[1]) * PUDDLE_CELL,
-        0.55 + 0.75 * u[2], 360.0 * u[3], 0.12 + 0.75 * ((r >> 5) & 0xFF) / 255.0,
-    )
-
-
-def puddles_near(
-    px: float, pz: float, soak_at: Callable[[float, float], float], is_flat: Callable[[float, float, float], bool],
-) -> list[tuple[float, float, float, float]]:
-    """`(x, z, size, yaw)` of the puddles standing within `PUDDLE_RANGE` of the player, nearest first."""
-    if farshore.is_far(px):
-        return []
-    n = int(PUDDLE_RANGE // PUDDLE_CELL) + 1
-    cx, cz = math.floor(px / PUDDLE_CELL), math.floor(pz / PUDDLE_CELL)
-    found: list[tuple[float, float, float, float, float]] = []
-    for ix in range(cx - n, cx + n + 1):
-        for iz in range(cz - n, cz + n + 1):
-            x, z, size, yaw, need = puddle_site(ix, iz)
-            d2 = (x - px) ** 2 + (z - pz) ** 2
-            if d2 > PUDDLE_RANGE * PUDDLE_RANGE:
-                continue
-            soak = soak_at(x, z)
-            if soak <= need:
-                continue
-            size *= 0.6 + 0.4 * min(1.0, (soak - need) / 0.25)
-            if is_flat(x, z, size):
-                found.append((d2, x, z, size, yaw))
-    found.sort()
-    return [(x, z, s, yaw) for _d, x, z, s, yaw in found[:PUDDLE_POOL]]
-
-
 # --- rain -------------------------------------------------------------------------------------------------------
 RAIN_MIN_STRENGTH = 0.15   # the same threshold at which a storm soaks the ground (`core/weather_fronts.py`)
 RAIN_LAYERS = 3            # each adds drops as the storm strengthens
@@ -194,9 +152,6 @@ class LivingMarksVisual:
         self._scars: dict[str, tuple[Any, float, float]] = {}
         self._garlands: list[tuple[Any, float, float]] = []
         self._festival = ""
-        self._puddles: list[Any] = []
-        self._puddle_key: tuple | None = None
-        self._flat_cache: dict[tuple[float, float], bool] = {}
         self._rain: list[Any] = []
         self._rain_on = 0
         self._timer = 0.0
@@ -249,57 +204,6 @@ class LivingMarksVisual:
                 ]
 
     # --- weather ----------------------------------------------------------------------------------------------
-    def _is_flat_dry(self, x: float, z: float, size: float) -> bool:
-        key = (round(x, 2), round(z, 2))
-        hit = self._flat_cache.get(key)
-        if hit is None:
-            hs = [float(self._height(x + dx, z + dz)) for dx, dz in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
-            gy, wet = self._world.sample_ground(x, z)
-            qx, qz = self._world.resolve_collisions(x, z, player_radius=0.9)
-            hit = max(hs) - min(hs) < 0.09 and not wet and abs(gy - hs[0]) < 0.03 and math.hypot(qx - x, qz - z) < 1e-3
-            if len(self._flat_cache) > 4000:
-                self._flat_cache.clear()
-            self._flat_cache[key] = hit
-        return hit
-
-    def _sync_puddles(self, px: float, pz: float, fronts: Any) -> None:
-        from ursina import Entity, Mesh, Vec3, color
-        from ursina.shaders import unlit_shader
-        from world.overworld_data import dominant_biome
-
-        soak = fronts.rain_soak
-        key = (int(px // 4), int(pz // 4), tuple(round(v, 1) for v in soak.values()))
-        if key == self._puddle_key:
-            return
-        self._puddle_key = key
-        if max(soak.values(), default=0.0) <= 0.12:
-            spots = []
-        else:
-            def soak_at(x: float, z: float) -> float:
-                biome = dominant_biome(x, z)
-                return 0.0 if biome in _DRY_BIOMES else float(soak.get(biome, 0.0))
-
-            spots = puddles_near(px, pz, soak_at, self._is_flat_dry)
-        while len(self._puddles) < len(spots):
-            k = len(self._puddles) % 3
-            rim = [
-                Vec3(math.cos(a) * r, 0.0, math.sin(a) * r * 0.72)
-                for a, r in ((math.tau * i / 9, 1.0 - 0.24 * ((i * (k + 2)) % 4) / 3.0) for i in range(9))
-            ]
-            verts = [Vec3(0, 0, 0), *rim]
-            tris = [t for i in range(9) for t in (0, 1 + (i + 1) % 9, 1 + i)]
-            self._puddles.append(Entity(
-                parent=self._parent, model=Mesh(vertices=verts, triangles=tris), color=color.rgba32(96, 128, 158, 150),
-                shader=unlit_shader, unlit=True, double_sided=True, enabled=False,
-            ))
-        for i, ent in enumerate(self._puddles):
-            ent.enabled = i < len(spots)
-            if ent.enabled:
-                x, z, size, yaw = spots[i]
-                ent.position = (x, float(self._height(x, z)) + 0.05, z)
-                ent.rotation_y = yaw
-                ent.scale = (size, 1.0, size)
-
     def _make_rain(self) -> None:
         """Each layer is one mesh of falling streaks, two heights tall, scrolled down and wrapped."""
         from ursina import Entity, Mesh, Vec3, color
@@ -325,7 +229,7 @@ class LivingMarksVisual:
         self, dt: float, time_s: float, px: float, pz: float, *, scars: Iterable[Any], festival_id: str,
         fronts: Any, snowing: bool, cull_r: float = 74.0,
     ) -> None:
-        """Per-frame: scroll the rain. Twice a second: rebuild changed props, cull them and refill the puddles."""
+        """Per-frame: scroll the rain. Twice a second: rebuild changed props and cull them."""
         self._timer -= dt
         if self._timer <= 0.0:
             self._timer = 0.5
@@ -334,7 +238,6 @@ class LivingMarksVisual:
                 near = (x - px) ** 2 + (z - pz) ** 2 <= cull_r * cull_r
                 if root.enabled != near:
                     root.enabled = near
-            self._sync_puddles(px, pz, fronts)
             storm = 0.0 if snowing or farshore.is_far(px) else fronts.front_strength_at(px, pz, "storm")
             self._rain_on = rain_layers(storm)
             if self._rain_on and not self._rain:

@@ -20,7 +20,8 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
-from core.frontier_outposts_site import ALL_OUTPOST_SITES, stage_collider_boxes
+from core.fort_paths import fort_paths_for
+from core.frontier_outposts_site import ALL_OUTPOST_SITES, OUTPOST_SITE_BY_ID, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
 from world import farshore_data as farshore
@@ -812,6 +813,13 @@ def _landform_height(x: np.ndarray | float, z: np.ndarray | float):
     tv_back_r = np.hypot((x - tvx) / 10.5, (z - (tvz + 6.2)) / 6.2)
     tv_blend = np.maximum(tv_blend, np.exp(-np.clip(tv_back_r, 0.0, 4.0) ** 3.2))
     leveled = leveled * (1.0 - tv_blend) + 2.55 * tv_blend
+    # Cut a level shelf into the mountainside for the dwarven frontier fort: flat under the walls and drawbridge,
+    # then an even slope back up to the old ground
+    fort = OUTPOST_SITE_BY_ID["dwarven_approach"]
+    out = np.hypot(np.maximum(np.abs(x - fort.x) - 9.5, 0.0), np.maximum(np.abs(z - fort.z) - 11.5, 0.0))
+    t = np.clip(out / 11.0, 0.0, 1.0)
+    shelf = 1.0 - t * t * (3.0 - 2.0 * t)
+    leveled = leveled * (1.0 - shelf) + 3.55 * shelf
     # Raise a dry, level plot out of the western fen for Gallowmere Cemetery
     grave_blend = cemetery_blend(x, z)
     return leveled * (1.0 - grave_blend) + CEMETERY_GROUND_Y * grave_blend
@@ -2195,6 +2203,16 @@ class WorldData:
             for bspec in stage_collider_boxes(site, stg, tier):
                 boxes.append(self.add_box_collider(*bspec))
         self._frontier_outpost_boxes = boxes
+        routes = (fort_paths_for(site, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES)
+        self._fort_paths = [r for r in routes if r is not None]
+
+    def fort_waypoint(self, x: float, z: float, tx: float, tz: float) -> tuple[float, float]:
+        """Where to walk first to get to `(tx, tz)`: a gate or corner when a fort's wall is in the way, else the target."""
+        for paths in getattr(self, "_fort_paths", ()):
+            wp = paths.waypoint(x, z, tx, tz)
+            if wp is not None:
+                return wp
+        return tx, tz
 
     def is_near_garden_gate(self, px: float, pz: float) -> bool:
         return near_garden_gate(px, pz)
