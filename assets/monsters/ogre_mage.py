@@ -138,6 +138,12 @@ class OgreMage(Humanoid):
         self.attack_swing_timer = 0.42
         return buffed
 
+    def reroute_wander(self, world, near: float = 1.2) -> None:
+        if self._wander_goal is not None:
+            self._wander_x, self._wander_z = self._wander_goal
+        super().reroute_wander(world, near)
+        self._wander_goal = (self._wander_x, self._wander_z)
+
     def update_ai(
         self,
         dt: float,
@@ -246,7 +252,7 @@ class OgreMage(Humanoid):
 
         cand_x = self.x + self.vx * dt
         cand_z = self.z + self.vz * dt
-        cand_x, cand_z = world.resolve_collisions(cand_x, cand_z, player_radius=self.collision_radius)
+        cand_x, cand_z = self.steer(world, cand_x, cand_z, dt)
         gy, in_water = world.sample_ground(cand_x, cand_z)
         gy = self.water_surface_y(world, cand_x, cand_z, gy, in_water)
         if self.is_water_blocked(world, gy, in_water):

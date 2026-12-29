@@ -21,6 +21,7 @@ from core.dialogue_grammar import (
     generate_dialogue,
     is_economy_dialogue,
 )
+from core.steering import face_detour, nav_of, steer_step
 from world.overworld_data import (
     ALPINE_CENTER,
     BADLANDS_CENTER,
@@ -1295,10 +1296,10 @@ class MMOSimulator:
         if not skip_current and fo is not None and self.rng.random() < 0.22:
             near_posts = fo.established_sites_near(sp.x, sp.z, radius=55.0)
             if near_posts:
-                from core.frontier_outposts_site import campfire_world_pos
+                from core.frontier_outposts_site import gather_world_pos
 
                 chosen_post = self.rng.choice(near_posts)
-                fx, fz = campfire_world_pos(chosen_post)
+                fx, fz = gather_world_pos(chosen_post)
                 ang = self.rng.uniform(0.0, math.tau)
                 tx, tz = self._snap_to_clear_ground(fx + math.cos(ang) * 2.1, fz + math.sin(ang) * 2.1, radius=0.35)
                 sp.state = "roam"
@@ -1913,13 +1914,12 @@ class MMOSimulator:
                 rd = math.hypot(rdx, rdz)
                 if rd > 1.2:
                     step = min(WORLD_EVENT_RETREAT_SPEED * dt, rd)
-                    nx, nz = self.world.resolve_collisions(
-                        sp.x + rdx / rd * step, sp.z + rdz / rd * step, player_radius=0.35
-                    )
+                    nx, nz = steer_step(sp, self.world, sp.x + rdx / rd * step, sp.z + rdz / rd * step, dt, 0.35)
                     sp.x, sp.z = nx, nz
                     sp.y = sp.ground_y = self.world.sample_ground(nx, nz)[0]
                     sp.facing_deg = math.degrees(math.atan2(rdx, rdz))
-                    sp.speed_ratio = 1.0
+                    face_detour(sp)
+                    sp.speed_ratio = nav_of(sp).pace
                     sp.walk_phase += dt * 8.5
                 else:
                     sp.facing_deg = math.degrees(math.atan2(bx - sp.x, bz - sp.z))
@@ -1941,13 +1941,12 @@ class MMOSimulator:
                 step = min(WORLD_EVENT_CHARGE_SPEED * dt, max(sd, bd - ring_r))
                 mx_d, mz_d, md = (sdx, sdz, sd) if sd > 1e-4 else (bx - sp.x, bz - sp.z, bd)
                 if md > 1e-4:
-                    nx, nz = self.world.resolve_collisions(
-                        sp.x + mx_d / md * step, sp.z + mz_d / md * step, player_radius=0.35
-                    )
+                    nx, nz = steer_step(sp, self.world, sp.x + mx_d / md * step, sp.z + mz_d / md * step, dt, 0.35)
                     sp.x, sp.z = nx, nz
                     sp.y = sp.ground_y = self.world.sample_ground(nx, nz)[0]
                     sp.facing_deg = math.degrees(math.atan2(mx_d, mz_d))
-                sp.speed_ratio = 1.0
+                    face_detour(sp)
+                sp.speed_ratio = nav_of(sp).pace
                 sp.walk_phase += dt * 9.5
                 sp.fight_swing = False
                 sp.skirmish_timer = 0.0
@@ -2028,12 +2027,11 @@ class MMOSimulator:
             sp.facing_deg = math.degrees(math.atan2(dx, dz))
             if foe_d > SKIRMISH_RANGE:
                 step = min(SKIRMISH_SPEED * dt, foe_d - SKIRMISH_RANGE * 0.9)
-                nx, nz = self.world.resolve_collisions(
-                    sp.x + dx / foe_d * step, sp.z + dz / foe_d * step, player_radius=0.35
-                )
+                nx, nz = steer_step(sp, self.world, sp.x + dx / foe_d * step, sp.z + dz / foe_d * step, dt, 0.35)
+                face_detour(sp)
                 sp.x, sp.z = nx, nz
                 sp.y = sp.ground_y = self.world.sample_ground(nx, nz)[0]
-                sp.speed_ratio = 1.0
+                sp.speed_ratio = nav_of(sp).pace
                 sp.walk_phase += dt * 9.0
                 sp.fight_swing = False
                 continue

@@ -6,6 +6,7 @@ import random
 
 from assets.magic import ArchmageStop, MagicAttack, SpellSlot
 from assets.monsters.base import Fiend, Monster, _wrap_deg
+from core.steering import nav_of
 
 
 class MachineElf(Fiend):
@@ -230,8 +231,8 @@ class MachineElf(Fiend):
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        rx, rz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
-        if self.engaged and math.hypot(rx - nx, rz - nz) > 0.03:
+        rx, rz = self.steer(world, nx, nz, dt)
+        if self.engaged and not nav_of(self).is_detouring and math.hypot(rx - nx, rz - nz) > 0.03:
             self._strafe_sign *= -1.0
         gy, _ = world.sample_ground(rx, rz)
         if abs(gy - self.y) > 0.95:
@@ -241,7 +242,7 @@ class MachineElf(Fiend):
             gy = world.sample_ground(rx, rz)[0]
 
         self.x, self.y, self.z = rx, gy, rz
-        h_spd = math.hypot(self.vx, self.vz)
+        h_spd = math.hypot(self.vx, self.vz) * nav_of(self).pace
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))
         if h_spd > 0.15:
             self.walk_phase += dt * (5.5 + h_spd * 1.8)

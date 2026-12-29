@@ -5,6 +5,7 @@ import math
 
 from assets.magic import MagicProjectile
 from assets.monsters.base import Humanoid, _wrap_deg
+from core.steering import nav_of
 
 
 class KeepSapper(Humanoid):
@@ -163,18 +164,18 @@ class KeepSapper(Humanoid):
             inv_d = 1.0 / max(1e-4, dist_p)
             nx = self.x + dx * inv_d * spd * dt
             nz = self.z + dz * inv_d * spd * dt
-            self.x, self.z = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+            self.x, self.z = self.steer(world, nx, nz, dt)
             self.y = world.sample_ground(self.x, self.z)[0]
-            self.speed_ratio = 0.85
+            self.speed_ratio = 0.85 * nav_of(self).pace
             self.walk_phase += dt * 5.8
         elif dist_p < self.BOMB_MIN_RANGE:
             # Too close to throw safely: scurry back slightly
             inv_d = 1.0 / max(1e-4, dist_p)
             nx = self.x - dx * inv_d * spd * dt
             nz = self.z - dz * inv_d * spd * dt
-            self.x, self.z = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+            self.x, self.z = self.steer(world, nx, nz, dt)
             self.y = world.sample_ground(self.x, self.z)[0]
-            self.speed_ratio = 0.75
+            self.speed_ratio = 0.75 * nav_of(self).pace
             self.walk_phase += dt * 5.5
         else:
             self.speed_ratio = 0.15

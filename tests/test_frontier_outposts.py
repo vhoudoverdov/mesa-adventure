@@ -17,7 +17,7 @@ from core.frontier_outposts_site import (
     OUTPOST_SITES,
     OUTPOST_SPAWN_ID_PREFIX,
     OUTPOST_STAGES,
-    campfire_world_pos,
+    gather_world_pos,
     charter_world_pos,
     in_outpost_clearing,
     is_outpost_monster,
@@ -122,16 +122,22 @@ class FrontierOutpostsTests(unittest.TestCase):
             for lm in wd.landmarks:
                 self.assertGreater(math.hypot(site.x - lm.x, site.z - lm.z), 16.0, f"{site.site_id} overlaps {lm.id}")
 
-            # Verify campfire, charter post, and raider slots remain walkable across every stage collider layout
+            # Verify gathering spot, charter post, and raider slots remain walkable across every stage collider layout
             for stg in OUTPOST_STAGES:
                 wd.set_frontier_outposts({s.site_id: (stg, "ironvein") for s in OUTPOST_SITES})
-                for pt in (campfire_world_pos(site), charter_world_pos(site), *raider_world_positions(site)):
+                for pt in (gather_world_pos(site), charter_world_pos(site), *raider_world_positions(site)):
                     rx, rz = wd.resolve_collisions(pt[0], pt[1], player_radius=0.36)
                     self.assertLess(
                         math.hypot(rx - pt[0], rz - pt[1]),
                         0.05,
                         f"{site.site_id} ({stg}) blocks apron point {pt}",
                     )
+
+    def test_no_fort_model_has_a_campfire(self) -> None:
+        for stg in OUTPOST_STAGES:
+            for tier in range(1, 6):
+                at_fire = [b for b in outpost_stage_boxes(stg, "ironvein", tier) if b[0][0] == -1.65 and b[0][2] == -1.95]
+                self.assertEqual(at_fire, [], (stg, tier))
 
     def test_all_stage_and_guild_3d_models_have_zero_coplanar_faces(self) -> None:
         combos: list[tuple[str, str]] = [("raider_camp", ""), ("bivouac", "")]
@@ -213,12 +219,12 @@ class FrontierOutpostsTests(unittest.TestCase):
         m_live = spawn_monster("goblin", f"{OUTPOST_SPAWN_ID_PREFIX}badlands_pass~1~1", -80.0, 18.0, y=1.3, level=99)
         self.assertIsNone(local_level_band([m_live], -80.0, 18.0, radius=20.0))
 
-        # 2. Overrun post hides campfire, raises caravan risk, and reclaims into a friendly bivouac
+        # 2. Overrun post raises caravan risk, and reclaims into a friendly bivouac
         bp = next(s for s in OUTPOST_SITES if s.site_id == "badlands_pass")
         self.assertEqual(fo.state_for("badlands_pass").stage, "raider_camp")
         self.assertGreater(fo.caravan_risk_multiplier("mesa_ore"), 1.0)
-        wd.set_frontier_outposts(fo.visual_snapshot(), fo.active_campfires(sample_terrain_height))
-        fx, fz = campfire_world_pos(bp)
+        wd.set_frontier_outposts(fo.visual_snapshot())
+        fx, fz = gather_world_pos(bp)
         self.assertIsNone(wd.find_nearby_campfire(fx, fz, radius=2.2))
 
         cx, cz = charter_world_pos(bp)
@@ -238,8 +244,8 @@ class FrontierOutpostsTests(unittest.TestCase):
         line = fo.note_player_reclaimed("badlands_pass")
         self.assertIsNotNone(line)
         self.assertEqual(fo.state_for("badlands_pass").stage, "bivouac")
-        wd.set_frontier_outposts(fo.visual_snapshot(), fo.active_campfires(sample_terrain_height))
-        self.assertIsNotNone(wd.find_nearby_campfire(fx, fz, radius=2.2))
+        wd.set_frontier_outposts(fo.visual_snapshot())
+        self.assertIsNone(wd.find_nearby_campfire(fx, fz, radius=2.2))  # forts have no campfire
 
         # 3. Bolstering consumes raw ore/herbs (zero coin minted) and promotes bivouac -> waystation -> thriving_post
         inv = Inventory()

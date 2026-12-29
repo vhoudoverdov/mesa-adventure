@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 from assets.monsters.base import Fiend, _wrap_deg
+from core.steering import nav_of
 
 
 class SootImp(Fiend):
@@ -193,7 +194,7 @@ class SootImp(Fiend):
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        nx, nz = self.steer(world, nx, nz, dt)
         gy, in_water = world.sample_ground(nx, nz)
         gy = self.water_surface_y(world, nx, nz, gy, in_water)
         if not self.is_water_blocked(world, gy, in_water):
@@ -205,7 +206,7 @@ class SootImp(Fiend):
             if not self.engaged:
                 self._wander_x, self._wander_z = self.x, self.z  # give up on that spot and pick another
 
-        h_spd = math.hypot(self.vx, self.vz)
+        h_spd = math.hypot(self.vx, self.vz) * nav_of(self).pace
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))
         if h_spd > 0.15:
             self.walk_phase += dt * (6.8 + h_spd * 2.2)

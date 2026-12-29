@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.frontier_outposts_site import OutpostSiteSpec, local_to_world
+from core.steering import WalkerNav, face_detour, nav_of, steer_step
 
 _RANGED_SUBTYPES: frozenset[str] = frozenset({"bow", "crossbow", "slingshot"})
 _CASTER_BOLT_RGBS: tuple[tuple[int, int, int], ...] = (
@@ -139,6 +140,7 @@ class FrontierSkirmishSession:
         self.raiders: list[Any] = list(raiders)
         self.combatants: list[SkirmishCombatant] = []
         self.projectiles: list[SkirmishProjectile] = []
+        self._raider_navs: dict[str, WalkerNav] = {}  # apart from the raiders' own AI, which also moves them
         self._raider_cds: dict[str, float] = {str(getattr(r, "id", i)): 0.4 + 0.25 * i for i, r in enumerate(self.raiders)}
         self._next_proj_id: int = 1
         self.player_helped: bool = False
@@ -374,7 +376,8 @@ class FrontierSkirmishSession:
                 if step_d > 1e-4:
                     nx = r.x + (dx / dist) * step_d
                     nz = r.z + (dz / dist) * step_d
-                    nx, nz = world_data.resolve_collisions(nx, nz, player_radius=float(getattr(r, "collision_radius", 0.55)))
+                    nx, nz = steer_step(r, world_data, nx, nz, dt, float(getattr(r, "collision_radius", 0.55)),
+                                        nav=self._raider_navs.setdefault(rid, WalkerNav()))
                     gy, in_w = world_data.sample_ground(nx, nz)
                     if not in_w:
                         r.x, r.y, r.z = nx, gy, nz
@@ -518,13 +521,14 @@ class FrontierSkirmishSession:
         step_d = min(dist, spd * dt)
         nx = sp.x + (dx / dist) * step_d
         nz = sp.z + (dz / dist) * step_d
-        nx, nz = world_data.resolve_collisions(nx, nz, player_radius=0.35)
+        nx, nz = steer_step(sp, world_data, nx, nz, dt, 0.35)
         gy, in_w = world_data.sample_ground(nx, nz)
         if not in_w:
             sp.x, sp.y, sp.z = nx, gy, nz
             sp.ground_y = gy
         sp.facing_deg = math.degrees(math.atan2(dx, dz))
-        sp.speed_ratio = min(1.0, spd / 3.8)
+        face_detour(sp)
+        sp.speed_ratio = min(1.0, spd / 3.8) * nav_of(sp).pace
         sp.walk_phase += dt * spd * 2.6
 
 

@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 
 from assets.magic import MagicProjectile
 from core.status_effects import FRAILTY_DAMAGE_BONUS, SLEEP_WAKE_BONUS
+from core.steering import clear_distance, face_detour, nav_of, steer_step
 
 SUMMON_MATERIALIZE_DURATION: float = 0.50
 SUMMON_DISSIPATE_DURATION: float = 0.50
@@ -1320,6 +1321,47 @@ class Monster(ABC):
                 return tx, tz
         return self.x, self.z
 
+    def steer(self, world, nx: float, nz: float, dt: float) -> tuple[float, float]:
+        """Collision-resolved step toward `(nx, nz)` that never keeps pushing at an obstacle (`core/steering.py`).
+
+        A fighter is led round whatever is in its way; a stroller gives up on that spot and goes somewhere else.
+        Use this instead of `world.resolve_collisions` for every walking step in `update_ai`.
+        """
+        nav = nav_of(self)
+        if self.flee_timer > 0.0 and not self.engaged:  # `step_flee_with_corner_guard` handles walls while bolting
+            nav.pace = 1.0
+            if hasattr(type(world), "resolve_collisions_3d"):
+                return world.resolve_collisions_3d(nx, nz, self.y, player_radius=self.collision_radius)
+            return world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        x, z = steer_step(self, world, nx, nz, dt, self.collision_radius, detour=self.engaged)
+        if self.engaged:
+            if math.cos(math.radians(nav.wish_deg - self.facing_deg)) > 0.3:  # not while backing away
+                face_detour(self)
+        elif nav.stuck:
+            self.reroute_wander(world)
+        return x, z
+
+    def reroute_wander(self, world, near: float = 1.2) -> None:
+        """Give up on an unreachable stroll target: turn back or aside along open ground, staying near home."""
+        back = math.atan2(self.x - self._wander_x, self.z - self._wander_z)
+        best, best_home = None, 1e9
+        for _ in range(12):
+            ang = back + math.radians(self._rng.uniform(-115.0, 115.0))
+            ux, uz = math.sin(ang), math.cos(ang)
+            room = clear_distance(self, world, ux, uz, self._rng.uniform(near, max(near, 3.6)), self.collision_radius)
+            if room < near * 0.6:
+                continue
+            tx, tz = self.x + ux * room, self.z + uz * room
+            home_d = math.hypot(tx - self.home_x, tz - self.home_z)
+            if home_d < best_home:
+                best, best_home = (tx, tz), home_d
+            if home_d <= self.wander_reach:
+                break
+        if best is None:  # boxed in: stand still a while before trying again
+            best = (self.x, self.z)
+            self._wander_wait = max(self._wander_wait, self._rng.uniform(2.0, 4.0))
+        self._wander_x, self._wander_z = best
+
     def water_speed_multiplier(self, world, x: float, z: float) -> float:
         """Ground-speed factor applied to every monster movement step.
 
@@ -1528,10 +1570,7 @@ class Monster(ABC):
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        if hasattr(type(world), "resolve_collisions_3d"):
-            nx, nz = world.resolve_collisions_3d(nx, nz, self.y, player_radius=self.collision_radius)
-        else:
-            nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        nx, nz = self.steer(world, nx, nz, dt)
         if hasattr(type(world), "sample_ground_3d"):
             gy, in_water = world.sample_ground_3d(nx, nz, self.y)
         else:
@@ -1550,7 +1589,7 @@ class Monster(ABC):
                 self._wander_x, self._wander_z = self.home_x, self.home_z
 
         self.x, self.y, self.z = nx, gy, nz
-        h_spd = math.hypot(self.vx, self.vz)
+        h_spd = math.hypot(self.vx, self.vz) * nav_of(self).pace
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))
         if h_spd > 0.2:
             self.walk_phase = (self.walk_phase + dt * (4.5 + h_spd * 1.65)) % math.tau
@@ -1634,7 +1673,11 @@ class Monster(ABC):
                 w_mult = self.water_speed_multiplier(world, self.x, self.z)
                 nx = self.x + step_x * w_mult
                 nz = self.z + step_z * w_mult
-                nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                if self._follow_catching_up:
+                    nx, nz = steer_step(self, world, nx, nz, dt, self.collision_radius)
+                    face_detour(self)
+                else:
+                    nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
                 gy, in_water = world.sample_ground(nx, nz)
                 gy = self.water_surface_y(world, nx, nz, gy, in_water)
                 if not self.is_water_blocked(world, gy, in_water) and abs(gy - self.y) <= 0.95:

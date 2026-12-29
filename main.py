@@ -6087,13 +6087,10 @@ class MesaUrsinaApp:
         self.world_scene.sync_card_tournament_banner(tourney.phase in ("registering", "active", "cooldown"))
 
     def _sync_frontier_outposts(self) -> None:
-        """Keep the 6 roadside frontier outposts' 3D architecture, colliders, and hearth campfires in sync."""
-        from world.overworld_data import sample_terrain_height
-
+        """Keep the 6 roadside frontier outposts' 3D architecture and colliders in sync."""
         fo = self.profile.emergence.frontier_outposts
         snap = fo.visual_snapshot()
-        fires = fo.active_campfires(sample_terrain_height)
-        self.world_data.set_frontier_outposts(snap, fires)
+        self.world_data.set_frontier_outposts(snap)
         self.world_scene.sync_frontier_outposts(snap)
 
     def _handle_frontier_outpost_prop(self, site_id: str) -> None:

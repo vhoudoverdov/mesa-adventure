@@ -135,7 +135,7 @@ class SeaHag(Humanoid):
                 spd = self.move_speed * self.water_speed_multiplier(world, self.x, self.z)
                 nx = self.x + (dx / dist_p) * move_dir * spd * dt
                 nz = self.z + (dz / dist_p) * move_dir * spd * dt
-                nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                nx, nz = self.steer(world, nx, nz, dt)
                 self.x, self.z = nx, nz
                 self.y = world.sample_ground(self.x, self.z)[0]
             return 0

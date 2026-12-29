@@ -2,6 +2,7 @@
 
   * retaliate   shot from the longest player bow range, it closes in or attacks (no free kills from outside its leash).
   * stuck       with a boulder squarely in the way it still gets to the player.
+  * treadmill   strolling toward a spot inside a boulder, it gives up instead of walking on the spot (every species).
   * leash       once the player is long gone it stops chasing and stays near home.
 
 Critters and species that never fight are exempt from `retaliate` and `stuck`.
@@ -17,7 +18,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from tools.qa.common import Finding, main_for
-from tools.qa.harness import FlatWorld, controller, creature, simulate
+from tools.qa.harness import DT, FlatWorld, controller, creature, simulate
 
 from assets.items import ITEM_CATALOG
 from assets.monsters import MONSTER_TYPES
@@ -96,6 +97,25 @@ def check_stuck(species, seconds: float) -> list[Finding]:
     return out
 
 
+def check_treadmill(species, seconds: float) -> list[Finding]:
+    """Idle walkers must never keep their legs going against something solid."""
+    out = []
+    world = BoulderWorld(0.0, 4.0, 1.9)
+    for sp in species:
+        m = creature(sp, 0.0, 7.0)
+        m._wander_x, m._wander_z = 0.0, 4.2
+        trail, run, worst = [], 0, 0
+        for _ in range(int(seconds / DT)):
+            m.update_ai(DT, 900.0, 900.0, world, player_alive=False)
+            trail.append((m.x, m.z))
+            still = len(trail) > 20 and math.dist(trail[-1], trail[-21]) < 0.12
+            run = run + 1 if still and m.speed_ratio > 0.12 else 0
+            worst = max(worst, run)
+        if worst * DT > 1.0:
+            out.append(Finding(AUDIT, "treadmill", sp, f"walked on the spot for {worst * DT:.1f}s against a boulder"))
+    return out
+
+
 def check_leash(species, seconds: float) -> list[Finding]:
     out = []
     for sp in species:
@@ -117,6 +137,7 @@ def run(quick: bool = False) -> list[Finding]:
     species = sorted(MONSTER_TYPES)
     return (check_retaliate(species, longest_bow_range(), 15.0 if quick else 40.0)
             + check_stuck(species, 20.0 if quick else 40.0)
+            + check_treadmill(species, 15.0 if quick else 30.0)
             + check_leash(species, 8.0 if quick else 20.0))
 
 
