@@ -24,6 +24,27 @@ class TestFenceAccess(unittest.TestCase):
         for t in (6.0, 9.0, 12.0, 17.99):
             self.assertFalse(bm.is_night(t), t)
 
+    def test_vex_halves_the_door_fee(self) -> None:
+        from assets.monsters.mercenary import create_mercenary
+
+        vex = create_mercenary("merc_rogue", "vex", 0.0, 0.0)
+        self.assertTrue(bm.knows_the_crew(vex))
+        self.assertFalse(bm.knows_the_crew(None))  # nobody hired, or away on an errand
+        self.assertFalse(bm.knows_the_crew(create_mercenary("merc_barbarian", "torvald", 0.0, 0.0)))
+        vex.hp = 0
+        self.assertFalse(bm.knows_the_crew(vex))
+
+        self.assertEqual(bm.door_fee_copper(), bm.FENCE_FEE_COPPER)
+        self.assertEqual(bm.door_fee_copper(with_vex=True), bm.FENCE_FEE_COPPER // 2)
+        trusted = SimpleNamespace(fence_fee_multiplier=lambda: 0.5)  # stacks with Greenwood standing
+        self.assertEqual(bm.door_fee_copper(trusted, with_vex=True), bm.door_fee_copper(trusted) // 2)
+
+        text = bm.vex_fee_text(45, 90)
+        for thief in bm.THIEVES:
+            self.assertIn(thief.name, text)
+        for bit in ("Vex", "exception", "Half", "45c", "90c"):
+            self.assertIn(bit, text)
+
     def test_fee_pass_lasts_until_dawn(self) -> None:
         sim = bm.BlackMarketSim()
         self.assertFalse(sim.has_pass())

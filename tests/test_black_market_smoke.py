@@ -67,6 +67,29 @@ class TestBlackMarketSmoke(unittest.TestCase):
             self.assertFalse(game.fence_fee_ui.is_open)
             self.assertTrue(game.explorer_trade_ui.is_open)
             game.explorer_trade_ui.close()
+
+            # On another night Vex is along: the thieves say so, and charge half.
+            from assets.monsters.mercenary import create_mercenary
+
+            em.black_market.pass_until = -1.0
+            with patch.object(game, "active_mercenary", create_mercenary("merc_rogue", "vex_fence", fx, fz - 1.5)):
+                half = bm.door_fee_copper(em.factions, with_vex=True)
+                self.assertEqual(half, bm.door_fee_copper(em.factions) // 2)
+                game._approach_fence()
+                self.assertIn("Vex", game.fence_fee_ui._prompt.text)
+                self.assertIn(f"Pay {half}c", game.fence_fee_ui._pay_label.text)
+                before = game.profile.currency.total_copper
+                game.fence_fee_ui.handle_input("1")
+                self.assertEqual(game.profile.currency.total_copper, before - half)
+                self.assertTrue(em.black_market.has_pass())
+                game.explorer_trade_ui.close()
+
+            # Without Vex the prompt goes back to the full fee.
+            em.black_market.pass_until = -1.0
+            game._approach_fence()
+            self.assertNotIn("Vex", game.fence_fee_ui._prompt.text)
+            self.assertEqual(game.fence_fee_ui.fee_copper, bm.door_fee_copper(em.factions))
+            game.fence_fee_ui.close()
             game.exit_interior("fortress")
             game.update()
 

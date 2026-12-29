@@ -105,7 +105,9 @@ class FenceDoorFeeUI:
     """Night-time door-fee prompt put to the player by the hooded thieves of the Greenwood Fence."""
 
     def __init__(self, fee_copper: int, on_pay, on_refuse) -> None:
-        self.fee_copper = int(fee_copper)
+        self.fee_copper = int(fee_copper)  # the fee quoted by the open prompt, and what paying it costs
+        self._prompt: Text | None = None
+        self._pay_label: Text | None = None
         self._on_pay = on_pay
         self._on_refuse = on_refuse
         self.is_open: bool = False
@@ -124,20 +126,17 @@ class FenceDoorFeeUI:
                  scale=0.72, color=color.rgb32(238, 224, 176), use_tags=False),
             138,
         )
-        _ui_layer(
+        self._prompt = _ui_layer(
             Text(
                 parent=self.root,
-                text=(
-                    '"Quiet now. We don\'t know you, and you don\'t know us.\n'
-                    f'{self.fee_copper}c for the door, and we\'ll show you what fell off the wagons tonight."'
-                ),
+                text="",
                 origin=(0, 0), position=(0, 0.06), scale=0.60, color=color.rgb32(228, 226, 214), use_tags=False,
             ),
             138,
         )
         _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.055), scale=(0.76, 0.062), color=color.rgba32(62, 56, 36, 240)), 136)
-        _ui_layer(
-            Text(parent=self.root, text=f"[1]  Pay {self.fee_copper}c  (browse and barter until dawn)", origin=(0, 0),
+        self._pay_label = _ui_layer(
+            Text(parent=self.root, text="", origin=(0, 0),
                  position=(0, -0.055), scale=0.60, color=color.rgb32(238, 226, 160), use_tags=False),
             138,
         )
@@ -148,10 +147,22 @@ class FenceDoorFeeUI:
             138,
         )
 
-    def open(self) -> None:
+    def open(self, fee_copper: int | None = None, prompt: str | None = None) -> None:
+        """Quote `fee_copper` at the door; `prompt` replaces the thieves' usual greeting."""
         self._ensure_built()
+        if fee_copper is not None:
+            self.fee_copper = int(fee_copper)
+        self._prompt.text = prompt or (
+            '"Quiet now. We don\'t know you, and you don\'t know us.\n'
+            f'{self.fee_copper}c for the door, and we\'ll show you what fell off the wagons tonight."'
+        )
+        self._pay_label.text = f"[1]  Pay {self.fee_copper}c  (browse and barter until dawn)"
         self.is_open = True
         self.root.enabled = True
+        # Ursina offsets every line by the first one's width; re-centre the block on its widest line.
+        self._prompt.x = 0.0
+        lo, hi = self._prompt.getTightBounds(self.root)
+        self._prompt.x = -(lo[0] + hi[0]) / 2.0
 
     def close(self) -> None:
         self.is_open = False

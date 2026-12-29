@@ -5,6 +5,7 @@ Zero-GPU and engine-agnostic. Owned by `EmergenceManager` (`em.black_market`, sa
 * **Who / where:** three thieves (`THIEVES`) work the middle of the fortress floor, between the door and the chest. They are present only at night
   (`is_night`: the same 18:00-06:00 window as the Forestmen's Toll of the Greenwood). The first approach each night
   costs a door fee (`FENCE_FEE_COPPER`); paying grants a pass until dawn (`pass_until`).
+  With Vex at the player's side the thieves charge half (`knows_the_crew`, `VEX_FEE_LINES`).
 * **What:** a *small* shelf (4 to `SHELF_SIZE` pieces) whose random fill turns over every `SHELF_HOURS` in-game
   hours. Every piece carries a provenance tag (`SOURCES`) shown on its tooltip and quoted in the thieves' remarks.
   Fill pieces are rolled with ``crc32`` (never ``hash()``) per epoch and tagged `lifted` / `contraband`.
@@ -61,6 +62,9 @@ NIGHT_END: float = 6.0
 HOT_BASE_HOURS: float = 48.0                      # == longest Auction House listing (`auction_house.DURATIONS[-1]`)
 HOT_RARITY_EXTRA: dict[str, float] = {"common": 0.0, "magic": 0.0, "renowned": 24.0, "sacred": 48.0}
 RUMOR_KEEP: int = 4
+
+VEX_FEE_SHARE: float = 0.5                        # share of the door fee charged while Vex is with the player
+VEX_SPECIES_ID: str = "merc_rogue"
 
 FENCE_NAME: str = "The Greenwood Fence"
 QUILL_NAME: str = "Quill Marrowmere"
@@ -156,6 +160,12 @@ ACCEPT_LINES: tuple[str, ...] = (
     "A pleasure. Don't flash it in town for a few days.",
     "Pocket it quick. It's still warm.",
     "Good doing business. Go out the back way.",
+)
+# The door prompt while Vex is along: (thief_id, line), one per thief. `{fee}` / `{full}` are copper amounts.
+VEX_FEE_LINES: tuple[tuple[str, str], ...] = (
+    ("wren", "Is that Vex with you? Put the knives away, we know this one."),
+    ("bristle", "The door is {full}c, and we never bend on it. For Vex, we make an exception."),
+    ("hush", "Half. {fee}c. Tell no one."),
 )
 CLOSED_LINES: tuple[str, ...] = (
     "Just woodsmen and a map table here by day. Come back after dark.",
@@ -600,10 +610,26 @@ class FenceStall:
         self.in_tavern = False
 
 
-def door_fee_copper(factions: Any | None = None) -> int:
-    """Return nightly Fence door fee adjusted by Greenwood faction standing."""
+def knows_the_crew(merc: Any | None) -> bool:
+    """True when `merc` is Vex, hired and standing beside the player (not fallen, dismissed or away on an errand)."""
+    return (
+        merc is not None
+        and getattr(merc, "species_id", "") == VEX_SPECIES_ID
+        and bool(merc.alive)
+        and not merc.removed
+    )
+
+
+def door_fee_copper(factions: Any | None = None, *, with_vex: bool = False) -> int:
+    """Return nightly Fence door fee adjusted by Greenwood faction standing, then halved if Vex is along."""
     mult = float(factions.fence_fee_multiplier()) if (factions is not None and hasattr(factions, "fence_fee_multiplier")) else 1.0
-    return max(10, int(round(FENCE_FEE_COPPER * mult)))
+    fee = max(10, int(round(FENCE_FEE_COPPER * mult)))
+    return max(1, int(fee * VEX_FEE_SHARE)) if with_vex else fee
+
+
+def vex_fee_text(fee: int, full: int) -> str:
+    """The three thieves' remarks on letting Vex's companion in for half, one named line each."""
+    return "\n".join(f'{THIEF_BY_ID[tid].name}: "{line.format(fee=fee, full=full)}"' for tid, line in VEX_FEE_LINES)
 
 
 class FenceTradeSession(ExplorerTradeSession):
