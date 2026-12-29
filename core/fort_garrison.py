@@ -37,9 +37,21 @@ CHARTER_MIN_CONTRIB: float = 40.0           # personal support needed before a Q
 CHARTER_FEES: tuple[int, ...] = (1500, 2500, 3500, 5000, 6500)   # by fort tier 1..5
 CHARTER_DEEDS_STEP: float = 150.0           # +1 charter slot per this many lifetime Realm Deeds
 MAX_CHARTERS: int = 3
+MAX_CHARTERS_MARSHAL: int = 5               # with a Marshal's Commission (Grand Siege victory / T5 mastery)
 BARRACKS_CAPACITY: tuple[int, ...] = (2, 4, 6, 9, 12)            # troops housed at tier 1..5
 BASE_TOLL_PER_HOUR: tuple[float, ...] = (0.6, 1.2, 2.0, 3.2, 4.5)
 FORGE_OUTPUT_PER_HOUR: dict[int, float] = {4: 1.2, 5: 2.0}
+FOUNDRY_EXTRA_OUTPUT: float = 3.0           # extra hourly forge output for a Siege Foundry T5 specialization
+FOUNDRY_REFIT_MULT: float = 0.65            # Siege Foundry cuts refit costs by 35%
+RELAY_TOLL_BONUS: float = 0.18              # Signal & Relay Keep: +18% tolls on self & adjacent forts
+RELAY_ESCORT_BONUS: float = 0.12            # Signal & Relay Keep: -12% caravan ambush risk on linked routes
+CORRIDOR_TOLL_STEP: float = 0.12            # +12% tolls per linked T5 corridor neighbor (capped at +36%)
+CORRIDOR_TOLL_CAP: float = 0.36
+SPECIALIZATION_FEE: int = 3000              # one-time treasury fee to dedicate a T5 Citadel wing
+SHIP_REGIMENT_FEE: int = 250                # maritime passage fee (paid from origin fort treasury)
+VET_VETERAN_WINS: int = 1
+VET_ELITE_WINS: int = 3
+MAX_VET_WINS: int = 3
 FRONTLINE_TOLL_MULT: dict[str, float] = {
     "realm_secured": 1.20,
     "explorer_advantage": 1.10,
@@ -75,6 +87,52 @@ def _crc(text: str) -> int:
 
 def _roll(text: str) -> float:
     return (_crc(text) % 10000) / 10000.0
+
+
+def vet_rank(wins: int) -> int:
+    """Map battle wins to regiment veterancy rank: `0` Regular, `1` Veteran, `2` Elite."""
+    w = max(0, int(wins))
+    if w >= VET_ELITE_WINS:
+        return 2
+    if w >= VET_VETERAN_WINS:
+        return 1
+    return 0
+
+
+def vet_label(rank: int) -> str:
+    return {1: "Veteran", 2: "Elite"}.get(int(rank), "Regular")
+
+
+@dataclass(frozen=True)
+class CitadelSpec:
+    """One T5 Citadel specialization wing (funded from the fort treasury, lost if the fort falls)."""
+
+    spec_id: str
+    name: str
+    guild_id: str
+    fee_copper: int
+    blurb: str
+
+
+CITADEL_SPECS: tuple[CitadelSpec, ...] = (
+    CitadelSpec(
+        "foundry", "Siege Foundry", "ironvein", SPECIALIZATION_FEE,
+        "+3c/h forge output, -35% refits, and a War Table Mortar Volley.",
+    ),
+    CitadelSpec(
+        "relay", "Signal & Relay Keep", "wayfarers", SPECIALIZATION_FEE,
+        "+18% tolls here & next door; -12% caravan ambush risk on linked roads.",
+    ),
+    CitadelSpec(
+        "staging", "Delver's Staging Keep", "deepdelvers", SPECIALIZATION_FEE,
+        "Suppresses nearby dungeon infestation and boosts delve crew survival.",
+    ),
+    CitadelSpec(
+        "apothecary", "Apothecary Bastion", "greenhand", SPECIALIZATION_FEE,
+        "Halves refit time here & at adjacent forts; +1 Field Medic heal in battle.",
+    ),
+)
+CITADEL_SPEC_BY_ID: dict[str, CitadelSpec] = {c.spec_id: c for c in CITADEL_SPECS}
 
 
 @dataclass(frozen=True)
@@ -169,19 +227,24 @@ def charter_fee(tier: int) -> int:
     return CHARTER_FEES[max(1, min(5, int(tier))) - 1]
 
 
-def charter_cap(player_deeds: float) -> int:
-    """Charters the player may hold: 1, +1 per `CHARTER_DEEDS_STEP` lifetime Realm Deeds (max `MAX_CHARTERS`)."""
-    return max(1, min(MAX_CHARTERS, 1 + int(max(0.0, float(player_deeds)) // CHARTER_DEEDS_STEP)))
+def charter_cap(player_deeds: float, *, marshal_commission: bool = False) -> int:
+    """Charters the player may hold: 1, +1 per `CHARTER_DEEDS_STEP` lifetime Realm Deeds
+    (max `MAX_CHARTERS`, or `MAX_CHARTERS_MARSHAL` with a Marshal's Commission)."""
+    base = max(1, min(MAX_CHARTERS, 1 + int(max(0.0, float(player_deeds)) // CHARTER_DEEDS_STEP)))
+    if marshal_commission:
+        return min(MAX_CHARTERS_MARSHAL, base + 2)
+    return base
 
 
 def barracks_capacity(tier: int) -> int:
     return BARRACKS_CAPACITY[max(1, min(5, int(tier))) - 1]
 
 
-def refit_cost(unit_id: str, medic: bool = False) -> int:
+def refit_cost(unit_id: str, medic: bool = False, *, foundry: bool = False) -> int:
     """Copper to restore one strength to a `unit_id` regiment."""
     raw = TROOP_BY_ID[unit_id].hire_copper * REFIT_COST_SHARE / FULL_STRENGTH
-    return max(1, int(raw * (MEDIC_REFIT_MULT if medic else 1.0) + 0.5))
+    mult = (MEDIC_REFIT_MULT if medic else 1.0) * (FOUNDRY_REFIT_MULT if foundry else 1.0)
+    return max(1, int(raw * mult + 0.5))
 
 
 def troop_display_name(site_id: str, unit_id: str, idx: int) -> str:
@@ -192,13 +255,18 @@ def troop_display_name(site_id: str, unit_id: str, idx: int) -> str:
     return f"{title} {pick}"
 
 
-def toll_per_hour(tier: int, prosperity: float, frontline_tier: str, outriders: int = 0) -> float:
+def toll_per_hour(tier: int, prosperity: float, frontline_tier: str, outriders: int = 0, *,
+                  corridor_bonus: float = 0.0, relay_bonus: bool = False, foundry: bool = False,
+                  far_shore_mult: float = 1.0) -> float:
     """Hourly road tolls + forge output (copper) a chartered fort earns at this tier and state."""
     t = max(1, min(5, int(tier)))
     pros = max(0.0, min(100.0, float(prosperity)))
     base = BASE_TOLL_PER_HOUR[t - 1] * (0.5 + pros / 100.0) * FRONTLINE_TOLL_MULT.get(frontline_tier, 1.0)
     base *= 1.0 + OUTRIDER_TOLL_BONUS * max(0, min(4, int(outriders)))
-    return base + FORGE_OUTPUT_PER_HOUR.get(t, 0.0)
+    base *= 1.0 + min(CORRIDOR_TOLL_CAP, max(0.0, float(corridor_bonus))) + (RELAY_TOLL_BONUS if relay_bonus else 0.0)
+    base *= max(0.5, float(far_shore_mult))
+    forge = FORGE_OUTPUT_PER_HOUR.get(t, 0.0) + (FOUNDRY_EXTRA_OUTPUT if foundry and t >= 5 else 0.0)
+    return base + forge
 
 
 @dataclass
@@ -217,6 +285,8 @@ class FortHolding:
     log: list[str] = field(default_factory=list)
     wounds: dict[str, list[int]] = field(default_factory=dict)   # unit_id -> strengths of its weakened regiments
     refit_hours: float = 0.0
+    veterancy: dict[str, list[int]] = field(default_factory=dict)  # unit_id -> battle wins of veteran regiments (0..3)
+    specialization: str = ""                 # T5 Citadel wing id ("foundry"|"relay"|"staging"|"apothecary"|"")
 
     def count(self, unit_id: str) -> int:
         return max(0, int(self.troops.get(unit_id, 0)))
@@ -225,40 +295,80 @@ class FortHolding:
     def total_troops(self) -> int:
         return sum(self.count(u) for u in self.troops)
 
-    # --- regiment strength (only weakened regiments are stored) ---
+    # --- regiment strength & veterancy (only weakened / veteran entries are stored) ---
     def strengths(self, unit_id: str) -> list[int]:
         """Strength of every `unit_id` regiment, strongest first."""
         n = self.count(unit_id)
         hurt = sorted((max(1, min(FULL_STRENGTH, int(s))) for s in self.wounds.get(unit_id, ())), reverse=True)[:n]
         return [FULL_STRENGTH] * (n - len(hurt)) + hurt
 
-    def set_strengths(self, unit_id: str, values: list[int]) -> None:
-        """Replace the `unit_id` regiments: one entry per regiment, and entries at 0 are gone."""
-        kept = sorted((min(FULL_STRENGTH, int(v)) for v in values if int(v) > 0), reverse=True)
+    def veterancies(self, unit_id: str) -> list[int]:
+        """Battle-win count (`0..MAX_VET_WINS`) of every `unit_id` regiment, most experienced first."""
+        n = self.count(unit_id)
+        vets = sorted((max(1, min(MAX_VET_WINS, int(v))) for v in self.veterancy.get(unit_id, ())), reverse=True)[:n]
+        return vets + [0] * (n - len(vets))
+
+    def vet_ranks(self, unit_id: str) -> list[int]:
+        """Veterancy rank (`0` Regular, `1` Veteran, `2` Elite) for every `unit_id` regiment."""
+        return [vet_rank(w) for w in self.veterancies(unit_id)]
+
+    def set_strengths(self, unit_id: str, values: list[int], vets: list[int] | None = None) -> None:
+        """Replace the `unit_id` regiments: one entry per regiment, and entries at 0 are gone.
+        Keeps `troops`, `wounds`, and `veterancy` in step."""
+        cur_vets = self.veterancies(unit_id) if vets is None else list(vets)
+        pairs = []
+        for idx, raw_v in enumerate(values):
+            s = min(FULL_STRENGTH, int(raw_v))
+            if s > 0:
+                w = max(0, min(MAX_VET_WINS, int(cur_vets[idx]))) if idx < len(cur_vets) else 0
+                pairs.append((s, w))
+        pairs.sort(key=lambda p: (p[0], p[1]), reverse=True)
         self.troops.pop(unit_id, None)
         self.wounds.pop(unit_id, None)
-        if kept:
-            self.troops[unit_id] = len(kept)
-        hurt = [v for v in kept if v < FULL_STRENGTH]
+        self.veterancy.pop(unit_id, None)
+        if pairs:
+            self.troops[unit_id] = len(pairs)
+        hurt = [s for s, _w in pairs if s < FULL_STRENGTH]
         if hurt:
             self.wounds[unit_id] = hurt
+        kept_vets = sorted((w for _s, w in pairs if w > 0), reverse=True)
+        if kept_vets:
+            self.veterancy[unit_id] = kept_vets
 
     def lose_weakest(self, unit_id: str) -> bool:
         """Remove one `unit_id` regiment (the weakest)."""
         have = self.strengths(unit_id)
         if not have:
             return False
-        self.set_strengths(unit_id, have[:-1])
+        vets = self.veterancies(unit_id)
+        self.set_strengths(unit_id, have[:-1], vets[:-1])
         return True
 
+    def pop_strongest(self, unit_id: str) -> tuple[int, int] | None:
+        """Remove and return `(strength, vet_wins)` of the strongest/most-veteran `unit_id` regiment."""
+        have = self.strengths(unit_id)
+        if not have:
+            return None
+        vets = self.veterancies(unit_id)
+        picked = (have[0], vets[0])
+        self.set_strengths(unit_id, have[1:], vets[1:])
+        return picked
+
     def effective(self, unit_id: str) -> float:
-        """Regiment count weighted by strength (a half-strength regiment counts as half)."""
-        return sum(self.strengths(unit_id)) / FULL_STRENGTH
+        """Regiment count weighted by strength and veterancy (+10% per rank)."""
+        return sum(
+            (s / FULL_STRENGTH) * (1.0 + 0.10 * vet_rank(w))
+            for s, w in zip(self.strengths(unit_id), self.veterancies(unit_id))
+        )
 
     def refit_bill(self) -> int:
         """Copper needed to bring every regiment back to full strength."""
         medic = self.count("medic") > 0
-        return sum(refit_cost(u, medic) * (FULL_STRENGTH - s) for u in self.troops for s in self.strengths(u))
+        foundry = self.specialization == "foundry"
+        return sum(
+            refit_cost(u, medic, foundry=foundry) * (FULL_STRENGTH - s)
+            for u in self.troops for s in self.strengths(u)
+        )
 
     def wage_bill(self) -> int:
         return sum(TROOP_BY_ID[u].wage_copper * self.count(u) for u in self.troops if u in TROOP_BY_ID)
@@ -269,7 +379,7 @@ class FortHolding:
             self.log = self.log[-6:]
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "s": int(self.serial),
             "t": int(self.treasury),
             "tp": {u: int(n) for u, n in self.troops.items() if int(n) > 0},
@@ -282,6 +392,13 @@ class FortHolding:
             "wn": {u: [s for s in self.strengths(u) if s < FULL_STRENGTH] for u in self.wounds if self.count(u) > 0},
             "rf": round(max(0.0, self.refit_hours), 2),
         }
+        vt = {u: [w for w in self.veterancies(u) if w > 0] for u in self.veterancy if self.count(u) > 0}
+        vt = {u: vals for u, vals in vt.items() if vals}
+        if vt:
+            out["vt"] = vt
+        if self.specialization in CITADEL_SPEC_BY_ID:
+            out["spz"] = self.specialization
+        return out
 
     @classmethod
     def from_dict(cls, site_id: str, data: Any) -> "FortHolding | None":
@@ -302,6 +419,17 @@ class FortHolding:
                         hurt = [max(1, int(v)) for v in vals if int(v) < FULL_STRENGTH][:troops[str(u)]]
                         if hurt:
                             wounds[str(u)] = hurt
+            veterancy: dict[str, list[int]] = {}
+            raw_vt = data.get("vt")
+            if isinstance(raw_vt, dict):
+                for u, vals in raw_vt.items():
+                    if str(u) in troops and isinstance(vals, list):
+                        vets = [max(1, min(MAX_VET_WINS, int(v))) for v in vals if int(v) > 0][:troops[str(u)]]
+                        if vets:
+                            veterancy[str(u)] = vets
+            spz = str(data.get("spz", ""))
+            if spz not in CITADEL_SPEC_BY_ID:
+                spz = ""
             raw_log = data.get("lg")
             return cls(
                 site_id=site_id,
@@ -316,6 +444,8 @@ class FortHolding:
                 log=[str(x) for x in raw_log][-6:] if isinstance(raw_log, list) else [],
                 wounds=wounds,
                 refit_hours=max(0.0, min(REFIT_PERIOD_HOURS, float(data.get("rf", 0.0)))),
+                veterancy=veterancy,
+                specialization=spz,
             )
         except (TypeError, ValueError):
             return None
@@ -372,8 +502,72 @@ class FortHoldings:
         h = self.forts.get(site_id)
         return 0.0 if h is None else min(3.0, 0.4 * h.total_troops)
 
-    def toll_estimate(self, site_id: str, tier: int, prosperity: float, frontline_tier: str) -> float:
-        return toll_per_hour(tier, prosperity, frontline_tier, self.count(site_id, "outrider"))
+    def toll_estimate(self, site_id: str, tier: int, prosperity: float, frontline_tier: str, *,
+                      corridor_bonus: float = 0.0, relay_bonus: bool = False,
+                      far_shore_mult: float = 1.0) -> float:
+        h = self.forts.get(site_id)
+        foundry = h is not None and h.specialization == "foundry"
+        relay = relay_bonus or (h is not None and h.specialization == "relay")
+        return toll_per_hour(
+            tier, prosperity, frontline_tier, self.count(site_id, "outrider"),
+            corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, far_shore_mult=far_shore_mult,
+        )
+
+    def specialization_of(self, site_id: str) -> str:
+        h = self.forts.get(site_id)
+        return h.specialization if h is not None else ""
+
+    def set_specialization(self, site_id: str, spec_id: str, tier: int, site_name: str = "") -> tuple[bool, str]:
+        """Dedicate a chartered T5 Citadel to one specialization wing (paid from the fort treasury)."""
+        h = self.forts.get(site_id)
+        spec = CITADEL_SPEC_BY_ID.get(str(spec_id))
+        if h is None:
+            return False, "Charter this fort before dedicating a Citadel wing."
+        if spec is None:
+            return False, "Unknown Citadel specialization."
+        if int(tier) < 5:
+            return False, "Citadel specializations unlock at Tier 5."
+        if h.specialization:
+            cur = CITADEL_SPEC_BY_ID.get(h.specialization)
+            return False, f"This Citadel is already dedicated as a {cur.name if cur else h.specialization}."
+        if h.treasury < spec.fee_copper:
+            return False, f"The treasury needs {spec.fee_copper}c to build the {spec.name}."
+        h.treasury -= spec.fee_copper
+        h.specialization = spec.spec_id
+        h.note(f"Dedicated {spec.name} ({spec.fee_copper}c).")
+        if site_name:
+            self._chronicle.append(f"{site_name} was dedicated as a Tier 5 {spec.name}.")
+        return True, f"Dedicated {spec.name} for {spec.fee_copper}c from the treasury."
+
+    def transfer_regiment(self, from_site_id: str, to_site_id: str, unit_id: str, *,
+                          to_tier: int, fee: int = 0, label: str = "Transferred") -> tuple[bool, str]:
+        """Move the strongest/most-veteran `unit_id` regiment from one chartered fort to another."""
+        src = self.forts.get(from_site_id)
+        dst = self.forts.get(to_site_id)
+        spec = TROOP_BY_ID.get(unit_id)
+        if src is None or dst is None:
+            return False, "Both forts must hold a Warden's Charter."
+        if src is dst:
+            return False, "Choose a different destination fort."
+        if spec is None or src.count(unit_id) <= 0:
+            return False, "No such regiment to transfer."
+        if dst.total_troops >= barracks_capacity(to_tier):
+            return False, f"Destination barracks are full ({barracks_capacity(to_tier)} at T{int(to_tier)})."
+        if spec.max_count and dst.count(unit_id) >= spec.max_count:
+            return False, f"Destination can keep only {spec.max_count} {spec.plural if spec.max_count > 1 else spec.name}."
+        if fee > 0 and src.treasury < fee:
+            return False, f"The origin treasury needs {fee}c for passage."
+        picked = src.pop_strongest(unit_id)
+        if picked is None:
+            return False, "No such regiment to transfer."
+        if fee > 0:
+            src.treasury -= fee
+        s, w = picked
+        dst.set_strengths(unit_id, dst.strengths(unit_id) + [s], dst.veterancies(unit_id) + [w])
+        rank_tag = f" ({vet_label(vet_rank(w))})" if vet_rank(w) > 0 else ""
+        src.note(f"{label} {spec.name}{rank_tag} out." + (f" ({fee}c)" if fee > 0 else ""))
+        dst.note(f"{label} {spec.name}{rank_tag} in.")
+        return True, f"{label} a {spec.name}{rank_tag}."
 
     def live_roster(self, site_id: str, max_n: int = LIVE_TROOP_SLOTS) -> list[tuple[str, int]]:
         """`[(unit_id, idx), ...]` of the troops who ride out to a live skirmish (front line first)."""
@@ -464,13 +658,20 @@ class FortHoldings:
 
     # --- simulation ---------------------------------------------------------------------------------------
     def tick_hour(self, site_id: str, *, tier: int, prosperity: float, frontline_tier: str, site_name: str,
-                  under_attack: bool = False) -> None:
-        """One in-game hour for one chartered fort: tolls in, refits (not `under_attack`), payday countdown, desertion
-        on a shortfall."""
+                  under_attack: bool = False, corridor_bonus: float = 0.0, relay_bonus: bool = False,
+                  apothecary_aura: bool = False, far_shore_mult: float = 1.0,
+                  sister_site_ids: tuple[str, ...] = ()) -> None:
+        """One in-game hour for one chartered fort: tolls in, refits (not `under_attack`), payday countdown,
+        corridor mutual treasury relief, and desertion on a shortfall."""
         h = self.forts.get(site_id)
         if h is None:
             return
-        h.toll_accum += toll_per_hour(tier, prosperity, frontline_tier, h.count("outrider"))
+        foundry = h.specialization == "foundry"
+        relay = relay_bonus or h.specialization == "relay"
+        h.toll_accum += toll_per_hour(
+            tier, prosperity, frontline_tier, h.count("outrider"),
+            corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, far_shore_mult=far_shore_mult,
+        )
         whole = int(h.toll_accum)
         if whole > 0:
             h.toll_accum -= whole
@@ -479,7 +680,7 @@ class FortHoldings:
             h.lifetime_tolls += whole
         h.sapper_hours += 1.0 if h.count("sapper") > 0 else 0.0
         if not under_attack:
-            self._refit(h, site_name)
+            self._refit(h, site_name, apothecary_aura=apothecary_aura or h.specialization == "apothecary")
         h.wage_hours_left -= 1.0
         if h.wage_hours_left > 0.0:
             return
@@ -487,6 +688,23 @@ class FortHoldings:
         bill = h.wage_bill()
         if bill <= 0:
             return
+        # Corridor mutual treasury relief: adjacent chartered T5 sister forts cover wage shortfalls from surplus.
+        if bill > h.treasury and sister_site_ids:
+            need = bill - h.treasury
+            for sis_id in sister_site_ids:
+                if need <= 0:
+                    break
+                sis = self.forts.get(sis_id)
+                if sis is None or sis is h:
+                    continue
+                surplus = max(0, sis.treasury - sis.wage_bill())
+                give = min(need, surplus)
+                if give > 0:
+                    sis.treasury -= give
+                    h.treasury += give
+                    need -= give
+                    sis.note(f"Corridor relief: sent {give}c to {site_name}.")
+                    h.note(f"Corridor relief: received {give}c.")
         deserted: list[str] = []
         while h.wage_bill() > h.treasury and h.total_troops > 0:
             worst = max((u for u in h.troops if h.count(u) > 0), key=lambda u: TROOP_BY_ID[u].wage_copper)
@@ -505,50 +723,65 @@ class FortHoldings:
             h.note(f"Paid {paid}c weekly wages.")
             self._chronicle.append(f"The garrison at {site_name} drew its weekly pay ({paid}c) from the fort treasury.")
 
-    def _refit(self, h: FortHolding, site_name: str) -> None:
-        """One hour of refitting: every `REFIT_PERIOD_HOURS` each weakened regiment regains 1 strength."""
+    def _refit(self, h: FortHolding, site_name: str, *, apothecary_aura: bool = False) -> None:
+        """One hour of refitting: every `REFIT_PERIOD_HOURS` (halved with Apothecary Bastion) each weakened
+        regiment regains 1 strength."""
         if not h.wounds:
             h.refit_hours = 0.0
             return
+        period = REFIT_PERIOD_HOURS * (0.5 if apothecary_aura else 1.0)
         h.refit_hours += 1.0
-        if h.refit_hours < REFIT_PERIOD_HOURS:
+        if h.refit_hours < period:
             return
         h.refit_hours = 0.0
         medic = h.count("medic") > 0
+        foundry = h.specialization == "foundry"
         for u in [u for u in LIVE_PRIORITY if u in h.wounds]:
-            cost = refit_cost(u, medic)
+            cost = refit_cost(u, medic, foundry=foundry)
             vals = h.strengths(u)
+            vets = h.veterancies(u)
             for i, s in enumerate(vals):
                 if s < FULL_STRENGTH and h.treasury - cost >= h.wage_bill():
                     h.treasury -= cost
                     vals[i] = s + 1
-            h.set_strengths(u, vals)
+            h.set_strengths(u, vals, vets)
         if not h.wounds:
             h.note("The garrison is back to full strength.")
             self._chronicle.append(f"The garrison at {site_name} is back to full strength.")
 
-    # --- War Table raids ----------------------------------------------------------------------------------
-    def apply_battle(self, site_id: str, site_name: str, fielded: dict[str, list[int]], key: str) -> list[str]:
-        """Write a won War Table raid back. `fielded[unit_id]` is each fielded regiment's final strength, in
-        `strengths()` order (0 = destroyed). Returns report lines."""
+    # --- War Table raids & assaults -----------------------------------------------------------------------
+    def apply_battle(self, site_id: str, site_name: str, fielded: dict[str, list[int]], key: str, *,
+                     award_veterancy: bool = True) -> list[str]:
+        """Write a War Table battle back. `fielded[unit_id]` is each fielded regiment's final strength, in
+        `strengths()` order (0 = destroyed). Surviving regiments earn +1 battle win when `award_veterancy` is True."""
         h = self.forts.get(site_id)
         if h is None:
             return []
         chance = DESTROYED_LOSS_CHANCE_MEDIC if h.count("medic") > 0 else DESTROYED_LOSS_CHANCE
         lost: list[str] = []
+        promoted: list[str] = []
         regrouped = 0
         for u, finals in fielded.items():
             have = h.strengths(u)
-            after: list[int] = []
+            vets = h.veterancies(u)
+            after_s: list[int] = []
+            after_v: list[int] = []
             for i, s in enumerate(finals[:len(have)]):
+                w = vets[i] if i < len(vets) else 0
                 if s <= 0:
                     if _roll(f"destroyed|{site_id}|{key}|{u}|{i}") < chance:
                         lost.append(TROOP_BY_ID[u].name)
                         continue
                     s = CADRE_STRENGTH
                     regrouped += 1
-                after.append(s)
-            h.set_strengths(u, after + have[len(finals):])
+                elif award_veterancy:
+                    old_r = vet_rank(w)
+                    w = min(MAX_VET_WINS, w + 1)
+                    if vet_rank(w) > old_r:
+                        promoted.append(f"{TROOP_BY_ID[u].name} ({vet_label(vet_rank(w))})")
+                after_s.append(s)
+                after_v.append(w)
+            h.set_strengths(u, after_s + have[len(finals):], after_v + vets[len(finals):])
         out = []
         if lost:
             who = ", ".join(lost)
@@ -557,6 +790,10 @@ class FortHoldings:
             self._chronicle.append(f"The garrison at {site_name} held, but lost: {who}.")
         if regrouped:
             out.append(f"{regrouped} shattered regiment{'s' if regrouped != 1 else ''} regrouped at strength {CADRE_STRENGTH}.")
+        if promoted:
+            who_p = ", ".join(promoted[:3]) + (f" +{len(promoted) - 3}" if len(promoted) > 3 else "")
+            out.append(f"Promoted: {who_p}.")
+            h.note(f"Promoted: {who_p}.")
         if h.wounds:
             out.append(f"Refitting the garrison will cost the treasury {h.refit_bill()}c.")
         return out
@@ -581,8 +818,9 @@ class FortHoldings:
                 left = survivors.get(u) or []
                 while left and room > 0 and h.count(u) > 0 and not (cap and to.count(u) >= cap):
                     s = left.pop(0)
-                    h.lose_weakest(u)
-                    to.set_strengths(u, to.strengths(u) + [s])
+                    picked = h.pop_strongest(u)
+                    w = picked[1] if picked is not None else 0
+                    to.set_strengths(u, to.strengths(u) + [s], to.veterancies(u) + [w])
                     room -= 1
                     moved[sid] = moved.get(sid, 0) + 1
             if sid in moved:

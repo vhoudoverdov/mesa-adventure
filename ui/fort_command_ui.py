@@ -204,13 +204,19 @@ class FortCommandUI:
             self._card_units.append("")
 
         # Bottom row
-        self._b_bolster = _Button(self.root, -0.515, -0.348, 0.22, 0.040, "Bolster", self._act("bolster"),
+        self._b_bolster = _Button(self.root, -0.525, -0.348, 0.20, 0.040, "Bolster", self._act("bolster"),
                                   (120, 96, 52))
-        self._b_rest = _Button(self.root, -0.285, -0.348, 0.22, 0.040, "Warm Up at Hearth", self._act("rest"),
+        self._b_rest = _Button(self.root, -0.315, -0.348, 0.20, 0.040, "Warm Up at Hearth", self._act("rest"),
                                (150, 98, 40))
+        self._b_spec = _Button(self.root, -0.075, -0.348, 0.22, 0.040, "Dedicate Wing", self._act("specialize"),
+                               (108, 74, 146), text_scale=0.54)
+        self._b_spec_next = _Button(self.root, 0.052, -0.348, 0.032, 0.040, ">", self._act("next_spec"),
+                                    (86, 62, 118), text_scale=0.60)
+        self._b_campaign = _Button(self.root, 0.225, -0.348, 0.27, 0.040, "Launch Assault", self._act("campaign"),
+                                   _RED_BTN, text_scale=0.54)
         self._b_war = _Button(self.root, 0.515, -0.348, 0.22, 0.040, "War Table", self._act("war_table"), _BLUE_BTN,
                               text_scale=0.66)
-        self._msg = self._text(-0.160, -0.348, 0.58, _RED)
+        self._msg = self._text(0.0, -0.310, 0.56, _RED, (0, 0))
         self._foot = self._text(0.0, -0.392, 0.58, (110, 90, 60), (0, 0),
                                 "Hire fees and weekly wages come from the fort treasury.   [Esc] Close")
 
@@ -318,8 +324,17 @@ class FortCommandUI:
             self._draw_card(i, card, units[i] if i < len(units) else None, chartered)
 
         self._b_bolster.show(bool(v.get("can_bolster", False)))
-        self._b_bolster.label(fit_line(self._b_bolster.txt, str(v.get("bolster_label", "Bolster")) or "Bolster", 0.21))
+        self._b_bolster.label(fit_line(self._b_bolster.txt, str(v.get("bolster_label", "Bolster")) or "Bolster", 0.19))
         self._b_rest.show(bool(v.get("can_rest", False)))
+        can_spec = bool(v.get("can_specialize", False))
+        self._b_spec.show(can_spec)
+        self._b_spec_next.show(can_spec)
+        if can_spec:
+            self._b_spec.label(fit_line(self._b_spec.txt, str(v.get("spec_label", "Dedicate Wing")), 0.21))
+        camp_lbl = str(v.get("campaign_label", ""))
+        self._b_campaign.show(bool(camp_lbl))
+        if camp_lbl:
+            self._b_campaign.label(fit_line(self._b_campaign.txt, camp_lbl, 0.26))
 
     def _draw_card(self, i: int, card: dict[str, Any], u: dict | None, chartered: bool) -> None:
         widgets = ("bg", "edge", "count", "name", "cost", "cap")
@@ -349,7 +364,9 @@ class FortCommandUI:
         card["bg"].color = color.rgba32(*(_CARD_LOCKED if locked else _CARD), 252)
         count = int(u.get("count", 0))
         mx = int(u.get("max_count", 0))
-        card["count"].text = f"x{count}" + (f"/{mx}" if mx > 0 else "")
+        vet = int(u.get("max_vet", 0))
+        stars = "★★" if vet >= 2 else ("★" if vet == 1 else "")
+        card["count"].text = f"{stars}x{count}" + (f"/{mx}" if mx > 0 else "")
         card["name"].text = fit_line(card["name"], str(u.get("name", uid)), _CARD_W - 0.012)
         card["cost"].text = fit_line(card["cost"], f"Hire {format_copper(int(u.get('hire', 0)))} · "
                                                     f"{format_copper(int(u.get('wage', 0)))}/wk", _CARD_W - 0.010)

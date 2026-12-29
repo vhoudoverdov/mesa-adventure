@@ -20,7 +20,7 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
-from core.frontier_outposts_site import OUTPOST_SITES, stage_collider_boxes
+from core.frontier_outposts_site import ALL_OUTPOST_SITES, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
 from world import farshore_data as farshore
@@ -2185,7 +2185,7 @@ class WorldData:
             return stg, tier
 
         key = (
-            tuple((site.site_id, *_stg_tier(site.site_id)) for site in OUTPOST_SITES),
+            tuple((site.site_id, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES),
             tuple(active_campfires),
         )
         if key == getattr(self, "_frontier_outpost_key", None):
@@ -2194,7 +2194,7 @@ class WorldData:
             self.remove_box_collider(box)
         self._frontier_outpost_key = key
         boxes = []
-        for site in OUTPOST_SITES:
+        for site in ALL_OUTPOST_SITES:
             stg, tier = _stg_tier(site.site_id)
             for bspec in stage_collider_boxes(site, stg, tier):
                 boxes.append(self.add_box_collider(*bspec))

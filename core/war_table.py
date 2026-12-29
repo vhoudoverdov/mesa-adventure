@@ -25,13 +25,15 @@ import zlib
 from dataclasses import dataclass, field
 
 from core.card_catalog import CARD_CATALOG
-from core.fort_garrison import FULL_STRENGTH, LIVE_PRIORITY, TROOP_BY_ID
+from core.fort_garrison import FULL_STRENGTH, LIVE_PRIORITY, TROOP_BY_ID, vet_rank
 
 Cell = tuple[int, int]                      # (column, row); row 0 is the top of the board
 
 COLS: int = 10
 ROWS: int = 8
 MAX_ROUNDS: int = 8
+ASSAULT_ROUNDS: int = 10
+GRAND_SIEGE_ROUNDS: int = 10
 MAX_STRENGTH: int = FULL_STRENGTH
 FIELD_CAP: int = 8                          # garrison regiments fielded besides the heroes
 MIN_TROOPS: int = 3                         # militia volunteers fill a thinner garrison up to this
@@ -39,8 +41,10 @@ HERO_COUNT: int = 2
 MAX_RAIDERS: int = 14
 RAID_HEROES: int = 3                        # explorers who can rally to a real raid
 WALL_COL: int = 2
+ASSAULT_WALL_COL: int = COLS - 3            # column 7: monster barricades in an assault
 GATE_ROWS: tuple[int, int] = (3, 4)
 KEEP_CELLS: tuple[Cell, Cell] = ((0, 3), (0, 4))
+ASSAULT_KEEP_CELLS: tuple[Cell, Cell] = ((COLS - 1, 3), (COLS - 1, 4))
 WALL_HP: int = 3
 TRAP_DAMAGE: int = 2
 TOWER_RANGE: int = 3
@@ -102,8 +106,8 @@ GARRISON_CLASSES: dict[str, RegimentClass] = {
     "medic": _rc("medic", "Field Medics", 4, 2, 0, 3, 5, special="heal", uses=4,
                  hint="Restores 3 strength to a neighbour."),
     "shieldwall": _rc("shieldwall", "Shieldwall", 6, 5, 2, 2, 8, shield=1, hint="Very tough from the front."),
-    "sapper": _rc("sapper", "Sappers", 5, 5, 1, 3, 6, special="trap", uses=2,
-                  hint="Lays spike traps that stop raiders."),
+    "sapper": _rc("sapper", "Sappers", 5, 5, 1, 3, 6, special="trap", uses=2, breach=True,
+                  hint="Lays spike traps on defense; breaches enemy walls in one blow on assault."),
     "ballista": _rc("ballista", "Ballista", 7, 1, 0, 1, 5, shot=7, reach=7, line_shot=True,
                     hint="Pierces a whole line. Cannot move and fire."),
     "captain": _rc("captain", "Knight-Captain", 8, 6, 2, 3, 10, special="rally", uses=1, aura=True,
@@ -122,17 +126,21 @@ RAIDER_CLASSES: dict[str, RegimentClass] = {
     "leader": _rc("leader", "Banner", 5, 4, 1, 3, 7, aura=True, hint="Steadies raiders within 2 squares."),
     "breacher": _rc("breacher", "Breachers", 4, 5, 0, 3, 5, breach=True, hint="Blows a wall open in one action."),
     "horror": _rc("horror", "Horrors", 6, 6, 1, 3, 7, fear=True, hint="Terrifying: shakes extra nerve."),
+    "warlord": _rc("warlord", "Warlord", 10, 8, 2, 3, 10, aura=True, fear=True, breach=True,
+                   hint="Coalition commander: rallies raiders, shakes nerve, smashes walls."),
 }
 
 SPECIES_CLASS: dict[str, str] = {
     "goblin": "swarm", "mushroom": "swarm", "soot_imp": "swarm", "seaweed": "swarm", "zombie": "swarm",
+    "scavenger": "swarm",
     "orc": "warrior", "pirate": "warrior", "skeleton": "warrior", "zombie_dwarf": "warrior", "mummy": "warrior",
     "drowned_deckhand": "warrior", "cobalt_demon": "warrior", "plague_scavenger": "warrior",
     "ogre": "brute", "barnacled_hulk": "brute", "yeti": "brute", "petrified_golem": "brute", "bear": "brute",
-    "brown_bear": "brute", "runeforge_sentinel": "brute", "magma": "brute",
-    "snow_wolf": "beast", "wyrd_hound": "beast", "badger": "beast", "red_salamander": "beast",
+    "brown_bear": "brute", "runeforge_sentinel": "brute", "magma": "brute", "ironhorn": "brute",
+    "snow_wolf": "beast", "wyrd_hound": "beast", "badger": "beast", "red_salamander": "beast", "grass_python": "beast",
     "forestman": "shooter", "brimstone_imp": "shooter", "acolyte": "shooter",
     "mage": "caster", "ogre_mage": "caster", "sea_hag": "caster", "cultist": "caster", "undead_cleric": "caster",
+    "ember_cobra": "caster",
     "banner_shaman": "leader", "censer_bearer": "leader",
     "keep_sapper": "breacher",
     "ghost": "horror", "ectoplasm": "horror", "rotten": "horror", "echo_shade": "horror", "candelabra_wraith": "horror",
@@ -181,7 +189,12 @@ class Regiment:
     braced: bool = False
     routed: bool = False
     steps: int = 0                  # squares moved this activation
-    source: str = ""                # troop | volunteer | hero for the garrison, "" for raiders
+    source: str = ""                # troop | volunteer | hero | relief for the garrison, "" for raiders
+    vet: int = 0                    # veterancy rank: 0 Regular, 1 Veteran, 2 Elite
+
+    @property
+    def max_nerve(self) -> int:
+        return self.cls.nerve + max(0, int(self.vet))
 
     @property
     def shaken(self) -> bool:
@@ -222,13 +235,18 @@ class ArmyEntry:
     cls: RegimentClass
     strength: int = MAX_STRENGTH
     source: str = ""
+    vet: int = 0                    # veterancy rank (0..2)
+    extra_uses: int = 0             # bonus special uses (e.g. Apothecary Bastion Field Medic)
 
 
 def garrison_army(troops: dict[str, int], heroes: tuple[str, ...], strengths: dict[str, list[int]] | None = None,
-                  hero_strengths: tuple[int, ...] = ()) -> list[ArmyEntry]:
-    """Regiments for a fort roster (`FortHolding.troops`), plus named heroes and militia volunteers.
+                  hero_strengths: tuple[int, ...] = (), *, veterancies: dict[str, list[int]] | None = None,
+                  apothecary: bool = False, relief: list[tuple[str, int, int]] | None = None,
+                  include_volunteers: bool = True) -> list[ArmyEntry]:
+    """Regiments for a fort roster (`FortHolding.troops`), plus named heroes, relief columns and militia volunteers.
 
-    `strengths` (unit_id -> one value per regiment) and `hero_strengths` start weakened regiments below full."""
+    `strengths` (unit_id -> one value per regiment), `veterancies` (unit_id -> win counts), and `hero_strengths`
+    configure initial state. `relief` is optional `[(unit_id, strength, vet_wins), ...]` from an adjacent T5 fort."""
     out = [ArmyEntry("hero", h, GARRISON_CLASSES["hero"], hero_strengths[i] if i < len(hero_strengths) else MAX_STRENGTH,
                      "hero") for i, h in enumerate(heroes)]
     n = 0
@@ -237,11 +255,21 @@ def garrison_army(troops: dict[str, int], heroes: tuple[str, ...], strengths: di
             if n >= FIELD_CAP:
                 break
             have = (strengths or {}).get(unit_id, [])
+            vets = (veterancies or {}).get(unit_id, [])
+            rank = vet_rank(vets[i]) if i < len(vets) else 0
+            extra = 1 if (apothecary and unit_id == "medic") else 0
             out.append(ArmyEntry(unit_id, TROOP_BY_ID[unit_id].name, GARRISON_CLASSES[unit_id],
-                                 max(1, min(MAX_STRENGTH, have[i])) if i < len(have) else MAX_STRENGTH, "troop"))
+                                 max(1, min(MAX_STRENGTH, have[i])) if i < len(have) else MAX_STRENGTH, "troop",
+                                 vet=rank, extra_uses=extra))
             n += 1
-    for _ in range(max(0, MIN_TROOPS - n)):
-        out.append(ArmyEntry("militia", "Militia Volunteer", GARRISON_CLASSES["militia"], source="volunteer"))
+    for unit_id, r_str, r_wins in (relief or ()):
+        if unit_id in TROOP_BY_ID and unit_id in GARRISON_CLASSES:
+            out.append(ArmyEntry(unit_id, f"Relief {TROOP_BY_ID[unit_id].name}", GARRISON_CLASSES[unit_id],
+                                 max(1, min(MAX_STRENGTH, int(r_str))), "relief", vet=vet_rank(r_wins)))
+            n += 1
+    if include_volunteers:
+        for _ in range(max(0, MIN_TROOPS - n)):
+            out.append(ArmyEntry("militia", "Militia Volunteer", GARRISON_CLASSES["militia"], source="volunteer"))
     return out
 
 
@@ -297,8 +325,11 @@ class WarTableBattle:
     site_name: str = "the fort"
     biome: str = "valley"
     band_label: str = "raiders"
-    difficulty: str = "raid"        # a `DIFFICULTIES` id, or "real" for a raid with consequences
+    difficulty: str = "raid"        # a `DIFFICULTIES` id, or "real" / "assault" / "grand_siege"
     retreated: bool = False
+    mode: str = "defense"           # "defense" | "assault" | "grand_siege"
+    specialization: str = ""        # T5 Citadel wing ("foundry" | "apothecary" | "")
+    altar_aura: bool = False        # unsabotaged Monster T4-T5 Shaman Altar (+1 raider attack in assault)
     units: list[Regiment] = field(default_factory=list)
     round: int = 1
     side: str = GARRISON
@@ -311,6 +342,26 @@ class WarTableBattle:
     traps: set[Cell] = field(default_factory=set)
     events: list[Event] = field(default_factory=list)
 
+    @property
+    def is_assault(self) -> bool:
+        return self.mode == "assault"
+
+    @property
+    def max_rounds(self) -> int:
+        if self.mode == "assault":
+            return ASSAULT_ROUNDS
+        if self.mode == "grand_siege":
+            return GRAND_SIEGE_ROUNDS
+        return MAX_ROUNDS
+
+    @property
+    def keep_cells(self) -> tuple[Cell, Cell]:
+        return ASSAULT_KEEP_CELLS if self.is_assault else KEEP_CELLS
+
+    @property
+    def wall_col(self) -> int:
+        return ASSAULT_WALL_COL if self.is_assault else WALL_COL
+
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
         self._undo: tuple[int, Cell, int] | None = None
@@ -321,14 +372,18 @@ class WarTableBattle:
     # --- setup ----------------------------------------------------------------------------------------------
     def _build_terrain(self) -> None:
         t = max(1, min(5, int(self.tier)))
+        wc = self.wall_col
         rows = {1: (2, 5), 2: (1, 2, 5, 6)}.get(t, (0, 1, 2, 5, 6, 7))
-        self.walls = {(WALL_COL, r): WALL_HP for r in rows}
+        self.walls = {(wc, r): WALL_HP for r in rows}
         if t >= 2:
-            self.towers.add((WALL_COL, 2))
+            self.towers.add((wc, 2))
         if t >= 3:
-            self.towers.add((WALL_COL, 5))
-        n = {"dark_forest": 8, "taiga": 7, "hollow": 7, "badlands": 3, "dwarven": 4, "coast": 4}.get(self.biome, 5)
-        spots = [(c, r) for c in range(3, 8) for r in range(ROWS) if not (c == 3 and r in GATE_ROWS)]
+            self.towers.add((wc, 5))
+        n = {"dark_forest": 8, "taiga": 7, "hollow": 7, "badlands": 3, "dwarven": 4, "coast": 4, "savannah": 4}.get(self.biome, 5)
+        if self.is_assault:
+            spots = [(c, r) for c in range(2, 7) for r in range(ROWS) if not (c == 6 and r in GATE_ROWS)]
+        else:
+            spots = [(c, r) for c in range(3, 8) for r in range(ROWS) if not (c == 3 and r in GATE_ROWS)]
         self.rng.shuffle(spots)
         self.forest = set(spots[:n])
 
@@ -341,15 +396,25 @@ class WarTableBattle:
                 back = e.cls.reach > 0 or e.cls.special == "heal"
                 cell = (free.pop() if back else free.pop(0))
                 self.units.append(Regiment(len(self.units), side, e.kind, e.name, e.cls, cell, facing,
-                                           strength=e.strength, nerve=e.cls.nerve, uses=e.cls.uses, source=e.source))
+                                           strength=e.strength, nerve=e.cls.nerve + max(0, int(e.vet)),
+                                           uses=e.cls.uses + max(0, int(e.extra_uses)), source=e.source,
+                                           vet=max(0, int(e.vet))))
 
         order = (3, 4, 2, 5, 1, 6, 0, 7)
-        # Front cells first; shooters and medics take cells from the back of the list.
-        g_cells = [(3, 3), (3, 4)] + [(1, r) for r in order] + [(0, r) for r in reversed(order) if (0, r) not in KEEP_CELLS]
-        g_cells = g_cells[:len(self.garrison) + 2]
-        place(self.garrison, GARRISON, g_cells, 0)
-        r_cells = ([(8, r) for r in order] + [(9, r) for r in order])[:max(len(self.raiders), 1)]
-        place(self.raiders, RAIDERS, r_cells, 2)
+        if self.is_assault:
+            # Garrison assaults east from cols 1 & 0; Raiders defend behind barricades at col 7 & keep at col 9.
+            g_cells = ([(1, r) for r in order] + [(0, r) for r in order])[:max(len(self.garrison), 1)]
+            place(self.garrison, GARRISON, g_cells, 0)
+            r_cells = [(6, 3), (6, 4)] + [(8, r) for r in order] + [(9, r) for r in reversed(order) if (9, r) not in ASSAULT_KEEP_CELLS]
+            r_cells = r_cells[:len(self.raiders) + 2]
+            place(self.raiders, RAIDERS, r_cells, 2)
+        else:
+            # Front cells first; shooters and medics take cells from the back of the list.
+            g_cells = [(3, 3), (3, 4)] + [(1, r) for r in order] + [(0, r) for r in reversed(order) if (0, r) not in KEEP_CELLS]
+            g_cells = g_cells[:len(self.garrison) + 2]
+            place(self.garrison, GARRISON, g_cells, 0)
+            r_cells = ([(8, r) for r in order] + [(9, r) for r in order])[:max(len(self.raiders), 1)]
+            place(self.raiders, RAIDERS, r_cells, 2)
 
     # --- queries --------------------------------------------------------------------------------------------
     @property
@@ -433,7 +498,8 @@ class WarTableBattle:
         return out
 
     def wall_targets(self, u: Regiment, cell: Cell | None = None) -> list[Cell]:
-        if u.side != RAIDERS:
+        attacker_side = GARRISON if self.is_assault else RAIDERS
+        if u.side != attacker_side:
             return []
         at = cell or u.cell
         return [w for w in self.walls if dist(w, at) == 1]
@@ -470,27 +536,34 @@ class WarTableBattle:
         at = cell or a.cell
         moved = a.steps if steps is None else steps
         side = self._angle(at, d)
-        front_armor = d.cls.armor + d.cls.shield + (1 if d.braced else 0)
+        d_vet_armor = 1 if d.vet >= 2 else 0
+        a_vet_atk = 1 if a.vet >= 1 else 0
+        a_altar = 1 if (self.altar_aura and a.side == RAIDERS) else 0
+        d_altar = 1 if (self.altar_aura and d.side == RAIDERS) else 0
+        front_armor = d.cls.armor + d_vet_armor + d.cls.shield + (1 if d.braced else 0)
         if dist(at, d.cell) > 1:
-            armor = 0 if a.cls.pierce_armor else (front_armor if side == "front" else d.cls.armor)
-            if d.cell in self.forest or (d.side == GARRISON and d.cell[0] < WALL_COL):
+            armor = 0 if a.cls.pierce_armor else (front_armor if side == "front" else d.cls.armor + d_vet_armor)
+            behind_wall = (d.side == RAIDERS and d.cell[0] > self.wall_col) if self.is_assault else (d.side == GARRISON and d.cell[0] < self.wall_col)
+            if d.cell in self.forest or behind_wall:
                 armor += 1
-            dmg = min(d.strength, max(1, _half_up(self._power(a, a.cls.shot)) - armor))
+            dmg = min(d.strength, max(1, _half_up(self._power(a, a.cls.shot + a_vet_atk + a_altar)) - armor))
             loss = self._nerve_loss(d, dmg, 0)
             return AttackPreview(dmg, loss, 0, 0, "shot", dmg >= d.strength or loss >= d.nerve, False)
-        base = a.cls.attack
+        base = a.cls.attack + a_vet_atk + a_altar
         if a.cls.charge and moved >= 2 and not (side == "front" and d.cls.shield):
             base += a.cls.charge
         mult = {"front": 1.0, "flank": 1.3, "rear": 1.6}[side]
-        armor = {"front": front_armor, "flank": d.cls.armor // 2, "rear": 0}[side]
+        armor = {"front": front_armor, "flank": (d.cls.armor + d_vet_armor) // 2, "rear": 0}[side]
         dmg = min(d.strength, max(1, _half_up(self._power(a, base) * mult) - armor))
         extra = {"front": 0, "flank": 1, "rear": 2}[side] + (1 if a.cls.fear else 0)
         loss = self._nerve_loss(d, dmg, extra)
         routs = dmg >= d.strength or loss >= d.nerve
         counter = counter_loss = 0
         if not routs and side != "rear":
-            back = self._power(d, d.cls.attack, d.strength - dmg) * (0.7 if side == "front" else 0.35)
-            counter = min(a.strength, max(0, _half_up(back) - a.cls.armor))
+            d_atk = d.cls.attack + (1 if d.vet >= 1 else 0) + d_altar
+            a_armor = a.cls.armor + (1 if a.vet >= 2 else 0)
+            back = self._power(d, d_atk, d.strength - dmg) * (0.7 if side == "front" else 0.35)
+            counter = min(a.strength, max(0, _half_up(back) - a_armor))
             counter_loss = self._nerve_loss(a, counter, 0)
         a_routs = counter > 0 and (counter >= a.strength or counter_loss >= a.nerve)
         return AttackPreview(dmg, loss, counter, counter_loss, side, routs, a_routs)
@@ -609,7 +682,7 @@ class WarTableBattle:
             return False
         gain = min(3, MAX_STRENGTH - f.strength)
         f.strength += gain
-        f.nerve = min(f.cls.nerve, f.nerve + 1)
+        f.nerve = min(f.max_nerve, f.nerve + 1)
         u.uses -= 1
         self.events.append(Event("heal", uid, target, gain, text=f"{u.name} healed {f.name}: +{gain}"))
         self._finish_activation(u)
@@ -632,7 +705,7 @@ class WarTableBattle:
         u.uses -= 1
         for f in self.alive(u.side):
             if dist(f.cell, u.cell) <= AURA_RANGE + 1:
-                f.nerve = min(f.cls.nerve, f.nerve + 4)
+                f.nerve = min(f.max_nerve, f.nerve + 4)
         self.events.append(Event("rally", uid, text=f"{u.name} rallied the troops!"))
         self._finish_activation(u)
         return True
@@ -643,7 +716,7 @@ class WarTableBattle:
         if not self._can_command(u):
             return False
         u.braced = True
-        u.nerve = min(u.cls.nerve, u.nerve + 1)
+        u.nerve = min(u.max_nerve, u.nerve + 1)
         self.events.append(Event("hold", uid))
         self._finish_activation(u)
         return True
@@ -700,21 +773,42 @@ class WarTableBattle:
         return self.finished
 
     def _end_round(self) -> None:
-        for tower in sorted(self.towers):
-            foes = [e for e in self.alive(RAIDERS) if dist(e.cell, tower) <= TOWER_RANGE]
+        tower_target_side = GARRISON if self.is_assault else RAIDERS
+        foundry_defense = (not self.is_assault) and self.specialization == "foundry"
+        t_range = TOWER_RANGE + (1 if foundry_defense else 0)
+        for idx, tower in enumerate(sorted(self.towers)):
+            foes = [e for e in self.alive(tower_target_side) if dist(e.cell, tower) <= t_range]
             if foes:
                 tgt = min(foes, key=lambda e: (dist(e.cell, tower), e.strength, e.uid))
-                self.events.append(Event("tower", target=tgt.uid, amount=1, cells=(tower, tgt.cell),
-                                         text=f"Tower archers hit {tgt.name}: -1"))
+                dmg = 2 if (foundry_defense and idx == 0) else 1
+                who = "Lookout perch" if self.is_assault else ("Foundry mortar" if dmg > 1 else "Tower archers")
+                self.events.append(Event("tower", target=tgt.uid, amount=dmg, cells=(tower, tgt.cell),
+                                         text=f"{who} hit {tgt.name}: -{dmg}"))
+                self._hurt(tgt, dmg, 0)
+        if self.is_assault and self.specialization == "foundry":
+            # Assaulting from a Siege Foundry brings a field mortar volley against the nearest defender.
+            foes = self.alive(RAIDERS)
+            if foes:
+                tgt = min(foes, key=lambda e: (e.cell[0], e.strength, e.uid))
+                self.events.append(Event("tower", target=tgt.uid, amount=1, cells=((0, 3), tgt.cell),
+                                         text=f"Field mortar hit {tgt.name}: -1"))
                 self._hurt(tgt, 1, 0)
         if self._check_routs():
             return
-        if any(e.cell in KEEP_CELLS for e in self.alive(RAIDERS)):
-            self._end(RAIDERS, "Raiders seized the keep.")
-            return
-        if self.round >= MAX_ROUNDS:
-            self._end(GARRISON, "The fort held until relief came.")
-            return
+        if self.is_assault:
+            if any(e.cell in self.keep_cells for e in self.alive(GARRISON)):
+                self._end(GARRISON, "Your column seized the enemy bastion!")
+                return
+            if self.round >= self.max_rounds:
+                self._end(RAIDERS, "The enemy stronghold held out.")
+                return
+        else:
+            if any(e.cell in self.keep_cells for e in self.alive(RAIDERS)):
+                self._end(RAIDERS, "Raiders seized the keep.")
+                return
+            if self.round >= self.max_rounds:
+                self._end(GARRISON, "The fort held until relief came.")
+                return
         self.round += 1
         for u in self.units:
             u.acted = False
@@ -736,7 +830,7 @@ class WarTableBattle:
 
     # --- persistence ----------------------------------------------------------------------------------------
     def to_dict(self) -> dict:
-        return {
+        out = {
             "t": self.tier, "sd": self.seed, "sn": self.site_name, "bi": self.biome, "bl": self.band_label,
             "df": self.difficulty, "rt": self.retreated, "r": self.round, "s": self.side, "w": self.winner,
             "rs": self.reason, "a": self.active,
@@ -744,22 +838,37 @@ class WarTableBattle:
             "tw": [list(c) for c in sorted(self.towers)], "fo": [list(c) for c in sorted(self.forest)],
             "tr": [list(c) for c in sorted(self.traps)],
             "u": [[u.side, u.kind, u.name, u.cls.class_id, u.cell[0], u.cell[1], u.facing, u.strength, u.nerve, u.uses,
-                   int(u.acted), int(u.braced), int(u.routed), u.steps, u.source] for u in self.units],
+                   int(u.acted), int(u.braced), int(u.routed), u.steps, u.source, int(u.vet)] for u in self.units],
         }
+        if self.mode != "defense":
+            out["md"] = self.mode
+        if self.specialization:
+            out["spz"] = self.specialization
+        if self.altar_aura:
+            out["al"] = True
+        return out
 
     @classmethod
     def from_dict(cls, data: object) -> "WarTableBattle | None":
         """Rebuild a saved battle, or None when the data is not usable."""
+        if not isinstance(data, dict):
+            return None
         try:
-            d: dict = data  # type: ignore[assignment]
+            d: dict = data
+            mode = str(d.get("md", "defense"))
+            if mode not in ("defense", "assault", "grand_siege"):
+                mode = "defense"
             b = cls([], [], tier=int(d["t"]), seed=int(d["sd"]), site_name=str(d["sn"]), biome=str(d["bi"]),
-                    band_label=str(d["bl"]), difficulty=str(d["df"]), retreated=bool(d["rt"]))
-            b.round, b.side, b.winner = max(1, min(MAX_ROUNDS, int(d["r"]))), str(d["s"]), str(d["w"])
+                    band_label=str(d["bl"]), difficulty=str(d["df"]), retreated=bool(d["rt"]),
+                    mode=mode, specialization=str(d.get("spz", "")), altar_aura=bool(d.get("al", False)))
+            b.round, b.side, b.winner = max(1, min(b.max_rounds, int(d["r"]))), str(d["s"]), str(d["w"])
             b.reason, b.active = str(d["rs"]), int(d["a"])
             b.rng = random.Random(b.seed + b.round)
             b.walls = {(int(c), int(r)): int(hp) for c, r, hp in d["wl"]}
             b.towers, b.forest, b.traps = ({(int(c), int(r)) for c, r in d[k]} for k in ("tw", "fo", "tr"))
-            for side, kind, name, cid, c, r, facing, strength, nerve, uses, acted, braced, routed, steps, src in d["u"]:
+            for row in d["u"]:
+                side, kind, name, cid, c, r, facing, strength, nerve, uses, acted, braced, routed, steps, src = row[:15]
+                vet = int(row[15]) if len(row) > 15 else 0
                 classes = GARRISON_CLASSES if side == GARRISON else RAIDER_CLASSES
                 known = GARRISON_CLASSES if side == GARRISON else SPECIES_CLASS
                 if kind not in known or not in_board((int(c), int(r))):
@@ -767,7 +876,7 @@ class WarTableBattle:
                 b.units.append(Regiment(
                     len(b.units), str(side), str(kind), str(name), classes[cid], (int(c), int(r)), int(facing) % 4,
                     max(0, min(MAX_STRENGTH, int(strength))), int(nerve), int(uses), bool(acted), bool(braced),
-                    bool(routed), int(steps), str(src)))
+                    bool(routed), int(steps), str(src), max(0, min(2, vet))))
             sides = {u.side for u in b.units}
             if sides != {GARRISON, RAIDERS} or b.side not in sides or b.winner not in ("", GARRISON, RAIDERS):
                 return None
@@ -779,10 +888,11 @@ class WarTableBattle:
 
     # --- AI support -----------------------------------------------------------------------------------------
     def keep_distance(self, cell: Cell) -> float:
-        """Walking distance from `cell` to the keep, counting a wall as extra steps (units are ignored)."""
+        """Walking distance from `cell` to the objective keep, counting a wall as extra steps (units are ignored)."""
         if self._keep_dist is None:
-            d: dict[Cell, float] = {c: 0.0 for c in KEEP_CELLS}
-            heap = [(0.0, c) for c in KEEP_CELLS]
+            kc = self.keep_cells
+            d: dict[Cell, float] = {c: 0.0 for c in kc}
+            heap = [(0.0, c) for c in kc]
             while heap:
                 cost, c = heapq.heappop(heap)
                 if cost > d.get(c, 99.0):
@@ -830,23 +940,25 @@ class WarTableAI:
     def _position(cls, b: WarTableBattle, u: Regiment, cell: Cell, foes: list[Regiment]) -> float:
         """How good it is for `u` to end its activation on `cell`."""
         near = min((dist(cell, e.cell) for e in foes), default=9)
-        if u.side == RAIDERS:
+        attacker_side = GARRISON if b.is_assault else RAIDERS
+        if u.side == attacker_side:
             s = -0.95 * b.keep_distance(cell) * (0.55 if u.cls.reach or u.cls.aura else 1.0)
-            if cell in KEEP_CELLS:
+            if cell in b.keep_cells:
                 s += 9.0
             if u.cls.reach:
                 s -= 0.6 * abs(near - u.cls.reach)
-            if cell in b.traps:
+            if u.side == RAIDERS and cell in b.traps:
                 s -= 2.0
         else:
-            guard = min(dist(cell, (WALL_COL, r)) for r in GATE_ROWS)
+            guard = min(dist(cell, (b.wall_col, r)) for r in GATE_ROWS)
             s = -0.55 * guard - 0.10 * near
             intruder = min((b.keep_distance(e.cell) for e in foes), default=9.0)
-            if intruder <= 4.0:                         # raiders inside: fall back on the keep
-                s -= 0.8 * min(dist(cell, k) for k in KEEP_CELLS)
+            if intruder <= 4.0:                         # attackers inside: fall back on the keep
+                s -= 0.8 * min(dist(cell, k) for k in b.keep_cells)
             if u.cls.reach or u.cls.special == "heal":
                 s -= 1.2 if near <= 2 else 0.0
-                s += 0.4 if cell[0] < WALL_COL else 0.0
+                behind = (cell[0] > b.wall_col) if b.is_assault else (cell[0] < b.wall_col)
+                s += 0.4 if behind else 0.0
         # Standing where many enemies can strike is risky, most of all for irreplaceable commanders.
         risk = sum(1 for e in foes if dist(cell, e.cell) <= (e.cls.reach or e.cls.move + 1))
         s -= risk * (0.55 if u.cls.aura else 0.12 if u.side == RAIDERS else 0.22) * (1.4 - 0.2 * u.cls.armor)
@@ -870,7 +982,7 @@ class WarTableAI:
                 for d in b.melee_targets(u, cell) + b.shot_targets(u, cell, steps):
                     pv = b.preview_attack(u, d, cell=cell, steps=steps)
                     s = cls._attack_score(u, d, pv)
-                    if d.side == RAIDERS and d.cell in KEEP_CELLS:
+                    if d.cell in b.keep_cells:
                         s += 4.0
                     options.append((s, Plan(u.uid, cell, "attack", d.uid)))
                 for w in b.wall_targets(u, cell):
@@ -880,10 +992,10 @@ class WarTableAI:
                     gain = min(3, MAX_STRENGTH - f.strength)
                     options.append((gain * cls._worth(f) * 1.1, Plan(u.uid, cell, "heal", f.uid, facing=facing)))
                 for c in b.trap_cells(u, cell):
-                    if c[0] in (3, 4) and c[1] in GATE_ROWS:
+                    if not b.is_assault and c[0] in (3, 4) and c[1] in GATE_ROWS:
                         options.append((2.0, Plan(u.uid, cell, "trap", at=c, facing=facing)))
                 if u.cls.special == "rally" and u.uses > 0:
-                    lost = sum(min(4, f.cls.nerve - f.nerve) for f in b.alive(u.side)
+                    lost = sum(min(4, f.max_nerve - f.nerve) for f in b.alive(u.side)
                                if dist(f.cell if f.uid != u.uid else cell, cell) <= AURA_RANGE + 1)
                     options.append((lost * 0.45 - 2.0, Plan(u.uid, cell, "rally", facing=facing)))
                 for s, p in options:
@@ -927,13 +1039,14 @@ class WarTableAI:
     @classmethod
     def play_out(cls, b: WarTableBattle) -> str:
         """Auto-resolve: the AI plays both sides to the end."""
-        for _ in range(MAX_ROUNDS * (FIELD_CAP + HERO_COUNT + MAX_RAIDERS) + 1):
+        for _ in range(b.max_rounds * (FIELD_CAP + HERO_COUNT + MAX_RAIDERS + 4) + 1):
             if not cls.step(b):
                 break
         return b.winner
 
 
-def practice_battle(site_id: str, *, tier: int, troops: dict[str, int], difficulty: str = "raid", serial: int = 0) -> WarTableBattle:
+def practice_battle(site_id: str, *, tier: int, troops: dict[str, int], difficulty: str = "raid", serial: int = 0,
+                    veterancies: dict[str, list[int]] | None = None, specialization: str = "") -> WarTableBattle:
     """A no-stakes battle at a fort: its garrison (or volunteers) against a regional warband of matching size."""
     from core.explorer_roster import WANDERER_HANDLES
     from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, pick_skirmish_raiders
@@ -943,27 +1056,66 @@ def practice_battle(site_id: str, *, tier: int, troops: dict[str, int], difficul
     start = seed % len(WANDERER_HANDLES)
     heroes = tuple(WANDERER_HANDLES[(start + i * 3) % len(WANDERER_HANDLES)] for i in range(HERO_COUNT))
     diff = difficulty if difficulty in DIFFICULTIES else "raid"
-    army = garrison_army(troops, heroes)
+    army = garrison_army(troops, heroes, veterancies=veterancies, apothecary=(specialization == "apothecary"))
     band = pick_skirmish_raiders(site, serial=int(serial) + 1, n_explorers=3, seed=seed % 9973, tier=tier)
     species = mixed_warband(band.species, [s for b in site.garrison_bands for s in b.species], seed)
     # Elite garrisons are worth many points but act no more often than cheap ones, so high tiers face a bit less.
     scale = DIFFICULTIES[diff][1] - 0.04 * max(0, tier - 3)
     foes = raider_army(species, army_points(army) * scale)
     return WarTableBattle(army, foes, tier=tier, seed=seed, site_name=site.name, biome=site.primary_biome,
-                          band_label=band.label, difficulty=diff)
+                          band_label=band.label, difficulty=diff, specialization=specialization)
 
 
 def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: dict[str, list[int]],
                 heroes: tuple[str, ...], hero_strengths: tuple[int, ...] = (), band_label: str, species: tuple[str, ...],
-                seed: int, raider_scale: float = 1.0) -> WarTableBattle:
-    """A real raid: the fort's own regiments and rallying explorers against the skirmish's warband.
-
-    `raider_scale` carries night, storms and the like, and shrinks when raiders already fell in the 3D fight."""
+                seed: int, raider_scale: float = 1.0, veterancies: dict[str, list[int]] | None = None,
+                specialization: str = "", relief: list[tuple[str, int, int]] | None = None,
+                grand_siege: bool = False) -> WarTableBattle:
+    """A real raid (or Grand Siege): the fort's own regiments, rallying explorers, and any relief column against
+    the skirmish's warband. `raider_scale` carries night, storms, Far Shore scaling, and 3D skirmish carry-over."""
     from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
 
     site = OUTPOST_SITE_BY_ID[site_id]
-    army = garrison_army(troops, heroes[:RAID_HEROES], strengths, hero_strengths)
+    army = garrison_army(
+        troops, heroes[:RAID_HEROES], strengths, hero_strengths,
+        veterancies=veterancies, apothecary=(specialization == "apothecary"), relief=relief,
+    )
     band = mixed_warband(species, [s for b in site.garrison_bands for s in b.species], seed)
-    foes = raider_army(band, RAID_POINTS[max(1, min(5, int(tier))) - 1] * max(0.1, raider_scale))
+    far_mult = 1.25 if site.region == "far" else 1.0
+    gs_mult = 1.35 if grand_siege else 1.0
+    budget = RAID_POINTS[max(1, min(5, int(tier))) - 1] * max(0.1, raider_scale) * far_mult * gs_mult
+    foes = raider_army(band, budget)
+    if grand_siege:
+        warlord_kind = "ironhorn" if site.region == "far" else "ogre"
+        foes.insert(0, ArmyEntry(warlord_kind, "Coalition Warlord", RAIDER_CLASSES["warlord"]))
+    mode = "grand_siege" if grand_siege else "defense"
+    diff = "grand_siege" if grand_siege else "real"
     return WarTableBattle(army, foes, tier=tier, seed=seed, site_name=site.name, biome=site.primary_biome,
-                          band_label=band_label, difficulty="real")
+                          band_label=band_label, difficulty=diff, mode=mode, specialization=specialization)
+
+
+def assault_battle(origin_site_id: str, target_site_id: str, *, target_tier: int, troops: dict[str, int],
+                   strengths: dict[str, list[int]], heroes: tuple[str, ...], seed: int,
+                   veterancies: dict[str, list[int]] | None = None, specialization: str = "",
+                   sabotaged: bool = False, raider_scale: float = 1.0,
+                   extra_species: tuple[str, ...] = ()) -> WarTableBattle:
+    """An offensive War Table siege launched from a chartered T5 Citadel against an adjacent Monster stronghold."""
+    from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, pick_garrison_band
+
+    target = OUTPOST_SITE_BY_ID[target_site_id]
+    army = garrison_army(
+        troops, heroes[:2], strengths,
+        veterancies=veterancies, apothecary=(specialization == "apothecary"), include_volunteers=False,
+    )
+    band = pick_garrison_band(target, stage="raider_camp", serial=max(1, seed % 997), seed=seed % 9973, tier=target_tier)
+    pool = list(band.species) + [s for s in extra_species if s in SPECIES_CLASS]
+    species = mixed_warband(tuple(pool), [s for b in target.garrison_bands for s in b.species], seed)
+    far_mult = 1.25 if target.region == "far" else 1.0
+    budget = RAID_POINTS[max(1, min(5, int(target_tier))) - 1] * max(0.25, raider_scale) * far_mult
+    foes = raider_army(species, budget)
+    altar_aura = (int(target_tier) >= 4) and not sabotaged
+    return WarTableBattle(
+        army, foes, tier=target_tier, seed=seed, site_name=f"Assault on {target.name}", biome=target.primary_biome,
+        band_label=band.label, difficulty="assault", mode="assault", specialization=specialization,
+        altar_aura=altar_aura,
+    )
