@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import math
 import random
 import unittest
 
@@ -371,9 +372,6 @@ class TestPostSkirmishTroopPatrol(unittest.TestCase):
             def sample_ground(self, x: float, z: float) -> tuple[float, float]:
                 return (1.0, 0.0)
 
-            def is_blocked(self, x: float, z: float, radius: float = 0.35) -> bool:
-                return False
-
             def is_in_water(self, x: float, z: float) -> bool:
                 return False
 
@@ -407,6 +405,24 @@ class TestPostSkirmishTroopPatrol(unittest.TestCase):
         for _ in range(220):
             mmo._update_troop_patrols(0.05, -184.0, 44.0)
         self.assertEqual(len(mmo.troops), 0)
+
+    def test_patrol_walks_every_fort_in_the_real_world(self) -> None:
+        from assets.npcs.mmo_sim import MMOSimulator
+        from world.overworld_data import WorldData
+
+        world = WorldData()
+        for site in ALL_OUTPOST_SITES:
+            with self.subTest(site=site.site_id):
+                mmo = MMOSimulator(world, seed=7)
+                sp = mmo.spawn_outpost_troops(site.site_id, [("militia", 0)], [(site.x, site.z + 6.0, 0.0)])[0]
+                mmo.start_outpost_troop_patrol(site.site_id, (site.x, site.z), duration_s=30.0)
+                walked = 0.0
+                for _ in range(500):
+                    px, pz = sp.x, sp.z
+                    mmo._update_troop_patrols(0.05, site.x, site.z)
+                    walked += math.hypot(sp.x - px, sp.z - pz)
+                    self.assertFalse(world.sample_ground(sp.x, sp.z)[1], "patrolled into water")
+                self.assertGreater(walked, 8.0)
 
 
 if __name__ == "__main__":

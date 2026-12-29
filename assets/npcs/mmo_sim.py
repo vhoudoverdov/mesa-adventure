@@ -2252,17 +2252,24 @@ class MMOSimulator:
                 sp.speed_ratio = 0.0
             else:
                 step = min(d, speed * dt)
-                nx, nz = sp.x + (dx / d) * step, sp.z + (dz / d) * step
-                if not self.world.is_blocked(nx, nz, radius=0.32):
-                    sp.x, sp.z = nx, nz
-                    gy, _ = self.world.sample_ground(sp.x, sp.z)
-                    sp.y = sp.ground_y = gy
-                else:
+                nx, nz = steer_step(sp, self.world, sp.x + dx / d * step, sp.z + dz / d * step, dt, 0.35)
+                nav = nav_of(sp)
+                gy, in_water = self.world.sample_ground(nx, nz)
+                if in_water or nav.rest_s > 0.0:  # shoreline, or boxed in: give up on this point and try the next
                     pat["idx"] = (pat["idx"] + 1) % len(pts)
                     pat["pause"] = 1.0
-                sp.facing_deg = math.degrees(math.atan2(dx, dz))
-                sp.state = "walk"
-                sp.speed_ratio = 0.55
+                    nav.rest_s = 0.0
+                    nav.fails = nav.side = 0
+                    sp.state = "idle"
+                    sp.speed_ratio = 0.0
+                else:
+                    sp.x, sp.z = nx, nz
+                    sp.y = sp.ground_y = gy
+                    sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                    face_detour(sp)
+                    sp.state = "walk"
+                    sp.speed_ratio = 0.55 * nav.pace
+                    sp.walk_phase += dt * (2.5 + speed * 1.9)
             keep.append(sp)
         self.troops = keep
 
