@@ -30,7 +30,7 @@ from ui.card_art import CARD_H, CARD_W, HOLO_PHASE_COUNT, render_card_rgba
 
 class TestCardCatalogAndSprites(unittest.TestCase):
     def test_all_100_monsters_have_cards_and_valid_sprites(self) -> None:
-        expected = {sid for sid in MONSTER_TYPES if sid != "loot_chest"}
+        expected = {sid for sid in MONSTER_TYPES if sid != "loot_chest"} | {"dwarven_miner"}  # miners are townsfolk
         self.assertEqual(set(CARD_CATALOG), expected)
         self.assertEqual(len(CARD_CATALOG), 100)
         self.assertEqual(set(CARD_SPRITES), expected)

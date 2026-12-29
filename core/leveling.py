@@ -384,7 +384,6 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "acolyte": _spec(11, 10, 13, role="caster"),
     "pirate": _spec(11, 10, 13, role="skirmisher"),
     "seaweed": _spec(12, 10, 14, role="caster"),
-    "dwarven_miner": _spec(12, 10, 14, role="standard"),
     "forestman": _spec(13, 11, 15, role="skirmisher"),
     "seer": _spec(14, 12, 16, role="caster"),
     "magma": _spec(14, 12, 16, role="caster"),

@@ -300,7 +300,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Old Halvar spotted massive Yeti tracks up by the northwest timberline on Alpine Peaks",
         "depleted Sea Hags and Dread Skulls start swinging their staves in melee once their spell charges run dry",
         "fighting one Brown Bear under the Dark Forest oaks can pull a second bear straight into the fray",
-        "friendly Dwarven Miners in Dwarven Mountains don't mind company unless someone picks a fight",
+        "friendly Dwarven Miners outside Echoing Caverns are always up for a trade or a hand of cards",
         "Lantern Turtles dozing on the Fen lily pads never bother a soul—Old Wick says they bring calm water",
     ),
     "faire_chatter": (

@@ -1046,7 +1046,7 @@ def run_simulation(out_dir: Path, seeds_per_matchup: int = 16, workers: int = 10
 
     # 4. Mercenary party synergy jobs (4 party configs x 4 multi-mob encounters x 6 archetypes x 8 seeds)
     merc_encounters = [
-        ("wilds_pack", 12, [("dwarven_miner", 12), ("zombie_dwarf", 11)]),
+        ("wilds_pack", 12, [("zombie_dwarf", 12), ("zombie_dwarf", 11)]),
         ("frontier_pack", 21, [("orc", 21), ("banner_shaman", 22)]),
         ("astral_boss", 36, [("arch_tesseract", 36), ("tesseract", 32)]),
         ("catacombs_duo", 92, [("dweller", 92), ("gravestepper", 90)]),

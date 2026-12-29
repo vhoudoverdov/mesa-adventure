@@ -74,6 +74,7 @@ class TownsfolkNPC:
     eye_rgb: tuple[int, int, int] | None = None
     pelt: str = "tawny"  # clanfolk only: which animal they wear, and how
     pelt_cut: str = "drape"
+    seated: bool = False  # sitting at a trail card table (`main._start_overworld_cards_table`)
 
     # Runtime speech bubble state
     chat_text: str = ""
@@ -845,6 +846,44 @@ def make_coral_cove_residents(sample_y) -> list[TownsfolkNPC]:
                 "The abbey went under the swamp, abbot and all. Bring me my chart from whatever he has become, and my boat is yours.",
             ),
         ),
+    ]
+
+
+def make_dwarven_miners(dx: float, dz: float, sample_y) -> list[TownsfolkNPC]:
+    """The three living miners outside the Echoing Caverns: they talk, trade and play cards (`main._open_miner_menu`).
+
+    Robe colours are the tunic and the leather vest, and the hair colour is the beard.
+    """
+    rows = (
+        ("dwarven_miner_1", "Grum Flintbeard", "Shift Foreman", dx - 1.5, dz + 3.0, 140.0,
+         (68, 86, 114), (118, 74, 44), (146, 68, 34), (232, 184, 148),
+         (
+             "Mind the rails, friend. The carts still run, even if we don't go down past the threshold any more.",
+             "Those were our own lads down in the caverns once. Now they swing a pick at anything with a pulse.",
+             "If a dwarf's got colour in his cheeks, he'll share his lunch. If he's gone blue, run.",
+         )),
+        ("dwarven_miner_2", "Haldrek Copperbrow", "Rail Hand", dx + 9.5, dz - 9.5, -20.0,
+         (92, 74, 58), (74, 58, 48), (196, 132, 58), (222, 170, 134),
+         (
+             "Ore goes out by cart, coin comes back by cart. Some days it's mostly the carts coming back.",
+             "Brokk buys our best ore for the Deepforge. Haggles like a badger, pays like a king.",
+             "Slow shift. Fancy a hand of cards? I keep a deck in my helmet.",
+         )),
+        ("dwarven_miner_3", "Odrin Slagfoot", "Old Prospector", dx - 13.5, dz - 11.0, 55.0,
+         (74, 92, 70), (104, 70, 46), (188, 186, 180), (226, 178, 146),
+         (
+             "Sixty years I've tapped this ridge. It taps back, if you put your ear to it.",
+             "There's a forge below that no one lit, and it's still warm. I stopped asking about it.",
+             "I've a few odds and ends in my pack, if you've something worth swapping.",
+         )),
+    )
+    return [
+        TownsfolkNPC(
+            npc_id=nid, name=name, title=title, role="dwarf_miner", zone="overworld", x=x, y=float(sample_y(x, z)), z=z,
+            facing_deg=face, robe_primary_rgb=tunic, robe_accent_rgb=vest, hair_rgb=beard, skin_rgb=skin,
+            held_item="pickaxe", dialogue_lines=lines,
+        )
+        for nid, name, title, x, z, face, tunic, vest, beard, skin, lines in rows
     ]
 
 

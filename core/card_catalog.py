@@ -213,6 +213,12 @@ _SPECIES_DATA: dict[str, tuple[Element, int, str, int, str, str]] = {
 }
 
 
+# Cards of people who are townsfolk rather than monsters: (full name, family). Never dropped, only traded and won.
+_NPC_CARDS: dict[str, tuple[str, str]] = {
+    "dwarven_miner": ("Dwarven Miner", "Humanoid"),
+}
+
+
 def _build_catalog() -> dict[str, CardSpec]:
     from assets.monsters import MONSTER_TYPES
 
@@ -250,6 +256,19 @@ def _build_catalog() -> dict[str, CardSpec]:
             power=power,
             rarity=rarity,
             base_value_copper=base_val,
+            region_hint=region,
+        )
+    for sid, (name, family) in _NPC_CARDS.items():
+        elem, power, rarity, base_val, short_name, region = _SPECIES_DATA[sid]
+        out[sid] = CardSpec(
+            species_id=sid,
+            name=name,
+            short_name=short_name,
+            family=family,
+            element=elem,
+            power=power,
+            rarity=rarity,
+            base_value_copper=int(round(base_val * _RARITY_VALUE_SCALE[rarity])),
             region_hint=region,
         )
     return out

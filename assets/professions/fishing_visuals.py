@@ -9,11 +9,11 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.professions.fishing import FishSpecies, FishingSession
 
 
-def make_line_segments(parent: Entity, count: int = 8, width: float = 0.022, entity_cls=None) -> list[Entity]:
+def make_line_segments(parent: Entity, count: int = 8, width: float = 0.012, entity_cls=None) -> list[Entity]:
     """Thin cube segments that, stretched end to end, read as one continuous fishing line."""
     ent = entity_cls or Entity
     return [
-        ent(parent=parent, model="cube", scale=(width, width, 0.1), color=color.rgb32(236, 244, 252), shader=unlit_shader, unlit=True)
+        ent(parent=parent, model="cube", scale=(width, width, 0.1), color=color.rgb32(122, 110, 96), shader=unlit_shader, unlit=True)
         for _ in range(count)
     ]
 
