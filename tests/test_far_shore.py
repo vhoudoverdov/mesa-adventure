@@ -7,9 +7,11 @@ import unittest
 from core import far_shore
 from core.far_shore import FarShoreState
 from assets.professions.core import PlayerProfile
+from assets.professions.cooking import DISH_BY_ID, match_recipe
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target, roll_fish_catch
-from assets.professions.herbalism import can_gather_herb
+from assets.professions.herbalism import HERB_BY_ID, can_gather_herb
 from assets.professions.mining import MiningSession
+from core.far_shore_life import is_far_good
 from core.inventory import Inventory
 from world import farshore_data as farshore
 from world.overworld_data import START_SPOTS, VOYAGE_SPOTS, WorldData, sample_water_level
@@ -154,6 +156,74 @@ class TestHearthwind(unittest.TestCase):
         for npc in clan:
             self.assertGreater(npc.y, sample_water_level(npc.x, npc.z))
         self.assertTrue(any(m.x > farshore.SPLIT_X and m.drink_spot for m in self.world.monsters))
+
+
+class TestPrimevalJungle(unittest.TestCase):
+    def setUp(self) -> None:
+        self.world = WorldData(seed=7)
+
+    def test_smooth_transition_from_savannah_to_jungle(self) -> None:
+        self.assertEqual(farshore.biome_at(farshore.CENTER_X, 60.0), "savannah")
+        self.assertEqual(farshore.biome_at(farshore.CENTER_X, 200.0), "jungle")
+        self.assertAlmostEqual(float(farshore.jungle_weight(farshore.CENTER_X, 60.0)), 0.0, places=3)
+        mid = float(farshore.jungle_weight(farshore.CENTER_X, float(farshore._jungle_z(farshore.CENTER_X))))
+        self.assertGreater(mid, 0.3)
+        self.assertLess(mid, 0.7)
+        self.assertAlmostEqual(float(farshore.jungle_weight(farshore.CENTER_X, 220.0)), 1.0, places=3)
+
+    def test_dinosaurs_spawn_in_jungle_with_expected_behaviors(self) -> None:
+        counts = {"raptor": 7, "spitter": 4, "thornback": 3, "tyrant_rex": 2}
+        for species, count in counts.items():
+            found = [m for m in self.world.monsters if m.species_id == species]
+            self.assertEqual(len(found), count, species)
+            for m in found:
+                self.assertEqual(farshore.biome_at(m.x, m.z), "jungle")
+                self.assertGreaterEqual(m.level, 62)
+                self.assertGreater(farshore.pond_distance(m.x, m.z), 1.0)
+        # Raptors call packmates
+        pack = [m for m in self.world.monsters if m.species_id == "raptor"][:4]
+        pack[0].engaged = True
+        for m in pack[1:]:
+            m.sense_activity(0.05, pack[0].x, pack[0].z - 6.0, self.world.monsters)
+            self.assertTrue(m.engaged)
+        # Thornback is passive until struck
+        tb = next(m for m in self.world.monsters if m.species_id == "thornback")
+        self.assertEqual(tb.temperament, "passive")
+        # Frilled Spitter spits venom at medium range
+        spitter = next(m for m in self.world.monsters if m.species_id == "spitter")
+        spitter.engaged = True
+        spitter.spit_cooldown_timer = 0.0
+        projs = []
+        for _ in range(30):
+            projs.extend(spitter.try_ranged_attack(0.05, spitter.x, spitter.y, spitter.z + 8.0))
+        self.assertTrue(projs)
+
+    def test_jungle_lagoons_herbs_fish_and_dishes(self) -> None:
+        for px, pz, r in farshore.JUNGLE_PONDS:
+            self.assertEqual(farshore.biome_at(px, pz), "jungle")
+            self.assertLess(float(farshore.terrain_height(px, pz)), -0.5)
+            south = (px, pz - r - 1.0)
+            self.assertIsNotNone(find_cast_target(*south, 0.0, self.world), (px, pz))
+            session, profile = FishingSession(), PlayerProfile()
+            self.assertFalse(session.try_cast(*south, 0.0, self.world, "DAY", profile, tool_tier=3)[0])
+            self.assertTrue(session.try_cast(*south, 0.0, self.world, "DAY", profile, tool_tier=4)[0])
+            self.assertEqual(session.pending_species.biome, "jungle")
+        j_herbs = [n for n in self.world.herb_nodes if n.biome == "jungle"]
+        self.assertGreaterEqual(len(j_herbs), 18)
+        for hid in ("giant_silver_fern", "bloodleaf_ginger", "amber_orchid", "crimson_pitcher", "moonvine_blossom"):
+            self.assertIn(hid, HERB_BY_ID)
+            self.assertTrue(is_far_good(type("I", (), {"item_id": f"ing_{hid}"})()))
+        self.assertIn("dish_primeval_dunkle_feast", DISH_BY_ID)
+        matched = match_recipe({"amber_alligator_gar": 1, "giant_silver_fern": 2})
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched[0].id, "dish_amber_gar_fern_stew")
+
+    def test_jungle_trees_palms_ferns_and_logs_are_solid(self) -> None:
+        tx, tz, _tk, _ty = farshore.JUNGLE_TREES[0]
+        self.assertNotEqual(self.world.resolve_collisions(tx + 0.1, tz), (tx + 0.1, tz))
+        for kind in ("jungle_palm", "tree_fern", "mossy_log"):
+            _, sx, sz, _sk, _sy = next(row for row in farshore.SCENERY if row[0] == kind)
+            self.assertNotEqual(self.world.resolve_collisions(sx + 0.1, sz), (sx + 0.1, sz), kind)
 
 
 if __name__ == "__main__":

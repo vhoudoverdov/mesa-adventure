@@ -151,7 +151,7 @@ _TERRAIN_GRID_DIV = 6
 _TERRAIN_GRID_SPAN = 468.0 / _TERRAIN_GRID_DIV
 # The Far Shore has its own small chunk grid; its column indices start at `_FAR_KEY` to stay distinct.
 _FAR_KEY = 100
-_FAR_GRID_DIV = 4
+_FAR_GRID_DIV = 6
 _FAR_GRID_SPAN = 2.0 * farshore.HALF / _FAR_GRID_DIV
 
 
@@ -459,6 +459,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "farshore_data.py",
     "farshore_props.py",
     "hearthwind_props.py",
+    "jungle_props.py",
 )
 
 

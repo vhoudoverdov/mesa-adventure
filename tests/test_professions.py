@@ -206,11 +206,11 @@ class TestProfessions(MesaWorldTestCase):
         self.assertGreaterEqual(len(HERB_CATALOG), 24)
         self.assertEqual(len(HERB_BY_ID), len(HERB_CATALOG))
         covered_biomes = {h.biome for h in HERB_CATALOG}
-        self.assertEqual(covered_biomes, set(BIOME_IDS))
+        self.assertEqual(covered_biomes, set(BIOME_IDS) | {"jungle"})
 
         # Sporadic overworld herb nodes: a few per biome, all on dry land & in matching biome
         self.assertGreaterEqual(len(self.world.herb_nodes), 11)
-        self.assertLessEqual(len(self.world.herb_nodes), 45)
+        self.assertLessEqual(len(self.world.herb_nodes), 70)
         for node in self.world.herb_nodes:
             self.assertIn(node.herb_id, HERB_BY_ID)
             self.assertEqual(dominant_biome(node.x, node.z), node.biome, f"Herb {node.id} in wrong biome!")
@@ -460,9 +460,9 @@ class TestCooking(unittest.TestCase):
         from assets.professions.herbalism import HERB_BY_ID
         from assets.professions.core import RARITY_ORDER
 
-        self.assertEqual(len(DISH_CATALOG), 50)
-        self.assertEqual(len({d.id for d in DISH_CATALOG}), 50)
-        self.assertEqual(len({d.recipe_key for d in DISH_CATALOG}), 50)
+        self.assertEqual(len(DISH_CATALOG), 54)
+        self.assertEqual(len({d.id for d in DISH_CATALOG}), 54)
+        self.assertEqual(len({d.recipe_key for d in DISH_CATALOG}), 54)
         all_ids = {f for f in FISH_BY_ID} | {h for h in HERB_BY_ID}
         for d in DISH_CATALOG:
             self.assertIn(d.rarity, RARITY_ORDER)

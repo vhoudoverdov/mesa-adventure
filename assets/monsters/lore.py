@@ -194,6 +194,22 @@ MONSTER_LORE: dict[str, str] = {
         "A giant constrictor that lies unseen in the tall grass far inland. It waits for you to walk close, then "
         "strikes and throws a coil round you."
     ),
+    "raptor": (
+        "A swift, two-legged hunter of the Primeval Jungle with sickle claws and a feathered crest. One cry brings "
+        "the whole pack flanking through the ferns, leaping in from the sides."
+    ),
+    "spitter": (
+        "A crested, two-legged jungle lizard that snaps open a bright neck frill before spitting blinding, "
+        "venomous globs from the undergrowth."
+    ),
+    "thornback": (
+        "A towering, four-legged armored herbivore lined with twin rows of dorsal plates. Peaceable while grazing, "
+        "but provoked it coils and swings its four-spiked tail like a war-flail."
+    ),
+    "tyrant_rex": (
+        "The colossal two-legged apex predator of the Primeval Jungle. When it throws its head back and roars, "
+        "step out of its path before the jaws come crashing down."
+    ),
     "badger": (
         "A squat, fearless woodland badger patrolling grassy meadows with a sharp trident "
         "and an iron-rimmed shield."

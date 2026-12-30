@@ -263,6 +263,13 @@ _BIOME_MODS = {
         "fog": (1.04, 0.92, 0.74),
         "fog_range": (70.0, 210.0),
     },
+    "jungle": {
+        "sky": (0.86, 1.04, 0.92),
+        "sun": (0.94, 1.02, 0.86),
+        "amb": (0.86, 1.06, 0.88),
+        "fog": (0.76, 1.02, 0.82),
+        "fog_range": (38.0, 124.0),
+    },
 }
 
 
@@ -721,7 +728,14 @@ class AtmosphereController:
             return self._cached_indoor_sky
         if farshore.is_far(anchor_pos.x):
             here = farshore.biome_at(anchor_pos.x, anchor_pos.z)
-            ws = [1.0 if bid == here else 0.0 for bid in _ALL_BIOME_IDS]
+            jw = float(farshore.jungle_weight(anchor_pos.x, anchor_pos.z))
+            if here == "farshore":
+                ws = [1.0 if bid == "farshore" else 0.0 for bid in _ALL_BIOME_IDS]
+            else:
+                ws = [
+                    jw if bid == "jungle" else ((1.0 - jw) if bid == "savannah" else 0.0)
+                    for bid in _ALL_BIOME_IDS
+                ]
         else:
             ws = [*biome_weights(anchor_pos.x, anchor_pos.z), *(0.0 for _ in farshore.BIOME_IDS)]
         if not self._weights_init:

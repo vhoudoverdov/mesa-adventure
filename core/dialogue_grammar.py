@@ -40,6 +40,7 @@ _BIOME_PRETTY: dict[str, str] = {
     "cinderstead": "Cinderstead",
     "farshore": "Wyrmfall Strand",
     "savannah": "Ember Savannah",
+    "jungle": "Primeval Jungle",
 }
 
 _WORLD_VOCAB_CACHE: dict[str, tuple[str, ...]] | None = None

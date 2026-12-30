@@ -53,7 +53,7 @@ def _water_biomes(step: float = 3.0, half: float = 260.0) -> set[str]:
             x, z = -half + i * step, -half + j * step
             if sample_terrain_height(x, z) < sample_water_level(x, z) - 0.04:
                 out.add(dominant_biome(x, z))
-    out.update(dominant_biome(px, pz) for px, pz, _r in farshore.PONDS)  # the Far Shore lies off this scan
+    out.update(dominant_biome(px, pz) for px, pz, _r in farshore.ALL_PONDS)  # the Far Shore lies off this scan
     return out
 
 

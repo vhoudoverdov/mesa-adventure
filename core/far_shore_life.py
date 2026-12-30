@@ -14,7 +14,7 @@ from world import farshore_data as farshore
 
 HERD_ID_PREFIX = "farshore_ironhorn_"
 MIGRATE_UNSEEN_RANGE = 70.0   # beyond this a herd animal is simply at its new pasture; nearer, it walks there
-_FAR_BIOMES = frozenset({"savannah", "farshore"})
+_FAR_BIOMES = frozenset({"savannah", "farshore", "jungle"})
 _STAPLE_SUBTYPES = frozenset({"fish", "herb", "ore", "mineral", "gem"})
 
 

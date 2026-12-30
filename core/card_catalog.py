@@ -163,6 +163,11 @@ _SPECIES_DATA: dict[str, tuple[Element, int, str, int, str, str]] = {
     "grass_python": (Element.NATURE, 7, "rare", 1250, "Grass Python", "Ember Savannah"),
     "ironhorn": (Element.EARTH, 8, "rare", 1500, "Ironhorn", "Ember Savannah"),
     "green_dragon": (Element.FIRE, 8, "rare", 1600, "Grn. Dragon", "Ember Savannah"),
+    # Far Shore Primeval Jungle Dinosaurs
+    "raptor": (Element.NATURE, 7, "rare", 1350, "Jungle Raptor", "Primeval Jungle"),
+    "spitter": (Element.NATURE, 8, "rare", 1500, "Frill. Spitter", "Primeval Jungle"),
+    "thornback": (Element.EARTH, 8, "rare", 1650, "Thornback", "Primeval Jungle"),
+    "tyrant_rex": (Element.EARTH, 9, "mythic", 2800, "Tyrant Rex", "Primeval Jungle"),
 
     # --- Humanoids, Constructs & Mercenaries (25) -----------------------------
     "pirate": (Element.WATER, 4, "uncommon", 115, "Pirate", "Salt Coast"),

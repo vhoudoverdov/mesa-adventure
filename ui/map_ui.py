@@ -1103,11 +1103,13 @@ class FullMapOverlay:
         else:
             map_w, map_h = 0.62, 0.56
             cx0, cy0 = 0.0, -0.015
-        map_x, map_bound = (farshore.CENTER_X, farshore.HALF) if at_far else (0.0, WORLD_BOUND)
+        map_x, map_z, map_bound = (
+            (farshore.CENTER_X, farshore.CENTER_Z, farshore.HALF) if at_far else (0.0, 0.0, WORLD_BOUND)
+        )
 
         def w2m(wx: float, wz: float) -> tuple[float, float]:
             u = max(-1.0, min(1.0, (wx - map_x) / map_bound))
-            v = max(-1.0, min(1.0, wz / map_bound))
+            v = max(-1.0, min(1.0, (wz - map_z) / map_bound))
             return (cx0 + u * (map_w * 0.46), cy0 + v * (map_h * 0.46))
 
         # Background map frame + true full-extent biome region map + subtle coordinate crosshairs (X=0, Z=0)
@@ -1145,6 +1147,7 @@ class FullMapOverlay:
                 ("WYRMFALL STRAND", (farshore.CENTER_X, -48.0), (232, 214, 168)),
                 ("EMBER SAVANNAH", (farshore.CENTER_X - 24.0, 48.0), (226, 188, 90)),
                 ("HEARTHWIND CAMP", (farshore.CAMP_CENTER[0], farshore.CAMP_CENTER[1] - farshore.CAMP_RADIUS - 7.0), (236, 214, 176)),
+                ("PRIMEVAL JUNGLE", (farshore.CENTER_X - 18.0, 210.0), (96, 214, 122)),
             ]
 
         self._content_entities.append(
@@ -1923,12 +1926,15 @@ def _farshore_region_rgba(size: int = 384) -> np.ndarray:
     gx, gz = np.meshgrid(xs, zs)
 
     shore_z = farshore._shore_z(gx)
+    jungle_z = farshore._jungle_z(gx)
     h = farshore.terrain_height(gx, gz)
     in_camp = ((gx - farshore.CAMP_CENTER[0]) ** 2 + (gz - farshore.CAMP_CENTER[1]) ** 2) <= (farshore.CAMP_RADIUS**2)
     in_sea = (gz < shore_z) & (h < farshore.SEA_LEVEL - 0.04)
     in_strand = (~in_sea) & (gz < shore_z + 17.0)
+    in_jungle = (~in_sea) & (gz >= jungle_z)
 
     reg = np.full((size, size), 2, dtype=np.int32)
+    reg[in_jungle] = 4
     reg[in_strand] = 1
     reg[in_sea] = 0
     reg[in_camp] = 3
@@ -1939,6 +1945,7 @@ def _farshore_region_rgba(size: int = 384) -> np.ndarray:
             [232.0, 214.0, 168.0],  # 1: Wyrmfall Strand
             [226.0, 188.0, 90.0],   # 2: Ember Savannah
             [236.0, 214.0, 176.0],  # 3: Hearthwind Camp
+            [72.0, 182.0, 96.0],    # 4: Primeval Jungle
         ],
         dtype=np.float32,
     )
@@ -1946,7 +1953,7 @@ def _farshore_region_rgba(size: int = 384) -> np.ndarray:
     col = palette[reg]
     rgb = base * 0.75 + col * 0.25
 
-    in_pond = (reg == 2) & (h < farshore.SEA_LEVEL - 0.04)
+    in_pond = ((reg == 2) | (reg == 4)) & (h < farshore.SEA_LEVEL - 0.04)
     water_col = np.array([24.0, 74.0, 104.0], dtype=np.float32)
     rgb = np.where(in_pond[..., None], rgb * 0.55 + water_col * 0.45, rgb)
 
@@ -2272,10 +2279,12 @@ class OverworldMiniMap(_DraggableCornerPanel):
         tex = self._far_tex if at_far else self._map_tex
         if tex is not None and self._terrain_quad.texture != tex:
             self._terrain_quad.texture = tex
-        map_x, map_bound = (farshore.CENTER_X, farshore.HALF) if at_far else (0.0, WORLD_BOUND)
+        map_x, map_z, map_bound = (
+            (farshore.CENTER_X, farshore.CENTER_Z, farshore.HALF) if at_far else (0.0, 0.0, WORLD_BOUND)
+        )
         span_uv = (2.0 * self.view_radius) / (2.0 * map_bound)
         pu = (px - map_x + map_bound) / (2.0 * map_bound)
-        pv = (pz + map_bound) / (2.0 * map_bound)
+        pv = (pz - map_z + map_bound) / (2.0 * map_bound)
         self._terrain_quad.texture_scale = Vec2(span_uv, span_uv)
         self._terrain_quad.texture_offset = Vec2(pu - 0.5 * span_uv, pv - 0.5 * span_uv)
 
