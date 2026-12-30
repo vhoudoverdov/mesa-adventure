@@ -114,7 +114,7 @@ class SupplyWagon:
 
     @property
     def x_z(self) -> tuple[float, float]:
-        """Rough world position along the straight line (the 3D wagon follows a real path, `world/wagon_paths.py`)."""
+        """Rough world position along the straight line (the 3D wagon follows a real route, `core/wagon_routes.py`)."""
         (ax, az), (bx, bz) = stop_pos(self.origin), stop_pos(self.dest)
         return ax + (bx - ax) * self.progress, az + (bz - az) * self.progress
 
