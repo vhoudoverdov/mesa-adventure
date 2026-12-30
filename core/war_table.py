@@ -35,7 +35,8 @@ MAX_ROUNDS: int = 8
 ASSAULT_ROUNDS: int = 10
 GRAND_SIEGE_ROUNDS: int = 10
 MAX_STRENGTH: int = FULL_STRENGTH
-FIELD_CAP: int = 8                          # garrison regiments fielded besides the heroes
+FIELD_CAP: int = 8                          # garrison regiments fielded besides the heroes (T1-T4)
+FIELD_CAP_T5: int = 10                      # Tier 5 Citadels field up to 10 regiments (+2 reserves)
 MIN_TROOPS: int = 3                         # militia volunteers fill a thinner garrison up to this
 HERO_COUNT: int = 2
 MAX_RAIDERS: int = 14
@@ -239,10 +240,15 @@ class ArmyEntry:
     extra_uses: int = 0             # bonus special uses (e.g. Apothecary Bastion Field Medic)
 
 
+def field_cap_for_tier(tier: int) -> int:
+    """Maximum hired garrison regiments deployed on the War Table for a fort of `tier`."""
+    return FIELD_CAP_T5 if int(tier) >= 5 else FIELD_CAP
+
+
 def garrison_army(troops: dict[str, int], heroes: tuple[str, ...], strengths: dict[str, list[int]] | None = None,
                   hero_strengths: tuple[int, ...] = (), *, veterancies: dict[str, list[int]] | None = None,
                   apothecary: bool = False, relief: list[tuple[str, int, int]] | None = None,
-                  include_volunteers: bool = True) -> list[ArmyEntry]:
+                  include_volunteers: bool = True, field_cap: int = FIELD_CAP) -> list[ArmyEntry]:
     """Regiments for a fort roster (`FortHolding.troops`), plus named heroes, relief columns and militia volunteers.
 
     `strengths` (unit_id -> one value per regiment), `veterancies` (unit_id -> win counts), and `hero_strengths`
@@ -252,7 +258,7 @@ def garrison_army(troops: dict[str, int], heroes: tuple[str, ...], strengths: di
     n = 0
     for unit_id in LIVE_PRIORITY:
         for i in range(max(0, int(troops.get(unit_id, 0)))):
-            if n >= FIELD_CAP:
+            if n >= field_cap:
                 break
             have = (strengths or {}).get(unit_id, [])
             vets = (veterancies or {}).get(unit_id, [])
@@ -1039,7 +1045,7 @@ class WarTableAI:
     @classmethod
     def play_out(cls, b: WarTableBattle) -> str:
         """Auto-resolve: the AI plays both sides to the end."""
-        for _ in range(b.max_rounds * (FIELD_CAP + HERO_COUNT + MAX_RAIDERS + 4) + 1):
+        for _ in range(b.max_rounds * (FIELD_CAP_T5 + HERO_COUNT + MAX_RAIDERS + 6) + 1):
             if not cls.step(b):
                 break
         return b.winner
@@ -1056,7 +1062,8 @@ def practice_battle(site_id: str, *, tier: int, troops: dict[str, int], difficul
     start = seed % len(WANDERER_HANDLES)
     heroes = tuple(WANDERER_HANDLES[(start + i * 3) % len(WANDERER_HANDLES)] for i in range(HERO_COUNT))
     diff = difficulty if difficulty in DIFFICULTIES else "raid"
-    army = garrison_army(troops, heroes, veterancies=veterancies, apothecary=(specialization == "apothecary"))
+    army = garrison_army(troops, heroes, veterancies=veterancies, apothecary=(specialization == "apothecary"),
+                         field_cap=field_cap_for_tier(tier))
     band = pick_skirmish_raiders(site, serial=int(serial) + 1, n_explorers=3, seed=seed % 9973, tier=tier)
     species = mixed_warband(band.species, [s for b in site.garrison_bands for s in b.species], seed)
     # Elite garrisons are worth many points but act no more often than cheap ones, so high tiers face a bit less.
@@ -1079,6 +1086,7 @@ def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: d
     army = garrison_army(
         troops, heroes[:RAID_HEROES], strengths, hero_strengths,
         veterancies=veterancies, apothecary=(specialization == "apothecary"), relief=relief,
+        field_cap=field_cap_for_tier(tier),
     )
     band = mixed_warband(species, [s for b in site.garrison_bands for s in b.species], seed)
     far_mult = 1.25 if site.region == "far" else 1.0
@@ -1106,6 +1114,7 @@ def assault_battle(origin_site_id: str, target_site_id: str, *, target_tier: int
     army = garrison_army(
         troops, heroes[:2], strengths,
         veterancies=veterancies, apothecary=(specialization == "apothecary"), include_volunteers=False,
+        field_cap=FIELD_CAP_T5,
     )
     band = pick_garrison_band(target, stage="raider_camp", serial=max(1, seed % 997), seed=seed % 9973, tier=target_tier)
     pool = list(band.species) + [s for s in extra_species if s in SPECIES_CLASS]

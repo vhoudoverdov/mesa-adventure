@@ -300,6 +300,7 @@ class OutpostState:
     razed_from_tier: int = 0               # tier burned down on last flip (for ruins, spoils, Chronicle)
     player_contrib: float = 0.0            # the player's personal support (bolster/reclaim/defend); gates charters
     raider_works: RaiderWorks | None = None   # read it through `raiders`, which knows whether it still applies
+    breached: bool = False                 # True when a chartered T4-T5 fort lost a raid once and awaits repair
 
     @property
     def raiders(self) -> RaiderWorks | None:
@@ -353,6 +354,8 @@ class OutpostState:
             out["sk"] = self.skirmish.to_dict()
         if self.raiders is not None:
             out["rw"] = self.raiders.to_dict()
+        if self.breached:
+            out["br"] = True
         return out
 
     @classmethod
@@ -410,6 +413,7 @@ class OutpostState:
             razed_from_tier=max(0, min(MAX_FORT_TIER, int(data.get("rt", 0)))),
             player_contrib=max(0.0, float(data.get("pc", 0.0))),
             raider_works=RaiderWorks.from_dict(data.get("rw")),
+            breached=bool(data.get("br", False)),
         )
         obj.sync_prosperity()
         return obj
@@ -868,6 +872,14 @@ class FrontierOutpostsSim:
         return events
 
     # --- Live Skirmish Resolution & Player Reclamation / Bolster / Rest --------------------------------------
+    def skirmish_window_hours(self, site_id: str, *, grand_siege: bool = False) -> float:
+        """Off-screen resolution window (in-game hours). Chartered walled forts get a longer warning window."""
+        st = self.states.get(site_id)
+        tier = st.tier if st is not None else 1
+        if self.holdings.is_chartered(site_id):
+            return SKIRMISH_OFFSCREEN_HOURS + 1.0 * max(0, tier - 1) + (2.5 if grand_siege else 0.0)
+        return SKIRMISH_OFFSCREEN_HOURS + (1.5 if grand_siege else 0.0)
+
     def resolve_live_skirmish(
         self,
         site_id: str,
@@ -875,6 +887,8 @@ class FrontierOutpostsSim:
         explorers_won: bool,
         player_helped: bool = False,
         guilds: Any | None = None,
+        allow_breach: bool = True,
+        breach_from_war_table: bool = False,
     ) -> tuple[str, int] | None:
         """Commit the outcome of an unscripted live 3D skirmish at `site_id`.
 
@@ -888,7 +902,8 @@ class FrontierOutpostsSim:
         st.skirmish = None
         st.skirmish_cooldown_h = SKIRMISH_SITE_COOLDOWN_HOURS
         res = self._apply_skirmish_result(
-            site, st, sk, explorers_won=explorers_won, player_helped=player_helped, guilds=guilds
+            site, st, sk, explorers_won=explorers_won, player_helped=player_helped, guilds=guilds,
+            allow_breach=allow_breach, breach_from_war_table=breach_from_war_table,
         )
         if explorers_won and player_helped and st.stage in FRIENDLY_OUTPOST_STAGES:
             st.player_contrib += PLAYER_CONTRIB_DEFEND
@@ -978,6 +993,10 @@ class FrontierOutpostsSim:
         notes: list[str] = []
         h = self.holdings.get(site_id)
         finals = b.fielded_troops()
+        will_breach = (
+            not won and not b.retreated and h is not None
+            and st.stage in FRIENDLY_OUTPOST_STAGES and st.tier >= 4 and not st.breached
+        )
         if h is not None and won:
             fled = sum(u.source == "troop" and u.routed and u.strength > 0 for u in b.units)
             if fled:
@@ -988,6 +1007,14 @@ class FrontierOutpostsSim:
                 self.grand_siege_cooldown_h = GRAND_SIEGE_COOLDOWN_HOURS
                 notes.append("Grand Siege broken! Marshal's Commission earned (charter cap raised & Far Shore unlocked).")
                 self._remember(f"the Raider Coalition's Grand Siege was shattered at {site.name}")
+        elif will_breach and h is not None:
+            notes += self.holdings.apply_battle(site_id, site.name, finals, str(sk.serial), award_veterancy=False)
+            looted = int(round(h.treasury * 0.25))
+            h.treasury = max(0, h.treasury - looted)
+            if looted > 0:
+                notes.append(f"Raiders looted {looted}c from the outer ward.")
+            notes.append(f"Outer walls breached: {site.name} fell back to Tier {max(3, st.tier - 1)}, but your charter holds! Repair it before the next raid.")
+            h.note(f"Outer walls breached ({looted}c looted).")
         elif h is not None:
             saved = 0
             if b.retreated:
@@ -1001,7 +1028,10 @@ class FrontierOutpostsSim:
             notes.append(f"The charter is void and the treasury ({h.treasury}c) is gone.")
             if saved:
                 self._remember(f"the garrison of {site.name} fell back in good order")
-        res = self.resolve_live_skirmish(site_id, explorers_won=won, player_helped=True, guilds=guilds)
+        res = self.resolve_live_skirmish(
+            site_id, explorers_won=won, player_helped=True, guilds=guilds,
+            allow_breach=not b.retreated, breach_from_war_table=will_breach,
+        )
         assert res is not None
         return RaidReport(won, b.retreated, res[0], res[1], tuple(notes), grand_siege_won=(won and was_grand_siege))
 
@@ -1211,6 +1241,8 @@ class FrontierOutpostsSim:
         explorers_won: bool,
         player_helped: bool = False,
         guilds: Any | None = None,
+        allow_breach: bool = True,
+        breach_from_war_table: bool = False,
     ) -> tuple[str, int]:
         who = ", ".join(sk.explorer_handles[:2])
         if player_helped:
@@ -1225,6 +1257,7 @@ class FrontierOutpostsSim:
             st.garrison_cleared = True
             st.sacked_hours_left = 0.0
             st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
+            st.breached = False
             # Credit participating explorers' guilds locally
             for h in sk.explorer_handles:
                 gid = (
@@ -1264,11 +1297,44 @@ class FrontierOutpostsSim:
         was_friendly = st.stage in FRIENDLY_OUTPOST_STAGES
         prev_tier = st.tier
         prev_title = outpost_tier_title(st.stage, prev_tier, site.primary_biome)
+
+        # Two-stage fall for chartered T4-T5 forts: first lost raid breaches & downgrades instead of sacking.
+        if (
+            was_friendly
+            and allow_breach
+            and self.holdings.is_chartered(site.site_id)
+            and prev_tier >= 4
+            and not st.breached
+        ):
+            st.breached = True
+            st.tier = max(3, prev_tier - 1)
+            st.build_hours = TIER_BUILD_HOURS[st.tier - 1]
+            st.stage = "waystation" if st.tier < 4 else "thriving_post"
+            st.control = max(15.0, min(40.0, st.control - 28.0))
+            st.raid_pressure = 12.0
+            st.garrison_cleared = True
+            st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
+            st.sync_prosperity()
+            if not breach_from_war_table:
+                self.holdings.apply_breach_losses(site.site_id, site.name, f"{sk.serial}")
+            line = (
+                f"Raiders breached the outer walls of {site.name}! The Tier {prev_tier} {prev_title} fell back "
+                f"to Tier {st.tier}, but the inner keep held — repair it before the next raid!"
+            )
+            self.holdings.events.append({
+                "kind": "raid",
+                "site_id": site.site_id,
+                "text": f"{site.name}'s walls were breached (now Tier {st.tier})! Bolster or let workers repair it before the next raid.",
+            })
+            self._remember(f"raiders breached the outer walls of {site.name}, forcing the garrison into the inner keep")
+            return line, 2
+
         st.control = max(-100.0, min(-24.0, st.control - 32.0))
         st.raid_pressure = 12.0
         st.occupation_serial += 1
         st.garrison_cleared = False
         st.stage_cooldown_h = STAGE_COOLDOWN_HOURS
+        st.breached = False
         if was_friendly:
             prev_days = int(max(0.0, st.held_hours) // 24.0)
             st.flips += 1
@@ -1672,6 +1738,7 @@ class FrontierOutpostsSim:
         st.control = min(100.0, st.control + BOLSTER_PROSPERITY * 1.4)
         st.raid_pressure = max(0.0, st.raid_pressure - 14.0)
         st.build_hours += BOLSTER_BUILD_HOURS
+        st.breached = False
         st.sync_prosperity()
 
         chronicle_line: str | None = None
@@ -1954,13 +2021,24 @@ class FrontierOutpostsSim:
                         st.skirmish = None
                         st.skirmish_cooldown_h = SKIRMISH_SITE_COOLDOWN_HOURS
                         # Deterministic off-screen battle odds weighted by real frontier conditions & fort tier
-                        exp_odds = 0.44 + 0.16 * min(1.5, norm_push) + 0.05 * (3 - friendly_count)
+                        is_chartered_citadel = (
+                            sk.kind == "raid_assault"
+                            and st.stage in FRIENDLY_OUTPOST_STAGES
+                            and self.holdings.is_chartered(site.site_id)
+                            and st.tier >= 4
+                        )
+                        overext = 0.05 * (3 - friendly_count)
+                        if is_chartered_citadel and overext < 0.0:
+                            overext *= 0.5
+                        exp_odds = 0.44 + 0.16 * min(1.5, norm_push) + overext
                         exp_odds += neighbor_pressure.get(site.site_id, 0.0) * 0.25
                         if sk.kind == "raid_assault" and st.stage in FRIENDLY_OUTPOST_STAGES:
-                            exp_odds += 0.03 * max(0, st.tier - 1)  # watchtowers, barracks & citadel walls defend!
-                            garrison_def = self.holdings.defense_bonus(site.site_id) + (0.12 if sk.relief else 0.0)
+                            exp_odds += 0.045 * max(0, st.tier - 1)  # watchtowers, barracks & citadel walls defend!
+                            garrison_def = self.holdings.defense_bonus(site.site_id, tier=st.tier) + (0.12 if sk.relief else 0.0)
                             if beacon:
                                 garrison_def += BEACON_DEFENSE
+                            if st.breached:
+                                exp_odds -= 0.10
                             if sk.grand_siege:
                                 exp_odds -= 0.12
                             if self.siege_yard_near(site.site_id):
@@ -2031,6 +2109,7 @@ class FrontierOutpostsSim:
                     st.build_hours += WORKER_LOAD_BUILD_HOURS * loads
                     st.control = min(100.0, st.control + WORKER_LOAD_CONTROL * loads)
                     st.raid_pressure = max(0.0, st.raid_pressure - WORKER_LOAD_RELIEF * loads)
+                    st.breached = False
                 st.sync_prosperity()
                 if st.stage_cooldown_h <= 0.0:
                     target_tier = tier_for_build_hours(st.build_hours)
@@ -2216,6 +2295,7 @@ class FrontierOutpostsSim:
             "relief_targets": self.relief_targets(site_id),
             "marshal_commission": self.has_marshal_commission(),
             "grand_sieges_won": int(self.grand_sieges_won),
+            "breached": bool(st.breached) if st is not None else False,
         }
 
     def _maybe_start_flashpoint(
@@ -2251,7 +2331,7 @@ class FrontierOutpostsSim:
                     st.skirmish = ActiveSkirmish(
                         kind="raid_assault",
                         explorer_handles=squad,
-                        hours_left=SKIRMISH_OFFSCREEN_HOURS + 1.5,
+                        hours_left=self.skirmish_window_hours(chosen.site_id, grand_siege=True),
                         serial=st.siege_serial,
                         grand_siege=True,
                     )
@@ -2290,7 +2370,8 @@ class FrontierOutpostsSim:
                     base += 0.45
                 base += site_infest.get(s.site_id, 0.0) * 0.40
                 if friendly_count >= 4:
-                    base += 0.65
+                    is_citadel = self.holdings.is_chartered(s.site_id) and st.tier >= 4
+                    base += 0.30 if is_citadel else 0.65
                 elif friendly_count <= 2:
                     base -= 0.45
             else:
@@ -2315,7 +2396,7 @@ class FrontierOutpostsSim:
         st.skirmish = ActiveSkirmish(
             kind=kind,
             explorer_handles=squad,
-            hours_left=SKIRMISH_OFFSCREEN_HOURS,
+            hours_left=self.skirmish_window_hours(chosen.site_id, grand_siege=False),
             serial=st.siege_serial,
         )
         who = ", ".join(squad[:2])

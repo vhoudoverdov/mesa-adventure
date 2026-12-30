@@ -5,7 +5,15 @@ import json
 import unittest
 
 from core.currency import Currency
-from core.fort_garrison import CADRE_STRENGTH, CHARTER_MIN_CONTRIB, FULL_STRENGTH, REFIT_PERIOD_HOURS, FortHolding, refit_cost
+from core.fort_garrison import (
+    CADRE_STRENGTH,
+    CHARTER_MIN_CONTRIB,
+    FULL_STRENGTH,
+    REFIT_PERIOD_HOURS,
+    REFIT_WAGE_RESERVE_SHARE,
+    FortHolding,
+    refit_cost,
+)
 from core.frontier_outposts import ActiveSkirmish, FrontierOutpostsSim
 from core.frontier_outposts_site import OUTPOST_SITES
 from core.war_table import GARRISON, RAIDERS, WarTableAI, WarTableBattle
@@ -60,9 +68,11 @@ class TestRegimentStrength(unittest.TestCase):
 
         _period(under_attack=True)
         self.assertEqual(h.strengths("shieldwall"), [8])
-        h.treasury = h.wage_bill()                      # nothing above the reserve
+        floor = int(h.wage_bill() * REFIT_WAGE_RESERVE_SHARE)
+        h.treasury = floor                              # nothing above the refit reserve floor
         _period()
-        self.assertEqual((h.strengths("shieldwall"), h.treasury), ([8], h.wage_bill()))
+        self.assertEqual((h.strengths("shieldwall"), h.treasury), ([8], floor))
+        self.assertTrue(any("Refits stalled" in line for line in h.log))
         h.treasury = 5_000
         _period()
         _period()
