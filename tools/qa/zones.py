@@ -8,10 +8,13 @@ from typing import Any, Callable
 
 from tools.qa import common  # noqa: F401  (puts the repo root on sys.path)
 
+from core.cinder_wards import CULTISTS, FLAGELLANTS, HOME_SEAT, SCAVENGERS, WARDS, WardSnapshot
 from core.interactions import DUNGEON_EXIT_BIOME_LABELS
 from world.auction_hall_data import HALL_ENTRY_SPAWN as AUCTION_SPAWN, AuctionHallWorldData
 from world.bell_shrine_data import BellShrineWorldData
 from world.castle_data import CastleWorldData
+from world.cinder_city_data import CITY_ENTRY_SPAWN, CinderCityWorldData
+from world.cinder_marks_data import INFIRMARY_POS, camp_colliders
 from world.fortress_data import FortressWorldData
 from world.library_data import LibraryWorldData
 from world.overworld_data import FAST_TRAVEL_SPOTS, VOYAGE_SPOTS, WorldData
@@ -79,8 +82,24 @@ def interiors() -> list[Zone]:
     return out
 
 
+def cinder_cities() -> list[Zone]:
+    """Old Cinderstead at each comet tide, each time under another ruler, with wyrd_gideon in and the gate raised."""
+    out = []
+    for tide, level, fac in (("slack", 0.5, FLAGELLANTS), ("low", 0.0, SCAVENGERS), ("high", 1.0, CULTISTS)):
+        data = CinderCityWorldData()
+        data.configure(WardSnapshot(holders={w: fac for w in WARDS}, champions=dict(HOME_SEAT), lord=fac, reign=1,
+                                    tide=tide, tide_level=level, tide_serial=1, gideon=("tanners_row", "camp"),
+                                    gideon_serial=1, infestation=2))
+        data.south_gate_open = True
+        out.append(_interior(f"cinder_city_{tide}", data, CITY_ENTRY_SPAWN))
+    return out
+
+
 def overworld() -> Zone:
     data = WorldData(seed=SEED)
+    for x, z, r in camp_colliders(3):  # the Cinderstead Outskirts at their largest, infirmary and all
+        data.add_collider(x, z, r)
+    data.cinder_infirmary = lambda x, z: math.hypot(x - INFIRMARY_POS[0], z - INFIRMARY_POS[1]) <= 2.4
     spot = next(iter(FAST_TRAVEL_SPOTS.values()))
     ashore = VOYAGE_SPOTS["farshore"]
     return Zone("overworld", data, (spot.x, spot.z, 0.0), lambda x, z, y: data.resolve_collisions(x, z),

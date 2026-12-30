@@ -1082,7 +1082,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
 
         rng = random.Random(2026)
 
-        # 1. All 8 live dungeons are represented and legacy placeholder dungeon names are gone
+        # 1. The delves people talk about are all real (Old Cinderstead among them) and legacy placeholder dungeon names are gone
         dungeons = set(BASE_RULES["dungeon"])
         self.assertEqual(
             dungeons,
@@ -1095,6 +1095,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
                 "Astral Realm",
                 "Forsaken Chapel",
                 "Desecrated Fane",
+                "Old Cinderstead",
             },
         )
         self.assertNotIn("zone_weather_report", BASE_RULES)

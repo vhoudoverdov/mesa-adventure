@@ -22,6 +22,7 @@ import math
 import zlib
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
+from core.cinder_wards import active_wards
 from core.diagnostics import note_swallowed
 
 WEEK_DAYS: int = 7
@@ -437,6 +438,11 @@ def _supplied_stock_size(p: VendorProfile) -> int:
 
     Only the rotating portion thins (never below the `always` core + 2), so shelves stay stable at nominal supply.
     """
+    wards = active_wards()
+    if wards is not None:  # the Cinderstead camp's own fortunes (`core/cinder_wards.py`)
+        size = wards.stock_size_for(p.shop_id, p.stock_size)
+        if size != p.stock_size:
+            return max(min(p.stock_size, len(p.always) + 2), size)
     if p.stock_size <= 0 or not p.home_biome:
         return p.stock_size
     ab = home_herb_abundance(p)

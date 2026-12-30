@@ -922,6 +922,7 @@ class FullMapOverlay:
             CITY_SOUTH_RITUAL_POS,
             DISTRICTS,
         )
+        from core.cinder_wards import FACTION_LABEL_RGB, FACTION_NAMES
 
         self._ensure_built()
         self.is_open = True
@@ -936,7 +937,7 @@ class FullMapOverlay:
         self.coord_line.text = f"DISTRICT: {dist_lbl}  |  {format_overworld_coords(px, py, pz, facing_deg)}"
         self.legend.text = (
             "[GOLD ARROW] You   [GREEN] Ritual Exit   [CRIMSON] Boss   "
-            "[AMBER] Chest   [M / Esc] Close"
+            "[AMBER] Chest   STREETS: [ORANGE] Flagellants [YELLOW] Scavengers [VIOLET] Star Cult   [M / Esc] Close"
         )
 
         map_w, map_h = 0.56, 0.58
@@ -1003,6 +1004,15 @@ class FullMapOverlay:
             )
             self._content_entities.append(dot)
 
+        # Wyrdstone veins: where you have been, or anywhere while the Wyrdstone in your pack answers them
+        for dep in city_data.ore_deposits:
+            if dep.is_depleted or not (city_data.wyrd_sight or city_data.is_cell_explored(dep.x, dep.z)):
+                continue
+            self._content_entities.append(_ui_layer(
+                Entity(parent=self._content_holder, model="quad", position=_to_ui(dep.x, dep.z), scale=(0.012, 0.012), color=color.rgb32(134, 255, 118)),
+                56,
+            ))
+
         # Living bosses (explored cells only)
         for boss in city_data.active_bosses():
             if not city_data.is_cell_explored(boss.x, boss.z):
@@ -1020,6 +1030,9 @@ class FullMapOverlay:
                 continue
             ux, uy = _to_ui(d.center_x, d.center_z)
             short_lbl = d.label.split("—")[0].strip()
+            holder = city_data.snapshot.holders.get(d.district_id)
+            if holder is not None:
+                short_lbl += f"\n{FACTION_NAMES[holder]}"
             txt = _ui_layer(
                 Text(
                     parent=self._content_holder,
@@ -1027,7 +1040,7 @@ class FullMapOverlay:
                     position=(ux, uy),
                     origin=(0, 0),
                     scale=0.50,
-                    color=color.rgb32(228, 236, 224),
+                    color=color.rgb32(*(FACTION_LABEL_RGB[holder] if holder else (228, 236, 224))),
                     use_tags=False,
                 ),
                 58,
@@ -2318,9 +2331,8 @@ def _build_city_map_texture(city_data, size: int = 192) -> Texture:
         CITY_MIN_X,
         CITY_MIN_Z,
         FOG_CELL_SIZE,
-        OBSTACLES,
-        WALK_RECTS,
     )
+    from core.cinder_wards import FACTION_RGB
 
     xs = np.linspace(CITY_MIN_X, CITY_MAX_X, size, dtype=np.float32)
     zs = np.linspace(CITY_MIN_Z, CITY_MAX_Z, size, dtype=np.float32)
@@ -2335,9 +2347,7 @@ def _build_city_map_texture(city_data, size: int = 192) -> Texture:
 
     # Wyrd-Canal glowing emerald water strip
     canal_m = (X >= 24.0) & (X <= 62.0) & (Z >= 51.0) & (Z <= 61.5)
-    img[canal_m, 0] = 34
-    img[canal_m, 1] = 128
-    img[canal_m, 2] = 72
+    img[canal_m, :3] = (58, 62, 52) if city_data.snapshot.tide == "low" else (34, 128, 72)
 
     # Ruined Mordheim building rooftops (charred slate; walkable alcove & Leap-loft interiors overpainted by WALK_RECTS)
     for cx, cz, wx, dz, _by, _yaw, _tiers, variant, _burning, _is_alcove, _has_loft in BUILDING_SPECS:
@@ -2348,9 +2358,10 @@ def _build_city_map_texture(city_data, size: int = 192) -> Texture:
             img[bm, 0], img[bm, 1], img[bm, 2] = 68, 52, 42
 
     # Walkable streets, plazas, bridge, stairs, and 2nd-story Leap lofts
-    for r in WALK_RECTS:
+    holders = city_data.snapshot.holders
+    for r in city_data.walk_rects:
         wm = (X >= r.min_x) & (X <= r.max_x) & (Z >= r.min_z) & (Z <= r.max_z)
-        elev = int(round(max(r.y0, r.y1 if r.y1 is not None else r.y0) * 14))
+        elev = int(round(min(r.y0, r.y1 or r.y0, 0.0) * 14)) or int(round(max(r.y0, r.y1 if r.y1 is not None else r.y0) * 14))
         if r.is_leap_loft:
             img[wm, 0] = 152
             img[wm, 1] = 124
@@ -2363,9 +2374,12 @@ def _build_city_map_texture(city_data, size: int = 192) -> Texture:
             img[wm, 0] = min(255, 102 + elev)
             img[wm, 1] = min(255, 98 + elev)
             img[wm, 2] = min(255, 94 + elev)
+        if not r.is_leap_loft and r.district in holders:  # streets take on their holder's colour
+            tint = np.array(FACTION_RGB[holders[r.district]], dtype=np.float32)
+            img[wm, :3] = (img[wm, :3] * 0.66 + tint * 0.34).astype(np.uint8)
 
     # Obstacles (pillars, fountain, stalls, comet-spire)
-    for mnx, mxx, mnz, mxz, _fy in OBSTACLES:
+    for mnx, mxx, mnz, mxz, _fy in city_data.obstacles:
         om = (X >= mnx) & (X <= mxx) & (Z >= mnz) & (Z <= mxz)
         img[om, 0], img[om, 1], img[om, 2] = 56, 52, 54
 
@@ -2508,7 +2522,7 @@ class CinderCityMiniMap(_DraggableCornerPanel):
                 ),
                 22,
             )
-            for _ in range(36)
+            for _ in range(56)
         ]
 
         self._player_arrow = _ui_layer(

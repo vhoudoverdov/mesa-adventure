@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.monsters.tomb_bosses import TOMB_BOSS_BY_THEME
 from assets.professions.mining import OreDeposit
+from core.living_dungeons import INFESTATION_SUFFIX
 from world.indoor_cutaway import CUTAWAY_MARGIN
 from world.overworld_data import CircleCollider
 from world.tomb_layouts import (
@@ -555,7 +556,6 @@ _ASTRAL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
 }
 
 
-INFESTATION_SUFFIX = "~inf"  # id suffix of guardians added by `TombDungeon.apply_infestation`
 NON_REQUIRED_ROOM_FAMILIES: frozenset[str] = frozenset({"destructible", "critter"})
 
 

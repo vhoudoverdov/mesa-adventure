@@ -75,7 +75,7 @@ class TestCinderCityDungeon(unittest.TestCase):
         self.assertLess(mid_y, COMMONS_Y - 0.5)
 
     def test_spawns_are_walkable_and_clear_of_obstacles(self) -> None:
-        self.assertEqual(len(self.city.active_bosses()), 3)
+        self.assertEqual(len(self.city.active_bosses()), 4)  # one champion per faction, and Haldrin
         self.assertEqual(len(self.city.active_chests()), 8)
         self.assertEqual(len(self.city.ore_deposits), 2)
         alcove_ids = {m.id for m in self.city.monsters if m.id.startswith("cc_alcove_")}

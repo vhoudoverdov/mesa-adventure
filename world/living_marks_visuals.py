@@ -142,6 +142,35 @@ def rain_layers(strength: float) -> int:
     return min(RAIN_LAYERS, 1 + int((strength - RAIN_MIN_STRENGTH) / 0.25))
 
 
+def build_clusters(
+    parent: Any, height_fn: Callable[[float, float], float], clusters: Iterable[Cluster],
+    x: float, z: float, yaw: float, name: str,
+) -> Any:
+    """Build one mark at `(x, z)`, each cluster on its own patch of ground, merged into at most two meshes."""
+    from ursina import Entity, application, color
+    from ursina.shaders import lit_with_shadows_shader, unlit_shader
+    from world.mesh_utils import batch_static_bucket
+
+    gy = float(height_fn(x, z))
+    root = Entity(parent=parent, position=(x, gy, z), rotation_y=yaw)
+    lit, unlit = Entity(parent=root), Entity(parent=root)
+    a = math.radians(yaw)
+    for dx, dz, boxes in clusters:
+        wx, wz = x + dx * math.cos(a) + dz * math.sin(a), z - dx * math.sin(a) + dz * math.cos(a)
+        dy = float(height_fn(wx, wz)) - gy
+        for (bx, by, bz), scale, rgb, rot, emissive in boxes:
+            Entity(
+                parent=unlit if emissive else lit, model="cube", position=(dx + bx, dy + by, dz + bz), scale=scale,
+                rotation=rot, color=color.rgb32(*rgb), shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+    if getattr(application, "base", None) is not None:
+        for bucket, glow in ((lit, False), (unlit, True)):
+            if bucket.children:
+                batch_static_bucket(bucket, emissive=glow, name=f"{name}_{'glow' if glow else 'lit'}")
+    return root
+
+
 class LivingMarksVisual:
     """Live Ursina side of the marks above, parented to the overworld scene root."""
 
@@ -158,28 +187,7 @@ class LivingMarksVisual:
 
     # --- props ------------------------------------------------------------------------------------------------
     def _build(self, clusters: Iterable[Cluster], x: float, z: float, yaw: float, name: str) -> Any:
-        from ursina import Entity, application, color
-        from ursina.shaders import lit_with_shadows_shader, unlit_shader
-        from world.mesh_utils import batch_static_bucket
-
-        gy = float(self._height(x, z))
-        root = Entity(parent=self._parent, position=(x, gy, z), rotation_y=yaw)
-        lit, unlit = Entity(parent=root), Entity(parent=root)
-        a = math.radians(yaw)
-        for dx, dz, boxes in clusters:
-            wx, wz = x + dx * math.cos(a) + dz * math.sin(a), z - dx * math.sin(a) + dz * math.cos(a)
-            dy = float(self._height(wx, wz)) - gy
-            for (bx, by, bz), scale, rgb, rot, emissive in boxes:
-                Entity(
-                    parent=unlit if emissive else lit, model="cube", position=(dx + bx, dy + by, dz + bz), scale=scale,
-                    rotation=rot, color=color.rgb32(*rgb), shader=unlit_shader if emissive else lit_with_shadows_shader,
-                    unlit=emissive,
-                )
-        if getattr(application, "base", None) is not None:
-            for bucket, glow in ((lit, False), (unlit, True)):
-                if bucket.children:
-                    batch_static_bucket(bucket, emissive=glow, name=f"{name}_{'glow' if glow else 'lit'}")
-        return root
+        return build_clusters(self._parent, self._height, clusters, x, z, yaw, name)
 
     def _sync_props(self, scars: Iterable[Any], festival_id: str) -> None:
         from ursina import destroy
