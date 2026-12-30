@@ -74,8 +74,8 @@ CHARTER_DEEDS_STEP: float = 150.0           # +1 charter slot per this many life
 MAX_CHARTERS: int = 3
 MAX_CHARTERS_MARSHAL: int = 5               # with a Marshal's Commission (Grand Siege victory / T5 mastery)
 BARRACKS_CAPACITY: tuple[int, ...] = (2, 4, 6, 9, 12)            # troops housed at tier 1..5
-BASE_TOLL_PER_HOUR: tuple[float, ...] = (0.6, 1.2, 2.0, 3.2, 4.5)
-FORGE_OUTPUT_PER_HOUR: dict[int, float] = {4: 1.2, 5: 2.0}
+BASE_TOLL_PER_HOUR: tuple[float, ...] = (0.6, 1.2, 2.0, 3.2, 5.2)
+FORGE_OUTPUT_PER_HOUR: dict[int, float] = {4: 1.4, 5: 2.8}
 FOUNDRY_EXTRA_OUTPUT: float = 3.0           # extra hourly forge output for a Siege Foundry T5 specialization
 FOUNDRY_REFIT_MULT: float = 0.65            # Siege Foundry cuts refit costs by 35%
 RELAY_TOLL_BONUS: float = 0.18              # Signal & Relay Keep: +18% tolls on self & adjacent forts
@@ -99,6 +99,7 @@ OUTRIDER_ESCORT_STEP: float = 0.05          # -5% caravan ambush risk per Outrid
 OUTRIDER_ESCORT_FLOOR: float = 0.80
 MAX_PUSH_PER_HOUR: float = 0.45
 MAX_DEFENSE_BONUS: float = 0.25
+MAX_DEFENSE_BY_TIER: tuple[float, ...] = (0.25, 0.25, 0.25, 0.35, 0.45)  # higher tiers let full garrisons actually matter
 CAPTAIN_BONUS: float = 0.25                 # Knight-Captain: +25% to every troop effect
 MAX_TREASURY: int = 250_000
 SAPPER_PERIOD_HOURS: float = 24.0
@@ -106,7 +107,12 @@ LIVE_TROOP_SLOTS: int = 4                   # most troops that ride out to a liv
 FULL_STRENGTH: int = 10                     # a regiment at full strength (same scale as the War Table)
 REFIT_PERIOD_HOURS: float = 4.0             # each weakened regiment regains 1 strength per period
 REFIT_COST_SHARE: float = 0.10              # refilling a whole regiment costs this share of its hire fee
+REFIT_WAGE_RESERVE_SHARE: float = 0.50      # refits may draw down to half a week of wages before stalling
 MEDIC_REFIT_MULT: float = 0.5               # a Field Medic halves refit costs
+WORKER_REFIT_COST_MULT: float = 0.80        # an active work crew cuts refit copper cost by 20%
+WORKER_REFIT_SPEED_STEP: float = 0.10       # +10% refit speed per hired worker (capped at +40%)
+WORKER_REFIT_SPEED_CAP: float = 0.40
+RESERVE_TOPUP_STRENGTH: int = 3             # unfielded reserve regiments bolster wounded peers after battle
 CADRE_STRENGTH: int = 2                     # a destroyed regiment that regroups comes back this strong
 DESTROYED_LOSS_CHANCE: float = 0.15         # ...unless it is lost for good
 DESTROYED_LOSS_CHANCE_MEDIC: float = 0.06
@@ -279,9 +285,9 @@ class WorkerSpec:
 
 
 WORKER_SPECS: tuple[WorkerSpec, ...] = (
-    WorkerSpec("woodcutter", "Woodcutter", "Woodcutters", "wood", 1, 150, 40, (108, 142, 78), (170, 118, 66)),
-    WorkerSpec("miner", "Miner", "Miners", "ore", 1, 180, 45, (122, 128, 146), (222, 150, 84)),
-    WorkerSpec("herbalist", "Herbalist", "Herbalists", "herbs", 2, 180, 45, (84, 150, 104), (222, 206, 120)),
+    WorkerSpec("woodcutter", "Woodcutter", "Woodcutters", "wood", 1, 150, 30, (108, 142, 78), (170, 118, 66)),
+    WorkerSpec("miner", "Miner", "Miners", "ore", 1, 180, 35, (122, 128, 146), (222, 150, 84)),
+    WorkerSpec("herbalist", "Herbalist", "Herbalists", "herbs", 2, 180, 35, (84, 150, 104), (222, 206, 120)),
 )
 WORKER_BY_ID: dict[str, WorkerSpec] = {w.unit_id: w for w in WORKER_SPECS}
 WORKER_GOODS: tuple[str, ...] = tuple(w.good for w in WORKER_SPECS)
@@ -321,10 +327,14 @@ def rich_good(biome: str) -> str:
     return _RICH_GOOD.get(biome, "herbs")
 
 
-def refit_cost(unit_id: str, medic: bool = False, *, foundry: bool = False) -> int:
+def refit_cost(unit_id: str, medic: bool = False, *, foundry: bool = False, workers: bool = False) -> int:
     """Copper to restore one strength to a `unit_id` regiment."""
     raw = TROOP_BY_ID[unit_id].hire_copper * REFIT_COST_SHARE / FULL_STRENGTH
-    mult = (MEDIC_REFIT_MULT if medic else 1.0) * (FOUNDRY_REFIT_MULT if foundry else 1.0)
+    mult = (
+        (MEDIC_REFIT_MULT if medic else 1.0)
+        * (FOUNDRY_REFIT_MULT if foundry else 1.0)
+        * (WORKER_REFIT_COST_MULT if workers else 1.0)
+    )
     return max(1, int(raw * mult + 0.5))
 
 
@@ -576,8 +586,9 @@ class FortHolding:
         """Copper needed to bring every regiment back to full strength."""
         medic = self.count("medic") > 0
         foundry = self.specialization == "foundry"
+        workers = self.total_workers > 0
         return sum(
-            refit_cost(u, medic, foundry=foundry) * (FULL_STRENGTH - s)
+            refit_cost(u, medic, foundry=foundry, workers=workers) * (FULL_STRENGTH - s)
             for u in self.troops for s in self.strengths(u)
         )
 
@@ -774,13 +785,14 @@ class FortHoldings:
         raw = sum(TROOP_BY_ID[u].push * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
         return min(MAX_PUSH_PER_HOUR, raw * self._effect_mult(h))
 
-    def defense_bonus(self, site_id: str) -> float:
-        """Extra explorer odds when an off-screen raider assault hits this fort (capped)."""
+    def defense_bonus(self, site_id: str, tier: int = 3) -> float:
+        """Extra explorer odds when an off-screen raider assault hits this fort (cap scales with fort tier)."""
         h = self.forts.get(site_id)
         if h is None:
             return 0.0
+        cap = MAX_DEFENSE_BY_TIER[max(1, min(5, int(tier))) - 1]
         raw = sum(TROOP_BY_ID[u].defense * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
-        return min(MAX_DEFENSE_BONUS, raw * self._effect_mult(h)) + (MAST_DEFENSE if "mast" in h.works else 0.0)
+        return min(cap, raw * self._effect_mult(h)) + (MAST_DEFENSE if "mast" in h.works else 0.0)
 
     def escort_multiplier(self, site_id: str) -> float:
         """Caravan ambush-risk multiplier from Outriders escorting this fort's linked routes."""
@@ -1173,10 +1185,11 @@ class FortHoldings:
             h.remove_worker(worst_w)
             deserted.append(WORKER_BY_ID[worst_w].name)
         soldiers_before = h.total_troops
+        # Drop the cheapest troops first so irreplaceable commanders (Knight-Captain, Ballistas) are last to go.
         while h.wage_bill() > h.treasury and h.total_troops > 0:
-            worst = max((u for u in h.troops if h.count(u) > 0), key=lambda u: TROOP_BY_ID[u].wage_copper)
-            h.lose_weakest(worst)
-            deserted.append(TROOP_BY_ID[worst].name)
+            cheapest = min((u for u in h.troops if h.count(u) > 0), key=lambda u: TROOP_BY_ID[u].wage_copper)
+            h.lose_weakest(cheapest)
+            deserted.append(TROOP_BY_ID[cheapest].name)
         paid = h.wage_bill()
         h.treasury -= paid
         h.lifetime_wages += paid
@@ -1255,27 +1268,36 @@ class FortHoldings:
         self._chronicle.append(f"The Drill Yard at {site_name} trained a new Militia Picket.")
 
     def _refit(self, h: FortHolding, site_name: str, *, apothecary_aura: bool = False) -> None:
-        """One hour of refitting: every `REFIT_PERIOD_HOURS` (halved with Apothecary Bastion) each weakened
-        regiment regains 1 strength."""
+        """One hour of refitting: every `REFIT_PERIOD_HOURS` (faster with Apothecary Bastion or hired workers)
+        each weakened regiment regains 1 strength, down to `REFIT_WAGE_RESERVE_SHARE` of weekly wages."""
         if not h.wounds:
             h.refit_hours = 0.0
             return
-        period = REFIT_PERIOD_HOURS * (0.5 if apothecary_aura else 1.0)
+        worker_speed = 1.0 + min(WORKER_REFIT_SPEED_CAP, WORKER_REFIT_SPEED_STEP * h.total_workers)
+        period = (REFIT_PERIOD_HOURS * (0.5 if apothecary_aura else 1.0)) / worker_speed
         h.refit_hours += 1.0
         if h.refit_hours < period:
             return
         h.refit_hours = 0.0
         medic = h.count("medic") > 0
         foundry = h.specialization == "foundry"
+        workers = h.total_workers > 0
+        floor = int(h.wage_bill() * REFIT_WAGE_RESERVE_SHARE)
+        stalled = False
         for u in [u for u in LIVE_PRIORITY if u in h.wounds]:
-            cost = refit_cost(u, medic, foundry=foundry)
+            cost = refit_cost(u, medic, foundry=foundry, workers=workers)
             vals = h.strengths(u)
             vets = h.veterancies(u)
             for i, s in enumerate(vals):
-                if s < FULL_STRENGTH and h.treasury - cost >= h.wage_bill():
-                    h.treasury -= cost
-                    vals[i] = s + 1
+                if s < FULL_STRENGTH:
+                    if h.treasury - cost >= floor:
+                        h.treasury -= cost
+                        vals[i] = s + 1
+                    else:
+                        stalled = True
             h.set_strengths(u, vals, vets)
+        if stalled and (not h.log or "Refits stalled" not in h.log[-1]):
+            h.note(f"Refits stalled: treasury low (keep >{floor}c).")
         if not h.wounds:
             h.note("The garrison is back to full strength.")
             self._chronicle.append(f"The garrison at {site_name} is back to full strength.")
@@ -1313,7 +1335,20 @@ class FortHoldings:
                         promoted.append(f"{TROOP_BY_ID[u].name} ({vet_label(vet_rank(w))})")
                 after_s.append(s)
                 after_v.append(w)
-            h.set_strengths(u, after_s + have[len(finals):], after_v + vets[len(finals):])
+            reserves_s = have[len(finals):]
+            reserves_v = vets[len(finals):]
+            # Unfielded reserve regiments bolster wounded peers of the same unit type after battle.
+            if reserves_s and any(s < FULL_STRENGTH for s in after_s):
+                pool = sum(min(RESERVE_TOPUP_STRENGTH, max(0, rs - CADRE_STRENGTH)) for rs in reserves_s)
+                for j in range(len(after_s)):
+                    if pool <= 0:
+                        break
+                    need = FULL_STRENGTH - after_s[j]
+                    if need > 0:
+                        add = min(need, pool)
+                        after_s[j] += add
+                        pool -= add
+            h.set_strengths(u, after_s + reserves_s, after_v + reserves_v)
         out = []
         if lost:
             who = ", ".join(lost)
@@ -1405,6 +1440,46 @@ class FortHoldings:
         h.note(f"Lost in battle: {who}.")
         self._chronicle.append(line)
         return line
+
+    def apply_breach_losses(self, site_id: str, site_name: str, key: str) -> tuple[int, list[str]]:
+        """A chartered T4-T5 fort lost a raid and was breached instead of sacked: lose 25% of treasury and
+        suffer garrison casualties (up to 2 weakened/lost regiments). Returns `(looted_copper, notes)`."""
+        h = self.forts.get(site_id)
+        if h is None:
+            return 0, []
+        looted = int(round(h.treasury * 0.25))
+        h.treasury = max(0, h.treasury - looted)
+        notes: list[str] = []
+        if looted > 0:
+            notes.append(f"Raiders looted {looted}c from the outer ward.")
+        medic = h.count("medic") > 0
+        lost: list[str] = []
+        wounded = 0
+        for idx, u in enumerate([u for u in LIVE_PRIORITY if h.count(u) > 0][:3]):
+            have = h.strengths(u)
+            vets = h.veterancies(u)
+            if not have:
+                continue
+            drop = 3 if medic else 4
+            have[-1] = max(0, have[-1] - drop)
+            if have[-1] <= 0:
+                loss_p = (DESTROYED_LOSS_CHANCE_MEDIC if medic else DESTROYED_LOSS_CHANCE) * self.loss_mult(site_id)
+                if _roll(f"breach|{site_id}|{key}|{u}|{idx}") < loss_p:
+                    lost.append(TROOP_BY_ID[u].name)
+                    have.pop()
+                    vets.pop()
+                else:
+                    have[-1] = CADRE_STRENGTH
+                    wounded += 1
+            else:
+                wounded += 1
+            h.set_strengths(u, have, vets)
+        if lost:
+            notes.append("Lost in the breach: " + ", ".join(lost) + ".")
+        if wounded:
+            notes.append(f"{wounded} regiment{'s' if wounded != 1 else ''} took wounds holding the inner keep.")
+        h.note(f"Outer walls breached ({looted}c looted).")
+        return looted, notes
 
     def forfeit(self, site_id: str, site_name: str) -> str | None:
         """The fort fell or changed hands: the charter is void, treasury and troops are lost (no refund)."""

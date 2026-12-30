@@ -371,6 +371,87 @@ class TestFortGarrison(unittest.TestCase):
                     valid_sites=frozenset(s.site_id for s in OUTPOST_SITES))
         self.assertEqual(h.forts, {})
 
+    def test_t5_defense_cap_cheapest_desertion_and_worker_refit_synergy(self) -> None:
+        from core.fort_garrison import MAX_DEFENSE_BY_TIER, refit_cost
+
+        fo, sid = _friendly_sim(tier=5)
+        fo.buy_charter(sid, Currency(100_000), 0.0)
+        hold = fo.holdings.get(sid)
+        hold.troops = {"captain": 1, "shieldwall": 6, "ballista": 2, "crossbowman": 3}
+        # Tier 5 scales defense cap up to 0.45 while default/T3 stays at 0.25
+        self.assertLessEqual(fo.holdings.defense_bonus(sid, tier=3), MAX_DEFENSE_BY_TIER[2])
+        self.assertGreater(fo.holdings.defense_bonus(sid, tier=5), MAX_DEFENSE_BY_TIER[2])
+        self.assertLessEqual(fo.holdings.defense_bonus(sid, tier=5), MAX_DEFENSE_BY_TIER[4])
+
+        # Worker refit discount & faster refit speed
+        self.assertLess(refit_cost("shieldwall", workers=True), refit_cost("shieldwall", workers=False))
+
+        # Cheapest-first desertion protects Knight-Captain on a small shortfall
+        hold.troops = {"captain": 1, "militia": 2}
+        hold.treasury = TROOP_BY_ID["captain"].wage_copper + TROOP_BY_ID["militia"].wage_copper
+        hold.toll_accum = 0.0
+        hold.wage_hours_left = 1.0
+        fo.holdings.tick_hour(sid, tier=5, prosperity=0.0, frontline_tier="stalemate", site_name="Test Citadel")
+        self.assertEqual(hold.count("captain"), 1)
+        self.assertEqual(hold.count("militia"), 1)
+
+    def test_chartered_t5_breach_before_fall_and_repair(self) -> None:
+        from core.frontier_outposts import ActiveSkirmish, SKIRMISH_OFFSCREEN_HOURS
+
+        fo, sid = _friendly_sim(tier=5)
+        fo.buy_charter(sid, Currency(100_000), 0.0)
+        hold = fo.holdings.get(sid)
+        hold.treasury = 4_000
+        hold.troops = {"captain": 1, "shieldwall": 3}
+        st = fo.states[sid]
+        self.assertGreater(fo.skirmish_window_hours(sid), SKIRMISH_OFFSCREEN_HOURS)
+
+        # First lost raid breaches T5 -> T4 instead of sacking, keeping the charter
+        st.skirmish = ActiveSkirmish("raid_assault", ("cactus_jack", "mesa_milo"), serial=1)
+        fo.resolve_live_skirmish(sid, explorers_won=False, player_helped=False)
+        self.assertTrue(fo.holdings.is_chartered(sid))
+        self.assertTrue(st.breached)
+        self.assertEqual(st.tier, 4)
+        self.assertEqual(hold.treasury, 3_000)  # 25% outer ward loot
+
+        # Breached flag round-trips through save/load
+        fo2 = FrontierOutpostsSim(seed=7)
+        fo2.load_dict(fo.to_dict())
+        self.assertTrue(fo2.states[sid].breached)
+
+        # Winning a defense clears the breach
+        st.skirmish = ActiveSkirmish("raid_assault", ("cactus_jack", "mesa_milo"), serial=2)
+        fo.resolve_live_skirmish(sid, explorers_won=True, player_helped=True)
+        self.assertFalse(st.breached)
+
+        # Two consecutive losses (breach, then un-repaired loss) sack the fort and void the charter
+        st.skirmish = ActiveSkirmish("raid_assault", ("cactus_jack",), serial=3)
+        fo.resolve_live_skirmish(sid, explorers_won=False, player_helped=False)
+        self.assertTrue(st.breached)
+        self.assertTrue(fo.holdings.is_chartered(sid))
+        st.skirmish = ActiveSkirmish("raid_assault", ("cactus_jack",), serial=4)
+        fo.resolve_live_skirmish(sid, explorers_won=False, player_helped=False)
+        self.assertFalse(fo.holdings.is_chartered(sid))
+        self.assertEqual(st.stage, "sacked")
+
+    def test_t5_war_table_fields_10_and_reserves_top_up_wounded(self) -> None:
+        from core.war_table import FIELD_CAP_T5, raid_battle
+
+        fo, sid = _friendly_sim(tier=5)
+        fo.buy_charter(sid, Currency(100_000), 0.0)
+        hold = fo.holdings.get(sid)
+        hold.troops = {"shieldwall": 12}
+        b = raid_battle(
+            sid, tier=5, troops=dict(hold.troops), strengths={"shieldwall": [10] * 12},
+            heroes=("cactus_jack", "mesa_milo"), band_label="raiders", species=("orc", "goblin"), seed=42,
+        )
+        fielded = [u for u in b.units if u.source == "troop"]
+        self.assertEqual(len(fielded), FIELD_CAP_T5)
+
+        # Unfielded reserves top up wounded fielded peers of the same unit type
+        fo.holdings.apply_battle(sid, "Test Citadel", {"shieldwall": [4] + [10] * (FIELD_CAP_T5 - 1)}, "k1")
+        self.assertEqual(min(hold.strengths("shieldwall")), 10)
+
 
 if __name__ == "__main__":
     unittest.main()
