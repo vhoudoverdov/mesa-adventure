@@ -116,6 +116,77 @@ def is_valid_beneficial_target(
     return True, ""
 
 
+def is_valid_hostile_spell_target(
+    spell,
+    target,
+    *,
+    caster: object = "player",
+) -> tuple[bool, str]:
+    """Validate whether `target` (`"player"` or a `Monster`) is a legal target for an offensive or dispel `spell`.
+
+    Mirrors `is_valid_beneficial_target` for hostile casting in both directions:
+    - Party casters (`"player"` or an `is_player_ally` companion/mercenary/charmed monster) may target
+      living, spell-targetable non-allies (never `"player"`, another party ally, or a door).
+    - Hostile casters (non-ally monsters) may target `"player"` (except with Charm) or living,
+      spell-targetable party allies (never other hostiles or neutral critters).
+    Also enforces `archmage_stop`/`adept_slow` non-combatant exclusions, status immunities, Charm
+    restrictions (hostile casters can only charm summoned allies), and `archmage_smite`'s undead filter.
+    """
+    if spell is None:
+        return False, "no spell bound to weapon."
+    if target is None:
+        return False, "no valid target selected."
+
+    tgt_type = str(getattr(spell, "target_type", "enemy") or "enemy").lower()
+    eff_type = str(getattr(spell, "effect_type", "") or "").lower()
+    sp_id = str(getattr(spell, "id", "") or "").lower()
+    is_dispel = eff_type == "dispel"
+    if tgt_type != "enemy" and not is_dispel:
+        return False, f"{spell.name} is not an offensive spell."
+
+    caster_is_party = (caster == "player") or bool(getattr(caster, "is_player_ally", False))
+
+    from core.status_effects import charm_block_reason, is_status_immune, status_kind
+
+    sk = status_kind(spell)
+
+    if target == "player":
+        if caster_is_party:
+            return False, f"{spell.name} cannot target yourself."
+        if sk == "charm":
+            return False, f"{spell.name} cannot charm the player."
+        return True, ""
+
+    if hasattr(target, "is_open") and hasattr(target, "is_locked"):
+        return False, f"{spell.name} cannot target a door."
+    if not bool(getattr(target, "alive", False)) or bool(getattr(target, "removed", False)):
+        return False, f"{getattr(target, 'name', 'Target')} is no longer alive."
+    target_is_party = bool(getattr(target, "is_player_ally", False))
+    if caster_is_party:
+        if target_is_party:
+            return False, f"{spell.name} cannot target an allied companion."
+    else:
+        if not target_is_party:
+            return False, f"{spell.name} can only target the player or an allied companion."
+    if not bool(getattr(target, "is_spell_targetable", True)):
+        return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by spells."
+    if sp_id in ("archmage_stop", "adept_slow") and bool(getattr(target, "never_engages", False)):
+        return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by {spell.name}."
+
+    if sk in ("poison", "frailty", "silence", "sleep", "dread", "charm"):
+        if is_status_immune(target, sk):
+            return False, f"{getattr(target, 'name', 'Target')} is immune to {spell.name}."
+        if sk == "charm":
+            if not caster_is_party and not bool(getattr(target, "is_summoned", False)):
+                return False, f"{getattr(target, 'name', 'Target')} cannot be charmed by foes."
+            why = charm_block_reason(target)
+            if why:
+                return False, f"{getattr(target, 'name', 'Target')} {why}."
+    if sp_id == "archmage_smite" and hasattr(spell, "is_valid_target") and not spell.is_valid_target(target):
+        return False, f"{spell.name} only works on small undead targets."
+    return True, ""
+
+
 def is_valid_staff_spell_target(
     spell,
     target,
@@ -218,30 +289,9 @@ def is_valid_staff_spell_target(
         )
 
     # 5. Offensive / hostile spells (`target_type == "enemy"`)
-    if target == "player":
-        return False, f"{spell.name} cannot target yourself."
-    if hasattr(target, "is_open") and hasattr(target, "is_locked"):
-        return False, f"{spell.name} cannot target a door."
-    if not bool(getattr(target, "alive", False)) or bool(getattr(target, "removed", False)):
-        return False, f"{getattr(target, 'name', 'Target')} is no longer alive."
-    if bool(getattr(target, "is_player_ally", False)):
-        return False, f"{spell.name} cannot target an allied companion."
-    if not bool(getattr(target, "is_spell_targetable", True)):
-        return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by spells."
-    if sp_id in ("archmage_stop", "adept_slow") and bool(getattr(target, "never_engages", False)):
-        return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by {spell.name}."
-    from core.status_effects import charm_block_reason, is_status_immune, status_kind
-
-    sk = status_kind(spell)
-    if sk in ("poison", "frailty", "silence", "sleep", "dread", "charm"):
-        if is_status_immune(target, sk):
-            return False, f"{getattr(target, 'name', 'Target')} is immune to {spell.name}."
-        if sk == "charm":
-            why = charm_block_reason(target)
-            if why:
-                return False, f"{getattr(target, 'name', 'Target')} {why}."
-    if sp_id == "archmage_smite" and hasattr(spell, "is_valid_target") and not spell.is_valid_target(target):
-        return False, f"{spell.name} only works on small undead targets."
+    ok, reason = is_valid_hostile_spell_target(spell, target, caster="player")
+    if not ok:
+        return False, reason
 
     if sp_id == "archmage_nova":
         base_r = max(5.5, min(9.5, float(getattr(spell, "cast_range", 7.5) or 7.5)))

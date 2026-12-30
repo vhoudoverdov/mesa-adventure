@@ -297,6 +297,68 @@ class SilentCouplingTests(unittest.TestCase):
                 if f"near {dungeon}" in line:
                     self.assertFalse([n for n in strangers if n in line], line)
 
+    def test_dialogue_grammar_has_no_nested_slots_fake_prices_or_stale_lore(self) -> None:
+        from assets.magic.spells import MAGIC_CATALOG
+        from core.dialogue_grammar import BASE_RULES, DUNGEON_DENIZENS, ROLE_GRAMMARS, _TOKEN_RE
+
+        # No nested #slot# tokens inside BASE_RULES (prevents _bind_facts bypasses)
+        for key, choices in BASE_RULES.items():
+            for line in choices:
+                self.assertFalse(_TOKEN_RE.search(line), f"Nested slot in BASE_RULES[{key!r}]: {line}")
+
+        # No invented #price# / #big_price# anecdotes or unbound cross-slot claims in ROLE_GRAMMARS
+        for role, templates in ROLE_GRAMMARS.items():
+            for tpl in templates:
+                tokens = {raw.split(":", 1)[-1] for raw in _TOKEN_RE.findall(tpl)}
+                self.assertFalse(tokens & {"price", "big_price"}, f"Invented price in {role}: {tpl}")
+                self.assertFalse({"biome", "wildlife"} <= tokens, f"Unbound biome+wildlife in {role}: {tpl}")
+                self.assertFalse({"dungeon", "spell_lore"} <= tokens, f"Unbound dungeon+spell in {role}: {tpl}")
+                self.assertFalse("dungeon" in tokens and (tokens & {"herb", "fish", "mineral"}), f"Unbound dungeon+gather in {role}: {tpl}")
+
+        # Hand-maintained lore pools match live game catalogs
+        live_spells = {sp.name for sp in MAGIC_CATALOG.values()}
+        for name in BASE_RULES["spell_lore"]:
+            self.assertIn(name, live_spells, f"Stale spell_lore entry: {name}")
+        live_dungeons = {spec.name for spec in DUNGEON_SPECS}
+        self.assertEqual(set(BASE_RULES["dungeon"]), set(DUNGEON_DENIZENS))
+        self.assertLessEqual(set(BASE_RULES["dungeon"]), live_dungeons)
+
+    def test_cinder_wards_tide_follows_live_astral_phase_and_reserves_away_explorers(self) -> None:
+        from core.cinder_wards import tide_at, tide_phase
+
+        em = EmergenceManager(seed=7)
+        em.history = WorldHistory(start_hour=8.0)
+        em.tick_game_hours(1.0)
+        expected_tide = tide_phase(tide_at(em.astral.current().lunar_phase))
+        self.assertEqual(em.cinder_wards.tide, expected_tide)
+        away = em.cinder_wards.away_handles()
+        self.assertLessEqual(away, em._busy_named_handles())
+
+    def test_fort_supply_wagon_sale_credits_treasury_and_market(self) -> None:
+        from core.frontier_outposts_site import OUTPOST_SITES
+        from core.supply_wagons import MARKET_ID
+
+        em = EmergenceManager(seed=9)
+        em.history = WorldHistory(start_hour=8.0)
+        sid = OUTPOST_SITES[0].site_id
+        fo = em.frontier_outposts
+        st = fo.states[sid]
+        st.stage, st.tier, st.skirmish, st.control = "thriving_post", 5, None, 80.0
+        st.sync_prosperity()
+        h = fo.holdings.add_charter(sid, st.occupation_serial)
+        h.treasury = 500
+        h.line = MARKET_ID
+        h.stores["ore"] = 10.0
+        before_treasury = h.treasury
+        before_stock = em.market.goods["ore"].stock
+        for _ in range(48):
+            fo.next_flashpoint_h = 99.0
+            em.tick_game_hours(1.0)
+            if h.treasury > before_treasury and em.market.goods["ore"].stock > before_stock:
+                break
+        self.assertGreater(h.treasury, before_treasury)
+        self.assertGreater(em.market.goods["ore"].stock, before_stock)
+
 
 if __name__ == "__main__":
     unittest.main()

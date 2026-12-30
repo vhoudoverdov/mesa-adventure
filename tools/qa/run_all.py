@@ -38,7 +38,7 @@ def main() -> int:
     for name in args.only or (*AUDITS, "spells"):
         start = time.perf_counter()
         if name == "spells":
-            done = subprocess.run([sys.executable, str(REPO_ROOT / "tools" / "audit_spells.py")],
+            done = subprocess.run([sys.executable, str(REPO_ROOT / "tools" / "audit_spells.py"), "--strict"],
                                   cwd=REPO_ROOT, capture_output=True, text=True)
             failed = failed or done.returncode != 0
             print(f"spells: {'FAIL' if done.returncode else 'ok'} ({time.perf_counter() - start:.0f}s)")
