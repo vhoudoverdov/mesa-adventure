@@ -1959,7 +1959,10 @@ class _GroundItemCalloutOverlay:
 _TINY_CRITTERS: frozenset[str] = frozenset(
     ("firefly", "butterfly", "frog", "snake", "rattlesnake", "lizard", "crab", "squirrel", "stoat", "glow_moth", "church_mouse")
 )
-_GIANTS: frozenset[str] = frozenset({"green_dragon", "ember_cobra", "scavenger", "ironhorn", "grass_python"})
+_GIANTS: frozenset[str] = frozenset({
+    "green_dragon", "ember_cobra", "scavenger", "ironhorn", "grass_python",
+    "raptor", "spitter", "thornback", "tyrant_rex",
+})
 
 
 class CombatVisualManager:

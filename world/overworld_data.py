@@ -1046,12 +1046,34 @@ class WorldData:
                     seed=6300 + idx * 17,
                 )
             )
+        for idx, (species, x, z, facing) in enumerate(farshore.JUNGLE_SPAWNS):
+            self.monsters.append(
+                spawn_monster(
+                    species_id=species,
+                    monster_id=f"farshore_{species}_{idx + 1}",
+                    x=x,
+                    z=z,
+                    y=float(sample_terrain_height(x, z)),
+                    temperament="passive" if species == "thornback" else "aggressive",
+                    facing_deg=facing,
+                    seed=6600 + idx * 17,
+                )
+            )
+        for tx, tz, tscale, _tyaw in farshore.JUNGLE_TREES:
+            self.colliders.append(CircleCollider(tx, tz, 0.72 * tscale))
+        for kind, sx, sz, sk, syaw in farshore.SCENERY:
+            if kind == "jungle_palm":
+                self.colliders.append(CircleCollider(sx, sz, 0.34 * sk))
+            elif kind == "tree_fern":
+                self.colliders.append(CircleCollider(sx, sz, 0.28 * sk))
+            elif kind == "mossy_log":
+                self.box_colliders.append(BoxCollider(sx, sz, 0.42 * sk, 2.15 * sk, rot_deg=syaw))
         for mon in self.monsters:
             if farshore.is_far(mon.x):
                 mon.drink_spot = farshore.drink_spot(mon.x, mon.z)
 
     def _register_hearthwind_camp(self) -> None:
-        """The clans' yurts, fire, landmark, and the savannah's ore and herb nodes."""
+        """The clans' yurts, fire, landmarks, and the Far Shore's ore and herb nodes."""
         cx, cz = farshore.CAMP_CENTER
         for x, z, r, _yaw in farshore.YURTS:
             self.colliders.append(CircleCollider(x, z, r + 0.1))
@@ -1059,16 +1081,18 @@ class WorldData:
         self.campfires.append((fx, float(sample_terrain_height(fx, fz)), fz))
         self.colliders.append(CircleCollider(fx, fz, 0.9))
         self.landmarks.append(Landmark("hearthwind_camp", "Hearthwind Camp", "savannah", cx, cz, farshore.CAMP_RADIUS))
+        jx, jz = farshore.JUNGLE_LANDMARK_POS
+        self.landmarks.append(Landmark("primeval_jungle", "Mist Lagoon", "jungle", jx, jz, 18.0))
         for dep_id, dep_type, x, z, scale, rot in farshore.ORE_NODES:
             y = float(sample_terrain_height(x, z))
             self.ore_deposits.append(
-                OreDeposit(id=dep_id, deposit_type=dep_type, biome="savannah", x=x, y=y, z=z, scale=scale, rot_deg=rot)
+                OreDeposit(id=dep_id, deposit_type=dep_type, biome=farshore.biome_at(x, z), x=x, y=y, z=z, scale=scale, rot_deg=rot)
             )
             self.colliders.append(CircleCollider(x, z, 0.82 * scale))
         for node_id, herb_id, x, z, scale, rot in farshore.HERB_NODES:
             y = float(sample_terrain_height(x, z))
             self.herb_nodes.append(
-                HerbNode(id=node_id, herb_id=herb_id, biome="savannah", x=x, y=y, z=z, scale=scale, rot_deg=rot)
+                HerbNode(id=node_id, herb_id=herb_id, biome=farshore.biome_at(x, z), x=x, y=y, z=z, scale=scale, rot_deg=rot)
             )
 
     def _register_dungeon_exterior_footprints(self) -> None:

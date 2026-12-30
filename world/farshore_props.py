@@ -5,6 +5,7 @@ import math
 
 from world import farshore_data as far
 from world.hearthwind_props import populate_hearthwind, reeds
+from world.jungle_props import JUNGLE_BUILDERS, populate_jungle_trees
 
 _TRUNK = (112, 82, 54)
 _GRASS = ((218, 182, 88), (196, 158, 70), (232, 204, 118))
@@ -27,6 +28,7 @@ def populate_farshore(scene) -> None:
     for i, (kind, x, z, k, yaw) in enumerate(far.SCENERY):
         y = float(far.terrain_height(x, z))
         _BUILDERS[kind](scene, i, x, y, z, k, yaw)
+    populate_jungle_trees(scene)
     populate_hearthwind(scene)
     _jetty(scene)
     _sailboat(scene, far.FAR_BOAT[0], far.SEA_LEVEL, far.FAR_BOAT[1], far.FAR_BOAT[2])
@@ -116,4 +118,4 @@ def _sailboat(scene, x: float, water_y: float, z: float, yaw: float):
     part((0.0, 4.66, 0.32), (0.05, 0.22, 0.55), (196, 72, 58))  # pennant
 
 
-_BUILDERS = {"tuft": _tuft, "tallgrass": _tallgrass, "bones": _bones, "reeds": reeds}
+_BUILDERS = {"tuft": _tuft, "tallgrass": _tallgrass, "bones": _bones, "reeds": reeds, **JUNGLE_BUILDERS}

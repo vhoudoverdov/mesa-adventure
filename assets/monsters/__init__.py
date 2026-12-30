@@ -25,6 +25,7 @@ from assets.monsters.ember_cobra import EmberCobra
 from assets.monsters.grass_python import GrassPython
 from assets.monsters.ironhorn import Ironhorn
 from assets.monsters.scavenger import Scavenger
+from assets.monsters.dinosaurs import FrilledSpitter, JungleRaptor, Thornback, TyrantRex
 from assets.monsters.base import Aquatic, Beast, Critter, Fiend, Humanoid, Monster, Ooze, Undead
 from assets.monsters.bear import Bear
 from assets.monsters.brimstone_imp import BrimstoneImp
@@ -165,6 +166,10 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "grass_python": GrassPython,
     "ironhorn": Ironhorn,
     "scavenger": Scavenger,
+    "raptor": JungleRaptor,
+    "spitter": FrilledSpitter,
+    "thornback": Thornback,
+    "tyrant_rex": TyrantRex,
     "hedgehog": Hedgehog,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -306,6 +311,10 @@ __all__ = [
     "GrassPython",
     "Ironhorn",
     "Scavenger",
+    "JungleRaptor",
+    "FrilledSpitter",
+    "Thornback",
+    "TyrantRex",
     "Hedgehog",
     "Bear",
     "BrownBear",

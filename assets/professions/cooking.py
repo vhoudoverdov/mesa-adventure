@@ -157,6 +157,10 @@ _RECIPES: tuple[tuple[str, str, tuple[tuple[str, int], ...]], ...] = (
     ("fishermans_trinity_stew", "Fisherman's Trinity Stew", (("brook_trout", 1), ("mesa_sunfish", 1), ("swamp_bowfin", 1), ("crownwatch_sage", 1), ("wild_clover", 1))),
     ("grand_mariners_stew", "Grand Mariner's Stew", (("silver_salmon", 1), ("blue_marlin", 1), ("frost_pike", 1), ("scurvy_cress", 1), ("crownwatch_sage", 1))),
     ("mythic_banquet_pot", "Mythic Banquet Pot", (("moonlight_carp", 1), ("aurora_sturgeon", 1), ("mirage_koi", 1), ("common_lavender", 1), ("desert_rosemary", 1))),
+    ("amber_gar_fern_stew", "Amber Gar & Fern Stew", (("amber_alligator_gar", 1), ("giant_silver_fern", 2))),
+    ("arowana_ginger_pot", "Arowana Ginger Pot", (("primeval_arowana", 1), ("bloodleaf_ginger", 2), ("amber_orchid", 1))),
+    ("jungle_pitcher_bisque", "Jungle Pitcher Bisque", (("amber_alligator_gar", 1), ("primeval_arowana", 1), ("crimson_pitcher", 1))),
+    ("primeval_dunkle_feast", "Primeval Dunkle Feast", (("fossil_dunkle", 1), ("moonvine_blossom", 1), ("amber_orchid", 1), ("bloodleaf_ginger", 1))),
 )
 
 

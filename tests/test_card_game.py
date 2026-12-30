@@ -32,7 +32,7 @@ class TestCardCatalogAndSprites(unittest.TestCase):
     def test_all_100_monsters_have_cards_and_valid_sprites(self) -> None:
         expected = {sid for sid in MONSTER_TYPES if sid != "loot_chest"} | {"dwarven_miner"}  # miners are townsfolk
         self.assertEqual(set(CARD_CATALOG), expected)
-        self.assertEqual(len(CARD_CATALOG), 100)
+        self.assertEqual(len(CARD_CATALOG), len(expected))
         self.assertEqual(set(CARD_SPRITES), expected)
 
         for sid, spec in CARD_CATALOG.items():
@@ -69,7 +69,7 @@ class TestCardCatalogAndSprites(unittest.TestCase):
 class TestLazyCardItemsAndTrading(unittest.TestCase):
     def test_card_items_resolve_lazily_and_stay_out_of_item_catalog(self) -> None:
         cat = monster_card_item_catalog()
-        self.assertEqual(len(cat), 200)  # 100 standard + 100 holo
+        self.assertEqual(len(cat), len(CARD_CATALOG) * 2)  # standard + holo
         for sid in ALL_CARD_IDS:
             nid = card_item_id(sid, holo=False)
             hid = card_item_id(sid, holo=True)

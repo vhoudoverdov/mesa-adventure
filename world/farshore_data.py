@@ -13,16 +13,21 @@ import random
 import numpy as np
 
 CENTER_X = 2000.0
-HALF = 150.0
+CENTER_Z = 75.0
+HALF = 225.0
 SPLIT_X = 1000.0  # anything east of this is the Far Shore
 X_MIN, X_MAX = CENTER_X - HALF, CENTER_X + HALF
-Z_MIN, Z_MAX = -HALF, HALF
+Z_MIN, Z_MAX = CENTER_Z - HALF, CENTER_Z + HALF
 EDGE_MARGIN = 6.0
 
 SEA_LEVEL = 0.0
 SHORE_Z = -56.0
-BIOME_IDS: tuple[str, ...] = ("farshore", "savannah")
-BIOME_DISPLAY_NAMES: dict[str, str] = {"farshore": "WYRMFALL STRAND", "savannah": "EMBER SAVANNAH"}
+BIOME_IDS: tuple[str, ...] = ("farshore", "savannah", "jungle")
+BIOME_DISPLAY_NAMES: dict[str, str] = {
+    "farshore": "WYRMFALL STRAND",
+    "savannah": "EMBER SAVANNAH",
+    "jungle": "PRIMEVAL JUNGLE",
+}
 
 LANDING = (CENTER_X, -49.0, 0.0)  # (x, z, facing_deg): the beach at the head of the jetty, looking inland
 ORLAN_POS = (CENTER_X + 4.2, -50.5)
@@ -35,6 +40,13 @@ PONDS: tuple[tuple[float, float, float], ...] = (
     (CENTER_X - 88.0, 84.0, 5.5),
     (CENTER_X + 62.0, 66.0, 4.5),  # the camp's own water
 )
+# Lush mist-shrouded lagoons in the Primeval Jungle.
+JUNGLE_PONDS: tuple[tuple[float, float, float], ...] = (
+    (CENTER_X - 78.0, 186.0, 7.5),   # Western Fern Lagoon
+    (CENTER_X + 18.0, 214.0, 8.5),   # Central Mist Lagoon
+    (CENTER_X + 104.0, 192.0, 7.0),  # Eastern Amber Pool
+)
+ALL_PONDS: tuple[tuple[float, float, float], ...] = PONDS + JUNGLE_PONDS
 POND_BANK = 6.0  # width of the slope from the plain down to the water's edge
 POND_DEPTH = 0.75
 FAR_SHORE_TOOL_TIER = 4  # everything gathered over here takes masterwork tools
@@ -52,12 +64,14 @@ YURTS: tuple[tuple[float, float, float, float], ...] = tuple(
 # The tusk gate looks down the way in from the landing.
 CAMP_GATE_TOWARD = (CENTER_X + 69.0, 76.0)
 
-# Ore and herbs of the savannah: (node id, mineral deposit or herb id, x, z, scale, yaw).
+# Ore and herbs of the Far Shore (savannah + Primeval Jungle): (node id, mineral deposit or herb id, x, z, scale, yaw).
 ORE_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
     ("savannah_copper_1", "copper", CENTER_X - 92.0, 36.0, 1.14, 20.0),
     ("savannah_silver_1", "silver", CENTER_X + 98.0, 30.0, 1.12, -35.0),
     ("savannah_gold_1", "gold", CENTER_X - 100.0, 108.0, 1.16, 55.0),
     ("savannah_sunstone_1", "sunstone", CENTER_X + 16.0, 126.0, 1.20, -10.0),
+    ("jungle_sunstone_1", "sunstone", CENTER_X - 122.0, 224.0, 1.22, 35.0),
+    ("jungle_gold_1", "gold", CENTER_X + 128.0, 232.0, 1.18, -45.0),
 )
 HERB_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
     ("savannah_herb_1", "deadly_nightshade", CENTER_X - 76.0, 18.0, 1.10, 15.0),
@@ -65,6 +79,25 @@ HERB_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
     ("savannah_herb_3", "fern_leaf_corydalis", CENTER_X - 50.0, 66.0, 1.10, 70.0),
     ("savannah_herb_4", "extinguisher_moss", CENTER_X - 96.0, 90.0, 1.06, -5.0),
     ("savannah_herb_5", "woodland_feverfew", CENTER_X + 70.0, 62.0, 1.08, 30.0),
+    # Primeval Jungle botanicals: dense, lush prehistoric flora across the canopy and lagoon banks.
+    ("jungle_herb_1", "giant_silver_fern", CENTER_X - 88.0, 156.0, 1.18, 25.0),
+    ("jungle_herb_2", "giant_silver_fern", CENTER_X - 18.0, 162.0, 1.15, -35.0),
+    ("jungle_herb_3", "giant_silver_fern", CENTER_X + 54.0, 158.0, 1.20, 80.0),
+    ("jungle_herb_4", "giant_silver_fern", CENTER_X + 114.0, 168.0, 1.16, 145.0),
+    ("jungle_herb_5", "bloodleaf_ginger", CENTER_X - 112.0, 178.0, 1.12, 10.0),
+    ("jungle_herb_6", "bloodleaf_ginger", CENTER_X - 38.0, 184.0, 1.14, -60.0),
+    ("jungle_herb_7", "bloodleaf_ginger", CENTER_X + 38.0, 176.0, 1.10, 45.0),
+    ("jungle_herb_8", "bloodleaf_ginger", CENTER_X + 124.0, 206.0, 1.15, 110.0),
+    ("jungle_herb_9", "amber_orchid", CENTER_X - 64.0, 206.0, 1.16, 20.0),
+    ("jungle_herb_10", "amber_orchid", CENTER_X + 4.0, 188.0, 1.14, -25.0),
+    ("jungle_herb_11", "amber_orchid", CENTER_X + 86.0, 198.0, 1.18, 95.0),
+    ("jungle_herb_12", "amber_orchid", CENTER_X - 128.0, 212.0, 1.15, 170.0),
+    ("jungle_herb_13", "crimson_pitcher", CENTER_X - 68.0, 184.0, 1.18, 30.0),
+    ("jungle_herb_14", "crimson_pitcher", CENTER_X + 8.0, 222.0, 1.20, -50.0),
+    ("jungle_herb_15", "crimson_pitcher", CENTER_X + 94.0, 190.0, 1.16, 65.0),
+    ("jungle_herb_16", "moonvine_blossom", CENTER_X - 48.0, 242.0, 1.20, 15.0),
+    ("jungle_herb_17", "moonvine_blossom", CENTER_X + 32.0, 246.0, 1.22, -70.0),
+    ("jungle_herb_18", "moonvine_blossom", CENTER_X + 110.0, 240.0, 1.18, 125.0),
 )
 
 JETTY_X, JETTY_Z, JETTY_HALF_X, JETTY_HALF_Z = CENTER_X - 3.0, -63.0, 1.5, 9.0
@@ -101,6 +134,33 @@ WILDLIFE_SPAWNS: tuple[tuple[str, float, float, float], ...] = (
     ("grass_python", CENTER_X + 40.0, 104.0, 200.0),
 )
 
+# Dinosaurs of the Primeval Jungle, north of the savannah: (species, x, z, facing_deg).
+JUNGLE_SPAWNS: tuple[tuple[str, float, float, float], ...] = (
+    # Western raptor pack near the jungle edge
+    ("raptor", CENTER_X - 58.0, 166.0, 170.0),
+    ("raptor", CENTER_X - 54.0, 170.0, 185.0),
+    ("raptor", CENTER_X - 62.0, 172.0, 155.0),
+    ("raptor", CENTER_X - 55.0, 163.0, 140.0),
+    # Eastern raptor pack
+    ("raptor", CENTER_X + 68.0, 176.0, 210.0),
+    ("raptor", CENTER_X + 73.0, 180.0, 225.0),
+    ("raptor", CENTER_X + 65.0, 182.0, 195.0),
+    # Frilled Spitters lurking near the lagoons and shaded hollows
+    ("spitter", CENTER_X - 96.0, 196.0, 130.0),
+    ("spitter", CENTER_X - 12.0, 198.0, 175.0),
+    ("spitter", CENTER_X + 42.0, 204.0, 205.0),
+    ("spitter", CENTER_X + 90.0, 216.0, 240.0),
+    # Thornback stegosaurs grazing in fern clearings (passive until provoked)
+    ("thornback", CENTER_X - 36.0, 212.0, 95.0),
+    ("thornback", CENTER_X + 54.0, 234.0, 260.0),
+    ("thornback", CENTER_X - 102.0, 236.0, 60.0),
+    # Apex Tyrant Rexes patrolling the deep northern basin
+    ("tyrant_rex", CENTER_X - 18.0, 244.0, 180.0),
+    ("tyrant_rex", CENTER_X + 82.0, 248.0, 210.0),
+)
+
+JUNGLE_LANDMARK_POS = (CENTER_X + 18.0, 214.0)
+
 # Where the three Ironhorns graze for each `core.far_shore_sim` herd sector (checked dry, level and clear of props).
 HERD_HOMES: dict[str, tuple[tuple[float, float], ...]] = {
     "waterholes": tuple((x, z) for species, x, z, _yaw in WILDLIFE_SPAWNS if species == "ironhorn"),
@@ -124,20 +184,39 @@ def _shore_z(x):
     return SHORE_Z + 3.5 * np.sin(lx * 0.047) + 1.6 * np.sin(lx * 0.131)
 
 
+def _jungle_z(x):
+    """Curving northern border where the Ember Savannah gives way to the Primeval Jungle."""
+    lx = x - CENTER_X
+    return 136.0 + 9.0 * np.sin(lx * 0.031 + 0.5) + 4.5 * np.sin(lx * 0.077 - 0.7)
+
+
+def jungle_weight(x, z):
+    """Smooth 0..1 transition weight from Ember Savannah (0) across a 36u ecotone into Primeval Jungle (1)."""
+    return _smooth((z - (_jungle_z(x) - 18.0)) / 36.0)[()]
+
+
 def biome_at(x: float, z: float) -> str:
-    return "farshore" if z < float(_shore_z(x)) + 17.0 else "savannah"
+    if z < float(_shore_z(x)) + 17.0:
+        return "farshore"
+    if z >= float(_jungle_z(x)):
+        return "jungle"
+    return "savannah"
 
 
 def terrain_height(x, z):
-    """Sea floor, beach, a low dune crest, rolling savannah and the rim bluffs that close the region."""
+    """Sea floor, beach, dune crest, rolling savannah, lush Primeval Jungle basin, and rim bluffs."""
     d = z - _shore_z(x)  # distance inland of the waterline
     lx = x - CENTER_X
+    jw = jungle_weight(x, z)
     beach = np.clip(d * 0.055, -1.8, 0.75)
     dune = 0.85 * np.exp(-(((d - 18.0) / 5.0) ** 2))
     inland = np.clip((d - 12.0) / 22.0, 0.0, 1.0)
     swell = 0.55 + 0.42 * np.sin(lx * 0.061 + 0.8) * np.cos(z * 0.053) + 0.26 * np.sin(lx * 0.023 - z * 0.037)
-    h = beach + dune + inland * swell
-    edge = np.maximum(np.clip((np.abs(lx) - 118.0) / 24.0, 0.0, 1.0), np.clip((z - 118.0) / 24.0, 0.0, 1.0))
+    jungle_hills = 0.65 + 0.68 * np.sin(lx * 0.041 + 0.3) * np.cos(z * 0.039 - 0.4) + 0.34 * np.sin(lx * 0.083 + z * 0.067)
+    h = beach + dune + inland * (swell * (1.0 - jw) + jungle_hills * jw)
+    # East/west rim bluffs hug the savannah at |lx| > 118 and widen smoothly to 180 in the jungle basin.
+    x_rim = 118.0 + 62.0 * jw
+    edge = np.maximum(np.clip((np.abs(lx) - x_rim) / 24.0, 0.0, 1.0), np.clip((z - 262.0) / 26.0, 0.0, 1.0))
     edge = edge * np.clip(d / 20.0, 0.0, 1.0)  # no bluffs out at sea
     h = h + 7.5 * edge * edge * (3.0 - 2.0 * edge)
     return _carve(x, z, h)[()]
@@ -149,10 +228,10 @@ def _smooth(t):
 
 
 def _carve(x, z, h):
-    """Level the camp ground and sink each waterhole into the plain."""
+    """Level the camp ground and sink each waterhole and jungle lagoon into the terrain."""
     camp = _smooth((CAMP_RADIUS + 8.0 - np.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1])) / 8.0)
     h = h * (1.0 - camp) + CAMP_GROUND_Y * camp
-    for px, pz, r in PONDS:
+    for px, pz, r in ALL_PONDS:
         d = np.hypot(x - px, z - pz)
         bowl = -POND_DEPTH * np.clip(1.0 - (d / r) ** 2, 0.0, 1.0)
         h = np.where(d < r, bowl, h * _smooth((d - r) / POND_BANK))
@@ -160,13 +239,13 @@ def _carve(x, z, h):
 
 
 def pond_distance(x, z):
-    """Distance from `(x, z)` to the nearest waterhole's edge (negative over the water)."""
-    return np.minimum.reduce([np.hypot(x - px, z - pz) - r for px, pz, r in PONDS])[()]
+    """Distance from `(x, z)` to the nearest waterhole or jungle lagoon's edge (negative over the water)."""
+    return np.minimum.reduce([np.hypot(x - px, z - pz) - r for px, pz, r in ALL_PONDS])[()]
 
 
 def drink_spot(x: float, z: float, reach: float = 34.0) -> tuple[float, float, float, float] | None:
     """Where an animal living at `(x, z)` drinks: `(edge_x, edge_z, pond_x, pond_z)`, or None if too far."""
-    px, pz, r = min(PONDS, key=lambda p: math.hypot(x - p[0], z - p[1]) - p[2])
+    px, pz, r = min(ALL_PONDS, key=lambda p: math.hypot(x - p[0], z - p[1]) - p[2])
     d = math.hypot(x - px, z - pz)
     if d - r > reach or d < 1e-3:
         return None
@@ -178,7 +257,7 @@ def water_level(x, z):
     return (np.zeros(np.broadcast(x, z).shape) + SEA_LEVEL)[()]
 
 
-_GRID_N = 384
+_GRID_N = 512
 _GRID_STEP = 2.0 * HALF / (_GRID_N - 1)
 _grid: np.ndarray | None = None
 
@@ -217,33 +296,50 @@ def ground_rgb(x: np.ndarray, z: np.ndarray, y: np.ndarray, par: np.ndarray, ste
         return base * (1.0 - w) + np.asarray(rgb) * w
 
     d = (z - _shore_z(x))[..., None]
+    jw = np.asarray(jungle_weight(x, z))[..., None]
     sand = shade((232.0, 214.0, 168.0), (216.0, 196.0, 150.0))
     grass = shade((208.0, 170.0, 78.0), (188.0, 148.0, 64.0))
     patch = (0.5 + 0.5 * np.sin(x * 0.093) * np.sin(z * 0.117 + 1.9))[..., None]
     grass = blend(grass, shade((178.0, 112.0, 62.0), (160.0, 98.0, 54.0)), np.clip((patch - 0.62) / 0.2, 0.0, 1.0))
-    rgb = blend(sand, grass, np.clip((d - 17.0) / 7.0, 0.0, 1.0))
+    # Gradual ecotone: dry gold savannah -> warm olive scrub -> deep mossy emerald jungle floor
+    olive = shade((126.0, 148.0, 64.0), (104.0, 126.0, 52.0))
+    jungle_moss = shade((52.0, 112.0, 48.0), (38.0, 86.0, 38.0))
+    loam_patch = (0.5 + 0.5 * np.sin(x * 0.071 - 0.6) * np.cos(z * 0.089 + 1.1))[..., None]
+    jungle_floor = blend(
+        jungle_moss,
+        shade((72.0, 66.0, 44.0), (54.0, 48.0, 34.0)),
+        np.clip((loam_patch - 0.58) / 0.24, 0.0, 1.0),
+    )
+    ecotone = np.clip(jw * 2.0, 0.0, 1.0)
+    deep_j = np.clip((jw - 0.35) / 0.65, 0.0, 1.0)
+    land = blend(blend(grass, olive, ecotone), jungle_floor, deep_j)
+    rgb = blend(sand, land, np.clip((d - 17.0) / 7.0, 0.0, 1.0))
     edge_d = np.asarray(pond_distance(x, z))[..., None]
-    rgb = blend(rgb, shade((112.0, 138.0, 66.0), (94.0, 120.0, 56.0)), np.clip((4.0 - edge_d) / 2.0, 0.0, 1.0))
+    bank_green = blend(shade((112.0, 138.0, 66.0), (94.0, 120.0, 56.0)), shade((44.0, 124.0, 58.0), (34.0, 96.0, 46.0)), jw)
+    rgb = blend(rgb, bank_green, np.clip((4.0 - edge_d) / 2.0, 0.0, 1.0))
     rgb = blend(rgb, shade((128.0, 96.0, 68.0), (110.0, 82.0, 58.0)), np.clip((1.4 - edge_d) / 0.8, 0.0, 1.0))
     trodden = np.clip((CAMP_RADIUS - 3.0 - np.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1])) / 4.0, 0.0, 1.0)
     rgb = blend(rgb, shade((182.0, 146.0, 100.0), (166.0, 130.0, 88.0)), trodden[..., None])
-    rock = shade((168.0, 90.0, 62.0), (138.0, 72.0, 52.0))
+    sav_rock = shade((168.0, 90.0, 62.0), (138.0, 72.0, 52.0))
+    jng_rock = shade((76.0, 86.0, 70.0), (56.0, 66.0, 54.0))
+    rock = blend(sav_rock, jng_rock, jw)
     return blend(rgb, rock, np.maximum(steep, np.clip((y[..., None] - 2.6) / 1.4, 0.0, 1.0)))
 
 
-def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
-    """Deterministic scenery as (kind, x, z, scale, yaw), for the scene builder. None of it is solid."""
+def _layout() -> tuple[tuple[tuple[str, float, float, float, float], ...], tuple[tuple[float, float, float, float], ...]]:
+    """Deterministic scenery as `(SCENERY, JUNGLE_TREES)`. Only `JUNGLE_TREES` trunks get solid colliders."""
     from core.frontier_outposts_site import in_outpost_clearing
 
     rng = random.Random(20261224)
     out: list[tuple[str, float, float, float, float]] = []
+    trees: list[tuple[float, float, float, float]] = []
 
     def scatter(kind: str, count: int, z_lo: float, z_hi: float, gap: float, scale: tuple[float, float]) -> None:
         placed = 0
         for _ in range(count * 12):
             if placed >= count:
                 return
-            x = rng.uniform(X_MIN + 14.0, X_MAX - 14.0)
+            x = rng.uniform(CENTER_X - 136.0, CENTER_X + 136.0)
             z = rng.uniform(z_lo, z_hi)
             d = z - float(_shore_z(x))
             if d < 3.0 or math.hypot(x - LANDING[0], z - LANDING[1]) < 9.0 or in_outpost_clearing(x, z):
@@ -265,13 +361,78 @@ def _layout() -> tuple[tuple[str, float, float, float, float], ...]:
         ellipse = ((x - CENTER_X) / TALL_GRASS_HALF_X) ** 2 + ((z - sum(TALL_GRASS_Z) / 2) / (TALL_GRASS_Z[1] - TALL_GRASS_Z[0]) * 2) ** 2
         if ellipse <= 1.0:
             out.append(("tallgrass", round(x, 2), round(z, 2), round(rng.uniform(0.8, 1.25), 2), round(rng.uniform(0.0, 360.0), 1)))
-    for px, pz, r in PONDS:  # reed beds round each waterhole, left open on the south side for anglers
+    for px, pz, r in ALL_PONDS:  # reed beds round each waterhole/lagoon, left open on the south side for anglers
         for _ in range(int(r * 6)):
             a = rng.uniform(math.radians(-30.0), math.radians(210.0))
             d = r + rng.uniform(-0.3, 1.1)
             out.append(("reeds", round(px + math.cos(a) * d, 2), round(pz + math.sin(a) * d, 2),
                         round(rng.uniform(0.7, 1.2), 2), round(rng.uniform(0.0, 360.0), 1)))
-    return tuple(out)
+
+    # --- Primeval Jungle flora (seeded separately so existing savannah placements never shift) ---
+    jrng = random.Random(20261230)
+    keep_clear = (
+        [(x, z, 4.5) for _, x, z, _ in JUNGLE_SPAWNS]
+        + [(x, z, 3.0) for _, _, x, z, _, _ in HERB_NODES if z > 120.0]
+        + [(x, z, 3.5) for _, _, x, z, _, _ in ORE_NODES if z > 120.0]
+    )
+
+    def _clear_for_tree(x: float, z: float) -> bool:
+        if pond_distance(x, z) < 3.6 or math.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1]) < CAMP_RADIUS + 6.0:
+            return False
+        if any(math.hypot(x - cx, z - cz) < rad for cx, cz, rad in keep_clear):
+            return False
+        if any(math.hypot(x - tx, z - tz) < 11.5 for tx, tz, _, _ in trees):
+            return False
+        return True
+
+    # Towering emergent jungle canopy trees (solid trunks) in the deep jungle
+    for _ in range(1800):
+        if len(trees) >= 74:
+            break
+        x = jrng.uniform(CENTER_X - 168.0, CENTER_X + 168.0)
+        z = jrng.uniform(140.0, 260.0)
+        jw = float(jungle_weight(x, z))
+        if jw < 0.55 or not _clear_for_tree(x, z):
+            continue
+        trees.append((round(x, 2), round(z, 2), round(jrng.uniform(0.95, 1.45), 2), round(jrng.uniform(0.0, 360.0), 1)))
+
+    # Transition-belt palms, cycads, tree ferns, mossy logs, and dense ground ferns
+    def jscatter(
+        kind: str, count: int, z_lo: float, z_hi: float, min_jw: float, gap: float, scale: tuple[float, float],
+        *, solid: bool = False,
+    ) -> None:
+        placed = 0
+        local_pts: list[tuple[float, float]] = []
+        for _ in range(count * 10):
+            if placed >= count:
+                return
+            x = jrng.uniform(CENTER_X - 168.0, CENTER_X + 168.0)
+            z = jrng.uniform(z_lo, z_hi)
+            jw = float(jungle_weight(x, z))
+            if jw < min_jw or pond_distance(x, z) < (2.4 if solid else 1.6):
+                continue
+            if math.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1]) < CAMP_RADIUS + 2.0:
+                continue
+            if solid and any(math.hypot(x - cx, z - cz) < rad for cx, cz, rad in keep_clear):
+                continue
+            if any(math.hypot(x - tx, z - tz) < 2.2 for tx, tz, _, _ in trees):
+                continue
+            if gap > 0.0 and any(math.hypot(x - ox, z - oz) < gap for ox, oz in local_pts):
+                continue
+            k = round(jrng.uniform(*scale), 2)
+            yaw = round(jrng.uniform(0.0, 360.0), 1)
+            out.append((kind, round(x, 2), round(z, 2), k, yaw))
+            if gap > 0.0:
+                local_pts.append((x, z))
+            placed += 1
+
+    jscatter("jungle_palm", 68, 120.0, 256.0, 0.16, 7.0, (0.85, 1.35), solid=True)
+    jscatter("tree_fern", 150, 124.0, 260.0, 0.24, 4.5, (0.80, 1.35), solid=True)
+    jscatter("cycad", 180, 118.0, 258.0, 0.14, 3.6, (0.75, 1.30))
+    jscatter("mossy_log", 26, 146.0, 256.0, 0.60, 14.0, (0.90, 1.35), solid=True)
+    jscatter("jungle_bones", 10, 154.0, 254.0, 0.65, 20.0, (1.0, 1.5))
+    jscatter("jungle_fern", 1100, 122.0, 262.0, 0.18, 0.0, (0.75, 1.35))
+    return tuple(out), tuple(trees)
 
 
-SCENERY = _layout()
+SCENERY, JUNGLE_TREES = _layout()

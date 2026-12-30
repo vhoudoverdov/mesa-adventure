@@ -90,6 +90,11 @@ HERB_ASPECTS: dict[str, dict[str, int]] = {
     "ashen_bloom": {"calm": 1, "ember": 1, "arcane": 1},
     "star_blighted_nightshade": {"arcane": 2, "venom": 2},
     "redcap_toadstool": {"vigor": 2, "venom": 1, "umbra": 1},
+    "giant_silver_fern": {"verdure": 2, "vigor": 1, "thorn": 1},
+    "bloodleaf_ginger": {"ember": 1, "vigor": 2, "thorn": 1},
+    "amber_orchid": {"radiance": 2, "fortune": 2},
+    "crimson_pitcher": {"venom": 2, "verdure": 2},
+    "moonvine_blossom": {"chrono": 2, "umbra": 2, "clarity": 1},
 }
 
 

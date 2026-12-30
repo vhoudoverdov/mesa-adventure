@@ -518,6 +518,58 @@ FISH_CATALOG: tuple[FishSpecies, ...] = (
         lore="The clans say one old fish keeps each waterhole from drying, and that nobody has landed it twice.",
         tool_tier=4,
     ),
+    # --- Primeval Jungle lagoons (masterwork rod only) ---
+    FishSpecies(
+        id="amber_alligator_gar",
+        name="Amber Gar",
+        biome="jungle",
+        rarity="uncommon",
+        min_cm=78.0,
+        max_cm=154.0,
+        body_shape="sleek",
+        body_rgb=(112, 126, 56),
+        belly_rgb=(218, 198, 124),
+        fin_rgb=(188, 124, 46),
+        shiny_body_rgb=(246, 192, 64),
+        shiny_fin_rgb=(92, 242, 204),
+        preferred_phases=("DAY",),
+        lore="Armored, needle-toothed ambush fish drifting motionless among the fallen logs of jungle lagoons.",
+        tool_tier=4,
+    ),
+    FishSpecies(
+        id="primeval_arowana",
+        name="Primeval Arowana",
+        biome="jungle",
+        rarity="rare",
+        min_cm=96.0,
+        max_cm=188.0,
+        body_shape="sleek",
+        body_rgb=(54, 158, 112),
+        belly_rgb=(228, 236, 182),
+        fin_rgb=(236, 168, 52),
+        shiny_body_rgb=(92, 232, 248),
+        shiny_fin_rgb=(255, 118, 186),
+        preferred_phases=("DAWN", "SUNSET"),
+        lore="A gleaming jade-scaled leaper capable of plucking insects straight off low-hanging jungle fronds.",
+        tool_tier=4,
+    ),
+    FishSpecies(
+        id="fossil_dunkle",
+        name="Armored Dunkle",
+        biome="jungle",
+        rarity="mythic",
+        min_cm=145.0,
+        max_cm=280.0,
+        body_shape="titan",
+        body_rgb=(74, 86, 98),
+        belly_rgb=(176, 184, 162),
+        fin_rgb=(204, 146, 62),
+        shiny_body_rgb=(118, 92, 214),
+        shiny_fin_rgb=(112, 248, 232),
+        preferred_phases=("NIGHT", "SUNSET"),
+        lore="A living relic plated in bone-thick head armor, haunting the deepest mist-shrouded pools of the Primeval Jungle.",
+        tool_tier=4,
+    ),
 )
 
 # Hybrids bred only in the Pinecrest Inn pond (`core.fish_pond`). Kept out of `FISH_CATALOG` so wild
@@ -741,11 +793,12 @@ class FishingSession:
         self.bobber_x, self.bobber_y, self.bobber_z = bx, by, bz
         self.cast_deg = math.degrees(math.atan2(bx - px, bz - pz))
         self.biome = dominant_biome(bx, bz)
-        if self.biome == "savannah" and tool_tier is not None and int(tool_tier) < FAR_SHORE_TOOL_TIER:
+        if self.biome in ("savannah", "jungle") and tool_tier is not None and int(tool_tier) < FAR_SHORE_TOOL_TIER:
             from assets.items.tool_catalog import TOOL_TIER_NAMES
 
             rod = TOOL_TIER_NAMES["fishing_rod"][FAR_SHORE_TOOL_TIER]
-            return False, f"Savannah waterholes take a Tier {FAR_SHORE_TOOL_TIER} rod ({rod})!"
+            place = "Jungle lagoons" if self.biome == "jungle" else "Savannah waterholes"
+            return False, f"{place} take a Tier {FAR_SHORE_TOOL_TIER} rod ({rod})!"
 
         prof = profile.get_profession("fishing")
         stats = fishing_stats_for_level(prof.level)

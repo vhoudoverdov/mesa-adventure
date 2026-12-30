@@ -86,10 +86,10 @@ def _monster_pools() -> list[PoolSpec]:
 
 _COLD = ("alpine", "taiga")
 _HOT = ("mesa", "badlands", "caldera")
-FISH_BIOMES: tuple[str, ...] = ("mesa", "valley", "alpine", "fen", "coast", "prairie", "taiga", "hollow", "cinderstead", "savannah")
+FISH_BIOMES: tuple[str, ...] = ("mesa", "valley", "alpine", "fen", "coast", "prairie", "taiga", "hollow", "cinderstead", "savannah", "jungle")
 HERB_BIOMES: tuple[str, ...] = (
     "mesa", "prairie", "valley", "alpine", "fen", "taiga", "dwarven", "hollow",
-    "badlands", "coast", "caldera", "dark_forest", "crownwatch", "cinderstead",
+    "badlands", "coast", "caldera", "dark_forest", "crownwatch", "cinderstead", "jungle",
 )
 TIMBER_BIOMES: tuple[str, ...] = ("dark_forest", "taiga", "valley", "hollow")
 # deposit_type -> (cap, growth): rarer metals hold fewer veins and reform more slowly.
