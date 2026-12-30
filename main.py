@@ -935,6 +935,10 @@ class MesaUrsinaApp:
         self._world_event_rev: int = -1
         self._far_life_timer: float = 0.0
         self._outpost_skirmishes: dict[str, Any] = {}
+        from assets.npcs.fort_crew import FortCrew
+
+        self._fort_crew = FortCrew(self.mmo, self.world_data)
+        self._wagon_vis: Any = None  # `SupplyWagonVisuals`, built when the first wagon rolls
         self._skirmish_proj_ents: dict[int, Any] = {}
         self.time_speed_idx: int = 0
         self.elapsed: float = 0.0
@@ -2753,6 +2757,7 @@ class MesaUrsinaApp:
         hold = self.profile.emergence.frontier_outposts.holdings.get(site_id)
         medic = hold is not None and hold.count("medic") > 0
         chance = 0.15 if medic else 0.35
+        chance *= self.profile.emergence.frontier_outposts.holdings.loss_mult(site_id)   # a Field Infirmary
         fallen: list[str] = []
         for c in sess.combatants:
             if not c.unit_id:
@@ -2852,6 +2857,66 @@ class MesaUrsinaApp:
             ent.position = (p.x, p.y, p.z)
             ent.rotation_y = math.degrees(math.atan2(p.vx, p.vz))
 
+    def _update_supply_wagons(self) -> None:
+        """3D supply wagons near the player, and the raiders round one that was stopped (`core/supply_wagons.py`)."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core import blood_moon as bm
+        from core.frontier_outposts_site import OUTPOST_SPAWN_ID_PREFIX
+        from core.supply_wagons import WAGON_UNITS_PER_HOUR, nearest_landmark
+        from core.wagon_routes import wagon_xz
+
+        fo = self.profile.emergence.frontier_outposts
+        in_overworld = self.current_zone == "overworld"
+        if not in_overworld or not fo.wagons.wagons:
+            fo.wagons_held.clear()  # the fight is left behind: `_update_frontier_outposts` clears its raiders away
+            if self._wagon_vis is not None:
+                self._wagon_vis.clear()
+            return
+        px, pz = self.player.x, self.player.z
+        monsters = self.world_data.monsters
+        show = []
+        for w in list(fo.wagons.wagons):
+            x, z, facing = wagon_xz(self.world_data, w, fo.hour_fraction)
+            show.append((w.serial, w.goods, x, z, facing, not w.ambushed))
+            dist = math.hypot(x - px, z - pz)
+            prefix = f"{OUTPOST_SPAWN_ID_PREFIX}wg~{w.serial}~"
+            if w.serial in fo.wagons_held:
+                if any(m.alive and not m.removed for m in monsters if m.id.startswith(prefix)):
+                    if dist > 110.0:
+                        fo.wagons_held.discard(w.serial)
+                    continue
+                line = fo.rescue_wagon(w.serial)
+                if line:
+                    self.world_history.record(line, category="world", importance=2)
+                    self.set_toast(line, 4.0)
+                    self.persist()
+            elif w.ambushed and dist <= 65.0:
+                site = nearest_landmark(x, z)
+                band = bm.local_level_band(monsters, x, z)
+                for idx in range(3):
+                    species = site.raider_species[idx % len(site.raider_species)]
+                    ang = math.tau * idx / 3.0 + 0.6
+                    sx, sz = self.world_data.resolve_collisions(x + math.sin(ang) * 3.4, z + math.cos(ang) * 3.4, player_radius=0.65)
+                    mid = f"{prefix}{idx}"
+                    try:
+                        rm = spawn_monster(
+                            species, mid, sx, sz, y=float(self.world_data.sample_ground(sx, sz)[0]), temperament="aggressive",
+                            facing_deg=math.degrees(math.atan2(px - sx, pz - sz)),
+                            seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF, level=bm.pick_level(band, 0.35 + 0.15 * idx),
+                        )
+                    except (KeyError, ValueError):
+                        continue
+                    monsters.append(rm)
+                    fo.wagons_held.add(w.serial)
+        if self._wagon_vis is None:
+            from world.supply_wagon_visuals import SupplyWagonVisuals
+
+            self._wagon_vis = SupplyWagonVisuals(self.world_scene.root)
+        rate = TIME_SPEEDS[self.time_speed_idx][0]
+        self._wagon_vis.sync(show, (px, pz), self.world_data.sample_ground, self.elapsed, WAGON_UNITS_PER_HOUR * rate)
+
     def _update_frontier_outposts(self, dt: float) -> None:
         """Drive live unscripted Frontier Outpost skirmishes and static raider garrisons."""
         import zlib
@@ -2887,6 +2952,12 @@ class MesaUrsinaApp:
             if m.removed:
                 continue
             parts = m.id.split("~")
+            if len(parts) >= 4 and parts[1] == "wg":  # raiders round a stopped supply wagon (`_update_supply_wagons`)
+                if int(parts[2]) in fo.wagons_held:
+                    keep.append(m)
+                else:
+                    m.removed = True
+                continue
             if len(parts) >= 5 and parts[1] == "sk":
                 sid, ser_str = parts[2], parts[3]
                 sess = self._outpost_skirmishes.get(sid)
@@ -6127,6 +6198,7 @@ class MesaUrsinaApp:
             return
 
         if ost.stage in HOSTILE_OUTPOST_STAGES:
+            report = fo.scout(site.site_id)
             if fo.can_sabotage(site.site_id):
                 from core.frontier_outposts import SABOTAGE_DEEDS, SABOTAGE_STANDING, SABOTAGE_XP
 
@@ -6155,9 +6227,29 @@ class MesaUrsinaApp:
                 self._confirm_side_job(
                     f"Sabotage {site.name}",
                     f"{fo.status_banner_text(site.site_id)}.\n\n"
-                    f"Sabotage the enemy {tgt_lbl} to strip their garrison aura and weaken defenders "
+                    + (f"{report}\n\n" if report else "")
+                    + f"Sabotage the enemy {tgt_lbl} to strip their garrison aura and weaken defenders "
                     f"(+{SABOTAGE_XP} XP, +{int(SABOTAGE_DEEDS)} Realm Deeds)?",
                     _do_sabotage,
+                )
+                return
+            if fo.can_wreck(site.site_id):
+                from core.fort_works import WRECK_XP
+
+                def _do_wreck() -> None:
+                    ok, msg = fo.wreck_works(site.site_id)
+                    if ok:
+                        self._interaction_frame_cache = None
+                        self._award_experience(WRECK_XP, persist=False)
+                        self.world_history.record(msg, category="world", importance=1)
+                        self._sync_frontier_outposts()
+                        self.persist()
+                    self.set_toast(msg, 3.8)
+
+                self._confirm_side_job(
+                    f"Wreck the Building Site at {site.name}",
+                    f"{report}\n\nPull the building site apart (+{WRECK_XP} XP)? The raiders will start over.",
+                    _do_wreck,
                 )
                 return
             self.set_toast(f"{fo.status_banner_text(site.site_id)} — defeat the occupying raiders to reclaim it!", 3.8)
@@ -6378,6 +6470,8 @@ class MesaUrsinaApp:
             CHARTER_MIN_CONTRIB, CITADEL_SPEC_BY_ID, CITADEL_SPECS, TROOP_SPECS, WORKER_HOURS_PER_GOOD, WORKER_LOAD_QTY,
             WORKER_SPECS, barracks_capacity, rich_good, worker_capacity,
         )
+        from core.fort_works import GREAT_SPECS, WORK_SPECS, cost_label, plots_for_tier, work_cost, work_name
+        from core.supply_wagons import stop_name
         from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_SITE_BY_ID, is_far_site, outpost_tier_title
 
         fo = self.profile.emergence.frontier_outposts
@@ -6427,8 +6521,40 @@ class MesaUrsinaApp:
         crew_info = [
             f"Each worker gathers one good about every {int(WORKER_HOURS_PER_GOOD)}h. Every {WORKER_LOAD_QTY} goods go "
             "into the fort as a supply load that speeds up its next tier.",
-            "More workers build faster, but each one costs more to hire and all of them draw weekly wages.",
+            "The crew also raises buildings: see Works. More workers build faster, but each one costs more to hire and all "
+            "of them draw weekly wages.",
         ]
+        works: dict[str, list[dict]] = {"works": [], "great": []}
+        for tab, specs in (("works", WORK_SPECS), ("great", GREAT_SPECS)):
+            for w in specs:
+                wid = w.work_id
+                state = "open"
+                if hold is not None and wid in hold.works:
+                    state = "built"
+                elif hold is not None and wid in hold.queue:
+                    state = "building" if wid == hold.project else "queued"
+                ok_q, _why = fo.holdings.work_check(site.site_id, wid, ost.tier)
+                cost = cost_label(hold.cost_of(wid) if hold is not None else work_cost(wid))
+                salvaged = hold is not None and state == "open" and wid in hold.salvage
+                works[tab].append({
+                    "unit_id": wid, "name": work_name(wid, local_good), "state": state, "min_tier": w.min_tier,
+                    "cost": f"Rebuild: {cost}" if salvaged else cost, "locked": ost.tier < w.min_tier and state == "open",
+                    "blurb": w.blurb,
+                    "percent": int(hold.work_progress(wid) * 100) if hold is not None else 0, "can_queue": ok_q,
+                })
+        great_info = [
+            "A Great Work takes one fort's crew about two weeks, and it serves every fort you hold. Each fort can raise one, "
+            "and no two forts can raise the same one.",
+            "Supply lines help: point your other forts' wagons here (Works, Supply line) and their goods go straight to the "
+            "building site.",
+        ]
+        orders = {}
+        if hold is not None:
+            orders = {
+                "split": f"Goods: {hold.split}% works, {100 - hold.split}% {'wagons' if hold.line else 'fort'}",
+                "foreman": f"Foreman picks: {'on' if hold.foreman else 'off'}",
+                "line": f"Supply line: {stop_name(hold.line) if hold.line else 'none'}",
+            }
         if hold is not None and hold.total_workers > 0:
             stored = sum(hold.stores.values())
             if ost.skirmish is not None:
@@ -6495,8 +6621,14 @@ class MesaUrsinaApp:
             "units": units,
             "workers": workers,
             "worker_total": int(status["workers"]),
-            "worker_capacity": worker_capacity(ost.tier),
+            "worker_capacity": hold.worker_room(ost.tier) if hold is not None else worker_capacity(ost.tier),
             "crew_info": crew_info,
+            "works": works["works"],
+            "great": works["great"],
+            "great_info": great_info,
+            "plots_used": hold.plots_used() if hold is not None else 0,
+            "plots_total": plots_for_tier(ost.tier),
+            "orders": orders,
         }
 
     def _on_fort_action(self, kind: str, arg: str) -> None:
@@ -6520,6 +6652,18 @@ class MesaUrsinaApp:
             ok, msg = fo.hire_worker(sid, arg)
         elif kind == "dismiss_worker":
             ok, msg = fo.holdings.dismiss_worker(sid, arg)
+        elif kind == "queue_work":
+            ok, msg = fo.queue_work(sid, arg)
+        elif kind == "cancel_work":
+            ok, msg = fo.holdings.cancel_work(sid, arg, rich=fo.rich_good_at(sid))
+        elif kind == "demolish_work":
+            ok, msg = fo.holdings.demolish_work(sid, arg, rich=fo.rich_good_at(sid))
+        elif kind == "split":
+            ok, msg = fo.holdings.cycle_split(sid)
+        elif kind == "foreman":
+            ok, msg = fo.holdings.toggle_foreman(sid)
+        elif kind == "line":
+            ok, msg = fo.cycle_line(sid)
         elif kind == "deposit":
             ok, msg = fo.holdings.deposit(sid, int(arg) if arg.isdigit() else cur.total_copper, cur)
         elif kind == "withdraw":
@@ -6803,13 +6947,16 @@ class MesaUrsinaApp:
         self._refresh_holdings_ledger(msg)
 
     def _update_holdings_events(self, dt: float) -> None:
-        """Toast the owner events (raid begun, fort lost, troops deserted) and keep open holdings windows live."""
+        """Toast the owner events (raid begun, fort lost, troops deserted), put the rest in chat, and keep open holdings windows live."""
         self._holdings_event_timer += dt
         if self._holdings_event_timer < 1.5:
             return
         self._holdings_event_timer = 0.0
         fo = self.profile.emergence.frontier_outposts
         for ev in fo.holdings.pop_events():
+            if ev.get("kind") not in ("raid", "lost", "deserted"):  # finished works, wagons, scouts: chat only
+                self.mmo.push_system(str(ev.get("text", "")), rgb=(224, 206, 156))
+                continue
             if ev.get("kind") == "raid" and not fo.can_command(str(ev.get("site_id", ""))):
                 continue  # already decided, e.g. while the player slept
             self.set_toast(str(ev.get("text", "")), 5.0)
@@ -10431,9 +10578,13 @@ class MesaUrsinaApp:
             opp_sp.active_emote = "sit"
             opp_sp.sit_progress = 1.0
             opp_sp.speed_ratio = 0.0
+        self._update_supply_wagons()
         if self.current_zone == "overworld":
             self._update_blood_moon(dt)
             self._update_frontier_outposts(dt)
+            self._fort_crew.update(dt, self.profile.emergence.frontier_outposts, ppos[0], ppos[-1], self.time_of_day)
+        elif self.mmo.crew:
+            self._fort_crew.clear()
         self.mmo_vis.update(
             self.elapsed,
             ui_visible=(self.is_hud_unobstructed),

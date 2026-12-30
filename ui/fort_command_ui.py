@@ -2,8 +2,10 @@
 
 Pure view. `open(view)` / `refresh(view)` draw a plain dict assembled by the caller (see `FortCommandUI.refresh`
 for the keys); every button only calls `on_action(kind, arg)` and the caller re-sends the view afterwards and
-replies through `set_message`. The right-hand cards show the garrison or the workers (`_set_tab`, view only). Actions: ("charter", ""), ("deposit", "100"|"1000"), ("withdraw", "all"),
-("hire", unit_id), ("dismiss", unit_id), ("hire_worker", unit_id), ("dismiss_worker", unit_id), ("bolster", ""), ("rest", ""), ("war_table", ""). Esc / F closes.
+replies through `set_message`. The right-hand cards show the garrison, the workers, the works or the Great
+Works (`_set_tab`, view only). Actions: ("charter", ""), ("deposit", "100"|"1000"), ("withdraw", "all"),
+("hire", unit_id), ("dismiss", unit_id), ("hire_worker", unit_id), ("dismiss_worker", unit_id), ("queue_work", work_id), ("cancel_work", work_id),
+("demolish_work", work_id), ("split", ""), ("foreman", ""), ("line", ""), ("bolster", ""), ("rest", ""), ("war_table", ""). Esc / F closes.
 """
 from __future__ import annotations
 
@@ -184,10 +186,19 @@ class FortCommandUI:
         self._log = [self._text(lx0 + 0.015, -0.056 - i * 0.034, 0.50, _INK, (-0.5, 0.5)) for i in range(_LOG_LINES)]
 
         # Right area: garrison cards
-        self._b_tab_garrison = _Button(self.root, -0.150, 0.270, 0.150, 0.036, "Garrison",
-                                       lambda: self._set_tab("garrison"), _TAB_ON)
-        self._b_tab_workers = _Button(self.root, 0.010, 0.270, 0.150, 0.036, "Workers",
-                                      lambda: self._set_tab("workers"), _TAB_OFF)
+        self._tabs: dict[str, _Button] = {
+            tab: _Button(self.root, -0.165 + 0.130 * i, 0.270, 0.122, 0.036, label, (lambda t=tab: self._set_tab(t)), _TAB_OFF)
+            for i, (tab, label) in enumerate((("garrison", "Garrison"), ("workers", "Workers"), ("works", "Works"),
+                                              ("great", "Great Works")))
+        }
+        self._b_tab_garrison, self._b_tab_workers = self._tabs["garrison"], self._tabs["workers"]
+        ox, oy = _CARD_XS[3], _CARD_YS[1]                     # the crew's orders fill the free eighth place on Works
+        self._orders_hdr = self._text(ox, oy + 0.112, 0.60, _BLUE, (0, 0), "CREW'S ORDERS")
+        self._orders = {
+            kind: _Button(self.root, ox, oy + 0.066 - 0.062 * i, _CARD_W, 0.050, "", self._act(kind), rgb, text_scale=0.50)
+            for i, (kind, rgb) in enumerate((("split", _BLUE_BTN), ("foreman", (120, 96, 52)), ("line", (150, 98, 40))))
+        }
+        self._pull_down = ""                                  # work waiting for a second click on Demolish
         self._crew_info = self._text(-0.225, -0.060, 0.60, _INK, (-0.5, 0.5))
         self._garrison_cap = self._text(0.625, 0.268, 0.60, _INK_SOFT, (0.5, 0))
         self._cards: list[dict[str, Any]] = []
@@ -235,6 +246,7 @@ class FortCommandUI:
         self._backdrop_root.enabled = True
         self._msg.text = ""
         self._tab = "garrison"
+        self._pull_down = ""
         self.refresh(view)
 
     def close(self) -> None:
@@ -266,19 +278,37 @@ class FortCommandUI:
         if tab != self._tab:
             self._tab = tab
             self._msg.text = ""
+            self._pull_down = ""
             self.refresh(self._view)
 
     def _card_action(self, kind: str, idx: int) -> None:
         if 0 <= idx < len(self._card_units) and self._card_units[idx]:
+            uid = self._card_units[idx]
             if self._tab == "workers":
                 kind += "_worker"
-            self._on_action(kind, self._card_units[idx])
+            elif self._tab in ("works", "great"):
+                if kind == "hire":
+                    kind = "queue_work"
+                elif self._work_state(uid) != "built":
+                    kind = "cancel_work"
+                elif self._pull_down != uid:
+                    self._pull_down = uid
+                    self.set_message("Its goods will be lost. Click Demolish again to pull it down.")
+                    return
+                else:
+                    kind = "demolish_work"
+                self._pull_down = ""
+            self._on_action(kind, uid)
+
+    def _work_state(self, work_id: str) -> str:
+        return next((str(u["state"]) for u in self._view.get(self._tab) or () if u.get("unit_id") == work_id), "")
 
     # --- draw -----------------------------------------------------------------------------------------------
     def refresh(self, view: dict) -> None:
         """Redraw from `view` (keys: site_id, title, status, tier, chartered, can_charter, charter_reason,
         charter_fee, purse, treasury, wage_bill, payday_hours, toll_per_day, withdrawable, capacity, troop_total,
-        player_contrib, can_bolster, bolster_label, can_rest, log, units, workers, worker_total, worker_capacity, crew_info)."""
+        player_contrib, can_bolster, bolster_label, can_rest, log, units, workers, worker_total, worker_capacity,
+        crew_info, works, great, great_info, plots_used, plots_total, orders)."""
         self._ensure_built()
         v = dict(view or {})
         self._view = v
@@ -289,16 +319,25 @@ class FortCommandUI:
         chartered = bool(v.get("chartered", False))
         cap = int(v.get("capacity", 0))
         total = int(v.get("troop_total", 0))
-        on_workers = self._tab == "workers"
+        tab = self._tab
+        on_workers = tab == "workers"
         w_total, w_cap = int(v.get("worker_total", 0)), int(v.get("worker_capacity", 0))
-        housed = f"Workers' quarters {w_total}/{w_cap}" if on_workers else f"Barracks {total}/{cap}"
+        housed = {"workers": f"Workers' quarters {w_total}/{w_cap}", "great": "One per fort",
+                  "works": f"Plots {int(v.get('plots_used', 0))}/{int(v.get('plots_total', 0))}",
+                  }.get(tab, f"Barracks {total}/{cap}")
         self._garrison_cap.text = f"{housed}   ·   Tier {int(v.get('tier', 1))}"
-        for tab_btn, chosen in ((self._b_tab_garrison, not on_workers), (self._b_tab_workers, on_workers)):
-            tab_btn.rgb = _TAB_ON if chosen else _TAB_OFF
+        for name, tab_btn in self._tabs.items():
+            tab_btn.rgb = _TAB_ON if name == tab else _TAB_OFF
             tab_btn.set_active(True)
         self._b_tab_workers.label(f"Workers ({w_total})" if w_total else "Workers")
         self._crew_info.text = "\n\n".join(
-            wrap_to_width(self._crew_info, str(s), 0.83) for s in (v.get("crew_info") or ())) if on_workers else ""
+            wrap_to_width(self._crew_info, str(s), 0.83)
+            for s in (v.get({"workers": "crew_info", "great": "great_info"}.get(tab, "")) or ()))
+        orders = dict(v.get("orders") or {}) if tab == "works" and chartered else {}
+        self._orders_hdr.enabled = bool(orders)
+        for kind, btn in self._orders.items():
+            btn.show(kind in orders)
+            btn.label(fit_line(btn.txt, str(orders.get(kind, "")), _CARD_W - 0.012))
 
         for t in self._c_lines + self._c_vals:
             t.text = ""
@@ -344,7 +383,7 @@ class FortCommandUI:
             for i, t in enumerate(self._log):
                 t.text = fit_line(t, log[i], 0.345) if i < len(log) else ""
 
-        units = list(v.get("workers" if on_workers else "units") or [])
+        units = list(v.get("units" if tab == "garrison" else tab) or [])
         for i, card in enumerate(self._cards):
             self._draw_card(i, card, units[i] if i < len(units) else None, chartered)
 
@@ -387,6 +426,11 @@ class FortCommandUI:
         locked = bool(u.get("locked", False))
         set_troop_icon_dimmed(icon, locked)
         card["bg"].color = color.rgba32(*(_CARD_LOCKED if locked else _CARD), 252)
+        if "state" in u:
+            self._draw_work(card, u, chartered)
+            return
+        card["cap"].y = card["cy"] - 0.052
+        card["count"].scale = 0.66
         count = int(u.get("count", 0))
         mx = int(u.get("max_count", 0))
         vet = int(u.get("max_vet", 0))
@@ -410,11 +454,34 @@ class FortCommandUI:
         card["cap"].color = color.rgb32(*(_GREEN_BTN if good_news else _RED))
         card["cap"].text = fit_line(card["cap"], caption, _CARD_W - 0.010)
         show_btns = chartered and not locked
+        card["hire"].label("Hire")
+        card["dismiss"].label("Dismiss")
         card["hire"].show(show_btns)
         card["hire"].set_active(can_hire)
         if show_btns and count > 0:
             card["dismiss"].show(True)
+            card["dismiss"].move(card["cx"] + 0.050, card["cy"] - 0.100)
             card["hire"].move(card["cx"] - 0.050, card["cy"] - 0.100)
         else:
             card["dismiss"].show(False)
             card["hire"].move(card["cx"], card["cy"] - 0.100)
+
+    def _draw_work(self, card: dict[str, Any], u: dict, chartered: bool) -> None:
+        """A building: what it costs, what it does, and whether it stands, is going up or waits in the queue."""
+        state = str(u["state"])
+        card["count"].scale = 0.50
+        card["count"].text = {"built": "Built", "queued": "Queued", "building": f"{int(u.get('percent', 0))}%"}.get(state, "")
+        card["name"].text = fit_line(card["name"], str(u.get("name", "")), _CARD_W - 0.012)
+        card["cost"].text = fit_line(card["cost"], str(u.get("cost", "")), _CARD_W - 0.010)
+        card["cap"].y = card["cy"] - 0.054
+        card["cap"].color = color.rgb32(*(_GREEN_BTN if state == "built" else _INK_SOFT))
+        text = f"{u.get('blurb', '')}. Unlocks at T{int(u.get('min_tier', 1))}" if u.get("locked") else str(u.get("blurb", ""))
+        card["cap"].text = wrap_lines(card["cap"], text, _CARD_W - 0.012, 2)
+        can = chartered and not u.get("locked")
+        card["hire"].show(can and state == "open")
+        card["hire"].label("Build")
+        card["hire"].set_active(bool(u.get("can_queue")))
+        card["hire"].move(card["cx"], card["cy"] - 0.106)
+        card["dismiss"].show(can and state != "open")
+        card["dismiss"].label("Demolish" if state == "built" else "Cancel")
+        card["dismiss"].move(card["cx"], card["cy"] - 0.106)

@@ -1,4 +1,4 @@
-"""Flat 2D emblems for the frontier-fort troops and workers (`core/fort_garrison.TROOP_SPECS` / `WORKER_SPECS`).
+"""Flat 2D emblems for the frontier-fort troops, workers and works (`core/fort_garrison.py`, `core/fort_works.py`).
 
 `build_troop_icon(parent, unit_id, x, y, size, order)` returns a root `Entity` scaled to `size` whose children are
 flat `quad` / `circle` / `diamond` pieces laid out in a unit tile (-0.5..0.5). Every piece goes through
@@ -12,6 +12,7 @@ from typing import Callable
 from ursina import Entity, color
 
 from core.fort_garrison import TROOP_BY_ID, TROOP_SPECS, WORKER_BY_ID
+from core.fort_works import WORK_BY_ID
 from ui.theme import ui_layer as _ui_layer
 
 RGB = tuple[int, int, int]
@@ -186,16 +187,100 @@ def _herbalist(p: _Painter, ic: RGB, ac: RGB) -> None:
     p(0.0, -0.36, 0.34, 0.08, _WOOD)                                # basket rim
 
 
+# --- Works ------------------------------------------------------------------------------------------------------
+def _house(p: _Painter, x: float, w: float, h: float, wall: RGB, roof: RGB) -> None:
+    p(x, -0.30 + h * 0.5, w, h, wall)
+    for i in range(4):                                                  # stepped gable
+        p(x, -0.27 + h + i * 0.06, (w + 0.12) * (1.0 - i * 0.24), 0.07, _shade(roof, 1.0 + 0.08 * i))
+
+
+def _storehouse(p: _Painter, ic: RGB, ac: RGB) -> None:
+    _house(p, 0.0, 0.58, 0.32, ic, ac)
+    p(0.0, -0.19, 0.24, 0.24, _WOOD_DARK)
+    p(0.0, -0.19, 0.03, 0.24, _shade(ic, 1.3))
+
+
+def _cottages(p: _Painter, ic: RGB, ac: RGB) -> None:
+    _house(p, 0.17, 0.32, 0.26, _shade(ic, 0.85), _shade(ac, 0.8))
+    _house(p, -0.15, 0.36, 0.30, ic, ac)
+    p(-0.15, -0.22, 0.10, 0.17, _WOOD_DARK)
+    p(0.20, -0.18, 0.08, 0.08, (255, 218, 130))
+
+
+def _market(p: _Painter, ic: RGB, ac: RGB) -> None:
+    for x in (-0.28, 0.28):
+        p(x, -0.06, 0.05, 0.50, _WOOD_DARK)
+    for i in range(5):
+        p(-0.28 + i * 0.14, 0.20, 0.14, 0.20, ic if i % 2 == 0 else (240, 230, 206))
+    p(0.0, -0.18, 0.60, 0.12, _WOOD)
+    for x, rgb in ((-0.18, (206, 74, 52)), (0.0, ac), (0.18, (94, 152, 82))):
+        p(x, -0.08, 0.14, 0.09, rgb)
+
+
+def _mast(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.02, 0.06, 0.66, _WOOD)
+    p(0.0, -0.32, 0.30, 0.08, _STEEL_DARK)
+    p(0.0, 0.18, 0.56, 0.05, _WOOD_DARK)
+    p(-0.19, 0.06, 0.17, 0.18, ic)
+    p(0.19, 0.06, 0.17, 0.18, ac)
+    p(0.0, 0.33, 0.12, 0.10, (255, 222, 120))
+
+
+def _infirmary(p: _Painter, ic: RGB, ac: RGB) -> None:
+    _house(p, 0.0, 0.58, 0.32, (232, 224, 204), ic)
+    p(0.0, -0.14, 0.09, 0.26, ac)
+    p(0.0, -0.14, 0.26, 0.09, ac)
+
+
+def _drill_yard(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.06, 0.06, 0.58, _WOOD_DARK)
+    p(0.0, 0.05, 0.52, 0.06, _WOOD)
+    p(0.0, 0.00, 0.26, 0.34, ac)
+    p(0.0, 0.27, 0.18, 0.18, _shade(ac, 1.12))
+    p(0.0, 0.01, 0.13, 0.13, (196, 62, 52))
+
+
+def _workshop(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.20, 0.64, 0.12, _WOOD)
+    for rot in (0, 30, 60):
+        p(0.0, 0.05, 0.42, 0.42, _shade(_STEEL, 0.86 + rot * 0.002), rot=rot)
+    p(0.0, 0.05, 0.12, 0.12, ac)
+
+
+def _beacon(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.14, 0.32, 0.40, _STEEL_DARK)
+    p(0.0, 0.07, 0.44, 0.07, _STEEL)
+    p(0.0, 0.20, 0.28, 0.24, (240, 122, 42))
+    p(0.0, 0.20, 0.15, 0.32, (255, 222, 120))
+
+
+def _royal_road(p: _Painter, ic: RGB, ac: RGB) -> None:
+    for i, w in enumerate((0.62, 0.50, 0.38, 0.26)):
+        p(0.0, -0.28 + i * 0.13, w, 0.12, _shade(ic, 1.0 + 0.10 * (i % 2)))
+    p(0.0, 0.27, 0.20, 0.20, ac, rot=45)
+
+
+def _war_college(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, 0.02, 0.46, 0.46, ic)
+    p(0.0, -0.26, 0.26, 0.14, ic)
+    for rot in (45, -45):
+        p(0.0, 0.02, 0.07, 0.60, _STEEL, rot=rot)
+    p(0.0, 0.02, 0.14, 0.14, ac, rot=45)
+
+
 _EMBLEMS: dict[str, Callable[[_Painter, RGB, RGB], None]] = {
     "militia": _militia, "crossbowman": _crossbowman, "outrider": _outrider, "medic": _medic,
     "shieldwall": _shieldwall, "sapper": _sapper, "ballista": _ballista, "captain": _captain,
     "woodcutter": _woodcutter, "miner": _miner, "herbalist": _herbalist,
+    "storehouse": _storehouse, "cottages": _cottages, "market": _market, "mast": _mast, "infirmary": _infirmary,
+    "drill_yard": _drill_yard, "workshop": _workshop, "beacon": _beacon, "royal_road": _royal_road,
+    "war_college": _war_college,
 }
 
 
 def build_troop_icon(parent: Entity, unit_id: str, x: float, y: float, size: float = 0.06, order: int = 150) -> Entity:
     """Build the emblem for `unit_id` centred at (x, y) under `parent`; returns its root entity."""
-    spec = TROOP_BY_ID.get(unit_id) or WORKER_BY_ID.get(unit_id)
+    spec = TROOP_BY_ID.get(unit_id) or WORKER_BY_ID.get(unit_id) or WORK_BY_ID.get(unit_id)
     ic: RGB = spec.icon_rgb if spec else (150, 140, 120)
     ac: RGB = spec.accent_rgb if spec else (230, 220, 190)
     root = Entity(parent=parent, position=(x, y, 0), scale=(size, size, 1))

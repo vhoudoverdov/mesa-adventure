@@ -16,6 +16,7 @@ from core.fort_garrison import (
     WAGE_PERIOD_HOURS,
     WORKER_BY_ID,
     WORKER_CAPACITY,
+    WORKER_LOAD_QTY,
     WORKER_STORE_CAP,
     FortHoldings,
     charter_cap,
@@ -315,6 +316,7 @@ class TestFortGarrison(unittest.TestCase):
         gained = []
         for crew in ((), ("miner",), ("miner", "woodcutter", "herbalist")):
             fo, sid, hold = self._workers_sim(2, crew)
+            hold.foreman = False                                     # every good goes to the next tier
             st = fo.states[sid]
             start = st.build_hours
             for _ in range(120):
@@ -330,7 +332,7 @@ class TestFortGarrison(unittest.TestCase):
         for _ in range(500):
             self.assertEqual(fo.holdings.work_hour(sid, "badlands", needs_supplies=False), 0)
         self.assertAlmostEqual(sum(hold.stores.values()), WORKER_STORE_CAP)
-        self.assertEqual(fo.holdings.work_hour(sid, "badlands", needs_supplies=True), WORKER_STORE_CAP // 2)
+        self.assertEqual(fo.holdings.work_hour(sid, "badlands", needs_supplies=True), WORKER_STORE_CAP // WORKER_LOAD_QTY)
         self.assertAlmostEqual(sum(hold.stores.values()), 0.0)
 
     def test_workers_stop_during_a_raid(self) -> None:

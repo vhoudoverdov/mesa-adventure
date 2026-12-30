@@ -11,6 +11,8 @@ import zlib
 from dataclasses import dataclass
 from typing import Any
 
+from core.fort_works import PlotView, plot_rects
+
 OUTPOST_SPAWN_ID_PREFIX: str = "outpost~"
 
 OUTPOST_STAGES: tuple[str, ...] = (
@@ -658,6 +660,7 @@ def stage_collider_boxes(
     site: OutpostSiteSpec,
     stage: str,
     tier: int = 1,
+    plots: tuple[PlotView, ...] = (),
 ) -> list[tuple[float, float, float, float, float]]:
     """Return `[(wx, wz, half_x, half_z, rot_deg), ...]` solid footprints for `site` at `(stage, tier)`.
 
@@ -709,6 +712,7 @@ def stage_collider_boxes(
     enclosure = fort_enclosure(st, t)
     if enclosure is not None:
         local_rects.extend(enclosure.collider_rects())
+    local_rects.extend(plot_rects(plots))
 
     out: list[tuple[float, float, float, float, float]] = []
     for lx, lz, hx, hz in local_rects:

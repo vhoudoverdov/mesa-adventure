@@ -16,6 +16,7 @@ import math
 import zlib
 from typing import Any, Callable, Mapping
 
+from core.fort_works import PlotView
 from core.frontier_outposts_site import (
     ALL_OUTPOST_SITES,
     GATE_HALF_W,
@@ -1720,9 +1721,11 @@ def _emit_enclosure(boxes: list[BoxSpec], enc: FortEnclosure, guild_id: str, gro
 
 
 def outpost_stage_boxes(
-    stage: str, sponsor_guild: str = "", tier: int = 1, ground: GroundFn = _flat_ground
+    stage: str, sponsor_guild: str = "", tier: int = 1, ground: GroundFn = _flat_ground,
+    plots: tuple[PlotView, ...] = (),
 ) -> list[BoxSpec]:
     """Build pure `BoxSpec` list for `(stage, sponsor_guild, tier)` — used by both Ursina and headless audits.
+    `plots` adds the works raised inside the walls (`world/fort_works_visuals.py`).
 
     `ground` lets the walls follow sloping land; the buildings inside stand on the fort's flat floor.
     """
@@ -1730,6 +1733,10 @@ def outpost_stage_boxes(
     enclosure = fort_enclosure(stage, tier)
     if enclosure is not None:
         _emit_enclosure(boxes, enclosure, sponsor_guild or "wayfarers", ground)
+    if plots:
+        from world.fort_works_visuals import works_boxes
+
+        boxes.extend(works_boxes(plots, ground))
     return boxes
 
 
@@ -1789,8 +1796,10 @@ class FrontierOutpostsVisual:
         self._parent = parent
         self._height_fn = height_fn
         self._roots: dict[str, Any] = {}
+        # Children of a site root: the fort itself, and its plots, so a new building phase leaves the fort's mesh alone.
+        self._parts: dict[tuple[str, str], Any] = {}
         self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in ALL_OUTPOST_SITES}
-        self._active_keys: dict[str, tuple[str, str, int]] = {}
+        self._active_keys: dict[str, tuple[str, str, int, tuple[PlotView, ...]]] = {}
         self._in_range: dict[str, bool] = {s.site_id: True for s in ALL_OUTPOST_SITES}
         self._fx_nodes: dict[
             str, list[tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]]
@@ -1802,39 +1811,38 @@ class FrontierOutpostsVisual:
             self._roots[site.site_id] = root
             self._fx_nodes[site.site_id] = []
 
-    def _clear_site_root(self, site_id: str) -> None:
+    def _clear_part(self, site_id: str, part: str) -> None:
         from world.mesh_utils import _bulk_destroy_subtree_entities
 
-        root = self._roots.get(site_id)
-        self._fx_nodes[site_id] = []
-        if root is None:
+        old = self._parts.pop((site_id, part), None)
+        if old is None:
             return
-        children = list(getattr(root, "children", ()) or ())
-        if children:
-            for ch in children:
-                ch.enabled = False
-            _bulk_destroy_subtree_entities(children, recursive=True)
+        gone = {id(ch) for ch in getattr(old, "children", ()) or ()}
+        self._fx_nodes[site_id] = [fx for fx in self._fx_nodes[site_id] if id(fx[0]) not in gone]
+        old.enabled = False
+        _bulk_destroy_subtree_entities([old], recursive=True)
 
-    def _build_site_stage(self, site_id: str, stage: str, sponsor_guild: str, tier: int = 1) -> None:
+    def _ground_fn(self, site_id: str) -> GroundFn:
+        site, floor_y = self._sites[site_id], float(self._roots[site_id].y)
+        return lambda lx, lz: float(self._height_fn(*local_to_world(site, lx, lz))) - floor_y
+
+    def _build_part(self, site_id: str, part: str, boxes: list[BoxSpec]) -> None:
+        """Replace one part ("fort" or "plots") of a site's hierarchy."""
+        self._clear_part(site_id, part)
+        if not boxes:
+            return
         from ursina import Entity, application, color
         from ursina.shaders import lit_with_shadows_shader, unlit_shader
         from world.mesh_utils import batch_static_bucket
 
-        self._clear_site_root(site_id)
-        root = self._roots[site_id]
+        root = self._parts[(site_id, part)] = Entity(parent=self._roots[site_id])
         lit_bucket = Entity(parent=root)
         static_unlit_bucket = Entity(parent=root)
         fx_list: list[
             tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]
         ] = []
 
-        site = self._sites[site_id]
-        floor_y = float(root.y)
-
-        def ground(lx: float, lz: float) -> float:
-            return float(self._height_fn(*local_to_world(site, lx, lz))) - floor_y
-
-        for pos, scale, rgb, rot, emissive, fx_tag in outpost_stage_boxes(stage, sponsor_guild, tier, ground):
+        for pos, scale, rgb, rot, emissive, fx_tag in boxes:
             if emissive and (fx_tag in ("flame_outer", "flame_core") or fx_tag.startswith("smoke_")):
                 is_smoke = fx_tag.startswith("smoke_")
                 if is_smoke:
@@ -1877,20 +1885,28 @@ class FrontierOutpostsVisual:
                     shader=lit_with_shadows_shader,
                 )
 
-        self._fx_nodes[site_id] = fx_list
+        self._fx_nodes[site_id].extend(fx_list)
         if getattr(application, "base", None) is not None:
-            batch_static_bucket(lit_bucket, emissive=False, name=f"outpost_lit_{site_id}")
+            batch_static_bucket(lit_bucket, emissive=False, name=f"outpost_lit_{part}_{site_id}")
             if getattr(static_unlit_bucket, "children", None):
-                batch_static_bucket(static_unlit_bucket, emissive=True, name=f"outpost_unlit_{site_id}")
+                batch_static_bucket(static_unlit_bucket, emissive=True, name=f"outpost_unlit_{part}_{site_id}")
 
     def sync(self, snapshot: Mapping[str, tuple[Any, ...]]) -> None:
-        """Rebuild only those outposts whose `(stage, sponsor_guild, tier)` changed."""
+        """Rebuild only the forts whose `(stage, sponsor_guild, tier)` changed, and only the plots that did."""
         for sid, root in self._roots.items():
             raw = snapshot.get(sid, ("bivouac", "", 1))
-            want_key = (str(raw[0]), str(raw[1]) if len(raw) >= 2 else "", int(raw[2]) if len(raw) >= 3 else 1)
-            if self._active_keys.get(sid) != want_key:
+            want_key = (str(raw[0]), str(raw[1]) if len(raw) >= 2 else "", int(raw[2]) if len(raw) >= 3 else 1,
+                        tuple(raw[3]) if len(raw) >= 4 else ())
+            have = self._active_keys.get(sid)
+            if have != want_key:
                 self._active_keys[sid] = want_key
-                self._build_site_stage(sid, want_key[0], want_key[1], want_key[2])
+                ground = self._ground_fn(sid)
+                if have is None or have[:3] != want_key[:3]:
+                    self._build_part(sid, "fort", outpost_stage_boxes(*want_key[:3], ground))
+                if have is None or have[3] != want_key[3]:
+                    from world.fort_works_visuals import works_boxes
+
+                    self._build_part(sid, "plots", works_boxes(want_key[3], ground))
             want_enabled = self._in_range.get(sid, True)
             if root.enabled != want_enabled:
                 root.enabled = want_enabled

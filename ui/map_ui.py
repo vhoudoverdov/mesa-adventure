@@ -1209,6 +1209,25 @@ class FullMapOverlay:
                 )
             )
 
+        # Supply wagons on the road (`core/supply_wagons.py`): straw-coloured, red when raiders have stopped one
+        if fo is not None:
+            from core.wagon_routes import wagon_xz
+
+            for wag in fo.wagons.wagons:
+                gx, gz, _face = wagon_xz(world, wag, fo.hour_fraction)
+                if farshore.is_far(gx) != at_far:
+                    continue
+                lx, ly = w2m(gx, gz)
+                size = 0.014 if wag.ambushed else 0.010
+                for k, rgb in ((0.005, (30, 22, 16)), (0.0, (255, 84, 62) if wag.ambushed else (246, 214, 130))):
+                    self._content_entities.append(
+                        _ui_layer(
+                            Entity(parent=self._content_holder, model="quad", position=(lx, ly), scale=(size + k, size + k),
+                                   rotation_z=45, color=color.rgb32(*rgb)),
+                            60 if k else 61,
+                        )
+                    )
+
         # Frontier Outposts (guild-tinted banners when held, canvas tan for bivouac, crimson when overrun/sacked)
         if show_frontier_bar and fo is not None:
             from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
@@ -2301,6 +2320,12 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 else:
                     brgb = (224, 206, 156)
                 add_blip(site.x, site.z, 0.011, brgb)
+            if fo.wagons.wagons:
+                from core.wagon_routes import wagon_xz
+
+                for wag in fo.wagons.wagons:
+                    gx, gz, _face = wagon_xz(world, wag, fo.hour_fraction)
+                    add_blip(gx, gz, 0.012 if wag.ambushed else 0.009, (255, 84, 62) if wag.ambushed else (246, 214, 130))
         for dep in world.ore_deposits:
             if not dep.is_depleted:
                 add_blip(dep.x, dep.z, 0.007, (238, 204, 118))

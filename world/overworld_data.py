@@ -2187,13 +2187,17 @@ class WorldData:
         snapshot: dict[str, tuple[str, ...]],
     ) -> None:
         """Register stage- and tier-matched solid box colliders for the frontier outposts."""
+        def _plots(sid: str) -> tuple:
+            v = snapshot.get(sid, ())
+            return tuple((idx, wid, 0) for idx, wid, _phase in v[3]) if len(v) >= 4 else ()
+
         def _stg_tier(sid: str) -> tuple[str, int]:
             v = snapshot.get(sid, ("bivouac", "", 1))
             stg = str(v[0])
             tier = int(v[2]) if len(v) >= 3 else 1
             return stg, tier
 
-        key = tuple((site.site_id, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES)
+        key = tuple((site.site_id, *_stg_tier(site.site_id), _plots(site.site_id)) for site in ALL_OUTPOST_SITES)
         if key == getattr(self, "_frontier_outpost_key", None):
             return
         for box in getattr(self, "_frontier_outpost_boxes", ()):
@@ -2202,7 +2206,7 @@ class WorldData:
         boxes = []
         for site in ALL_OUTPOST_SITES:
             stg, tier = _stg_tier(site.site_id)
-            for bspec in stage_collider_boxes(site, stg, tier):
+            for bspec in stage_collider_boxes(site, stg, tier, _plots(site.site_id)):
                 boxes.append(self.add_box_collider(*bspec))
         self._frontier_outpost_boxes = boxes
         routes = (fort_paths_for(site, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES)

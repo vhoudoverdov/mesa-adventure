@@ -11,6 +11,9 @@ when the player rides up. A raid on a fort the player has chartered can also be 
 (`begin_command` / `settle_command`, rules in `core/war_table.py`); the battle is kept on `ActiveSkirmish.battle`
 and saved with it, so a battle cut short by quitting is finished by the AI from where it stood.
 
+Hired crews raise buildings and Great Works, raider strongholds raise their own (`core/fort_works.py`), and forts send
+goods along the roads on supply wagons (`core/supply_wagons.py`); all of it is stepped here once an hour.
+
 All deterministic rolls use `zlib.crc32` (never `hash()`). Persisted under `"frontier_outposts"`.
 """
 from __future__ import annotations
@@ -56,12 +59,45 @@ from core.fort_garrison import (
     SHIP_REGIMENT_FEE,
     WORKER_LOAD_BUILD_HOURS,
     WORKER_LOAD_CONTROL,
+    WORKER_BY_ID,
     WORKER_LOAD_RELIEF,
     FortHoldings,
     charter_cap,
     charter_fee,
+    rich_good,
+)
+from core.fort_works import (
+    BEACON_DEFENSE,
+    BEACON_PUSH,
+    CREW_NODE_IDS,
+    DITCH_ASSAULT_MULT,
+    DITCH_ODDS,
+    DRUMS_PUSH,
+    KENNELS_RISK_MULT,
+    MAST_RAID_MULT,
+    PHASES,
+    RAIDER_BY_ID,
+    ROAD_RISK_MULT,
+    SCOUT_HOURS,
+    SIEGE_ODDS,
+    SIEGE_RAID_MULT,
+    PlotView,
+    RaiderWorks,
+    phase_for,
 )
 from core.guilds import GUILD_BY_ID, GUILD_SPECS
+from core.supply_wagons import (
+    AMBUSH_HOURS,
+    MARKET_COPPER_PER_GOOD,
+    MARKET_ID,
+    WAGON_LOAD,
+    SupplyWagon,
+    SupplyWagons,
+    ambush_risk,
+    can_link,
+    nearest_landmark,
+    stop_name,
+)
 from core.virtual_explorers import rhythm_factor
 
 STAGE_COOLDOWN_HOURS: float = 10.0
@@ -263,6 +299,18 @@ class OutpostState:
     sabotaged: bool = False                # True when player sabotaged a T3-T5 Monster altar/pen
     razed_from_tier: int = 0               # tier burned down on last flip (for ruins, spoils, Chronicle)
     player_contrib: float = 0.0            # the player's personal support (bolster/reclaim/defend); gates charters
+    raider_works: RaiderWorks | None = None   # read it through `raiders`, which knows whether it still applies
+
+    @property
+    def raiders(self) -> RaiderWorks | None:
+        """What the raiders now holding this fort have built, or None."""
+        rw = self.raider_works
+        return rw if rw is not None and self.stage == "raider_camp" and rw.serial == self.occupation_serial else None
+
+    def raider_has(self, work_id: str) -> bool:
+        """True while `work_id` stands here and works (sabotage silences a stronghold's buildings)."""
+        rw = self.raiders
+        return rw is not None and not self.sabotaged and work_id in rw.built
 
     def sync_prosperity(self) -> None:
         self.control = round(max(-100.0, min(100.0, float(self.control))), 2)
@@ -303,6 +351,8 @@ class OutpostState:
             out["pc"] = round(self.player_contrib, 2)
         if self.skirmish is not None:
             out["sk"] = self.skirmish.to_dict()
+        if self.raiders is not None:
+            out["rw"] = self.raiders.to_dict()
         return out
 
     @classmethod
@@ -359,6 +409,7 @@ class OutpostState:
             sabotaged=bool(data.get("sb", False)),
             razed_from_tier=max(0, min(MAX_FORT_TIER, int(data.get("rt", 0)))),
             player_contrib=max(0.0, float(data.get("pc", 0.0))),
+            raider_works=RaiderWorks.from_dict(data.get("rw")),
         )
         obj.sync_prosperity()
         return obj
@@ -408,6 +459,8 @@ class FrontierOutpostsSim:
         self.next_flashpoint_h: float = self._roll_flashpoint_wait(0, initial=True)
         # The player's Warden's Charters: fort treasuries, garrison troops and road tolls (`core/fort_garrison.py`).
         self.holdings: FortHoldings = FortHoldings()
+        self.wagons: SupplyWagons = SupplyWagons()
+        self.wagons_held: set[int] = set()   # serials being fought over in front of the player (never saved)
         self.grand_sieges_won: int = 0
         self.grand_siege_cooldown_h: float = 0.0
 
@@ -420,9 +473,27 @@ class FrontierOutpostsSim:
     def state_for(self, site_id: str) -> OutpostState:
         return self.states[site_id]
 
-    def visual_snapshot(self) -> dict[str, tuple[str, str, int]]:
-        """Compact `{site_id: (stage, visual_guild, tier)}` snapshot for `WorldScene` & `WorldData` syncs."""
-        return {sid: st.visual_key() for sid, st in self.states.items()}
+    def visual_snapshot(self) -> dict[str, tuple[str, str, int, tuple[PlotView, ...]]]:
+        """Compact `{site_id: (stage, visual_guild, tier, plots)}` snapshot for `WorldScene` & `WorldData` syncs."""
+        return {sid: (*st.visual_key(), self.plots_at(sid)) for sid, st in self.states.items()}
+
+    def plots_at(self, site_id: str) -> tuple[PlotView, ...]:
+        """Works standing or going up inside `site_id`, whoever holds it."""
+        st, h = self.states[site_id], self.holdings.get(site_id)
+        if st.stage in FRIENDLY_OUTPOST_STAGES:
+            if h is None:
+                return ()
+            mine = rich_good(OUTPOST_SITE_BY_ID[site_id].primary_biome) == "ore"
+            nodes = tuple((-2 - i, node, PHASES) for i, (node, unit) in enumerate(zip(CREW_NODE_IDS, WORKER_BY_ID))
+                          if h.worker_count(unit) > 0)
+            return tuple((i, "deep_mine" if mine and w == "workshop" else w, phase) for i, w, phase in h.plots()) + nodes
+        rw = st.raiders
+        if rw is None:
+            return ()
+        out = [(i, w, PHASES) for i, w in enumerate(rw.built)]
+        if rw.project:
+            out.append((len(rw.built), rw.project, phase_for(rw.progress)))
+        return tuple(out)
 
     def active_skirmish_sites(self) -> list[tuple[OutpostSiteSpec, OutpostState]]:
         """Return `[(site, state), ...]` for every outpost with an active contested skirmish."""
@@ -734,6 +805,8 @@ class FrontierOutpostsSim:
         """Scale caravan ambush probability along `route_id` from linked frontier outposts, corridors,
         Signal & Relay Keeps, Raider Gauntlets, Plunder Bastions, and Dread Hegemony."""
         mult = self.frontline_effects().caravan_risk_mult
+        if self.holdings.has_great("royal_road"):
+            mult *= ROAD_RISK_MULT
         if self.dread_hegemony_active():
             mult *= 1.10
         for site in OUTPOST_SITES:
@@ -758,6 +831,8 @@ class FrontierOutpostsSim:
                 elif ost.tier == 2 or ost.stage == "waystation":
                     mult *= 0.80
             elif ost.stage in HOSTILE_OUTPOST_STAGES:
+                if ost.raider_has("kennels"):
+                    mult *= KENNELS_RISK_MULT
                 if ost.tier >= 5 and not ost.sabotaged:
                     mult *= 1.28
                     if self.hostile_bastion_projection(site.site_id) == "plunder":
@@ -855,11 +930,18 @@ class FrontierOutpostsSim:
         veterancies = {u: h.veterancies(u) for u in h.troops}
         for u, vals in (troop_strengths or {}).items():
             strengths[u] = [min(s, vals[i]) if i < len(vals) else s for i, s in enumerate(strengths.get(u, []))]
+        scale = (1.0 + sum(add for _label, add in conditions)) * max(0.0, min(1.0, raiders_left))
+        if "mast" in h.works:
+            scale *= MAST_RAID_MULT
+        if self.holdings.has_great("beacon"):
+            scale *= 1.0 - BEACON_DEFENSE
+        if self.siege_yard_near(site_id):
+            scale *= SIEGE_RAID_MULT
         return raid_battle(
             site_id, tier=st.tier, troops=dict(h.troops), strengths=strengths, heroes=sk.explorer_handles,
             hero_strengths=explorer_strengths, band_label=band.label, species=band.species,
             seed=_crc(f"raid|{self._seed}|{site_id}|{sk.serial}"),
-            raider_scale=(1.0 + sum(add for _label, add in conditions)) * max(0.0, min(1.0, raiders_left)),
+            raider_scale=scale,
             veterancies=veterancies, specialization=h.specialization, relief=list(sk.relief),
             grand_siege=bool(sk.grand_siege),
         )
@@ -964,6 +1046,8 @@ class FrontierOutpostsSim:
         n_heroes = 2 if h.count("captain") > 0 else 1
         # Hostile mirror: unsabotaged Raider Gauntlet reinforces defenders (+15%); biome projection shapes roster.
         scale = 1.15 if self.hostile_corridor_neighbors(target_site_id) else 1.0
+        if tst.raider_has("ditch"):
+            scale *= DITCH_ASSAULT_MULT
         proj = self.hostile_bastion_projection(target_site_id)
         extra_species: tuple[str, ...] = ()
         if proj == "hex":
@@ -1289,8 +1373,175 @@ class FrontierOutpostsSim:
         target_name = "Shaman Altar" if st.tier >= 4 else "Beast Pen"
         title = outpost_tier_title(st.stage, st.tier, site.primary_biome)
         c_line = f"You sabotaged the {target_name} at {site.name}'s Tier {st.tier} {title}, weakening its garrison!"
+        lost = st.raiders.wreck() if st.raiders is not None else ""
+        if lost:
+            c_line += f" The {RAIDER_BY_ID[lost].name} they were building burned with it."
         self._remember(f"someone sabotaged the {target_name} inside {site.name}")
         return True, f"Sabotaged the {target_name} at {site.name} — enemy garrison aura disrupted!", c_line
+
+    # --- Raider works: scouting and wrecking (`core/fort_works.py`) ------------------------------------------
+    def siege_yard_near(self, site_id: str) -> bool:
+        """True when a neighbouring stronghold's Siege Yard feeds raids on `site_id`."""
+        return any(self.states[adj].raider_has("siege_yard") for adj in OUTPOST_ADJACENCY.get(site_id, ()))
+
+    def scout(self, site_id: str) -> str:
+        """The player looks over a raider stronghold. Returns the report ("" when there is nothing to report)."""
+        rw = self.states[site_id].raiders
+        if rw is None:
+            return ""
+        rw.scouted_h = SCOUT_HOURS
+        return self.raider_report(site_id)
+
+    def raider_report(self, site_id: str) -> str:
+        """What scouts know about a stronghold's buildings ("" without a fresh report)."""
+        rw = self.states[site_id].raiders
+        if rw is None or rw.scouted_h <= 0.0:
+            return ""
+        parts = []
+        if rw.built:
+            parts.append("Built: " + ", ".join(RAIDER_BY_ID[w].name for w in rw.built) + ".")
+        if rw.project:
+            spec = RAIDER_BY_ID[rw.project]
+            parts.append(f"Building: {spec.name} ({int(rw.progress * 100)}%). When it is done, {spec.threat}.")
+        return " ".join(parts)
+
+    def can_wreck(self, site_id: str) -> bool:
+        """True when a raider building site here can be wrecked."""
+        st = self.states.get(site_id)
+        return st is not None and st.skirmish is None and st.raiders is not None and bool(st.raiders.project)
+
+    def wreck_works(self, site_id: str) -> tuple[bool, str]:
+        """The player pulls a raider building site apart. Returns `(ok, chronicle line or refusal)`."""
+        if not self.can_wreck(site_id):
+            return False, "There is no building site to wreck here."
+        site, rw = OUTPOST_SITE_BY_ID[site_id], self.states[site_id].raiders
+        name = RAIDER_BY_ID[rw.wreck()].name
+        self._remember(f"someone wrecked the raiders' half-built {name} at {site.name}")
+        return True, f"You wrecked the {name} the raiders were building at {site.name}."
+
+    def _step_raider_works(self, site: OutpostSiteSpec, st: OutpostState, rate: float) -> list[tuple[str, str, int]]:
+        """One hour of raider building. Works the player's forts can see are reported."""
+        if st.raider_works is None or st.raider_works.serial != st.occupation_serial:
+            st.raider_works = RaiderWorks(st.occupation_serial)
+        rw = st.raider_works
+        before = rw.project
+        done = rw.step(st.tier, rate, f"{self._seed}|{site.site_id}")
+        for adj in OUTPOST_ADJACENCY.get(site.site_id, ()):
+            h = self.holdings.get(adj)
+            if h is not None and ("mast" in h.works or h.count("outrider") > 0):
+                rw.scouted_h = max(rw.scouted_h, 24.0)
+                if rw.project and rw.project != before:
+                    spec = RAIDER_BY_ID[rw.project]
+                    self.holdings.report("scout", site.site_id, (
+                        f"Scouts from {OUTPOST_SITE_BY_ID[adj].name}: raiders at {site.name} are building "
+                        f"{spec.name}. When it is done, {spec.threat}."))
+                break
+        if not done:
+            return []
+        self._remember(f"the raiders at {site.name} have finished their {RAIDER_BY_ID[done].name}")
+        return [(site.primary_biome, f"Raiders at {site.name} finished building {RAIDER_BY_ID[done].name}.", 1)]
+
+    @property
+    def hour_fraction(self) -> float:
+        """How far the running in-game hour is, so wagons roll smoothly between the hourly steps."""
+        return max(0.0, min(1.0, self._hour_accum))
+
+    # --- Works and supply lines of the player's forts --------------------------------------------------------
+    def queue_work(self, site_id: str, work_id: str) -> tuple[bool, str]:
+        st = self.states.get(site_id)
+        if st is None or st.stage not in FRIENDLY_OUTPOST_STAGES:
+            return False, "This fort is not in friendly hands."
+        return self.holdings.queue_work(site_id, work_id, st.tier, rich=rich_good(OUTPOST_SITE_BY_ID[site_id].primary_biome))
+
+    def rich_good_at(self, site_id: str) -> str:
+        return rich_good(OUTPOST_SITE_BY_ID[site_id].primary_biome)
+
+    def line_options(self, site_id: str) -> list[str]:
+        """Where `site_id` can send wagons: nowhere, the market, or the player's other forts on the same shore."""
+        return [""] + [d for d in (MARKET_ID, *self.holdings.forts) if can_link(site_id, d)]
+
+    def cycle_line(self, site_id: str) -> tuple[bool, str]:
+        h = self.holdings.get(site_id)
+        if h is None:
+            return False, "You hold no charter here."
+        opts = self.line_options(site_id)
+        h.line = opts[(opts.index(h.line) + 1) % len(opts)] if h.line in opts else ""
+        if not h.line:
+            return True, "Supply line closed." if len(opts) > 1 else "Charter another fort on this shore first."
+        return True, f"Goods not used on works now go to {stop_name(h.line)}, {WAGON_LOAD} to a wagon."
+
+    def wagon_risk(self, origin: str, dest: str) -> float:
+        """Chance that raiders stop a wagon between two stops."""
+        ends = [sid for sid in (origin, dest) if sid in self.states]
+        near = {adj for sid in ends for adj in OUTPOST_ADJACENCY.get(sid, ())}
+        camps = [self.states[sid] for sid in near if self.states[sid].stage == "raider_camp"]
+        return ambush_risk(
+            self.frontline_effects().caravan_risk_mult,
+            sum(c.tier >= 3 and not c.sabotaged for c in camps),
+            sum(self.holdings.count(sid, "outrider") for sid in ends),
+            kennels=KENNELS_RISK_MULT if any(c.raider_has("kennels") for c in camps) else 1.0,
+            road_mult=ROAD_RISK_MULT if self.holdings.has_great("royal_road") else 1.0,
+        )
+
+    def _load_wagon(self, site_id: str) -> None:
+        """Send a full load on its way down the fort's supply line."""
+        h = self.holdings.forts[site_id]
+        if h.line and h.line not in self.line_options(site_id):
+            h.note(f"Supply line to {stop_name(h.line)} closed.")
+            h.line = ""
+        if not h.line or sum(h.stores.values()) < WAGON_LOAD - 1e-6:
+            return
+        dest_out = self.holdings.count(h.line, "outrider")
+        goods = self.holdings.take_goods(h, float(WAGON_LOAD))
+        if self.wagons.dispatch(site_id, h.line, goods, risk=self.wagon_risk(site_id, h.line),
+                                escort=h.count("outrider") + dest_out, seed=self._seed) is None:
+            for good, amount in goods.items():   # every wagon is out already
+                h.store(good, amount)
+
+    def rescue_wagon(self, serial: int) -> str | None:
+        """The player beat the raiders round a stopped wagon. Returns the Chronicle line."""
+        w = self.wagons.rescue(serial)
+        self.wagons_held.discard(serial)
+        if w is None:
+            return None
+        return f"You drove off the raiders who had stopped the supply wagon from {stop_name(w.origin)}."
+
+    def _step_wagons(self, market: Any | None) -> None:
+        for what, w in self.wagons.step_hour(self._seed, self.wagons_held):
+            home = self.holdings.get(w.origin)
+            road = f"supply wagon from {stop_name(w.origin)} to {stop_name(w.dest)}"
+            if what == "ambush":
+                x, z = w.x_z
+                self.holdings.report("wagon", w.origin, (
+                    f"Raiders have stopped the {road}, near {nearest_landmark(x, z).name}. Drive them off within "
+                    f"about {int(AMBUSH_HOURS)} hours, or its escort must fight alone. The map marks the spot."))
+            elif what == "saved":
+                self.holdings.report("wagon", w.origin, f"The escort beat the raiders off. The {road} rolls on.")
+            elif what == "lost":
+                self.holdings.report("wagon", w.origin, f"The {road} was lost to raiders with {w.cargo:g} goods.")
+                if home is not None:
+                    home.note("A supply wagon was lost.")
+            else:
+                self._unload_wagon(w, home, market)
+
+    def _unload_wagon(self, w: SupplyWagon, home: Any | None, market: Any | None) -> None:
+        if w.dest == MARKET_ID:
+            if home is None:
+                return
+            pay = 0
+            for good, amount in w.goods.items():
+                pay += int(round(amount * MARKET_COPPER_PER_GOOD * (market.index(good) if market is not None else 1.0)))
+                if market is not None:
+                    market.add_stock(good, amount)
+            pay = self.holdings.pay_in(w.origin, pay)
+            home.note(f"Goods sold at market for {pay}c.")
+            return
+        for sid in (w.dest, w.origin):   # the fort it was meant for has fallen: turn back
+            if self.holdings.is_chartered(sid):
+                site = OUTPOST_SITE_BY_ID[sid]
+                self.holdings.forts[sid].note(f"A wagon brought {w.cargo:g} goods.")
+                self.holdings.receive_goods(sid, w.goods, site.name, site.primary_biome)
+                return
 
     def can_bolster(self, site_id: str) -> bool:
         st = self.states.get(site_id)
@@ -1493,6 +1744,7 @@ class FrontierOutpostsSim:
         blood_moon_active: bool = False,
         busy_handles: Collection[str] = (),
         far_shore_sim: Any | None = None,
+        market: Any | None = None,
     ) -> list[tuple[str, str, int]]:
         """Advance frontier outposts in whole in-game hours. Returns `[(origin_biome, line, importance), ...]`."""
         if dt_game_hours <= 0.0:
@@ -1519,6 +1771,7 @@ class FrontierOutpostsSim:
                     blood_moon_active=blood_moon_active,
                     busy_handles=busy,
                     far_shore_sim=far_shore_sim,
+                    market=market,
                 )
             )
         return events
@@ -1535,6 +1788,7 @@ class FrontierOutpostsSim:
         blood_moon_active: bool,
         busy_handles: frozenset[str],
         far_shore_sim: Any | None = None,
+        market: Any | None = None,
     ) -> list[tuple[str, str, int]]:
         out: list[tuple[str, str, int]] = []
         self.grand_siege_cooldown_h = max(0.0, self.grand_siege_cooldown_h - 1.0)
@@ -1624,6 +1878,15 @@ class FrontierOutpostsSim:
                     war_forge_drag[adj_id] += 1.2
                 elif proj == "plunder" and adj_id in plunder_toll_drag:
                     plunder_toll_drag[adj_id] *= 0.88
+        beacon = self.holdings.has_great("beacon")
+        for site in ALL_OUTPOST_SITES:
+            ost = self.states[site.site_id]
+            if beacon and ost.stage in FRIENDLY_OUTPOST_STAGES:
+                neighbor_pressure[site.site_id] += BEACON_PUSH
+            if ost.raider_has("drums"):
+                for adj_id in OUTPOST_ADJACENCY.get(site.site_id, ()):
+                    if self.states[adj_id].stage in FRIENDLY_OUTPOST_STAGES:
+                        neighbor_pressure[adj_id] += DRUMS_PUSH
 
         for site in ALL_OUTPOST_SITES:
             st = self.states[site.site_id]
@@ -1696,10 +1959,15 @@ class FrontierOutpostsSim:
                         if sk.kind == "raid_assault" and st.stage in FRIENDLY_OUTPOST_STAGES:
                             exp_odds += 0.03 * max(0, st.tier - 1)  # watchtowers, barracks & citadel walls defend!
                             garrison_def = self.holdings.defense_bonus(site.site_id) + (0.12 if sk.relief else 0.0)
+                            if beacon:
+                                garrison_def += BEACON_DEFENSE
                             if sk.grand_siege:
                                 exp_odds -= 0.12
+                            if self.siege_yard_near(site.site_id):
+                                exp_odds -= SIEGE_ODDS
                         elif sk.kind == "explorer_push" and st.stage == "raider_camp":
                             exp_odds -= (0.015 if st.sabotaged else 0.035) * max(0, st.tier - 1)
+                            exp_odds -= DITCH_ODDS if st.raider_has("ditch") else 0.0
                             garrison_def = 0.0
                         else:
                             garrison_def = 0.0
@@ -1755,7 +2023,10 @@ class FrontierOutpostsSim:
                 st.build_hours += 1.0 + 0.35 * min(1.5, norm_push)
                 # Hired workers bring in goods; nobody gathers while the fort is raided (skirmishes `continue` above).
                 loads = self.holdings.work_hour(
-                    site.site_id, site.primary_biome, needs_supplies=self.can_bolster(site.site_id))
+                    site.site_id, site.primary_biome, needs_supplies=self.can_bolster(site.site_id),
+                    tier=st.tier, site_name=site.name)
+                if self.holdings.is_chartered(site.site_id):
+                    self._load_wagon(site.site_id)
                 if loads:
                     st.build_hours += WORKER_LOAD_BUILD_HOURS * loads
                     st.control = min(100.0, st.control + WORKER_LOAD_CONTROL * loads)
@@ -1787,6 +2058,7 @@ class FrontierOutpostsSim:
                 if st.sabotaged:
                     rate *= 0.45
                 st.build_hours += rate
+                out.extend(self._step_raider_works(site, st, rate))
                 st.sync_prosperity()
                 if st.stage_cooldown_h <= 0.0:
                     target_tier = tier_for_build_hours(st.build_hours)
@@ -1801,6 +2073,8 @@ class FrontierOutpostsSim:
                         out.append((site.primary_biome, line, 2))
             else:
                 st.sync_prosperity()
+
+        self._step_wagons(market)
 
         # 5. Spaced-out Realm Flashpoint Director (`10-18h` between new skirmishes; <= 1 active unless Blood Moon)
         self.next_flashpoint_h = max(0.0, self.next_flashpoint_h - 1.0)
@@ -2181,6 +2455,8 @@ class FrontierOutpostsSim:
             out["gsw"] = int(self.grand_sieges_won)
         if self.grand_siege_cooldown_h > 0.0:
             out["gsc"] = round(self.grand_siege_cooldown_h, 2)
+        if self.wagons.wagons or self.wagons.serial:
+            out["wag"] = self.wagons.to_dict()
         return out
 
     def load_dict(self, data: Any) -> None:
@@ -2190,6 +2466,8 @@ class FrontierOutpostsSim:
         self.flashpoint_serial = 0
         self.next_flashpoint_h = self._roll_flashpoint_wait(0, initial=True)
         self.holdings = FortHoldings()
+        self.wagons = SupplyWagons()
+        self.wagons_held = set()
         self.grand_sieges_won = 0
         self.grand_siege_cooldown_h = 0.0
         if not isinstance(data, dict):
@@ -2213,6 +2491,7 @@ class FrontierOutpostsSim:
         if isinstance(raw_r, list):
             self._recent_rumors = [str(x) for x in raw_r][-8:]
         self.holdings.load_dict(data.get("gar"), valid_sites=frozenset(OUTPOST_SITE_BY_ID))
+        self.wagons.load_dict(data.get("wag"))
         for sid, st in self.states.items():             # remind the Warden of a raid that was under way when saved
             if st.skirmish is not None and self.can_command(sid):
                 self.holdings.raid_alert(sid, OUTPOST_SITE_BY_ID[sid].name, st.skirmish.hours_left)

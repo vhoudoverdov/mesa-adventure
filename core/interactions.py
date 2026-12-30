@@ -569,6 +569,14 @@ def resolve_contextual_interaction(
                         (62, 26, 22),
                         target=near_outpost.site_id,
                     )
+                if hasattr(frontier_outposts, "can_wreck") and frontier_outposts.can_wreck(near_outpost.site_id):
+                    return ContextualInteraction(
+                        "frontier_outpost",
+                        f"[F] Wreck the Building Site at {near_outpost.name}",
+                        (255, 168, 128),
+                        (62, 26, 22),
+                        target=near_outpost.site_id,
+                    )
                 return ContextualInteraction(
                     "frontier_outpost",
                     f"[F] Inspect {near_outpost.name} T{getattr(ost, 'tier', 1)} (Defeat Raiders to Reclaim)",

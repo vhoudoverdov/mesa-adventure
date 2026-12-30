@@ -21,13 +21,18 @@ Builds the latent-RTS layer on top of `core/frontier_outposts.py`:
   into `FortHolding.stores`, and every `WORKER_LOAD_QTY` goods become one supply load of building work
   (`work_hour`, applied by `FrontierOutpostsSim._step_one_hour`). They never fight and are the first to leave when
   wages run short.
+- **Works.** The crew also raises buildings from its goods (`FortHolding.queue` -> `works`; catalogue and effects in
+  `core/fort_works.py`). `split` is the share of goods that goes to works; the rest feeds the next fort tier, or a
+  supply wagon when `line` is set (`core/supply_wagons.py`). With an empty queue the `foreman` picks. When the fort
+  falls its works burn, but `FortHoldings.ruins` remembers them: a new charter rebuilds them at half cost.
 - **Regiment strength.** Each hire is a regiment of `FULL_STRENGTH`. War Table raids (`core/war_table.py`) leave
   survivors under strength (`FortHolding.wounds`); weakened regiments push and defend less, and refit one point
   every `REFIT_PERIOD_HOURS` for `refit_cost` each. Refits only spend treasury surplus above one week of wages.
   A retreat order moves survivors to the player's other forts (`evacuate`); the treasury is still lost.
 
-Pure logic (no Ursina). Chronicle lines go through `pop_chronicle()` and the owner events (`raid`, `lost`,
-`deserted`) through `pop_events()`, which `main.py` toasts like Auction House results. All rolls use
+Pure logic (no Ursina). Chronicle lines go through `pop_chronicle()` and the owner events through
+`pop_events()`: `main.py` toasts `raid`, `lost` and `deserted` like Auction House results, and puts the rest (`built`,
+`wagon`, `scout`) in the chat log. All rolls use
 `zlib.crc32`. Persisted inside the `"frontier_outposts"` save key under `"gar"`.
 """
 from __future__ import annotations
@@ -36,6 +41,31 @@ import math
 import zlib
 from dataclasses import dataclass, field
 from typing import Any
+
+from core.fort_works import (
+    BARTER_RATE,
+    COTTAGE_WORKERS,
+    DEFAULT_SPLIT,
+    DRILL_PERIOD_HOURS,
+    FOREMAN_WAIT_HOURS,
+    GREAT_SPECS,
+    INFIRMARY_LOSS_MULT,
+    MARKET_TOLL_BONUS,
+    MAST_DEFENSE,
+    PHASES,
+    PLOT_LOCALS,
+    ROAD_TOLL_BONUS,
+    SPLIT_STEPS,
+    STOREHOUSE_CAP,
+    WORK_BY_ID,
+    WORK_SPECS,
+    WORKSHOP_GATHER_BONUS,
+    PlotView,
+    phase_for,
+    plots_for_tier,
+    work_cost,
+    work_name,
+)
 
 WAGE_PERIOD_HOURS: float = 168.0            # one in-game week
 CHARTER_MIN_CONTRIB: float = 40.0           # personal support needed before a Quartermaster offers a charter
@@ -82,14 +112,14 @@ DESTROYED_LOSS_CHANCE: float = 0.15         # ...unless it is lost for good
 DESTROYED_LOSS_CHANCE_MEDIC: float = 0.06
 
 WORKER_CAPACITY: tuple[int, ...] = (2, 3, 4, 5, 6)                # workers housed at tier 1..5 (beside the barracks)
-WORKER_HOURS_PER_GOOD: float = 60.0         # one worker brings in one good per this many in-game hours
+WORKER_HOURS_PER_GOOD: float = 20.0         # one worker brings in one good per this many in-game hours
 WORKER_RICH_BONUS: float = 0.25             # +25% gathering when the good is plentiful in the fort's biome
 WORKER_HIRE_STEP: float = 0.25              # each worker already on the crew adds this share to the next hire fee
-WORKER_LOAD_QTY: int = 2                    # goods per supply load
+WORKER_LOAD_QTY: int = 6                    # goods per supply load
 WORKER_LOAD_BUILD_HOURS: float = 48.0       # building progress per load (the same as a player's delivery)
 WORKER_LOAD_CONTROL: float = 4.0            # far less than a player's delivery, which also rallies the realm
 WORKER_LOAD_RELIEF: float = 3.0             # raid pressure removed per load
-WORKER_STORE_CAP: int = 8                   # goods kept while the fort has no use for them
+WORKER_STORE_CAP: int = 24                  # goods kept while the fort has no use for them
 
 PLAYER_CONTRIB_BOLSTER: float = 22.0
 PLAYER_CONTRIB_RECLAIM: float = 30.0
@@ -308,14 +338,14 @@ def troop_display_name(site_id: str, unit_id: str, idx: int) -> str:
 
 def toll_per_hour(tier: int, prosperity: float, frontline_tier: str, outriders: int = 0, *,
                   corridor_bonus: float = 0.0, relay_bonus: bool = False, foundry: bool = False,
-                  far_shore_mult: float = 1.0) -> float:
+                  far_shore_mult: float = 1.0, works_bonus: float = 0.0) -> float:
     """Hourly road tolls + forge output (copper) a chartered fort earns at this tier and state."""
     t = max(1, min(5, int(tier)))
     pros = max(0.0, min(100.0, float(prosperity)))
     base = BASE_TOLL_PER_HOUR[t - 1] * (0.5 + pros / 100.0) * FRONTLINE_TOLL_MULT.get(frontline_tier, 1.0)
     base *= 1.0 + OUTRIDER_TOLL_BONUS * max(0, min(4, int(outriders)))
     base *= 1.0 + min(CORRIDOR_TOLL_CAP, max(0.0, float(corridor_bonus))) + (RELAY_TOLL_BONUS if relay_bonus else 0.0)
-    base *= max(0.5, float(far_shore_mult))
+    base *= max(0.5, float(far_shore_mult)) * (1.0 + max(0.0, float(works_bonus)))
     forge = FORGE_OUTPUT_PER_HOUR.get(t, 0.0) + (FOUNDRY_EXTRA_OUTPUT if foundry and t >= 5 else 0.0)
     return base + forge
 
@@ -340,6 +370,16 @@ class FortHolding:
     specialization: str = ""                 # T5 Citadel wing id ("foundry"|"relay"|"staging"|"apothecary"|"")
     workers: dict[str, int] = field(default_factory=dict)          # civilians, never part of `troops`
     stores: dict[str, float] = field(default_factory=dict)         # good -> amount gathered, not yet used
+    works: list[str] = field(default_factory=list)                 # finished buildings (`core.fort_works`)
+    queue: list[str] = field(default_factory=list)                 # to build, first one under way
+    work_goods: dict[str, dict[str, float]] = field(default_factory=dict)   # work_id -> goods on its building site
+    plot_of: dict[str, int] = field(default_factory=dict)          # work_id -> plot index (built or queued)
+    salvage: list[str] = field(default_factory=list)               # burned with the old fort: half price to rebuild
+    split: int = DEFAULT_SPLIT               # % of the crew's goods for works
+    foreman: bool = True                     # picks the next building when the queue stays empty
+    idle_hours: float = 0.0
+    drill_hours: float = 0.0
+    line: str = ""                           # supply line: a fort's site_id, `supply_wagons.MARKET_ID` or ""
 
     def count(self, unit_id: str) -> int:
         return max(0, int(self.troops.get(unit_id, 0)))
@@ -363,9 +403,10 @@ class FortHolding:
     def goods_per_hour(self, biome: str) -> dict[str, float]:
         """Hourly amount of each good the crew brings in around a fort in `biome`."""
         rich = rich_good(biome)
+        works = 1.0 + (WORKSHOP_GATHER_BONUS if "workshop" in self.works else 0.0)
         return {
             WORKER_BY_ID[u].good: self.worker_count(u) / WORKER_HOURS_PER_GOOD
-            * (1.0 + (WORKER_RICH_BONUS if WORKER_BY_ID[u].good == rich else 0.0))
+            * (1.0 + (WORKER_RICH_BONUS if WORKER_BY_ID[u].good == rich else 0.0)) * works
             for u in self.workers if self.worker_count(u) > 0
         }
 
@@ -382,6 +423,88 @@ class FortHolding:
         else:
             self.workers[unit_id] = n - 1
         return True
+
+    # --- works (`core/fort_works.py`) ---
+    @property
+    def store_cap(self) -> int:
+        return STOREHOUSE_CAP if "storehouse" in self.works else WORKER_STORE_CAP
+
+    @property
+    def toll_bonus(self) -> float:
+        return MARKET_TOLL_BONUS if "market" in self.works else 0.0
+
+    def worker_room(self, tier: int) -> int:
+        """Workers this fort can house."""
+        return worker_capacity(tier) + (COTTAGE_WORKERS if "cottages" in self.works else 0)
+
+    @property
+    def project(self) -> str:
+        """The building under way ("" when the queue is empty)."""
+        return self.queue[0] if self.queue else ""
+
+    @property
+    def great_work(self) -> str:
+        """The Great Work built or queued here, if any."""
+        return next((w for w in self.works + self.queue if WORK_BY_ID[w].great), "")
+
+    def plots_used(self) -> int:
+        return sum(not WORK_BY_ID[w].great for w in self.works + self.queue)
+
+    def cost_of(self, work_id: str) -> dict[str, float]:
+        return work_cost(work_id, work_id in self.salvage)
+
+    def missing_goods(self, work_id: str) -> dict[str, float]:
+        """Goods the `work_id` building site still needs."""
+        have = self.work_goods.get(work_id, {})
+        left = {g: n - have.get(g, 0.0) for g, n in self.cost_of(work_id).items()}
+        return {g: n for g, n in left.items() if n > 1e-6}
+
+    def work_progress(self, work_id: str) -> float:
+        total = sum(self.cost_of(work_id).values())
+        return 1.0 if work_id in self.works else 1.0 - sum(self.missing_goods(work_id).values()) / total
+
+    def deliver(self, good: str, amount: float) -> float:
+        """Put goods on the current building site. Returns what it had no use for."""
+        need = self.missing_goods(self.project).get(good, 0.0) if self.project else 0.0
+        used = min(need, amount)
+        if used > 0.0:
+            site = self.work_goods.setdefault(self.project, {})
+            site[good] = site.get(good, 0.0) + used
+        return amount - used
+
+    def barter(self, amount: float, wanted: list[str]) -> float:
+        """Trade `amount` of surplus goods for `wanted` ones at `BARTER_RATE`. Returns the surplus left over."""
+        for good in wanted:
+            if amount <= 1e-9:
+                return 0.0
+            amount = self.deliver(good, amount * BARTER_RATE) / BARTER_RATE
+        return amount
+
+    def store(self, good: str, amount: float) -> float:
+        """Put goods in the stores. Returns what did not fit."""
+        kept = min(amount, max(0.0, self.store_cap - sum(self.stores.values())))
+        if kept > 0.0:
+            self.stores[good] = self.stores.get(good, 0.0) + kept
+        return amount - kept
+
+    def plots(self) -> tuple[PlotView, ...]:
+        """What stands on each plot, for the 3D model and its colliders."""
+        out = [(self.plot_of.get(w, -1), w, PHASES) for w in self.works]
+        out += [(self.plot_of.get(w, -1), w, phase_for(self.work_progress(w))) for w in self.queue]
+        return tuple(sorted(out))
+
+    def assign_plots(self) -> None:
+        """Give every building without a plot the first free one and forget plots of buildings that are gone."""
+        ids = [w for w in self.works + self.queue if not WORK_BY_ID[w].great]
+        taken: dict[str, int] = {}
+        for w in ids:
+            idx = self.plot_of.get(w, -1)
+            if 0 <= idx < len(PLOT_LOCALS) and idx not in taken.values():
+                taken[w] = idx
+        for w in ids:
+            if w not in taken:
+                taken[w] = next(i for i in range(len(PLOT_LOCALS)) if i not in taken.values())
+        self.plot_of = taken
 
     # --- regiment strength & veterancy (only weakened / veteran entries are stored) ---
     def strengths(self, unit_id: str) -> list[int]:
@@ -493,7 +616,66 @@ class FortHolding:
         stores = {g: round(v, 3) for g, v in self.stores.items() if v >= 0.001}
         if stores:
             out["st"] = stores
+        if self.works:
+            out["wb"] = list(self.works)
+        if self.queue:
+            out["wq"] = list(self.queue)
+        site_goods = {w: {g: round(n, 4) for g, n in goods.items()} for w, goods in self.work_goods.items() if goods}
+        if site_goods:
+            out["wg"] = site_goods
+        if self.plot_of:
+            out["wp"] = dict(self.plot_of)
+        if self.salvage:
+            out["ws"] = list(self.salvage)
+        if self.split != DEFAULT_SPLIT:
+            out["sl"] = int(self.split)
+        if not self.foreman:
+            out["fm"] = False
+        if self.idle_hours > 0.0:
+            out["ih"] = round(self.idle_hours, 2)
+        if self.drill_hours > 0.0:
+            out["dh"] = round(self.drill_hours, 2)
+        if self.line:
+            out["ln"] = self.line
         return out
+
+    def _load_works(self, data: dict[str, Any]) -> None:
+        """Read the works half of a save (absent in older ones)."""
+        def ids(key: str) -> list[str]:
+            raw = data.get(key)
+            return list(dict.fromkeys(str(w) for w in raw if str(w) in WORK_BY_ID)) if isinstance(raw, list) else []
+
+        room, great = len(PLOT_LOCALS), 1
+        for src, dst in ((ids("wb"), self.works), (ids("wq"), self.queue)):
+            for w in src:
+                if w in self.works or w in self.queue:
+                    continue
+                if WORK_BY_ID[w].great:
+                    if great <= 0:
+                        continue
+                    great -= 1
+                else:
+                    if room <= 0:
+                        continue
+                    room -= 1
+                dst.append(w)
+        self.salvage = [w for w in ids("ws") if w not in self.works]
+        raw_wg = data.get("wg")
+        for w, goods in raw_wg.items() if isinstance(raw_wg, dict) else ():
+            if str(w) in WORK_BY_ID and str(w) not in self.works and isinstance(goods, dict):
+                cost = self.cost_of(str(w))
+                self.work_goods[str(w)] = {
+                    str(g): max(0.0, min(cost[str(g)], float(n))) for g, n in goods.items() if str(g) in cost
+                }
+        raw_wp = data.get("wp")
+        self.plot_of = {str(w): int(i) for w, i in raw_wp.items()} if isinstance(raw_wp, dict) else {}
+        self.assign_plots()
+        split = int(data.get("sl", DEFAULT_SPLIT))
+        self.split = split if split in SPLIT_STEPS else DEFAULT_SPLIT
+        self.foreman = bool(data.get("fm", True))
+        self.idle_hours = max(0.0, float(data.get("ih", 0.0)))
+        self.drill_hours = max(0.0, min(DRILL_PERIOD_HOURS, float(data.get("dh", 0.0))))
+        self.line = str(data.get("ln", ""))
 
     @classmethod
     def from_dict(cls, site_id: str, data: Any) -> "FortHolding | None":
@@ -531,11 +713,11 @@ class FortHolding:
             } if isinstance(raw_wk, dict) else {}
             raw_st = data.get("st")
             stores = {
-                str(g): min(float(WORKER_STORE_CAP), float(n))
+                str(g): min(float(STOREHOUSE_CAP), float(n))
                 for g, n in raw_st.items() if str(g) in WORKER_GOODS and float(n) > 0.0
             } if isinstance(raw_st, dict) else {}
             raw_log = data.get("lg")
-            return cls(
+            h = cls(
                 site_id=site_id,
                 serial=max(1, int(data.get("s", 1))),
                 treasury=max(0, min(MAX_TREASURY, int(data.get("t", 0)))),
@@ -551,8 +733,11 @@ class FortHolding:
                 veterancy=veterancy,
                 specialization=spz,
                 workers=workers,
-                stores=stores,
             )
+            h._load_works(data)
+            for good, amount in stores.items():
+                h.store(good, amount)
+            return h
         except (TypeError, ValueError):
             return None
 
@@ -564,6 +749,7 @@ class FortHoldings:
         self.forts: dict[str, FortHolding] = {}
         self._events: list[dict[str, Any]] = []
         self._chronicle: list[str] = []
+        self.ruins: dict[str, list[str]] = {}   # site_id -> works that burned with the last fort there
         self._serial: int = 0   # bumps on every attrition roll so repeated outcomes differ
 
     # --- queries ------------------------------------------------------------------------------------------
@@ -594,7 +780,7 @@ class FortHoldings:
         if h is None:
             return 0.0
         raw = sum(TROOP_BY_ID[u].defense * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
-        return min(MAX_DEFENSE_BONUS, raw * self._effect_mult(h))
+        return min(MAX_DEFENSE_BONUS, raw * self._effect_mult(h)) + (MAST_DEFENSE if "mast" in h.works else 0.0)
 
     def escort_multiplier(self, site_id: str) -> float:
         """Caravan ambush-risk multiplier from Outriders escorting this fort's linked routes."""
@@ -617,7 +803,16 @@ class FortHoldings:
         return toll_per_hour(
             tier, prosperity, frontline_tier, self.count(site_id, "outrider"),
             corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, far_shore_mult=far_shore_mult,
+            works_bonus=self.toll_works_bonus(h),
         )
+
+    def toll_works_bonus(self, h: FortHolding | None) -> float:
+        """Toll share added by Market Stalls here and the Royal Road anywhere in the player's hands."""
+        return 0.0 if h is None else h.toll_bonus + (ROAD_TOLL_BONUS if self.has_great("royal_road") else 0.0)
+
+    def has_great(self, work_id: str) -> bool:
+        """True while a finished `work_id` Great Work stands at one of the player's forts."""
+        return any(work_id in h.works for h in self.forts.values())
 
     def specialization_of(self, site_id: str) -> str:
         h = self.forts.get(site_id)
@@ -707,7 +902,7 @@ class FortHoldings:
 
     # --- player actions -----------------------------------------------------------------------------------
     def add_charter(self, site_id: str, serial: int) -> FortHolding:
-        h = FortHolding(site_id=site_id, serial=max(1, int(serial)))
+        h = FortHolding(site_id=site_id, serial=max(1, int(serial)), salvage=self.ruins.pop(site_id, []))
         self.forts[site_id] = h
         return h
 
@@ -718,9 +913,14 @@ class FortHoldings:
         h = self.forts[site_id]
         spec = TROOP_BY_ID[unit_id]
         h.treasury -= spec.hire_copper
-        h.troops[unit_id] = h.count(unit_id) + 1
+        self._muster(h, unit_id)
         h.note(f"Hired a {spec.name} ({spec.hire_copper}c).")
         return True, f"Hired a {spec.name} for {spec.hire_copper}c from the treasury (+{spec.wage_copper}c weekly wages)."
+
+    def _muster(self, h: FortHolding, unit_id: str) -> None:
+        """One new regiment joins at full strength, already Veteran once a War College stands."""
+        wins = VET_VETERAN_WINS if self.has_great("war_college") else 0
+        h.set_strengths(unit_id, h.strengths(unit_id) + [FULL_STRENGTH], h.veterancies(unit_id) + [wins])
 
     def dismiss(self, site_id: str, unit_id: str) -> tuple[bool, str]:
         h = self.forts.get(site_id)
@@ -740,8 +940,8 @@ class FortHoldings:
             return False, "Charter this fort before hiring workers."
         if int(tier) < spec.min_tier:
             return False, f"{spec.plural} need a Tier {spec.min_tier} fort."
-        if h.total_workers >= worker_capacity(tier):
-            return False, f"Quarters full ({worker_capacity(tier)} at Tier {int(tier)})."
+        if h.total_workers >= h.worker_room(tier):
+            return False, f"Quarters full ({h.worker_room(tier)} at Tier {int(tier)})."
         cost = h.worker_hire_cost(unit_id)
         if h.treasury < cost:
             return False, f"The treasury needs {cost}c to hire a {spec.name}."
@@ -766,6 +966,123 @@ class FortHoldings:
         spec = WORKER_BY_ID[unit_id]
         h.note(f"Dismissed a {spec.name}.")
         return True, f"Dismissed a {spec.name}. No refund; their wages stop."
+
+    # --- works (`core/fort_works.py`) ---
+    def work_check(self, site_id: str, work_id: str, tier: int) -> tuple[bool, str]:
+        """Whether `work_id` can join the building queue."""
+        h = self.forts.get(site_id)
+        spec = WORK_BY_ID.get(work_id)
+        if spec is None:
+            return False, "Unknown building."
+        if h is None:
+            return False, "Charter this fort before building."
+        if work_id in h.works or work_id in h.queue:
+            return False, f"{spec.name} is already {'built' if work_id in h.works else 'queued'}."
+        if int(tier) < spec.min_tier:
+            return False, f"Needs a Tier {spec.min_tier} fort."
+        if spec.great:
+            if h.great_work:
+                return False, "One Great Work per fort."
+            if any(o.great_work == work_id for o in self.forts.values()):
+                return False, "Another of your forts has it."
+        elif h.plots_used() >= plots_for_tier(tier):
+            return False, f"No free plot ({plots_for_tier(tier)} at Tier {int(tier)})."
+        return True, ""
+
+    def queue_work(self, site_id: str, work_id: str, tier: int, *, rich: str = "") -> tuple[bool, str]:
+        ok, why = self.work_check(site_id, work_id, tier)
+        if not ok:
+            return False, why
+        h = self.forts[site_id]
+        h.queue.append(work_id)
+        h.idle_hours = 0.0
+        h.assign_plots()
+        name = work_name(work_id, rich)
+        if h.total_workers <= 0:
+            return True, f"{name} queued. Hire workers to build it."
+        return True, f"{name} queued." if len(h.queue) > 1 else f"The crew starts on the {name}."
+
+    def cancel_work(self, site_id: str, work_id: str, *, rich: str = "") -> tuple[bool, str]:
+        h = self.forts.get(site_id)
+        if h is None or work_id not in h.queue:
+            return False, "That is not in the queue."
+        h.queue.remove(work_id)
+        h.idle_hours = 0.0
+        h.assign_plots()
+        return True, f"{work_name(work_id, rich)} set aside. Goods already delivered are kept for later."
+
+    def demolish_work(self, site_id: str, work_id: str, *, rich: str = "") -> tuple[bool, str]:
+        h = self.forts.get(site_id)
+        if h is None or work_id not in h.works:
+            return False, "That is not built here."
+        h.works.remove(work_id)
+        h.idle_hours = 0.0
+        h.assign_plots()
+        name = work_name(work_id, rich)
+        h.note(f"Pulled down the {name}.")
+        return True, f"Pulled down the {name}. Its plot is free."
+
+    def cycle_split(self, site_id: str) -> tuple[bool, str]:
+        h = self.forts.get(site_id)
+        if h is None:
+            return False, "You hold no charter here."
+        h.split = SPLIT_STEPS[(SPLIT_STEPS.index(h.split) + 1) % len(SPLIT_STEPS)]
+        return True, f"{h.split}% of the crew's goods now go to works."
+
+    def toggle_foreman(self, site_id: str) -> tuple[bool, str]:
+        h = self.forts.get(site_id)
+        if h is None:
+            return False, "You hold no charter here."
+        h.foreman, h.idle_hours = not h.foreman, 0.0
+        return True, ("The foreman will pick a building when the queue stays empty." if h.foreman
+                      else "The crew will wait for your orders.")
+
+    def _finish_work(self, h: FortHolding, site_name: str, rich: str) -> None:
+        """The first building in the queue has all its goods: it stands."""
+        work_id = h.queue.pop(0)
+        h.works.append(work_id)
+        h.work_goods.pop(work_id, None)
+        if work_id in h.salvage:
+            h.salvage.remove(work_id)
+        name = work_name(work_id, rich)
+        h.note(f"Finished the {name}.")
+        line = f"The crew at {site_name} finished the {name}."
+        if WORK_BY_ID[work_id].great:
+            line = f"The {name} stands complete at {site_name}, a Great Work of the realm!"
+        self.report("built", h.site_id, line)
+
+    def _foreman_hour(self, h: FortHolding, tier: int, site_name: str, rich: str, gathered: dict[str, float]) -> None:
+        """An empty queue: after `FOREMAN_WAIT_HOURS` the foreman picks whatever suits the crew's goods best."""
+        if h.queue or not h.foreman or h.total_workers <= 0:
+            h.idle_hours = 0.0
+            return
+        pool = [w.work_id for w in WORK_SPECS if self.work_check(h.site_id, w.work_id, tier)[0]]
+        if not pool:
+            pool = [w.work_id for w in GREAT_SPECS if self.work_check(h.site_id, w.work_id, tier)[0]]
+        if not pool:
+            h.idle_hours = 0.0
+            return
+        h.idle_hours += 1.0
+        if h.idle_hours < FOREMAN_WAIT_HOURS:
+            return
+
+        def suits(work_id: str) -> float:
+            cost = h.cost_of(work_id)
+            return sum(n for g, n in cost.items() if gathered.get(g, 0.0) > 0.0) / sum(cost.values())
+
+        pick = max(pool, key=suits)   # ties go to the first in the catalogue
+        self.queue_work(h.site_id, pick, tier, rich=rich)
+        h.note(f"The foreman began the {work_name(pick, rich)}.")
+
+    def receive_goods(self, site_id: str, goods: dict[str, float], site_name: str, biome: str) -> None:
+        """A supply wagon unloads: the building site first, then the stores."""
+        h = self.forts.get(site_id)
+        if h is None:
+            return
+        for good, amount in goods.items():
+            h.store(good, h.deliver(good, amount))
+        if h.project and not h.missing_goods(h.project):
+            self._finish_work(h, site_name, rich_good(biome))
 
     def deposit(self, site_id: str, amount: int, currency: Any) -> tuple[bool, str]:
         h = self.forts.get(site_id)
@@ -813,6 +1130,7 @@ class FortHoldings:
         h.toll_accum += toll_per_hour(
             tier, prosperity, frontline_tier, h.count("outrider"),
             corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, far_shore_mult=far_shore_mult,
+            works_bonus=self.toll_works_bonus(h),
         )
         whole = int(h.toll_accum)
         if whole > 0:
@@ -822,6 +1140,7 @@ class FortHoldings:
             h.lifetime_tolls += whole
         h.sapper_hours += 1.0 if h.count("sapper") > 0 else 0.0
         if not under_attack:
+            self._drill(h, tier, site_name)
             self._refit(h, site_name, apothecary_aura=apothecary_aura or h.specialization == "apothecary")
         h.wage_hours_left -= 1.0
         if h.wage_hours_left > 0.0:
@@ -873,24 +1192,67 @@ class FortHoldings:
             who = "garrison" if h.total_troops > 0 else "work crew"
             self._chronicle.append(f"The {who} at {site_name} drew its weekly pay ({paid}c) from the fort treasury.")
 
-    def work_hour(self, site_id: str, biome: str, *, needs_supplies: bool) -> int:
-        """One hour of gathering. Returns the supply loads the fort uses now; while it needs none, goods wait in
-        `stores` up to `WORKER_STORE_CAP` in all."""
+    def work_hour(self, site_id: str, biome: str, *, needs_supplies: bool, tier: int = 1, site_name: str = "") -> int:
+        """One hour of gathering and building. Returns the supply loads the fort itself uses now.
+
+        `split` % of the goods go to the building under way (all of them when nothing else needs any); goods it has no
+        use for are bartered for ones it needs. The rest becomes supply loads, or waits in
+        `stores` for a wagon (`line`) or until the fort needs supplies again."""
         h = self.forts.get(site_id)
         if h is None:
             return 0
-        room = max(0.0, WORKER_STORE_CAP - sum(h.stores.values()))
-        for good, amount in h.goods_per_hour(biome).items():
-            add = min(amount, room)
-            h.stores[good] = h.stores.get(good, 0.0) + add
-            room -= add
+        rich = rich_good(biome)
+        gathered = h.goods_per_hour(biome)
+        self._foreman_hour(h, tier, site_name, rich, gathered)
+        needs_supplies = needs_supplies and not h.line
+        project = h.project
+        share = 0.0
+        if project:
+            share = h.split / 100.0 if needs_supplies or h.line else 1.0
+        spill = 0.0
+        for good, amount in gathered.items():
+            extra = h.deliver(good, amount * share)
+            if extra > 0.0 and project:
+                extra = h.barter(extra, list(h.missing_goods(project)))
+            spill += h.store(good, amount * (1.0 - share) + extra)
+        if project:
+            if spill > 0.0:
+                h.barter(spill, list(h.missing_goods(project)))
+            if not needs_supplies and not h.line:
+                for good in list(h.missing_goods(project)):
+                    h.stores[good] = h.deliver(good, h.stores.get(good, 0.0))
+            if not h.missing_goods(project):
+                self._finish_work(h, site_name, rich)
         loads = int(sum(h.stores.values()) / WORKER_LOAD_QTY + 1e-6) if needs_supplies else 0
-        need = float(loads * WORKER_LOAD_QTY)
-        for good in sorted(h.stores, key=lambda g: (-h.stores[g], g)):
-            take = min(need, h.stores[good])
-            h.stores[good] -= take
-            need -= take
+        self.take_goods(h, float(loads * WORKER_LOAD_QTY))
         return loads
+
+    @staticmethod
+    def take_goods(h: FortHolding, amount: float) -> dict[str, float]:
+        """Take `amount` goods out of the stores, the most plentiful first."""
+        out: dict[str, float] = {}
+        for good in sorted(h.stores, key=lambda g: (-h.stores[g], g)):
+            take = min(amount, h.stores[good])
+            if take > 0.0:
+                h.stores[good] -= take
+                amount -= take
+                out[good] = take
+        return out
+
+    def _drill(self, h: FortHolding, tier: int, site_name: str) -> None:
+        """A Drill Yard trains one free Militia Picket a week while there is a bunk and pay for them."""
+        if "drill_yard" not in h.works:
+            h.drill_hours = 0.0
+            return
+        h.drill_hours = min(DRILL_PERIOD_HOURS, h.drill_hours + 1.0)
+        if h.drill_hours < DRILL_PERIOD_HOURS or h.total_troops >= barracks_capacity(tier):
+            return
+        if h.treasury < h.wage_bill() + TROOP_BY_ID["militia"].wage_copper:
+            return
+        h.drill_hours = 0.0
+        self._muster(h, "militia")
+        h.note("The Drill Yard trained a Militia Picket.")
+        self._chronicle.append(f"The Drill Yard at {site_name} trained a new Militia Picket.")
 
     def _refit(self, h: FortHolding, site_name: str, *, apothecary_aura: bool = False) -> None:
         """One hour of refitting: every `REFIT_PERIOD_HOURS` (halved with Apothecary Bastion) each weakened
@@ -927,6 +1289,7 @@ class FortHoldings:
         if h is None:
             return []
         chance = DESTROYED_LOSS_CHANCE_MEDIC if h.count("medic") > 0 else DESTROYED_LOSS_CHANCE
+        chance *= self.loss_mult(site_id)
         lost: list[str] = []
         promoted: list[str] = []
         regrouped = 0
@@ -966,6 +1329,11 @@ class FortHoldings:
         if h.wounds:
             out.append(f"Refitting the garrison will cost the treasury {h.refit_bill()}c.")
         return out
+
+    def loss_mult(self, site_id: str) -> float:
+        """Multiplier on the chance to lose a regiment for good (an Infirmary lowers it)."""
+        h = self.forts.get(site_id)
+        return INFIRMARY_LOSS_MULT if h is not None and "infirmary" in h.works else 1.0
 
     def refuges(self, site_id: str, tiers: dict[str, int]) -> list[tuple[str, int]]:
         """`[(other chartered site_id, free barracks places), ...]`, roomiest first. `tiers` maps site to fort tier."""
@@ -1010,7 +1378,7 @@ class FortHoldings:
         if h is None or h.total_troops <= 0:
             return None
         self._serial += 1
-        chance = 0.35 * (0.5 if h.count("medic") > 0 else 1.0)
+        chance = 0.35 * (0.5 if h.count("medic") > 0 else 1.0) * self.loss_mult(site_id)
         if _roll(f"attr|{site_id}|{key}|{self._serial}") >= chance:
             return None
         pool = [u for u in LIVE_PRIORITY if h.count(u) > 0 and u != "medic"] or [u for u in h.troops if h.count(u) > 0]
@@ -1043,12 +1411,16 @@ class FortHoldings:
         h = self.forts.pop(site_id, None)
         if h is None:
             return None
+        burned = h.works + [w for w in h.salvage if w not in h.works]
+        if burned:
+            self.ruins[site_id] = burned
         lost_troops = h.total_troops
         n_workers = h.total_workers
         crew = f" The {n_workers} worker{'s' if n_workers != 1 else ''} fled." if n_workers else ""
         line = (
             f"{site_name} has fallen. Your Warden's Charter is void: the treasury ({h.treasury}c) "
             f"and {lost_troops} garrison troop{'s' if lost_troops != 1 else ''} are lost.{crew}"
+            + (" Its works burned, but the foundations can be built on again." if h.works else "")
         )
         self._chronicle.append(line)
         self._events.append({"kind": "lost", "site_id": site_id, "text": line})
@@ -1064,6 +1436,18 @@ class FortHoldings:
             f"Raiders are attacking {site_name}! You have about {n} hour{'s' if n != 1 else ''} to reach it and take "
             "command. You can fast travel there from the map.")})
 
+    def report(self, kind: str, site_id: str, text: str) -> None:
+        """News for the Warden: a Chronicle line, plus an owner event that `main.py` puts in the chat log."""
+        self._chronicle.append(text)
+        self._events.append({"kind": kind, "site_id": site_id, "text": text})
+
+    def pay_in(self, site_id: str, amount: int) -> int:
+        """Income for the treasury. Returns what fitted."""
+        h = self.forts[site_id]
+        paid = max(0, min(int(amount), MAX_TREASURY - h.treasury))
+        h.treasury += paid
+        return paid
+
     def pop_chronicle(self) -> list[str]:
         out, self._chronicle = self._chronicle, []
         return out
@@ -1078,10 +1462,14 @@ class FortHoldings:
 
     # --- persistence --------------------------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
-        return {"f": {sid: h.to_dict() for sid, h in self.forts.items()}, "n": int(self._serial)}
+        out: dict[str, Any] = {"f": {sid: h.to_dict() for sid, h in self.forts.items()}, "n": int(self._serial)}
+        if self.ruins:
+            out["ru"] = {sid: list(works) for sid, works in self.ruins.items()}
+        return out
 
     def load_dict(self, data: Any, valid_sites: set[str] | frozenset[str] | None = None) -> None:
         self.forts = {}
+        self.ruins = {}
         self._events = []
         self._chronicle = []
         self._serial = 0
@@ -1099,3 +1487,10 @@ class FortHoldings:
                 h = FortHolding.from_dict(str(sid), hd)
                 if h is not None:
                     self.forts[str(sid)] = h
+        raw_ru = data.get("ru")
+        for sid, works in raw_ru.items() if isinstance(raw_ru, dict) else ():
+            if (valid_sites is None or str(sid) in valid_sites) and str(sid) not in self.forts and isinstance(works, list):
+                self.ruins[str(sid)] = list(dict.fromkeys(str(w) for w in works if str(w) in WORK_BY_ID))
+        for sid, h in self.forts.items():
+            if h.line and valid_sites is not None and h.line != "market" and (h.line not in valid_sites or h.line == sid):
+                h.line = ""
