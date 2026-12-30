@@ -150,6 +150,7 @@ class Monster(ABC):
         self.hit_flash_timer: float = 0.0
         self.attack_cooldown_timer: float = 0.0
         self.attack_swing_timer: float = 0.0
+        self.brawl_timer: float = 0.0  # above zero while `core/cinder_life.py` moves this monster (street fights, bell)
         # Active shield blocking (only meaningful for subclasses that carry a shield).
         self.shield_raise: float = 0.0  # 0 = lowered, 1 = fully raised (animation + block eligibility)
         self.guard_hold_timer: float = 0.0  # keeps the guard up briefly after fighting/being hit

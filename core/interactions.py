@@ -17,10 +17,10 @@ from assets.professions.mining import find_nearby_deposit
 from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, nearest_outpost_site
 from core.inn_stations import STATION_BY_ID
 from core.inn_stations_site import nearest_unlocked_station
-from core.living_dungeons import DUNGEON_SPECS
+from core.living_dungeons import ROGUELIKE_DUNGEONS
 from world.tomb_dungeon import DIR_LABELS, OVERWORLD_EXIT_ID
 
-DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {d.dungeon_id: d.exit_label for d in DUNGEON_SPECS}
+DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {d.dungeon_id: d.exit_label for d in ROGUELIKE_DUNGEONS}
 
 RAID_COMMAND_REACH: float = 30.0            # how far from the charter post a raided fort can be commanded
 
@@ -428,9 +428,17 @@ def resolve_contextual_interaction(
                 (206, 224, 212),
                 (28, 38, 34),
             )
+        if cinder_city_data.is_near_gideon(px, pz):
+            return ContextualInteraction("cinder_gideon", "[F] Talk to wyrd_gideon", (186, 244, 168), (30, 42, 30))
         locked = _resolve_locked_chest_interaction(px, pz, active_monsters, active_mercenary)
         if locked is not None:
             return locked
+        if cinder_city_data.is_near_bell(px, pz):
+            label = {
+                "broken": "[F] Mend the Cracked Bell (3 Raw Wyrdstone, 25 silver)",
+                "ready": "[F] Ring the City Bell",
+            }.get(cinder_city_data.bell_state, "The bell is still humming")
+            return ContextualInteraction("cinder_bell", label, (246, 214, 138), (50, 38, 22))
         # Allow mining Wyrdstone ore veins inside Old Cinderstead
         if include_professions:
             for dep in getattr(cinder_city_data, "ore_deposits", ()):
@@ -456,6 +464,10 @@ def resolve_contextual_interaction(
                 lbl = f"[F] Talk to {near_ow_npc.name}"
                 tc, bc = (232, 240, 255), (34, 42, 58)
             return ContextualInteraction("overworld_npc", lbl, tc, bc, target=near_ow_npc)
+
+    near_cots = getattr(world_data, "is_near_cinder_infirmary", None)
+    if near_cots is not None and near_cots(px, pz):
+        return ContextualInteraction("cinder_infirmary", "[F] Rest at the Camp Infirmary", (196, 244, 214), (28, 48, 38))
 
     near_gate = getattr(world_data, "is_near_cemetery_gate", None)
     if near_gate is not None and near_gate(px, pz):

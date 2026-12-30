@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import random
+from typing import Callable
 from dataclasses import dataclass, field
 
 from assets.magic import SPELL_CATALOG as _SPELL_CATALOG
@@ -145,6 +146,8 @@ class CombatController:
         self.has_weapon_equipped: bool = True
         self.player_inventory = inventory
         self.reaction_rules: tuple[MonsterReactionRule, ...] = reaction_rules
+        # Extra item rolls for a chest at (x, z), set by the game for places with their own economy.
+        self.area_chest_bonus: Callable[[float, float], int] | None = None
         self.max_hp: int = max_hp
         self.hp: int = max_hp
         self.player_stats: CharacterStats = CharacterStats()
@@ -1128,6 +1131,8 @@ class CombatController:
         theme = dungeon_theme or self.active_dungeon_theme
         ld = active_living_dungeons()
         bonus = ld.chest_drop_bonus(theme) if (ld is not None and theme and count is None) else 0
+        if count is None and self.area_chest_bonus is not None:
+            bonus += self.area_chest_bonus(x, z)
         n_drops = max(0, min(6, r.randint(0, 5) + bonus)) if count is None else max(0, int(count))
         spawned: list[WorldItemDrop] = []
         if ld is not None and theme:
@@ -1397,6 +1402,7 @@ class CombatController:
         ground = world.sample_ground_3d if (world is not None and hasattr(type(world), "sample_ground_3d")) else None
         walls = world.resolve_collisions_3d if (world is not None and hasattr(type(world), "resolve_collisions_3d")) else None
         blink_walls = world.resolve_blink_collisions if (world is not None and hasattr(type(world), "resolve_blink_collisions")) else None
+        rise = float(getattr(type(world), "LEAP_RISE", 2.8))  # a zone with taller ledges says so
         best, height = (px, pz), py
         for i in range(1, int(reach / 0.5) + 1):
             x, z = px + dx * i * 0.5, pz + dz * i * 0.5
@@ -1413,7 +1419,7 @@ class CombatController:
                 break
             gy, wet = ground(x, z, height) if ground else world.sample_ground(x, z)
             if leap:
-                if gy - py <= 2.8 and not wet:
+                if gy - py <= rise and not wet:
                     best = (x, z)
             else:
                 if gy - height > 0.72:
@@ -4973,6 +4979,11 @@ class CombatController:
                 if bm.owner_id == m.id:
                     bm.alive = False
             return any_engaged
+        if m.brawl_timer > 0.0:  # busy with a rival or answering the bell; the street-fight module moves it
+            m.brawl_timer = max(0.0, m.brawl_timer - dt)
+            if m.alive and not m.engaged:
+                m.tick_restorative_effects(dt)
+                return any_engaged
         if m.alive and m.engaged:
             any_engaged = True
             if engaged_reactors and self.hp > 0:

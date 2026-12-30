@@ -20,14 +20,18 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from assets.monsters.brimstone_imp import BrimstoneImp
 from assets.monsters.cinder_flagellant import CinderFlagellant
 from assets.monsters.cultist import Cultist
 from assets.monsters.loot_chest import LootChest
 from assets.monsters.plague_scavenger import PlagueScavenger
 from assets.monsters.revenant import Revenant
+from assets.monsters.three_eyed_crow import ThreeEyedCrow
 from assets.monsters.tomb_bosses import _SanctumBoss
 from assets.monsters.wyrd_hound import WyrdHound
 from assets.professions.mining import OreDeposit
+from core.cinder_wards import CULTISTS, FLAGELLANTS, HALDRIN, SCAVENGERS, WardSnapshot
+from core.living_dungeons import INFESTATION_SUFFIX
 
 # --- World bounds & elevation tiers -----------------------------------------------------------------------
 CITY_MIN_X: float = -54.0
@@ -39,7 +43,7 @@ STREET_Y: float = 0.0
 BRIDGE_Y: float = 1.0
 COMMONS_Y: float = 2.0
 BASILICA_Y: float = 3.0
-LOFT_HEIGHT: float = 2.25
+LOFT_HEIGHT: float = 3.6  # a full ground floor below: plainly a second story, reached only by Leap
 CANAL_WATER_Y: float = -1.35
 
 # Entry & exit ritual anchors
@@ -362,6 +366,33 @@ class ReaverKorvath(_SanctumBoss, PlagueScavenger):
         return 24.0
 
 
+class HierophantYsmere(_SanctumBoss, Cultist):
+    """Champion of the Star Cult: a veiled hierophant who opens rifts faster than any of the flock."""
+
+    base_level = 20
+    SUMMON_COOLDOWN = 9.0
+
+    @property
+    def name(self) -> str:
+        return "Hierophant Ysmere"
+
+    @property
+    def max_hp(self) -> int:
+        return 52
+
+    @property
+    def attack_damage(self) -> int:
+        return 5
+
+    @property
+    def sight_range(self) -> float:
+        return 15.0
+
+    @property
+    def leash_range(self) -> float:
+        return 24.0
+
+
 class LordMayorHaldrin(_SanctumBoss, Revenant):
     """Final Boss (Comet Basilica Plaza): The shard-crowned lord of Old Cinderstead."""
 
@@ -396,11 +427,321 @@ class LordMayorHaldrin(_SanctumBoss, Revenant):
         return 0.62
 
 
+class BellMotherAnsgard(_SanctumBoss, CinderFlagellant):
+    """Lord of the Basilica when the Flagellants crown their own: a bell-swinging zealot who never tires."""
+
+    base_level = 22
+
+    @property
+    def name(self) -> str:
+        return "Bell-Mother Ansgard"
+
+    @property
+    def max_hp(self) -> int:
+        return 84
+
+    @property
+    def attack_damage(self) -> int:
+        return 6
+
+    @property
+    def move_speed(self) -> float:
+        return 2.95 * self.enrage_factor
+
+    @property
+    def sight_range(self) -> float:
+        return 16.0
+
+    @property
+    def leash_range(self) -> float:
+        return 26.0
+
+
+class SalvageKingDrosk(_SanctumBoss, PlagueScavenger):
+    """Lord of the Basilica when the Scavengers win it: throws wyrd-bombs faster than you can count them."""
+
+    base_level = 22
+    BOMB_COOLDOWN = 1.5
+
+    @property
+    def name(self) -> str:
+        return "Salvage-King Drosk"
+
+    @property
+    def max_hp(self) -> int:
+        return 72
+
+    @property
+    def attack_damage(self) -> int:
+        return 6
+
+    @property
+    def sight_range(self) -> float:
+        return 16.0
+
+    @property
+    def leash_range(self) -> float:
+        return 26.0
+
+
+class StarVicar(_SanctumBoss, Cultist):
+    """Lord of the Basilica when the Star Cult rises: keeps three fiends at heel."""
+
+    base_level = 22
+    SUMMON_COOLDOWN = 7.5
+    MAX_ACTIVE_DEMONS = 3
+
+    @property
+    def name(self) -> str:
+        return "The Star-Vicar"
+
+    @property
+    def max_hp(self) -> int:
+        return 70
+
+    @property
+    def attack_damage(self) -> int:
+        return 5
+
+    @property
+    def sight_range(self) -> float:
+        return 16.0
+
+    @property
+    def leash_range(self) -> float:
+        return 26.0
+
+
+CHAMPIONS = {
+    FLAGELLANTS: ("cc_boss_vane", MagistrateVane, 18),
+    SCAVENGERS: ("cc_boss_korvath", ReaverKorvath, 20),
+    CULTISTS: ("cc_boss_ysmere", HierophantYsmere, 20),
+}
+LORDS = {
+    HALDRIN: ("cc_boss_haldrin", LordMayorHaldrin),
+    FLAGELLANTS: ("cc_boss_ansgard", BellMotherAnsgard),
+    SCAVENGERS: ("cc_boss_drosk", SalvageKingDrosk),
+    CULTISTS: ("cc_boss_vicar", StarVicar),
+}
+
+# ----------------------------------------------------------------------------------------------------------
+# Garrisons: who stands where depends on which faction holds the ward (`core/cinder_wards.py`)
+# ----------------------------------------------------------------------------------------------------------
+# ward -> posts (x, z, facing, level). The holder's `KITS` fill them in order.
+WARD_POSTS: dict[str, tuple[tuple[float, float, float, int], ...]] = {
+    "tanners_row": (
+        (-4.5, 16.0, 170.0, 14), (3.5, 18.0, -155.0, 14), (-11.0, 24.0, 140.0, 15), (-20.5, 28.0, 90.0, 15),
+        (-6.0, 29.5, 175.0, 16),
+    ),
+    "shambles_alley": ((-34.0, 23.0, 80.0, 16), (-38.0, 27.0, 60.0, 15), (-41.0, 21.5, 80.0, 16)),
+    "weeping_square": ((-9.0, 46.0, 155.0, 16), (12.0, 47.0, -145.0, 16), (-10.5, 55.0, 140.0, 17)),
+    "canal_bridge": ((37.5, 56.0, 180.0, 17), (29.0, 46.0, -90.0, 17)),
+    "apothecary_yard": (
+        (48.0, 72.0, -120.0, 18), (45.5, 80.5, -150.0, 18), (35.0, 78.0, 110.0, 17), (22.0, 77.0, 90.0, 17),
+    ),
+    "bell_commons": ((-10.0, 78.0, 160.0, 18), (-32.0, 75.0, 70.0, 18), (-15.0, 86.0, 165.0, 19)),
+}
+BASILICA_POSTS: tuple[tuple[float, float, float, int], ...] = (
+    (-6.5, 105.0, 165.0, 19), (6.5, 105.0, -165.0, 19), (-14.5, 107.5, 155.0, 20), (14.5, 107.5, -155.0, 20),
+)
+# Ambushers tucked inside the open ruins: (key, ward, x, z, facing, level)
+ALCOVE_POSTS: tuple[tuple[str, str, float, float, float, int], ...] = (
+    ("tenement", "tanners_row", 13.8, 21.0, -90.0, 15),
+    ("cellar", "tanners_row", -30.5, 12.8, 10.0, 15),
+    ("square", "weeping_square", -24.2, 48.5, 90.0, 17),
+    ("shop", "apothecary_yard", 58.6, 75.0, -90.0, 18),
+    ("gatehouse", "bell_commons", -27.5, 95.0, 180.0, 19),
+)
+CHAMPION_POSTS: dict[str, tuple[float, float, float]] = {
+    "tanners_row": (-10.0, 31.8, 180.0),
+    "shambles_alley": (-37.0, 19.5, 90.0),
+    "weeping_square": (2.0, 56.0, 180.0),
+    "canal_bridge": (27.5, 48.5, -90.0),
+    "apothecary_yard": (38.5, 71.0, 180.0),
+    "bell_commons": (-22.0, 84.0, 120.0),
+}
+# Streets two wards share: a rival patrol walks in from the second ward when their holders differ.
+BORDERS: tuple[tuple[str, str, float, float], ...] = (
+    ("tanners_row", "shambles_alley", -24.5, 24.5),
+    ("weeping_square", "tanners_row", -4.0, 38.0),
+    ("canal_bridge", "weeping_square", 25.5, 47.5),
+    ("bell_commons", "weeping_square", -8.0, 71.5),
+    ("apothecary_yard", "bell_commons", 25.0, 74.5),
+)
+MAX_PATROLS: int = 2
+WARD_CENTRES: dict[str, tuple[float, float]] = {
+    "tanners_row": (-9.0, 21.0), "shambles_alley": (-37.0, 23.0), "weeping_square": (9.0, 42.0),
+    "canal_bridge": (28.5, 47.5), "apothecary_yard": (37.0, 80.0), "bell_commons": (-12.0, 82.0),
+}
+GIDEON_SPOTS: dict[str, tuple[float, float]] = {
+    "tanners_row": (-24.0, 31.0), "shambles_alley": (-30.0, 29.8), "weeping_square": (-15.5, 38.0),
+    "canal_bridge": (28.5, 49.6), "apothecary_yard": (31.5, 83.0), "bell_commons": (-38.5, 72.0),
+}
+
+
+def _burgher(label: str):
+    return lambda mid, x, z, y, f, s: MadBurgher(mid, x, z, y=y, label=label, facing_deg=f, seed=s)
+
+
+def _bomber(label: str):
+    return lambda mid, x, z, y, f, s: MaddenedApothecary(mid, x, z, y=y, label=label, facing_deg=f, seed=s)
+
+
+def _hound(mid, x, z, y, f, s):
+    return WyrdHound(mid, x, z, y=y, facing_deg=f, seed=s)
+
+
+def _cultist(mid, x, z, y, f, s):
+    return Cultist(mid, x, z, y=y, facing_deg=f, seed=s)
+
+
+KITS = {
+    FLAGELLANTS: (_burgher("Crazed Burgher"), _burgher("Raving Bell-Zealot"), _burgher("Shard-Touched Watchman")),
+    SCAVENGERS: (_bomber("Plague-Mask Scavenger"), _hound, _bomber("Maddened Apothecary"), _hound),
+    CULTISTS: (_cultist, _burgher("Chalk Thrall")),
+    # Haldrin's own court is a mix of the city's broken and its cult.
+    HALDRIN: (_burgher("Shard-Sworn Zealot"), _burgher("Shard-Sworn Zealot"), _cultist, _cultist),
+}
+
+
+def _infested_wards(snap: WardSnapshot) -> dict[str, int]:
+    """ward -> extra bodies: one in two wards while the city is stirring, two everywhere once it is infested."""
+    import zlib
+
+    if snap.infestation != 1:
+        return {w: 2 if snap.infestation > 1 else 0 for w in WARD_POSTS}
+    stirred = sorted(WARD_POSTS, key=lambda w: zlib.crc32(f"infest|{w}|{snap.reign}".encode()))[:2]
+    return {w: int(w in stirred) for w in WARD_POSTS}
+
+
+AMBUSHERS = {
+    FLAGELLANTS: _burgher("Cellar Lurker"), SCAVENGERS: _bomber("Alley Bomber"), CULTISTS: _burgher("Hooded Lurker"),
+}
+
+# id, x, z, locked, seed, ward ("" = nobody's)
+CHEST_SPECS: tuple[tuple[str, float, float, bool, int, str], ...] = (
+    ("cc_chest_shambles", -43.5, 24.0, False, 4601, "shambles_alley"),
+    ("cc_chest_square", 20.5, 58.0, True, 4602, "weeping_square"),
+    ("cc_chest_apothecary", 52.5, 82.0, False, 4603, "apothecary_yard"),
+    ("cc_chest_belfry", -38.5, 86.0, True, 4604, "bell_commons"),
+    ("cc_chest_basilica", 0.0, 115.2, False, 4605, ""),
+    # Second-story ruined-house chests: reached only by Leap
+    ("cc_chest_loft_south", -17.8, -1.5, False, 4611, "tanners_row"),
+    ("cc_chest_loft_shambles", -37.0, 36.8, False, 4612, "shambles_alley"),
+    ("cc_chest_loft_apothecary", 42.0, 90.4, True, 4613, "apothecary_yard"),
+)
+SEWER_CHEST = ("cc_chest_sewer", 52.5, 28.5, True, 4621, "")
+# Extra rolls (or fewer) in a ward's chests: scavengers hoard, flagellants burn worldly goods.
+CHEST_BONUS: dict[str, int] = {FLAGELLANTS: -1, SCAVENGERS: 2, CULTISTS: 1}
+
+ORE_SPECS: tuple[tuple[str, float, float, float, float], ...] = (
+    ("cc_wyrd_1", -42.0, 18.5, 1.12, 24.0),
+    ("cc_wyrd_2", 51.0, 68.5, 1.15, -38.0),
+)
+_BASE_ORE_IDS = frozenset(o[0] for o in ORE_SPECS)  # their rock bases are already in OBSTACLES
+_UNBUILT = object()
+TIDE_ORE_SPECS: dict[str, tuple[tuple[str, float, float, float, float], ...]] = {
+    "low": (("cc_wyrd_bed_1", 58.6, 55.0, 1.20, 15.0), ("cc_wyrd_bed_2", 47.0, 31.0, 1.22, -20.0)),
+    "high": (("cc_wyrd_high_1", 18.5, 38.5, 1.10, 40.0), ("cc_wyrd_high_2", -36.5, 78.5, 1.14, -12.0)),
+}
+
+# --- the comet's tide ---------------------------------------------------------------------------------------
+CANAL_BED_Y: float = -1.25
+SEWER: str = "wyrd_sewer"
+# Low tide: a stair down from the Apothecary's Yard, the dry canal bed, and the old sewer beyond it.
+LOW_TIDE_RECTS: tuple[CityWalkRect, ...] = (
+    CityWalkRect(SEWER, 46.0, 51.0, 59.5, 66.0, STREET_Y, CANAL_BED_Y, "z", 65.5, 60.0),
+    CityWalkRect(SEWER, 44.6, 61.0, 51.6, 60.5, CANAL_BED_Y),
+    CityWalkRect(SEWER, 50.0, 54.6, 40.0, 52.6, CANAL_BED_Y),
+    CityWalkRect(SEWER, 45.0, 60.0, 26.0, 41.0, CANAL_BED_Y),
+)
+# --- faction dressing ---------------------------------------------------------------------------------------
+# ward -> prop anchors (x, z, yaw toward the street), kept to the edges so every lane stays open.
+DRESS_SPOTS: dict[str, tuple[tuple[float, float, float], ...]] = {
+    "tanners_row": ((-26.8, 33.8, 135.0), (-20.0, 11.4, 0.0), (8.7, 33.6, -135.0), (8.6, 12.0, -45.0)),
+    "shambles_alley": ((-44.7, 30.8, 135.0), (-32.0, 17.2, 0.0), (-36.5, 17.2, 0.0)),
+    "weeping_square": ((-18.7, 35.6, 45.0), (22.6, 36.0, -45.0), (-18.7, 60.5, 135.0), (14.5, 60.8, 180.0)),
+    "canal_bridge": ((24.3, 50.0, 90.0), (31.5, 50.0, 180.0)),
+    "apothecary_yard": ((29.4, 84.8, 135.0), (54.8, 66.4, -45.0), (29.4, 66.4, 45.0), (55.0, 84.8, -135.0)),
+    "bell_commons": ((-40.7, 69.4, 45.0), (-40.7, 90.8, 135.0), (8.7, 69.4, -45.0), (8.4, 90.6, -135.0), (-18.0, 90.8, 180.0)),
+    "cathedral_plaza": ((-22.5, 98.6, 45.0), (22.5, 98.6, -45.0), (-22.5, 118.4, 135.0), (22.5, 118.4, -135.0)),
+}
+# ward -> flat ground litter (x, z, yaw) in the open street: a hint of who rules it. Keep it few, or the streets look
+# littered; and no painted or glowing symbols, which read as interface marks rather than as part of the city.
+DECAL_SPOTS: dict[str, tuple[tuple[float, float, float], ...]] = {
+    "tanners_row": ((-8.0, 21.0, 10.0), (4.5, 28.5, 35.0)),
+    "shambles_alley": ((-33.5, 26.5, 15.0),),
+    "weeping_square": ((-12.0, 51.5, -30.0), (12.5, 53.5, 60.0)),
+    "canal_bridge": (),
+    "apothecary_yard": ((36.0, 73.0, 0.0),),
+    "bell_commons": ((-8.0, 74.0, 0.0), (-32.0, 72.5, -25.0)),
+    "cathedral_plaza": ((-14.5, 106.0, 45.0), (14.5, 106.0, -45.0)),
+}
+# Iron cellar grates by the walls (x, z): embers under the houses, and the smoke that seeps up through the bars.
+GRATE_SPOTS: tuple[tuple[float, float], ...] = (
+    (-10.6, 7.4), (10.4, 5.0), (-26.4, 27.5), (7.4, 33.2), (-44.6, 19.0), (-18.4, 38.0), (22.4, 53.5), (-18.4, 58.5),
+    (31.4, 66.8), (54.4, 82.5), (-40.4, 82.0), (8.4, 88.0), (-15.0, 90.4),
+)
+DECALS: dict[str, tuple[str, ...]] = {
+    FLAGELLANTS: ("candle_vigil", "penitent_tracks"), SCAVENGERS: ("salvage_mat", "cart_ruts", "spilled_sack"),
+}
+
+# ward -> one line strung overhead (x0, z0, x1, z1, height above street). They run along the sides and far (north) edges:
+# the camera looks north and down, so a line across the middle of a street would hide the player.
+DRESS_LINES: dict[str, tuple[float, float, float, float, float]] = {
+    "tanners_row": (-27.6, 15.0, -27.6, 33.5, 4.7),
+    "shambles_alley": (-45.2, 16.4, -45.2, 31.6, 4.8),
+    "weeping_square": (-19.4, 61.6, 23.6, 61.6, 4.6),
+    "canal_bridge": (32.2, 61.6, 43.8, 61.6, 4.2),
+    "apothecary_yard": (28.4, 85.4, 55.6, 85.4, 4.6),
+    "bell_commons": (-41.6, 91.6, 9.6, 91.6, 4.8),
+}
+# faction -> (prop kinds in anchor order, half-size of each on the ground; 0 = flat, walk over it)
+DRESS_KITS: dict[str, tuple[tuple[str, float], ...]] = {
+    FLAGELLANTS: (("bell_frame", 0.75), ("pyre", 0.80), ("ash_banner", 0.30)),
+    SCAVENGERS: (("salvage_heap", 0.85), ("tarp_leanto", 0.85), ("crate_stack", 0.65)),
+    CULTISTS: (("rift", 0.60), ("censer_stand", 0.35)),
+    HALDRIN: (("shard_banner", 0.30), ("shard_banner", 0.30)),
+}
+
+
+@dataclass(frozen=True)
+class DressProp:
+    kind: str
+    faction: str
+    x: float
+    y: float
+    z: float
+    yaw: float
+    half: float
+
+
+# Waypoints for anyone who has to cross the city (bell calls): straight lines between linked points are
+# walkable. South Gate stays out of it: its gate may be shut.
+ROUTE_NODES: tuple[tuple[float, float], ...] = (
+    (-10.0, 24.0), (-27.5, 26.5), (-38.0, 24.0), (-5.0, 35.5), (-10.0, 42.0), (-10.0, 58.0),      # 0-5
+    (15.0, 47.0), (28.5, 47.5), (38.0, 48.5), (38.0, 64.5), (38.0, 72.0), (26.0, 78.5),           # 6-11
+    (8.0, 77.0), (-8.0, 62.5), (-8.0, 70.5), (-12.0, 80.0), (-31.0, 85.5), (0.0, 89.5),           # 12-17
+    (0.0, 99.0), (0.0, 104.5), (-10.0, 50.0),                                                     # 18-20
+)
+ROUTE_LINKS: tuple[tuple[int, int], ...] = (
+    (0, 1), (1, 2), (0, 3), (3, 4), (4, 20), (20, 5), (3, 6), (6, 7), (7, 8), (8, 9), (9, 10), (10, 11), (11, 12),
+    (12, 15), (5, 13), (13, 14), (14, 15), (12, 14), (15, 16), (15, 17), (12, 17), (17, 18), (18, 19),
+)
+BELL_POS: tuple[float, float] = (-26.2, 79.8)
+
+
 # ----------------------------------------------------------------------------------------------------------
 # CinderCityWorldData
 # ----------------------------------------------------------------------------------------------------------
 class CinderCityWorldData:
-    """Continuous outdoor Cursed City dungeon: walkable street union, spatial obstacle grid, enemies & fog-of-war."""
+    """Continuous outdoor Cursed City dungeon: walkable street union, spatial obstacle grid, enemies & fog-of-war.
+
+    What stands in it comes from a `WardSnapshot`. Everything spawned carries a `ward_group`; `configure` rebuilds only
+    the groups whose part of the snapshot changed, so a ward you cleared stays clear until somebody else takes it.
+    """
+
+    LEAP_RISE: float = LOFT_HEIGHT + 0.2  # how high a Leap climbs here: enough for the lofts
 
     def __init__(self) -> None:
         self.name: str = "Old Cinderstead — The Cursed Ward"
@@ -411,9 +752,15 @@ class CinderCityWorldData:
         self.explored_cells: set[tuple[int, int]] = set()
         self.discovered_districts: set[str] = set()
         self.south_gate_open: bool = False
+        self.snapshot: WardSnapshot = WardSnapshot()
+        self.dressing: tuple[DressProp, ...] = ()
+        self.gideon_npc = None
+        self.bell_state: str = "broken"  # "broken" | "ready" | "humming" (kept current by `core/cinder_life.py`)
+        self.wyrd_sight: bool = False    # the player's Wyrdstone answers the veins: they show through the fog
+        self._group_sigs: dict[str, object] = {}
+        self.cleared_stretches: set[str] = set()  # wards (and "basilica") the player emptied since they last filled
         self._obs_cell_size: float = 12.0
         self._obs_grid: dict[tuple[int, int], list[tuple[float, float, float, float, float]]] = {}
-        self._build_obstacle_grid()
         self.populate()
 
     def _build_obstacle_grid(self) -> None:
@@ -430,119 +777,328 @@ class CinderCityWorldData:
                     grid.setdefault((gx, gz), []).append(obs)
         self._obs_grid = grid
 
-    def populate(self) -> None:
-        """Spawn (or reset) all cursed residents, mini-bosses, final boss, chests, and Wyrdstone veins."""
-        self.monsters.clear()
-        self.ore_deposits.clear()
+    # ---- building from the war's snapshot ------------------------------------------------------------------
+    def populate(self, snapshot: WardSnapshot | None = None) -> None:
+        """Start a fresh run: rebuild every group from `snapshot` (default: the current one) and forget the map."""
+        self.monsters[:] = [m for m in self.monsters if m.is_player_ally]
         self.explored_cells.clear()
         self.discovered_districts.clear()
         self.south_gate_open = False
-
-        def _gy(x: float, z: float) -> float:
-            return self.sample_ground(x, z)[0]
-
-        spawns = [
-            # Pocket 1->2 threshold: feral pack prowling past South Gate
-            WyrdHound("cc_hound_1", -4.5, 16.0, y=_gy(-4.5, 16.0), facing_deg=170.0, seed=4101),
-            WyrdHound("cc_hound_2", 3.5, 18.0, y=_gy(3.5, 18.0), facing_deg=-155.0, seed=4102),
-            # Pocket 2: Tanner's Row & The Shambles
-            MadBurgher("cc_burgher_1", -11.0, 24.0, y=_gy(-11.0, 24.0), label="Crazed Burgher", facing_deg=140.0, seed=4111),
-            MadBurgher("cc_burgher_2", -20.5, 28.0, y=_gy(-20.5, 28.0), label="Raving Bell-Zealot", facing_deg=90.0, seed=4112),
-            Cultist("cc_cultist_1", -6.0, 29.5, y=_gy(-6.0, 29.5), facing_deg=175.0, seed=4115),
-            MaddenedApothecary("cc_apoth_1", -34.0, 23.0, y=_gy(-34.0, 23.0), label="Shambles Scavenger", facing_deg=80.0, seed=4113),
-            WyrdHound("cc_hound_3", -38.0, 27.0, y=_gy(-38.0, 27.0), facing_deg=60.0, seed=4114),
-            # Pocket 3: The Weeping Square (Mini-Boss #1 + zealot retinue)
-            MagistrateVane("cc_boss_vane", 2.0, 56.0, y=_gy(2.0, 56.0), facing_deg=180.0, seed=4201),
-            MadBurgher("cc_burgher_3", -9.0, 46.0, y=_gy(-9.0, 46.0), label="Crazed Burgher", facing_deg=155.0, seed=4202),
-            MadBurgher("cc_burgher_4", 12.0, 47.0, y=_gy(12.0, 47.0), label="Shard-Touched Watchman", facing_deg=-145.0, seed=4203),
-            Cultist("cc_cultist_2", -10.5, 55.0, y=_gy(-10.5, 55.0), facing_deg=140.0, seed=4204),
-            # Pocket 4: Wyrd-Canal Causeway & Apothecary's Yard
-            MaddenedApothecary("cc_apoth_2", 37.5, 56.0, y=_gy(37.5, 56.0), label="Canal Scavenger", facing_deg=180.0, seed=4301),
-            MaddenedApothecary("cc_apoth_3", 48.0, 72.0, y=_gy(48.0, 72.0), label="Maddened Apothecary", facing_deg=-120.0, seed=4302),
-            Cultist("cc_cultist_3", 45.5, 80.5, y=_gy(45.5, 80.5), facing_deg=-150.0, seed=4305),
-            WyrdHound("cc_hound_4", 35.0, 78.0, y=_gy(35.0, 78.0), facing_deg=110.0, seed=4303),
-            MadBurgher("cc_burgher_5", 22.0, 77.0, y=_gy(22.0, 77.0), label="Raving Bell-Zealot", facing_deg=90.0, seed=4304),
-            # Pocket 5: Bell-Tower Commons (Mini-Boss #2 + watchmen)
-            ReaverKorvath("cc_boss_korvath", -22.0, 84.0, y=_gy(-22.0, 84.0), facing_deg=120.0, seed=4401),
-            MadBurgher("cc_burgher_6", -10.0, 78.0, y=_gy(-10.0, 78.0), label="Shard-Touched Watchman", facing_deg=160.0, seed=4402),
-            MadBurgher("cc_burgher_7", -32.0, 75.0, y=_gy(-32.0, 75.0), label="Raving Bell-Zealot", facing_deg=70.0, seed=4403),
-            Cultist("cc_cultist_4", -15.0, 86.0, y=_gy(-15.0, 86.0), facing_deg=165.0, seed=4404),
-            # Pocket 6: Comet Basilica Plaza (Final Boss + fanatical honor guard)
-            LordMayorHaldrin("cc_boss_haldrin", 0.0, 107.5, y=_gy(0.0, 107.5), facing_deg=180.0, seed=4501),
-            MadBurgher("cc_guard_1", -6.5, 105.0, y=_gy(-6.5, 105.0), label="Shard-Sworn Zealot", facing_deg=165.0, seed=4502),
-            MadBurgher("cc_guard_2", 6.5, 105.0, y=_gy(6.5, 105.0), label="Shard-Sworn Zealot", facing_deg=-165.0, seed=4503),
-            Cultist("cc_cultist_5", -14.5, 107.5, y=_gy(-14.5, 107.5), facing_deg=155.0, seed=4504),
-            Cultist("cc_cultist_6", 14.5, 107.5, y=_gy(14.5, 107.5), facing_deg=-155.0, seed=4505),
-            # Hidden Alcove Ambushes (tucked inside gutted doorways & smoldering ruined houses)
-            MadBurgher("cc_alcove_tenement", 13.8, 21.0, y=_gy(13.8, 21.0), label="Cellar Lurker", facing_deg=-90.0, seed=4551),
-            WyrdHound("cc_alcove_cellar", -30.5, 12.8, y=_gy(-30.5, 12.8), facing_deg=10.0, seed=4552),
-            MaddenedApothecary("cc_alcove_square", -24.2, 48.5, y=_gy(-24.2, 48.5), label="Alley Bomber", facing_deg=90.0, seed=4553),
-            MadBurgher("cc_alcove_shop", 58.6, 75.0, y=_gy(58.6, 75.0), label="Charred Shopkeep", facing_deg=-90.0, seed=4554),
-            MaddenedApothecary("cc_alcove_gatehouse", -27.5, 95.0, y=_gy(-27.5, 95.0), label="Belfry Fanatic", facing_deg=180.0, seed=4555),
-        ]
-        # Tune levels cleanly along the progression curve (Lv 14 -> 22)
-        level_map = {
-            "cc_hound_1": 14, "cc_hound_2": 14,
-            "cc_burgher_1": 15, "cc_burgher_2": 15, "cc_cultist_1": 16, "cc_apoth_1": 16, "cc_hound_3": 15,
-            "cc_boss_vane": 18, "cc_burgher_3": 16, "cc_burgher_4": 16, "cc_cultist_2": 17,
-            "cc_apoth_2": 17, "cc_apoth_3": 18, "cc_cultist_3": 18, "cc_hound_4": 17, "cc_burgher_5": 17,
-            "cc_boss_korvath": 20, "cc_burgher_6": 18, "cc_burgher_7": 18, "cc_cultist_4": 19,
-            "cc_boss_haldrin": 22, "cc_guard_1": 19, "cc_guard_2": 19, "cc_cultist_5": 20, "cc_cultist_6": 20,
-            "cc_alcove_tenement": 15, "cc_alcove_cellar": 15,
-            "cc_alcove_square": 17, "cc_alcove_shop": 18, "cc_alcove_gatehouse": 19,
-        }
-        for m in spawns:
-            lvl = level_map.get(m.id)
-            if lvl is not None and hasattr(m, "set_level"):
-                m.set_level(lvl)
-            self.monsters.append(m)
-
-        # Loot Chests tucked in side alleys, mini-boss plazas, Grand Vault, and 2nd-story Leap lofts
-        chest_specs = (
-            ("cc_chest_shambles", -43.5, 24.0, False, 4601),
-            ("cc_chest_square", 20.5, 58.0, True, 4602),
-            ("cc_chest_apothecary", 52.5, 82.0, False, 4603),
-            ("cc_chest_belfry", -38.5, 86.0, True, 4604),
-            ("cc_chest_basilica", 0.0, 115.2, False, 4605),
-            # Second-story ruined-house chests requiring Leap to reach
-            ("cc_chest_loft_south", -17.8, -1.5, False, 4611),
-            ("cc_chest_loft_shambles", -37.0, 36.8, False, 4612),
-            ("cc_chest_loft_apothecary", 42.0, 90.4, True, 4613),
-        )
-        for cid, cx, cz, locked, cseed in chest_specs:
-            self.monsters.append(
-                LootChest(
-                    monster_id=cid,
-                    x=cx,
-                    z=cz,
-                    y=_gy(cx, cz),
-                    facing_deg=180.0,
-                    seed=cseed,
-                    is_locked=locked,
-                )
-            )
-
-        # Wyrdstone ore veins in the Shambles & Apothecary Yard
-        ore_specs = (
-            ("cc_wyrd_1", "wyrdstone", "cinderstead", -42.0, 18.5, 1.12, 24.0),
-            ("cc_wyrd_2", "wyrdstone", "cinderstead", 51.0, 68.5, 1.15, -38.0),
-        )
-        for dep_id, dep_type, biome_id, ox, oz, sc, yaw in ore_specs:
-            self.ore_deposits.append(
-                OreDeposit(
-                    id=dep_id,
-                    deposit_type=dep_type,
-                    biome=biome_id,
-                    x=ox,
-                    y=_gy(ox, oz),
-                    z=oz,
-                    scale=sc,
-                    rot_deg=yaw,
-                )
-            )
-
+        self._group_sigs = {}
+        self.cleared_stretches.clear()
+        self._apply(snapshot if snapshot is not None else self.snapshot)
         # Reveal starting South Gate landing area immediately
         self.reveal_around(*CITY_ENTRY_SPAWN[:2])
+
+    def configure(self, snapshot: WardSnapshot) -> bool:
+        """Bring the city up to date on entry. A new reign is a fresh run; otherwise only what changed is rebuilt.
+
+        Returns True when anything changed.
+        """
+        if snapshot.reign != self.snapshot.reign:
+            self.populate(snapshot)
+            return True
+        # Strays of the last visit: fallen bodies, demons without a master, hounds that caught a scent.
+        self.monsters[:] = [m for m in self.monsters if m.is_player_ally or getattr(m, "ward_group", "")]
+        return self._apply(snapshot)
+
+    def _group_specs(self, snap: WardSnapshot) -> dict[str, tuple[object, object]]:
+        """group -> (signature, builder). A group is rebuilt when its signature differs from the one it stands on."""
+        out: dict[str, tuple[object, object]] = {}
+        extra = _infested_wards(snap)
+        for ward in WARD_POSTS:
+            holder = snap.holders[ward]
+            out[f"ward:{ward}"] = (
+                (holder, snap.flips.get(ward, 0)), lambda w=ward, h=holder: self._spawn_ward(w, h)
+            )
+            out[f"infested:{ward}"] = (
+                (extra[ward], holder, snap.flips.get(ward, 0)),
+                lambda w=ward, h=holder: self._spawn_infested(w, h, extra[w]),
+            )
+        for fac in CHAMPIONS:
+            seat = snap.champions.get(fac, "")
+            out[f"champion:{fac}"] = (
+                (seat, snap.champion_serial.get(fac, 0)), lambda f=fac, w=seat: self._spawn_champion(f, w)
+            )
+        out["lord"] = ((snap.lord, snap.reign), lambda: self._spawn_lord(snap.lord))
+        out["basilica"] = (snap.reign, lambda: self._spawn_basilica(snap.lord))
+        out["patrols"] = (
+            tuple(sorted((w, h, snap.flips.get(w, 0)) for w, h in snap.holders.items())),
+            lambda: self._spawn_patrols(snap),
+        )
+        out["omen"] = ((snap.omen, snap.omen_serial if snap.omen else 0), lambda: self._spawn_omen(snap))
+        out["tide"] = ((snap.tide, snap.tide_serial), lambda: self._spawn_tide(snap))
+        out["gideon"] = ((snap.gideon, snap.gideon_serial if snap.gideon else 0), lambda: self._spawn_gideon(snap))
+        return out
+
+    def _apply(self, snap: WardSnapshot) -> bool:
+        first = not self._group_sigs
+        old_tide = self.snapshot.tide
+        self.snapshot = snap
+        if first or snap.tide != old_tide or not self.dressing:
+            self.walk_rects = LOW_TIDE_RECTS + WALK_RECTS if snap.tide == "low" else WALK_RECTS
+        self._sync_ore(snap, first)
+        self.dressing = self._layout_dressing(snap)
+        self.obstacles = OBSTACLES + tuple(
+            (p.x - p.half, p.x + p.half, p.z - p.half, p.z + p.half, p.y) for p in self.dressing if p.half > 0.0
+        ) + tuple(
+            (d.x - 0.65, d.x + 0.65, d.z - 0.65, d.z + 0.65, d.y) for d in self.ore_deposits if d.id not in _BASE_ORE_IDS
+        )
+        self._build_obstacle_grid()
+        changed = first
+        for group, (sig, build) in self._group_specs(snap).items():
+            if self._group_sigs.get(group, _UNBUILT) == sig:
+                continue
+            self._group_sigs[group] = sig
+            changed = True
+            self.monsters[:] = [m for m in self.monsters if getattr(m, "ward_group", "") != group]
+            for m in build():
+                m.ward_group = group
+                self.monsters.append(m)
+                self.cleared_stretches.discard(self.stretch_of(m))
+        return changed
+
+    def _gy(self, x: float, z: float) -> float:
+        return self.sample_ground(x, z)[0]
+
+    def _post(self, make, mid: str, x: float, z: float, facing: float, level: int, faction: str):
+        import zlib
+
+        m = make(mid, x, z, self._gy(x, z), facing, 4000 + zlib.crc32(mid.encode("utf-8")) % 5000)
+        m.set_level(level)
+        m.ward_faction = faction
+        return m
+
+    def _spawn_ward(self, ward: str, holder: str) -> list:
+        kit, tag, out = KITS[holder], holder[:4], []
+        for i, (x, z, facing, level) in enumerate(WARD_POSTS[ward]):
+            out.append(self._post(kit[i % len(kit)], f"cc_{ward}_{tag}_{i}", x, z, facing, level, holder))
+        for key, w, x, z, facing, level in ALCOVE_POSTS:
+            if w == ward:
+                out.append(self._post(AMBUSHERS[holder], f"cc_alcove_{key}_{tag}", x, z, facing, level, holder))
+        for cid, x, z, locked, seed, w in CHEST_SPECS:
+            if w == ward:
+                out.append(self._chest(cid, x, z, locked or holder == CULTISTS, seed))
+        return out
+
+    def _spawn_infested(self, ward: str, holder: str, count: int) -> list:
+        """`count` extra bodies for the ward's holder, on clear ground near the ordinary posts."""
+        import zlib
+
+        posts, kit, out = WARD_POSTS[ward], KITS[holder], []
+        taken = [(p[0], p[1]) for p in posts] + [(a[2], a[3]) for a in ALCOVE_POSTS]
+        taken += [(c[1], c[2]) for c in CHEST_SPECS] + [(b[2], b[3]) for b in BORDERS]
+        taken += [CHAMPION_POSTS[ward][:2], GIDEON_SPOTS[ward], WARD_CENTRES[ward], BELL_POS]
+        for i in range(count):
+            px, pz, facing, level = posts[(i * 2 + 1) % len(posts)]
+            turn = zlib.crc32(f"{ward}|{i}".encode()) % 12
+            for step in range(36):
+                ang, rad = math.tau * ((turn + step) % 12) / 12.0, 2.0 + 0.8 * (step // 12)
+                x, z = px + math.cos(ang) * rad, pz + math.sin(ang) * rad
+                if (
+                    self.district_at(x, z) == ward
+                    and abs(self._gy(x, z) - self._gy(px, pz)) < 0.05
+                    and math.dist(self.resolve_collisions(x, z, player_radius=0.6), (x, z)) < 1e-3
+                    and all(math.dist((x, z), t) >= 1.4 for t in taken)
+                ):
+                    out.append(self._post(
+                        kit[(i + 1) % len(kit)], f"cc_{ward}_{holder[:4]}_{i}{INFESTATION_SUFFIX}",
+                        round(x, 2), round(z, 2), facing, level, holder,
+                    ))
+                    taken.append((x, z))
+                    break
+        return out
+
+    @staticmethod
+    def stretch_of(m) -> str:
+        """The ward (or "basilica") whose clearing `m` stands in the way of; "" for patrols, champions and passers-by."""
+        group = getattr(m, "ward_group", "")
+        if group in ("basilica", "lord"):
+            return "basilica"
+        kind, _, ward = group.partition(":")
+        return ward if kind in ("ward", "infested") else ""
+
+    def _chest(self, cid: str, x: float, z: float, locked: bool, seed: int) -> LootChest:
+        return LootChest(monster_id=cid, x=x, z=z, y=self._gy(x, z), facing_deg=180.0, seed=seed, is_locked=locked)
+
+    def _spawn_champion(self, faction: str, ward: str) -> list:
+        if not ward:
+            return []
+        mid, cls, level = CHAMPIONS[faction]
+        x, z, facing = CHAMPION_POSTS[ward]
+        boss = cls(mid, x, z, y=self._gy(x, z), facing_deg=facing, seed=4201)
+        boss.set_level(level)
+        boss.ward_faction, boss.ward_rank = faction, "champion"
+        return [boss]
+
+    def _spawn_lord(self, lord: str) -> list:
+        if not lord:
+            return []
+        mid, cls = LORDS[lord]
+        boss = cls(mid, 0.0, 107.5, y=self._gy(0.0, 107.5), facing_deg=180.0, seed=4501)
+        boss.set_level(22)
+        boss.ward_faction, boss.ward_rank = lord, "lord"
+        return [boss]
+
+    def _spawn_basilica(self, lord: str) -> list:
+        kit, tag = KITS[lord or HALDRIN], (lord or "empty")[:4]
+        out = [
+            self._post(kit[i % len(kit)], f"cc_guard_{tag}_{i}", x, z, facing, level, lord)
+            for i, (x, z, facing, level) in enumerate(BASILICA_POSTS)
+        ]
+        cid, x, z, locked, seed, _w = next(c for c in CHEST_SPECS if not c[5])
+        return out + [self._chest(cid, x, z, locked, seed)]
+
+    def _spawn_patrols(self, snap: WardSnapshot) -> list:
+        """Two rivals just inside a neighbour's ward, on up to `MAX_PATROLS` contested borders."""
+        import zlib
+
+        hot = [b for b in BORDERS if snap.holders[b[0]] != snap.holders[b[1]]]
+        salt = sum(snap.flips.values())
+        hot.sort(key=lambda b: zlib.crc32(f"{b[0]}|{b[1]}|{salt}".encode("utf-8")))
+        out = []
+        for inside, home, x, z in hot[:MAX_PATROLS]:
+            fac = snap.holders[home]
+            for i, dx in enumerate((-0.9, 0.9)):
+                kit = KITS[fac]
+                out.append(self._post(kit[i % len(kit)], f"cc_patrol_{inside}_{fac[:4]}_{i}", x + dx, z, 0.0, 16, fac))
+        return out
+
+    def _spawn_omen(self, snap: WardSnapshot) -> list:
+        """Crows over the ward about to be attacked, and the challenger's scouts already inside it."""
+        if snap.omen is None:
+            return []
+        ward, by = snap.omen
+        cx, cz = WARD_CENTRES[ward]
+        out = []
+        for i in range(6):
+            a = i * math.tau / 6.0
+            x, z = self.resolve_collisions(cx + math.cos(a) * 2.6, cz + math.sin(a) * 2.6, player_radius=0.3)
+            out.append(ThreeEyedCrow(f"cc_omen_crow_{i}", x, z, y=self._gy(x, z), facing_deg=i * 60.0, seed=4700 + i))
+        kit = KITS[by]
+        for i, (dx, dz) in enumerate(((-1.6, 0.0), (1.6, 0.0))):
+            x, z = self.resolve_collisions(cx + dx, cz + dz, player_radius=0.5)
+            out.append(self._post(kit[i % len(kit)], f"cc_omen_{ward}_{by[:4]}_{i}", x, z, 0.0, 17, by))
+        return out
+
+    def _spawn_tide(self, snap: WardSnapshot) -> list:
+        """Low: hounds denning in the sewer round a forgotten strongbox. High: fiends loose wherever the cult rules."""
+        if snap.tide == "low":
+            cid, x, z, locked, seed, _w = SEWER_CHEST
+            return [self._chest(cid, x, z, locked, seed)] + [
+                self._post(_hound, f"cc_sewer_hound_{i}", hx, hz, f, 17, "")
+                for i, (hx, hz, f) in enumerate(((49.5, 33.0, 0.0), (55.5, 34.5, -30.0), (52.0, 46.5, 0.0)))
+            ]
+        if snap.tide != "high":
+            return []
+        out = []
+        for ward in WARD_POSTS:
+            if snap.holders[ward] != CULTISTS:
+                continue
+            cx, cz = WARD_CENTRES[ward]
+            x, z = self.resolve_collisions(cx + 1.2, cz + 1.2, player_radius=0.5)
+            out.append(self._post(
+                lambda mid, x, z, y, f, s: BrimstoneImp(mid, x, z, y=y, facing_deg=f, seed=s),
+                f"cc_tide_imp_{ward}", x, z, 0.0, 17, CULTISTS,
+            ))
+        return out
+
+    def _spawn_gideon(self, snap: WardSnapshot) -> list:
+        """wyrd_gideon's camp, or wyrd_gideon backed into a corner by the ward's holders."""
+        self.gideon_npc = None
+        if snap.gideon is None:
+            return []
+        from assets.npcs.townsfolk import make_city_gideon
+
+        ward, kind = snap.gideon
+        x, z = GIDEON_SPOTS[ward]
+        self.gideon_npc = make_city_gideon(x, self._gy(x, z), z, trouble=(kind == "trouble"))
+        if kind != "trouble":
+            return []
+        holder = snap.holders[ward]
+        kit = KITS[holder]
+        out = []
+        for i, a in enumerate((0.4, 2.2)):
+            gx, gz = self.resolve_collisions(x + math.cos(a) * 2.4, z - abs(math.sin(a)) * 2.4, player_radius=0.5)
+            out.append(self._post(kit[i % len(kit)], f"cc_gideon_foe_{holder[:4]}_{i}", gx, gz, 0.0, 16, holder))
+        return out
+
+    def gideon_threatened(self) -> bool:
+        """True while anyone who cornered Gideon is still standing."""
+        return any(m.alive and getattr(m, "ward_group", "") == "gideon" for m in self.monsters)
+
+    def is_near_gideon(self, px: float, pz: float, radius: float = 2.8) -> bool:
+        npc = self.gideon_npc
+        return npc is not None and math.hypot(px - npc.x, pz - npc.z) <= radius
+
+    def _sync_ore(self, snap: WardSnapshot, first: bool) -> None:
+        """The two old veins always, plus whatever the tide lays bare. A vein that stays keeps its regrowth timer."""
+        wanted = ORE_SPECS + TIDE_ORE_SPECS.get(snap.tide, ())
+        keep = {} if first else {d.id: d for d in self.ore_deposits}
+        self.ore_deposits[:] = [
+            keep.get(oid) or OreDeposit(
+                id=oid, deposit_type="wyrdstone", biome="cinderstead", x=x, y=self._gy(x, z), z=z, scale=sc, rot_deg=yaw,
+            )
+            for oid, x, z, sc, yaw in wanted
+        ]
+
+    def _layout_dressing(self, snap: WardSnapshot) -> tuple[DressProp, ...]:
+        out = []
+        decal = 0  # runs on across districts, so markings close together never match
+        for ward, spots in DRESS_SPOTS.items():
+            fac = snap.holders.get(ward, snap.lord if ward == "cathedral_plaza" else "")
+            kit = DRESS_KITS.get(fac)
+            if kit is None:
+                continue
+            for i, (x, z, yaw) in enumerate(spots):
+                kind, half = kit[i % len(kit)]
+                out.append(DressProp(kind, fac, x, self._gy(x, z), z, yaw, half))
+            for x, z, yaw in DECAL_SPOTS[ward]:
+                kinds = DECALS.get(fac)
+                if not kinds:
+                    break
+                out.append(DressProp(kinds[decal % len(kinds)], fac, x, self._gy(x, z), z, yaw, 0.0))
+                decal += 1
+        out.extend(DressProp("cellar_grate", "", x, self._gy(x, z), z, 0.0, 0.0) for x, z in GRATE_SPOTS)
+        return tuple(out)
+
+    def chest_bonus_at(self, x: float, z: float) -> int:
+        """Extra item rolls for a chest here: how much its ward's holders like to hoard (the sewer is always rich)."""
+        did = self.district_at(x, z)
+        if did == SEWER:
+            return 2
+        return CHEST_BONUS.get(self.snapshot.holders.get("tanners_row" if did == "south_gate" else did, ""), 0)
+
+    def route(self, x: float, z: float, tx: float, tz: float) -> list[tuple[float, float]]:
+        """Waypoints from `(x, z)` to `(tx, tz)` along `ROUTE_LINKS`, ending at the goal itself."""
+        import heapq
+
+        def near(px: float, pz: float) -> int:
+            return min(range(len(ROUTE_NODES)), key=lambda i: (ROUTE_NODES[i][0] - px) ** 2 + (ROUTE_NODES[i][1] - pz) ** 2)
+
+        start, goal = near(x, z), near(tx, tz)
+        links: dict[int, list[int]] = {}
+        for a, b in ROUTE_LINKS:
+            links.setdefault(a, []).append(b)
+            links.setdefault(b, []).append(a)
+        best, prev, heap = {start: 0.0}, {}, [(0.0, start)]
+        while heap:
+            d, n = heapq.heappop(heap)
+            if n == goal:
+                break
+            for o in links[n]:
+                nd = d + math.dist(ROUTE_NODES[n], ROUTE_NODES[o])
+                if nd < best.get(o, float("inf")):
+                    best[o], prev[o] = nd, n
+                    heapq.heappush(heap, (nd, o))
+        path = [goal]
+        while path[-1] != start:
+            path.append(prev[path[-1]])
+        pts = [ROUTE_NODES[n] for n in reversed(path)]
+        # Already past the first point on the way to the second: do not walk back to it.
+        if len(pts) > 1 and math.dist((x, z), pts[1]) < math.dist(pts[0], pts[1]):
+            pts = pts[1:]
+        return pts + [(tx, tz)]
 
     # ---- queries -------------------------------------------------------------------------------------------
     def walk_rect_at(self, x: float, z: float) -> CityWalkRect | None:
@@ -578,6 +1134,8 @@ class CinderCityWorldData:
 
     def district_label(self, x: float, z: float) -> str:
         did = self.district_at(x, z)
+        if did == SEWER:
+            return "The Drained Canal" if z > 45.0 else "The Old Sewer"
         d = DISTRICT_BY_ID.get(did)
         return d.label if d is not None else "Old Cinderstead"
 
@@ -664,7 +1222,7 @@ class CinderCityWorldData:
                         self.explored_cells.add(key)
                         added = True
         did = self.district_at(px, pz)
-        if did not in self.discovered_districts:
+        if did in DISTRICT_BY_ID and did not in self.discovered_districts:
             self.discovered_districts.add(did)
             added = True
         return added
@@ -691,6 +1249,10 @@ class CinderCityWorldData:
     def in_south_gate_sweep(self, px: float, pz: float) -> bool:
         """True when standing directly inside the closing sweep of the South Gate leaves."""
         return abs(px) <= (SOUTH_GATE_HALF_X + 0.45) and abs(pz - SOUTH_GATE_Z) <= 1.35
+
+    def is_near_bell(self, px: float, pz: float) -> bool:
+        """True beside the cracked city bell on the Bell-Tower Commons."""
+        return math.hypot(px - BELL_POS[0], pz - BELL_POS[1]) <= 4.4
 
     def is_boss_alive(self, boss_id: str = "cc_boss_haldrin") -> bool:
         for m in self.monsters:

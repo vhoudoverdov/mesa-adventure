@@ -267,13 +267,16 @@ class SilentCouplingTests(unittest.TestCase):
     def test_dialogue_only_pairs_things_that_belong_together(self) -> None:
         from core.dialogue_grammar import DUNGEON_DENIZENS, _BIOME_PRETTY, build_biome_context, generate_dialogue
         from assets.professions.fishing import FISH_CATALOG
+        from world.cinder_city_data import CinderCityWorldData
         from world.tomb_dungeon import TombDungeon
 
         for spec in DUNGEON_SPECS:
             if spec.name not in DUNGEON_DENIZENS:
                 continue
             real: set[str] = set()
-            for seed in (5, 6):
+            if not spec.roguelike:
+                real = {m.species_id for m in CinderCityWorldData().monsters}
+            for seed in (5, 6) if spec.roguelike else ():
                 dg = TombDungeon.generate(num_rooms=25, seed=seed, theme=spec.dungeon_id)
                 real |= {m.species_id for r in dg.rooms for m in r.monsters}
             self.assertLessEqual(set(DUNGEON_DENIZENS[spec.name]), real, spec.name)

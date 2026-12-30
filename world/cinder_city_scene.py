@@ -29,9 +29,9 @@ from world.cinder_city_data import (
     SOUTH_GATE_Z,
     STREET_LANTERN_SPOTS,
     STREET_Y,
-    WALK_RECTS,
     CinderCityWorldData,
 )
+from world.cinder_city_dressing import CityLife, build_static
 from world.mesh_utils import batch_static_bucket
 
 RGB = tuple[int, int, int]
@@ -100,6 +100,7 @@ class CinderCityScene:
         self._build_ritual_circles()
         self._build_floating_comet_debris()
         self._build_ore_deposits()
+        build_static(self)
 
         for bucket in self._chunk_lit.values():
             batch_static_bucket(bucket, emissive=False, name="cinder_city_lit")
@@ -107,6 +108,7 @@ class CinderCityScene:
             batch_static_bucket(bucket, emissive=True, name="cinder_city_glow")
 
         self._flames = spawn_candle_flames(self.root, self._flame_specs)
+        self.life = CityLife(self)
 
     # ---- spatial chunk bucket & staggered surface texture helpers ------------------------------------------
     def _bucket(self, x: float, z: float, *, emissive: bool = False) -> Entity:
@@ -288,7 +290,7 @@ class CinderCityScene:
         # Deep dark ash-earth apron beneath the entire city so no void ever peeks between buildings
         self._box((4.0, -2.6, 54.0), (168.0, 1.2, 188.0), (34, 30, 28))
 
-        for r_idx, rect in enumerate(WALK_RECTS):
+        for r_idx, rect in enumerate(self.data.walk_rects):
             if rect.is_leap_loft:
                 # Second-story Leap lofts have their own timber plank decks & joists inside `_build_mordheim_house`
                 continue
@@ -392,9 +394,13 @@ class CinderCityScene:
 
     # ---- 2. Sunken Wyrd-Canal under the east causeway bridge -----------------------------------------------
     def _build_wyrd_canal(self) -> None:
-        self._box((43.0, CANAL_WATER_Y, 56.0), (38.0, 0.16, 10.6), WYRD_WATER, emissive=True)
+        tide = self.data.snapshot.tide
+        if tide != "low":  # at low tide `cinder_city_dressing` shows the bed instead
+            water_y = CANAL_WATER_Y + (0.75 if tide == "high" else 0.0)
+            self._box((43.0, water_y, 56.0), (38.0, 0.16, 10.6), WYRD_CORE if tide == "high" else WYRD_WATER, emissive=True)
         for rx, rz, rw in ((28.0, 54.5, 4.2), (35.5, 58.0, 3.6), (48.0, 57.2, 5.5), (55.0, 53.8, 3.8)):
-            self._box((rx, CANAL_WATER_Y + 0.09, rz), (rw, 0.04, 1.1), WYRD_FOAM, emissive=True)
+            if tide != "low":
+                self._box((rx, water_y + 0.09, rz), (rw, 0.04, 1.1), WYRD_FOAM, emissive=True)
         # Textured ashlar canal quay walls & coping caps
         for q_i, qx in enumerate((23.6, 62.2)):
             self._add_ashlar_block(
@@ -438,9 +444,11 @@ class CinderCityScene:
         Features staggered ashlar stone plinths, recessed-core weathered-brown planked walls (exterior & interior),
         broken street-facing doorway stubs, framed shuttered windows, collapsed interior wooden stairsets,
         exposed charred rafters, leaning staggered russet-brick chimneys, smoldering ember beds, and optional
-        second-story timber Leap lofts (`has_loft=True`).
+        second-story timber Leap lofts (`has_loft=True`), their deck LOFT_HEIGHT above the street on
+        a full ground floor: taller walls, a framed door, belt beams and no doorstep.
         """
         rng = random.Random(5200 + idx * 31)
+        raised = LOFT_HEIGHT - 2.25 if has_loft else 0.0  # extra wall height under a loft deck
         # Non-alcove outer ruins lean gently from the comet blast; walkable alcove & Leap-loft ruins stay level
         tilt_x = 0.0 if (is_alcove or has_loft) else rng.uniform(-2.6, 2.6)
         tilt_z = 0.0 if (is_alcove or has_loft) else rng.uniform(-2.6, 2.6)
@@ -467,7 +475,7 @@ class CinderCityScene:
                     n_rows=2, n_cols=5, base_rgb=PLINTH_STONE, seed_tag=seed_b + (2 if p_s < 0 else 3),
                 )
             # Exterior stone stoop stairset leading up to the front (+Z) broken doorway
-            for st in range(3):
+            for st in range(0 if has_loft else 3):
                 sy = 0.14 + st * 0.24
                 sz = hd * 0.5 + 0.92 - st * 0.30
                 self._box((0.0, sy * 0.5, sz), (2.4 - st * 0.12, sy, 0.34), PLINTH_STONE, parent=piv)
@@ -478,7 +486,7 @@ class CinderCityScene:
                 self._box((0.0, 0.025, pz), (hw - 0.85, 0.03, hd * 0.18), _jitter(RUIN_FLOOR, rng, 6), parent=piv)
 
         # 2. Hollow perimeter walls with staggered weathered-brown timber/daub panels (exterior + visible interior)
-        h_wall = 2.65
+        h_wall = 2.65 + raised
         wy_c = floor_y + h_wall * 0.5
 
         # 2a. Back wall (-Z, full width)
@@ -533,7 +541,7 @@ class CinderCityScene:
         )
 
         # 2d. Street-facing Front wall (+Z): broken into two flanking stubs around a framed open doorway!
-        # On `has_loft` houses, keep the front wall low (below LOFT_HEIGHT) so the 2nd-story deck & chest are wide open.
+        # On `has_loft` houses, keep the front wall below the deck so the 2nd-story deck & chest are wide open.
         door_half = 2.05 if is_alcove else 1.25
         left_w = max(0.9, hw * 0.5 - door_half)
         right_w = max(0.9, hw * 0.5 - door_half)
@@ -560,16 +568,15 @@ class CinderCityScene:
             u0=rx_c - right_w * 0.44, u1=rx_c + right_w * 0.44, y0=floor_y + 0.06, y1=floor_y + rh - 0.08,
             n_rows=2 if has_loft else 3, n_cols=3, base_rgb=RUIN_BROWN, seed_tag=seed_b + 11,
         )
-        if not has_loft:
-            # Timber doorway jambs, crooked lintel beam & half-hinged planked door ajar
-            door_h = 2.25
-            for ds in (-1.0, 1.0):
-                self._box((ds * door_half, floor_y + door_h * 0.5, hd * 0.5 - 0.14), (0.20, door_h, 0.36), CHAR_TIMBER, parent=piv)
-            self._box((0.0, floor_y + door_h + 0.12, hd * 0.5 - 0.14), (door_half * 2.0 + 0.52, 0.22, 0.38), CHAR_TIMBER, rot=(0.0, 0.0, -3.5), parent=piv)
-            if not is_alcove:
-                # Crooked wooden door hanging ajar inward
-                self._box((-door_half + 0.46, floor_y + 1.02, hd * 0.5 - 0.62), (0.96, 1.98, 0.10), (88, 60, 38), rot=(0.0, 48.0, -4.0), parent=piv)
-        else:
+        # Timber doorway jambs, crooked lintel beam & half-hinged planked door ajar
+        door_h = 2.25
+        for ds in (-1.0, 1.0):
+            self._box((ds * door_half, floor_y + door_h * 0.5, hd * 0.5 - 0.14), (0.20, door_h, 0.36), CHAR_TIMBER, parent=piv)
+        self._box((0.0, floor_y + door_h + 0.12, hd * 0.5 - 0.14), (door_half * 2.0 + 0.52, 0.22, 0.38), CHAR_TIMBER, rot=(0.0, 0.0, -3.5), parent=piv)
+        if not is_alcove:
+            # Crooked wooden door hanging ajar inward
+            self._box((-door_half + 0.46, floor_y + 1.02, hd * 0.5 - 0.62), (0.96, 1.98, 0.10), (88, 60, 38), rot=(0.0, 48.0, -4.0), parent=piv)
+        if has_loft:
             # Second-story timber Leap loft floor (top surface exactly at y = LOFT_HEIGHT)
             deck_w = hw - wall_t * 2.0 - 0.12
             deck_d = hd - wall_t * 1.1
@@ -589,6 +596,11 @@ class CinderCityScene:
             # Broken low side railing stubs framing the exposed 2nd-story balcony
             self._box((-deck_w * 0.5 + 0.10, LOFT_HEIGHT + 0.36, 0.0), (0.14, 0.72, deck_d * 0.68), CHAR_TIMBER, parent=piv)
             self._box((deck_w * 0.5 - 0.10, LOFT_HEIGHT + 0.30, -hd * 0.14), (0.14, 0.60, deck_d * 0.44), CHAR_TIMBER, parent=piv)
+            # Belt beams and jutting joist ends mark the upper floor from outside
+            self._box((0.0, LOFT_HEIGHT - 0.18, hd * 0.5 + 0.06), (hw + 0.40, 0.26, 0.28), CHAR_TIMBER, parent=piv)
+            self._box((hw * 0.5 + 0.06, LOFT_HEIGHT - 0.17, 0.0), (0.28, 0.24, hd + 0.02), CHAR_TIMBER, parent=piv)
+            for j_i in range(5):
+                self._box((hw * 0.5 + 0.28, LOFT_HEIGHT - 0.16, -hd * 0.40 + j_i * hd * 0.19), (0.34, 0.16, 0.18), (84, 58, 38), parent=piv)
 
         # 3. Charred oak corner timber posts & belt beams (proud of staggered panels)
         for cx_s in (-1.0, 1.0):
@@ -635,7 +647,7 @@ class CinderCityScene:
         ch_side = -1.0 if variant % 2 == 0 else 1.0
         ch_x = ch_side * (hw * 0.5 + 0.48)
         ch_z = -hd * 0.18
-        ch_h = 5.4
+        ch_h = 5.4 + raised
         self._box((ch_x, floor_y + ch_h * 0.5 - 0.4, ch_z), (0.82, ch_h + 0.8, 0.82), CHIMNEY_CORE, parent=piv)
         self._add_staggered_wall_panel(
             piv, axis="x", wall_plane=ch_x + ch_side * 0.41, out_s=ch_side,
@@ -868,15 +880,7 @@ class CinderCityScene:
             core_rgb=CATHEDRAL_CORE, face_rgb=CATHEDRAL_DARK,
             n_rows=2, n_cols_x=3, n_cols_z=3, seed_tag=475,
         )
-        bell_piv = Entity(
-            parent=self._bucket(bx_m, bz_m, emissive=False),
-            position=(bx_m, COMMONS_Y + 2.15, bz_m),
-            rotation=(16.0, 25.0, -14.0),
-        )
-        self._box((0.0, -0.45, 0.0), (2.15, 0.42, 2.15), BRONZE_BELL, parent=bell_piv)
-        self._box((0.0, 0.08, 0.0), (1.72, 0.76, 1.72), (118, 96, 62), parent=bell_piv)
-        self._box((0.0, 0.62, 0.0), (1.28, 0.36, 1.28), BRONZE_BELL, parent=bell_piv)
-        self._box((0.0, 0.92, 0.0), (0.56, 0.32, 0.32), IRON_DARK, parent=bell_piv)
+        # The bell itself swings, so it lives in `cinder_city_dressing.CityLife`
 
         # Comet Basilica Plaza: 4 broken Gothic nave pillars (stepped plinth, ashlar shaft, molding & brazier)
         for p_i, (px, pz) in enumerate(((-10.0, 103.4), (10.0, 103.4), (-10.0, 111.4), (10.0, 111.4))):
@@ -1031,7 +1035,13 @@ class CinderCityScene:
             self._ore_entities[dep.id] = piv
 
     # ---- Frame update & lifecycle --------------------------------------------------------------------------
-    def update(self, dt: float, time_s: float) -> None:
+    def ring_bell(self) -> None:
+        self.life.ring_bell()
+
+    def update(
+        self, dt: float, time_s: float, px: float = 0.0, py: float = 0.0, pz: float = 0.0, *, show_ui: bool = True,
+    ) -> None:
+        self.life.update(dt, time_s, px, py, pz, show_ui=show_ui)
         animate_candle_flames(self._flames, time_s)
         # Smoothly swing the South Gate wrought-iron quarantine gate leaves open / shut
         gate_step = 120.0 * min(dt, 0.05)
@@ -1051,9 +1061,11 @@ class CinderCityScene:
 
     def set_active(self, active: bool) -> None:
         self.root.enabled = active
+        self.life.set_active(active)
 
     def destroy(self) -> None:
         if self.root is not None:
+            self.life.destroy()
             destroy(self.root)
             self.root = None
         self._chunk_lit.clear()

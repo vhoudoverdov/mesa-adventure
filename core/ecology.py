@@ -392,7 +392,7 @@ class EcologySim:
             mid = m.id
             if mid in self._seen_dead:
                 continue
-            if mid.startswith(("bloodmoon~", "outpost~")):  # ephemeral event/outpost monsters never earn a respawn ticket
+            if mid.startswith(("bloodmoon~", "outpost~", "wyrdpack~")):  # ephemeral event/outpost monsters never earn a respawn ticket
                 continue
             self._seen_dead.add(mid)
             if self.note_monster_kill(

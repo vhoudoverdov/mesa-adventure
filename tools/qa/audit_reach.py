@@ -18,7 +18,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from tools.qa.common import Finding, main_for
-from tools.qa.zones import Reach, Zone, dungeon_themes, interiors, overworld, tomb_rooms
+from tools.qa.zones import Reach, Zone, cinder_cities, dungeon_themes, interiors, overworld, tomb_rooms
 
 from assets.combat.controller import CombatController, has_line_of_sight
 
@@ -180,7 +180,7 @@ def check_tombs(seeds) -> list[Finding]:
 
 def run(quick: bool = False) -> list[Finding]:
     out: list[Finding] = []
-    for zone in interiors():
+    for zone in [*interiors(), *cinder_cities()]:
         out += check_zone(zone, Reach(zone), zone.name)
     zone = overworld()
     out += check_zone(zone, Reach(zone), "overworld")

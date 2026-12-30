@@ -2719,7 +2719,11 @@ class MMOSimulator:
             self._scan_card_meetings(local_px, local_pz)
 
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
-        delvers = self.emergence.living_dungeons.away_handles() if self.emergence is not None else frozenset()
+        delvers = (
+            self.emergence.living_dungeons.away_handles() | self.emergence.cinder_wards.away_handles()
+            if self.emergence is not None
+            else frozenset()
+        )
         tourney_away = (
             self.emergence.card_tournament.active_explorer_handles()
             if self.emergence is not None and hasattr(self.emergence, "card_tournament")

@@ -131,7 +131,7 @@ from core.spell_targeting import (
 from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
 from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interaction
-from core.living_dungeons import DUNGEON_BY_ID, DUNGEON_SPECS
+from core.living_dungeons import DUNGEON_BY_ID, ROGUELIKE_DUNGEONS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core import merc_roster, merc_wages
 from core.fish_pond import MAX_STOCK, MIN_STOCK, stockable_fish
@@ -180,6 +180,7 @@ from world.bell_shrine_data import (
 )
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.castle_data import CASTLE_ENTRY_SPAWN, CATACOMBS_RETURN_SPAWN, CastleWorldData
+from core.cinder_life import CinderLife
 from world.cinder_city_data import CITY_ENTRY_SPAWN, CinderCityWorldData
 from assets.tavern_bar import TavernBarSession
 from assets.tavern_dice import TavernDiceSession
@@ -310,10 +311,12 @@ class MesaUrsinaApp:
         # Kills from earlier sessions stay dead until their respawn ticket comes due.
         self.profile.emergence.ecology.bind_roster(self.world_data.monsters)
         self.world_scene = WorldScene(self.world_data, initial_pos=(spot.x, spot.z))
+        from world.cinder_marks_visuals import CinderMarksVisual
         from world.living_marks_visuals import LivingMarksVisual
         from world.overworld_data import sample_terrain_height
 
         self.living_marks = LivingMarksVisual(self.world_scene.root, sample_terrain_height, self.world_data)
+        self.cinder_marks = CinderMarksVisual(self.world_scene.root, sample_terrain_height, self.world_data)
         self._sync_inn_stations()
         self._sync_frontier_outposts()
         self._base_tomb_seed = getattr(args, "tomb_seed", None)
@@ -356,6 +359,7 @@ class MesaUrsinaApp:
         self.castle_data = CastleWorldData()
         self._castle_room_lbl: str = ""
         self.cinder_city_data = CinderCityWorldData()
+        self.cinder_life = CinderLife(self)
         self._cinder_city_district_lbl: str = ""
         self.cinder_city_map_mode: str = "minimap"  # "off" | "minimap" | "full" | "clock"
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
@@ -416,12 +420,16 @@ class MesaUrsinaApp:
         from core.guilds import set_active_guilds
         from core.living_dungeons import set_active_living_dungeons
         from core.weather_fronts import set_active_weather_fronts
+        from core.cinder_wards import set_active_wards
 
         set_active_ecology(self.profile.emergence.ecology)
         set_active_astral(self.profile.emergence.astral)
         set_active_guilds(self.profile.emergence.guilds)
         set_active_living_dungeons(self.profile.emergence.living_dungeons)
         set_active_weather_fronts(self.profile.emergence.weather_fronts)
+        set_active_wards(lambda: self.profile.emergence.cinder_wards)
+        self.combat.area_chest_bonus = self.cinder_life.chest_bonus
+        self.world_data.cinder_infirmary = self.cinder_life.infirmary_near
         self.combat.emergence = self.profile.emergence
         for npc in trading_npcs:
             if npc.npc_id in self.profile.npc_purses:
@@ -993,7 +1001,7 @@ class MesaUrsinaApp:
         """True for peaceful interiors registered as safe zones in `ZoneRegistry`."""
         return self.zones.is_safe_zone(self.current_zone)
 
-    _DUNGEON_SEED_OFFSETS: dict[str, int] = {d.dungeon_id: d.seed_offset for d in DUNGEON_SPECS}
+    _DUNGEON_SEED_OFFSETS: dict[str, int] = {d.dungeon_id: d.seed_offset for d in ROGUELIKE_DUNGEONS}
 
     def _get_dungeon(self, theme: str) -> TombDungeon:
         """Lazily generate and cache a 25-room TombDungeon by theme."""
@@ -1065,6 +1073,7 @@ class MesaUrsinaApp:
     def _build_cinder_city_scene(self) -> CinderCityScene:
         from world.cinder_city_scene import CinderCityScene
 
+        self.cinder_life.prepare_city()  # who holds what, and how the tide stands, as of this visit
         return CinderCityScene(self.cinder_city_data)
 
     def _on_unload_tavern(self) -> None:
@@ -3345,6 +3354,9 @@ class MesaUrsinaApp:
     def _npc_talk_line(self, npc) -> str:
         """Townsfolk dialogue: Sybil forecasts, Orin astral remarks, market/ledger asides, or round-robin lines."""
         em = self.profile.emergence
+        cinder_line = self.cinder_life.talk_line(npc.npc_id)
+        if cinder_line:
+            return cinder_line
         if npc.npc_id == "merchant_sybil" and em.astral is not None and random.random() < 0.72:
             return em.astral.sybil_forecast(
                 market=em.market,
@@ -3743,18 +3755,17 @@ class MesaUrsinaApp:
 
     def _on_enter_cinder_city(self) -> None:
         self._cinder_city_district_lbl = ""
+        self.combat.active_dungeon_theme = "cinder_city"  # its chests follow the living-dungeon sim like any tomb's
         # Outdoor cursed city: keep the sky dome enabled and start with the city minimap active
         self.atmo.set_outdoor_enabled(True)
-        # Repopulate if the final boss was previously defeated so re-entering via ritual gives a fresh run
-        if not self.cinder_city_data.is_boss_alive("cc_boss_haldrin"):
-            self.cinder_city_data.populate()
-            self._sync_mercenary_to_active_zone()
         self.cinder_city_data.reveal_around(self.player.x, self.player.z)
         self.cinder_city_minimap.invalidate_texture()
         if self.cinder_city_map_mode == "full":
             self.cinder_city_map_mode = "minimap"
 
     def _on_exit_cinder_city(self) -> None:
+        self.cinder_life.leave_city()
+        self.combat.active_dungeon_theme = None
         self.cinder_city_minimap.set_visible(False)
 
     def _on_cinder_city_minimap_closed(self) -> None:
@@ -4948,6 +4959,9 @@ class MesaUrsinaApp:
             self.player_effects.apply_potion(brew_fx)
             self._sync_character_stats()
             extra_msgs.append(brew_fx.name)
+        masked = self.cinder_life.note_consumed(consumed.item_id)
+        if masked:
+            extra_msgs.append(masked)
         spec = getattr(cat_item, "spec", None)
         if spec is not None and getattr(spec, "cleanse", False):
             cleansed = self.player_effects.cleanse()
@@ -5739,6 +5753,7 @@ class MesaUrsinaApp:
             item, int(getattr(item, "quantity", 1) or 1), sold_by_player=True, holder=_holder
         )
         if self._active_merchant is not None:
+            self.cinder_life.note_sale(self._active_merchant.npc_id, item)
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
         self._sync_equipped_gear()
         self.inventory_ui.refresh()
@@ -8012,7 +8027,7 @@ class MesaUrsinaApp:
                     prog_q, done_notices = self.quest_log.record_monster_defeat(
                         getattr(ev, "monster_species_id", None),
                         species_name=ev.target_name,
-                        biome_id=cur_b,
+                        biome_id="cinder_city" if self.current_zone == "cinder_city" else cur_b,
                         amount=1,
                     )
                     if prog_q:
@@ -8660,6 +8675,8 @@ class MesaUrsinaApp:
                 if npc.npc_id == "stargazer_astrid"
                 else ("Lantern Fen" if npc.npc_id in ("lamplighter_wick", "bog_witch_maren") else "Grand Merchant Faire")
             )
+            if npc.npc_id == "watchman_malachi":
+                loc_lbl = "Cinderstead Outskirts"
             if npc.role == "necromancer":
                 loc_lbl = "Gallowmere Cemetery"
             elif npc.role == "clanfolk":
@@ -8711,6 +8728,12 @@ class MesaUrsinaApp:
             self._toggle_cemetery_gate()
         elif k == "cinder_city_gate":
             self._toggle_cinder_city_gate()
+        elif k == "cinder_gideon":
+            self.cinder_life.talk_to_gideon()
+        elif k == "cinder_bell":
+            self.cinder_life.use_bell()
+        elif k == "cinder_infirmary":
+            self.cinder_life.rest_at_infirmary()
         elif k == "garden_gate":
             self._toggle_garden_gate()
         elif k == "garden":
@@ -9750,6 +9773,7 @@ class MesaUrsinaApp:
         tick_deposits(self.world_data.ore_deposits, dt)
         if self.tomb_dungeon is not None:
             tick_deposits(self.tomb_dungeon.all_deposits, dt)
+        tick_deposits(self.cinder_city_data.ore_deposits, dt)
         tick_herbs(self.world_data.herb_nodes, dt)
         self.world_scene.sync_garden(self.profile.garden, self.world_history.calendar.total_hours)
         self.world_scene.sync_pond(self.profile.pond, self.world_history.calendar.total_hours)
@@ -9926,6 +9950,7 @@ class MesaUrsinaApp:
             if resting_near_campfire and self.combat.hp < self.combat.max_hp and not self._was_campfire_resting:
                 self.set_toast("Resting by the campfire — regenerating health faster.", 2.6)
             self._was_campfire_resting = resting_near_campfire and (self.combat.hp < self.combat.max_hp)
+            self.cinder_life.update(dt)
             combat_events = self.combat.update(
                 dt,
                 self.player.x,
@@ -9995,7 +10020,7 @@ class MesaUrsinaApp:
                     prog_q, done_notices = self.quest_log.record_monster_defeat(
                         getattr(ev, "monster_species_id", None),
                         species_name=ev.target_name,
-                        biome_id=cur_b,
+                        biome_id="cinder_city" if self.current_zone == "cinder_city" else cur_b,
                         amount=1,
                     )
                     if prog_q:
@@ -10155,7 +10180,9 @@ class MesaUrsinaApp:
 
         sc = self.cinder_city_scene
         if sc is not None:
-            sc.update(dt, self.elapsed)
+            sc.update(
+                dt, self.elapsed, self.player.x, self.player.y, self.player.z, show_ui=self.is_hud_unobstructed,
+            )
         ui_ok = self.is_hud_unobstructed
         self.mmo_vis.update_chat_only(show_chat=ui_ok)
 
@@ -10381,6 +10408,7 @@ class MesaUrsinaApp:
             dt, self.elapsed, *ppos, scars=em.world_scars.scars, festival_id=em.festivals.active_festival_id,
             fronts=em.weather_fronts, snowing=dominant_biome(*ppos) in ("alpine", "taiga"),
         )
+        self.cinder_marks.update(dt, *ppos, em.cinder_wards, wyrd_sight=self.cinder_life.wyrd_sight)
         suppress_vchat = (
             self.merchant_dialog_ui.is_open
             or self.merchant_shop_ui.is_open

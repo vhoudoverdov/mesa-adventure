@@ -8929,7 +8929,7 @@ class WorldScene:
             self._snowflakes.append((fl, ox, oz, ph))
 
     def _build_cinderstead_town(self, rng: np.random.Generator) -> None:
-        """Build Cinderstead: comet impact crater, hovering rubble, 6 blast-tilted Mordheim ruins,
+        """Build Cinderstead: comet impact crater, 6 blast-tilted Mordheim ruins,
         cracked cistern, quarantine gate, and Outskirts scavenger/apothecary camp."""
         cin_x, cin_z = CINDERSTEAD_CENTER
         cis_x, cis_z = CINDERSTEAD_CISTERN_CENTER
@@ -8969,7 +8969,7 @@ class WorldScene:
         self._box((-0.95, 2.7, -0.42), (0.48, 1.45, 0.44), wyrd_bright, parent=spire_u, emissive=True)
         self._box((0.18, 1.2, 1.02), (0.54, 1.25, 0.44), wyrd_core, parent=spire_u, emissive=True)
 
-        # 6 glowing radial crater fissures & 8 gravity-warped hovering rubble chunks
+        # 6 glowing radial crater fissures
         for k in range(6):
             ang = k * (math.pi / 3.0) + 0.25
             for step in (3.0, 5.2, 7.2):
@@ -8977,15 +8977,6 @@ class WorldScene:
                 fz = cin_z + math.sin(ang) * step
                 fy = float(sample_terrain_height(fx, fz))
                 self._box((fx, fy + 0.05, fz), (0.34, 0.10, 1.35), wyrd_core, rot_y=-math.degrees(ang) + 90.0, emissive=True)
-        for k in range(8):
-            ang = k * (math.pi / 4.0) + 0.4
-            rad = 4.2 + (k % 3) * 1.9
-            hx = cin_x + math.cos(ang) * rad
-            hz = cin_z + math.sin(ang) * rad
-            hy = float(sample_terrain_height(hx, hz)) + 2.0 + (k % 4) * 0.55
-            hsz = 0.44 + (k % 3) * 0.16
-            self._box((hx, hy, hz), (hsz, hsz * 0.78, hsz * 0.92), soot_stone, rot_x=18.0 * (k % 3 - 1), rot_y=k * 41.0, rot_z=-14.0 * (k % 2))
-            self._box((hx, hy - hsz * 0.46, hz), (hsz * 0.52, 0.10, hsz * 0.52), wyrd_bright, emissive=True)
 
         # 1b. Smoldering impact fires on the crater rim & inside the burning ruins (animated flames spawned in _build_dynamic_overworld_fx)
         for s_idx, (sfx, sfy, sfz, s_sc) in enumerate(self._cinderstead_smolder_spots()):

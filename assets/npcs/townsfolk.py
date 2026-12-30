@@ -817,6 +817,28 @@ def make_cinderstead_residents(
     ]
 
 
+def make_city_gideon(x: float, y: float, z: float, *, trouble: bool) -> TownsfolkNPC:
+    """wyrd_gideon inside Old Cinderstead: at a cold camp, or cornered (`core/cinder_wards.py`)."""
+    return TownsfolkNPC(
+        npc_id="city_wyrd_gideon",
+        name="wyrd_gideon",
+        title="Cornered!" if trouble else "Shard Hunter",
+        role="explorer",
+        zone="cinder_city",
+        x=x,
+        y=y,
+        z=z,
+        facing_deg=180.0,
+        robe_primary_rgb=(54, 60, 56),
+        robe_accent_rgb=(112, 232, 92),
+        hair_rgb=(72, 68, 62),
+        hair_style="hooded",
+        skin_rgb=(206, 176, 150),
+        held_item="lantern",
+        dialogue_lines=("Quiet. They hear better than they see.",),
+    )
+
+
 def make_coral_cove_residents(sample_y) -> list[TownsfolkNPC]:
     """Create the Coral Cove shoreline NPC(s) overlooking the southern sea."""
     nx, nz = 43.0, -157.0

@@ -36,6 +36,7 @@ from core.living_dungeons import LivingDungeonsSim
 from core.blood_moon import BloodMoonSim
 from core.rumors import RumorNetwork
 from core.world_events import WorldEventSim
+from core.cinder_wards import GIDEON, CinderWardsSim
 from core.world_scars import AMBUSH_SCAR_HOURS, AMBUSH_SPOTS, WorldScarsSim
 from core.work_orders import WorkOrderSim
 from core.market import MarketSim
@@ -1000,6 +1001,10 @@ class EmergenceManager:
         self.rumors: RumorNetwork = RumorNetwork()
         self.festivals: FestivalSim = FestivalSim()
         self.world_scars: WorldScarsSim = WorldScarsSim()
+        # The faction war inside Old Cinderstead, the comet's tide and the Outskirts camp (`core/cinder_wards.py`).
+        self.cinder_wards: CinderWardsSim = CinderWardsSim(
+            rng=random.Random(None if seed is None else seed + 622070)
+        )
         self.frontier_outposts: FrontierOutpostsSim = FrontierOutpostsSim(
             seed=0 if seed is None else seed + 515077,
             rng=random.Random(None if seed is None else seed + 515077),
@@ -2135,6 +2140,12 @@ class EmergenceManager:
                 self.history.record(fs_line, category="travel")
         self.rumors.tick_hours(dt_game_hours)
         self.world_scars.tick_hours(dt_game_hours)
+        for cw_line, imp in self.cinder_wards.tick_hours(
+            dt_game_hours,
+            lunar_phase=self.astral.current().lunar_phase,
+            gideon_busy=GIDEON in (self._busy_named_handles() | self.living_dungeons.away_handles()),
+        ):
+            self.post_cinder_news(cw_line, imp)
 
         # 8j. Frontier Outposts & Contested Roads (zero-GPU hourly tug-of-war across near-side & Far Shore).
         busy_h = self._busy_named_handles() | self.living_dungeons.away_handles()
@@ -2196,7 +2207,14 @@ class EmergenceManager:
         if self.visiting_explorer_handle:
             busy.add(self.visiting_explorer_handle)
         busy.update(self.card_tournament.active_explorer_handles())
+        busy |= self.cinder_wards.away_handles()
         return busy
+
+    def post_cinder_news(self, line: str, importance: int = 0) -> None:
+        """News out of Old Cinderstead: passed on as a rumor and written in the Chronicle, never toasted."""
+        self.rumors.post(line, origin_biome="cinderstead")
+        if self.history is not None:
+            self.history.record(line[0].upper() + line[1:] + ".", category="world", importance=importance)
 
     def settle_world_events(self) -> None:
         """Chronicle finished world-boss fights, scar the battlefield and credit the winning party's careers.
@@ -2423,6 +2441,7 @@ class EmergenceManager:
             "rumors": self.rumors.to_dict(),
             "festivals": self.festivals.to_dict(),
             "world_scars": self.world_scars.to_dict(),
+            "cinder_wards": self.cinder_wards.to_dict(),
             "frontier_outposts": self.frontier_outposts.to_dict(),
             "holdings": self.holdings.to_dict(),
             "accums": {k: round(float(getattr(self, k)), 3) for k in _SAVED_ACCUMS},
@@ -2506,6 +2525,7 @@ class EmergenceManager:
         self.rumors.load_dict(data.get("rumors"))
         self.festivals.load_dict(data.get("festivals"))
         self.world_scars.load_dict(data.get("world_scars"))
+        self.cinder_wards.load_dict(data.get("cinder_wards"))
         self.frontier_outposts.load_dict(data.get("frontier_outposts"))
         self.holdings.load_dict(data.get("holdings"))
         set_active_guilds(self.guilds)

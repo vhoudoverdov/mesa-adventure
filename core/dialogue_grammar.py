@@ -113,6 +113,10 @@ DUNGEON_DENIZENS: dict[str, dict[str, str]] = {
         "quicksilver": "metallic Quicksilver oozes", "cosmic_tear": "shimmering Cosmic Tears",
         "echo_shade": "phasing Echo Shades", "tesseract": "geometric Tesseracts", "overseer": "floating Overseers",
     },
+    "Old Cinderstead": {
+        "cinder_flagellant": "raving Burghers", "plague_scavenger": "plague-masked Scavengers",
+        "wyrd_hound": "packs of Wyrd-Hounds", "cultist": "chanting Cultists",
+    },
 }
 
 _FAR_BIOMES = frozenset({"farshore", "savannah"})  # a ship's voyage away: nobody just hiked in from there
@@ -174,6 +178,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Astral Realm",
         "Forsaken Chapel",
         "Desecrated Fane",
+        "Old Cinderstead",
     ),
     "monster": (
         "towering Ogres",
@@ -779,6 +784,12 @@ def build_emergence_context(
         if fest_r:
             ctx["festival_rumor"] = fest_r
             reactive.append("Have you seen? #festival_rumor#!")
+
+    wards = getattr(emergence, "cinder_wards", None)
+    if wards is not None and (biome_id == "cinderstead" or (rng or random).random() < 0.2):
+        ctx["cinder_rumor"] = wards.sample_rumor(rng=rng)
+        reactive.append("Word from past the quarantine gate: #cinder_rumor#.")
+        reactive.append("Watchman Malachi says #cinder_rumor#.")
 
     card_tourney = getattr(emergence, "card_tournament", None)
     if card_tourney is not None and hasattr(card_tourney, "sample_rumor"):

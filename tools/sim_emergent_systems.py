@@ -1025,7 +1025,7 @@ def render_guilds_dungeons_bosses_chart(runs: list[dict], out_path: Path) -> Non
     # Bottom: Living Dungeon outcomes by dungeon (stacked Cleared / Retreated / Wiped)
     x0, y0, x1, y1 = 28, 420, 1412, 774
     draw.rectangle([x0, y0, x1, y1], fill=CARD_BG, outline=BORDER_COL, width=1)
-    draw.text((x0 + 12, y0 + 10), "Living Dungeons — Delve Outcomes Across All 9 Dungeons (16-Year Aggregate)", fill=INK_DARK, font=f_h2)
+    draw.text((x0 + 12, y0 + 10), "Living Dungeons — Delve Outcomes Across All 10 Dungeons (16-Year Aggregate)", fill=INK_DARK, font=f_h2)
     d_agg: dict[str, Counter] = defaultdict(Counter)
     for r in runs:
         for did, cnts in r["summary"]["dungeon_by_id"].items():
@@ -1033,7 +1033,7 @@ def render_guilds_dungeons_bosses_chart(runs: list[dict], out_path: Path) -> Non
                 d_agg[did][ok] += ov
     d_order = [
         "sun_tomb", "echoing_caverns", "smugglers_grotto", "the_ossuary",
-        "forsaken_chapel", "shattered_keep", "desecrated_fane", "astral_realm", "crownwatch_catacombs"
+        "forsaken_chapel", "shattered_keep", "desecrated_fane", "astral_realm", "crownwatch_catacombs", "cinder_city"
     ]
     d_order = [d for d in d_order if d in d_agg] + [d for d in d_agg if d not in d_order]
     max_d = max(1, max(sum(d_agg[d].values()) for d in d_order))
@@ -1044,7 +1044,7 @@ def render_guilds_dungeons_bosses_chart(runs: list[dict], out_path: Path) -> Non
     draw.rectangle([x0 + 812, y0 + 12, x0 + 826, y0 + 24], fill=col_wip); draw.text((x0 + 830, y0 + 10), "Wiped (Drops Lost Relic)", fill=INK_DARK, font=f_lbl)
 
     for i, did in enumerate(d_order):
-        by = y0 + 44 + i * 33
+        by = y0 + 44 + i * 30
         bx0 = x0 + 185
         bar_max = x1 - bx0 - 190
         c_clr = d_agg[did].get("cleared", 0)

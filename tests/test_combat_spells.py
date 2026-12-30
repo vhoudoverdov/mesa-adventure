@@ -2795,14 +2795,16 @@ class TestPhase3BugFixesAndSchemas(unittest.TestCase):
         from assets.items import all_items_catalog, get_item
         from assets.professions.core import PROFESSION_IDS, PROFESSION_REGISTRY, PROFESSION_SPECS
         from core.interactions import DUNGEON_EXIT_BIOME_LABELS, INTERIOR_EXIT_KINDS
-        from core.living_dungeons import DUNGEON_SPECS
+        from core.living_dungeons import DUNGEON_SPECS, ROGUELIKE_DUNGEONS
         from core.quests import QuestLog
         from core.ursina_headless_shim import ShimEntity, patch_ursina
         from ui.modal_manager import ModalManager
 
-        self.assertEqual(len(DUNGEON_SPECS), 9)
-        self.assertEqual(len({d.seed_offset for d in DUNGEON_SPECS}), 9)
-        for d in DUNGEON_SPECS:
+        self.assertEqual(len(ROGUELIKE_DUNGEONS), 9)
+        self.assertEqual([d.dungeon_id for d in DUNGEON_SPECS if not d.roguelike], ["cinder_city"])
+        self.assertEqual(len({d.seed_offset for d in DUNGEON_SPECS}), 10)
+        self.assertNotIn("cinder_city", DUNGEON_EXIT_BIOME_LABELS)
+        for d in ROGUELIKE_DUNGEONS:
             self.assertEqual(DUNGEON_EXIT_BIOME_LABELS[d.dungeon_id], d.exit_label)
         self.assertEqual(len(INTERIOR_EXIT_KINDS), 9)
 

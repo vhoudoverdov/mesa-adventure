@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
+from typing import Callable
 
 import numpy as np
 
@@ -988,6 +989,7 @@ class WorldData:
         self._bridge_grid_len: int = 0
         self.colliders: list[CircleCollider] = []
         self._col_grid: dict[tuple[int, int], list[CircleCollider]] = {}
+        self.cinder_infirmary: Callable[[float, float], bool] | None = None
         self.box_colliders: list[BoxCollider] = []
         self._box_grid: dict[tuple[int, int], list[BoxCollider]] = {}
         self.landmarks: list[Landmark] = []
@@ -2219,6 +2221,10 @@ class WorldData:
 
     def is_near_cemetery_gate(self, px: float, pz: float) -> bool:
         return near_gate(px, pz)
+
+    def is_near_cinder_infirmary(self, px: float, pz: float) -> bool:
+        """True by the healers' cots at the Cinderstead Outskirts, once the camp has them (`core/cinder_life.py`)."""
+        return self.cinder_infirmary is not None and self.cinder_infirmary(px, pz)
 
     def add_collider(self, x: float, z: float, radius: float) -> CircleCollider:
         col = CircleCollider(x, z, radius)
