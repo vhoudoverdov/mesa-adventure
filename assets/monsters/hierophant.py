@@ -206,3 +206,14 @@ class Hierophant(Humanoid):
         if abs(dx) > 1e-4 or abs(dz) > 1e-4:
             self.facing_deg = math.degrees(math.atan2(dx, dz))
         return [(self.fervor_spell, target)]
+
+    def try_cast_status(self, dt: float, tx: float, tz: float, player_alive: bool = True, *, wanted=None) -> list:
+        """Cast Apprentice's Dispel while standing with allies; stays quiet while kneeling for mercy."""
+        if not self._has_allies or self.is_fleeing_combat:
+            return []
+        was_engaged = self.engaged
+        self.engaged = True
+        try:
+            return super().try_cast_status(dt, tx, tz, player_alive=player_alive, wanted=wanted)
+        finally:
+            self.engaged = was_engaged

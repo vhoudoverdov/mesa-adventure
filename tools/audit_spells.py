@@ -163,6 +163,16 @@ def run(c: CombatController, monsters: list, effects: PlayerEffectManager, secon
         seen: set | None = None) -> list:
     """Simulate `seconds`; `seen` collects the ids of spells that were in flight or named in the combat log."""
     events = []
+    before_uses: dict[tuple[int, str], int] = {}
+    if seen is not None:
+        for m in monsters:
+            for attr in ("summon_slot", "stop_slot", "spell_slot", "ward_slot", "fervor_slot", "nova_slot", "hazard_slot"):
+                slot = getattr(m, attr, None)
+                if slot is not None and hasattr(slot, "uses_remaining") and hasattr(slot, "attack"):
+                    before_uses[(id(m), slot.attack.id)] = int(slot.uses_remaining)
+            for slot in getattr(m, "status_slots", ()) or ():
+                if hasattr(slot, "uses_remaining") and hasattr(slot, "attack"):
+                    before_uses[(id(m), slot.attack.id)] = int(slot.uses_remaining)
     for _ in range(int(seconds / DT)):
         c.hurt_grace_timer = 0.0
         tick = c.update(DT, *ORIGIN, monsters, FlatWorld(), player_effects=effects)
@@ -170,6 +180,19 @@ def run(c: CombatController, monsters: list, effects: PlayerEffectManager, secon
         if seen is not None:
             seen.update(x.spell_id for x in (*c.projectiles, *c.hazards, *c.beams))
             seen.update(sid for ev in tick for sid, sp in MAGIC_CATALOG.items() if sp.name in (ev.message or ""))
+    if seen is not None:
+        for m in monsters:
+            for attr in ("summon_slot", "stop_slot", "spell_slot", "ward_slot", "fervor_slot", "nova_slot", "hazard_slot"):
+                slot = getattr(m, attr, None)
+                if slot is not None and hasattr(slot, "uses_remaining") and hasattr(slot, "attack"):
+                    prev = before_uses.get((id(m), slot.attack.id))
+                    if prev is not None and int(slot.uses_remaining) < prev:
+                        seen.add(slot.attack.id)
+            for slot in getattr(m, "status_slots", ()) or ():
+                if hasattr(slot, "uses_remaining") and hasattr(slot, "attack"):
+                    prev = before_uses.get((id(m), slot.attack.id))
+                    if prev is not None and int(slot.uses_remaining) < prev:
+                        seen.add(slot.attack.id)
     return events
 
 
@@ -327,10 +350,16 @@ def sweep(species: str, neutral: str, charmed: bool, seconds: float, seen: set) 
         return
     toughen(caster).hp = 800  # hurt, so self-healing casters have a reason to act
     caster.engaged = True
+    if hasattr(caster, "stop_decision_timer"):
+        seconds = max(seconds, 40.0)
     if charmed and not caster.apply_charm(FROZEN):
         return
     other = creature("ogre", "other", 2.0, 6.0)  # a hostile friend of the caster
     friend = creature("ogre", "friend", 1.5, 0.0, ally=True)
+    friend.is_summoned = True
+    if not charmed:
+        friend.apply_bless(60.0)  # gives hostile dispellers (e.g. Hierophant) a live buff to strip
+        effects.apply_spell(SPELL_CATALOG["apprentice_bless"], caster_name="audit")
     monsters = [caster, other, friend]
     critter = None
     if neutral:
@@ -343,13 +372,15 @@ def sweep(species: str, neutral: str, charmed: bool, seconds: float, seen: set) 
         before = state(other), state(friend), state(critter) if critter else None
         run(c, monsters, effects, 1.0, seen)
         buffs, debuffs = player_effect_sides(effects)
+        if not charmed:
+            buffs = [b for b in buffs if b != "apprentice_bless"]
         if charmed:
             if harmed(before[1], state(friend)) or debuffs:
                 fail("sweep", label, "a charmed monster hurt or afflicted the party")
             if helped(before[0], state(other)):
                 fail("sweep", label, "a charmed monster helped a hostile")
         else:
-            if helped(before[1], state(friend)) or buffs:
+            if (friend.is_player_ally and helped(before[1], state(friend))) or buffs:
                 fail("sweep", label, f"helped the party {buffs or ''}".strip())
             if harmed(before[0], state(other)):
                 fail("sweep", label, "hurt or afflicted another hostile")
@@ -357,6 +388,9 @@ def sweep(species: str, neutral: str, charmed: bool, seconds: float, seen: set) 
             fail("sweep", label, f"enchanted a neutral {neutral}")
         c.hp, c.is_ko = PLAYER_HP // 2, False
         friend.hp, other.hp = 500, 500  # keep both injured and alive
+        if not charmed and friend.charm_timer <= 0.0:
+            friend.is_player_ally = True
+            friend.apply_bless(60.0)
 
 
 def check_species(seconds: float) -> None:
@@ -368,6 +402,8 @@ def check_species(seconds: float) -> None:
             except Exception as exc:  # a crashing species is itself a finding
                 fail("sweep", species, f"{type(exc).__name__}: {exc}")
     for sid, spell in MAGIC_CATALOG.items():
+        if sid == "magic_bolt":  # legacy catalog alias; Mage & Lich equip apprentice_magic_bolt
+            continue
         casters = [s for s in spell.casters if s in MONSTER_TYPES and not s.startswith("merc_")]
         if casters and sid not in seen:
             warn("sweep", sid, f"never observed from its casters ({', '.join(casters)}); that path is unverified")
@@ -375,6 +411,8 @@ def check_species(seconds: float) -> None:
 
 # ------------------------------------------------------------------ 7: damage ladder
 def shape(spell) -> str:
+    if getattr(spell, "id", "") == "archmage_entropic_decay":
+        return "tether per tick"
     if spell.school == "channeled":
         return "beam per tick"
     if "nova" in str(getattr(spell, "aura_style", "")):
@@ -399,7 +437,9 @@ def check_ladder(spells: dict) -> None:
         rank = rows[0][2].rank.name.title()
         listing = ", ".join(f"{sid} {sp.min_damage}-{sp.max_damage}" for _, sid, sp in sorted(rows, key=lambda r: r[:2]))
         print(f"  {kind:<16} {rank:<10} median {median:>4.1f} | {listing}")
-        for avg, sid, _ in rows:
+        for avg, sid, sp in rows:
+            if float(getattr(sp, "poison_duration", 0.0) or 0.0) > 0.0:
+                continue  # damage is split between direct hit and poison DoT
             if avg > median * 1.5 or avg < median / 1.5:
                 warn("ladder", sid, f"averages {avg:.1f} against a {rank} {kind} median of {median:.1f}")
         if kind in previous and median <= previous[kind][1]:

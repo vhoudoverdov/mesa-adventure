@@ -4460,11 +4460,14 @@ class CombatController:
             events.append(CombatEvent(kind="buff", x=tx, y=ty, z=tz, target_name="player" if on_player else ally.name, message=msg))
             return
         dur = float(getattr(atk, "buff_duration", 0.0) or 0.0)
+        from core.spell_targeting import is_valid_beneficial_target
+
         allies_near = [
             m
             for m in monsters
             if m is not ally and m.is_player_ally and m.alive and not m.removed
             and math.hypot(m.x - ally.x, m.z - ally.z) <= 8.0
+            and is_valid_beneficial_target(atk, m, caster=ally)[0]
         ]
         if on_player and kind in ("regen", "bless", "ward", "haste"):
             player_effects.apply_spell(atk, caster_name=ally.name)
@@ -4527,8 +4530,14 @@ class CombatController:
 
     def _merc_cast_staff_spell(self, ally, staff, enemy, events: list) -> bool:
         """Mercenary fires one charge of its staff's ranged spell (Magic Bolt family or Adept's Bolt) at `enemy`."""
+        from core.spell_targeting import is_valid_hostile_spell_target
+
         spell = staff.get_active_spell()
-        if spell is None or ally.is_silenced or not staff.consume_spell_charge():
+        if spell is None or ally.is_silenced:
+            return False
+        if not is_valid_hostile_spell_target(spell, enemy, caster=ally)[0]:
+            return False
+        if not staff.consume_spell_charge():
             return False
         rem, max_c = staff.current_charges, staff.max_charges
         depleted_note = " (Depleted)" if rem <= 0 else ""
