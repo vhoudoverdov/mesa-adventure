@@ -1235,6 +1235,8 @@ class MMOSimulator:
         self.players: list[SimulatedPlayer] = []
         # Garrison troops riding out from a chartered fort to a live skirmish (`spawn_outpost_troops`); never roam.
         self.troops: list[SimulatedPlayer] = []
+        # Workers in sight at the player's nearest fort (`assets/npcs/fort_crew.py`); just for show.
+        self.crew: list[SimulatedPlayer] = []
         self._troop_site: dict[int, str] = {}
         self._troop_patrol: dict[int, dict[str, Any]] = {}
         self.chat_log: list[ChatMessage] = []

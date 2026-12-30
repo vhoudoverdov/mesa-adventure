@@ -1536,9 +1536,9 @@ class MMOVisuals:
         spawn_r2 = WANDERER_SPAWN_RANGE * WANDERER_SPAWN_RANGE
         despawn_r2 = WANDERER_DESPAWN_RANGE * WANDERER_DESPAWN_RANGE
         changed = False
-        troops = tuple(getattr(self.sim, "troops", ()))
+        troops = (*getattr(self.sim, "troops", ()), *getattr(self.sim, "crew", ()))
         if len(self._wanderer_by_id) > len(self.sim.players):
-            # Garrison troop rigs are temporary: drop visuals whose simulated troop was released.
+            # Garrison troop and worker rigs are temporary: drop visuals whose simulated person was released.
             live_ids = {id(sp) for sp in self.sim.players} | {id(sp) for sp in troops}
             for key in [k for k in self._wanderer_by_id if k not in live_ids]:
                 self._wanderer_by_id.pop(key).destroy()
