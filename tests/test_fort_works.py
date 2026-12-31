@@ -13,7 +13,7 @@ from core.fort_works import (
 )
 from core.frontier_outposts import ActiveSkirmish, FrontierOutpostsSim
 from core.frontier_outposts_site import (
-    ALL_OUTPOST_SITES, OUTPOST_ADJACENCY, OUTPOST_SITES, WALL_HALF_X, WALL_SOUTH_Z, local_to_world, stage_collider_boxes,
+    OUTPOST_ADJACENCY, OUTPOST_SITES, WALL_HALF_X, WALL_SOUTH_Z, local_to_world, stage_collider_boxes,
 )
 from core.supply_wagons import AMBUSH_HOURS, MARKET_ID, WAGON_LOAD, SupplyWagons, ambush_risk, can_link, trip_hours
 
@@ -258,7 +258,7 @@ class TestFortWorks(unittest.TestCase):
         from world.overworld_data import WorldData, sample_terrain_height
 
         wd = WorldData(seed=42)
-        for site in ALL_OUTPOST_SITES:
+        for site in OUTPOST_SITES:
             items = wd.fort_fields[site.site_id]
             kinds = [i.kind for i in items]
             self.assertIn(kinds.count("tree"), range(8, 13), site.site_id)         # a token grove, not a forest
@@ -284,8 +284,8 @@ class TestFortWorks(unittest.TestCase):
 
         wd = WorldData(seed=42)
         plots = tuple((i, "market", PHASES) for i in range(4)) + ((-1, "beacon", PHASES), (-2, "herb_bed", PHASES))
-        wd.set_frontier_outposts({s.site_id: ("thriving_post", "ironvein", 5, plots) for s in ALL_OUTPOST_SITES})
-        for site in ALL_OUTPOST_SITES:
+        wd.set_frontier_outposts({s.site_id: ("thriving_post", "ironvein", 5, plots) for s in OUTPOST_SITES})
+        for site in OUTPOST_SITES:
             yard = (0.0, -1.6)
             for goal in [plot_stand(i) for i in (-2, -1, 0, 1, 2, 3)]:
                 for a, b in ((yard, goal), (goal, yard)):
@@ -407,12 +407,12 @@ class TestSupplyWagons(unittest.TestCase):
         fo, b = fort(tier=5, crew=(), sid=other, fo=fo)
         return fo, a, b, other
 
-    def test_lines_link_only_forts_on_one_shore(self) -> None:
+    def test_lines_link_forts_and_the_market(self) -> None:
         self.assertTrue(can_link(SID, MARKET_ID))
         self.assertFalse(can_link(SID, SID))
-        self.assertFalse(can_link("ember_redoubt", MARKET_ID))
-        self.assertFalse(can_link(SID, "ember_redoubt"))
-        self.assertTrue(can_link("ember_redoubt", "wyrmfall_beachhead"))
+        self.assertTrue(can_link(SID, OUTPOST_SITES[1].site_id))
+        self.assertFalse(can_link(SID, "nowhere"))
+        self.assertFalse(can_link("nowhere", MARKET_ID))
         fo, a, b, other = self._pair()
         seen = []
         for _ in range(3):

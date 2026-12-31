@@ -13,7 +13,7 @@ from typing import Any
 
 from core.fort_works import plot_place, plot_stand
 from core.frontier_outposts_site import (
-    ALL_OUTPOST_SITES, FRIENDLY_OUTPOST_STAGES, OutpostSiteSpec, local_to_world,
+    FRIENDLY_OUTPOST_STAGES, OUTPOST_SITES, OutpostSiteSpec, local_to_world,
 )
 from core.steering import face_detour, nav_of, steer_step
 from world.fort_fields import work_spots
@@ -50,7 +50,7 @@ class FortCrew:
 
     def _pick_site(self, fo: Any, px: float, pz: float) -> OutpostSiteSpec | None:
         best, best_d = None, SHOW_RANGE
-        for site in ALL_OUTPOST_SITES:
+        for site in OUTPOST_SITES:
             h, st = fo.holdings.get(site.site_id), fo.states[site.site_id]
             if h is None or h.total_workers <= 0 or st.skirmish is not None or st.stage not in FRIENDLY_OUTPOST_STAGES:
                 continue

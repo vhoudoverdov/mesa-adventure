@@ -18,7 +18,7 @@ from typing import Any, Callable, Mapping
 
 from core.fort_works import PlotView
 from core.frontier_outposts_site import (
-    ALL_OUTPOST_SITES,
+    OUTPOST_SITES,
     GATE_HALF_W,
     SIDE_GATE_HALF_W,
     SIDE_GATE_Z,
@@ -1810,14 +1810,14 @@ class FrontierOutpostsVisual:
         self._roots: dict[str, Any] = {}
         # Children of a site root: the fort itself, and its plots, so a new building phase leaves the fort's mesh alone.
         self._parts: dict[tuple[str, str], Any] = {}
-        self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in ALL_OUTPOST_SITES}
+        self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in OUTPOST_SITES}
         self._active_keys: dict[str, tuple[str, str, int, tuple[PlotView, ...]]] = {}
-        self._in_range: dict[str, bool] = {s.site_id: True for s in ALL_OUTPOST_SITES}
+        self._in_range: dict[str, bool] = {s.site_id: True for s in OUTPOST_SITES}
         self._fx_nodes: dict[
             str, list[tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]]
         ] = {}
 
-        for site in ALL_OUTPOST_SITES:
+        for site in OUTPOST_SITES:
             gy = site_ground_y(site, height_fn)
             root = Entity(parent=parent, position=(site.x, gy, site.z), rotation_y=site.rot_deg, enabled=True)
             self._roots[site.site_id] = root

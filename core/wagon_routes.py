@@ -9,7 +9,7 @@ import heapq
 import math
 from typing import Any
 
-from core.frontier_outposts_site import ALL_OUTPOST_SITES, OUTPOST_SITE_BY_ID, WALL_SOUTH_Z, local_to_world
+from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, WALL_SOUTH_Z, local_to_world
 from core.supply_wagons import SupplyWagon, stop_pos
 
 Point = tuple[float, float]
@@ -31,7 +31,7 @@ def stop_door(stop_id: str) -> Point:
 def _search(world: Any, a: Point, b: Point, ends: tuple[str, str]) -> list[Point]:
     """A* from `a` to `b`. Water costs a lot but is never forbidden, so there is always a way (over a ford)."""
     ox, oz = a
-    others = [(s.x, s.z) for s in ALL_OUTPOST_SITES if s.site_id not in ends]
+    others = [(s.x, s.z) for s in OUTPOST_SITES if s.site_id not in ends]
     goal = (round((b[0] - ox) / CELL), round((b[1] - oz) / CELL))
     seen: dict[tuple[int, int], tuple[float, bool, bool]] = {}
 

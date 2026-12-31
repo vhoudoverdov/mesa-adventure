@@ -2926,7 +2926,7 @@ class MesaUrsinaApp:
         from core import blood_moon as bm
         from core.frontier_outposts import RECLAIM_DEEDS, RECLAIM_STANDING
         from core.frontier_outposts_site import (
-            ALL_OUTPOST_SITES,
+            OUTPOST_SITES,
             OUTPOST_SPAWN_ID_PREFIX,
             garrison_level_fractions,
             is_outpost_monster,
@@ -2941,7 +2941,7 @@ class MesaUrsinaApp:
         px, pz = self.player.x, self.player.z
         player_far = farshore.is_far(px)
         in_overworld = self.current_zone == "overworld"
-        region_sites = [s for s in ALL_OUTPOST_SITES if (s.region == "far") == player_far]
+        region_sites = () if player_far else OUTPOST_SITES  # every fort stands on the near side
 
         # 1. Evict removed dead husks or obsolete occupation-epoch / stale skirmish raiders
         by_prefix: dict[str, list] = {}
@@ -2976,7 +2976,7 @@ class MesaUrsinaApp:
                 if m.alive:
                     m.removed = True
                 continue
-            site = next((s for s in ALL_OUTPOST_SITES if s.site_id == sid), None)
+            site = next((s for s in OUTPOST_SITES if s.site_id == sid), None)
             if site is not None and m.alive and not m.engaged and m.hp >= m.max_hp:
                 if (site.x - px) ** 2 + (site.z - pz) ** 2 > 115.0 * 115.0:
                     m.removed = True
@@ -6473,7 +6473,7 @@ class MesaUrsinaApp:
         )
         from core.fort_works import GREAT_SPECS, WORK_SPECS, cost_label, plots_for_tier, work_cost, work_name
         from core.supply_wagons import stop_name
-        from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_SITE_BY_ID, is_far_site, outpost_tier_title
+        from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_SITE_BY_ID, outpost_tier_title
 
         fo = self.profile.emergence.frontier_outposts
         site = OUTPOST_SITE_BY_ID.get(str(site_id))
@@ -6584,14 +6584,6 @@ class MesaUrsinaApp:
             campaign_label = f"Relief -> {OUTPOST_SITE_BY_ID[relief_tgts[0]].name}"
         elif assault_tgts:
             campaign_label = f"Assault {OUTPOST_SITE_BY_ID[assault_tgts[0]].name}"
-        elif status["chartered"] and friendly and fo.has_marshal_commission() and hold is not None and hold.total_troops > 0:
-            other_side = [
-                sid for sid in fo.holdings.forts
-                if sid != site.site_id and is_far_site(sid) != is_far_site(site.site_id)
-                and fo.can_ship_regiment(site.site_id, sid, "militia")[0]
-            ]
-            if other_side:
-                campaign_label = f"Ship -> {OUTPOST_SITE_BY_ID[other_side[0]].name}"
         if not can_ch and not status["chartered"] and ost.player_contrib < CHARTER_MIN_CONTRIB and not why:
             why = "Support this fort first."
         return {
@@ -6634,8 +6626,7 @@ class MesaUrsinaApp:
 
     def _on_fort_action(self, kind: str, arg: str) -> None:
         """Buttons in the Fort Command window."""
-        from core.fort_garrison import CITADEL_SPECS, LIVE_PRIORITY
-        from core.frontier_outposts_site import is_far_site
+        from core.fort_garrison import CITADEL_SPECS
 
         fo = self.profile.emergence.frontier_outposts
         sid = self.fort_command_ui.site_id
@@ -6686,16 +6677,7 @@ class MesaUrsinaApp:
                 self._open_assault_command(sid, assault_tgts[0])
                 return
             else:
-                hold = fo.holdings.get(sid)
-                other_side = [
-                    oid for oid in fo.holdings.forts
-                    if oid != sid and is_far_site(oid) != is_far_site(sid)
-                ]
-                pick_u = next((u for u in LIVE_PRIORITY if hold is not None and hold.count(u) > 0), "")
-                if other_side and pick_u:
-                    _ok, msg = fo.ship_regiment(sid, other_side[0], pick_u)
-                else:
-                    msg = "No campaign target available."
+                msg = "No campaign target available."
         elif kind == "bolster":
             self._fort_bolster(sid)
             self._refresh_fort_command()
