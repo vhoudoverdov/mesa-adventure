@@ -261,13 +261,13 @@ class TestFortWorks(unittest.TestCase):
         for site in ALL_OUTPOST_SITES:
             items = wd.fort_fields[site.site_id]
             kinds = [i.kind for i in items]
-            self.assertGreaterEqual(kinds.count("tree"), 25, site.site_id)
-            self.assertGreaterEqual(kinds.count("outcrop"), 6, site.site_id)
+            self.assertIn(kinds.count("tree"), range(8, 13), site.site_id)         # a token grove, not a forest
+            self.assertIn(kinds.count("outcrop"), range(3, 6), site.site_id)
             self.assertEqual(kinds.count("mine"), 1, site.site_id)
             self.assertTrue(all((i.x < 0) == (i.kind in ("tree", "stump", "logs")) for i in items))
             for kind in ("tree", "outcrop"):
                 spots = work_spots(items, kind)
-                self.assertGreaterEqual(len(spots), 4, (site.site_id, kind))
+                self.assertGreaterEqual(len(spots), 3, (site.site_id, kind))
                 for stand, _face in spots:
                     x, z = local_to_world(site, *stand)
                     self.assertTrue(wd.is_clear(x, z, 0.35), (site.site_id, kind, stand))

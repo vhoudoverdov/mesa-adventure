@@ -1,5 +1,6 @@
 """The wood and the ore field beside every frontier fort: the reason somebody built a fort there in the first place.
 
+Both are tokens of what the land holds, not a forest and a quarry: a small grove, and a mine with a few outcrops.
 The wood lies West (local -X) and the ore field East (+X) of all eight sites, whoever holds them and whether or not a
 crew works there. `field_layout` is pure and deterministic; `WorldData.fort_fields` keeps one result per site, which the
 colliders, the 3D model (`field_boxes`) and the visible crew (`work_spots`) all share.
@@ -21,7 +22,8 @@ from world.frontier_outposts_visuals import (
 RGB = tuple[int, int, int]
 ClearFn = Callable[[float, float, float], bool]      # world (x, z, radius) -> dry, level and free of everything else
 
-_COLS, _ROWS = 5, 8
+_COLS, _ROWS = 5, 8                                  # places to try in each field, taken from the middle of the near edge outwards
+_TREES, _OUTCROPS = 10, 4                            # how many of them are filled; the crew needs about 4 of each to work at
 _CUT_WOOD: RGB = (222, 188, 132)
 _SNOW: RGB = (232, 238, 246)
 _IRON_ORE: RGB = (188, 122, 96)
@@ -72,20 +74,25 @@ def field_layout(site: OutpostSiteSpec, clear: ClearFn) -> tuple[FieldItem, ...]
     mine_z = next((z for z in (-1.4, 2.6, -5.2) if add("mine", 18.6, z, 1.0, 90.0, 2.3, 1.9)), None)
     if mine_z is not None:
         add("cart", 13.9, mine_z, 1.0, 90.0, 0.55, 0.8)
+    cells = []
     for col in range(_COLS):
         for row in range(_ROWS):
             x = FIELD_X[0] + 0.8 + col * x_step + rng.uniform(-0.4, 0.4)
             z = FIELD_Z[0] + 0.8 + row * z_step + rng.uniform(-0.45, 0.45)
-            size, yaw, roll = rng.uniform(0.82, 1.28), rng.uniform(-40.0, 40.0), rng.random()
-            if col == 0 and row % 3 == 1:                    # the felled edge of the wood
-                add("stump", -x, z, size, yaw, 0.30, 0.7)
-                add("logs", -x - 0.1, z + 1.0, size, 90.0 + yaw * 0.3, 0.0, 0.7)
-            elif col <= 1 or roll > 0.10:
-                add("tree", -x, z, size * (0.92 if col == 0 else 1.08), yaw, 0.32, 0.9)
-            if (col + row) % 2 == 0 and (mine_z is None or x < 14.8 or abs(z - mine_z) > 3.3) and (
-                    mine_z is None or abs(z - mine_z) > 1.5):
-                big = size * (0.95 + 0.14 * col)
-                add("outcrop", x, z, big, yaw * 2.0, round(0.72 * big, 3), 1.0)
+            cells.append((col, row, x, z, rng.uniform(0.82, 1.28), rng.uniform(-40.0, 40.0)))
+    trees = outcrops = 0
+    mid_z = (FIELD_Z[0] + FIELD_Z[1]) * 0.5
+    for col, row, x, z, size, yaw in sorted(cells, key=lambda c: math.hypot(c[2] - FIELD_X[0], c[3] - mid_z)):
+        if col == 0 and row == _ROWS // 2:                   # the felled edge of the wood
+            add("stump", -x, z, size, yaw, 0.30, 0.7)
+            add("logs", -x - 0.1, z + 1.0, size, 90.0 + yaw * 0.3, 0.0, 0.7)
+        elif trees < _TREES:
+            trees += add("tree", -x, z, size * (0.92 if col == 0 else 1.08), yaw, 0.32, 0.9)
+    ore_z = mid_z if mine_z is None else mine_z
+    for col, row, x, z, size, yaw in sorted(cells, key=lambda c: math.hypot(c[2] - FIELD_X[0], c[3] - ore_z)):
+        if outcrops < _OUTCROPS and (col + row) % 2 == 0 and (
+                mine_z is None or abs(z - mine_z) > (1.5 if x < 14.8 else 3.3)):
+            outcrops += add("outcrop", x, z, size, yaw * 2.0, round(0.72 * size, 3), 1.0)
     return tuple(out)
 
 
