@@ -36,6 +36,14 @@ class TestFortWorksSmoke(unittest.TestCase):
             ui = game.fort_command_ui
             ui._tabs["works"]._clicked()
             self.assertEqual(ui._card_units[:2], ["storehouse", "cottages"])
+            bar = game.spell_bar_ui                               # the action bar stays behind the window
+            top = max(n.getBinDrawOrder() for n in bar.root.findAllMatches("**") if n.hasBin())
+            self.assertLess(top, min(n.getBinDrawOrder() for n in ui.root.findAllMatches("**") if n.hasBin()))
+            self.assertLess(top, 40)                              # where the lowest window starts
+            chat = max(n.getBinDrawOrder() for n in game.mmo_vis.chat_root.findAllMatches("**") if n.hasBin())
+            self.assertLess(chat, min(n.getBinDrawOrder() for n in bar.root.findAllMatches("**") if n.hasBin()))
+            with mock.patch.object(ui, "is_pointer_over", return_value=True):
+                self.assertFalse(bar.press(float(bar.root.x), float(bar.root.y)))
             ui._cards[0]["hire"]._clicked()
             self.assertEqual(hold.queue, ["storehouse"])
             self.assertEqual(ui._cards[0]["count"].text, "0%")
@@ -78,6 +86,10 @@ class TestFortWorksSmoke(unittest.TestCase):
             self.assertTrue({id(sp) for sp in game.mmo.crew} <= set(game.mmo_vis._wanderer_by_id))
             self.assertEqual(game.mmo.troops, [])
             crew_vis = [game.mmo_vis._wanderer_by_id[id(sp)] for sp in game.mmo.crew]
+            hand = crew_vis[0]                                    # one tool at a time, and none is left behind
+            for tool in ("hammer", "hatchet", ""):
+                hand._show_work_tool(tool)
+                self.assertEqual([t for t, root in hand._tool_roots.items() if root.enabled], [tool] if tool else [])
             for vis in crew_vis:                                  # nameless, even right in front of the camera
                 with mock.patch("assets.npcs.mmo_visuals.camera") as cam:
                     cam.world_position = vis.root.world_position

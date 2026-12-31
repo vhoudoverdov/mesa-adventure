@@ -7,6 +7,7 @@ from the pack arrive through `drop_item`:
   * right-clicking a spell aims it instead (`main._aim_action_slot`);
   * only while unlocked: dragging slot to slot swaps them, dragging a slot off the bar clears it,
     and dragging the grip, frame or an empty slot moves the bar.
+It is part of the HUD: every window opens in front of it (`_ORDER`), and it ignores the pointer where one covers it.
 The slot contents live in `core.action_bar.ActionBar`; the X hides the bar until the spellbook is opened again.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from ui.spell_art import spell_texture
 from ui.theme import INK, LEATHER, PARCHMENT, TRIM_BRONZE, TRIM_GOLD, rgb, rgba
 from ui.theme import ui_layer as _ui_layer
 
+_ORDER: int = 2                # draw order of the bar; it ends below 40, where the lowest window starts
 _SLOT: float = 0.052
 _STEP: float = 0.058
 _GRIP_W: float = 0.022
@@ -46,9 +48,10 @@ def _make_icon(parent: Entity, key: str, order: int) -> Entity:
 class SpellBarUI:
     DEFAULT_POS: tuple[float, float] = (0.0, -0.383)
 
-    def __init__(self, parent: Entity, *, on_cast=None, on_changed=None) -> None:
+    def __init__(self, parent: Entity, *, on_cast=None, on_changed=None, is_covered=None) -> None:
         self._on_cast = on_cast
         self._on_changed = on_changed
+        self._is_covered = is_covered  # () -> True while a window is between the pointer and the bar
         self._book: Spellbook | None = None
         self._bar: ActionBar | None = None
         self._magic: int = 0
@@ -61,33 +64,35 @@ class SpellBarUI:
         self._panel_offset: tuple[float, float] | None = None
 
         self.root = Entity(parent=parent, position=(self.DEFAULT_POS[0], self.DEFAULT_POS[1], 0.0))
-        self._unlock_frame = self._quad(158, (0, 0, -0.40), (PANEL_W + 0.012, PANEL_H + 0.012), color.rgba32(246, 196, 82, 226))
+        self._unlock_frame = self._quad(_ORDER, (0, 0, -0.02), (PANEL_W + 0.012, PANEL_H + 0.012), color.rgba32(246, 196, 82, 226))
         self._unlock_frame.enabled = False
-        self._quad(160, (0, 0, -0.41), (PANEL_W, PANEL_H), rgba(LEATHER, 250))
+        self._quad(_ORDER + 2, (0, 0, -0.03), (PANEL_W, PANEL_H), rgba(LEATHER, 250))
         left = -PANEL_W * 0.5
         for i in range(3):
-            self._quad(162, (left + 0.012, 0.010 - i * 0.010, -0.42), (0.010, 0.003), rgba(TRIM_BRONZE, 220))
+            self._quad(_ORDER + 4, (left + 0.012, 0.010 - i * 0.010, -0.04), (0.010, 0.003), rgba(TRIM_BRONZE, 220))
 
         self._slots: list[dict] = []
         for i in range(ACTION_SLOTS):
             x = left + _GRIP_W + _STEP * (i + 0.5)
-            self._quad(161, (x, 0, -0.415), (_SLOT + 0.004, _SLOT + 0.004), rgba(TRIM_BRONZE, 220))
-            self._quad(162, (x, 0, -0.42), (_SLOT, _SLOT), rgba(PARCHMENT, 245))
+            self._quad(_ORDER + 3, (x, 0, -0.035), (_SLOT + 0.004, _SLOT + 0.004), rgba(TRIM_BRONZE, 220))
+            self._quad(_ORDER + 4, (x, 0, -0.04), (_SLOT, _SLOT), rgba(PARCHMENT, 245))
             self._slots.append(
                 {
                     "x": x,
                     "art": None,
                     "art_key": "",
-                    "dim": self._quad(186, (x, 0, -0.435), (_SLOT, _SLOT), rgba(PARCHMENT, 165)),
-                    "key": self._text(188, (x - 0.021, 0.019, -0.44), 0.55, str(i + 1)),
-                    "uses": self._text(188, (x + 0.015, -0.019, -0.44), 0.50),
-                    "wait": self._text(188, (x, 0, -0.44), 0.75),
+                    "dim": self._quad(_ORDER + 34, (x, 0, -0.055), (_SLOT, _SLOT), rgba(PARCHMENT, 165)),
+                    "key": self._text(_ORDER + 36, (x - 0.021, 0.019, -0.06), 0.55, str(i + 1)),
+                    "uses": self._text(_ORDER + 36, (x + 0.015, -0.019, -0.06), 0.50),
+                    "wait": self._text(_ORDER + 36, (x, 0, -0.06), 0.75),
                 }
             )
         bx = PANEL_W * 0.5 - 0.019
-        self._close_btn = CloseToggleButton(parent=self.root, position=(bx, 0.015, -0.44), on_click=self.hide, size=0.024, base_order=168)
+        self._close_btn = CloseToggleButton(parent=self.root, position=(bx, 0.015, -0.06), on_click=lambda: self._press_button(self.hide), size=0.024,
+                                           base_order=_ORDER + 6)
         self._lock_btn = PadlockToggleButton(
-            parent=self.root, position=(bx, -0.015, -0.44), on_click=self.toggle_lock, size=0.024, base_order=168, locked=True
+            parent=self.root, position=(bx, -0.015, -0.06), on_click=lambda: self._press_button(self.toggle_lock), size=0.024,
+            base_order=_ORDER + 6, locked=True
         )
         for slot in self._slots:
             slot["dim"].enabled = False
@@ -111,6 +116,11 @@ class SpellBarUI:
     @property
     def top(self) -> float:
         return float(self.root.y) + PANEL_H * 0.5
+
+    def _press_button(self, action) -> None:
+        """The X or the padlock was clicked, unless a window lies over it."""
+        if self._is_covered is None or not self._is_covered():
+            action()
 
     def hide(self) -> None:
         if self._bar is not None:
@@ -141,7 +151,9 @@ class SpellBarUI:
 
     def is_over(self, mx: float, my: float) -> bool:
         lx, ly = self._local(mx, my)
-        return self.visible and abs(lx) <= PANEL_W * 0.5 and abs(ly) <= PANEL_H * 0.5
+        if not self.visible or abs(lx) > PANEL_W * 0.5 or abs(ly) > PANEL_H * 0.5:
+            return False
+        return self._is_covered is None or not self._is_covered()
 
     def is_pointer_over(self) -> bool:
         return self.is_over(float(mouse.x), float(mouse.y))
@@ -284,8 +296,8 @@ class SpellBarUI:
                     destroy(slot["art"])
                 slot["art"], slot["art_key"] = None, key
                 if key:
-                    slot["art"] = _make_icon(self.root, key, 170)
-                    slot["art"].position = (slot["x"], 0, -0.43)
+                    slot["art"] = _make_icon(self.root, key, _ORDER + 12)
+                    slot["art"].position = (slot["x"], 0, -0.05)
             slot["dim"].enabled = bool(key) and (not usable or wait > 0)
             slot["uses"].text = count
             slot["wait"].text = str(wait) if wait > 0 else ""

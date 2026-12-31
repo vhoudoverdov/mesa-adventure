@@ -79,6 +79,14 @@ class ModalManager:
                 return True
         return False
 
+    def is_pointer_over_window(self) -> bool:
+        """True if the cursor is over any open registered window that knows its own bounds."""
+        for spec in self._modals.values():
+            hit_fn = getattr(spec.ui, "is_pointer_over", None)
+            if callable(hit_fn) and self._is_open(spec.ui) and hit_fn():
+                return True
+        return False
+
     def close_zone_modals(self) -> None:
         """Close all zone-scoped modals cleanly when transitioning between zones."""
         for spec in self._modals.values():
