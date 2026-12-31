@@ -118,6 +118,7 @@ class ExplorerController:
         self.grounded: bool = True
         self.in_water: bool = False
         self.water_walking: bool = False  # Water Walking spell: stay on the surface, no wading slowdown
+        self.water_sink: float = 0.0  # how far a fading Water Walking has let the feet drop
         self._leap: tuple[float, float, float, float, float, float, float] | None = None  # from x/y/z, to x/y/z, progress
         self.ground_y: float = 0.0
         self.walk_phase: float = 0.0
@@ -669,6 +670,12 @@ class ExplorerController:
         self.grounded = False
         self._sync_transforms()
 
+    def shove(self, vx: float, vz: float) -> None:
+        """Knock the player off their feet along `(vx, vz)`."""
+        self.vx, self.vz = float(vx), float(vz)
+        self.vy = 3.0
+        self.grounded = False
+
     def update_physics(
         self,
         dt: float,
@@ -764,7 +771,7 @@ class ExplorerController:
 
             def _sample_g(qx: float, qz: float) -> tuple[float, bool]:
                 gy, wet = bed(qx, qz)
-                return (max(gy, float(sample_water_level(qx, qz))), wet) if wet else (gy, wet)
+                return (max(gy, float(sample_water_level(qx, qz)) - self.water_sink), wet) if wet else (gy, wet)
 
         ngy, nw = _sample_g(nx, nz)
         if ngy > self.y + 0.72:

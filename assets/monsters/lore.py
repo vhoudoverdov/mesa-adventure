@@ -210,6 +210,26 @@ MONSTER_LORE: dict[str, str] = {
         "The colossal two-legged apex predator of the Primeval Jungle. When it throws its head back and roars, "
         "step out of its path before the jaws come crashing down."
     ),
+    "reef_lobster": (
+        "A lobster the size of a pony, slow on mud and far quicker than you in water. When it lifts its claws clear, "
+        "step aside, or be held for the rest of them."
+    ),
+    "mud_crayfish": (
+        "Breathing holes in the bare mud mark its burrow. It bursts out in a straight line, and one good blow sends "
+        "it flicking backwards out of reach."
+    ),
+    "sea_scorpion": (
+        "A hunter from before the great lizards. The ebb traps it in the pools; the flood gives it the whole of the "
+        "Flats. It circles until its tail breaks the surface, then it stabs."
+    ),
+    "trapjaw_worm": (
+        "Nothing shows but a ring of ripples where you stand. Keep moving: it bites where you were. Island rock and "
+        "ship's timber are the only floors it cannot come up through."
+    ),
+    "tidemother": (
+        "The oldest thing in the Drowning Flats. Low water pens her in her pit behind her armour; high water sets her "
+        "loose without it. When the sea draws back towards her, get out of its path or up onto an island."
+    ),
     "badger": (
         "A squat, fearless woodland badger patrolling grassy meadows with a sharp trident "
         "and an iron-rimmed shield."

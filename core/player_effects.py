@@ -96,6 +96,8 @@ class PlayerEffectManager:
     def __init__(self) -> None:
         self.active: dict[str, ActiveSpellEffect] = {}
         self.cooldowns: dict[str, float] = {}   # potion use cooldowns by group ("heal", "brew")
+        self.held_s: float = 0.0                # caught in a claw: no walking, but still free to fight
+        self._hold_grace_s: float = 0.0
         self.last_drain_hp: int = 0             # HP lost to potion drawbacks during the latest `tick`
 
     def apply_spell(
@@ -240,8 +242,27 @@ class PlayerEffectManager:
         del self.active[spell_id]
         return True
 
+    HOLD_GRACE_S: float = 4.0  # after a hold ends, before anything can catch the player again
+
+    @property
+    def is_held(self) -> bool:
+        return self.held_s > 0.0
+
+    def hold(self, seconds: float) -> bool:
+        """Catch the player for `seconds`, leaving every spell on them running. False while they cannot be caught."""
+        if self.is_held or self._hold_grace_s > 0.0:
+            return False
+        self.held_s = float(seconds)
+        self._hold_grace_s = float(seconds) + self.HOLD_GRACE_S
+        return True
+
+    @property
+    def water_walk_left_s(self) -> float:
+        return max((e.remaining_s for e in self.active.values() if e.water_walk), default=0.0)
+
     def dispel_all(self) -> list[str]:
         """Dispel all dispellable spells currently active on the player; returns their names."""
+        self.held_s = 0.0
         removed: list[str] = []
         for sid in list(self.active.keys()):
             eff = self.active[sid]
@@ -452,6 +473,8 @@ class PlayerEffectManager:
         """Tick active durations and periodic Regen; returns `(regen_hp, expired_spell_names)`."""
         dt = max(0.0, min(dt, 0.25))
         self.last_drain_hp = 0
+        self.held_s = max(0.0, self.held_s - dt)
+        self._hold_grace_s = max(0.0, self._hold_grace_s - dt)
         for grp in list(self.cooldowns):
             self.cooldowns[grp] -= dt
             if self.cooldowns[grp] <= 0.0:

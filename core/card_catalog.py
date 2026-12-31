@@ -168,6 +168,12 @@ _SPECIES_DATA: dict[str, tuple[Element, int, str, int, str, str]] = {
     "spitter": (Element.NATURE, 8, "rare", 1500, "Frill. Spitter", "Primeval Jungle"),
     "thornback": (Element.EARTH, 8, "rare", 1650, "Thornback", "Primeval Jungle"),
     "tyrant_rex": (Element.EARTH, 9, "mythic", 2800, "Tyrant Rex", "Primeval Jungle"),
+    # Far Shore Drowning Flats
+    "mud_crayfish": (Element.EARTH, 6, "rare", 1200, "Mud Crayfish", "Drowning Flats"),
+    "trapjaw_worm": (Element.NATURE, 7, "rare", 1400, "Trapjaw Worm", "Drowning Flats"),
+    "reef_lobster": (Element.WATER, 8, "rare", 1550, "Reef Lobster", "Drowning Flats"),
+    "sea_scorpion": (Element.WATER, 8, "rare", 1700, "Sea Scorpion", "Drowning Flats"),
+    "tidemother": (Element.WATER, 9, "mythic", 3000, "Tidemother", "Drowning Flats"),
 
     # --- Humanoids, Constructs & Mercenaries (25) -----------------------------
     "pirate": (Element.WATER, 4, "uncommon", 115, "Pirate", "Salt Coast"),

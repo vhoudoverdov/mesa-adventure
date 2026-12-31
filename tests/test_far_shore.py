@@ -143,6 +143,8 @@ class TestHearthwind(unittest.TestCase):
         for node in herbs:
             self.assertFalse(can_gather_herb(node, 3)[0])
             self.assertTrue(can_gather_herb(node, 4)[0])
+        farshore.flats.set_hour(12.0)  # the Drowning Flats' seams are under water at any other time
+        self.addCleanup(farshore.flats.set_hour, 0.0)
         for dep in veins:
             self.assertFalse(MiningSession().try_start(dep.x, dep.z, [dep], PlayerProfile(), tool_tier=3)[0])
             self.assertTrue(MiningSession().try_start(dep.x, dep.z, [dep], PlayerProfile(), tool_tier=4)[0])

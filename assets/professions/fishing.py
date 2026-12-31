@@ -570,6 +570,58 @@ FISH_CATALOG: tuple[FishSpecies, ...] = (
         lore="A living relic plated in bone-thick head armor, haunting the deepest mist-shrouded pools of the Primeval Jungle.",
         tool_tier=4,
     ),
+    # --- Drowning Flats (masterwork rod only) ---
+    FishSpecies(
+        id="mudbank_flounder",
+        name="Mudbank Flounder",
+        biome="flats",
+        rarity="uncommon",
+        min_cm=42.0,
+        max_cm=96.0,
+        body_shape="plump",
+        body_rgb=(132, 116, 90),
+        belly_rgb=(224, 214, 192),
+        fin_rgb=(104, 92, 74),
+        shiny_body_rgb=(236, 206, 128),
+        shiny_fin_rgb=(120, 236, 220),
+        preferred_phases=("DAY",),
+        lore="Lies in the standing pools at low water, the exact colour of the mud, waiting for the sea to come back.",
+        tool_tier=4,
+    ),
+    FishSpecies(
+        id="ripcurrent_barracuda",
+        name="Ripcurrent Barracuda",
+        biome="flats",
+        rarity="rare",
+        min_cm=104.0,
+        max_cm=196.0,
+        body_shape="sleek",
+        body_rgb=(96, 132, 148),
+        belly_rgb=(226, 234, 236),
+        fin_rgb=(58, 84, 102),
+        shiny_body_rgb=(140, 236, 255),
+        shiny_fin_rgb=(255, 132, 122),
+        preferred_phases=("SUNSET", "DAWN"),
+        lore="Rides the flood in through the channels, and is gone again before the mud shows.",
+        tool_tier=4,
+    ),
+    FishSpecies(
+        id="drowned_king_eel",
+        name="Drowned King",
+        biome="flats",
+        rarity="mythic",
+        min_cm=210.0,
+        max_cm=390.0,
+        body_shape="titan",
+        body_rgb=(44, 58, 84),
+        belly_rgb=(128, 146, 158),
+        fin_rgb=(86, 158, 152),
+        shiny_body_rgb=(126, 98, 226),
+        shiny_fin_rgb=(255, 226, 112),
+        preferred_phases=("NIGHT",),
+        lore="A crested eel that lairs in the wrecks and comes out at high water, under a drowned moon.",
+        tool_tier=4,
+    ),
 )
 
 # Hybrids bred only in the Pinecrest Inn pond (`core.fish_pond`). Kept out of `FISH_CATALOG` so wild
@@ -793,11 +845,11 @@ class FishingSession:
         self.bobber_x, self.bobber_y, self.bobber_z = bx, by, bz
         self.cast_deg = math.degrees(math.atan2(bx - px, bz - pz))
         self.biome = dominant_biome(bx, bz)
-        if self.biome in ("savannah", "jungle") and tool_tier is not None and int(tool_tier) < FAR_SHORE_TOOL_TIER:
+        if self.biome in ("savannah", "jungle", "flats") and tool_tier is not None and int(tool_tier) < FAR_SHORE_TOOL_TIER:
             from assets.items.tool_catalog import TOOL_TIER_NAMES
 
             rod = TOOL_TIER_NAMES["fishing_rod"][FAR_SHORE_TOOL_TIER]
-            place = "Jungle lagoons" if self.biome == "jungle" else "Savannah waterholes"
+            place = {"jungle": "Jungle lagoons", "flats": "The Drowning Flats"}.get(self.biome, "Savannah waterholes")
             return False, f"{place} take a Tier {FAR_SHORE_TOOL_TIER} rod ({rod})!"
 
         prof = profile.get_profession("fishing")

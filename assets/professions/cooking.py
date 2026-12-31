@@ -161,6 +161,8 @@ _RECIPES: tuple[tuple[str, str, tuple[tuple[str, int], ...]], ...] = (
     ("arowana_ginger_pot", "Arowana Ginger Pot", (("primeval_arowana", 1), ("bloodleaf_ginger", 2), ("amber_orchid", 1))),
     ("jungle_pitcher_bisque", "Jungle Pitcher Bisque", (("amber_alligator_gar", 1), ("primeval_arowana", 1), ("crimson_pitcher", 1))),
     ("primeval_dunkle_feast", "Primeval Dunkle Feast", (("fossil_dunkle", 1), ("moonvine_blossom", 1), ("amber_orchid", 1), ("bloodleaf_ginger", 1))),
+    ("low_water_flounder", "Low-Water Flounder", (("mudbank_flounder", 1), ("bloodleaf_ginger", 1))),
+    ("drowned_king_chowder", "Drowned King Chowder", (("drowned_king_eel", 1), ("ripcurrent_barracuda", 1), ("giant_silver_fern", 1))),
 )
 
 

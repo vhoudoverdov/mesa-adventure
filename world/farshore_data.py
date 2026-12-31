@@ -12,21 +12,26 @@ import random
 
 import numpy as np
 
+from world import flats_data as flats
+
 CENTER_X = 2000.0
 CENTER_Z = 75.0
 HALF = 225.0
 SPLIT_X = 1000.0  # anything east of this is the Far Shore
-X_MIN, X_MAX = CENTER_X - HALF, CENTER_X + HALF
+WEST_EXTRA = 150.0  # the Drowning Flats lie beyond the western ridge, so the region reaches further that way
+X_MIN, X_MAX = CENTER_X - HALF - WEST_EXTRA, CENTER_X + HALF
 Z_MIN, Z_MAX = CENTER_Z - HALF, CENTER_Z + HALF
+MAP_X, MAP_HALF_X = 0.5 * (X_MIN + X_MAX), 0.5 * (X_MAX - X_MIN)
 EDGE_MARGIN = 6.0
 
 SEA_LEVEL = 0.0
 SHORE_Z = -56.0
-BIOME_IDS: tuple[str, ...] = ("farshore", "savannah", "jungle")
+BIOME_IDS: tuple[str, ...] = ("farshore", "savannah", "jungle", "flats")
 BIOME_DISPLAY_NAMES: dict[str, str] = {
     "farshore": "WYRMFALL STRAND",
     "savannah": "EMBER SAVANNAH",
     "jungle": "PRIMEVAL JUNGLE",
+    "flats": "DROWNING FLATS",
 }
 
 LANDING = (CENTER_X, -49.0, 0.0)  # (x, z, facing_deg): the beach at the head of the jetty, looking inland
@@ -72,6 +77,7 @@ ORE_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
     ("savannah_sunstone_1", "sunstone", CENTER_X + 16.0, 126.0, 1.20, -10.0),
     ("jungle_sunstone_1", "sunstone", CENTER_X - 122.0, 224.0, 1.22, 35.0),
     ("jungle_gold_1", "gold", CENTER_X + 128.0, 232.0, 1.18, -45.0),
+    *((node_id, kind, CENTER_X + lx, z, k, yaw) for node_id, kind, lx, z, k, yaw in flats.ORE_NODES),
 )
 HERB_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
     ("savannah_herb_1", "deadly_nightshade", CENTER_X - 76.0, 18.0, 1.10, 15.0),
@@ -159,6 +165,13 @@ JUNGLE_SPAWNS: tuple[tuple[str, float, float, float], ...] = (
     ("tyrant_rex", CENTER_X + 82.0, 248.0, 210.0),
 )
 
+# The Drowning Flats: (species, x, z, facing_deg), the wrecks as (x, z, yaw), and the pit the zone is named by.
+FLATS_SPAWNS: tuple[tuple[str, float, float, float], ...] = tuple(
+    (species, CENTER_X + lx, z, facing) for species, lx, z, facing in flats.SPAWNS
+)
+WRECKS: tuple[tuple[float, float, float], ...] = tuple((CENTER_X + lx, z, yaw) for lx, z, yaw in flats.WRECKS)
+FLATS_LANDMARK_POS = (CENTER_X + flats.PIT[0], flats.PIT[1])
+
 JUNGLE_LANDMARK_POS = (CENTER_X + 18.0, 214.0)
 
 # Where the three Ironhorns graze for each `core.far_shore_sim` herd sector (checked dry, level and clear of props).
@@ -195,7 +208,34 @@ def jungle_weight(x, z):
     return _smooth((z - (_jungle_z(x) - 18.0)) / 36.0)[()]
 
 
+def _x_rim(x, z):
+    """How far from the centre line the rim bluffs begin: 118 beside the savannah, 180 in the jungle basin."""
+    return 118.0 + 62.0 * jungle_weight(x, z)
+
+
+def in_flats(x, z):
+    """True where the water is the Drowning Flats' tide rather than the sea or a waterhole."""
+    if isinstance(x, (int, float)) and not X_MIN <= x <= CENTER_X - 118.0 - flats.BASIN_FROM:
+        return False  # the realm across the sea, or this region's own green land: the usual case, and cheap
+    return (x >= X_MIN) & flats.in_basin(x - CENTER_X, z, _x_rim(x, z), z - _shore_z(x))
+
+
+def flats_weight(x, z):
+    """Smooth 0..1 transition weight into the Drowning Flats, over the ridge."""
+    lx = x - CENTER_X
+    return (_smooth((-lx - _x_rim(x, z) - 24.0) / 26.0) * _smooth((z - _shore_z(x) - 12.0) / 10.0))[()]
+
+
+def flats_depth(x: float, z: float) -> float:
+    """How much tide stands over a point of the Drowning Flats; 0 when it is dry or outside them."""
+    if not in_flats(x, z):
+        return 0.0
+    return max(0.0, flats.TIDE.level - ground_fast(x, z)[0])
+
+
 def biome_at(x: float, z: float) -> str:
+    if in_flats(x, z):
+        return "flats"
     if z < float(_shore_z(x)) + 17.0:
         return "farshore"
     if z >= float(_jungle_z(x)):
@@ -214,11 +254,14 @@ def terrain_height(x, z):
     swell = 0.55 + 0.42 * np.sin(lx * 0.061 + 0.8) * np.cos(z * 0.053) + 0.26 * np.sin(lx * 0.023 - z * 0.037)
     jungle_hills = 0.65 + 0.68 * np.sin(lx * 0.041 + 0.3) * np.cos(z * 0.039 - 0.4) + 0.34 * np.sin(lx * 0.083 + z * 0.067)
     h = beach + dune + inland * (swell * (1.0 - jw) + jungle_hills * jw)
-    # East/west rim bluffs hug the savannah at |lx| > 118 and widen smoothly to 180 in the jungle basin.
-    x_rim = 118.0 + 62.0 * jw
-    edge = np.maximum(np.clip((np.abs(lx) - x_rim) / 24.0, 0.0, 1.0), np.clip((z - 262.0) / 26.0, 0.0, 1.0))
-    edge = edge * np.clip(d / 20.0, 0.0, 1.0)  # no bluffs out at sea
-    h = h + 7.5 * edge * edge * (3.0 - 2.0 * edge)
+    # Rim bluffs hug the savannah at |lx| > 118 and widen smoothly to 180 in the jungle basin. The eastern one is
+    # the edge of the region; the western one is a ridge, with the Drowning Flats and an outer cliff beyond it.
+    x_rim = _x_rim(x, z)
+    basin = flats.basin_weight(lx, z, x_rim, d)
+    h = h * (1.0 - basin) + flats.floor_height(lx, z, x_rim) * basin
+    edge = np.maximum(np.clip((lx - x_rim) / 24.0, 0.0, 1.0), np.clip((z - 262.0) / 26.0, 0.0, 1.0))
+    rim = np.maximum(np.maximum(_smooth(edge), flats.ridge(lx, z, x_rim)), 1.2 * flats.cliff(lx))
+    h = h + 7.5 * rim * _smooth(np.clip(d / 20.0, 0.0, 1.0))  # no bluffs out at sea
     return _carve(x, z, h)[()]
 
 
@@ -254,11 +297,18 @@ def drink_spot(x: float, z: float, reach: float = 34.0) -> tuple[float, float, f
 
 
 def water_level(x, z):
-    return (np.zeros(np.broadcast(x, z).shape) + SEA_LEVEL)[()]
+    return np.where(in_flats(x, z), flats.TIDE.level, SEA_LEVEL)[()]
 
 
-_GRID_N = 512
-_GRID_STEP = 2.0 * HALF / (_GRID_N - 1)
+def _water_at(x: float, z: float) -> float:
+    """`water_level` for one point."""
+    return flats.TIDE.level if in_flats(x, z) else SEA_LEVEL
+
+
+_GRID_NZ = 512
+_GRID_NX = 683
+_GRID_STEP_X = (X_MAX - X_MIN) / (_GRID_NX - 1)
+_GRID_STEP_Z = (Z_MAX - Z_MIN) / (_GRID_NZ - 1)
 _grid: np.ndarray | None = None
 
 
@@ -266,17 +316,17 @@ def ground_fast(x: float, z: float) -> tuple[float, float]:
     """Bilinear (terrain_y, water_y) lookup from a lazily built grid covering only this region."""
     global _grid
     if not (X_MIN < x < X_MAX and Z_MIN < z < Z_MAX):
-        return float(terrain_height(x, z)), SEA_LEVEL
+        return float(terrain_height(x, z)), _water_at(x, z)
     if _grid is None:
-        xs, zs = np.meshgrid(np.linspace(X_MIN, X_MAX, _GRID_N), np.linspace(Z_MIN, Z_MAX, _GRID_N))
+        xs, zs = np.meshgrid(np.linspace(X_MIN, X_MAX, _GRID_NX), np.linspace(Z_MIN, Z_MAX, _GRID_NZ))
         _grid = np.asarray(terrain_height(xs, zs), dtype=np.float32)
-    fx, fz = (x - X_MIN) / _GRID_STEP, (z - Z_MIN) / _GRID_STEP
-    ix, iz = min(int(fx), _GRID_N - 2), min(int(fz), _GRID_N - 2)
+    fx, fz = (x - X_MIN) / _GRID_STEP_X, (z - Z_MIN) / _GRID_STEP_Z
+    ix, iz = min(int(fx), _GRID_NX - 2), min(int(fz), _GRID_NZ - 2)
     tx, tz = fx - ix, fz - iz
     g = _grid
     near = float(g[iz, ix]) * (1.0 - tx) + float(g[iz, ix + 1]) * tx
     far = float(g[iz + 1, ix]) * (1.0 - tx) + float(g[iz + 1, ix + 1]) * tx
-    return near * (1.0 - tz) + far * tz, SEA_LEVEL
+    return near * (1.0 - tz) + far * tz, _water_at(x, z)
 
 
 def clamp(x: float, z: float) -> tuple[float, float]:
@@ -323,7 +373,10 @@ def ground_rgb(x: np.ndarray, z: np.ndarray, y: np.ndarray, par: np.ndarray, ste
     sav_rock = shade((168.0, 90.0, 62.0), (138.0, 72.0, 52.0))
     jng_rock = shade((76.0, 86.0, 70.0), (56.0, 66.0, 54.0))
     rock = blend(sav_rock, jng_rock, jw)
-    return blend(rgb, rock, np.maximum(steep, np.clip((y[..., None] - 2.6) / 1.4, 0.0, 1.0)))
+    rgb = blend(rgb, rock, np.maximum(steep, np.clip((y[..., None] - 2.6) / 1.4, 0.0, 1.0)))
+    lx, x_rim = x - CENTER_X, _x_rim(x, z)
+    basin = flats.basin_weight(lx, z, x_rim, z - _shore_z(x)) * (1.0 - _smooth((y - 2.0) / 1.5))
+    return flats.ground_rgb(rgb, lx, z, y, par, basin, x_rim)
 
 
 def _layout() -> tuple[tuple[tuple[str, float, float, float, float], ...], tuple[tuple[float, float, float, float], ...]]:
@@ -436,3 +489,9 @@ def _layout() -> tuple[tuple[tuple[str, float, float, float, float], ...], tuple
 
 
 SCENERY, JUNGLE_TREES = _layout()
+FLATS_SCENERY: tuple[tuple[str, float, float, float, float], ...] = tuple(
+    (kind, CENTER_X + lx, z, k, yaw)
+    for kind, lx, z, k, yaw in flats.layout(
+        lambda lx, z: float(flats.basin_weight(lx, z, _x_rim(CENTER_X + lx, z), z - _shore_z(CENTER_X + lx))),
+    )
+)

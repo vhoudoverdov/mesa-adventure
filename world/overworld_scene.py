@@ -153,6 +153,7 @@ _TERRAIN_GRID_SPAN = 468.0 / _TERRAIN_GRID_DIV
 _FAR_KEY = 100
 _FAR_GRID_DIV = 6
 _FAR_GRID_SPAN = 2.0 * farshore.HALF / _FAR_GRID_DIV
+_FAR_GRID_COLS = round((farshore.X_MAX - farshore.X_MIN) / _FAR_GRID_SPAN)
 
 
 def _terrain_chunk_bounds(cx_i: int, cz_i: int) -> tuple[float, float, float]:
@@ -458,6 +459,8 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "shop_sites.py",
     "farshore_data.py",
     "farshore_props.py",
+    "flats_data.py",
+    "flats_props.py",
     "hearthwind_props.py",
     "jungle_props.py",
 )
@@ -502,12 +505,15 @@ class WorldScene:
             for cx_i in range(_TERRAIN_GRID_DIV)
         ]
         for cz_i in range(_FAR_GRID_DIV):
-            for cx_i in range(_FAR_KEY, _FAR_KEY + _FAR_GRID_DIV):
+            for cx_i in range(_FAR_KEY, _FAR_KEY + _FAR_GRID_COLS):
                 x0, z0, span = _terrain_chunk_bounds(cx_i, cz_i)
                 self._terrain_grid_meta.append((cx_i, cz_i, x0 + 0.5 * span, z0 + 0.5 * span))
         self._terrain_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
         self._water_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
         self._dry_water_chunks: set[tuple[int, int]] = set()
+        # The Drowning Flats' water: laid out at high tide and moved up and down as one sheet by `update`
+        self._tide_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
+        self._tideless_chunks: set[tuple[int, int]] = set()
         self._prop_chunks: dict[tuple[int, int], tuple[Entity, Entity, Entity, float, float]] = {}
         self._prop_chunk_meta: dict[tuple[int, int], tuple[float, float, str, int, int, int]] = {}
         self._loaded_prop_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
@@ -858,11 +864,18 @@ class WorldScene:
                 destroy(ent)
                 del self._water_chunks[key]
                 unloaded = True
+        for key in list(self._tide_chunks.keys()):
+            ent, cx, cz = self._tide_chunks[key]
+            if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
+                destroy(ent)
+                del self._tide_chunks[key]
+                unloaded = True
         if unloaded:
             flush_panda_state_caches()
 
         missing_t: list[tuple[float, int, int]] = []
         missing_w: list[tuple[float, int, int]] = []
+        missing_tide: list[tuple[float, int, int]] = []
         for cx_i, cz_i, cx, cz in self._terrain_grid_meta:
             d2 = (cx - px) ** 2 + (cz - pz) ** 2
             if d2 > load_r2:
@@ -872,6 +885,8 @@ class WorldScene:
                 missing_t.append((d2, cx_i, cz_i))
             if key not in self._water_chunks and key not in self._dry_water_chunks:
                 missing_w.append((d2, cx_i, cz_i))
+            if cx_i >= _FAR_KEY and key not in self._tide_chunks and key not in self._tideless_chunks:
+                missing_tide.append((d2, cx_i, cz_i))
 
         if missing_t:
             missing_t.sort(key=lambda item: item[0])
@@ -888,6 +903,15 @@ class WorldScene:
                     self._dry_water_chunks.add((cx_i, cz_i))
                 else:
                     self._water_chunks[(cx_i, cz_i)] = res
+
+        if missing_tide:
+            missing_tide.sort(key=lambda item: item[0])
+            for _, cx_i, cz_i in missing_tide[: len(missing_tide) if immediate else 1]:
+                res = self._build_single_water_chunk(cx_i, cz_i, tidal=True)
+                if res is None:
+                    self._tideless_chunks.add((cx_i, cz_i))
+                else:
+                    self._tide_chunks[(cx_i, cz_i)] = res
 
     def _build_single_terrain_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float]:
         """Build one smooth-shaded terrain chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
@@ -1073,6 +1097,8 @@ class WorldScene:
         rgb = recolour_ground(rgb, self.look, seasonless_weight(WFEN, WCOA, WCIN))
         if cx_i >= _FAR_KEY:  # no realm biome reaches out here, and its dry season never turns
             rgb = farshore.ground_rgb(X, Z, Y, par, steep_w) / 255.0
+            tidal = np.asarray(farshore.flats_weight(X, Z))  # no fixed shoreline to draw where the water moves
+            shore_a = (shore_a * (1.0 - tidal) + tidal).astype(np.float32)
         else:  # dry ground (alpha 1) carries its winter drifts as alpha above 1
             shore_a = shore_a + ground_snow(self.look, WM, WD) * (1.0 - grave_w[..., 0]) * np.clip((shore_a - 0.60) / 0.40, 0.0, 1.0)
 
@@ -1091,8 +1117,11 @@ class WorldScene:
             ent.set_shader_input("road_on", 1)
         return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
 
-    def _build_single_water_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float] | None:
-        """Build one translucent shimmering water chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
+    def _build_single_water_chunk(self, cx_i: int, cz_i: int, tidal: bool = False) -> tuple[Entity, float, float] | None:
+        """Build one translucent shimmering water chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode.
+
+        `tidal` lays the Drowning Flats' sheet at y = 0 over all the ground high tide covers, for `update` to move.
+        """
         x0, z0, span = _terrain_chunk_bounds(cx_i, cz_i)
         sub_n = 40
         x1 = x0 + span
@@ -1101,14 +1130,18 @@ class WorldScene:
         zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
         X, Z = np.meshgrid(xs, zs)
         Y = sample_terrain_height(X, Z).astype(np.float32)
-        WY = sample_water_level(X, Z).astype(np.float32)
+        WY = (np.zeros_like(X) if tidal else sample_water_level(X, Z)).astype(np.float32)
         _, _, WA, WT, _, _, WFEN, _, _, _, _, _, _, WCIN = biome_weights(X, Z)
         WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
         cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
         cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
         # Only cells whose lowest corner is genuinely under the surface get water.
-        wet = cell_min_y < cell_wy - 0.03
+        wet = cell_min_y < cell_wy + (farshore.flats.HIGH_TIDE if tidal else 0.0) - 0.03
+        if cx_i >= _FAR_KEY:  # the basin's border is dry ground, so no cell belongs to both waters
+            basin = farshore.in_flats(X, Z)
+            basin = basin[:-1, :-1] | basin[:-1, 1:] | basin[1:, :-1] | basin[1:, 1:]
+            wet &= basin if tidal else ~basin
         wj, wi = np.where(wet)
         if len(wj) == 0:
             return None
@@ -1150,6 +1183,9 @@ class WorldScene:
         tri_rgb = tri_rgb * (1.0 - wfen_v) + w_swamp * wfen_v
         tri_rgb = (tri_rgb * (1.0 - wcin_v) + w_wyrd * wcin_v) / 255.0
         tri_alpha = 0.86 * (1.0 - wfen_v) + 0.98 * wfen_v
+        if tidal:  # silty, and clear enough to catch the shape of something swimming under it
+            silt = np.array([74.0, 142.0, 146.0]) * par_all + np.array([60.0, 124.0, 132.0]) * (1.0 - par_all)
+            tri_rgb, tri_alpha = np.broadcast_to(silt / 255.0, tri_rgb.shape), tri_alpha * 0.0 + 0.72
 
         verts_flat = tris.reshape(-1, 3)
         norms_flat = np.zeros_like(verts_flat, dtype=np.float32)
@@ -1159,7 +1195,7 @@ class WorldScene:
         cols_rgba[:, 3] = tri_alpha.reshape(-1)
 
         buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
-        gn = make_packed_geom_node(buf, name=f"water_{cx_i}_{cz_i}")
+        gn = make_packed_geom_node(buf, name=f"{'tide' if tidal else 'water'}_{cx_i}_{cz_i}")
         ent = Entity(parent=self.root, model=gn, shader=water_detail_shader, double_sided=True)
         return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
 
@@ -9330,6 +9366,10 @@ class WorldScene:
         for ent, _, _ in self._water_chunks.values():
             if ent.enabled:
                 ent.y = wy_off
+                ent.set_shader_input("water_time", time_s)
+        for ent, _, _ in self._tide_chunks.values():
+            if ent.enabled:
+                ent.y = farshore.flats.TIDE.level + wy_off
                 ent.set_shader_input("water_time", time_s)
 
         # 2. Cull & animate Tomb exterior braziers

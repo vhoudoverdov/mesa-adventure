@@ -270,6 +270,14 @@ _BIOME_MODS = {
         "fog": (0.76, 1.02, 0.82),
         "fog_range": (38.0, 124.0),
     },
+    # Low cloud and salt haze: far enough to see the tide coming, not far enough to see the other side.
+    "flats": {
+        "sky": (0.90, 0.95, 0.98),
+        "sun": (0.94, 0.95, 0.95),
+        "amb": (0.92, 0.97, 1.00),
+        "fog": (0.88, 0.96, 0.98),
+        "fog_range": (40.0, 132.0),
+    },
 }
 
 
@@ -732,10 +740,9 @@ class AtmosphereController:
             if here == "farshore":
                 ws = [1.0 if bid == "farshore" else 0.0 for bid in _ALL_BIOME_IDS]
             else:
-                ws = [
-                    jw if bid == "jungle" else ((1.0 - jw) if bid == "savannah" else 0.0)
-                    for bid in _ALL_BIOME_IDS
-                ]
+                fw = float(farshore.flats_weight(anchor_pos.x, anchor_pos.z))
+                far_w = {"flats": fw, "jungle": jw * (1.0 - fw), "savannah": (1.0 - jw) * (1.0 - fw)}
+                ws = [far_w.get(bid, 0.0) for bid in _ALL_BIOME_IDS]
         else:
             ws = [*biome_weights(anchor_pos.x, anchor_pos.z), *(0.0 for _ in farshore.BIOME_IDS)]
         if not self._weights_init:

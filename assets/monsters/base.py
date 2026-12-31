@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from assets.magic import MagicProjectile
 from core.status_effects import FRAILTY_DAMAGE_BONUS, SLEEP_WAKE_BONUS
 from core.steering import clear_distance, face_detour, nav_of, steer_step
+from world import farshore_data as farshore
 
 SUMMON_MATERIALIZE_DURATION: float = 0.50
 SUMMON_DISSIPATE_DURATION: float = 0.50
@@ -1303,7 +1304,9 @@ class Monster(ABC):
             return False
         if self.aquatic:
             return not in_water
-        return in_water and gy < -0.35 and not getattr(world, "is_high_tide", False)
+        if not in_water or gy >= -0.35 or getattr(world, "is_high_tide", False):
+            return False
+        return not farshore.in_flats(self.x, self.z)  # no tide in the Drowning Flats is too deep to wade
 
     def pick_wander_spot(self, world, min_r: float, max_r: float) -> tuple[float, float]:
         """Random stroll target around home whose straight path stays out of deep water (else stay put)."""

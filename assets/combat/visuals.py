@@ -1962,6 +1962,7 @@ _TINY_CRITTERS: frozenset[str] = frozenset(
 _GIANTS: frozenset[str] = frozenset({
     "green_dragon", "ember_cobra", "scavenger", "ironhorn", "grass_python",
     "raptor", "spitter", "thornback", "tyrant_rex",
+    "reef_lobster", "mud_crayfish", "sea_scorpion", "trapjaw_worm", "tidemother",
 })
 
 
