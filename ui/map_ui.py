@@ -1103,12 +1103,13 @@ class FullMapOverlay:
         else:
             map_w, map_h = 0.62, 0.56
             cx0, cy0 = 0.0, -0.015
-        map_x, map_z, map_bound = (
-            (farshore.CENTER_X, farshore.CENTER_Z, farshore.HALF) if at_far else (0.0, 0.0, WORLD_BOUND)
+        map_x, map_z, map_half_x, map_bound = (
+            (farshore.MAP_X, farshore.CENTER_Z, farshore.MAP_HALF_X, farshore.HALF)
+            if at_far else (0.0, 0.0, WORLD_BOUND, WORLD_BOUND)
         )
 
         def w2m(wx: float, wz: float) -> tuple[float, float]:
-            u = max(-1.0, min(1.0, (wx - map_x) / map_bound))
+            u = max(-1.0, min(1.0, (wx - map_x) / map_half_x))
             v = max(-1.0, min(1.0, (wz - map_z) / map_bound))
             return (cx0 + u * (map_w * 0.46), cy0 + v * (map_h * 0.46))
 
@@ -1148,6 +1149,7 @@ class FullMapOverlay:
                 ("EMBER SAVANNAH", (farshore.CENTER_X - 24.0, 48.0), (226, 188, 90)),
                 ("HEARTHWIND CAMP", (farshore.CAMP_CENTER[0], farshore.CAMP_CENTER[1] - farshore.CAMP_RADIUS - 7.0), (236, 214, 176)),
                 ("PRIMEVAL JUNGLE", (farshore.CENTER_X - 18.0, 210.0), (96, 214, 122)),
+                ("DROWNING FLATS", (farshore.CENTER_X - 272.0, 104.0), (150, 206, 204)),
             ]
 
         self._content_entities.append(
@@ -1938,6 +1940,8 @@ def _farshore_region_rgba(size: int = 384) -> np.ndarray:
     reg[in_strand] = 1
     reg[in_sea] = 0
     reg[in_camp] = 3
+    in_flats = farshore.in_flats(gx, gz) & (h < 2.6)
+    reg[in_flats] = 5
 
     palette = np.array(
         [
@@ -1946,6 +1950,7 @@ def _farshore_region_rgba(size: int = 384) -> np.ndarray:
             [226.0, 188.0, 90.0],   # 2: Ember Savannah
             [236.0, 214.0, 176.0],  # 3: Hearthwind Camp
             [72.0, 182.0, 96.0],    # 4: Primeval Jungle
+            [126.0, 176.0, 174.0],  # 5: Drowning Flats
         ],
         dtype=np.float32,
     )
@@ -1954,6 +1959,7 @@ def _farshore_region_rgba(size: int = 384) -> np.ndarray:
     rgb = base * 0.75 + col * 0.25
 
     in_pond = ((reg == 2) | (reg == 4)) & (h < farshore.SEA_LEVEL - 0.04)
+    in_pond |= in_flats & (h < farshore.flats.LOW_TIDE + 0.12)  # its channels and standing pools
     water_col = np.array([24.0, 74.0, 104.0], dtype=np.float32)
     rgb = np.where(in_pond[..., None], rgb * 0.55 + water_col * 0.45, rgb)
 
@@ -1998,7 +2004,9 @@ def _build_farshore_map_texture(size: int = 256) -> Texture:
     h = farshore.terrain_height(gx, gz)
     flat = np.full((size, size, 1), 0.5)
     rgb = farshore.ground_rgb(gx, gz, h, flat, np.zeros_like(flat))
-    rgb = np.where((h < farshore.SEA_LEVEL - 0.04)[..., None], (38.0, 138.0, 190.0), rgb)
+    in_flats = farshore.in_flats(gx, gz)
+    rgb = np.where(((h < farshore.SEA_LEVEL - 0.04) & ~in_flats)[..., None], (38.0, 138.0, 190.0), rgb)
+    rgb = np.where((in_flats & (h < farshore.flats.LOW_TIDE + 0.12))[..., None], (60.0, 124.0, 132.0), rgb)
     rgba = np.full((size, size, 4), 255, dtype=np.uint8)
     rgba[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
     ptex = PandaTexture("farshore_minimap_tex")
@@ -2279,18 +2287,23 @@ class OverworldMiniMap(_DraggableCornerPanel):
         tex = self._far_tex if at_far else self._map_tex
         if tex is not None and self._terrain_quad.texture != tex:
             self._terrain_quad.texture = tex
-        map_x, map_z, map_bound = (
-            (farshore.CENTER_X, farshore.CENTER_Z, farshore.HALF) if at_far else (0.0, 0.0, WORLD_BOUND)
+        map_x, map_z, map_half_x, map_bound = (
+            (farshore.MAP_X, farshore.CENTER_Z, farshore.MAP_HALF_X, farshore.HALF)
+            if at_far else (0.0, 0.0, WORLD_BOUND, WORLD_BOUND)
         )
+        span_u = self.view_radius / map_half_x
         span_uv = (2.0 * self.view_radius) / (2.0 * map_bound)
-        pu = (px - map_x + map_bound) / (2.0 * map_bound)
+        pu = (px - map_x + map_half_x) / (2.0 * map_half_x)
         pv = (pz - map_z + map_bound) / (2.0 * map_bound)
-        self._terrain_quad.texture_scale = Vec2(span_uv, span_uv)
-        self._terrain_quad.texture_offset = Vec2(pu - 0.5 * span_uv, pv - 0.5 * span_uv)
+        self._terrain_quad.texture_scale = Vec2(span_u, span_uv)
+        self._terrain_quad.texture_offset = Vec2(pu - 0.5 * span_u, pv - 0.5 * span_uv)
 
         # 2. Rotate center player arrow & refresh zone name + top status strip
         self._player_arrow.rotation_z = heading_arrow_rotation_z(facing_deg)
-        hdr = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)]
+        here = dominant_biome(px, pz)
+        hdr = BIOME_DISPLAY_NAMES[here]
+        if here == "flats":
+            hdr = farshore.flats.TIDE_LABELS[farshore.flats.tide_phase(farshore.flats.TIDE.hour)]
         if self._last_header != hdr:
             self._last_header = hdr
             self._header.text = hdr

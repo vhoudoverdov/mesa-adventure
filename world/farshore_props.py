@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 from world import farshore_data as far
+from world.flats_props import populate_flats
 from world.hearthwind_props import populate_hearthwind, reeds
 from world.jungle_props import JUNGLE_BUILDERS, populate_jungle_trees
 
@@ -29,6 +30,7 @@ def populate_farshore(scene) -> None:
         y = float(far.terrain_height(x, z))
         _BUILDERS[kind](scene, i, x, y, z, k, yaw)
     populate_jungle_trees(scene)
+    populate_flats(scene)
     populate_hearthwind(scene)
     _jetty(scene)
     _sailboat(scene, far.FAR_BOAT[0], far.SEA_LEVEL, far.FAR_BOAT[1], far.FAR_BOAT[2])

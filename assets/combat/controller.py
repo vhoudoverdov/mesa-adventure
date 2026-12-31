@@ -142,6 +142,7 @@ class CombatController:
         reaction_rules: tuple[MonsterReactionRule, ...] = DEFAULT_MONSTER_REACTION_RULES,
         inventory=None,
     ) -> None:
+        self.player_control: tuple | None = None  # last grab or shove landed on the player, drained by `main`
         self.weapon: Weapon = weapon or ShortSword()
         self.has_weapon_equipped: bool = True
         self.player_inventory = inventory
@@ -268,6 +269,7 @@ class CombatController:
         self.ko_style = ""
         self.ko_timer = 0.0
         self.hp = self.max_hp
+        self.player_control = None
         self.hurt_grace_timer = 1.0
         self.room_entry_grace_timer = 0.0
         self.out_of_combat_timer = 0.0
@@ -5104,6 +5106,11 @@ class CombatController:
                 or not has_line_of_sight(world, m.x, m.z, tx_ai, tz_ai, ignore_grates=False)
             ):
                 dmg_in = 0  # the blow lands on the wall/grate or vertical gap between them
+            pop_control = getattr(m, "pop_player_control", None)  # a grab or shove that rides on this blow
+            if pop_control is not None:
+                control = pop_control()
+                if control is not None and dmg_in > 0 and target_ally is None:
+                    self.player_control = control
             pop_notice = getattr(m, "pop_notice", None)  # monster-side combat-log lines (e.g. Ectoplasm form shifts)
             if pop_notice is not None:
                 notice = pop_notice()

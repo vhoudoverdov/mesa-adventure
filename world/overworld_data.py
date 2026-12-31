@@ -387,6 +387,10 @@ VOYAGE_SPOTS: dict[str, FastTravelSpot] = {
     ),
 }
 START_SPOTS: dict[str, FastTravelSpot] = {**FAST_TRAVEL_SPOTS, "farshore": VOYAGE_SPOTS["farshore"]}
+START_SPOTS["flats"] = FastTravelSpot(  # for development: the top of the southern way through the ridge
+    key="", biome_id="flats", label="The Drowning Flats", x=farshore.CENTER_X - 160.0, z=farshore.flats.PASSES[0],
+    facing_deg=-90.0, cam_yaw_deg=-90.0,
+)
 
 BIOME_DISPLAY_NAMES: dict[str, str] = {
     "mesa": "RED-ROCK MESA",
@@ -1077,6 +1081,7 @@ class WorldData:
                     seed=6600 + idx * 17,
                 )
             )
+        self._register_drowning_flats()
         for tx, tz, tscale, _tyaw in farshore.JUNGLE_TREES:
             self.colliders.append(CircleCollider(tx, tz, 0.72 * tscale))
         for kind, sx, sz, sk, syaw in farshore.SCENERY:
@@ -1089,6 +1094,44 @@ class WorldData:
         for mon in self.monsters:
             if farshore.is_far(mon.x):
                 mon.drink_spot = farshore.drink_spot(mon.x, mon.z)
+
+    def _register_drowning_flats(self) -> None:
+        """The tidal basin's hunters, and the wrecks whose decks can only be stepped onto from high water."""
+        flats = farshore.flats
+        for idx, (species, x, z, facing) in enumerate(farshore.FLATS_SPAWNS):
+            self.monsters.append(
+                spawn_monster(
+                    species_id=species,
+                    monster_id=f"farshore_{species}_{idx + 1}",
+                    x=x,
+                    z=z,
+                    y=float(sample_terrain_height(x, z)),
+                    facing_deg=facing,
+                    seed=6900 + idx * 17,
+                )
+            )
+        half_w, half_l = flats.DECK_HALF
+        for idx, (x, z, yaw) in enumerate(farshore.WRECKS):
+            self.bridges.append(
+                BridgeDeck(x, z, half_x=half_w, half_z=half_l, base_y=flats.DECK_Y, curve_amp=0.0, rot_deg=yaw)
+            )
+            aft = math.radians(yaw)
+            self.monsters.append(
+                spawn_monster(
+                    species_id="loot_chest",
+                    monster_id=f"farshore_wreck_chest_{idx + 1}",
+                    x=x - math.sin(aft) * (half_l - 1.3),
+                    z=z - math.cos(aft) * (half_l - 1.3),
+                    y=flats.DECK_Y,
+                    temperament="passive",
+                    facing_deg=yaw,
+                    seed=7400 + idx * 31,
+                    is_locked=True,
+                    trap=DEFAULT_LOCKED_CHEST_TRAP,
+                )
+            )
+        px, pz = farshore.FLATS_LANDMARK_POS
+        self.landmarks.append(Landmark("tidemothers_pit", "The Tidemother's Pit", "flats", px, pz, flats.PIT[2] + 3.0))
 
     def _register_hearthwind_camp(self) -> None:
         """The clans' yurts, fire, landmarks, and the Far Shore's ore and herb nodes."""
@@ -2411,6 +2454,8 @@ class WorldData:
             at_edge = abs(cx) > WORLD_BOUND - 4.0 or abs(cz) > WORLD_BOUND - 4.0
         if at_edge:
             return False, "Too close to the world edge to pitch camp.", 0.0
+        if farshore.is_far(cx) and farshore.in_flats(cx, cz) and sample_terrain_height(cx, cz) < farshore.flats.HIGH_TIDE + 0.2:
+            return False, "The tide would take your camp here. Find ground above the high water.", 0.0
 
         # Check center + 4 footprint corners for dry land, no bridge decks, and non-cliff slope
         sample_pts = [

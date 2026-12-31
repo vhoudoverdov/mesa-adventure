@@ -460,9 +460,9 @@ class TestCooking(unittest.TestCase):
         from assets.professions.herbalism import HERB_BY_ID
         from assets.professions.core import RARITY_ORDER
 
-        self.assertEqual(len(DISH_CATALOG), 54)
-        self.assertEqual(len({d.id for d in DISH_CATALOG}), 54)
-        self.assertEqual(len({d.recipe_key for d in DISH_CATALOG}), 54)
+        self.assertEqual(len(DISH_CATALOG), 56)
+        self.assertEqual(len({d.id for d in DISH_CATALOG}), 56)
+        self.assertEqual(len({d.recipe_key for d in DISH_CATALOG}), 56)
         all_ids = {f for f in FISH_BY_ID} | {h for h in HERB_BY_ID}
         for d in DISH_CATALOG:
             self.assertIn(d.rarity, RARITY_ORDER)

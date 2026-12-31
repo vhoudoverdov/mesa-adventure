@@ -35,6 +35,8 @@ from tests._mesa_base import (
 
 class TestCombatAndSpells(MesaWorldTestCase):
     def test_zombie_and_mage_monsters_and_magic_bolts(self) -> None:
+        from world import farshore_data as farshore
+
         # Both Zombie and Mage extend Monster and are registered in MONSTER_TYPES
         self.assertIn("zombie", MONSTER_TYPES)
         self.assertIn("mage", MONSTER_TYPES)
@@ -115,12 +117,14 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual(hit_events[0].damage_type, "magic")
         self.assertLess(combat.hp, combat.max_hp)
 
-        # Overworld monsters all spawn on dry land; Tomb spawns all three undead species (skeleton, zombie, mage)
+        # Overworld monsters all spawn on dry land, tidal hunters aside; the Tomb spawns all three undead species (skeleton, zombie, mage)
         ow_species = {m.species_id for m in self.world.monsters}
         self.assertNotIn("zombie", ow_species)
         self.assertNotIn("skeleton", ow_species)
         self.assertNotIn("mage", ow_species)
         for m in self.world.monsters:
+            if farshore.in_flats(m.x, m.z):
+                continue  # the tide comes and goes over the Drowning Flats, and so do its hunters
             _, in_water = self.world.sample_ground(m.x, m.z)
             self.assertFalse(in_water, f"Overworld monster {m.id} spawned in water!")
 

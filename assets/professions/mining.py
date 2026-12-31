@@ -308,6 +308,37 @@ MINERAL_CATALOG: tuple[MineralSpec, ...] = (
         shiny_accent_rgb=(255, 98, 128),
         lore="A legendary fire-lit relic prism pulsing with the warmth of the desert sun.",
     ),
+    # --- Drowning Flats (Far Shore, bared at low tide) ---
+    MineralSpec(
+        id="black_tide_pearl",
+        name="Black Tide Pearl",
+        biome="flats",
+        deposit_type="amethyst",
+        rarity="rare",
+        min_ct=14.0,
+        max_ct=46.0,
+        shape="prism",
+        base_rgb=(74, 82, 92),
+        vein_rgb=(96, 88, 128),
+        shiny_rgb=(196, 172, 255),
+        shiny_accent_rgb=(120, 246, 226),
+        lore="Found in clusters where the ebb bares the reef. The clans say each one remembers a drowned sailor.",
+    ),
+    MineralSpec(
+        id="saltglass_silver",
+        name="Saltglass Silver",
+        biome="flats",
+        deposit_type="silver",
+        rarity="uncommon",
+        min_ct=20.0,
+        max_ct=62.0,
+        shape="nugget",
+        base_rgb=(112, 132, 138),
+        vein_rgb=(214, 240, 242),
+        shiny_rgb=(232, 255, 252),
+        shiny_accent_rgb=(126, 214, 255),
+        lore="Silver scoured to a mirror by two centuries of tides.",
+    ),
     # --- Extended Geological Minerals & Gemstones ---
     MineralSpec(
         id="banded_malachite",
@@ -702,6 +733,9 @@ class MiningSession:
         req_tier = DEPOSIT_TYPES.get(dep.deposit_type, DEPOSIT_TYPES["copper"]).required_tool_tier
         if farshore.is_far(float(dep.x)):
             req_tier = max(req_tier, farshore.FAR_SHORE_TOOL_TIER)
+        if farshore.is_far(float(dep.x)) and farshore.flats_depth(float(dep.x), float(dep.z)) > 0.15:
+            low = farshore.flats
+            return False, f"The {dep.label} is under water. Low tide is {int(low.LOW_FROM)}:00 to {int(low.LOW_TO)}:00."
         if tool_tier is not None and int(tool_tier) < req_tier:
             from assets.items.tool_catalog import TOOL_TIER_NAMES
 

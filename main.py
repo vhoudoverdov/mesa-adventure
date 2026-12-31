@@ -230,6 +230,8 @@ TIME_PRESETS = [
 ]
 
 SAVE_MIN_INTERVAL_S: float = 1.0  # `persist` writes at most this often; see `MesaUrsinaApp.persist`
+WATER_WALK_WARN_S = 15.0  # how long before it ends a Water Walking spell starts to sink
+
 TIME_SPEEDS = [
     (0.015, "LIVE"),   # ~26.7 minutes per full 24h cycle (unhurried, gradual sky shifts)
     (0.15, "BRISK"),   # ~2.7 minutes per full cycle
@@ -832,6 +834,8 @@ class MesaUrsinaApp:
                 else:
                     self.world_data.monsters.append(self.active_mercenary)
         self._last_merc_biome: str = dominant_biome(self.player.x, self.player.z)
+        self._last_tide_notice: str = ""
+        self._water_walk_warned: bool = False
         # Zone-entry mercenary flavor is rolled on arrival but spoken after a short delay (see _schedule_zone_remark).
         self._pending_zone_remark: tuple[float, str, dict] | None = None
         self.mercenary_hire_ui = MercenaryHireUI(
@@ -908,6 +912,7 @@ class MesaUrsinaApp:
         if explicit_time is not None:
             self.world_history.calendar.sync_hour(float(explicit_time))
         self.time_of_day: float = self.world_history.calendar.hour
+        farshore.flats.set_hour(self.time_of_day)
         self.profile.emergence.history = self.world_history
         self._season_preview: str | None = getattr(args, "season", None)
         self._sheltered_critters: list = []
@@ -9955,6 +9960,41 @@ class MesaUrsinaApp:
 
         self._tick_hud(dt, sky)
 
+    def _apply_player_control(self) -> None:
+        """Act on a grab or shove the last combat tick landed on the player."""
+        control, self.combat.player_control = self.combat.player_control, None
+        if control is None or self.combat.hp <= 0:
+            return
+        if control[0] == "hold":
+            if self.player_effects.hold(control[1]):
+                self.player.vx = self.player.vz = 0.0
+                self.set_toast("Caught in a claw! You can still fight.", 1.6)
+        else:
+            self.player.shove(control[1], control[2])
+
+    def _fade_water_walking(self) -> None:
+        """Let the feet sink over the spell's last seconds, and say so once, while there is still time to act."""
+        left = self.player_effects.water_walk_left_s
+        fading = 0.0 < left <= WATER_WALK_WARN_S
+        self.player.water_sink = 0.24 * (1.0 - left / WATER_WALK_WARN_S) if fading else 0.0
+        if fading and not self._water_walk_warned and self.player.in_water:
+            self.set_toast("Your footing ripples. Water Walking is about to fail!", 3.0)
+            self._water_walk_warned = True
+        elif not fading:
+            self._water_walk_warned = False
+
+    def _update_tide_notice(self) -> None:
+        """Tell a player in the Drowning Flats what the tide is doing, once for each turn of it."""
+        if self.current_zone != "overworld" or not farshore.is_far(self.player.x):
+            self._last_tide_notice = ""
+            return
+        if not farshore.in_flats(self.player.x, self.player.z):
+            return
+        notice = farshore.flats.tide_notice(self.time_of_day)
+        if notice != self._last_tide_notice:
+            self._last_tide_notice = notice
+            self.set_toast(notice, 4.0)
+
     def _tick_world_clock(self, dt):
         """Weekly rollover and the in-game clock with everything that ages along it."""
         # Advance day/night clock and decay unattended player-pitched camps (expire after 6 in-game hours away)
@@ -9968,6 +10008,7 @@ class MesaUrsinaApp:
                     f"Quill Marrowmere, the wandering jester, has set up his pitch in {self.world_data.jester_stop_label}.",
                     category="world",
                 )
+        farshore.flats.set_hour(self.time_of_day)
         rate = TIME_SPEEDS[self.time_speed_idx][0]
         if rate > 0.0:
             dt_game_hours = dt * rate
@@ -10026,7 +10067,8 @@ class MesaUrsinaApp:
                     self.fishing.cancel()
                 if self.mining.is_active:
                     self.mining.cancel()
-            rooted = player_stopped or self.combat.is_channeling
+            self._apply_player_control()
+            rooted = player_stopped or self.combat.is_channeling or self.player_effects.is_held
             move_f = 0.0 if (typing_chat or rooted) else ((1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0))
             move_r = 0.0 if (typing_chat or rooted) else ((1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0))
             sprint = (not typing_chat and not rooted) and bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
@@ -10047,6 +10089,7 @@ class MesaUrsinaApp:
             self._sync_player_weapon_grip()
             self._update_player_guard(dt, typing_chat=typing_chat, player_stopped=player_stopped)
             self.player.water_walking = self.player_effects.is_water_walking
+            self._fade_water_walking()
             self.player.update_physics(
                 dt=dt,
                 move_fwd=0.0 if (busy or player_stopped) else move_f,
@@ -10063,6 +10106,7 @@ class MesaUrsinaApp:
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
             self._update_zone_remark()
+            self._update_tide_notice()
             self._update_story_props()
             self._update_merc_errand(dt)
             self._update_merc_wages()
@@ -10866,7 +10910,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--biome",
-        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch", "cinderstead", "farshore"),
+        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch", "cinderstead", "farshore", "flats"),
         default="valley",
     )
     p.add_argument("--time", type=float, default=None, help="Starting 24h clock time (default: the saved hour, else 17.5 = Mesa Sunset)")

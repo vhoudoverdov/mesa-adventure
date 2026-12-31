@@ -72,6 +72,13 @@ from assets.monsters.visuals.dinosaurs import (
     ThornbackVisual,
     TyrantRexVisual,
 )
+from assets.monsters.visuals.drowning_flats import (
+    MudCrayfishVisual,
+    OldTidemotherVisual,
+    ReefLobsterVisual,
+    SeaScorpionVisual,
+    TrapjawWormVisual,
+)
 from assets.monsters.visuals.beasts import (
     BadgerVisual,
     HedgehogVisual,
@@ -207,6 +214,11 @@ MONSTER_VISUAL_BUILDERS = {
     "spitter": FrilledSpitterVisual,
     "thornback": ThornbackVisual,
     "tyrant_rex": TyrantRexVisual,
+    "reef_lobster": ReefLobsterVisual,
+    "mud_crayfish": MudCrayfishVisual,
+    "sea_scorpion": SeaScorpionVisual,
+    "trapjaw_worm": TrapjawWormVisual,
+    "tidemother": OldTidemotherVisual,
     "last_dweller": LastDwellerVisual,
     "machine_elf": MachineElfVisual,
     "echo_shade": EchoShadeVisual,

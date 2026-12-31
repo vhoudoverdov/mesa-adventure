@@ -41,6 +41,7 @@ _BIOME_PRETTY: dict[str, str] = {
     "farshore": "Wyrmfall Strand",
     "savannah": "Ember Savannah",
     "jungle": "Primeval Jungle",
+    "flats": "Drowning Flats",
 }
 
 _WORLD_VOCAB_CACHE: dict[str, tuple[str, ...]] | None = None
@@ -120,7 +121,7 @@ DUNGEON_DENIZENS: dict[str, dict[str, str]] = {
     },
 }
 
-_FAR_BIOMES = frozenset({"farshore", "savannah"})  # a ship's voyage away: nobody just hiked in from there
+_FAR_BIOMES = frozenset({"farshore", "savannah", "jungle", "flats"})  # a ship's voyage away: nobody just hiked in from there
 
 
 def _bind_facts(

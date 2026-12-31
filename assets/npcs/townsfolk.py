@@ -962,6 +962,7 @@ def make_hearthwind_residents(sample_y) -> list[TownsfolkNPC]:
              "Sit. Whoever walks in past the tusks gets a place by the fire before anyone asks their name.",
              "We are the Hearthwind. The herds move, so we move. Stone houses are for people who expect the ground to stay kind.",
              "The great drakes keep to the south grass this season. When they come north, we fold the felt and go.",
+             "West, over the red ridge, are the Drowning Flats. The sea has them all night and gives them back from mid-morning until two. Be off the mud by then.",
              "North of our camp the dry grass turns green and wet. We call it the Primeval Jungle — older than the clans, and best left to the tall lizards that rule it.",
          )),
         ("hearthwind_korrun", "Korrun Longstride", "Spear of the Clan", cx + -9.5, cz + -6.0, 225.0, (92, 66, 48), (168, 128, 88), (40, 30, 26), "shoulder", (164, 112, 80),
@@ -969,6 +970,7 @@ def make_hearthwind_residents(sample_y) -> list[TownsfolkNPC]:
              "An ironhorn will let you walk under its chin. Strike it and it paws the dirt first: step aside, never back.",
              "The little yellow hunters come in threes. Hit one and you have insulted the family.",
              "In the tall grass, watch for grass that moves against the wind.",
+             "On the Flats a lobster runs you down in the water and cannot catch you on the mud. So fight it on the mud.",
              "If you push north into the Primeval Jungle, watch for two-legged raptors hunting in packs — and if the ground shakes, a Tyrant Rex is already too close.",
          )),
         ("hearthwind_peshka", "Old Peshka", "Hide-Worker", cx + -6.0, cz + 10.0, 140.0, (146, 104, 72), (226, 214, 190), (188, 186, 180), "bun", (184, 136, 100),
@@ -984,6 +986,7 @@ def make_hearthwind_residents(sample_y) -> list[TownsfolkNPC]:
              "Water is rare out here, so everything comes to it. Fish with one eye on the bank.",
              "Lungfish by day, tigerfish at dawn and dusk. The old Sovereign rises when the light goes red.",
              "Your little river rod would snap. Bring a Starweave Deep-Water Rod or just watch.",
+             "The Drowning Flats fish well at high water, if you can walk on it. The wrecks out there have decks nobody has climbed from below.",
              "North in the jungle lagoons swim armored Amber Gar, leaping Arowana, and a bone-plated relic called the Dunkle.",
          )),
     )
