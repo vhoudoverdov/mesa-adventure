@@ -819,7 +819,7 @@ class WandererVisual:
 
         # Screen-space crisp nameplate + overhead speech bubble!
         dist_cam = (camera.world_position - Vec3(sp.x, sp.y, sp.z)).length()
-        if not show_ui or dist_cam > 28.0:
+        if not show_ui or not sp.show_nameplate or dist_cam > 28.0:
             self._hide_ui_plates()
             return
 
@@ -1537,12 +1537,12 @@ class MMOVisuals:
         despawn_r2 = WANDERER_DESPAWN_RANGE * WANDERER_DESPAWN_RANGE
         changed = False
         troops = (*getattr(self.sim, "troops", ()), *getattr(self.sim, "crew", ()))
-        if len(self._wanderer_by_id) > len(self.sim.players):
-            # Garrison troop and worker rigs are temporary: drop visuals whose simulated person was released.
-            live_ids = {id(sp) for sp in self.sim.players} | {id(sp) for sp in troops}
-            for key in [k for k in self._wanderer_by_id if k not in live_ids]:
-                self._wanderer_by_id.pop(key).destroy()
-                changed = True
+        # Garrison troop and worker rigs are temporary: drop visuals whose simulated person was released, or their
+        # last pose stays standing in the world.
+        live_ids = {id(sp) for sp in (*self.sim.players, *troops)}
+        for key in [k for k in self._wanderer_by_id if k not in live_ids]:
+            self._wanderer_by_id.pop(key).destroy()
+            changed = True
         for sp in (*self.sim.players, *troops):
             key = id(sp)
             vis = self._wanderer_by_id.get(key)

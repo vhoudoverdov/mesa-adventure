@@ -2,8 +2,8 @@
 and hammer at the building site.
 
 Pure show: the goods are counted by `FortHoldings.work_hour`, and nothing here is saved. The rigs live in
-`MMOSimulator.crew` (never `players` or `troops`), so chat, careers, roaming and skirmishes never see them. They stay
-indoors at night and while raiders are at the gate.
+`MMOSimulator.crew` (never `players` or `troops`), so chat, careers, roaming and skirmishes never see them. They are
+nameless (no nameplate), and stay indoors at night and while raiders are at the gate.
 """
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ WORK_HOURS: tuple[float, float] = (6.0, 20.0)
 _SPEED = 2.0
 _LEG_TIMEOUT_S = 40.0
 _DOOR = (0.0, -1.6)                  # local spot in the yard where workers come and go
-_NAMES = ("Alder", "Bess", "Colm", "Dorrit", "Eamon", "Freda", "Garrick", "Hesper", "Ingram", "Joss", "Keziah", "Lorcan")
 CREW_NODE_BY_WORKER = dict(zip(("woodcutter", "miner", "herbalist"), CREW_NODE_LOCALS))
 _AXE = (("weapon", "tundra_gothic_axe"),)
 
@@ -99,16 +98,17 @@ class FortCrew:
             lx, lz = nx * 0.82, nz - CREW_NODE_HALF - 1.2
         x, z = self.world.resolve_collisions(*local_to_world(site, lx + 0.7 * (idx - 1.5), lz), player_radius=0.35)
         y, _wet = self.world.sample_ground(x, z)
-        handle = f"{_NAMES[(seed + idx) % len(_NAMES)]} the {spec.name}"
         prof = WandererProfile(
-            handle=handle, home_biome=site.primary_biome, fishing_level=1, cloak_rgb=spec.icon_rgb, scarf_rgb=spec.accent_rgb,
+            handle=f"{spec.name} {idx + 1}", home_biome=site.primary_biome, fishing_level=1,
+            cloak_rgb=spec.icon_rgb, scarf_rgb=spec.accent_rgb,
             pack_rgb=(112, 84, 54), hat_rgb=spec.accent_rgb, role="camper", waypoints=((x, z),),
             gender="female" if seed % 2 else "male", pants_rgb=(74, 60, 48),
             hat_style="wide_brim" if unit == "herbalist" else "bandana", outfit_style="vest",
             pack_style={"miner": "mining_pack", "herbalist": "herb_basket"}.get(unit, "rucksack"),
         )
         gear = build_troop_gear("crew_woodcutter", "fighter", _AXE) if unit == "woodcutter" else None
-        sp = SimulatedPlayer(profile=prof, gear=gear, x=x, y=y, z=z, ground_y=y, facing_deg=site.rot_deg + 180.0, state="idle")
+        sp = SimulatedPlayer(profile=prof, gear=gear, x=x, y=y, z=z, ground_y=y, facing_deg=site.rot_deg + 180.0, state="idle",
+                             show_nameplate=False)
         self.sim.crew.append(sp)
         self._jobs[id(sp)] = {"unit": unit, "idx": idx, "leg": "out", "left": 0.0, "clock": 0.4 * idx, "rounds": 0}
 

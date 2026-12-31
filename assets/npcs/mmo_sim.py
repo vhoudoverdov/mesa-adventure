@@ -1200,6 +1200,7 @@ class SimulatedPlayer:
     chat_cooldown: float = 14.0
     in_tavern: bool = False
     delving: bool = False     # leading a crew down a dungeon (hidden; see `core/living_dungeons.py`)
+    show_nameplate: bool = True  # False for the nameless fort crew (`assets/npcs/fort_crew.py`)
     epithet: str = ""         # earned career title shown on the nameplate (see `core/explorer_careers.py`)
     event_away: bool = False  # off on a world-event party (hidden like `in_tavern`; see `core/world_events.py`)
     event_hold: bool = False  # standing at the world-event meet point, frozen and facing the boss

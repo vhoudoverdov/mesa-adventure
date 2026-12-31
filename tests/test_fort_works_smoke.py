@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from unittest import mock
 
 
 class TestFortWorksSmoke(unittest.TestCase):
@@ -76,9 +77,19 @@ class TestFortWorksSmoke(unittest.TestCase):
             game.mmo_vis._stream_wanderer_visuals(px, pz, force=True)
             self.assertTrue({id(sp) for sp in game.mmo.crew} <= set(game.mmo_vis._wanderer_by_id))
             self.assertEqual(game.mmo.troops, [])
+            crew_vis = [game.mmo_vis._wanderer_by_id[id(sp)] for sp in game.mmo.crew]
+            for vis in crew_vis:                                  # nameless, even right in front of the camera
+                with mock.patch("assets.npcs.mmo_visuals.camera") as cam:
+                    cam.world_position = vis.root.world_position
+                    vis.update(0.0, 0.0, show_ui=True)
+                self.assertTrue(vis.root.enabled)
+                self.assertFalse(vis.name_text.enabled or vis.name_bg.enabled)
             for _ in range(int(60 / 0.05)):
                 crew.update(0.05, fo, px, pz, 22.0)
             self.assertEqual(game.mmo.crew, [])
+            game.mmo_vis._stream_wanderer_visuals(px, pz, force=True)      # and no frozen body stays in the yard
+            self.assertFalse(set(crew_vis) & set(game.mmo_vis._wanderer_by_id.values()))
+            self.assertFalse(set(crew_vis) & set(game.mmo_vis.wanderers))
 
             # A wagon is stopped beside the player: raiders appear, and beating them frees it
             w = fo.wagons.dispatch(sid, MARKET_ID, {"wood": 4.0, "ore": 4.0}, risk=0.0, escort=0, seed=1)
