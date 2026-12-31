@@ -542,7 +542,7 @@ class WorldScene:
         self.garden_fence = GardenFenceVisual(self.root, sample_terrain_height, self.data.garden_gate_open)
         self.fish_pond = FishPondVisual(self.root, sample_terrain_height)
         self.inn_stations = InnStationsVisual(self.root, sample_terrain_height)
-        self.frontier_outposts = FrontierOutpostsVisual(self.root, sample_terrain_height)
+        self.frontier_outposts = FrontierOutpostsVisual(self.root, sample_terrain_height, self.data.fort_fields)
         self._npc_ui_root = PlateGroup(parent=camera.ui)
         # Overworld NPC rigs are spawned lazily by proximity (`_update_overworld_npc_visuals`): built when the player
         # comes within NPC_SPAWN_RANGE and destroyed beyond NPC_DESPAWN_RANGE, so a populated world costs memory only

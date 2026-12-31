@@ -1,4 +1,4 @@
-"""Fort Works, Great Works and raider works: what gets built inside a frontier fort's walls, and what it does.
+"""Fort Works, Great Works and raider works: what gets built against a frontier fort's walls, and what it does.
 
 - **Fort Works** (`WORK_SPECS`): seven buildings a chartered fort's crew raises from the goods it gathers. Each takes
   one plot (`PLOTS_BY_TIER`), and there are fewer plots than buildings, so forts end up different.
@@ -13,6 +13,7 @@ The queue itself (order, delivered goods, the foreman) lives on `core.fort_garri
 """
 from __future__ import annotations
 
+import math
 import zlib
 from dataclasses import dataclass, field
 from typing import Any
@@ -201,18 +202,23 @@ class RaiderWorks:
 
 
 # --- What stands on which plot (read by the 3D model and the colliders) ----------------------------------------
-# Local `(x, z)` plot centres inside the walls, clear of the tier buildings, the side gates and the muster spots.
-PLOT_LOCALS: tuple[tuple[float, float], ...] = ((5.05, 3.35), (5.05, 0.75), (-5.15, 3.35), (-5.15, 0.75))
-PLOT_HALF: tuple[float, float] = (0.80, 0.80)
-GREAT_LOCAL: tuple[float, float] = (2.75, 4.42)
-GREAT_HALF: tuple[float, float] = (0.95, 0.80)
-# The crew's own grove, quarry and herb bed outside the walls, on plot indices -2, -3, -4 while such a worker is hired.
-CREW_NODE_LOCALS: tuple[tuple[float, float], ...] = ((-10.6, -3.6), (10.6, -3.6), (-10.6, 2.4))
-CREW_NODE_IDS: tuple[str, ...] = ("grove", "quarry", "herb_bed")
-CREW_NODE_HALF: float = 0.75
-PHASES: int = 3             # building phases 0 (staked out), 1, 2; `PHASES` = finished
+# Buildings are annexes on the outside of the walls, where they can be seen: local `(x, z)` plot centres against the
+# side walls, between the corner towers and the barred side gates. The Great Work stands by the front gate.
+PLOT_LOCALS: tuple[tuple[float, float], ...] = ((8.22, -5.14), (-8.22, -5.14), (8.22, 3.24), (-8.22, 3.24))
+PLOT_HALF: tuple[float, float] = (1.20, 1.20)
+PLOT_YAWS: tuple[float, ...] = (-90.0, 90.0, -90.0, 90.0)      # each front looks away from the wall
+WORK_SCALE: float = 1.5                 # the models are drawn 1.6 units wide
+GREAT_LOCAL: tuple[float, float] = (5.20, -10.06)
+GREAT_HALF: tuple[float, float] = (1.38, 1.16)
+GREAT_SCALE: float = 1.45
+# The herbalist's bed on the other side of the front gate, on plot index -2 while one is hired. The wood and the ore
+# field either side of the fort are part of the land (`world/fort_fields.py`).
+HERB_BED_LOCAL: tuple[float, float] = (-5.20, -10.06)
+HERB_BED_HALF: tuple[float, float] = (1.13, 1.13)
+HERB_BED: str = "herb_bed"
+PHASES: int = 8             # building phases 0 (staked out) .. 7, each a little taller; `PHASES` = finished
 
-# One entry per occupied plot: `(plot index, -1 for the great work or -2..-4 for a crew node, work_id, phase)`.
+# One entry per occupied plot: `(plot index, -1 for the great work or -2 for the herb bed, work_id, phase)`.
 PlotView = tuple[int, str, int]
 
 
@@ -225,8 +231,23 @@ def plot_place(idx: int) -> tuple[tuple[float, float], tuple[float, float]]:
     if idx == -1:
         return GREAT_LOCAL, GREAT_HALF
     if idx < -1:
-        return CREW_NODE_LOCALS[-2 - idx], (CREW_NODE_HALF, CREW_NODE_HALF)
+        return HERB_BED_LOCAL, HERB_BED_HALF
     return PLOT_LOCALS[idx], PLOT_HALF
+
+
+def plot_pose(idx: int) -> tuple[float, float]:
+    """`(scale, yaw)` of the model on a `PlotView` index."""
+    if idx < 0:
+        return (GREAT_SCALE if idx == -1 else WORK_SCALE), 0.0
+    return WORK_SCALE, PLOT_YAWS[idx]
+
+
+def plot_stand(idx: int, along: float = 0.0, gap: float = 0.55) -> tuple[float, float]:
+    """Local spot in front of a building, `along` its front, where a worker stands to work on it."""
+    (x, z), (hx, hz) = plot_place(idx)
+    if idx < 0:
+        return x + along, z - hz - gap
+    return x + math.copysign(hx + gap, x), z + along
 
 
 def plot_rects(plots: tuple[PlotView, ...]) -> list[tuple[float, float, float, float]]:

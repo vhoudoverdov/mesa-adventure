@@ -1353,6 +1353,17 @@ def _raised(boxes: list[BoxSpec], part: list[BoxSpec], dy: float) -> None:
     boxes.extend(((p[0], p[1] + dy, p[2]), sc, rgb, rot, em, tag) for p, sc, rgb, rot, em, tag in part)
 
 
+def placed(part: list[BoxSpec], x: float, y: float, z: float, scale: float = 1.0, yaw: float = 0.0) -> list[BoxSpec]:
+    """`part`, modelled round the origin, scaled, turned by `yaw` and moved to `(x, y, z)`."""
+    s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+    out: list[BoxSpec] = []
+    for (px, py, pz), (sx, sy, sz), rgb, (rx, ry, rz), em, tag in part:
+        px, py, pz = px * scale, py * scale, pz * scale
+        out.append(((x + px * c + pz * s, y + py, z - px * s + pz * c), (sx * scale, sy * scale, sz * scale), rgb,
+                    (rx, ry + yaw, rz), em, tag))
+    return out
+
+
 def _tower_ground(ground: GroundFn, x: float, z: float, half: float, pick: Callable[..., float] = max) -> float:
     """Highest (or, with `pick=min`, lowest) ground under a square footprint."""
     return pick(ground(x + ox, z + oz) for ox in (-half, 0.0, half) for oz in (-half, 0.0, half))
@@ -1725,7 +1736,7 @@ def outpost_stage_boxes(
     plots: tuple[PlotView, ...] = (),
 ) -> list[BoxSpec]:
     """Build pure `BoxSpec` list for `(stage, sponsor_guild, tier)` — used by both Ursina and headless audits.
-    `plots` adds the works raised inside the walls (`world/fort_works_visuals.py`).
+    `plots` adds the works raised against the walls (`world/fort_works_visuals.py`).
 
     `ground` lets the walls follow sloping land; the buildings inside stand on the fort's flat floor.
     """
@@ -1788,13 +1799,14 @@ def site_ground_y(site: OutpostSiteSpec, height_fn: Any) -> float:
 
 
 class FrontierOutpostsVisual:
-    """Live batched Ursina structures for the 6 roadside Frontier Outposts (`0` PointLights)."""
+    """Live batched Ursina structures for the Frontier Outposts and their fields (`0` PointLights)."""
 
-    def __init__(self, parent: Any, height_fn: Any) -> None:
+    def __init__(self, parent: Any, height_fn: Any, fields: Mapping[str, tuple[Any, ...]] | None = None) -> None:
         from ursina import Entity
 
         self._parent = parent
         self._height_fn = height_fn
+        self._fields = dict(fields or {})       # `WorldData.fort_fields`; each is built when the player first comes near
         self._roots: dict[str, Any] = {}
         # Children of a site root: the fort itself, and its plots, so a new building phase leaves the fort's mesh alone.
         self._parts: dict[tuple[str, str], Any] = {}
@@ -1827,7 +1839,7 @@ class FrontierOutpostsVisual:
         return lambda lx, lz: float(self._height_fn(*local_to_world(site, lx, lz))) - floor_y
 
     def _build_part(self, site_id: str, part: str, boxes: list[BoxSpec]) -> None:
-        """Replace one part ("fort" or "plots") of a site's hierarchy."""
+        """Replace one part ("fort", "plots", "wood" or "ore") of a site's hierarchy."""
         self._clear_part(site_id, part)
         if not boxes:
             return
@@ -1917,6 +1929,15 @@ class FrontierOutpostsVisual:
             site = self._sites[sid]
             near = ((site.x - px) ** 2 + (site.z - pz) ** 2) <= prop_r2
             self._in_range[sid] = near
+            if near and sid in self._fields:
+                from world.fort_fields import field_boxes
+
+                items = self._fields.pop(sid)       # the wood on this tick, the ore field on the next
+                half = [i for i in items if (i.x < 0.0) == (items[-1].x < 0.0)]
+                rest = tuple(i for i in items if i not in half)
+                if rest:
+                    self._fields[sid] = rest
+                self._build_part(sid, "wood" if half[0].x < 0.0 else "ore", field_boxes(site, tuple(half), self._ground_fn(sid)))
             if root.enabled != near:
                 root.enabled = near
 

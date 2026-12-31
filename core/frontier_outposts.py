@@ -69,7 +69,7 @@ from core.fort_garrison import (
 from core.fort_works import (
     BEACON_DEFENSE,
     BEACON_PUSH,
-    CREW_NODE_IDS,
+    HERB_BED,
     DITCH_ASSAULT_MULT,
     DITCH_ODDS,
     DRUMS_PUSH,
@@ -482,15 +482,14 @@ class FrontierOutpostsSim:
         return {sid: (*st.visual_key(), self.plots_at(sid)) for sid, st in self.states.items()}
 
     def plots_at(self, site_id: str) -> tuple[PlotView, ...]:
-        """Works standing or going up inside `site_id`, whoever holds it."""
+        """Works standing or going up at `site_id`, whoever holds it."""
         st, h = self.states[site_id], self.holdings.get(site_id)
         if st.stage in FRIENDLY_OUTPOST_STAGES:
             if h is None:
                 return ()
             mine = rich_good(OUTPOST_SITE_BY_ID[site_id].primary_biome) == "ore"
-            nodes = tuple((-2 - i, node, PHASES) for i, (node, unit) in enumerate(zip(CREW_NODE_IDS, WORKER_BY_ID))
-                          if h.worker_count(unit) > 0)
-            return tuple((i, "deep_mine" if mine and w == "workshop" else w, phase) for i, w, phase in h.plots()) + nodes
+            bed = ((-2, HERB_BED, PHASES),) if h.worker_count("herbalist") > 0 else ()
+            return tuple((i, "deep_mine" if mine and w == "workshop" else w, phase) for i, w, phase in h.plots()) + bed
         rw = st.raiders
         if rw is None:
             return ()

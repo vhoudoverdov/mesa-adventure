@@ -1,5 +1,5 @@
-"""The visible crew of the player's nearest fort: workers walk out to the grove, quarry or herb bed, gather, carry it back
-and hammer at the building site.
+"""The visible crew of the player's nearest fort: workers walk out to the wood, the ore field or the herb bed, gather, carry
+it back and hammer at the building site. Each round they move on to another tree or outcrop.
 
 Pure show: the goods are counted by `FortHoldings.work_hour`, and nothing here is saved. The rigs live in
 `MMOSimulator.crew` (never `players` or `troops`), so chat, careers, roaming and skirmishes never see them. They are
@@ -11,11 +11,12 @@ import math
 import zlib
 from typing import Any
 
-from core.fort_works import CREW_NODE_HALF, CREW_NODE_LOCALS, plot_place
+from core.fort_works import plot_place, plot_stand
 from core.frontier_outposts_site import (
     ALL_OUTPOST_SITES, FRIENDLY_OUTPOST_STAGES, OutpostSiteSpec, local_to_world,
 )
 from core.steering import face_detour, nav_of, steer_step
+from world.fort_fields import work_spots
 
 MAX_RIGS: int = 4
 SHOW_RANGE: float = 70.0
@@ -24,8 +25,9 @@ WORK_HOURS: tuple[float, float] = (6.0, 20.0)
 _SPEED = 2.0
 _LEG_TIMEOUT_S = 40.0
 _DOOR = (0.0, -1.6)                  # local spot in the yard where workers come and go
-CREW_NODE_BY_WORKER = dict(zip(("woodcutter", "miner", "herbalist"), CREW_NODE_LOCALS))
-_AXE = (("weapon", "tundra_gothic_axe"),)
+TRADES = ("woodcutter", "miner", "herbalist")
+_FIELD_OF = {"woodcutter": "tree", "miner": "outcrop"}
+_TOOL_OF = {"woodcutter": "hatchet", "miner": "pickaxe", "herbalist": ""}
 
 
 def _crc(text: str) -> int:
@@ -38,6 +40,7 @@ class FortCrew:
         self.site: OutpostSiteSpec | None = None
         self._jobs: dict[int, dict[str, Any]] = {}
         self._roster: tuple[str, ...] = ()
+        self._spots: dict[str, list] = {}       # trade -> `work_spots` of the current site
 
     # --- who is out ---------------------------------------------------------------------------------------------
     def clear(self) -> None:
@@ -63,7 +66,7 @@ class FortCrew:
                 self.clear()
             return
         h = fo.holdings.get(site.site_id)
-        counts = {u: h.worker_count(u) for u in CREW_NODE_BY_WORKER}
+        counts = {u: h.worker_count(u) for u in TRADES}
         roster: list[str] = []
         while len(roster) < MAX_RIGS and any(counts.values()):      # one of each trade first
             for u in counts:
@@ -74,6 +77,8 @@ class FortCrew:
         if site is not self.site or tuple(roster) != self._roster:
             self.clear()
             self.site, self._roster = site, tuple(roster)
+            field = self.world.fort_fields[site.site_id]
+            self._spots = {u: work_spots(field, kind) for u, kind in _FIELD_OF.items()}
             if day:
                 for i, unit in enumerate(roster):
                     self._spawn(site, unit, i, midway=True)
@@ -86,7 +91,6 @@ class FortCrew:
             self._step(sp, self._jobs[id(sp)], site, project, day, dt)
 
     def _spawn(self, site: OutpostSiteSpec, unit: str, idx: int, *, midway: bool) -> None:
-        from assets.npcs.explorer_gear import build_troop_gear
         from assets.npcs.mmo_sim import SimulatedPlayer, WandererProfile
         from core.fort_garrison import WORKER_BY_ID
 
@@ -94,9 +98,8 @@ class FortCrew:
         seed = _crc(f"crew|{site.site_id}|{unit}|{idx}")
         lx, lz = _DOOR
         if midway and idx % 2 == 0:                                 # some are already out at work
-            nx, nz = CREW_NODE_BY_WORKER[unit]
-            lx, lz = nx * 0.82, nz - CREW_NODE_HALF - 1.2
-        x, z = self.world.resolve_collisions(*local_to_world(site, lx + 0.7 * (idx - 1.5), lz), player_radius=0.35)
+            lx, lz = self._gather_spot(unit, idx, 0)[0]
+        x, z = self.world.resolve_collisions(*local_to_world(site, lx, lz + 0.5 * (idx - 1.5)), player_radius=0.35)
         y, _wet = self.world.sample_ground(x, z)
         prof = WandererProfile(
             handle=f"{spec.name} {idx + 1}", home_biome=site.primary_biome, fishing_level=1,
@@ -106,22 +109,28 @@ class FortCrew:
             hat_style="wide_brim" if unit == "herbalist" else "bandana", outfit_style="vest",
             pack_style={"miner": "mining_pack", "herbalist": "herb_basket"}.get(unit, "rucksack"),
         )
-        gear = build_troop_gear("crew_woodcutter", "fighter", _AXE) if unit == "woodcutter" else None
-        sp = SimulatedPlayer(profile=prof, gear=gear, x=x, y=y, z=z, ground_y=y, facing_deg=site.rot_deg + 180.0, state="idle",
-                             show_nameplate=False)
+        sp = SimulatedPlayer(profile=prof, x=x, y=y, z=z, ground_y=y, facing_deg=site.rot_deg + 180.0, state="idle",
+                             show_nameplate=False, work_tool=_TOOL_OF[unit])
         self.sim.crew.append(sp)
-        self._jobs[id(sp)] = {"unit": unit, "idx": idx, "leg": "out", "left": 0.0, "clock": 0.4 * idx, "rounds": 0}
+        self._jobs[id(sp)] = {"unit": unit, "idx": idx, "leg": "out", "left": 0.0, "clock": 0.4 * idx, "rounds": 0, "trips": 0}
 
     # --- the round: out -> gather -> back -> build ----------------------------------------------------------------
+    def _gather_spot(self, unit: str, idx: int, rounds: int) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Local `(stand, face)` where worker `idx` gathers this round."""
+        spots = self._spots.get(unit)
+        if not spots:                           # the herbalist, along the front of the bed
+            along = -0.55 if (idx + rounds) % 2 else 0.55
+            (bx, bz), _half = plot_place(-2)
+            return plot_stand(-2, along), (bx + along, bz)
+        return spots[(idx * 3 + rounds) % len(spots)]
+
     def _spot(self, site: OutpostSiteSpec, job: dict[str, Any], project: tuple | None) -> tuple[tuple[float, float], tuple[float, float]]:
         """`(where to stand, what to face)` in world space for the current leg."""
         idx = job["idx"]
         if job["leg"] in ("out", "gather"):
-            nx, nz = CREW_NODE_BY_WORKER[job["unit"]]
-            stand, face = (nx + (-0.55 if idx % 2 else 0.55), nz - CREW_NODE_HALF - 0.55), (nx, nz)
+            stand, face = self._gather_spot(job["unit"], idx, job["trips"])
         elif job["leg"] != "home" and project is not None:
-            (bx, bz), (_hx, hz) = plot_place(project[0])
-            stand, face = (bx - 0.6 + 0.4 * idx, bz - hz - 0.50), (bx, bz)
+            stand, face = plot_stand(project[0], -0.75 + 0.5 * idx), plot_place(project[0])[0]
         else:
             stand, face = (_DOOR[0] + 0.7 * (idx - 1.5), _DOOR[1]), (0.0, 0.0)
         return local_to_world(site, *stand), local_to_world(site, *face)
@@ -129,7 +138,6 @@ class FortCrew:
     def _step(self, sp: Any, job: dict[str, Any], site: OutpostSiteSpec, project: tuple | None, day: bool, dt: float) -> None:
         if not day and job["leg"] != "home":
             job["leg"], job["clock"] = "home", 0.0
-        sp.fight_swing = sp.outpost_hold = False
         job["clock"] += dt
         stand, face = self._spot(site, job, project)
         if job["leg"] in ("gather", "build"):
@@ -137,13 +145,14 @@ class FortCrew:
             sp.facing_deg = math.degrees(math.atan2(face[0] - sp.x, face[1] - sp.z))
             sp.speed_ratio = 0.0
             sp.walk_phase += dt * (3.2 if job["unit"] == "herbalist" else 6.0)
-            if job["unit"] == "woodcutter":                         # the axe arm chops (the skirmish swing)
-                sp.state, sp.fight_swing, sp.outpost_hold = "idle", True, True
-            elif job["unit"] == "herbalist" and job["leg"] == "gather":
+            sp.work_tool = "hammer" if job["leg"] == "build" else _TOOL_OF[job["unit"]]
+            if job["unit"] == "herbalist" and job["leg"] == "gather":
                 sp.state = "herb_gather"
             else:
                 sp.state = "mine_swing"
             if job["left"] <= 0.0:
+                job["trips"] += job["leg"] == "build"
+                sp.work_tool = _TOOL_OF[job["unit"]]
                 job["leg"], job["clock"] = ("back" if job["leg"] == "gather" else "out"), 0.0
             return
         if self._walk(sp, stand, dt) or job["clock"] > _LEG_TIMEOUT_S:

@@ -721,11 +721,28 @@ def stage_collider_boxes(
     return out
 
 
+# The wood (West, -X) and the ore field (East, +X) every fort was placed between: local `|x|` and `z` extents.
+FIELD_X: tuple[float, float] = (11.2, 21.4)
+FIELD_Z: tuple[float, float] = (-9.4, 6.8)
+
+
+def world_to_local(site: OutpostSiteSpec, x: float, z: float) -> tuple[float, float]:
+    """Inverse of `local_to_world`."""
+    r = math.radians(site.rot_deg)
+    dx, dz = x - site.x, z - site.z
+    return dx * math.cos(r) - dz * math.sin(r), dx * math.sin(r) + dz * math.cos(r)
+
+
 def in_outpost_clearing(x: float, z: float, margin: float = 1.8) -> bool:
-    """True inside any frontier outpost clearing (grown by `margin` for tree canopies)."""
+    """True inside any frontier outpost clearing or its wood and ore field (grown by `margin` for tree canopies)."""
     for s in ALL_OUTPOST_SITES:
-        if abs(x - s.x) < s.clear_half_x + margin and abs(z - s.z) < s.clear_half_z + margin:
+        dx, dz = abs(x - s.x), abs(z - s.z)
+        if dx < s.clear_half_x + margin and dz < s.clear_half_z + margin:
             return True
+        if max(dx, dz) < FIELD_X[1] + margin:
+            lx, lz = world_to_local(s, x, z)
+            if abs(lx) < FIELD_X[1] + margin and FIELD_Z[0] - margin < lz < FIELD_Z[1] + margin:
+                return True
     return False
 
 

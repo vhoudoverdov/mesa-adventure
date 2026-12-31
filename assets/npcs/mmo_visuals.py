@@ -37,6 +37,13 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
+_CHAT_LAYER: int = -30         # the chat box lies under the action bar, which in turn lies under every window
+
+
+def _chat_layer(ent: Entity, order: int) -> Entity:
+    return _ui_layer(ent, order + _CHAT_LAYER)
+
+
 def _set_enabled(ent: Entity, vis: bool) -> None:
     if ent.enabled != vis:
         ent.enabled = vis
@@ -46,6 +53,36 @@ WANDERER_SPAWN_RANGE: float = 66.0
 WANDERER_DESPAWN_RANGE: float = 92.0
 WANDERER_STREAM_PERIOD: float = 0.5
 CARD_BACK_RGBS: tuple[tuple[int, int, int], ...] = ((196, 62, 54), (58, 104, 186))  # the two players' cards
+
+
+_HAFT, _HAFT_WRAP = (138, 92, 52), (92, 60, 38)
+_TOOL_IRON, _TOOL_STEEL, _TOOL_EDGE = (84, 90, 102), (136, 144, 158), (206, 214, 224)
+# tool -> `(position, size, rgb, rotation)` boxes: grip at the origin, haft along +Z, working end down (-Y)
+WORK_TOOL_PARTS: dict[str, tuple] = {
+    "pickaxe": (
+        ((0.0, 0.0, 0.26), (0.056, 0.064, 0.86), _HAFT, (0.0, 0.0, 0.0)),
+        ((0.0, 0.0, 0.02), (0.076, 0.084, 0.24), _HAFT_WRAP, (0.0, 0.0, 0.0)),
+        ((0.0, 0.0, 0.62), (0.104, 0.16, 0.13), _TOOL_IRON, (0.0, 0.0, 0.0)),
+        *(p for s in (-1.0, 1.0) for p in (                     # two arms that taper and curve back to a point
+            ((0.0, s * 0.16, 0.612), (0.080, 0.20, 0.092), _TOOL_STEEL, (-s * 10.0, 0.0, 0.0)),
+            ((0.0, s * 0.31, 0.570), (0.062, 0.17, 0.070), _TOOL_STEEL, (-s * 24.0, 0.0, 0.0)),
+            ((0.0, s * 0.425, 0.500), (0.040, 0.15, 0.046), _TOOL_EDGE, (-s * 38.0, 0.0, 0.0)),
+        )),
+    ),
+    "hatchet": (
+        ((0.0, 0.0, 0.18), (0.054, 0.070, 0.66), _HAFT, (0.0, 0.0, 0.0)),
+        ((0.0, 0.0, -0.10), (0.072, 0.096, 0.12), _HAFT_WRAP, (0.0, 0.0, 0.0)),
+        ((0.0, 0.02, 0.42), (0.100, 0.17, 0.12), _TOOL_IRON, (0.0, 0.0, 0.0)),      # eye and poll
+        ((0.0, -0.12, 0.42), (0.074, 0.13, 0.15), _TOOL_STEEL, (0.0, 0.0, 0.0)),    # one blade, flaring to its edge
+        ((0.0, -0.21, 0.41), (0.052, 0.10, 0.23), _TOOL_STEEL, (0.0, 0.0, 0.0)),
+        ((0.0, -0.275, 0.40), (0.028, 0.06, 0.30), _TOOL_EDGE, (0.0, 0.0, 0.0)),
+    ),
+    "hammer": (
+        ((0.0, 0.0, 0.16), (0.054, 0.064, 0.58), _HAFT, (0.0, 0.0, 0.0)),
+        ((0.0, 0.0, 0.40), (0.120, 0.24, 0.12), _TOOL_IRON, (0.0, 0.0, 0.0)),
+        ((0.0, -0.14, 0.40), (0.145, 0.07, 0.145), _TOOL_STEEL, (0.0, 0.0, 0.0)),
+    ),
+}
 
 
 class WandererVisual:
@@ -190,10 +227,12 @@ class WandererVisual:
         self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.06))
         self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.46, 0.06))
 
-        # Compact 3D Pickaxe attached to right arm (visible only while explorer is mining!)
-        self.pickaxe_root = Entity(parent=self.arm_r, position=(0.0, -0.36, 0.16), rotation=(28, 0, 0), enabled=False)
-        part((0.0, 0.0, 0.18), (0.06, 0.06, 0.62), (132, 86, 48), par=self.pickaxe_root)
-        part((0.0, 0.0, 0.46), (0.44, 0.08, 0.10), (146, 154, 168), par=self.pickaxe_root)
+        # Work tools in the right hand: the pickaxe while mining, and whatever `sp.work_tool` a fort worker carries.
+        # The haft runs along +Z and the head along Y, in the plane the arm swings through.
+        self.pickaxe_root = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.03), rotation=(24, 0, 0), enabled=False)
+        for pos, size, rgb, rot in WORK_TOOL_PARTS["pickaxe"]:
+            part(pos, size, rgb, par=self.pickaxe_root, rot=rot)
+        self._tool_roots: dict = {"pickaxe": self.pickaxe_root}      # hatchet and hammer join on first use
 
         # Varied Backpacks / Back Gear (rucksack, bedroll_pack, satchel, quiver, herb_basket, mining_pack, none)
         pack_dark = (max(0, prof.pack_rgb[0] - 22), max(0, prof.pack_rgb[1] - 22), max(0, prof.pack_rgb[2] - 22))
@@ -422,6 +461,15 @@ class WandererVisual:
             9,
         )
         self._last_bubble_str: str = ""
+
+    def _show_work_tool(self, tool: str) -> None:
+        """Put `tool` in the worker's hand and the others away."""
+        if tool not in self._tool_roots:
+            root = self._tool_roots[tool] = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.03), rotation=(24, 0, 0))
+            for pos, size, rgb, rot in WORK_TOOL_PARTS[tool]:
+                self._part(pos, size, rgb, par=root, rot=rot)
+        for name, root in self._tool_roots.items():
+            _set_enabled(root, name == tool)
 
     def _paint(self, ents, rgb) -> None:
         for ent in ents:
@@ -721,7 +769,7 @@ class WandererVisual:
                 self.arm_l.rotation_x = -20.0
                 self.arm_r.rotation_x = -70.0 + math.sin(sp.walk_phase) * 60.0
             elif sp.state == "mine_swing":
-                _set_enabled(self.pickaxe_root, True)
+                _set_enabled(self.pickaxe_root, getattr(sp, "work_tool", "") in ("", "pickaxe"))
                 self.body_pivot.rotation_x = 8.0
                 self.leg_l.rotation_x = 0.0
                 self.leg_r.rotation_x = 0.0
@@ -742,6 +790,10 @@ class WandererVisual:
                 self.leg_r.rotation_x = -swing
                 self.arm_l.rotation_x = -swing * 0.85
                 self.arm_r.rotation_x = swing * 0.85
+
+        tool = getattr(sp, "work_tool", "")
+        if tool and sp.state != "herb_gather":
+            self._show_work_tool(tool)
 
         jump_h = max(0.0, sp.y - sp.ground_y)
         sc = max(0.45, 1.0 - jump_h * 0.20)
@@ -939,7 +991,7 @@ class MMOVisuals:
 
         # Movable translucent MMO chat box centered locally around (0, 0) inside `self.chat_root`
         self.chat_root = Entity(parent=camera.ui, position=self._DEFAULT_POS)
-        self.chat_unlock_frame = _ui_layer(
+        self.chat_unlock_frame = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -950,7 +1002,7 @@ class MMOVisuals:
             ),
             11,
         )
-        self.chat_bg = _ui_layer(
+        self.chat_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -961,7 +1013,7 @@ class MMOVisuals:
             12,
         )
         # Clickable [All], [Dialogue], [Economy], and [Combat] filter tabs along the top of the chat box
-        self.tab_all_bg = _ui_layer(
+        self.tab_all_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -973,7 +1025,7 @@ class MMOVisuals:
             ),
             24,
         )
-        self.tab_all_txt = _ui_layer(
+        self.tab_all_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="All",
@@ -985,7 +1037,7 @@ class MMOVisuals:
             ),
             30,
         )
-        self.tab_dialogue_bg = _ui_layer(
+        self.tab_dialogue_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -997,7 +1049,7 @@ class MMOVisuals:
             ),
             24,
         )
-        self.tab_dialogue_txt = _ui_layer(
+        self.tab_dialogue_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="Dialogue",
@@ -1009,7 +1061,7 @@ class MMOVisuals:
             ),
             30,
         )
-        self.tab_economy_bg = _ui_layer(
+        self.tab_economy_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -1021,7 +1073,7 @@ class MMOVisuals:
             ),
             24,
         )
-        self.tab_economy_txt = _ui_layer(
+        self.tab_economy_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="Economy",
@@ -1033,7 +1085,7 @@ class MMOVisuals:
             ),
             30,
         )
-        self.tab_combat_bg = _ui_layer(
+        self.tab_combat_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -1045,7 +1097,7 @@ class MMOVisuals:
             ),
             24,
         )
-        self.tab_combat_txt = _ui_layer(
+        self.tab_combat_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="Combat",
@@ -1057,7 +1109,7 @@ class MMOVisuals:
             ),
             30,
         )
-        self.chat_hint_txt = _ui_layer(
+        self.chat_hint_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="([K] Tab | [G] View)",
@@ -1074,7 +1126,7 @@ class MMOVisuals:
             position=(0.0, 0.0),
             on_click=self.toggle_chat_lock,
             size=0.026,
-            base_order=24,
+            base_order=24 + _CHAT_LAYER,
             locked=True,
         )
         self.close_btn = CloseToggleButton(
@@ -1082,12 +1134,12 @@ class MMOVisuals:
             position=(0.0, 0.0),
             on_click=lambda: self.set_chat_mode("off"),
             size=0.026,
-            base_order=24,
+            base_order=24 + _CHAT_LAYER,
         )
         self.chat_lines: list[Text] = []
         self._last_chat_state: list[tuple[str, tuple[int, int, int]]] = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         for _ in range(self._MAX_VISUAL_LINES):
-            t = _ui_layer(
+            t = _chat_layer(
                 ThemedText(
                     parent=self.chat_root,
                     text="",
@@ -1101,7 +1153,7 @@ class MMOVisuals:
             self.chat_lines.append(t)
 
         # Vertical Scrollbar + Directional Up/Down Arrows (active in BOTH Compact & Expanded chat!)
-        self.scroll_up_bg = _ui_layer(
+        self.scroll_up_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -1113,7 +1165,7 @@ class MMOVisuals:
             ),
             24,
         )
-        self.scroll_up_txt = _ui_layer(
+        self.scroll_up_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="^",
@@ -1125,7 +1177,7 @@ class MMOVisuals:
             ),
             28,
         )
-        self.scroll_track = _ui_layer(
+        self.scroll_track = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -1135,7 +1187,7 @@ class MMOVisuals:
             ),
             22,
         )
-        self.scroll_thumb = _ui_layer(
+        self.scroll_thumb = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -1145,7 +1197,7 @@ class MMOVisuals:
             ),
             26,
         )
-        self.scroll_down_bg = _ui_layer(
+        self.scroll_down_bg = _chat_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
@@ -1157,7 +1209,7 @@ class MMOVisuals:
             ),
             24,
         )
-        self.scroll_down_txt = _ui_layer(
+        self.scroll_down_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_root,
                 text="v",
@@ -1172,7 +1224,7 @@ class MMOVisuals:
 
         # Interactive chat & slash-command input bar (tucked beneath the chat box, visible while typing)
         self.chat_input_root = Entity(parent=self.chat_root, enabled=False)
-        self.chat_input_border = _ui_layer(
+        self.chat_input_border = _chat_layer(
             Entity(
                 parent=self.chat_input_root,
                 model="quad",
@@ -1182,7 +1234,7 @@ class MMOVisuals:
             ),
             33,
         )
-        self.chat_input_bg = _ui_layer(
+        self.chat_input_bg = _chat_layer(
             Entity(
                 parent=self.chat_input_root,
                 model="quad",
@@ -1192,7 +1244,7 @@ class MMOVisuals:
             ),
             34,
         )
-        self.chat_input_txt = _ui_layer(
+        self.chat_input_txt = _chat_layer(
             ThemedText(
                 parent=self.chat_input_root,
                 text="> _",

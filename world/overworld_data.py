@@ -22,7 +22,7 @@ from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 from core.fort_paths import fort_paths_for
-from core.frontier_outposts_site import ALL_OUTPOST_SITES, OUTPOST_SITE_BY_ID, stage_collider_boxes
+from core.frontier_outposts_site import ALL_OUTPOST_SITES, OUTPOST_SITE_BY_ID, local_to_world, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
 from world import farshore_data as farshore
@@ -1004,6 +1004,24 @@ class WorldData:
         self._register_dungeon_exterior_footprints()
         self._rebuild_collider_grid()
         self._populate_sporadic_locked_chests()
+        self._register_fort_fields()
+
+    def _register_fort_fields(self) -> None:
+        """The wood and the ore field either side of every frontier fort, with solid trunks and rocks."""
+        from world.fort_fields import field_layout
+
+        def level(x: float, z: float) -> bool:
+            ys = [self.sample_ground(x + dx, z + dz) for dx, dz in ((0.0, 0.0), (0.9, 0.0), (-0.9, 0.0), (0.0, 0.9), (0.0, -0.9))]
+            return not any(wet for _y, wet in ys) and max(y for y, _w in ys) - min(y for y, _w in ys) < 1.1
+
+        # Everything is placed before any of it turns solid, so the fields only avoid what was already there
+        self.fort_fields = {
+            s.site_id: field_layout(s, lambda x, z, r: self.is_clear(x, z, r) and level(x, z)) for s in ALL_OUTPOST_SITES
+        }
+        for site in ALL_OUTPOST_SITES:
+            for item in self.fort_fields[site.site_id]:
+                if item.radius > 0.0:
+                    self.add_collider(*local_to_world(site, item.x, item.z), item.radius)
 
     def _register_farshore(self) -> None:
         """The jetty, the boats, Orlan and the dragons of the expansion region."""
@@ -2233,7 +2251,7 @@ class WorldData:
             for bspec in stage_collider_boxes(site, stg, tier, _plots(site.site_id)):
                 boxes.append(self.add_box_collider(*bspec))
         self._frontier_outpost_boxes = boxes
-        routes = (fort_paths_for(site, *_stg_tier(site.site_id)) for site in ALL_OUTPOST_SITES)
+        routes = (fort_paths_for(site, *_stg_tier(site.site_id), _plots(site.site_id)) for site in ALL_OUTPOST_SITES)
         self._fort_paths = [r for r in routes if r is not None]
 
     def fort_waypoint(self, x: float, z: float, tx: float, tz: float) -> tuple[float, float]:

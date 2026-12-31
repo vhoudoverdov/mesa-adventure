@@ -1,20 +1,22 @@
 """3D models for the buildings raised on a fort's plots (`core/fort_works.py`): Fort Works, Great Works, raider works.
 
 Pure `BoxSpec` tuples like `world/frontier_outposts_visuals.py`, which batches them into the fort's own mesh. Every
-building goes through the same three building phases (staked out, frame, walls under scaffolding) before its finished
-model. Models are laid out round `(0, 0)` with the front to the South (-Z) and moved to their plot by `works_boxes`.
+building is staked out first and then rises, course by course, out of its own finished model (`_built_up_to`) inside
+scaffolding. Models are laid out round `(0, 0)` with the front to the South (-Z); `works_boxes` scales, turns and moves
+them to their plot against the fort's walls.
 """
 from __future__ import annotations
 
+import math
 from typing import Callable
 
-from core.fort_works import PHASES, PlotView, plot_place
+from core.fort_works import HERB_BED, PHASES, PlotView, plot_place, plot_pose
 from world.frontier_outposts_visuals import (
     AMETHYST_ORE, BONE_AGED, BONE_PALE, BRASS, BRASS_GOLD, CANVAS_CREAM, COPPER_ORE, FLAME_CORE, FLAME_OUTER, IRON_DARK,
     IRON_MID, LANTERN_GLOW, LEATHER_BROWN, RAIDER_CRIMSON, RAIDER_TATTER, ROPE_HEMP, SHINGLE_BASE, SHINGLE_SUB,
     SOOT_BLACK, STEEL_BRIGHT, STONE_BASE, STONE_CHAR, STONE_CURB, STONE_QUOIN, TIMBER_DARK,
     TIMBER_MID, TIMBER_PALE, TIMBER_WARM, WICKER, BoxSpec, GroundFn, _clamp_rgb, _emit_battlements, _emit_masonry_block,
-    _emit_shingled_gable_roof, _raised, _spec, _tower_ground,
+    _emit_shingled_gable_roof, _spec, _tower_ground, placed,
 )
 
 RGB = tuple[int, int, int]
@@ -84,43 +86,88 @@ def _logs(b: list[BoxSpec], x: float, z: float, y: float = 0.0, length: float = 
 
 
 # --- Building sites -------------------------------------------------------------------------------------------
-def _site(b: list[BoxSpec], phase: int, hx: float, hz: float, height: float, stone: bool, hostile: bool) -> None:
-    """Phase 0: stakes and rope. 1: slab, frame posts, scaffold poles. 2: walls half up inside the scaffolding."""
+def _staked_out(b: list[BoxSpec], hx: float, hz: float, hostile: bool) -> None:
+    """Phase 0: stakes, rope and the first load of timber."""
     wood = TIMBER_DARK if hostile else TIMBER_MID
     x, z = hx - 0.08, hz - 0.08
-    if phase <= 0:
-        for sx in (-1.0, 1.0):
-            for sz in (-1.0, 1.0):
-                b.append(_spec((sx * x, 0.16, sz * z), (0.09, 0.72, 0.09), wood))
-            b.append(_spec((sx * x, 0.36, 0.0), (0.035, 0.035, z * 2 - 0.10), ROPE_HEMP))
-        for sz in (-1.0, 1.0):
-            b.append(_spec((0.0, 0.36, sz * z), (x * 2 - 0.10, 0.035, 0.035), ROPE_HEMP))
-        b.append(_spec((0.0, -0.05, 0.0), (x * 1.6, 0.16, z * 1.6), (112, 88, 62)))
-        _logs(b, -0.24, 0.05, 0.03, length=z * 1.1)
-        _crate(b, 0.34, 0.18, 0.03, 0.28)
-        return
-    _pad(b, hx - 0.18, hz - 0.18, STONE_CHAR if hostile else STONE_BASE)
-    top = height if phase >= 2 else height * 0.62
-    for sx in (-1.0, 1.0):                      # scaffold poles outside, frame posts inside
-        for sz in (-1.0, 1.0):
-            b.append(_spec((sx * x, top * 0.5 + 0.04, sz * z), (0.08, top + 0.60, 0.08), TIMBER_PALE))
-            b.append(_spec((sx * (x - 0.26), 0.15 + top * 0.45, sz * (z - 0.26)), (0.13, top * 0.9, 0.13), wood))
-    levels = (0.75,) if phase == 1 else (0.75, max(1.35, height * 0.82))
-    for y in levels:
-        for sz in (-1.0, 1.0):
-            b.append(_spec((0.0, y, sz * (z - 0.075)), (x * 2 + 0.16, 0.05, 0.20), _clamp_rgb(TIMBER_PALE, -14)))
-        for sx in (-1.0, 1.0):
-            b.append(_spec((sx * x, y - 0.075, 0.0), (0.06, 0.06, z * 2 - 0.10), TIMBER_PALE))
-    if phase == 1:
-        _logs(b, 0.0, 0.0, 0.16, length=z * 0.9)
-        return
-    rgb = STONE_BASE if stone else wood
-    wall_h = top * 0.62
-    for sz in (-1.0, 1.0):
-        _plank_wall(b, 0.0, sz * (z - 0.26), x * 2 - 0.68, wall_h, 0.15, rgb, boards=4)
     for sx in (-1.0, 1.0):
-        _plank_wall(b, sx * (x - 0.26), 0.0, z * 2 - 0.68, wall_h, 0.15, rgb, side=True, boards=3)
-    b.append(_spec((x - 0.02, 1.02, -z + 0.24), (0.04, 2.0, 0.05), TIMBER_WARM, rot=(9.0, 0.0, 0.0)))    # ladder rail
+        for sz in (-1.0, 1.0):
+            b.append(_spec((sx * x, 0.16, sz * z), (0.09, 0.72, 0.09), wood))
+        b.append(_spec((sx * x, 0.36, 0.0), (0.035, 0.035, z * 2 - 0.10), ROPE_HEMP))
+    for sz in (-1.0, 1.0):
+        b.append(_spec((0.0, 0.36, sz * z), (x * 2 - 0.10, 0.035, 0.035), ROPE_HEMP))
+    b.append(_spec((0.0, -0.05, 0.0), (x * 1.6, 0.16, z * 1.6), (112, 88, 62)))
+    _logs(b, -0.24, 0.05, 0.03, length=z * 1.1)
+    _crate(b, 0.34, 0.18, 0.03, 0.28)
+
+
+def _half_height(box: BoxSpec) -> float:
+    """Half the vertical extent of a box, however it is tilted."""
+    _p, (sx, sy, sz), _rgb, (rx, _ry, rz), _em, _tag = box
+    crx, srx = abs(math.cos(math.radians(rx))), abs(math.sin(math.radians(rx)))
+    crz, srz = abs(math.cos(math.radians(rz))), abs(math.sin(math.radians(rz)))
+    return 0.5 * (sx * srz * crx + sy * crz * crx + sz * srx)
+
+
+def _built_up_to(model: list[BoxSpec], cut: float) -> list[BoxSpec]:
+    """The part of a finished model below `cut`: upright boxes are cut off there, tilted ones wait until they fit."""
+    out: list[BoxSpec] = []
+    tops: list[tuple[float, float, float, float, float]] = []       # (top, x, z, half_x, half_z)
+
+    def reach(box: BoxSpec) -> tuple[float, float, float, float]:
+        (x, _y, z), (sx, _sy, sz), _rgb, rot, _em, _tag = box
+        if any(rot):
+            sx = sz = math.hypot(sx, sz)
+        return x, z, sx * 0.5, sz * 0.5
+
+    rising: list[BoxSpec] = []
+    for box in model:
+        pos, _size, _rgb, rot, emissive, _tag = box
+        if emissive:                                                # fires and lamps are lit on the last day
+            continue
+        half = _half_height(box)
+        if pos[1] + half <= cut:
+            out.append(box)
+            tops.append((pos[1] + half, *reach(box)))
+        elif pos[1] - half < cut - 0.08 and not (rot[0] or rot[2]):
+            rising.append(box)
+    for box in rising:                                              # uneven tops, so no two that touch are flush
+        (x, y, z), (sx, sy, sz), rgb, rot, em, tag = box
+        bx, bz, hx, hz = reach(box)
+        near = [t for t, ox, oz, ohx, ohz in tops if abs(ox - bx) < ohx + hx and abs(oz - bz) < ohz + hz]
+        top = cut
+        while any(abs(top - t) < 0.013 for t in near):
+            top -= 0.014
+        base = y - sy * 0.5
+        if top - base < 0.05:
+            continue
+        out.append(_spec((x, (base + top) * 0.5, z), (sx, top - base, sz), rgb, rot, em, tag))
+        tops.append((top, bx, bz, hx, hz))
+    return out
+
+
+def _scaffold(b: list[BoxSpec], hx: float, hz: float, top: float, left: float) -> None:
+    """Poles, walkways and a ladder round the rising building, with the goods still to be used (`left`, 0..1) in front."""
+    x, z = hx + 0.03, hz + 0.03
+    back = hz - 0.07                                                # the fort wall is right behind: stay clear of it
+    for sx in (-1.0, 1.0):
+        for pz in (-z, back):
+            b.append(_spec((sx * x, top * 0.5 + 0.13, pz), (0.075, top + 0.58, 0.075), TIMBER_PALE))
+    y = 0.79
+    while y < top + 0.20:
+        for pz, wide in ((-z - 0.02, 0.19), (back, 0.12)):
+            b.append(_spec((0.0, y, pz), (x * 2 + 0.20, 0.045, wide), _clamp_rgb(TIMBER_PALE, -14)))
+        for sx in (-1.0, 1.0):
+            b.append(_spec((sx * x, y - 0.07, (back - z) * 0.5), (0.05, 0.05, z + back - 0.10), TIMBER_PALE))
+        y += 0.72
+    b.append(_spec((x - 0.42, top * 0.5 + 0.10, -z - 0.17), (0.045, top + 0.42, 0.05), TIMBER_WARM, rot=(5.0, 0.0, 0.0)))
+    b.append(_spec((x - 0.20, top * 0.5 + 0.10, -z - 0.17), (0.045, top + 0.42, 0.05), TIMBER_WARM, rot=(5.0, 0.0, 0.0)))
+    rung = 0.22
+    while rung < top + 0.1:
+        b.append(_spec((x - 0.31, rung, -z - 0.17 + (rung - top * 0.5) * -0.087), (0.20, 0.035, 0.022), TIMBER_MID))
+        rung += 0.24
+    for i in range(round(left * 4)):                                # planks waiting on the ground
+        b.append(_spec((-0.30 + 0.02 * i, 0.03 + i * 0.066, -z - 0.20), (0.74 - 0.05 * i, 0.06, 0.20 - 0.02 * i), TIMBER_WARM))
 
 
 # --- Fort Works -----------------------------------------------------------------------------------------------
@@ -373,31 +420,7 @@ def _siege_yard(b: list[BoxSpec]) -> None:
         b.append(_spec((x, 0.07 + s * 0.5, z), (s, s, s), STONE_BASE, rot=(0.0, 18.0, 0.0)))
 
 
-# --- The crew's grove, quarry and herb bed outside the walls ------------------------------------------------------
-def _grove(b: list[BoxSpec]) -> None:
-    b.append(_spec((0.0, -0.30, 0.0), (1.50, 0.72, 1.50), (96, 82, 56)))
-    b.append(_spec((-0.10, 0.90, 0.20), (0.34, 1.80, 0.34), TIMBER_MID))                # the tree being felled
-    b.append(_spec((-0.10, 0.46, 0.02), (0.38, 0.14, 0.07), (222, 188, 132)))
-    b.append(_spec((-0.10, 2.10, 0.20), (1.44, 0.72, 1.36), (66, 112, 62)))
-    b.append(_spec((-0.18, 2.66, 0.14), (1.06, 0.62, 1.02), (82, 134, 72)))
-    b.append(_spec((-0.06, 3.14, 0.22), (0.62, 0.50, 0.60), (104, 154, 84)))
-    for x, z in ((0.52, -0.42), (-0.52, -0.46)):                                        # stumps
-        b.append(_spec((x, 0.17, z), (0.32, 0.26, 0.32), TIMBER_DARK))
-        b.append(_spec((x, 0.315, z), (0.26, 0.03, 0.26), (214, 180, 124)))
-    _logs(b, 0.50, 0.32, 0.05, length=0.72)
-
-
-def _quarry(b: list[BoxSpec]) -> None:
-    b.append(_spec((0.0, -0.30, 0.0), (1.50, 0.72, 1.50), (112, 104, 94)))
-    for x, y, z, s, rgb, ry in ((-0.18, 0.44, 0.22, 0.92, STONE_BASE, 20.0), (0.36, 0.30, 0.30, 0.62, STONE_CHAR, -14.0),
-                                (-0.12, 0.96, 0.28, 0.50, STONE_CURB, 38.0)):
-        b.append(_spec((x, y, z), (s, s * 0.86, s), rgb, rot=(0.0, ry, 0.0)))
-    for x, y, z, rgb in ((-0.40, 0.52, -0.27, COPPER_ORE), (-0.06, 0.34, -0.33, BRASS_GOLD), (0.34, 0.36, -0.06, AMETHYST_ORE)):
-        b.append(_spec((x, y, z), (0.18, 0.15, 0.17), rgb, rot=(0.0, 30.0, 0.0)))
-    for x, z, s in ((0.52, -0.48, 0.24), (0.24, -0.56, 0.17), (-0.54, -0.54, 0.20)):
-        b.append(_spec((x, 0.05 + s * 0.5, z), (s, s, s), STONE_CURB, rot=(0.0, 12.0, 0.0)))
-
-
+# --- The herbalist's bed outside the walls ------------------------------------------------------------------------
 def _herb_bed(b: list[BoxSpec]) -> None:
     b.append(_spec((0.0, -0.28, 0.0), (1.50, 0.76, 1.50), TIMBER_MID))
     b.append(_spec((0.0, 0.08, 0.0), (1.34, 0.08, 1.34), (84, 62, 44)))
@@ -409,17 +432,31 @@ def _herb_bed(b: list[BoxSpec]) -> None:
             b.append(_spec((x, 0.13 + hgt, z), (0.17, 0.10, 0.17), flower))
 
 
-# id -> (finished model, scaffold height, stone walls)
-_MODELS: dict[str, tuple[Callable[[list[BoxSpec]], None], float, bool]] = {
-    "storehouse": (_storehouse, 1.5, False), "cottages": (_cottages, 1.3, False), "market": (_market, 1.5, False),
-    "mast": (_mast, 2.4, True), "infirmary": (_infirmary, 1.5, False), "drill_yard": (_drill_yard, 1.1, False),
-    "workshop": (_sawmill, 1.6, False), "deep_mine": (_deep_mine, 1.9, True),
-    "beacon": (_beacon, 3.2, True), "royal_road": (_royal_road, 2.6, True), "war_college": (_war_college, 2.8, True),
-    "drums": (_drums, 1.4, False), "kennels": (_kennels, 1.1, False), "ditch": (_ditch, 1.0, False),
-    "siege_yard": (_siege_yard, 1.5, False),
-    "grove": (_grove, 0.0, False), "quarry": (_quarry, 0.0, False), "herb_bed": (_herb_bed, 0.0, False),
+# id -> (finished model, how high its scaffolding goes)
+_MODELS: dict[str, tuple[Callable[[list[BoxSpec]], None], float]] = {
+    "storehouse": (_storehouse, 1.7), "cottages": (_cottages, 1.5), "market": (_market, 1.7), "mast": (_mast, 2.9),
+    "infirmary": (_infirmary, 1.7), "drill_yard": (_drill_yard, 1.1), "workshop": (_sawmill, 1.8),
+    "deep_mine": (_deep_mine, 2.3),
+    "beacon": (_beacon, 5.0), "royal_road": (_royal_road, 3.2), "war_college": (_war_college, 3.6),
+    "drums": (_drums, 1.6), "kennels": (_kennels, 1.1), "ditch": (_ditch, 1.0), "siege_yard": (_siege_yard, 1.7),
+    HERB_BED: (_herb_bed, 0.0),
 }
 _RAIDER_IDS = frozenset(("drums", "kennels", "ditch", "siege_yard"))
+_FLOOR = 0.10               # where building starts: the foundations are in the ground already
+
+
+def _site(b: list[BoxSpec], work_id: str, phase: int, hx: float, hz: float) -> None:
+    """A building going up: staked out in phase 0, then the finished model from the ground up inside its scaffolding."""
+    if phase <= 0:
+        _staked_out(b, hx, hz, work_id in _RAIDER_IDS)
+        return
+    model, scaffold = _MODELS[work_id]
+    whole: list[BoxSpec] = []
+    model(whole)
+    height = max(p[1] + sc[1] * 0.5 for p, sc, *_ in whole)
+    cut = _FLOOR + (height - _FLOOR) * phase / PHASES
+    b.extend(_built_up_to(whole, cut))
+    _scaffold(b, hx, hz, min(scaffold, cut + 0.35), 1.0 - phase / PHASES)
 
 
 def works_boxes(plots: tuple[PlotView, ...], ground: GroundFn) -> list[BoxSpec]:
@@ -428,14 +465,12 @@ def works_boxes(plots: tuple[PlotView, ...], ground: GroundFn) -> list[BoxSpec]:
     for idx, work_id, phase in plots:
         if work_id not in _MODELS:
             continue
-        model, height, stone = _MODELS[work_id]
         (px, pz), (hx, hz) = plot_place(idx)
+        scale, yaw = plot_pose(idx)
         part: list[BoxSpec] = []
         if phase >= PHASES:
-            model(part)
+            _MODELS[work_id][0](part)
         else:
-            _site(part, phase, hx, hz, height, stone, work_id in _RAIDER_IDS)
-        moved = [((p[0] + px, p[1], p[2] + pz), sc, rgb, rot, em, tag) for p, sc, rgb, rot, em, tag in part]
-        _raised(out, moved, _tower_ground(ground, px, pz, max(hx, hz)))
+            _site(part, work_id, phase, hx / scale, hz / scale)
+        out.extend(placed(part, px, _tower_ground(ground, px, pz, max(hx, hz)), pz, scale, yaw))
     return out
-

@@ -1,12 +1,14 @@
 """Way-finding round and through fort walls, for walkers whose local steering only sees a metre ahead.
 
 `FortPaths.waypoint` answers "which point should I head for first?": the target itself in open country, or the next
-corner or gate when a fort's wall stands in between. Buildings inside the walls stay the job of local steering.
+corner or gate when a fort's wall stands in between. Annexes against the walls (`core/fort_works.py`)
+count as wall; buildings inside the walls stay the job of local steering.
 """
 from __future__ import annotations
 
 import math
 
+from core.fort_works import PlotView, plot_rects
 from core.frontier_outposts_site import (
     WALL_HALF_X,
     WALL_NORTH_Z,
@@ -14,12 +16,14 @@ from core.frontier_outposts_site import (
     OutpostSiteSpec,
     fort_enclosure,
     local_to_world,
+    world_to_local,
 )
 
 Point = tuple[float, float]
 
 CLEARANCE = 0.45      # how far a planned line keeps from the walls
-_OUT = 2.0            # corner points stand this far outside the wall line
+# Corner points stand this far outside the side, front and back walls, clear of the annexes.
+_OUT_SIDE, _OUT_FRONT, _OUT_BACK = 3.75, 4.6, 2.0
 _REACHED = 0.45
 
 
@@ -47,11 +51,11 @@ class FortPaths:
     def __init__(self, site: OutpostSiteSpec, rects: list[tuple[float, float, float, float]]) -> None:
         self.site = site
         self._rects = [(x, z, hx + CLEARANCE, hz + CLEARANCE) for x, z, hx, hz in rects]
-        self._reach = math.hypot(WALL_HALF_X, WALL_SOUTH_Z) + 2.0
+        self._reach = math.hypot(WALL_HALF_X + _OUT_SIDE, WALL_SOUTH_Z - _OUT_FRONT)
         w, s, n = WALL_HALF_X, WALL_SOUTH_Z, WALL_NORTH_Z
         self._nodes: list[Point] = [
-            *((sx * (w + _OUT), z) for sx in (-1.0, 1.0) for z in (s - _OUT, n + _OUT)),
-            (0.0, s - 1.8), (0.0, s + 1.8),
+            *((sx * (w + _OUT_SIDE), z) for sx in (-1.0, 1.0) for z in (s - _OUT_FRONT, n + _OUT_BACK)),
+            (0.0, s - _OUT_FRONT), (0.0, s - 1.8), (0.0, s + 1.8),
         ]
         # Shortest distance and first step between every pair of nodes (Floyd-Warshall, once per rebuild).
         k = len(self._nodes)
@@ -71,9 +75,7 @@ class FortPaths:
         return not any(_crosses(p, q, r) for r in self._rects)
 
     def _to_local(self, x: float, z: float) -> Point:
-        r = math.radians(self.site.rot_deg)
-        dx, dz = x - self.site.x, z - self.site.z
-        return dx * math.cos(r) - dz * math.sin(r), dx * math.sin(r) + dz * math.cos(r)
+        return world_to_local(self.site, x, z)
 
     def _misses(self, x: float, z: float, tx: float, tz: float) -> bool:
         """Cheap test: the straight walk never comes near this fort."""
@@ -107,9 +109,9 @@ class FortPaths:
         return None if first is None else local_to_world(self.site, *first)
 
 
-def fort_paths_for(site: OutpostSiteSpec, stage: str, tier: int) -> FortPaths | None:
+def fort_paths_for(site: OutpostSiteSpec, stage: str, tier: int, plots: tuple[PlotView, ...] = ()) -> FortPaths | None:
     """Routes for `site`, or None while it has no closed wall."""
     enclosure = fort_enclosure(stage, tier)
     if enclosure is None or enclosure.level < 2:
         return None
-    return FortPaths(site, enclosure.collider_rects())
+    return FortPaths(site, enclosure.collider_rects() + plot_rects(plots))

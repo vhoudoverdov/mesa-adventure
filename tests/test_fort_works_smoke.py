@@ -36,6 +36,14 @@ class TestFortWorksSmoke(unittest.TestCase):
             ui = game.fort_command_ui
             ui._tabs["works"]._clicked()
             self.assertEqual(ui._card_units[:2], ["storehouse", "cottages"])
+            bar = game.spell_bar_ui                               # the action bar stays behind the window
+            top = max(n.getBinDrawOrder() for n in bar.root.findAllMatches("**") if n.hasBin())
+            self.assertLess(top, min(n.getBinDrawOrder() for n in ui.root.findAllMatches("**") if n.hasBin()))
+            self.assertLess(top, 40)                              # where the lowest window starts
+            chat = max(n.getBinDrawOrder() for n in game.mmo_vis.chat_root.findAllMatches("**") if n.hasBin())
+            self.assertLess(chat, min(n.getBinDrawOrder() for n in bar.root.findAllMatches("**") if n.hasBin()))
+            with mock.patch.object(ui, "is_pointer_over", return_value=True):
+                self.assertFalse(bar.press(float(bar.root.x), float(bar.root.y)))
             ui._cards[0]["hire"]._clicked()
             self.assertEqual(hold.queue, ["storehouse"])
             self.assertEqual(ui._cards[0]["count"].text, "0%")

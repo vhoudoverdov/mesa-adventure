@@ -1965,6 +1965,7 @@ class MesaUrsinaApp:
             parent=self.hud_root,
             on_cast=lambda slot: self._use_action_slot(slot, clicked=True),
             on_changed=self.persist,
+            is_covered=self._action_bar_covered,
         )
         self.summon_buff_bars_ui = SummonBuffBarsUI()
 
@@ -7990,6 +7991,14 @@ class MesaUrsinaApp:
             if item is not None and item.item_id == item_id:
                 self._on_inventory_consume(idx)
                 return
+
+    def _action_bar_covered(self) -> bool:
+        """True while the pointer is over a window that lies in front of the action bar."""
+        return bool(
+            self.inventory_ui.is_pointer_over()
+            or self.mercenary_inv_ui.is_pointer_over()
+            or self.modals.is_pointer_over_window()
+        )
 
     def _aim_action_slot(self) -> bool:
         """Right-click on a spell in the action bar: pick its target as Ctrl does with a staff.

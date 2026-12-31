@@ -1,17 +1,20 @@
 """Fort Works, Great Works, raider works and supply wagons (`core/fort_works.py`, `core/supply_wagons.py`)."""
 from __future__ import annotations
 
+import math
 import unittest
 
 from core.emergence import EmergenceManager
 from core.fort_garrison import WORKER_STORE_CAP, FortHolding, FortHoldings
 from core.fort_works import (
-    DRILL_PERIOD_HOURS, FOREMAN_WAIT_HOURS, GREAT_LOCAL, GREAT_SPECS, PHASES, PLOT_LOCALS, PLOTS_BY_TIER,
-    RAIDER_BUILD_HOURS, RAIDER_SPECS, SPLIT_STEPS, STOREHOUSE_CAP, WORK_BY_ID, WORK_SPECS, RaiderWorks, plot_rects,
-    plots_for_tier, work_cost, work_name,
+    DRILL_PERIOD_HOURS, FOREMAN_WAIT_HOURS, GREAT_SPECS, PHASES, PLOT_LOCALS, PLOTS_BY_TIER,
+    RAIDER_BUILD_HOURS, RAIDER_SPECS, SPLIT_STEPS, STOREHOUSE_CAP, WORK_BY_ID, WORK_SPECS, RaiderWorks, phase_for,
+    plot_rects, plot_stand, plots_for_tier, work_cost, work_name,
 )
 from core.frontier_outposts import ActiveSkirmish, FrontierOutpostsSim
-from core.frontier_outposts_site import OUTPOST_ADJACENCY, OUTPOST_SITES, stage_collider_boxes
+from core.frontier_outposts_site import (
+    ALL_OUTPOST_SITES, OUTPOST_ADJACENCY, OUTPOST_SITES, WALL_HALF_X, WALL_SOUTH_Z, local_to_world, stage_collider_boxes,
+)
 from core.supply_wagons import AMBUSH_HOURS, MARKET_ID, WAGON_LOAD, SupplyWagons, ambush_risk, can_link, trip_hours
 
 SID = OUTPOST_SITES[0].site_id
@@ -231,8 +234,71 @@ class TestFortWorks(unittest.TestCase):
                 for px, pz, qx, qz in rects[:n]:
                     clear = abs(wx - site.x - px) >= hx + qx - 0.02 or abs(wz - site.z - pz) >= hz + qz - 0.02
                     self.assertTrue(clear, (stage, tier, (px, pz), (wx - site.x, wz - site.z, hx, hz)))
-        self.assertGreater(GREAT_LOCAL[1], 0)
+        for x, z, _hx, _hz in rects:                    # annexes: outside the walls, where they can be seen
+            self.assertTrue(abs(x) > WALL_HALF_X or z < WALL_SOUTH_Z, (x, z))
 
+    def test_buildings_rise_a_little_with_every_phase(self) -> None:
+        from world.fort_works_visuals import _MODELS, _built_up_to, works_boxes
+
+        self.assertEqual([phase_for(i / 100) for i in (0, 12, 13, 99, 100)], [0, 0, 1, PHASES - 1, PHASES - 1])
+        for wid in ("storehouse", "cottages", "war_college", "siege_yard"):
+            whole: list = []
+            _MODELS[wid][0](whole)
+            top = max(p[1] + s[1] * 0.5 for p, s, *_ in whole)
+            volumes = [sum(s[0] * s[2] * max(0.0, p[1] + s[1] * 0.5 - max(0.11, p[1] - s[1] * 0.5)) for p, s, *_ in _built_up_to(whole, 0.1 + (top - 0.1) * k / PHASES))
+                       for k in range(1, PHASES)]
+            self.assertEqual(volumes, sorted(volumes), wid)
+            self.assertLess(volumes[0], volumes[-1] * 0.8, wid)
+            stages = {tuple(works_boxes(((0, wid, k),), lambda _x, _z: 0.0)) for k in range(PHASES + 1)}
+            self.assertEqual(len(stages), PHASES + 1, wid)
+
+    def test_every_fort_has_a_wood_and_an_ore_field(self) -> None:
+        from tests.test_frontier_outposts import _obb_coplanar_violations
+        from world.fort_fields import field_boxes, work_spots
+        from world.overworld_data import WorldData, sample_terrain_height
+
+        wd = WorldData(seed=42)
+        for site in ALL_OUTPOST_SITES:
+            items = wd.fort_fields[site.site_id]
+            kinds = [i.kind for i in items]
+            self.assertGreaterEqual(kinds.count("tree"), 25, site.site_id)
+            self.assertGreaterEqual(kinds.count("outcrop"), 6, site.site_id)
+            self.assertEqual(kinds.count("mine"), 1, site.site_id)
+            self.assertTrue(all((i.x < 0) == (i.kind in ("tree", "stump", "logs")) for i in items))
+            for kind in ("tree", "outcrop"):
+                spots = work_spots(items, kind)
+                self.assertGreaterEqual(len(spots), 4, (site.site_id, kind))
+                for stand, _face in spots:
+                    x, z = local_to_world(site, *stand)
+                    self.assertTrue(wd.is_clear(x, z, 0.35), (site.site_id, kind, stand))
+                    self.assertFalse(wd.sample_ground(x, z)[1], (site.site_id, kind, stand))
+            floor = float(sample_terrain_height(site.x, site.z))
+            boxes = field_boxes(site, items, lambda lx, lz: float(sample_terrain_height(*local_to_world(site, lx, lz))) - floor)
+            self.assertEqual(_obb_coplanar_violations(boxes), [], site.site_id)
+
+    def test_walkers_get_round_the_annexes(self) -> None:
+        from types import SimpleNamespace
+
+        from core.steering import steer_step
+        from world.overworld_data import WorldData
+
+        wd = WorldData(seed=42)
+        plots = tuple((i, "market", PHASES) for i in range(4)) + ((-1, "beacon", PHASES), (-2, "herb_bed", PHASES))
+        wd.set_frontier_outposts({s.site_id: ("thriving_post", "ironvein", 5, plots) for s in ALL_OUTPOST_SITES})
+        for site in ALL_OUTPOST_SITES:
+            yard = (0.0, -1.6)
+            for goal in [plot_stand(i) for i in (-2, -1, 0, 1, 2, 3)]:
+                for a, b in ((yard, goal), (goal, yard)):
+                    (x, z), end = local_to_world(site, *a), local_to_world(site, *b)
+                    w = SimpleNamespace(x=x, z=z, y=wd.sample_ground(x, z)[0])
+                    for _ in range(400):
+                        vx, vz = wd.fort_waypoint(w.x, w.z, *end)
+                        d = max(1e-3, math.dist((vx, vz), (w.x, w.z)))
+                        k = min(d, 0.15) / d
+                        w.x, w.z = steer_step(w, wd, w.x + (vx - w.x) * k, w.z + (vz - w.z) * k, 0.05, 0.35)
+                        if math.dist((w.x, w.z), end) < 0.6:
+                            break
+                    self.assertLess(math.dist((w.x, w.z), end), 0.6, (site.site_id, a, b))
 
     def test_models_have_no_coplanar_faces(self) -> None:
         from tests.test_frontier_outposts import _obb_coplanar_violations
@@ -240,15 +306,15 @@ class TestFortWorks(unittest.TestCase):
         from world.frontier_outposts_visuals import outpost_stage_boxes
         from world.supply_wagon_visuals import wagon_boxes
 
-        special = {"beacon": -1, "royal_road": -1, "war_college": -1, "grove": -2, "quarry": -3, "herb_bed": -4}
+        special = {"beacon": -1, "royal_road": -1, "war_college": -1, "herb_bed": -2}
         for wid in _MODELS:
             idx = special.get(wid, 0)
-            for phase in range(PHASES + 1) if idx >= -1 else (PHASES,):      # crew nodes have no building site
+            for phase in range(PHASES + 1) if idx >= -1 else (PHASES,):      # the herb bed has no building site
                 boxes = works_boxes(((idx, wid, phase),), lambda _x, _z: 0.0)
                 self.assertEqual(_obb_coplanar_violations(boxes), [], (wid, phase))
         self.assertEqual(_obb_coplanar_violations(wagon_boxes({"wood": 4.0, "herbs": 4.0})), [])
-        full = ((0, "storehouse", 3), (1, "market", 3), (2, "workshop", 2), (3, "mast", 3), (-1, "beacon", 3), (-2, "grove", 3),
-                (-3, "quarry", 3), (-4, "herb_bed", 3))
+        full = ((0, "storehouse", PHASES), (1, "market", PHASES), (2, "workshop", 5), (3, "mast", PHASES), (-1, "beacon", PHASES),
+                (-2, "herb_bed", PHASES))
         self.assertEqual(_obb_coplanar_violations(outpost_stage_boxes("thriving_post", "wayfarers", 5, plots=full)), [])
 
     def test_every_buildable_work_has_a_model_an_emblem_and_short_text(self) -> None:
@@ -262,9 +328,9 @@ class TestFortWorks(unittest.TestCase):
             return
         self.assertLessEqual(set(WORK_BY_ID), set(_EMBLEMS))
 
-    def test_workers_show_their_own_grove_and_quarry(self) -> None:
-        fo, h = fort(tier=3, crew=("miner",))
-        self.assertEqual([p[1] for p in fo.plots_at(SID)], ["quarry"])
+    def test_a_herbalist_plants_a_bed(self) -> None:
+        fo, h = fort(tier=3, crew=("miner", "herbalist"))
+        self.assertEqual([p[1] for p in fo.plots_at(SID)], ["herb_bed"])
         h.workers = {}
         self.assertEqual(fo.plots_at(SID), ())
 
