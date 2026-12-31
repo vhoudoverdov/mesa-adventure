@@ -96,7 +96,6 @@ BIOME_MONSTER_FLAVOR: dict[str, tuple[str, str]] = {
     "dwarven": ("Obsidian Slag-Forge", "Ash-Iron Dread Citadel"),
     "coast": ("Wreckwood Corsair Crow's Nest", "Bilge-King's Bastion"),
     "hollow": ("Fungal Spore-Spire", "Mycelial Dread-Hold"),
-    "savannah": ("Sun-Scorched Bone Altar", "Wyrm-Lord's Bastion"),
 }
 
 # Road-network adjacency graph: each outpost projects Tier 4-5 pressure onto its neighbors.
@@ -107,14 +106,7 @@ OUTPOST_ADJACENCY: dict[str, tuple[str, ...]] = {
     "dwarven_approach": ("badlands_pass", "cove_waypost"),
     "cove_waypost": ("dwarven_approach", "hollow_glade"),
     "hollow_glade": ("cove_waypost", "taiga_ridge"),
-    "wyrmfall_beachhead": ("ember_redoubt",),
-    "ember_redoubt": ("wyrmfall_beachhead",),
 }
-
-# Maritime supply link between the near-side coast and the Far Shore beachhead.
-SEA_LANE_PORT: str = "cove_waypost"
-FAR_SHORE_ENTRY_SITE: str = "wyrmfall_beachhead"
-
 
 def tier_for_build_hours(build_hours: float) -> int:
     """Map cumulative `build_hours` to a fort tier in `1..MAX_FORT_TIER`."""
@@ -200,7 +192,6 @@ class OutpostSiteSpec:
     garrison_bands: tuple[GarrisonBand, ...] = ()
     default_stage: str = "bivouac"
     default_guild: str = ""
-    region: str = "near"                   # "near" (x < SPLIT_X) | "far" (Far Shore, x > SPLIT_X)
     clear_half_x: float = 8.9              # covers the curtain wall and corner towers at any `rot_deg`
     clear_half_z: float = 8.9
     # Local offsets relative to `(x, z)` rotated by `rot_deg` (Ursina `rotation_y` convention):
@@ -383,61 +374,7 @@ OUTPOST_SITES: tuple[OutpostSiteSpec, ...] = (
     ),
 )
 
-# Two verified flat, dry, unobstructed Far Shore (`x > farshore_data.SPLIT_X`) frontier footholds (level 60+).
-FAR_SHORE_OUTPOST_SITES: tuple[OutpostSiteSpec, ...] = (
-    OutpostSiteSpec(
-        site_id="wyrmfall_beachhead",
-        name="Wyrmfall Beachhead",
-        x=1954.0,
-        z=-22.0,
-        rot_deg=0.0,
-        primary_biome="savannah",
-        linked_biomes=("savannah", "farshore"),
-        caravan_route_ids=(),
-        raider_species=("scavenger", "ember_cobra"),
-        garrison_bands=(
-            GarrisonBand("a charging Ironhorn bull", ("ironhorn",), ("sacked", "raider_camp"), skirmish_ok=False),
-            GarrisonBand("a Scavenger pack", ("scavenger", "scavenger"), ("sacked", "raider_camp")),
-            GarrisonBand("an Ember Cobra pair", ("ember_cobra", "ember_cobra"), ("sacked", "raider_camp")),
-            GarrisonBand("Scavengers & an Ember Cobra", ("scavenger", "scavenger", "ember_cobra"), ("sacked", "raider_camp")),
-            GarrisonBand("a Grass Python & Scavenger pack", ("grass_python", "scavenger", "scavenger"), ("sacked", "raider_camp")),
-            GarrisonBand("an Ironhorn & Ember Cobra warband", ("ironhorn", "ember_cobra", "scavenger"), ("raider_camp",)),
-            GarrisonBand("a full Wyrmfall predatory pack", ("ironhorn", "ember_cobra", "scavenger", "grass_python"), ("raider_camp",)),
-        ),
-        default_stage="raider_camp",
-        region="far",
-    ),
-    OutpostSiteSpec(
-        site_id="ember_redoubt",
-        name="Ember Redoubt",
-        x=2068.0,
-        z=28.0,
-        rot_deg=180.0,
-        primary_biome="savannah",
-        linked_biomes=("savannah", "farshore"),
-        caravan_route_ids=(),
-        raider_species=("ironhorn", "grass_python"),
-        garrison_bands=(
-            GarrisonBand("a brooding Grass Python", ("grass_python",), ("sacked", "raider_camp"), skirmish_ok=False),
-            GarrisonBand("a pair of Scavengers", ("scavenger", "scavenger"), ("sacked", "raider_camp")),
-            GarrisonBand("an Ember Cobra & Grass Python", ("ember_cobra", "grass_python"), ("sacked", "raider_camp")),
-            GarrisonBand("a Savannah raiding pack", ("scavenger", "scavenger", "grass_python"), ("sacked", "raider_camp")),
-            GarrisonBand("an Ironhorn & Ember Cobra pair", ("ironhorn", "ember_cobra", "ember_cobra"), ("raider_camp",)),
-            GarrisonBand("an Ember Savannah war-pack", ("ironhorn", "ironhorn", "ember_cobra", "scavenger"), ("raider_camp",)),
-        ),
-        default_stage="raider_camp",
-        region="far",
-    ),
-)
-
-ALL_OUTPOST_SITES: tuple[OutpostSiteSpec, ...] = OUTPOST_SITES + FAR_SHORE_OUTPOST_SITES
-OUTPOST_SITE_BY_ID: dict[str, OutpostSiteSpec] = {s.site_id: s for s in ALL_OUTPOST_SITES}
-
-
-def is_far_site(site_id: str) -> bool:
-    """True when `site_id` is a Far Shore foothold (`region == 'far'`)."""
-    spec = OUTPOST_SITE_BY_ID.get(str(site_id))
-    return spec is not None and spec.region == "far"
+OUTPOST_SITE_BY_ID: dict[str, OutpostSiteSpec] = {s.site_id: s for s in OUTPOST_SITES}
 
 
 def local_to_world(site: OutpostSiteSpec, lx: float, lz: float) -> tuple[float, float]:
@@ -735,7 +672,7 @@ def world_to_local(site: OutpostSiteSpec, x: float, z: float) -> tuple[float, fl
 
 def in_outpost_clearing(x: float, z: float, margin: float = 1.8) -> bool:
     """True inside any frontier outpost clearing or its wood and ore field (grown by `margin` for tree canopies)."""
-    for s in ALL_OUTPOST_SITES:
+    for s in OUTPOST_SITES:
         dx, dz = abs(x - s.x), abs(z - s.z)
         if dx < s.clear_half_x + margin and dz < s.clear_half_z + margin:
             return True
@@ -751,7 +688,7 @@ def nearest_outpost_site(px: float, pz: float, reach: float | None = None) -> Ou
     (`reach` overrides the site's own)."""
     best: OutpostSiteSpec | None = None
     best_d2 = float("inf")
-    for site in ALL_OUTPOST_SITES:
+    for site in OUTPOST_SITES:
         cx, cz = charter_world_pos(site)
         d2 = (px - cx) ** 2 + (pz - cz) ** 2
         if d2 <= (reach or site.reach) ** 2 and d2 < best_d2:

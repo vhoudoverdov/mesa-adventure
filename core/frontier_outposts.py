@@ -25,9 +25,7 @@ from typing import Any, Collection
 
 from core.explorer_roster import WANDERER_HANDLES
 from core.frontier_outposts_site import (
-    ALL_OUTPOST_SITES,
     ESTABLISHED_OUTPOST_STAGES,
-    FAR_SHORE_OUTPOST_SITES,
     FRIENDLY_OUTPOST_STAGES,
     HOSTILE_OUTPOST_STAGES,
     MAX_FORT_TIER,
@@ -35,12 +33,10 @@ from core.frontier_outposts_site import (
     OUTPOST_SITE_BY_ID,
     OUTPOST_SITES,
     OUTPOST_STAGES,
-    SEA_LANE_PORT,
     STAGE_PRETTY,
     TIER_BUILD_HOURS,
     GarrisonBand,
     OutpostSiteSpec,
-    is_far_site,
     next_building_label,
     next_tier_progress,
     outpost_tier_title,
@@ -56,7 +52,6 @@ from core.fort_garrison import (
     PLAYER_CONTRIB_DEFEND,
     PLAYER_CONTRIB_RECLAIM,
     RELAY_ESCORT_BONUS,
-    SHIP_REGIMENT_FEE,
     WORKER_LOAD_BUILD_HOURS,
     WORKER_LOAD_CONTROL,
     WORKER_BY_ID,
@@ -163,8 +158,6 @@ _BIOME_WANDERERS: dict[str, tuple[str, ...]] = {
     "caldera": ("caldera_nora", "iron_bram", "badlands_kade", "wyrd_gideon", "ember_idris", "ashen_tobias"),
     "coast": ("coral_claire", "dock_gremlin", "mesa_milo", "spore_sylvie", "tidepool_remy"),
     "hollow": ("spore_sylvie", "coral_claire", "briar_wren", "scribe_elara", "glimmer_odette"),
-    "savannah": ("coral_claire", "badlands_kade", "caldera_nora", "iron_bram", "watch_garrick"),
-    "farshore": ("coral_claire", "dock_gremlin", "badlands_kade", "caldera_nora"),
 }
 
 
@@ -455,7 +448,7 @@ class FrontierOutpostsSim:
         self._seed: int = 0 if seed is None else int(seed)
         self.rng: random.Random = rng or random.Random(seed)
         self.states: dict[str, OutpostState] = {
-            s.site_id: OutpostState.seeded_default(s, self._seed) for s in ALL_OUTPOST_SITES
+            s.site_id: OutpostState.seeded_default(s, self._seed) for s in OUTPOST_SITES
         }
         self._hour_accum: float = 0.0
         self._recent_rumors: list[str] = []
@@ -502,29 +495,16 @@ class FrontierOutpostsSim:
         """Return `[(site, state), ...]` for every outpost with an active contested skirmish."""
         return [
             (s, self.states[s.site_id])
-            for s in ALL_OUTPOST_SITES
+            for s in OUTPOST_SITES
             if self.states[s.site_id].skirmish is not None
         ]
 
     def frontline_counts(self) -> tuple[int, int, int]:
-        """Return `(explorers_held, contested, raiders_held)` across the 6 near-side frontier outposts."""
+        """Return `(explorers_held, contested, raiders_held)` across the 6 frontier outposts."""
         exp_n = 0
         con_n = 0
         rai_n = 0
         for s in OUTPOST_SITES:
-            st = self.states[s.site_id]
-            if st.skirmish is not None:
-                con_n += 1
-            elif st.stage in FRIENDLY_OUTPOST_STAGES:
-                exp_n += 1
-            else:
-                rai_n += 1
-        return exp_n, con_n, rai_n
-
-    def far_shore_counts(self) -> tuple[int, int, int]:
-        """Return `(explorers_held, contested, raiders_held)` across the Far Shore footholds."""
-        exp_n = con_n = rai_n = 0
-        for s in FAR_SHORE_OUTPOST_SITES:
             st = self.states[s.site_id]
             if st.skirmish is not None:
                 con_n += 1
@@ -592,7 +572,7 @@ class FrontierOutpostsSim:
 
     def hostile_bastion_projection(self, site_id: str) -> str:
         """Biome-matched passive threat for an unsabotaged Monster T5 Bastion:
-        `'plunder'` (badlands/coast), `'hex'` (dark_forest/hollow), `'war_forge'` (dwarven/taiga), `'wyrm'` (savannah)."""
+        `'plunder'` (badlands/coast), `'hex'` (dark_forest/hollow), `'war_forge'` (dwarven/taiga)."""
         st = self.states.get(site_id)
         site = OUTPOST_SITE_BY_ID.get(site_id)
         if st is None or site is None or st.stage != "raider_camp" or st.tier < 5 or st.sabotaged:
@@ -604,11 +584,10 @@ class FrontierOutpostsSim:
             "hollow": "hex",
             "dwarven": "war_forge",
             "taiga": "war_forge",
-            "savannah": "wyrm",
         }.get(site.primary_biome, "")
 
     def dread_hegemony_active(self) -> bool:
-        """True when raiders hold 4+ unsabotaged near-side T5 Warlord's Bastions."""
+        """True when raiders hold 4+ unsabotaged T5 Warlord's Bastions."""
         n = sum(
             1 for s in OUTPOST_SITES
             if self.states[s.site_id].stage == "raider_camp"
@@ -617,17 +596,8 @@ class FrontierOutpostsSim:
         )
         return n >= 4
 
-    def far_shore_hostile_t5_pair(self) -> bool:
-        """True when both Far Shore footholds are unsabotaged Monster T5 Bastions."""
-        return all(
-            self.states[s.site_id].stage == "raider_camp"
-            and self.states[s.site_id].tier >= 5
-            and not self.states[s.site_id].sabotaged
-            for s in FAR_SHORE_OUTPOST_SITES
-        )
-
     def has_marshal_commission(self) -> bool:
-        """True once the player has won a Grand Siege OR holds 2+ friendly near-side T5 Citadels."""
+        """True once the player has won a Grand Siege OR holds 2+ friendly T5 Citadels."""
         if self.grand_sieges_won > 0:
             return True
         t5_friendly = sum(
@@ -765,7 +735,7 @@ class FrontierOutpostsSim:
         r2 = float(radius) * float(radius)
         return [
             s
-            for s in ALL_OUTPOST_SITES
+            for s in OUTPOST_SITES
             if self.states[s.site_id].stage in ESTABLISHED_OUTPOST_STAGES
             and self.states[s.site_id].skirmish is None
             and ((s.x - x) ** 2 + (s.z - z) ** 2) <= r2
@@ -1205,31 +1175,6 @@ class FrontierOutpostsSim:
         if st.stage not in FRIENDLY_OUTPOST_STAGES or st.skirmish is not None:
             return False, "The Citadel must be peaceful and in friendly hands."
         return self.holdings.set_specialization(site_id, spec_id, st.tier, site.name)
-
-    def can_ship_regiment(self, from_site_id: str, to_site_id: str, unit_id: str) -> tuple[bool, str]:
-        """Whether a regiment can be shipped across the sea between a near-side fort and a Far Shore foothold."""
-        if is_far_site(from_site_id) == is_far_site(to_site_id):
-            return False, "Maritime shipping connects near-side forts and Far Shore footholds."
-        if not self.has_marshal_commission():
-            return False, "Requires a Marshal's Commission."
-        port = self.states.get(SEA_LANE_PORT)
-        if port is None or port.stage not in FRIENDLY_OUTPOST_STAGES:
-            return False, f"{OUTPOST_SITE_BY_ID[SEA_LANE_PORT].name} must be in friendly hands to run sea transport."
-        if not self.holdings.is_chartered(from_site_id) or not self.holdings.is_chartered(to_site_id):
-            return False, "Both forts must be chartered."
-        if self.states[from_site_id].skirmish is not None or self.states[to_site_id].skirmish is not None:
-            return False, "Cannot ship regiments during an active siege."
-        return True, ""
-
-    def ship_regiment(self, from_site_id: str, to_site_id: str, unit_id: str) -> tuple[bool, str]:
-        """Ship the strongest/most-veteran `unit_id` regiment across the sea (`SHIP_REGIMENT_FEE` from origin treasury)."""
-        ok, why = self.can_ship_regiment(from_site_id, to_site_id, unit_id)
-        if not ok:
-            return False, why
-        to_tier = self.states[to_site_id].tier
-        return self.holdings.transfer_regiment(
-            from_site_id, to_site_id, unit_id, to_tier=to_tier, fee=SHIP_REGIMENT_FEE, label="Shipped",
-        )
 
     def _apply_skirmish_result(
         self,
@@ -1809,7 +1754,6 @@ class FrontierOutpostsSim:
         calendar: Any | None = None,
         blood_moon_active: bool = False,
         busy_handles: Collection[str] = (),
-        far_shore_sim: Any | None = None,
         market: Any | None = None,
     ) -> list[tuple[str, str, int]]:
         """Advance frontier outposts in whole in-game hours. Returns `[(origin_biome, line, importance), ...]`."""
@@ -1836,7 +1780,6 @@ class FrontierOutpostsSim:
                     weather_fronts=weather_fronts,
                     blood_moon_active=blood_moon_active,
                     busy_handles=busy,
-                    far_shore_sim=far_shore_sim,
                     market=market,
                 )
             )
@@ -1853,7 +1796,6 @@ class FrontierOutpostsSim:
         weather_fronts: Any | None,
         blood_moon_active: bool,
         busy_handles: frozenset[str],
-        far_shore_sim: Any | None = None,
         market: Any | None = None,
     ) -> list[tuple[str, str, int]]:
         out: list[tuple[str, str, int]] = []
@@ -1869,14 +1811,6 @@ class FrontierOutpostsSim:
                     dst = living_dungeons.states.get(dspec.dungeon_id)
                     if dst is not None and dspec.adjacent_biome in inf_deltas:
                         dst.infestation = max(0.55, min(1.50, float(dst.infestation) + inf_deltas[dspec.adjacent_biome]))
-
-        # Symmetrical Far Shore mirror: if both Far Shore footholds are unsabotaged Monster T5 Bastions,
-        # they stir up dragon restlessness and depress maritime exotic demand until reclaimed.
-        if far_shore_sim is not None and self.far_shore_hostile_t5_pair():
-            if hasattr(far_shore_sim, "dragon_restlessness"):
-                far_shore_sim.dragon_restlessness = min(0.98, float(far_shore_sim.dragon_restlessness) + 0.02)
-            if hasattr(far_shore_sim, "crownwatch_exotic_demand"):
-                far_shore_sim.crownwatch_exotic_demand = max(0.85, float(far_shore_sim.crownwatch_exotic_demand) - 0.01)
 
         # Aggregate active virtual explorer effort by biome & guild in one O(N) pass
         biome_effort: dict[str, float] = {}
@@ -1923,10 +1857,10 @@ class FrontierOutpostsSim:
         site_storm: dict[str, bool] = {}
 
         # Precompute cross-fort road pressure from Tier 4-5 citadels & bastions onto adjacent crossroads
-        neighbor_pressure: dict[str, float] = {s.site_id: 0.0 for s in ALL_OUTPOST_SITES}
-        war_forge_drag: dict[str, float] = {s.site_id: 0.0 for s in ALL_OUTPOST_SITES}
-        plunder_toll_drag: dict[str, float] = {s.site_id: 1.0 for s in ALL_OUTPOST_SITES}
-        for site in ALL_OUTPOST_SITES:
+        neighbor_pressure: dict[str, float] = {s.site_id: 0.0 for s in OUTPOST_SITES}
+        war_forge_drag: dict[str, float] = {s.site_id: 0.0 for s in OUTPOST_SITES}
+        plunder_toll_drag: dict[str, float] = {s.site_id: 1.0 for s in OUTPOST_SITES}
+        for site in OUTPOST_SITES:
             ost = self.states[site.site_id]
             if ost.skirmish is not None or ost.tier < 4:
                 continue
@@ -1945,7 +1879,7 @@ class FrontierOutpostsSim:
                 elif proj == "plunder" and adj_id in plunder_toll_drag:
                     plunder_toll_drag[adj_id] *= 0.88
         beacon = self.holdings.has_great("beacon")
-        for site in ALL_OUTPOST_SITES:
+        for site in OUTPOST_SITES:
             ost = self.states[site.site_id]
             if beacon and ost.stage in FRIENDLY_OUTPOST_STAGES:
                 neighbor_pressure[site.site_id] += BEACON_PUSH
@@ -1954,7 +1888,7 @@ class FrontierOutpostsSim:
                     if self.states[adj_id].stage in FRIENDLY_OUTPOST_STAGES:
                         neighbor_pressure[adj_id] += DRUMS_PUSH
 
-        for site in ALL_OUTPOST_SITES:
+        for site in OUTPOST_SITES:
             st = self.states[site.site_id]
             st.stage_cooldown_h = max(0.0, st.stage_cooldown_h - 1.0)
             st.skirmish_cooldown_h = max(0.0, st.skirmish_cooldown_h - 1.0)
@@ -1970,15 +1904,12 @@ class FrontierOutpostsSim:
             if self.holdings.is_chartered(site.site_id) and st.stage in FRIENDLY_OUTPOST_STAGES:
                 c_nbrs = self.corridor_neighbors(site.site_id)
                 c_bonus = min(CORRIDOR_TOLL_CAP, CORRIDOR_TOLL_STEP * len(c_nbrs))
-                fs_mult = plunder_toll_drag.get(site.site_id, 1.0)
-                if site.region == "far" and far_shore_sim is not None:
-                    fs_mult *= float(getattr(far_shore_sim, "crownwatch_exotic_demand", 1.15))
                 self.holdings.tick_hour(
                     site.site_id, tier=st.tier, prosperity=st.prosperity, frontline_tier=fx_tier, site_name=site.name,
                     under_attack=st.skirmish is not None, corridor_bonus=c_bonus,
                     relay_bonus=self.has_relay_coverage(site.site_id),
                     apothecary_aura=self.has_apothecary_aura(site.site_id),
-                    far_shore_mult=fs_mult, sister_site_ids=tuple(c_nbrs),
+                    toll_mult=plunder_toll_drag.get(site.site_id, 1.0), sister_site_ids=tuple(c_nbrs),
                 )
                 st.raid_pressure = max(0.0, st.raid_pressure - self.holdings.raid_relief(site.site_id))
                 if war_forge_drag.get(site.site_id, 0.0) > 0.0:
@@ -2217,8 +2148,6 @@ class FrontierOutpostsSim:
         if st.skirmish is not None:
             return False, f"{site.name} is under attack. No charters during a battle."
         marshal = self.has_marshal_commission()
-        if site.region == "far" and not marshal:
-            return False, "Far Shore footholds require a Marshal's Commission (hold 2+ near-side T5 Citadels or break a Grand Siege)."
         cap = charter_cap(player_deeds, marshal_commission=marshal)
         if len(self.holdings.forts) >= cap:
             return False, f"You can hold {cap} charter{'s' if cap != 1 else ''} at your Realm Deeds. Earn more Deeds for another."
@@ -2350,9 +2279,8 @@ class FrontierOutpostsSim:
 
         eligible = [
             s
-            for s in ALL_OUTPOST_SITES
+            for s in OUTPOST_SITES
             if self.states[s.site_id].skirmish is None and self.states[s.site_id].skirmish_cooldown_h <= 0.0
-            and (s.region == "near" or self.holdings.is_chartered(s.site_id) or self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES)
         ]
         if not eligible:
             return None
@@ -2540,7 +2468,7 @@ class FrontierOutpostsSim:
         return out
 
     def load_dict(self, data: Any) -> None:
-        self.states = {s.site_id: OutpostState.seeded_default(s, self._seed) for s in ALL_OUTPOST_SITES}
+        self.states = {s.site_id: OutpostState.seeded_default(s, self._seed) for s in OUTPOST_SITES}
         self._hour_accum = 0.0
         self._recent_rumors = []
         self.flashpoint_serial = 0
@@ -2564,7 +2492,7 @@ class FrontierOutpostsSim:
             pass
         raw_sites = data.get("sites")
         if isinstance(raw_sites, dict):
-            for site in ALL_OUTPOST_SITES:
+            for site in OUTPOST_SITES:
                 if site.site_id in raw_sites:
                     self.states[site.site_id] = OutpostState.from_dict(site, raw_sites[site.site_id])
         raw_r = data.get("rumors")

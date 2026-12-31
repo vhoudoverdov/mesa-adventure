@@ -2,7 +2,7 @@
 1. Offensive Campaigns, Relief Columns & Regiment Veterancy
 2. T5 Citadel Specializations (Foundry, Relay, Staging, Apothecary)
 3. Network Synergy (Fortified Corridors, Mutual Relief), Grand Siege & Symmetrical Hostile Mirror
-4. Far Shore Footholds, Maritime Regiment Shipping & Far Shore War Table
+4. No forts on the Far Shore, and old saves that had them
 """
 from __future__ import annotations
 
@@ -11,10 +11,8 @@ import random
 import unittest
 
 from core.currency import Currency
-from core.far_shore_sim import FarShoreSim
 from core.fort_garrison import (
     FULL_STRENGTH,
-    SHIP_REGIMENT_FEE,
     SPECIALIZATION_FEE,
     FortHoldings,
     charter_cap,
@@ -26,11 +24,8 @@ from core.frontier_outposts import (
     war_spoils_bounty,
 )
 from core.frontier_outposts_site import (
-    ALL_OUTPOST_SITES,
-    FAR_SHORE_OUTPOST_SITES,
     OUTPOST_SITE_BY_ID,
     OUTPOST_SITES,
-    is_far_site,
 )
 from core.living_dungeons import LivingDungeonsSim
 from core.war_table import (
@@ -304,64 +299,27 @@ class TestCorridorsGrandSiegeAndHostileMirror(unittest.TestCase):
         self.assertFalse(fo.dread_hegemony_active())
 
 
-class TestFarShoreFootholds(unittest.TestCase):
-    def test_far_shore_sites_coordinates_shipping_and_hostile_mirror(self) -> None:
+class TestNoFarShoreForts(unittest.TestCase):
+    def test_only_the_six_near_side_forts_exist(self) -> None:
         self.assertEqual(len(OUTPOST_SITES), 6)
-        self.assertEqual(len(FAR_SHORE_OUTPOST_SITES), 2)
-        self.assertEqual(len(ALL_OUTPOST_SITES), 8)
-        for site in FAR_SHORE_OUTPOST_SITES:
-            self.assertTrue(is_far_site(site.site_id))
-            self.assertTrue(fs.is_far(site.x))
-            self.assertGreater(fs.terrain_height(site.x, site.z), fs.SEA_LEVEL)
+        self.assertEqual(set(OUTPOST_SITE_BY_ID), {s.site_id for s in OUTPOST_SITES})
+        self.assertFalse([s.site_id for s in OUTPOST_SITES if fs.is_far(s.x)])
+        self.assertEqual(set(FrontierOutpostsSim(seed=55).states), set(OUTPOST_SITE_BY_ID))
 
+    def test_saves_with_the_removed_far_shore_forts_still_load(self) -> None:
         fo = FrontierOutpostsSim(seed=55)
-        # Frontline counts stay strictly 6 near-side sites
-        self.assertEqual(sum(fo.frontline_counts()), 6)
-
-        # Far Shore charter blocked without Marshal's Commission
-        fo.states["wyrmfall_beachhead"].stage = "waystation"
-        fo.states["wyrmfall_beachhead"].tier = 2
-        fo.states["wyrmfall_beachhead"].player_contrib = 60.0
-        ok, why = fo.can_charter("wyrmfall_beachhead", player_deeds=400.0)
-        self.assertFalse(ok)
-        self.assertIn("Marshal", why)
-
-        # Unlock Marshal's Commission via 2 near-side T5 Citadels + friendly Saltwind Waypost
         _make_friendly_t5(fo, "cove_waypost", charter=True, treasury=8_000)
-        _make_friendly_t5(fo, "dwarven_approach", charter=False)
-        self.assertTrue(fo.has_marshal_commission())
-        cur = Currency(50_000)
-        ok, _, _ = fo.buy_charter("wyrmfall_beachhead", cur, player_deeds=400.0)
-        self.assertTrue(ok)
-
-        # Ship a veteran regiment from cove_waypost -> wyrmfall_beachhead
-        self.assertTrue(fo.hire_troop("cove_waypost", "shieldwall")[0])
-        fo.holdings.forts["cove_waypost"].set_strengths("shieldwall", [9], [3])
-        cove_t_before = fo.holdings.forts["cove_waypost"].treasury
-        ok, _ = fo.ship_regiment("cove_waypost", "wyrmfall_beachhead", "shieldwall")
-        self.assertTrue(ok)
-        self.assertEqual(fo.holdings.forts["cove_waypost"].treasury, cove_t_before - SHIP_REGIMENT_FEE)
-        self.assertEqual(fo.holdings.forts["wyrmfall_beachhead"].strengths("shieldwall"), [9])
-        self.assertEqual(fo.holdings.forts["wyrmfall_beachhead"].vet_ranks("shieldwall"), [2])
-
-        # Far Shore War Table battle auto-resolves cleanly with Far Shore species
-        b = raid_battle(
-            "wyrmfall_beachhead", tier=2, troops={"shieldwall": 1}, strengths={"shieldwall": [9]},
-            veterancies={"shieldwall": [3]}, heroes=("coral_claire",),
-            band_label="Wyrmfall pack", species=("ironhorn", "ember_cobra", "scavenger", "grass_python"),
-            seed=99,
-        )
-        winner = WarTableAI.play_out(b)
-        self.assertIn(winner, (GARRISON, RAIDERS))
-
-        # Far Shore hostile T5 mirror stirs dragon restlessness & depresses exotic demand
-        _make_hostile_t5(fo, "wyrmfall_beachhead", tier=5)
-        _make_hostile_t5(fo, "ember_redoubt", tier=5)
-        self.assertTrue(fo.far_shore_hostile_t5_pair())
-        fsim = FarShoreSim(rng=random.Random(7), dragon_restlessness=0.30, crownwatch_exotic_demand=1.20)
-        fo.tick_hours(3.0, far_shore_sim=fsim)
-        self.assertGreater(fsim.dragon_restlessness, 0.30)
-        self.assertLess(fsim.crownwatch_exotic_demand, 1.20)
+        data = fo.to_dict()
+        for old in ("wyrmfall_beachhead", "ember_redoubt"):
+            data["sites"][old] = dict(data["sites"]["cove_waypost"])
+            data["gar"]["f"][old] = dict(data["gar"]["f"]["cove_waypost"])
+        data["gar"]["f"]["cove_waypost"]["ln"] = "ember_redoubt"
+        fo2 = FrontierOutpostsSim(seed=55)
+        fo2.load_dict(data)
+        self.assertEqual(set(fo2.states), set(OUTPOST_SITE_BY_ID))
+        self.assertEqual(set(fo2.holdings.forts), {"cove_waypost"})
+        self.assertEqual(fo2.holdings.forts["cove_waypost"].line, "")
+        fo2.tick_hours(48.0)
 
 
 class TestPostSkirmishTroopPatrol(unittest.TestCase):
@@ -411,7 +369,7 @@ class TestPostSkirmishTroopPatrol(unittest.TestCase):
         from world.overworld_data import WorldData
 
         world = WorldData()
-        for site in ALL_OUTPOST_SITES:
+        for site in OUTPOST_SITES:
             with self.subTest(site=site.site_id):
                 mmo = MMOSimulator(world, seed=7)
                 sp = mmo.spawn_outpost_troops(site.site_id, [("militia", 0)], [(site.x, site.z + 6.0, 0.0)])[0]

@@ -2159,7 +2159,6 @@ class EmergenceManager:
             calendar=cal,
             blood_moon_active=bool(getattr(self.blood_moon, "active", False)),
             busy_handles=busy_h,
-            far_shore_sim=self.far_shore_sim,
             market=self.market,
         ):
             self.rumors.post(fo_line, origin_biome=origin_biome)

@@ -133,15 +133,13 @@ RAIDER_CLASSES: dict[str, RegimentClass] = {
 
 SPECIES_CLASS: dict[str, str] = {
     "goblin": "swarm", "mushroom": "swarm", "soot_imp": "swarm", "seaweed": "swarm", "zombie": "swarm",
-    "scavenger": "swarm",
     "orc": "warrior", "pirate": "warrior", "skeleton": "warrior", "zombie_dwarf": "warrior", "mummy": "warrior",
     "drowned_deckhand": "warrior", "cobalt_demon": "warrior", "plague_scavenger": "warrior",
     "ogre": "brute", "barnacled_hulk": "brute", "yeti": "brute", "petrified_golem": "brute", "bear": "brute",
-    "brown_bear": "brute", "runeforge_sentinel": "brute", "magma": "brute", "ironhorn": "brute",
-    "snow_wolf": "beast", "wyrd_hound": "beast", "badger": "beast", "red_salamander": "beast", "grass_python": "beast",
+    "brown_bear": "brute", "runeforge_sentinel": "brute", "magma": "brute",
+    "snow_wolf": "beast", "wyrd_hound": "beast", "badger": "beast", "red_salamander": "beast",
     "forestman": "shooter", "brimstone_imp": "shooter", "acolyte": "shooter",
     "mage": "caster", "ogre_mage": "caster", "sea_hag": "caster", "cultist": "caster", "undead_cleric": "caster",
-    "ember_cobra": "caster",
     "banner_shaman": "leader", "censer_bearer": "leader",
     "keep_sapper": "breacher",
     "ghost": "horror", "ectoplasm": "horror", "rotten": "horror", "echo_shade": "horror", "candelabra_wraith": "horror",
@@ -385,7 +383,7 @@ class WarTableBattle:
             self.towers.add((wc, 2))
         if t >= 3:
             self.towers.add((wc, 5))
-        n = {"dark_forest": 8, "taiga": 7, "hollow": 7, "badlands": 3, "dwarven": 4, "coast": 4, "savannah": 4}.get(self.biome, 5)
+        n = {"dark_forest": 8, "taiga": 7, "hollow": 7, "badlands": 3, "dwarven": 4, "coast": 4}.get(self.biome, 5)
         if self.is_assault:
             spots = [(c, r) for c in range(2, 7) for r in range(ROWS) if not (c == 6 and r in GATE_ROWS)]
         else:
@@ -1079,7 +1077,7 @@ def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: d
                 specialization: str = "", relief: list[tuple[str, int, int]] | None = None,
                 grand_siege: bool = False) -> WarTableBattle:
     """A real raid (or Grand Siege): the fort's own regiments, rallying explorers, and any relief column against
-    the skirmish's warband. `raider_scale` carries night, storms, Far Shore scaling, and 3D skirmish carry-over."""
+    the skirmish's warband. `raider_scale` carries night, storms, and 3D skirmish carry-over."""
     from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
 
     site = OUTPOST_SITE_BY_ID[site_id]
@@ -1089,13 +1087,11 @@ def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: d
         field_cap=field_cap_for_tier(tier),
     )
     band = mixed_warband(species, [s for b in site.garrison_bands for s in b.species], seed)
-    far_mult = 1.25 if site.region == "far" else 1.0
     gs_mult = 1.35 if grand_siege else 1.0
-    budget = RAID_POINTS[max(1, min(5, int(tier))) - 1] * max(0.1, raider_scale) * far_mult * gs_mult
+    budget = RAID_POINTS[max(1, min(5, int(tier))) - 1] * max(0.1, raider_scale) * gs_mult
     foes = raider_army(band, budget)
     if grand_siege:
-        warlord_kind = "ironhorn" if site.region == "far" else "ogre"
-        foes.insert(0, ArmyEntry(warlord_kind, "Coalition Warlord", RAIDER_CLASSES["warlord"]))
+        foes.insert(0, ArmyEntry("ogre", "Coalition Warlord", RAIDER_CLASSES["warlord"]))
     mode = "grand_siege" if grand_siege else "defense"
     diff = "grand_siege" if grand_siege else "real"
     return WarTableBattle(army, foes, tier=tier, seed=seed, site_name=site.name, biome=site.primary_biome,
@@ -1119,8 +1115,7 @@ def assault_battle(origin_site_id: str, target_site_id: str, *, target_tier: int
     band = pick_garrison_band(target, stage="raider_camp", serial=max(1, seed % 997), seed=seed % 9973, tier=target_tier)
     pool = list(band.species) + [s for s in extra_species if s in SPECIES_CLASS]
     species = mixed_warband(tuple(pool), [s for b in target.garrison_bands for s in b.species], seed)
-    far_mult = 1.25 if target.region == "far" else 1.0
-    budget = RAID_POINTS[max(1, min(5, int(target_tier))) - 1] * max(0.25, raider_scale) * far_mult
+    budget = RAID_POINTS[max(1, min(5, int(target_tier))) - 1] * max(0.25, raider_scale)
     foes = raider_army(species, budget)
     altar_aura = (int(target_tier) >= 4) and not sabotaged
     return WarTableBattle(

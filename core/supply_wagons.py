@@ -18,7 +18,7 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any
 
-from core.frontier_outposts_site import ALL_OUTPOST_SITES, OUTPOST_SITE_BY_ID, OutpostSiteSpec
+from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, OutpostSiteSpec
 
 MARKET_ID: str = "market"
 MARKET_NAME: str = "Crownwatch market"
@@ -61,14 +61,8 @@ def stop_name(stop_id: str) -> str:
 
 
 def can_link(origin: str, dest: str) -> bool:
-    """Wagons cannot cross the sea: both ends must lie on the same shore (the market is on the near one)."""
-    a = OUTPOST_SITE_BY_ID.get(origin)
-    if a is None or origin == dest:
-        return False
-    if dest == MARKET_ID:
-        return a.region == "near"
-    b = OUTPOST_SITE_BY_ID.get(dest)
-    return b is not None and b.region == a.region
+    """A line runs from a fort to the market or to another fort."""
+    return origin in OUTPOST_SITE_BY_ID and origin != dest and (dest == MARKET_ID or dest in OUTPOST_SITE_BY_ID)
 
 
 def trip_hours(origin: str, dest: str) -> float:
@@ -217,4 +211,4 @@ class SupplyWagons:
 
 def nearest_landmark(x: float, z: float) -> OutpostSiteSpec:
     """The fort closest to `(x, z)`, to tell the player where a wagon was stopped."""
-    return min(ALL_OUTPOST_SITES, key=lambda s: (s.x - x) ** 2 + (s.z - z) ** 2)
+    return min(OUTPOST_SITES, key=lambda s: (s.x - x) ** 2 + (s.z - z) ** 2)

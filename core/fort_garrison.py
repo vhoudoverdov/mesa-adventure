@@ -83,7 +83,6 @@ RELAY_ESCORT_BONUS: float = 0.12            # Signal & Relay Keep: -12% caravan 
 CORRIDOR_TOLL_STEP: float = 0.12            # +12% tolls per linked T5 corridor neighbor (capped at +36%)
 CORRIDOR_TOLL_CAP: float = 0.36
 SPECIALIZATION_FEE: int = 3000              # one-time treasury fee to dedicate a T5 Citadel wing
-SHIP_REGIMENT_FEE: int = 250                # maritime passage fee (paid from origin fort treasury)
 VET_VETERAN_WINS: int = 1
 VET_ELITE_WINS: int = 3
 MAX_VET_WINS: int = 3
@@ -348,14 +347,14 @@ def troop_display_name(site_id: str, unit_id: str, idx: int) -> str:
 
 def toll_per_hour(tier: int, prosperity: float, frontline_tier: str, outriders: int = 0, *,
                   corridor_bonus: float = 0.0, relay_bonus: bool = False, foundry: bool = False,
-                  far_shore_mult: float = 1.0, works_bonus: float = 0.0) -> float:
+                  toll_mult: float = 1.0, works_bonus: float = 0.0) -> float:
     """Hourly road tolls + forge output (copper) a chartered fort earns at this tier and state."""
     t = max(1, min(5, int(tier)))
     pros = max(0.0, min(100.0, float(prosperity)))
     base = BASE_TOLL_PER_HOUR[t - 1] * (0.5 + pros / 100.0) * FRONTLINE_TOLL_MULT.get(frontline_tier, 1.0)
     base *= 1.0 + OUTRIDER_TOLL_BONUS * max(0, min(4, int(outriders)))
     base *= 1.0 + min(CORRIDOR_TOLL_CAP, max(0.0, float(corridor_bonus))) + (RELAY_TOLL_BONUS if relay_bonus else 0.0)
-    base *= max(0.5, float(far_shore_mult)) * (1.0 + max(0.0, float(works_bonus)))
+    base *= max(0.5, float(toll_mult)) * (1.0 + max(0.0, float(works_bonus)))
     forge = FORGE_OUTPUT_PER_HOUR.get(t, 0.0) + (FOUNDRY_EXTRA_OUTPUT if foundry and t >= 5 else 0.0)
     return base + forge
 
@@ -808,13 +807,13 @@ class FortHoldings:
 
     def toll_estimate(self, site_id: str, tier: int, prosperity: float, frontline_tier: str, *,
                       corridor_bonus: float = 0.0, relay_bonus: bool = False,
-                      far_shore_mult: float = 1.0) -> float:
+                      toll_mult: float = 1.0) -> float:
         h = self.forts.get(site_id)
         foundry = h is not None and h.specialization == "foundry"
         relay = relay_bonus or (h is not None and h.specialization == "relay")
         return toll_per_hour(
             tier, prosperity, frontline_tier, self.count(site_id, "outrider"),
-            corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, far_shore_mult=far_shore_mult,
+            corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, toll_mult=toll_mult,
             works_bonus=self.toll_works_bonus(h),
         )
 
@@ -851,36 +850,6 @@ class FortHoldings:
         if site_name:
             self._chronicle.append(f"{site_name} was dedicated as a Tier 5 {spec.name}.")
         return True, f"Dedicated {spec.name} for {spec.fee_copper}c from the treasury."
-
-    def transfer_regiment(self, from_site_id: str, to_site_id: str, unit_id: str, *,
-                          to_tier: int, fee: int = 0, label: str = "Transferred") -> tuple[bool, str]:
-        """Move the strongest/most-veteran `unit_id` regiment from one chartered fort to another."""
-        src = self.forts.get(from_site_id)
-        dst = self.forts.get(to_site_id)
-        spec = TROOP_BY_ID.get(unit_id)
-        if src is None or dst is None:
-            return False, "Both forts must hold a Warden's Charter."
-        if src is dst:
-            return False, "Choose a different destination fort."
-        if spec is None or src.count(unit_id) <= 0:
-            return False, "No such regiment to transfer."
-        if dst.total_troops >= barracks_capacity(to_tier):
-            return False, f"Destination barracks are full ({barracks_capacity(to_tier)} at T{int(to_tier)})."
-        if spec.max_count and dst.count(unit_id) >= spec.max_count:
-            return False, f"Destination can keep only {spec.max_count} {spec.plural if spec.max_count > 1 else spec.name}."
-        if fee > 0 and src.treasury < fee:
-            return False, f"The origin treasury needs {fee}c for passage."
-        picked = src.pop_strongest(unit_id)
-        if picked is None:
-            return False, "No such regiment to transfer."
-        if fee > 0:
-            src.treasury -= fee
-        s, w = picked
-        dst.set_strengths(unit_id, dst.strengths(unit_id) + [s], dst.veterancies(unit_id) + [w])
-        rank_tag = f" ({vet_label(vet_rank(w))})" if vet_rank(w) > 0 else ""
-        src.note(f"{label} {spec.name}{rank_tag} out." + (f" ({fee}c)" if fee > 0 else ""))
-        dst.note(f"{label} {spec.name}{rank_tag} in.")
-        return True, f"{label} a {spec.name}{rank_tag}."
 
     def live_roster(self, site_id: str, max_n: int = LIVE_TROOP_SLOTS) -> list[tuple[str, int]]:
         """`[(unit_id, idx), ...]` of the troops who ride out to a live skirmish (front line first)."""
@@ -1130,7 +1099,7 @@ class FortHoldings:
     # --- simulation ---------------------------------------------------------------------------------------
     def tick_hour(self, site_id: str, *, tier: int, prosperity: float, frontline_tier: str, site_name: str,
                   under_attack: bool = False, corridor_bonus: float = 0.0, relay_bonus: bool = False,
-                  apothecary_aura: bool = False, far_shore_mult: float = 1.0,
+                  apothecary_aura: bool = False, toll_mult: float = 1.0,
                   sister_site_ids: tuple[str, ...] = ()) -> None:
         """One in-game hour for one chartered fort: tolls in, refits (not `under_attack`), payday countdown,
         corridor mutual treasury relief, and desertion on a shortfall."""
@@ -1141,7 +1110,7 @@ class FortHoldings:
         relay = relay_bonus or h.specialization == "relay"
         h.toll_accum += toll_per_hour(
             tier, prosperity, frontline_tier, h.count("outrider"),
-            corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, far_shore_mult=far_shore_mult,
+            corridor_bonus=corridor_bonus, relay_bonus=relay, foundry=foundry, toll_mult=toll_mult,
             works_bonus=self.toll_works_bonus(h),
         )
         whole = int(h.toll_accum)
