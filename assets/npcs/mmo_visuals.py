@@ -463,8 +463,8 @@ class WandererVisual:
         self._last_bubble_str: str = ""
 
     def _show_work_tool(self, tool: str) -> None:
-        """Put `tool` in the worker's hand and the others away."""
-        if tool not in self._tool_roots:
+        """Put `tool` ("" = none) in the worker's hand and the others away."""
+        if tool and tool not in self._tool_roots:
             root = self._tool_roots[tool] = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.03), rotation=(24, 0, 0))
             for pos, size, rgb, rot in WORK_TOOL_PARTS[tool]:
                 self._part(pos, size, rgb, par=root, rot=rot)
@@ -791,8 +791,8 @@ class WandererVisual:
                 self.arm_l.rotation_x = -swing * 0.85
                 self.arm_r.rotation_x = swing * 0.85
 
-        tool = getattr(sp, "work_tool", "")
-        if tool and sp.state != "herb_gather":
+        tool = getattr(sp, "work_tool", "") if sp.state != "herb_gather" else ""
+        if tool or len(self._tool_roots) > 1:
             self._show_work_tool(tool)
 
         jump_h = max(0.0, sp.y - sp.ground_y)

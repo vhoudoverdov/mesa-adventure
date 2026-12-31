@@ -86,6 +86,10 @@ class TestFortWorksSmoke(unittest.TestCase):
             self.assertTrue({id(sp) for sp in game.mmo.crew} <= set(game.mmo_vis._wanderer_by_id))
             self.assertEqual(game.mmo.troops, [])
             crew_vis = [game.mmo_vis._wanderer_by_id[id(sp)] for sp in game.mmo.crew]
+            hand = crew_vis[0]                                    # one tool at a time, and none is left behind
+            for tool in ("hammer", "hatchet", ""):
+                hand._show_work_tool(tool)
+                self.assertEqual([t for t, root in hand._tool_roots.items() if root.enabled], [tool] if tool else [])
             for vis in crew_vis:                                  # nameless, even right in front of the camera
                 with mock.patch("assets.npcs.mmo_visuals.camera") as cam:
                     cam.world_position = vis.root.world_position
