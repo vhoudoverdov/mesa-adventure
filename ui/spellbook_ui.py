@@ -10,7 +10,7 @@ from __future__ import annotations
 from ursina import Entity, Text, camera, color, mouse
 
 from assets.magic import SPELL_CATALOG
-from core.action_bar import ACTION_SLOTS, ActionBar, spell_key
+from core.action_bar import SLOT_KEYS, ActionBar, spell_key
 from core.spellbook import Spellbook, magic_required, spell_tier
 from ui.padlock_widget import CloseToggleButton
 from ui.spell_art import spell_texture
@@ -169,7 +169,7 @@ class SpellbookUI:
                 cell["icon"].color = color.white if usable else color.rgba32(255, 255, 255, 110)
                 slot = self._bar.slot_of(spell_key(sid))
                 cell["frame"].color = rgba(TRIM_GOLD, 230 if slot is not None else 70)
-                cell["slot"].text = "" if slot is None else str(slot + 1)
+                cell["slot"].text = "" if slot is None else SLOT_KEYS[slot]
                 cell["rank"].text = _PIPS[spell_tier(sid)]
                 cell["uses"].text = f"{entry.charges}/{entry.max_charges}"
         count = self.spread_count
@@ -186,7 +186,7 @@ class SpellbookUI:
                 self._info_body.text = "Disenchant spell-bearing gear at the Forge to find Spell Pages."
             else:
                 self._info_title.text = "Hover a spell to read it"
-                self._info_body.text = f"Drag it to the action bar, or press 1-{ACTION_SLOTS} while pointing at it."
+                self._info_body.text = f"Drag it to the action bar, or press {SLOT_KEYS[0]}-{SLOT_KEYS[-2]} or {SLOT_KEYS[-1]} while pointing at it."
             return
         spell, entry = SPELL_CATALOG[sid], book.entry(sid)
         need = magic_required(sid)
@@ -221,8 +221,8 @@ class SpellbookUI:
             self.turn(-1)
         elif key in ("scroll down", "right arrow", "d"):
             self.turn(1)
-        elif key in [str(n + 1) for n in range(ACTION_SLOTS)]:
-            self.assign(int(key) - 1, self.hovered)
+        elif key in SLOT_KEYS:
+            self.assign(SLOT_KEYS.index(key), self.hovered)
         elif key == "left mouse down":
             mx, my = self._local_mouse()
             sid = self.spell_at(mx, my)

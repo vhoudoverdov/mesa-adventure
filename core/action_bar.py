@@ -1,4 +1,4 @@
-"""Action bar contents: five hotkey slots (keys 1-5) holding learned spells or consumable items.
+"""Action bar contents: ten hotkey slots (keys 1-9, then 0) holding learned spells or consumable items.
 
 Invariants:
   * A slot is "", "spell:<spell_id>" or "item:<item_id>". Items are stored by kind, never by bag
@@ -12,7 +12,8 @@ from typing import Any
 
 from core.spellbook import spell_id_from_page
 
-ACTION_SLOTS: int = 5
+SLOT_KEYS: tuple[str, ...] = tuple("1234567890")  # the key for each slot, left to right
+ACTION_SLOTS: int = len(SLOT_KEYS)
 SPELL: str = "spell:"
 ITEM: str = "item:"
 

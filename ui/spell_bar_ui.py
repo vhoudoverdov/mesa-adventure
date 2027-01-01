@@ -1,4 +1,4 @@
-"""Action bar HUD: five hotkey slots (keys 1-5) for learned spells and consumable items.
+"""Action bar HUD: ten hotkey slots (keys 1-9, then 0) for learned spells and consumable items.
 
 The bar owns spell dragging (from the spellbook) and dragging between its own slots; items dragged
 from the pack arrive through `drop_item`:
@@ -15,7 +15,7 @@ from __future__ import annotations
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
 from assets.items import get_item
-from core.action_bar import ACTION_SLOTS, ITEM, SPELL, ActionBar, is_bar_item, item_key
+from core.action_bar import ACTION_SLOTS, ITEM, SLOT_KEYS, SPELL, ActionBar, is_bar_item, item_key
 from core.spellbook import Spellbook, magic_required
 from ui.inventory_ui import _build_item_icon
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
@@ -82,7 +82,7 @@ class SpellBarUI:
                     "art": None,
                     "art_key": "",
                     "dim": self._quad(_ORDER + 34, (x, 0, -0.055), (_SLOT, _SLOT), rgba(PARCHMENT, 165)),
-                    "key": self._text(_ORDER + 36, (x - 0.021, 0.019, -0.06), 0.55, str(i + 1)),
+                    "key": self._text(_ORDER + 36, (x - 0.021, 0.019, -0.06), 0.55, SLOT_KEYS[i]),
                     "uses": self._text(_ORDER + 36, (x + 0.015, -0.019, -0.06), 0.50),
                     "wait": self._text(_ORDER + 36, (x, 0, -0.06), 0.75),
                 }
@@ -116,6 +116,14 @@ class SpellBarUI:
     @property
     def top(self) -> float:
         return float(self.root.y) + PANEL_H * 0.5
+
+    def place(self, x: float, y: float) -> None:
+        """Move the bar to `(x, y)`, kept wholly on screen."""
+        half_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        limit_x = half_w - PANEL_W * 0.5 - 0.012
+        limit_y = 0.5 - PANEL_H * 0.5 - 0.010
+        self.root.x = max(-limit_x, min(limit_x, x))
+        self.root.y = max(-limit_y, min(limit_y, y))
 
     def _press_button(self, action) -> None:
         """The X or the padlock was clicked, unless a window lies over it."""
@@ -201,11 +209,7 @@ class SpellBarUI:
 
     def move(self, mx: float, my: float) -> None:
         if self._panel_offset is not None:
-            half_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
-            limit_x = half_w - PANEL_W * 0.5 - 0.012
-            limit_y = 0.5 - PANEL_H * 0.5 - 0.010
-            self.root.x = max(-limit_x, min(limit_x, mx + self._panel_offset[0]))
-            self.root.y = max(-limit_y, min(limit_y, my + self._panel_offset[1]))
+            self.place(mx + self._panel_offset[0], my + self._panel_offset[1])
             return
         if not self.drag_key or (self.locked and self.drag_from is not None):
             return  # a locked bar keeps its spells put

@@ -100,6 +100,7 @@ Press **`F8`** in-game to hot-relaunch immediately after editing code.
 | :--- | :--- |
 | `W` / `A` / `S` / `D` | Move (`Shift` sprint, `Space` jump / profession action) |
 | `Left-Click` / `J` | Attack or cast equipped weapon / staff (`Ctrl + Left-Click` casts imbued mace/weapon spell) |
+| `1` – `9`, `0` | Use the spell or item in that action bar slot |
 | `Right-Click` | Raise shield to block; aim action-bar spell; use charged pack item; drag to orbit camera |
 | `F` / `R` / `E` / `B` | Contextual interact / Secondary action (lodging, KO respawn) / Tend bar at inn / Pitch or pack camp |
 | `I` / `O` / `L` / `Tab` | Character window / Mercenary bag / Spellbook / Cycle tabs in active window |

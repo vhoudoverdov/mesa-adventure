@@ -12,10 +12,11 @@ import unittest
 class TestSpellbookSmoke(unittest.TestCase):
     def test_read_page_open_book_and_cast_in_the_real_game(self) -> None:
         from unittest.mock import PropertyMock, patch
-        from ursina import mouse
+        from ursina import mouse, window
         from assets.items import make_inventory_item
         from assets.items.alchemy_items import alchemy_item_catalog
         from core import spellbook as sb
+        from ui.spell_bar_ui import PANEL_W
         from tests.test_smoke import get_shared_offscreen_game
 
         _app, game = get_shared_offscreen_game()
@@ -70,6 +71,18 @@ class TestSpellbookSmoke(unittest.TestCase):
                 game.handle_input("2")
                 self.assertEqual(book.entry("apprentice_bless").charges, before - 1)
                 game.update()
+
+                # the tenth slot is on the 0 key, both for assigning and for casting
+                game.handle_input("l")
+                ui.hovered = "apprentice_bless"
+                game.handle_input("0")
+                self.assertEqual((slots.slots[1], slots.slots[9]), ("", "spell:apprentice_bless"))
+                game.handle_input("l")
+                before = book.entry("apprentice_bless").charges
+                game.combat.cooldown_timer = game.combat.spell_cd_timer = 0.0
+                game.handle_input("0")
+                self.assertEqual(book.entry("apprentice_bless").charges, before - 1)
+                slots.clear(9)
 
                 # action bar: drag from the book, swap, drag off, click to cast
                 bar = game.spell_bar_ui
@@ -166,13 +179,15 @@ class TestSpellbookSmoke(unittest.TestCase):
 
                 # padlock and grip move the bar; X hides it until the book is opened again
                 home = (bar.root.x, bar.root.y)
-                grip = (bar.root.x - 0.165, bar.root.y)
+                grip = (bar.root.x - PANEL_W * 0.5 + 0.012, bar.root.y)
                 bar.press(*grip)
                 bar.move(grip[0] + 0.2, grip[1] + 0.1)
                 bar.release(grip[0] + 0.2, grip[1] + 0.1)
                 self.assertAlmostEqual(bar.root.x, home[0] + 0.2)
                 self.assertIn("spell_bar", game.profile.hud_positions)
                 bar.toggle_lock()
+                bar.place(-5.0, home[1])  # a spot saved for a narrower bar is pulled back on screen
+                self.assertGreater(bar.root.x - PANEL_W * 0.5, -window.aspect_ratio * 0.5)
                 bar.root.x, bar.root.y = home
                 bar.hide()
                 game.update()

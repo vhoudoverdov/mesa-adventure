@@ -105,9 +105,9 @@ from ui.fort_command_ui import FortCommandUI
 from ui.war_table_ui import WarTableUI
 from ui.holdings_ledger_ui import HoldingsLedgerUI
 from ui.history_book_ui import HistoryBookUI
-from core.action_bar import SPELL, spell_key
+from core.action_bar import SLOT_KEYS, SPELL, spell_key
 from core.spellbook import spell_id_from_page
-from ui.spell_bar_ui import SpellBarUI
+from ui.spell_bar_ui import PANEL_W, SpellBarUI
 from ui.spellbook_ui import SpellbookUI
 from ui.modal_manager import ModalManager
 from ui.tab_focus import TabFocus
@@ -253,7 +253,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Tab                    Cycle tabs in the last-used tabbed window (yours by default)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
-  L  /  1 - 5            Open Spellbook / use an action bar spell or item
+  L  /  1 - 9, 0         Open Spellbook / use an action bar spell or item
   G                      Cycle Chat (Compact -> Expanded -> Off)
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
@@ -2439,7 +2439,7 @@ class MesaUrsinaApp:
             self.health_bar_ui.root.x = hx
             self.health_bar_ui.root.y = hy
         if "spell_bar" in pos and hasattr(self, "spell_bar_ui"):
-            self.spell_bar_ui.root.x, self.spell_bar_ui.root.y = pos["spell_bar"]
+            self.spell_bar_ui.place(*pos["spell_bar"])
         if "merc_health_bar" in pos and hasattr(self, "merc_health_bar_ui"):
             mhx, mhy = pos["merc_health_bar"]
             self.merc_health_bar_ui.root.x = mhx
@@ -9725,8 +9725,8 @@ class MesaUrsinaApp:
             self._handle_attack_button()
         elif key == "b":
             self.try_pitch_camp()
-        elif key in ("1", "2", "3", "4", "5"):
-            self._use_action_slot(int(key) - 1)
+        elif key in SLOT_KEYS:
+            self._use_action_slot(SLOT_KEYS.index(key))
         elif key in ("z", "space") and self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
         elif key == "z":
@@ -10682,7 +10682,7 @@ class MesaUrsinaApp:
                       and not self.war_table_ui.is_open),
         )
         # buffs sit above the action bar while it is in their usual spot over the health bar
-        if bar.visible and abs(bar.root.x - bx_a) < 0.3 and abs(bar.root.y - by_a) < 0.06:
+        if bar.visible and abs(bar.root.x - bx_a) < PANEL_W * 0.5 + 0.12 and abs(bar.root.y - by_a) < 0.06:
             by_a = bar.top + 0.03
         self.buff_bar_ui.update(self.player_effects, show_hud=show_buff_hud, anchor_x=bx_a, anchor_y=by_a)
         self.player_aura_vis.update(
