@@ -1227,6 +1227,7 @@ class MesaUrsinaApp:
         sync_player_allies_to_zone(
             player_x=self.player.x,
             player_z=self.player.z,
+            player_y=self.player.y,
             player_facing_deg=self.player.facing_deg,
             dest_world=self.active_world,
             dest_monsters=dest_list,

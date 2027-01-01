@@ -2241,7 +2241,8 @@ class TestMonsterPartyTargeting(MesaWorldTestCase):
         cc = CombatController(max_hp=40)
         seen: list = []
         for _ in range(140):  # ~7 s
-            cc.update(0.05, -40.0, 0.0, 0.0, [em, ally], self.world)
+            # Beyond vial range, yet near enough that the ally is not called back from its fight.
+            cc.update(0.05, -20.0, 0.0, 0.0, [em, ally], self.world)
             seen.extend(p for p in cc.projectiles if p.spell_id.startswith("embalmed_vial_") and p.projectile_id not in {q.projectile_id for q in seen})
             if not ally.alive:
                 break

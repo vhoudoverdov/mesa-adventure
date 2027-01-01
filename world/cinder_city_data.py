@@ -1125,8 +1125,14 @@ class CinderCityWorldData:
         fz: float,
         fy: float,
     ) -> bool:
-        """Return True if `(tx, tz, ty)` cannot be walked to from `(fx, fz, fy)` (e.g. 2nd-story Leap loft)."""
-        return abs(ty - fy) > 0.72
+        """Return True if `(tx, tz, ty)` cannot be walked to from `(fx, fz, fy)` (a 2nd-story Leap loft).
+
+        Height alone does not count: ramps and stairs join the streets, the canal and the sewer.
+        """
+        if abs(ty - fy) <= 0.72:
+            return False
+        rects = (self.walk_rect_at(tx, tz), self.walk_rect_at(fx, fz))
+        return any(r is not None and r.is_leap_loft for r in rects)
 
     def district_at(self, x: float, z: float) -> str:
         r = self.walk_rect_at(x, z)
