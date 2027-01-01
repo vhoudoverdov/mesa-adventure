@@ -271,7 +271,8 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   F2                     Toggle sun shadows (saved; off raises the frame rate)
   F5                     Check for game updates (git pull) & restart if updated
   F8                     Quick-restart game process (local dev reload)
-  H / ?                  Toggle Controls overlay
+  H                      Open Realm Almanac & Homestead Tracker
+  ? / /                  Toggle Controls overlay
   F1                     Toggle HUD visibility
   Esc                    Close overlay or quit cleanly"""
 
@@ -2040,7 +2041,7 @@ class MesaUrsinaApp:
         self.thought_bubble = ProfessionThoughtBubble(parent=self.hud_root)
         self._active_thought_kind: str | None = None
 
-        # Help overlay box (built lazily on first [H] / [?])
+        # Help overlay box (built lazily on first [?] / [/])
         self.help_root = Entity(parent=camera.ui, enabled=False)
         self._help_built: bool = False
 
@@ -2057,8 +2058,8 @@ class MesaUrsinaApp:
         if self._help_built:
             return
         self._help_built = True
-        _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.74), color=color.rgba32(14, 18, 30, 244)), 50)
-        _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.32), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
+        _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.78), color=color.rgba32(14, 18, 30, 244)), 50)
+        _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.34), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
 
     def _ensure_ko_ui(self) -> Text:
         if not self._ko_built:
@@ -7927,7 +7928,7 @@ class MesaUrsinaApp:
             self.set_toast(msg, 2.8)
 
     def _almanac_view(self) -> dict:
-        from world.flats_data import TIDE, tide_phase_at
+        from world.flats_data import TIDE, tide_phase
 
         biome_id = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else "valley"
         return build_almanac_view(
@@ -7935,13 +7936,16 @@ class MesaUrsinaApp:
             calendar=self.world_history.calendar,
             biome_id=biome_id,
             tide_level=float(TIDE.level),
-            tide_phase=tide_phase_at(self.time_of_day),
+            tide_phase=tide_phase(self.time_of_day),
         )
 
     def _toggle_almanac(self) -> None:
         if self.almanac_ui.is_open:
             self.almanac_ui.close()
         else:
+            if self.show_help:
+                self.show_help = False
+                self.help_root.enabled = False
             self.almanac_ui.open(self._almanac_view())
 
     def _on_almanac_action(self, kind: str, arg: str) -> None:
@@ -9612,10 +9616,10 @@ class MesaUrsinaApp:
 
         if self.compose_mail_ui.is_open:
             self.compose_mail_ui.handle_input(key)
-            return
+            return True
         if self.letter_ui.is_open:
             self.letter_ui.handle_input(key)
-            return
+            return True
         if self.almanac_ui.is_open:
             self.almanac_ui.handle_input(key)
             return True
@@ -9930,7 +9934,7 @@ class MesaUrsinaApp:
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return True
 
-        if key in ("h", "?", "/"):
+        if key in ("?", "/"):
             self.show_help = not self.show_help
             if self.show_help:
                 self._ensure_help_ui()
