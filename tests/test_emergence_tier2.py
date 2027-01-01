@@ -65,9 +65,10 @@ class TestDelveCrews(unittest.TestCase):
         crew = ld._pick_crew(ve, DUNGEON_SPECS[0])
         self.assertTrue(2 <= len(crew) <= 4)
         self.assertTrue(all(ex.away_hours <= 0 for ex in crew))
-        before, bonus = g.deeds[0], ve.explorers[0].bonus_deeds
+        gid = g.guild_of(ve.explorers[0].handle).guild_id
+        before = g.states[gid].period_points
         g._score_hour()
-        self.assertGreaterEqual(g.deeds[0] - before, bonus)
+        self.assertGreater(g.states[gid].period_points, before)
         self.assertEqual(ve.explorers[0].bonus_deeds, 0.0)
 
     def test_away_explorer_does_not_gather(self) -> None:

@@ -58,32 +58,35 @@ class TestFortGarrison(unittest.TestCase):
         fo, sid = _friendly_sim(tier=2)
         st = fo.states[sid]
         st.player_contrib = 5.0
-        ok, why = fo.can_charter(sid, 0.0)
+        ok, why = fo.can_charter(sid)
         self.assertFalse(ok)
         self.assertIn("support", why)
         st.player_contrib = CHARTER_MIN_CONTRIB
         poor = Currency(10)
-        ok, msg, _ = fo.buy_charter(sid, poor, 0.0)
+        ok, msg, _ = fo.buy_charter(sid, poor)
         self.assertFalse(ok)
-        purse = Currency(10_000)
-        ok, msg, line = fo.buy_charter(sid, purse, 0.0)
+        purse = Currency(50_000)
+        ok, msg, line = fo.buy_charter(sid, purse)
         self.assertTrue(ok, msg)
-        self.assertEqual(purse.total_copper, 10_000 - charter_fee(2))
+        self.assertEqual(purse.total_copper, 50_000 - charter_fee(2))
         self.assertTrue(fo.holdings.is_chartered(sid))
         self.assertIsNotNone(line)
-        # Cap: one charter until the player earns more Realm Deeds
-        other = OUTPOST_SITES[1].site_id
-        ost = fo.states[other]
-        ost.stage, ost.skirmish, ost.player_contrib = "bivouac", None, 99.0
-        ok, why = fo.can_charter(other, 0.0)
+        # Base cap: 3 charters without a Marshal's Commission, 6 with one
+        self.assertEqual(charter_cap(), 3)
+        self.assertEqual(charter_cap(marshal_commission=True), 6)
+        for site in OUTPOST_SITES[1:3]:
+            ost = fo.states[site.site_id]
+            ost.stage, ost.skirmish, ost.player_contrib = "bivouac", None, 99.0
+            self.assertTrue(fo.buy_charter(site.site_id, purse)[0])
+        fourth = OUTPOST_SITES[3].site_id
+        fst = fo.states[fourth]
+        fst.stage, fst.skirmish, fst.player_contrib = "bivouac", None, 99.0
+        ok, why = fo.can_charter(fourth)
         self.assertFalse(ok)
-        self.assertEqual(charter_cap(0.0), 1)
-        self.assertEqual(charter_cap(160.0), 2)
-        self.assertEqual(charter_cap(99999.0), 3)
-        self.assertTrue(fo.can_charter(other, 160.0)[0])
+        self.assertIn("Marshal's Commission", why)
         # Hostile forts can never be chartered
-        ost.stage = "raider_camp"
-        self.assertFalse(fo.can_charter(other, 999.0)[0])
+        fst.stage = "raider_camp"
+        self.assertFalse(fo.can_charter(fourth)[0])
 
     def test_player_support_from_bolster_and_reclaim(self) -> None:
         from assets.items import make_inventory_item
@@ -111,7 +114,7 @@ class TestFortGarrison(unittest.TestCase):
     def test_treasury_hire_capacity_and_withdraw_reserve(self) -> None:
         fo, sid = _friendly_sim(tier=3)
         purse = Currency(50_000)
-        self.assertTrue(fo.buy_charter(sid, purse, 0.0)[0])
+        self.assertTrue(fo.buy_charter(sid, purse)[0])
         h = fo.holdings
         ok, why = fo.hire_troop(sid, "militia")
         self.assertFalse(ok)
@@ -141,7 +144,7 @@ class TestFortGarrison(unittest.TestCase):
     def test_tolls_wages_and_desertion(self) -> None:
         fo, sid = _friendly_sim(tier=3)
         purse = Currency(50_000)
-        fo.buy_charter(sid, purse, 0.0)
+        fo.buy_charter(sid, purse)
         h = fo.holdings
         hold = h.get(sid)
         hold.treasury = 2_000
@@ -175,7 +178,7 @@ class TestFortGarrison(unittest.TestCase):
 
     def test_garrison_effects_are_capped_and_escort_lowers_caravan_risk(self) -> None:
         fo, sid = _friendly_sim(tier=5)
-        fo.buy_charter(sid, Currency(100_000), 0.0)
+        fo.buy_charter(sid, Currency(100_000))
         hold = fo.holdings.get(sid)
         site = OUTPOST_SITES[0]
         route = site.caravan_route_ids[0] if site.caravan_route_ids else None
@@ -192,7 +195,7 @@ class TestFortGarrison(unittest.TestCase):
 
     def test_charter_is_forfeit_when_the_fort_falls(self) -> None:
         fo, sid = _friendly_sim(tier=3)
-        fo.buy_charter(sid, Currency(10_000), 0.0)
+        fo.buy_charter(sid, Currency(10_000))
         hold = fo.holdings.get(sid)
         hold.treasury = 900
         hold.troops = {"militia": 2}
@@ -210,7 +213,7 @@ class TestFortGarrison(unittest.TestCase):
         fo = em.frontier_outposts
         sid = next(s.site_id for s in OUTPOST_SITES if fo.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES)
         fo.states[sid].player_contrib = 80.0
-        self.assertTrue(fo.buy_charter(sid, Currency(20_000), 0.0)[0])
+        self.assertTrue(fo.buy_charter(sid, Currency(20_000))[0])
         fo.holdings.get(sid).treasury = 3_000
         fo.hire_troop(sid, "militia")
         for _ in range(30):
@@ -234,7 +237,7 @@ class TestFortGarrison(unittest.TestCase):
         target = fo.states[adj[0]]
         target.stage, target.tier, target.sabotaged, target.skirmish = "raider_camp", 4, False, None
         target.build_hours = 400.0
-        fo.buy_charter(sid, Currency(20_000), 0.0)
+        fo.buy_charter(sid, Currency(20_000))
         fo.holdings.get(sid).troops = {"sapper": 2}
         hits = 0
         for k in range(12):
@@ -260,7 +263,7 @@ class TestFortGarrison(unittest.TestCase):
         self.assertIsNotNone(ix)
         self.assertIn("Command", ix.label)
         self.assertNotIn("Your Charter", ix.label)
-        fo.buy_charter(sid, Currency(20_000), 0.0)
+        fo.buy_charter(sid, Currency(20_000))
         self.assertIn("Your Charter", resolve_contextual_interaction(**kw).label)
 
     def test_live_skirmish_scales_troops_by_power(self) -> None:
@@ -375,7 +378,7 @@ class TestFortGarrison(unittest.TestCase):
         from core.fort_garrison import MAX_DEFENSE_BY_TIER, refit_cost
 
         fo, sid = _friendly_sim(tier=5)
-        fo.buy_charter(sid, Currency(100_000), 0.0)
+        fo.buy_charter(sid, Currency(100_000))
         hold = fo.holdings.get(sid)
         hold.troops = {"captain": 1, "shieldwall": 6, "ballista": 2, "crossbowman": 3}
         # Tier 5 scales defense cap up to 0.45 while default/T3 stays at 0.25
@@ -399,7 +402,7 @@ class TestFortGarrison(unittest.TestCase):
         from core.frontier_outposts import ActiveSkirmish, SKIRMISH_OFFSCREEN_HOURS
 
         fo, sid = _friendly_sim(tier=5)
-        fo.buy_charter(sid, Currency(100_000), 0.0)
+        fo.buy_charter(sid, Currency(100_000))
         hold = fo.holdings.get(sid)
         hold.treasury = 4_000
         hold.troops = {"captain": 1, "shieldwall": 3}
@@ -438,7 +441,7 @@ class TestFortGarrison(unittest.TestCase):
         from core.war_table import FIELD_CAP_T5, raid_battle
 
         fo, sid = _friendly_sim(tier=5)
-        fo.buy_charter(sid, Currency(100_000), 0.0)
+        fo.buy_charter(sid, Currency(100_000))
         hold = fo.holdings.get(sid)
         hold.troops = {"shieldwall": 12}
         b = raid_battle(

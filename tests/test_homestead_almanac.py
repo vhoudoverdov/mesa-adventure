@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from assets.items import make_inventory_item
+from assets.items import get_item, make_inventory_item
 from assets.items.cooking_items import add_ingredient_to_inventory
 from assets.professions.core import PlayerProfile
 from assets.professions.herbalism import HERB_CATALOG
@@ -16,7 +16,20 @@ from core.fish_pond import FishPond, feedable_items
 from core.garden_plot import COMPOST_POS, GROW_HOURS, WATER_HOURS_BONUS, GardenPlot, compostable_items
 from core.interactions import resolve_contextual_interaction
 from core.inventory import Inventory
-from core.mailbox import MAILBOX_BY_ID, MAILBOX_SITES, MailboxSim, nearest_mailbox
+from core.mailbox import (
+    COMMON_HERB_FLOWER_GIFTS,
+    DEED_FAR_SHORE_MIN_DAYS,
+    DEED_MAIL_COOLDOWN_DAYS,
+    DEED_MAX_AGE_DAYS,
+    DEED_MIN_AGE_DAYS,
+    MAILBOX_BY_ID,
+    MAILBOX_SITES,
+    RUMOR_MIN_AGE_HOURS,
+    MailboxSim,
+    _pick_aged_rumor,
+    all_mail_gift_ids,
+    nearest_mailbox,
+)
 from core.player_effects import PlayerEffectManager
 from ui.almanac_ui import build_almanac_view, progress_bar_str
 from world.farshore_data import SPLIT_X
@@ -196,6 +209,115 @@ class TestDailyForageAndMailbox(unittest.TestCase):
         self.assertEqual(len(mb_copy.pending_replies), 0)
         self.assertGreater(len(mb_copy.letters), before_count)
         self.assertTrue(any(m.subject.startswith("Reply from ") for m in mb_copy.letters))
+
+    def test_all_mail_gift_items_resolve_and_include_common_herbs(self) -> None:
+        gift_ids = all_mail_gift_ids()
+        self.assertGreaterEqual(len(gift_ids), 15)
+        for gid in gift_ids:
+            self.assertIsNotNone(get_item(gid), f"Mailbox references unknown item id: {gid}")
+        # Common herbs & flowers must be present and claimable into an inventory
+        pack, cur = Inventory(), Currency(0)
+        mb = MailboxSim()
+        letter = mb.send_letter("Lyra", "Pressed Bloom", "Here is a flower.", day=1, gift_item_id=COMMON_HERB_FLOWER_GIFTS[0], gift_qty=2)
+        opened, note = mb.open_letter(letter.letter_id, pack, cur, allow_claim=True)
+        self.assertIsNotNone(opened)
+        self.assertTrue(opened.claimed)
+        self.assertIn("Claimed 2x", note)
+
+    def test_delayed_emergent_deed_mail_and_cooldowns(self) -> None:
+        mb = MailboxSim()
+        # Day 0 init
+        mb.tick_hours(1.0, calendar=SimpleNamespace(year=0, day=0, season="spring", total_hours=12.0))
+        # Mark welcome letter read so unread cap doesn't block delivery
+        mb.letters[0].read = True
+
+        # Record a mainland deed on Day 1 (hour 30.0)
+        deed = mb.note_player_deed("world_boss", "Ogre Warlord", "mesa", day=1, hour=30.0)
+        self.assertIsNotNone(deed)
+
+        # Same day and next day (< DEED_MIN_AGE_DAYS / < DEED_MIN_AGE_HOURS): MUST NOT be eligible yet
+        self.assertEqual(mb._eligible_deeds(1, 36.0), [])
+        self.assertEqual(mb._eligible_deeds(2, 54.0), [])
+        self.assertEqual(mb._eligible_deeds(3, 60.0), [])  # 30h elapsed < 36h minimum
+
+        # After 2+ days and 36+ hours, it becomes eligible
+        self.assertEqual(len(mb._eligible_deeds(3, 72.0)), 1)
+
+        # Far Shore deeds require even longer sea-mail lag
+        fs_deed = mb.note_player_deed("far_shore", "Wyrmfall Strand", "farshore", day=1, hour=30.0)
+        self.assertIsNotNone(fs_deed)
+        elig_day3 = mb._eligible_deeds(3, 72.0)
+        self.assertNotIn(fs_deed, elig_day3)
+        elig_day4 = mb._eligible_deeds(1 + DEED_FAR_SHORE_MIN_DAYS, 96.0)
+        self.assertIn(fs_deed, elig_day4)
+
+        # Simulate 45 days with periodic deeds; verify deed mail arrives sometimes, respects cooldown, and never same-day
+        mb2 = MailboxSim()
+        em = EmergenceManager(seed=7)
+        mb2.tick_hours(1.0, calendar=SimpleNamespace(year=0, day=0, season="spring", total_hours=10.0), emergence=em)
+        mb2.letters[0].read = True
+
+        deed_days_sent: list[int] = []
+        seen_senders: set[str] = set()
+        seen_item_gifts: set[str] = set()
+        saw_copper_gift = False
+        saw_giftless = False
+
+        for d in range(1, 60):
+            if d in (2, 12, 22, 32, 42):
+                mb2.note_player_deed("fort_reclaim", f"Outpost #{d}", "mesa", day=d, hour=d * 24.0 + 6.0)
+            prev_len = len(mb2.letters)
+            cal_d = SimpleNamespace(year=0, day=d, season="spring" if d < 25 else "summer", total_hours=d * 24.0 + 18.0)
+            mb2.tick_hours(1.0, calendar=cal_d, emergence=em)
+            if len(mb2.letters) > prev_len:
+                newest = mb2.letters[0]
+                newest.read = True
+                seen_senders.add(newest.sender)
+                if newest.gift_item_id:
+                    seen_item_gifts.add(newest.gift_item_id)
+                elif newest.gift_copper > 0:
+                    saw_copper_gift = True
+                else:
+                    saw_giftless = True
+                if "Outpost #" in newest.subject or "Outpost #" in newest.body:
+                    # Must never arrive on the same day or next day
+                    num = int(newest.body.split("Outpost #")[1].split()[0].rstrip("!.,"))
+                    self.assertGreaterEqual(d - num, DEED_MIN_AGE_DAYS)
+                    deed_days_sent.append(d)
+
+        # At least one deed-reflective letter arrived, and consecutive ones respect the cooldown
+        self.assertGreaterEqual(len(deed_days_sent), 1)
+        for a, b in zip(deed_days_sent, deed_days_sent[1:]):
+            self.assertGreaterEqual(b - a, DEED_MAIL_COOLDOWN_DAYS)
+        # Variety across senders and gift types
+        self.assertGreaterEqual(len(seen_senders), 5)
+        self.assertGreaterEqual(len(seen_item_gifts), 3)
+        self.assertTrue(saw_copper_gift)
+        self.assertTrue(saw_giftless)
+
+        # Stale deeds older than DEED_MAX_AGE_DAYS are pruned
+        mb2.note_player_deed("big_fish", "Old Trout", "valley", day=1, hour=24.0)
+        self.assertEqual(
+            [x for x in mb2._eligible_deeds(1 + DEED_MAX_AGE_DAYS + 1, (DEED_MAX_AGE_DAYS + 5) * 24.0) if x.subject == "Old Trout"],
+            [],
+        )
+
+        # Persistence round-trip keeps recent_deeds, last_deed_mail_day, and recent_note_ids
+        blob = mb2.to_dict()
+        mb3 = MailboxSim()
+        mb3.load_dict(blob)
+        self.assertEqual(mb3.to_dict(), blob)
+
+    def test_aged_rumors_filter_out_same_day_news(self) -> None:
+        em = EmergenceManager(seed=11)
+        em.rumors.post("Caravan reached Pinecrest safely", origin_biome="valley")
+        # Brand new rumor (age 0h, 0 hops) is NOT picked for mail
+        self.assertIsNone(_pick_aged_rumor(em, 123))
+        # After 24+ hours of rumor travel, it becomes eligible
+        em.rumors.tick_hours(RUMOR_MIN_AGE_HOURS + 2.0)
+        picked = _pick_aged_rumor(em, 123)
+        self.assertIsNotNone(picked)
+        self.assertIn("caravan reached Pinecrest safely", picked)
 
 
 class TestFestivalRitualsAndAlmanac(unittest.TestCase):

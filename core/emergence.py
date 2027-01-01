@@ -958,7 +958,7 @@ class EmergenceManager:
         self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
             seed=None if seed is None else seed + 424242
         )
-        # Guilds, Moots and Realm Leaders: score the virtual explorers' real activity (Chronicle + rumors only).
+        # Guilds and Moots: score the virtual explorers' real activity (Chronicle + rumors only).
         self.guilds: GuildSim = GuildSim(rng=random.Random(None if seed is None else seed + 577215))
         self.guilds.bind(self.virtual_explorers)
         # The auction house's explorer bidders are the live virtual pool (a callable: load/replace-safe).
@@ -980,7 +980,7 @@ class EmergenceManager:
         self.world_event_sim: WorldEventSim = WorldEventSim(
             rng=random.Random(None if seed is None else seed + 1618033)
         )
-        self.world_event_sim.deed_sink = self.guilds.note_named_deed  # victors earn Realm Leaders deeds
+        self.world_event_sim.moot_sink = self.guilds.note_guild_points  # victors earn guild Moot points
         # Rare red-sky nights when ephemeral undead drift across the overworld (clock-driven from `main.py`).
         self.blood_moon: BloodMoonSim = BloodMoonSim(
             rng=random.Random(None if seed is None else seed + 2718281)
@@ -2069,7 +2069,7 @@ class EmergenceManager:
             for cat, line in ve_res.history_lines:
                 self.history.record(line, category=cat)
 
-        # 8b2. Guild scoring over the same explorers (Moots, lead changes, Realm Leaders): Chronicle only.
+        # 8b2. Guild scoring over the same explorers (Moots, lead changes): Chronicle only.
         for cat, line in self.guilds.tick_hours(dt_game_hours, calendar=cal):
             if self.history is not None:
                 major = " Moot" in line and " won " in line or "edged out" in line
@@ -2144,7 +2144,7 @@ class EmergenceManager:
         for f_line in self.festivals.tick_hours(dt_game_hours, calendar=cal, market=self.market):
             self.record_event(f_line, category="world", origin_biome="crownwatch")
             new_events.append(f_line)
-        self.mailbox.tick_hours(dt_game_hours, calendar=cal, festivals=self.festivals)
+        self.mailbox.tick_hours(dt_game_hours, calendar=cal, festivals=self.festivals, emergence=self)
         for fs_line in self.far_shore_sim.tick_hours(dt_game_hours, season=season):
             if self.history is not None:
                 self.history.record(fs_line, category="travel")

@@ -149,12 +149,10 @@ class TestWarTableSmoke(unittest.TestCase):
                 self.assertTrue(ui.is_open)                 # asks first
                 b.units[-1].strength = 1
                 b._end(GARRISON, "The raiders broke and ran.")
-                deeds = game.profile.emergence.guilds.player_deeds
                 self._until_result(ui)
                 self.assertEqual(ui._o_title.text, "Victory!")
                 self.assertIsNone(fo.states[sid].skirmish)
                 self.assertTrue(fo.holdings.is_chartered(sid))
-                self.assertGreater(game.profile.emergence.guilds.player_deeds, deeds)
                 game._input_windows("escape")
                 self.assertFalse(ui.is_open)
 

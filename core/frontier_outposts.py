@@ -53,6 +53,7 @@ from core.fort_garrison import (
     PLAYER_CONTRIB_DEFEND,
     PLAYER_CONTRIB_RECLAIM,
     RELAY_ESCORT_BONUS,
+    TOWER_LEVEL_RAID_MULT,
     WORKER_LOAD_BUILD_HOURS,
     WORKER_LOAD_CONTROL,
     WORKER_BY_ID,
@@ -63,6 +64,8 @@ from core.fort_garrison import (
     rich_good,
 )
 from core.fort_works import (
+    ARCHER_TOWER_RAID_MULT,
+    BALLISTA_BASTION_RAID_MULT,
     BEACON_DEFENSE,
     BEACON_PUSH,
     HERB_BED,
@@ -109,35 +112,32 @@ MAX_STEPS_PER_TICK: int = 120
 BOLSTER_QTY: int = 2
 BOLSTER_PROSPERITY: float = 18.0
 BOLSTER_BUILD_HOURS: float = 48.0
-BOLSTER_DEEDS: float = 15.0
 BOLSTER_STANDING: int = 3
 BOLSTER_XP: int = 45
-RECLAIM_DEEDS: float = 18.0
 RECLAIM_STANDING: int = 4
 SABOTAGE_XP: int = 65
-SABOTAGE_DEEDS: float = 16.0
 SABOTAGE_STANDING: int = 3
 
 
 GRAND_SIEGE_COOLDOWN_HOURS: float = 120.0
-GRAND_SIEGE_BOUNTY: tuple[int, int, float, int] = (1200, 600, 60.0, 12)
+GRAND_SIEGE_BOUNTY: tuple[int, int, int] = (1200, 600, 12)
 
 
-def war_spoils_bounty(razed_tier: int, *, dread_hegemony: bool = False) -> tuple[int, int, float, int]:
-    """Return `(copper, xp, deeds, standing)` bounty for razing a Monster fort of `razed_tier` (1..5).
+def war_spoils_bounty(razed_tier: int, *, dread_hegemony: bool = False) -> tuple[int, int, int]:
+    """Return `(copper, xp, standing)` bounty for razing a Monster fort of `razed_tier` (1..5).
     Pays a +50% crusade bonus when shattering a Dread Hegemony (4+ unsabotaged Monster T5 Bastions)."""
     t = max(1, min(MAX_FORT_TIER, int(razed_tier)))
-    table: dict[int, tuple[int, int, float, int]] = {
-        1: (0, 0, 0.0, 0),
-        2: (65, 55, 8.0, 2),
-        3: (140, 110, 14.0, 3),
-        4: (260, 190, 22.0, 5),
-        5: (450, 320, 35.0, 8),
+    table: dict[int, tuple[int, int, int]] = {
+        1: (0, 0, 0),
+        2: (65, 55, 2),
+        3: (140, 110, 3),
+        4: (260, 190, 5),
+        5: (450, 320, 8),
     }
-    c, xp, deeds, stand = table[t]
+    c, xp, stand = table[t]
     if dread_hegemony and t >= 4:
-        return (int(round(c * 1.5)), int(round(xp * 1.5)), round(deeds * 1.5, 1), int(round(stand * 1.5)))
-    return (c, xp, deeds, stand)
+        return (int(round(c * 1.5)), int(round(xp * 1.5)), int(round(stand * 1.5)))
+    return (c, xp, stand)
 
 _DEFAULT_STAGE_CONTROL: dict[str, float] = {
     "raider_camp": -62.0,
@@ -922,6 +922,12 @@ class FrontierOutpostsSim:
         scale = (1.0 + sum(add for _label, add in conditions)) * max(0.0, min(1.0, raiders_left))
         if "mast" in h.works:
             scale *= MAST_RAID_MULT
+        if "archer_tower" in h.works:
+            scale *= ARCHER_TOWER_RAID_MULT
+        if "ballista_bastion" in h.works:
+            scale *= BALLISTA_BASTION_RAID_MULT
+        if h.tower_level > 0:
+            scale *= TOWER_LEVEL_RAID_MULT[min(len(TOWER_LEVEL_RAID_MULT) - 1, max(0, int(h.tower_level)))]
         if self.holdings.has_great("beacon"):
             scale *= 1.0 - BEACON_DEFENSE
         if self.siege_yard_near(site_id):
@@ -933,6 +939,7 @@ class FrontierOutpostsSim:
             raider_scale=scale,
             veterancies=veterancies, specialization=h.specialization, relief=list(sk.relief),
             grand_siege=bool(sk.grand_siege),
+            tower_level=int(h.tower_level), fort_works=tuple(h.works),
         )
 
     def begin_command(self, site_id: str, battle: Any) -> bool:
@@ -1183,6 +1190,16 @@ class FrontierOutpostsSim:
         if st.stage not in FRIENDLY_OUTPOST_STAGES or st.skirmish is not None:
             return False, "The Citadel must be peaceful and in friendly hands."
         return self.holdings.set_specialization(site_id, spec_id, st.tier, site.name)
+
+    def upgrade_tower(self, site_id: str, level: int) -> tuple[bool, str]:
+        """Upgrade a chartered fort's defensive towers (paid from the fort treasury)."""
+        site = OUTPOST_SITE_BY_ID.get(site_id)
+        st = self.states.get(site_id)
+        if site is None or st is None:
+            return False, "Unknown frontier post."
+        if st.stage not in FRIENDLY_OUTPOST_STAGES or st.skirmish is not None:
+            return False, "The fort must be peaceful and in friendly hands."
+        return self.holdings.upgrade_tower(site_id, level, st.tier, site.name)
 
     def _apply_skirmish_result(
         self,
@@ -1447,7 +1464,13 @@ class FrontierOutpostsSim:
         done = rw.step(st.tier, rate, f"{self._seed}|{site.site_id}")
         for adj in OUTPOST_ADJACENCY.get(site.site_id, ()):
             h = self.holdings.get(adj)
-            if h is not None and ("mast" in h.works or h.count("outrider") > 0):
+            if h is not None and (
+                "mast" in h.works
+                or "archer_tower" in h.works
+                or "ballista_bastion" in h.works
+                or h.tower_level >= 2
+                or h.count("outrider") > 0
+            ):
                 rw.scouted_h = max(rw.scouted_h, 24.0)
                 if rw.project and rw.project != before:
                     spec = RAIDER_BY_ID[rw.project]
@@ -1494,13 +1517,17 @@ class FrontierOutpostsSim:
         ends = [sid for sid in (origin, dest) if sid in self.states]
         near = {adj for sid in ends for adj in OUTPOST_ADJACENCY.get(sid, ())}
         camps = [self.states[sid] for sid in near if self.states[sid].stage == "raider_camp"]
-        return ambush_risk(
+        base_risk = ambush_risk(
             self.frontline_effects().caravan_risk_mult,
             sum(c.tier >= 3 and not c.sabotaged for c in camps),
             sum(self.holdings.count(sid, "outrider") for sid in ends),
             kennels=KENNELS_RISK_MULT if any(c.raider_has("kennels") for c in camps) else 1.0,
             road_mult=ROAD_RISK_MULT if self.holdings.has_great("royal_road") else 1.0,
         )
+        tower_mult = 1.0
+        for sid in ends:
+            tower_mult *= self.holdings.tower_ambush_multiplier(sid)
+        return max(0.02, base_risk * max(0.50, tower_mult))
 
     def _load_wagon(self, site_id: str) -> None:
         """Send a full load on its way down the fort's supply line."""
@@ -2153,7 +2180,7 @@ class FrontierOutpostsSim:
             return f"Sappers from your garrison at {site.name} slipped out and wrecked the {target} at {adj_site.name}!"
         return None
 
-    def can_charter(self, site_id: str, player_deeds: float = 0.0) -> tuple[bool, str]:
+    def can_charter(self, site_id: str) -> tuple[bool, str]:
         """Whether the Quartermaster at `site_id` will sell the player a Warden's Charter right now."""
         site = OUTPOST_SITE_BY_ID.get(site_id)
         st = self.states.get(site_id)
@@ -2166,9 +2193,12 @@ class FrontierOutpostsSim:
         if st.skirmish is not None:
             return False, f"{site.name} is under attack. No charters during a battle."
         marshal = self.has_marshal_commission()
-        cap = charter_cap(player_deeds, marshal_commission=marshal)
+        cap = charter_cap(marshal_commission=marshal)
         if len(self.holdings.forts) >= cap:
-            return False, f"You can hold {cap} charter{'s' if cap != 1 else ''} at your Realm Deeds. Earn more Deeds for another."
+            return False, (
+                f"You hold the maximum {cap} charters without a Marshal's Commission. "
+                "Hold 2+ Tier 5 Citadels or break a Grand Siege to unlock all 6."
+            )
         if st.player_contrib < CHARTER_MIN_CONTRIB:
             return False, (
                 f"The Quartermaster wants proof of support first (yours: {int(st.player_contrib)}/{int(CHARTER_MIN_CONTRIB)}). "
@@ -2176,9 +2206,9 @@ class FrontierOutpostsSim:
             )
         return True, ""
 
-    def buy_charter(self, site_id: str, currency: Any, player_deeds: float = 0.0) -> tuple[bool, str, str | None]:
+    def buy_charter(self, site_id: str, currency: Any) -> tuple[bool, str, str | None]:
         """Pay the tier-scaled fee from the purse and become patron of `site_id`. Returns `(ok, msg, chronicle)`."""
-        ok, why = self.can_charter(site_id, player_deeds)
+        ok, why = self.can_charter(site_id)
         if not ok:
             return False, why, None
         site = OUTPOST_SITE_BY_ID[site_id]

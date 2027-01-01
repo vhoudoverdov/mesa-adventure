@@ -525,7 +525,6 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
     ),
     "overworld_idle": (
         "watch out—heard #monster# are #rumor_action# near #dungeon#",
-        "delvers coming out of the ruins talked about #dungeon_sighting#",
         "word to the wise: #monster_quirk#",
         "#monster_quirk#",
         "if you're heading toward Crownwatch road, #faire_chatter#",

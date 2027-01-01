@@ -33,6 +33,19 @@ MAST_RAID_MULT: float = 0.95            # War Table raiders arrive a little weak
 INFIRMARY_LOSS_MULT: float = 0.55       # 15% -> 8% chance to lose a destroyed regiment (6% -> 3% with a medic)
 DRILL_PERIOD_HOURS: float = 168.0
 WORKSHOP_GATHER_BONUS: float = 0.30
+ARCHER_TOWER_DEFENSE: float = 0.06      # off-screen odds, on top of the garrison's own cap
+ARCHER_TOWER_RAID_MULT: float = 0.94    # War Table raiders softened by arrow volleys
+ARCHER_TOWER_RISK_MULT: float = 0.90    # -10% caravan & supply wagon ambush risk on linked roads
+ARCHER_TOWER_RELIEF: float = 0.60       # extra hourly raid_pressure reduction
+ARCHER_TOWER_PUSH: float = 0.06         # extra hourly control push
+ARCHER_TOWER_LOSS_MULT: float = 0.88    # towers thin raiders before melee contact
+BALLISTA_BASTION_DEFENSE: float = 0.08  # off-screen odds, on top of the garrison's own cap
+BALLISTA_BASTION_RAID_MULT: float = 0.92  # War Table raiders softened by heavy siege bolts
+BALLISTA_BASTION_RISK_MULT: float = 0.85  # -15% caravan & supply wagon ambush risk on linked roads
+BALLISTA_BASTION_RELIEF: float = 1.00   # extra hourly raid_pressure reduction
+BALLISTA_BASTION_PUSH: float = 0.10     # extra hourly control push
+BALLISTA_BASTION_TOLL_BONUS: float = 0.08  # +8% road tolls (merchant confidence)
+BALLISTA_BASTION_LOSS_MULT: float = 0.85
 
 BEACON_DEFENSE: float = 0.06
 BEACON_PUSH: float = 0.12               # hourly control push at every friendly fort
@@ -52,6 +65,7 @@ class WorkSpec:
     icon_rgb: tuple[int, int, int]
     accent_rgb: tuple[int, int, int]
     great: bool = False
+    defense: bool = False
 
 
 WORK_SPECS: tuple[WorkSpec, ...] = (
@@ -69,6 +83,10 @@ WORK_SPECS: tuple[WorkSpec, ...] = (
              "Trains a free Militia weekly", (150, 124, 84), (196, 84, 60)),
     WorkSpec("workshop", "Sawmill", 4, (("wood", 6), ("ore", 6)),
              "+30% gathering", (128, 92, 58), (198, 204, 212)),
+    WorkSpec("archer_tower", "Arrow Bastion", 2, (("wood", 5), ("ore", 2)),
+             "+6% def, tower volleys, -10% ambushes", (142, 114, 74), (242, 204, 96), defense=True),
+    WorkSpec("ballista_bastion", "Ballista Bastion", 4, (("wood", 6), ("ore", 7)),
+             "+8% def, siege bolts, -15% ambushes, +8% tolls", (110, 116, 128), (196, 208, 222), defense=True),
 )
 GREAT_SPECS: tuple[WorkSpec, ...] = (
     WorkSpec("beacon", "Great Beacon", 5, (("wood", 18), ("ore", 18), ("herbs", 8)),

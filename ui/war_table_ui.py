@@ -862,7 +862,7 @@ class WarTableUI:
         ours = u.side == GARRISON
         self._card_strip.color = color.rgb32(*(_BLUE if ours else _RED))
         self._portrait.texture = token_texture(u)
-        stars = " ★★" if u.vet >= 2 else (" ★" if u.vet == 1 else "")
+        stars = " **" if u.vet >= 2 else (" *" if u.vet == 1 else "")
         self._c_name.text = fit_line(self._c_name, f"{u.name}{stars}", 0.255)
         state = "shaken" if u.shaken else "braced" if u.braced else "steady"
         self._c_class.text = f"{u.cls.label}, {state}"

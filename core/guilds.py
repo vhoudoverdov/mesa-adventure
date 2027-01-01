@@ -1,4 +1,4 @@
-"""Guilds, Moots and the Realm Leaders: the standings layer of the single-player MMO illusion.
+"""Guilds and Moots: the guild standings layer of the single-player MMO illusion.
 
 Every one of the ~300 virtual explorers (`core/virtual_explorers.py`) belongs to one of six guilds (stable
 `hash_stable(handle)`, so membership never needs saving). Each game hour the sim scores what members are
@@ -9,11 +9,6 @@ prices, guild fortunes rise and fall with the living world instead of with a dic
 * **Moots:** every `MOOT_HOURS` (5 in-game days) the guilds are ranked, renown is awarded (3/2/1 for the podium),
   a title is banked for the winner and a line goes to the Chronicle. Mid-moot lead changes are announced too
   (`LEAD_CHANGE_COOLDOWN_HOURS`), so the board is never static.
-* **Realm Leaders:** per-explorer lifetime *deeds* (the same points, kept for individuals). The top ten are shown
-  in the Library Chronicle's **Standings** tab beside the guild table; overtaking a rival is chronicled.
-* **You:** `note_player_deed` (called from gathering/hunting hooks in `main.py`) scores the player on the same
-  scale, so the player can see where they would sit among the Realm Leaders (`player_rank`). The player joins no
-  guild; explorers occasionally remark on where they stand.
 * Output is Chronicle lines (`world` category) and dialogue rumors only (`#guild_rumor#`); never toasted.
 
 Zero GPU, one pass over the roster per in-game hour, compact persistence (`to_dict` / `load_dict`).
@@ -35,7 +30,6 @@ LEAD_CHANGE_COOLDOWN_HOURS: float = 12.0
 LEAD_CHANGE_MIN_HOURS: float = 24.0
 LEAD_CHANGE_MARGIN: float = 0.04
 MAX_STEPS_PER_TICK: int = 240
-LEADERS_SHOWN: int = 10
 ACTIVITY_WEIGHT: dict[str, float] = {"mine": 1.0, "fish": 1.005, "herb": 1.01, "trade": 0.975, "idle": 0.15, "hunt": 1.005, "chop": 1.005}
 # An explorer on an off-screen delve crew (`VirtualExplorer.away_hours`) scores as this, with no focus bonus.
 DELVE_WEIGHT: float = 1.1
@@ -97,30 +91,15 @@ class GuildState:
 
 
 @dataclass(slots=True)
-class LeaderRow:
-    rank: int
-    handle: str
-    guild_id: str
-    deeds: int
-    is_player: bool = False
-
-
-@dataclass(slots=True)
 class GuildSim:
     rng: random.Random = field(default_factory=random.Random)
     ve: Any = None  # bound `VirtualExplorerSim` (roster owner); see `bind`
     states: dict[str, GuildState] = field(default_factory=lambda: {g.guild_id: GuildState() for g in GUILD_SPECS})
-    deeds: list[float] = field(default_factory=list)
-    player_deeds: float = 0.0
-    # Lifetime deeds of the *named wanderers* (they are not in the virtual roster): earned from world events
-    # (`core/world_events.py`), listed on the Realm Leaders board next to the virtual explorers and the player.
-    named_deeds: dict[str, float] = field(default_factory=dict)
     moot_no: int = 0
     hours_in_moot: float = 0.0
     _hour_accum: float = 0.0
     lead_guild: str = ""
     lead_cooldown: float = 0.0
-    leader_handle: str = ""
     last_winner: str = ""
     win_streak: int = 0
     recent_rumors: list[str] = field(default_factory=list)
@@ -134,16 +113,11 @@ class GuildSim:
         # Guild loyalty: virtual explorers drift toward their guild's focus trade when choosing work.
         if ve is not None and hasattr(ve, "loyalty_focus"):
             ve.loyalty_focus = lambda ex: self.guild_of(ex.handle).focus
-        n = len(getattr(ve, "explorers", ()) or ())
-        if len(self.deeds) != n:
-            self.deeds = (self.deeds + [0.0] * n)[:n]
 
     def _ensure_members(self) -> list[int]:
         exs = getattr(self.ve, "explorers", None) or []
         if len(self._member_idx) != len(exs):
             self._member_idx = [hash_stable("guild:" + ex.handle) % len(GUILD_SPECS) for ex in exs]
-            if len(self.deeds) != len(exs):
-                self.deeds = (self.deeds + [0.0] * len(exs))[: len(exs)]
         return self._member_idx
 
     def guild_of(self, handle: str) -> GuildSpec:
@@ -180,38 +154,10 @@ class GuildSim:
             key=lambda gs: (-self.standing_score(gs[0].guild_id), -gs[1].renown, gs[0].guild_id),
         )
 
-    def leaders(self, n: int = LEADERS_SHOWN) -> list[LeaderRow]:
-        """Top `n` individuals by lifetime deeds, the player included on the same scale."""
-        exs = getattr(self.ve, "explorers", None) or []
-        rows: list[tuple[float, str, str, bool]] = []
-        for i, d in enumerate(self.deeds[: len(exs)]):
-            if d >= 1.0:
-                rows.append((d, exs[i].handle, self.guild_of(exs[i].handle).guild_id, False))
-        for handle, d in self.named_deeds.items():
-            if d >= 1.0:
-                rows.append((d, handle, self.guild_of(handle).guild_id, False))
-        if self.player_deeds >= 1.0:
-            rows.append((self.player_deeds, "You", "", True))
-        rows.sort(key=lambda r: (-int(r[0]), r[1]))
-        return [LeaderRow(k + 1, h, gid, int(d), ip) for k, (d, h, gid, ip) in enumerate(rows[:n])]
-
-    def player_rank(self) -> int | None:
-        if self.player_deeds < 1.0:
-            return None
-        exs = getattr(self.ve, "explorers", None) or []
-        ahead = sum(1 for d in self.deeds[: len(exs)] if d > self.player_deeds)
-        ahead += sum(1 for d in self.named_deeds.values() if d > self.player_deeds)
-        return ahead + 1
-
-    def note_player_deed(self, points: float) -> None:
-        if points > 0.0:
-            self.player_deeds += float(points)
-
-    def note_named_deed(self, handle: str, points: float) -> None:
-        """Credit a named wanderer (and their guild's Moot score) with deeds, e.g. for a world-event victory."""
+    def note_guild_points(self, handle: str, points: float) -> None:
+        """Credit a named wanderer's guild Moot score (e.g. for a world-event victory)."""
         if points <= 0.0 or not handle:
             return
-        self.named_deeds[handle] = self.named_deeds.get(handle, 0.0) + float(points)
         self.states[self.guild_of(handle).guild_id].period_points += float(points)
 
     # --- simulation ------------------------------------------------------------------------------------------
@@ -230,7 +176,6 @@ class GuildSim:
             self._score_hour(None if hour_end is None else hour_end - (steps - 1 - _i))
             self.hours_in_moot += 1.0
             self.lead_cooldown = max(0.0, self.lead_cooldown - 1.0)
-            out.extend(self._check_leaders())
             out.extend(self._check_lead_change())
             if self.hours_in_moot >= MOOT_HOURS:
                 out.extend(self._close_moot())
@@ -273,34 +218,10 @@ class GuildSim:
                 pts *= focus_mult[gi]
             pts += bonus
             # Normalize guild Moot points by roster mean skill so random skill draws never create a
-            # permanent guild dynasty, while individual Realm Leaders deeds still reward personal skill.
+            # permanent guild dynasty.
             gain[gi] += pts / avg_skill[gi]
-            self.deeds[i] += pts
         for gi, g in enumerate(GUILD_SPECS):
             self.states[g.guild_id].period_points += gain[gi]
-
-    def _check_leaders(self) -> list[tuple[str, str]]:
-        top = self.leaders(2)
-        if not top:
-            return []
-        lead = top[0]
-        if lead.is_player:
-            new = "You"
-        else:
-            new = lead.handle
-        if new == self.leader_handle:
-            return []
-        old, self.leader_handle = self.leader_handle, new
-        if not old or len(top) < 2:
-            return []
-        if new == "You":
-            line = f"You now top the Realm Leaders, ahead of {top[1].handle}."
-        else:
-            g = GUILD_BY_ID.get(lead.guild_id)
-            gname = g.name if g else "no guild"
-            line = f"{new} of {gname} has overtaken {old} atop the Realm Leaders."
-        self._remember(line[0].lower() + line[1:])
-        return [("world", line)]
 
     def _check_lead_change(self) -> list[tuple[str, str]]:
         ranked = self.ranked_guilds()
@@ -382,16 +303,6 @@ class GuildSim:
             where = self.busiest_biome(top[0].guild_id)
             if where:
                 cands.append(f"half of {top[0].name} seem to be out in {BIOME_PRETTY.get(where, where)} just now")
-        leaders = self.leaders(3)
-        if leaders:
-            lead = leaders[0]
-            if lead.is_player:
-                cands.append("everybody is asking who the newcomer atop the Realm Leaders is")
-            else:
-                cands.append(f"{lead.handle} is the name atop the Realm Leaders these days")
-        rank = self.player_rank()
-        if rank is not None and rank <= 25:
-            cands.append(f"folk say you are number {rank} on the Realm Leaders now")
         if self.last_winner:
             w = GUILD_BY_ID[self.last_winner]
             cands.append(f"{w.name} are still toasting their last Moot win; {w.motto.lower()}, they keep saying")
@@ -401,14 +312,10 @@ class GuildSim:
     def to_dict(self) -> dict[str, Any]:
         return {
             "st": {gid: [s.renown, s.titles, round(s.period_points, 2)] for gid, s in self.states.items()},
-            "d": [int(d) for d in self.deeds],
-            "pd": round(self.player_deeds, 2),
-            "nd": {h: round(v, 2) for h, v in self.named_deeds.items() if v > 0.0},
             "moot": self.moot_no,
             "h": round(self.hours_in_moot, 2),
             "lead": self.lead_guild,
             "lcd": round(self.lead_cooldown, 2),
-            "lh": self.leader_handle,
             "win": self.last_winner,
             "ws": self.win_streak,
             "rum": list(self.recent_rumors[-MAX_RECENT_RUMORS:]),
@@ -425,27 +332,7 @@ class GuildSim:
                         self.states[gid] = GuildState(max(0, int(row[0])), max(0, int(row[1])), max(0.0, float(row[2])))
                     except (TypeError, ValueError):
                         pass
-        n = len(getattr(self.ve, "explorers", ()) or ())
-        d = data.get("d")
-        if isinstance(d, list):
-            vals: list[float] = []
-            for v in d[: n or len(d)]:
-                try:
-                    vals.append(max(0.0, float(v)))
-                except (TypeError, ValueError):
-                    vals.append(0.0)
-            self.deeds = vals + [0.0] * max(0, n - len(vals))
-        nd = data.get("nd")
-        self.named_deeds = {}
-        if isinstance(nd, dict):
-            for h, v in nd.items():
-                try:
-                    if float(v) > 0.0:
-                        self.named_deeds[str(h)] = float(v)
-                except (TypeError, ValueError):
-                    pass
         try:
-            self.player_deeds = max(0.0, float(data.get("pd", 0.0)))
             self.moot_no = max(0, int(data.get("moot", 0)))
             self.hours_in_moot = max(0.0, min(MOOT_HOURS, float(data.get("h", 0.0))))
             self.lead_cooldown = max(0.0, float(data.get("lcd", 0.0)))
@@ -453,7 +340,6 @@ class GuildSim:
             pass
         lead = str(data.get("lead", "") or "")
         self.lead_guild = lead if lead in GUILD_BY_ID else ""
-        self.leader_handle = str(data.get("lh", "") or "")
         win = str(data.get("win", "") or "")
         self.last_winner = win if win in GUILD_BY_ID else ""
         try:

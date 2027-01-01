@@ -460,10 +460,6 @@ def _run_one(args: tuple[int, int, bool, str]) -> dict:
         s.guild_id: {"name": s.name, "renown": st.renown, "titles": st.titles}
         for s, st in em.guilds.ranked_guilds()
     }
-    realm_leaders = [
-        {"rank": r.rank, "handle": r.handle, "guild": r.guild_id, "deeds": r.deeds}
-        for r in em.guilds.leaders(6)
-    ]
     top_treasures = [
         {
             "name": lot.name,
@@ -514,7 +510,6 @@ def _run_one(args: tuple[int, int, bool, str]) -> dict:
             "conjunctions": conjunctions_count,
             "guilds": guild_final,
             "moot_winners": moot_winners,
-            "realm_leaders": realm_leaders,
             "we_total": em.world_event_sim.total_events,
             "we_outcomes": dict(we_outcomes),
             "we_campaigns": we_campaigns,

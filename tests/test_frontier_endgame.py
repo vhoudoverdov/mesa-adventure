@@ -265,7 +265,18 @@ class TestCorridorsGrandSiegeAndHostileMirror(unittest.TestCase):
         self.assertTrue(rep.grand_siege_won)
         self.assertEqual(fo.grand_sieges_won, 1)
         self.assertTrue(fo.has_marshal_commission())
-        self.assertEqual(charter_cap(500.0, marshal_commission=True), 5)
+        self.assertEqual(charter_cap(marshal_commission=False), 3)
+        self.assertEqual(charter_cap(marshal_commission=True), 6)
+
+        # With a Marshal's Commission, the player can charter all six forts.
+        purse = Currency(100_000)
+        for site in OUTPOST_SITES:
+            st = fo.states[site.site_id]
+            st.stage, st.skirmish, st.player_contrib = "thriving_post", None, 99.0
+            if not fo.holdings.is_chartered(site.site_id):
+                ok, msg, _ = fo.buy_charter(site.site_id, purse)
+                self.assertTrue(ok, msg)
+        self.assertEqual(len(fo.holdings.forts), len(OUTPOST_SITES))
 
     def test_symmetrical_hostile_mirror_gauntlets_projections_and_dread_hegemony(self) -> None:
         fo = FrontierOutpostsSim(seed=44)
@@ -279,8 +290,8 @@ class TestCorridorsGrandSiegeAndHostileMirror(unittest.TestCase):
         self.assertEqual(fo.hostile_bastion_projection("dwarven_approach"), "war_forge")
 
         # Dread Hegemony pays +50% crusade war spoils
-        base_c, _, _, _ = war_spoils_bounty(5, dread_hegemony=False)
-        crus_c, _, _, _ = war_spoils_bounty(5, dread_hegemony=True)
+        base_c, _, _ = war_spoils_bounty(5, dread_hegemony=False)
+        crus_c, _, _ = war_spoils_bounty(5, dread_hegemony=True)
         self.assertGreater(crus_c, base_c)
 
         # Infestation pushes UP in LivingDungeonsSim during hourly tick

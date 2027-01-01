@@ -179,12 +179,10 @@ class FestivalSim:
                 return False, "Catch a fish during the Midsummer Angler's Moot first, then return to weigh it in!", ""
             prize = min(350, max(120, int(100 + self.midsummer_best_cm * 2.5)))
             currency.add(prize)
-            if guilds is not None and hasattr(guilds, "note_player_deed"):
-                guilds.note_player_deed(15.0)
             self.completed_rituals.add(key)
             return (
                 True,
-                f"Weighed in {self.midsummer_best_fish} ({self.midsummer_best_cm:.1f} cm)! Won {prize}c and +15 Guild Deeds!",
+                f"Weighed in {self.midsummer_best_fish} ({self.midsummer_best_cm:.1f} cm)! Won {prize}c!",
                 f"Weighed in a {self.midsummer_best_cm:.1f} cm {self.midsummer_best_fish} at the Midsummer Angler's Moot for {prize}c.",
             )
 

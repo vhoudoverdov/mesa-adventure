@@ -252,5 +252,22 @@ class CatchBookTabTests(unittest.TestCase):
         self.assertIn("pets", bar)
 
 
+class PetVisualShadowTests(unittest.TestCase):
+    def test_shadow_top_clears_castle_carpet_and_trim(self) -> None:
+        from assets.pets import visuals as pet_vis
+        from core.ursina_headless_shim import _ShimColor, _ShimEntity
+
+        with mock.patch.multiple(pet_vis, Entity=_ShimEntity, color=_ShimColor):
+            for spec in PET_SPECS:
+                pet = CosmeticPet(spec)
+                pet.place_near(38.0, -4.0, 0.5, 0.0, lambda _x, _z, _ref: (-4.0, False))
+                vis = pet_vis.PetVisual(pet, world_parent=_ShimEntity(name="world"))
+                vis.update(0.016, 1.0, visible=True)
+                self.assertEqual(vis.shadow.model, "cube")
+                top_y = float(vis.shadow.position[1]) + float(vis.shadow.scale[1]) * 0.5
+                # Castle carpets sit at ground_y + 0.03 and their trim at ground_y + 0.04.
+                self.assertGreater(top_y, pet.ground_y + 0.042, spec.visual_shape)
+
+
 if __name__ == "__main__":
     unittest.main()
