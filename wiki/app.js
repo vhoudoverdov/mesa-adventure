@@ -1,4 +1,4 @@
-import { WORLD_MAP } from "./world-map-regions.js?v=20261224a";
+import { WORLD_MAP } from "./world-map-regions.js?v=20261231a";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
@@ -1526,7 +1526,7 @@ function renderWorldMapPins() {
     tipDesc.textContent = biome.description || "Explore this region in mesa-adventure.";
     tooltip.classList.remove("hidden");
 
-    // Position smartly so the hover modal stays cleanly inside the 16:9 frame
+    // Position smartly so the hover modal stays cleanly inside the map
     const placeLeft = pin.x > 64;
     const placeAbove = pin.y > 62;
     tooltip.style.left = placeLeft ? "auto" : `${Math.min(pin.x + 2.4, 68)}%`;
@@ -1564,7 +1564,7 @@ function renderWorldMapPins() {
     if (!biome) continue;
     const pin = { id, x: region.x, y: region.y };
 
-    // The terrain outline takes the mouse; the label button also serves keyboard and screen readers.
+    // The terrain outline takes the mouse. The button lies over the name painted on the map, for keyboard and screen readers.
     const area = document.createElementNS(svgNs, "path");
     area.setAttribute("class", "map-region");
     area.setAttribute("d", region.path);
@@ -1576,12 +1576,10 @@ function renderWorldMapPins() {
     btn.className = "map-pin";
     btn.style.left = `${pin.x}%`;
     btn.style.top = `${pin.y}%`;
+    btn.style.width = `${region.w}%`;
+    btn.style.height = `${region.h}%`;
     btn.setAttribute("aria-label", `${biome.name}: click to view biome`);
     btn.dataset.biomeId = id;
-    const label = document.createElement("span");
-    label.className = "map-pin-label";
-    label.textContent = biome.name || formatBiome(id);
-    btn.appendChild(label);
 
     const enter = () => {
       area.classList.add("active");

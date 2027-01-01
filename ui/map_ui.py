@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import numpy as np
 from panda3d.core import Texture as PandaTexture
+from PIL import Image
 from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destroy, mouse, window
 
 from assets.professions.core import PlayerProfile
+from ui import pixel_map
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 from world import farshore_data as farshore
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
-    BIOME_IDS,
     WORLD_BOUND,
     WorldData,
     biome_weights,
@@ -654,6 +655,18 @@ def _boost_layers(node: Entity) -> None:
         _boost_layers(ch)
 
 
+# Realm map layout, in window units (the window is 1.36 x 0.80, centred on 0, 0)
+MAP_H = 0.680
+MAP_W = MAP_H * pixel_map.ART_W / pixel_map.ART_H
+MAP_X = -0.659 + MAP_W * 0.5
+MAP_Y = -0.025
+PANEL_L, PANEL_R = MAP_X + MAP_W * 0.5 + 0.016, 0.659
+PANEL_GAP = 0.012
+PANEL_RGB = (240, 224, 184)
+PANEL_INK = (58, 36, 28)
+PANEL_DIM = (116, 84, 60)
+
+
 class FullMapOverlay:
     """Toggleable [M] Full Map overlay for both the fog-of-war Tomb Block Map and Overworld Coordinate Map."""
 
@@ -668,9 +681,10 @@ class FullMapOverlay:
         self._built: bool = False
         self._last_status_line: str = ""
         self._content_entities: list[Entity] = []
-        self._overworld_region_tex: Texture | None = None
-        self._overworld_label_pos: dict[str, tuple[float, float]] | None = None
-        self._farshore_region_tex: Texture | None = None
+        self._overworld_tex: Texture | None = None
+        self._farshore_tex: Texture | None = None
+        self._fort_tex: dict[tuple[Any, ...], Texture] = {}
+        self._wagon_tex: dict[bool, Texture] = {}
 
     def _ensure_built(self) -> None:
         """Build the full-screen map frame with its lock and close icons on first use."""
@@ -678,7 +692,7 @@ class FullMapOverlay:
             return
         self._built = True
 
-        _fm_layer(
+        self._backdrop = _fm_layer(
             Entity(
                 parent=self.root,
                 model="quad",
@@ -849,6 +863,7 @@ class FullMapOverlay:
         self.is_open = True
         self.root.enabled = True
         self._clear_content()
+        self._style_frame(False)
 
         spec = dungeon.get_room(current_room_id)
         total = len(dungeon.rooms)
@@ -928,6 +943,7 @@ class FullMapOverlay:
         self.is_open = True
         self.root.enabled = True
         self._clear_content()
+        self._style_frame(False)
 
         disc = len(city_data.discovered_districts)
         total_d = len(DISTRICTS)
@@ -1064,6 +1080,51 @@ class FullMapOverlay:
         self._content_entities.append(arrow)
         _boost_layers(self._content_holder)
 
+    def _quad(self, x: float, y: float, w: float, h: float, rgb: tuple[int, ...], order: int, **kw: Any) -> Entity:
+        """A flat rectangle on the map window, centred at `(x, y)`."""
+        ent = Entity(
+            parent=self._content_holder, model="quad", position=(x, y), scale=(w, h),
+            color=color.rgba32(*rgb) if len(rgb) == 4 else color.rgb32(*rgb), **kw,
+        )
+        self._content_entities.append(_ui_layer(ent, order))
+        return ent
+
+    def _picture(self, tex: Texture, x: float, y: float, w: float, h: float, order: int, **kw: Any) -> Entity:
+        ent = Entity(parent=self._content_holder, model="quad", position=(x, y), scale=(w, h), texture=tex, color=color.white, **kw)
+        self._content_entities.append(_ui_layer(ent, order))
+        return ent
+
+    def _text(self, text: str, x: float, y: float, scale: float, rgb: tuple[int, int, int], align: float = -0.5) -> Text:
+        """One line of text. `align` is -0.5 for left, 0 for centred, 0.5 for right."""
+        ent = Text(parent=self._content_holder, text=text, origin=(align, 0), position=(x, y), scale=scale,
+                   color=color.rgb32(*rgb), use_tags=False)
+        self._content_entities.append(_ui_layer(ent, 61))
+        return ent
+
+    def _panel(self, top: float, height: float, title: str) -> None:
+        """A cream side panel with a ruled heading."""
+        cx, cy = (PANEL_L + PANEL_R) * 0.5, top - height * 0.5
+        self._quad(cx, cy, PANEL_R - PANEL_L, height, pixel_map.INK, 57)
+        self._quad(cx, cy, PANEL_R - PANEL_L - 0.006, height - 0.006, PANEL_RGB, 58)
+        self._text(title, PANEL_L + 0.017, top - 0.023, 0.74, PANEL_INK)
+        self._quad(cx, top - 0.041, PANEL_R - PANEL_L - 0.030, 0.0018, PANEL_DIM, 59)
+
+    def _style_frame(self, pixel: bool) -> None:
+        """Dress the shared window for the realm map, or restore it for the tomb and city maps."""
+        self._backdrop.color = color.rgba32(*((56, 38, 46, 252) if pixel else (14, 16, 26, 244)))
+        self.header.position = (-0.659, 0.3815) if pixel else (-0.64, 0.360)
+        self.status_top_right.position = (0.598, 0.3815) if pixel else (0.64, 0.360)
+        self.legend.position = (-0.659, -0.382) if pixel else (-0.64, -0.352)
+
+    def _fort_texture(self, *key: Any) -> Texture:
+        """Cached fort sprite for `(name, rgb, tier, emblem, travel, ruined, emblem_rgb, flip)`."""
+        tex = self._fort_tex.get(key)
+        if tex is None:
+            name, rgb, tier, emblem, travel, ruined, emblem_rgb, flip = key
+            tex = self._fort_tex[key] = _pil_texture(pixel_map.fort_sprite(
+                name, rgb, tier, emblem, travel=travel, ruined=ruined, emblem_rgb=emblem_rgb, flip=flip))
+        return tex
+
     def open_overworld_map(
         self,
         world: WorldData,
@@ -1076,632 +1137,203 @@ class FullMapOverlay:
         on_travel_outpost: Callable[[str], None] | None = None,
         location_label: str | None = None,
     ) -> None:
-        """Draw the realm map: biome regions, landmarks, camps and the player's position and heading."""
+        """Draw the realm map: painted terrain (`ui/pixel_map.py`) with live forts, supply wagons and the player on top."""
         self._ensure_built()
         self.is_open = True
         self.root.enabled = True
         self._clear_content()
-
-        self.header.text = (
-            f"MESA-ADVENTURE — OVERWORLD MAP ({location_label.upper()})"
-            if location_label
-            else "MESA-ADVENTURE — OVERWORLD MAP"
-        )
-        self.coord_line.text = ""
-        self.coord_line.enabled = False
-        self.legend.text = (
-            "[YELLOW ARROW] You   [CLICK FORT] Travel   "
-            "[CYAN] Landmarks   [M] / [Esc] Close"
-        )
+        self._style_frame(True)
 
         at_far = farshore.is_far(px)
-        fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
-        show_frontier_bar = fo is not None and not at_far
-        if show_frontier_bar:
-            map_w, map_h = 0.60, 0.54
-            cx0, cy0 = 0.0, -0.025
+        title = "The Far Shore" if at_far else "The Realm of Mesa"
+        self.header.text = f"{title}  ({location_label})" if location_label else title
+        self.coord_line.text = ""
+        self.coord_line.enabled = False
+        self.legend.text = "[M] / [Esc] Close"
+
+        if at_far:
+            if self._farshore_tex is None:
+                self._farshore_tex = _pil_texture(pixel_map.paint_farshore(world))
+            map_tex, frame = self._farshore_tex, pixel_map.farshore_frame()
         else:
-            map_w, map_h = 0.62, 0.56
-            cx0, cy0 = 0.0, -0.015
-        map_x, map_z, map_half_x, map_bound = (
-            (farshore.MAP_X, farshore.CENTER_Z, farshore.MAP_HALF_X, farshore.HALF)
-            if at_far else (0.0, 0.0, WORLD_BOUND, WORLD_BOUND)
-        )
+            if self._overworld_tex is None:
+                self._overworld_tex = _pil_texture(pixel_map.paint_overworld(world))
+            map_tex, frame = self._overworld_tex, pixel_map.overworld_frame()
+        cell = MAP_W / pixel_map.ART_W          # window units per art pixel
+        self._picture(map_tex, MAP_X, MAP_Y, MAP_W, MAP_H, 53)
+
+        def to_ui(ax: float, ay: float) -> tuple[float, float]:
+            return MAP_X - MAP_W * 0.5 + ax * cell, MAP_Y + MAP_H * 0.5 - ay * cell
 
         def w2m(wx: float, wz: float) -> tuple[float, float]:
-            u = max(-1.0, min(1.0, (wx - map_x) / map_half_x))
-            v = max(-1.0, min(1.0, (wz - map_z) / map_bound))
-            return (cx0 + u * (map_w * 0.46), cy0 + v * (map_h * 0.46))
+            return to_ui(*frame.to_art(wx, wz))
 
-        # Background map frame + true full-extent biome region map + subtle coordinate crosshairs (X=0, Z=0)
-        self._content_entities.append(
-            _ui_layer(
-                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(map_w, map_h), color=color.rgba32(22, 26, 36, 240)),
-                52,
-            )
-        )
-        if not at_far:
-            if self._overworld_region_tex is None or self._overworld_label_pos is None:
-                from core.frontier_outposts_site import OUTPOST_SITES
+        fo = getattr(getattr(profile, "emergence", None), "frontier_outposts", None)
+        top = MAP_Y + MAP_H * 0.5
+        if fo is not None and not at_far:
+            self._draw_frontier_bar(fo)
+            self._draw_forts(fo, frame, to_ui, cell, on_travel_outpost)
+            top = self._draw_fort_panels(fo, top)
+        self._draw_realm_legend(top, forts=fo is not None and not at_far)
 
-                avoid_pts = [
-                    (float(lm.x), float(lm.z)) for lm in world.landmarks if not farshore.is_far(lm.x)
-                ] + [(float(s.x), float(s.z)) for s in OUTPOST_SITES]
-                self._overworld_region_tex, self._overworld_label_pos = _build_overworld_region_texture(
-                    size=384, avoid_points=avoid_pts
-                )
-            region_tex = self._overworld_region_tex
-            region_labels = [
-                (
-                    OVERWORLD_MAP_BIOME_STYLE.get(bid, (BIOME_DISPLAY_NAMES.get(bid, bid.upper()), (168, 176, 192)))[0],
-                    pos,
-                    OVERWORLD_MAP_BIOME_STYLE.get(bid, (BIOME_DISPLAY_NAMES.get(bid, bid.upper()), (168, 176, 192)))[1],
-                )
-                for bid, pos in self._overworld_label_pos.items()
-            ]
-        else:
-            if self._farshore_region_tex is None:
-                self._farshore_region_tex = _build_farshore_region_texture(size=384)
-            region_tex = self._farshore_region_tex
-            region_labels = [
-                ("SOUTHERN SEA", (farshore.CENTER_X, -105.0), (84, 190, 226)),
-                ("WYRMFALL STRAND", (farshore.CENTER_X, -48.0), (232, 214, 168)),
-                ("EMBER SAVANNAH", (farshore.CENTER_X - 24.0, 48.0), (226, 188, 90)),
-                ("HEARTHWIND CAMP", (farshore.CAMP_CENTER[0], farshore.CAMP_CENTER[1] - farshore.CAMP_RADIUS - 7.0), (236, 214, 176)),
-                ("PRIMEVAL JUNGLE", (farshore.CENTER_X - 18.0, 210.0), (96, 214, 122)),
-                ("DROWNING FLATS", (farshore.CENTER_X - 272.0, 104.0), (150, 206, 204)),
-            ]
-
-        self._content_entities.append(
-            _ui_layer(
-                Entity(
-                    parent=self._content_holder,
-                    model="quad",
-                    position=(cx0, cy0),
-                    scale=(map_w * 0.92, map_h * 0.92),
-                    texture=region_tex,
-                    color=color.white,
-                ),
-                53,
-            )
-        )
-        self._content_entities.append(
-            _ui_layer(
-                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(map_w * 0.94, 0.0022), color=color.rgba32(66, 78, 98, 130)),
-                54,
-            )
-        )
-        self._content_entities.append(
-            _ui_layer(
-                Entity(parent=self._content_holder, model="quad", position=(cx0, cy0), scale=(0.0022, map_h * 0.94), color=color.rgba32(66, 78, 98, 130)),
-                54,
-            )
-        )
-
-        # Biome labels positioned inside each biome's full-extent territory
-        for bname, (bx, bz), bcol in region_labels:
-            mx, my = w2m(bx, bz)
-            self._content_entities.append(
-                _ui_layer(
-                    Text(
-                        parent=self._content_holder,
-                        text=bname,
-                        origin=(0, 0),
-                        position=(mx + 0.0014, my - 0.0014),
-                        scale=0.40,
-                        color=color.rgba32(10, 12, 18, 220),
-                        use_tags=False,
-                    ),
-                    57,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my), scale=0.40, color=color.rgb32(*bcol), use_tags=False),
-                    58,
-                )
-            )
-
-        # Landmarks
-        for lm in world.landmarks:
-            if farshore.is_far(lm.x) != at_far:
-                continue
-            lx, ly = w2m(lm.x, lm.z)
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(parent=self._content_holder, model="quad", position=(lx, ly), scale=(0.010, 0.010), color=color.rgb32(106, 224, 246)),
-                    57,
-                )
-            )
-
-        # Supply wagons on the road (`core/supply_wagons.py`): straw-coloured, red when raiders have stopped one
+        # Supply wagons on the road (`core/supply_wagons.py`): red canvas when raiders have stopped one
         if fo is not None:
             from core.wagon_routes import wagon_xz
 
             for wag in fo.wagons.wagons:
                 gx, gz, _face = wagon_xz(world, wag, fo.hour_fraction)
-                if farshore.is_far(gx) != at_far:
-                    continue
-                lx, ly = w2m(gx, gz)
-                size = 0.014 if wag.ambushed else 0.010
-                for k, rgb in ((0.005, (30, 22, 16)), (0.0, (255, 84, 62) if wag.ambushed else (246, 214, 130))):
-                    self._content_entities.append(
-                        _ui_layer(
-                            Entity(parent=self._content_holder, model="quad", position=(lx, ly), scale=(size + k, size + k),
-                                   rotation_z=45, color=color.rgb32(*rgb)),
-                            60 if k else 61,
-                        )
-                    )
+                if farshore.is_far(gx) == at_far:
+                    self._picture(self._wagon_texture(bool(wag.ambushed)), *w2m(gx, gz), 7 * cell, 5 * cell, 57)
 
-        # Frontier Outposts (guild-tinted banners when held, canvas tan for bivouac, crimson when overrun/sacked)
-        if show_frontier_bar and fo is not None:
-            from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
-            from core.guilds import GUILD_BY_ID
-
-            exp_n, con_n, rai_n = fo.frontline_counts()
-            total_posts = max(1, exp_n + con_n + rai_n)
-            exp_frac, con_frac, rai_frac, needle_frac, status_txt, status_rgb = frontier_tug_of_war_layout(
-                exp_n, con_n, rai_n
-            )
-
-            # Tug-of-War Faction Bar positioned cleanly between `coord_line` (y=0.315) and map frame top (y=0.228)
-            bar_w = map_w
-            bar_h = 0.020
-            bar_y = cy0 + map_h * 0.5 + 0.026
-            bar_left = cx0 - bar_w * 0.5
-            lbl_y = bar_y + 0.024
-
-            # Header row: Explorers count (left), dominance readout (center), Raiders count (right)
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(bar_left + 0.006, lbl_y),
-                        scale=(0.011, 0.011),
-                        color=color.rgb32(79, 156, 249),
-                    ),
-                    59,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Text(
-                        parent=self._content_holder,
-                        text=f"Explorers {exp_n}",
-                        origin=(-0.5, 0),
-                        position=(bar_left + 0.017, lbl_y),
-                        scale=0.48,
-                        color=color.rgb32(108, 178, 255),
-                        use_tags=False,
-                    ),
-                    59,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Text(
-                        parent=self._content_holder,
-                        text=status_txt,
-                        origin=(0, 0),
-                        position=(cx0, lbl_y),
-                        scale=0.48,
-                        color=color.rgb32(*status_rgb),
-                        use_tags=False,
-                    ),
-                    59,
-                )
-            )
-            bar_right = cx0 + bar_w * 0.5
-            self._content_entities.append(
-                _ui_layer(
-                    Text(
-                        parent=self._content_holder,
-                        text=f"{rai_n} Raiders",
-                        origin=(0.5, 0),
-                        position=(bar_right - 0.017, lbl_y),
-                        scale=0.48,
-                        color=color.rgb32(248, 113, 113),
-                        use_tags=False,
-                    ),
-                    59,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(bar_right - 0.006, lbl_y),
-                        scale=(0.011, 0.011),
-                        color=color.rgb32(220, 60, 60),
-                    ),
-                    59,
-                )
-            )
-
-            # Bar frame & dark track background
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(cx0, bar_y),
-                        scale=(bar_w + 0.006, bar_h + 0.006),
-                        color=color.rgba32(58, 68, 88, 240),
-                    ),
-                    57,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(cx0, bar_y),
-                        scale=(bar_w, bar_h),
-                        color=color.rgba32(18, 22, 32, 245),
-                    ),
-                    58,
-                )
-            )
-
-            # Three-zone fill: Explorers (left, blue) -> Contested (middle, amber) -> Raiders (right, crimson)
-            cursor_x = bar_left
-            for frac, seg_rgb in (
-                (exp_frac, (66, 146, 244)),
-                (con_frac, (248, 174, 48)),
-                (rai_frac, (220, 62, 62)),
-            ):
-                seg_w = bar_w * frac
-                if seg_w > 1e-4:
-                    self._content_entities.append(
-                        _ui_layer(
-                            Entity(
-                                parent=self._content_holder,
-                                model="quad",
-                                position=(cursor_x + seg_w * 0.5, bar_y),
-                                scale=(seg_w, bar_h),
-                                color=color.rgb32(*seg_rgb),
-                            ),
-                            59,
-                        )
-                    )
-                    cursor_x += seg_w
-
-            # Subtle 1/N fort-notch divider ticks (center balance tick slightly brighter)
-            for tick_i in range(1, total_posts):
-                tx = bar_left + bar_w * (tick_i / float(total_posts))
-                is_mid = (tick_i * 2 == total_posts)
-                self._content_entities.append(
-                    _ui_layer(
-                        Entity(
-                            parent=self._content_holder,
-                            model="quad",
-                            position=(tx, bar_y),
-                            scale=(0.0028 if is_mid else 0.0018, bar_h),
-                            color=color.rgba32(12, 14, 20, 185 if is_mid else 120),
-                        ),
-                        60,
-                    )
-                )
-
-            # Sliding frontline marker (crisp white outer pill + dark obsidian core)
-            needle_x = bar_left + bar_w * needle_frac
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(needle_x, bar_y),
-                        scale=(0.010, bar_h + 0.010),
-                        color=color.rgb32(248, 250, 255),
-                    ),
-                    60,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(needle_x, bar_y),
-                        scale=(0.0055, bar_h + 0.004),
-                        color=color.rgb32(22, 24, 32),
-                    ),
-                    61,
-                )
-            )
-
-            # Right-hand Active Frontier Bonuses / Debuffs panel (shown whenever realm-wide modifiers are active)
-            active_mods = frontier_active_modifiers(fo)
-            if active_mods:
-                fx = fo.frontline_effects()
-                all_bonuses = all(is_b for _, _, is_b in active_mods)
-                accent_rgb = (78, 162, 248) if all_bonuses else (228, 76, 76)
-                hdr_txt = "FRONTIER BONUSES" if all_bonuses else "FRONTIER DEBUFFS"
-                panel_w = 0.325
-                row_h = 0.062
-                hdr_h = 0.072
-                panel_h = hdr_h + len(active_mods) * row_h + 0.014
-                panel_cx = cx0 + map_w * 0.5 + 0.024 + panel_w * 0.5
-                panel_top = cy0 + map_h * 0.5
-                panel_cy = panel_top - panel_h * 0.5
-                panel_left = panel_cx - panel_w * 0.5
-
-                # Accent frame & dark card backing
-                self._content_entities.append(
-                    _ui_layer(
-                        Entity(
-                            parent=self._content_holder,
-                            model="quad",
-                            position=(panel_cx, panel_cy),
-                            scale=(panel_w + 0.006, panel_h + 0.006),
-                            color=color.rgba32(*accent_rgb, 210),
-                        ),
-                        57,
-                    )
-                )
-                self._content_entities.append(
-                    _ui_layer(
-                        Entity(
-                            parent=self._content_holder,
-                            model="quad",
-                            position=(panel_cx, panel_cy),
-                            scale=(panel_w, panel_h),
-                            color=color.rgba32(18, 22, 34, 242),
-                        ),
-                        58,
-                    )
-                )
-                # Panel header & tier sub-label
-                self._content_entities.append(
-                    _ui_layer(
-                        Text(
-                            parent=self._content_holder,
-                            text=hdr_txt,
-                            origin=(-0.5, 0),
-                            position=(panel_left + 0.016, panel_top - 0.022),
-                            scale=0.48,
-                            color=color.rgb32(*accent_rgb),
-                            use_tags=False,
-                        ),
-                        59,
-                    )
-                )
-                self._content_entities.append(
-                    _ui_layer(
-                        Text(
-                            parent=self._content_holder,
-                            text=fx.label,
-                            origin=(-0.5, 0),
-                            position=(panel_left + 0.016, panel_top - 0.046),
-                            scale=0.40,
-                            color=color.rgb32(188, 202, 224),
-                            use_tags=False,
-                        ),
-                        59,
-                    )
-                )
-                self._content_entities.append(
-                    _ui_layer(
-                        Entity(
-                            parent=self._content_holder,
-                            model="quad",
-                            position=(panel_cx, panel_top - 0.064),
-                            scale=(panel_w - 0.026, 0.0020),
-                            color=color.rgba32(*accent_rgb, 120),
-                        ),
-                        59,
-                    )
-                )
-                # Individual passive modifier rows
-                for m_i, (m_title, m_detail, is_b) in enumerate(active_mods):
-                    ry = panel_top - hdr_h - m_i * row_h - 0.022
-                    pip_rgb = (92, 224, 142) if is_b else (244, 96, 92)
-                    self._content_entities.append(
-                        _ui_layer(
-                            Entity(
-                                parent=self._content_holder,
-                                model="quad",
-                                position=(panel_left + 0.022, ry),
-                                scale=(0.010, 0.010),
-                                color=color.rgb32(*pip_rgb),
-                            ),
-                            59,
-                        )
-                    )
-                    self._content_entities.append(
-                        _ui_layer(
-                            Text(
-                                parent=self._content_holder,
-                                text=m_title,
-                                origin=(-0.5, 0),
-                                position=(panel_left + 0.036, ry + 0.004),
-                                scale=0.44,
-                                color=color.rgb32(*pip_rgb),
-                                use_tags=False,
-                            ),
-                            59,
-                        )
-                    )
-                    self._content_entities.append(
-                        _ui_layer(
-                            Text(
-                                parent=self._content_holder,
-                                text=m_detail,
-                                origin=(-0.5, 0),
-                                position=(panel_left + 0.036, ry - 0.019),
-                                scale=0.38,
-                                color=color.rgb32(204, 214, 230),
-                                use_tags=False,
-                            ),
-                            59,
-                        )
-                    )
-
-            from core.frontier_outposts_site import next_tier_progress, outpost_tier_short_tag
-
-            # Compact Frontier Forts Tier & Build-Progress Card below active modifiers on right side
-            panel_w = 0.325
-            panel_cx = cx0 + map_w * 0.5 + 0.024 + panel_w * 0.5
-            panel_left = panel_cx - panel_w * 0.5
-            mods_bottom = (
-                (cy0 + map_h * 0.5) - (0.072 + len(active_mods) * 0.062 + 0.014) - 0.018
-                if active_mods
-                else (cy0 + map_h * 0.5)
-            )
-            f_row_h = 0.036
-            f_hdr_h = 0.034
-            f_panel_h = f_hdr_h + len(OUTPOST_SITES) * f_row_h + 0.010
-            f_panel_cy = mods_bottom - f_panel_h * 0.5
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(panel_cx, f_panel_cy),
-                        scale=(panel_w + 0.005, f_panel_h + 0.005),
-                        color=color.rgba32(72, 86, 112, 200),
-                    ),
-                    57,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Entity(
-                        parent=self._content_holder,
-                        model="quad",
-                        position=(panel_cx, f_panel_cy),
-                        scale=(panel_w, f_panel_h),
-                        color=color.rgba32(18, 22, 34, 240),
-                    ),
-                    58,
-                )
-            )
-            self._content_entities.append(
-                _ui_layer(
-                    Text(
-                        parent=self._content_holder,
-                        text="FRONTIER FORTS (T1-T5)",
-                        origin=(-0.5, 0),
-                        position=(panel_left + 0.014, mods_bottom - 0.018),
-                        scale=0.42,
-                        color=color.rgb32(184, 206, 236),
-                        use_tags=False,
-                    ),
-                    59,
-                )
-            )
-            for s_i, site in enumerate(OUTPOST_SITES):
-                ost = fo.state_for(site.site_id)
-                ry = mods_bottom - f_hdr_h - s_i * f_row_h - 0.014
-                is_hostile = ost.stage in HOSTILE_OUTPOST_STAGES
-                r_rgb = (255, 174, 52) if ost.skirmish is not None else ((236, 98, 92) if is_hostile else (120, 194, 255))
-                nxt_t, nxt_frac = next_tier_progress(ost.tier, ost.build_hours)
-                prog_s = f" ->T{nxt_t} {int(round(nxt_frac * 100))}%" if (nxt_t is not None and ost.stage != "sacked") else " MAX"
-                if ost.skirmish is not None:
-                    prog_s = " FIGHT!"
-                elif ost.sabotaged:
-                    prog_s += " [SAB]"
-                short_nm = site.name.split()[0]
-                self._content_entities.append(
-                    _ui_layer(
-                        Text(
-                            parent=self._content_holder,
-                            text=f"{short_nm}: T{ost.tier}{prog_s}",
-                            origin=(-0.5, 0),
-                            position=(panel_left + 0.014, ry),
-                            scale=0.38,
-                            color=color.rgb32(*r_rgb),
-                            use_tags=False,
-                        ),
-                        59,
-                    )
-                )
-
-            for site in OUTPOST_SITES:
-                ost = fo.state_for(site.site_id)
-                ox, oy = w2m(site.x, site.z)
-                is_fighting = ost.skirmish is not None
-                if is_fighting:
-                    prgb = (255, 174, 52)
-                elif ost.stage in HOSTILE_OUTPOST_STAGES:
-                    prgb = (238, 76, 72) if ost.stage == "sacked" else (214, 92, 68)
-                elif ost.stage in ("waystation", "thriving_post") and ost.sponsor_guild in GUILD_BY_ID:
-                    gr = GUILD_BY_ID[ost.sponsor_guild].rgb
-                    prgb = (min(255, gr[0] + 64), min(255, gr[1] + 64), min(255, gr[2] + 64))
-                else:
-                    prgb = (224, 206, 156)
-                can_go, _travel_reason = fo.can_travel_to(site.site_id)
-                pin_sz = 0.018 if is_fighting else (0.0115 + 0.0012 * max(1, min(5, int(ost.tier))))
-                # Cyan = click to travel (your own fort too while it is raided); red = contested, ride there.
-                border_col = color.rgb32(108, 226, 255) if can_go else (
-                    color.rgb32(236, 62, 54) if is_fighting else color.rgb32(22, 24, 30)
-                )
-                hit_kwargs: dict[str, Any] = {}
-                if on_travel_outpost is not None:
-                    hit_kwargs["collider"] = "box"
-                    hit_kwargs["on_click"] = (lambda sid=site.site_id, cb=on_travel_outpost: cb(sid))
-                self._content_entities.append(
-                    _ui_layer(
-                        Entity(
-                            parent=self._content_holder,
-                            model="quad",
-                            position=(ox, oy),
-                            scale=(pin_sz + (0.011 if can_go else 0.006), pin_sz + (0.011 if can_go else 0.006)),
-                            color=border_col,
-                            **hit_kwargs,
-                        ),
-                        58,
-                    )
-                )
-                self._content_entities.append(
-                    _ui_layer(
-                        Entity(parent=self._content_holder, model="quad", position=(ox, oy), scale=(pin_sz, pin_sz), color=color.rgb32(*prgb)),
-                        59,
-                    )
-                )
-                short_nm = site.name.split()[0]
-                stg_tag = f"FIGHT T{ost.tier}" if is_fighting else outpost_tier_short_tag(ost.stage, ost.tier)
-                self._content_entities.append(
-                    _ui_layer(
-                        Text(
-                            parent=self._content_holder,
-                            text=f"{short_nm} [{stg_tag}]",
-                            origin=(0, 0),
-                            position=(ox, oy - 0.016),
-                            scale=0.38,
-                            color=color.rgb32(*prgb),
-                            use_tags=False,
-                        ),
-                        59,
-                    )
-                )
-
-        # Player live directional arrow pin
+        # The player: a gold arrow on a dark one, so it reads on snow and sand alike
         umx, umy = w2m(px, pz)
-        self._content_entities.append(
-            _ui_layer(
-                Entity(
-                    parent=self._content_holder,
-                    model=_create_arrow_mesh(),
-                    position=(umx, umy),
-                    scale=(0.026, 0.026, 1.0),
-                    rotation_z=heading_arrow_rotation_z(yaw_deg),
-                    color=color.rgb32(255, 234, 86),
-                    double_sided=True,
-                ),
-                60,
+        for size, rgb, order in ((0.040, pixel_map.INK, 62), (0.028, (255, 226, 70), 63)):
+            self._content_entities.append(
+                _ui_layer(
+                    Entity(
+                        parent=self._content_holder, model=_create_arrow_mesh(), position=(umx, umy), scale=(size, size, 1.0),
+                        rotation_z=heading_arrow_rotation_z(yaw_deg), color=color.rgb32(*rgb), double_sided=True,
+                    ),
+                    order,
+                )
             )
-        )
-        self._content_entities.append(
-            _ui_layer(
-                Text(parent=self._content_holder, text="YOU", origin=(0, 0), position=(umx, umy + 0.022), scale=0.52, color=color.rgb32(255, 244, 148), use_tags=False),
-                61,
-            )
-        )
         _boost_layers(self._content_holder)
+
+    def _wagon_texture(self, ambushed: bool) -> Texture:
+        tex = self._wagon_tex.get(ambushed)
+        if tex is None:
+            tex = self._wagon_tex[ambushed] = _pil_texture(pixel_map.wagon_sprite(ambushed))
+        return tex
+
+    def _draw_frontier_bar(self, fo: Any) -> None:
+        """Explorers against raiders, above the map."""
+        exp_n, con_n, rai_n = fo.frontline_counts()
+        exp_frac, con_frac, rai_frac, needle_frac, status_txt, status_rgb = frontier_tug_of_war_layout(exp_n, con_n, rai_n)
+        left, right = MAP_X - MAP_W * 0.5, MAP_X + MAP_W * 0.5
+        y = MAP_Y + MAP_H * 0.5 + 0.021
+        self._text(f"Explorers {exp_n}", left, y, 0.60, (132, 186, 255))
+        self._text(f"{rai_n} Raider{'' if rai_n == 1 else 's'}", right, y, 0.60, (255, 128, 120), 0.5)
+        x0, x1 = left + 0.110, right - 0.100
+        w = x1 - x0
+        self._quad((x0 + x1) * 0.5, y, w + 0.006, 0.026, pixel_map.INK, 57)
+        cursor = x0
+        for frac, rgb in ((exp_frac, (56, 112, 208)), (con_frac, pixel_map.FIGHT_RGB), (rai_frac, (204, 56, 46))):
+            if frac > 1e-4:
+                self._quad(cursor + w * frac * 0.5, y, w * frac, 0.020, rgb, 58)
+                cursor += w * frac
+        total = max(1, exp_n + con_n + rai_n)
+        for i in range(1, total):
+            self._quad(x0 + w * i / total, y, 0.0024 if i * 2 == total else 0.0014, 0.020, (*pixel_map.INK, 170), 59)
+        needle = x0 + w * needle_frac
+        self._quad(needle, y, 0.012, 0.034, pixel_map.INK, 60)
+        self._quad(needle, y, 0.007, 0.029, (232, 168, 52), 61)
+        self._text(status_txt, PANEL_L, y, 0.60, status_rgb)
+
+    def _draw_forts(
+        self, fo: Any, frame: pixel_map.MapFrame, to_ui: Callable[[float, float], tuple[float, float]], cell: float,
+        on_travel_outpost: Callable[[str], None] | None,
+    ) -> None:
+        """Forts: blue held, red raiders, amber under attack. A bright nameplate border means a click travels there."""
+        from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
+        from core.guilds import GUILD_BY_ID
+
+        for site in OUTPOST_SITES:
+            ost = fo.state_for(site.site_id)
+            can_go, _reason = fo.can_travel_to(site.site_id)
+            emblem_rgb = (255, 226, 110)
+            if ost.skirmish is not None:
+                rgb, emblem = pixel_map.FIGHT_RGB, "swords"
+            elif ost.stage in HOSTILE_OUTPOST_STAGES:
+                rgb, emblem = pixel_map.HOSTILE_RGB, "skull"
+            else:
+                rgb, emblem = pixel_map.HELD_RGB, "cross"
+                if ost.stage in ("waystation", "thriving_post") and ost.sponsor_guild in GUILD_BY_ID:
+                    g = GUILD_BY_ID[ost.sponsor_guild].rgb
+                    emblem_rgb = tuple(int(v + (255 - v) * 0.6) for v in g)      # pale enough to read on blue
+            tex = self._fort_texture(
+                site.name.split()[0], rgb, max(1, min(5, int(ost.tier))), emblem, bool(can_go), ost.stage == "sacked",
+                emblem_rgb, site.site_id in pixel_map.FLAG_LEFT,
+            )
+            ax, ay = frame.to_art(site.x, site.z)
+            cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
+            cy = ay - pixel_map.FORT_ANCHOR[1] + pixel_map.FORT_H * 0.5
+            self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
+            if on_travel_outpost is not None:
+                # Walls and nameplate take the click; the flag and the empty corners do not
+                hx, hy = to_ui(ax + 0.5, ay + 2.5)
+                self._quad(hx, hy, 34 * cell, 24 * cell, (255, 255, 255, 0), 60, collider="box",
+                           on_click=(lambda sid=site.site_id, cb=on_travel_outpost: cb(sid)))
+
+    def _draw_fort_panels(self, fo: Any, top: float) -> float:
+        """Fort progress and realm bonuses. Returns the y where the next panel can start."""
+        from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES, next_tier_progress
+
+        row = 0.0355
+        height = 0.056 + row * len(OUTPOST_SITES)
+        self._panel(top, height, "Frontier Forts")
+        left, right = PANEL_L + 0.019, PANEL_R - 0.017
+        for i, site in enumerate(OUTPOST_SITES):
+            ost = fo.state_for(site.site_id)
+            y = top - 0.058 - row * i
+            fighting = ost.skirmish is not None
+            hostile = ost.stage in HOSTILE_OUTPOST_STAGES
+            rgb = (176, 104, 12) if fighting else (190, 44, 38) if hostile else (38, 92, 184)
+            nxt, frac = next_tier_progress(ost.tier, ost.build_hours)
+            building = nxt is not None and ost.stage != "sacked"
+            note = ("Under attack" if fighting else "Sacked" if ost.stage == "sacked"
+                    else "Sabotaged" if ost.sabotaged else f"{int(round(frac * 100))}% to T{nxt}" if building else "Max")
+            self._quad(left + 0.004, y - 0.002, 0.008, 0.018, rgb, 59)
+            self._text(site.name, left + 0.015, y, 0.60, PANEL_INK)
+            self._text(f"{note}   T{ost.tier}", right, y, 0.54, rgb, 0.5)
+            bar_l, bar_w = left + 0.015, right - left - 0.015
+            self._quad(bar_l + bar_w * 0.5, y - 0.0135, bar_w, 0.0045, (200, 180, 140), 59)
+            fill = bar_w * (max(0.0, min(1.0, frac)) if building else 0.0 if ost.stage == "sacked" else 1.0)
+            if fill > 1e-4:
+                self._quad(bar_l + fill * 0.5, y - 0.0135, fill, 0.0045, (226, 160, 44), 60)
+        top -= height + PANEL_GAP
+
+        mods = frontier_active_modifiers(fo)
+        if mods:
+            height = 0.056 + 0.038 * len(mods)
+            self._panel(top, height, "Frontier Bonuses" if all(m[2] for m in mods) else "Frontier Debuffs")
+            for i, (title, detail, good) in enumerate(mods):
+                y = top - 0.057 - 0.038 * i
+                self._text(title, left, y, 0.60, (38, 92, 184) if good else (190, 44, 38))
+                self._text(detail, left, y - 0.0165, 0.52, PANEL_DIM)
+            top -= height + PANEL_GAP
+        return top
+
+    def _draw_realm_legend(self, top: float, forts: bool) -> None:
+        rows: list[tuple[str, str]] = [("you", "You are here")]
+        if forts:
+            rows += [("held", "Held fort"), ("raid", "Raider fort"), ("fight", "Fort under attack"),
+                     ("travel", "Bright border: click to travel"), ("pips", "Fort level, 1 to 5"), ("road", "Supply road")]
+        height = 0.054 + 0.0228 * len(rows)
+        self._panel(top, height, "Legend")
+        x = PANEL_L + 0.032
+        flags = {"held": pixel_map.HELD_RGB, "raid": pixel_map.HOSTILE_RGB, "fight": pixel_map.FIGHT_RGB}
+        for i, (kind, text) in enumerate(rows):
+            y = top - 0.056 - 0.0228 * i
+            if kind == "you":
+                for size, rgb, order in ((0.024, pixel_map.INK, 60), (0.016, (255, 226, 70), 61)):
+                    self._content_entities.append(_ui_layer(
+                        Entity(parent=self._content_holder, model=_create_arrow_mesh(), position=(x, y), scale=(size, size, 1.0),
+                               color=color.rgb32(*rgb), double_sided=True), order))
+            elif kind in flags:
+                self._quad(x - 0.008, y, 0.003, 0.018, pixel_map.INK, 60)
+                self._quad(x, y + 0.003, 0.017, 0.012, pixel_map.INK, 59)
+                self._quad(x, y + 0.003, 0.013, 0.008, flags[kind], 60)
+            elif kind == "travel":
+                for w, h, rgb, order in ((0.030, 0.017, pixel_map.INK, 59), (0.026, 0.013, pixel_map.TRAVEL_RGB, 60), (0.020, 0.008, (44, 96, 192), 61)):
+                    self._quad(x, y, w, h, rgb, order)
+            elif kind == "pips":
+                for k in range(3):
+                    self._quad(x + (k - 1) * 0.0095, y, 0.0095, 0.0095, pixel_map.INK, 59)
+                    self._quad(x + (k - 1) * 0.0095, y, 0.0060, 0.0060, (255, 208, 74) if k < 2 else (104, 84, 78), 60)
+            else:
+                self._quad(x, y, 0.028, 0.007, (150, 112, 66), 59)
+                self._quad(x, y + 0.001, 0.028, 0.005, (222, 188, 128), 60)
+            self._text(text, PANEL_L + 0.060, y, 0.56, PANEL_INK)
 
 
 def frontier_tug_of_war_layout(
@@ -1777,221 +1409,16 @@ def frontier_active_modifiers(fo: Any) -> list[tuple[str, str, bool]]:
     return []
 
 
-OVERWORLD_MAP_BIOME_STYLE: dict[str, tuple[str, tuple[int, int, int]]] = {
-    "mesa": ("RED-ROCK MESA", (224, 118, 76)),
-    "valley": ("EMERALD VALLEY", (74, 186, 108)),
-    "alpine": ("ALPINE PEAKS", (168, 218, 252)),
-    "taiga": ("BOREAL TAIGA", (132, 198, 212)),
-    "prairie": ("GOLDEN PRAIRIE", (226, 202, 92)),
-    "dwarven": ("DWARVEN MTNS", (154, 160, 174)),
-    "fen": ("LANTERN FEN", (86, 164, 108)),
-    "badlands": ("PETRIFIED BADLANDS", (206, 184, 146)),
-    "coast": ("CORAL COVE", (84, 212, 218)),
-    "hollow": ("MUSHROOM HOLLOW", (186, 128, 242)),
-    "caldera": ("OBSIDIAN CALDERA", (238, 108, 62)),
-    "dark_forest": ("DARK FOREST", (56, 158, 74)),
-    "crownwatch": ("CROWNWATCH", (156, 174, 204)),
-    "cinderstead": ("CINDERSTEAD", (124, 214, 108)),
-}
-
-
-def _compute_biome_label_positions(
-    gx: np.ndarray,
-    gz: np.ndarray,
-    dom: np.ndarray,
-    avoid_points: list[tuple[float, float]] | tuple[tuple[float, float], ...] = (),
-) -> dict[str, tuple[float, float]]:
-    """Choose a clean interior world `(x, z)` label anchor for each dominant biome region."""
-    size = dom.shape[0]
-    step = (2.0 * WORLD_BOUND) / max(1, size - 1)
-    labels: dict[str, tuple[float, float]] = {}
-    for idx, bid in enumerate(BIOME_IDS):
-        mask = dom == idx
-        if not mask.any():
-            continue
-        bx_vals = gx[mask]
-        bz_vals = gz[mask]
-        cx = float(bx_vals.mean())
-        cz = float(bz_vals.mean())
-        span_x = float(bx_vals.max() - bx_vals.min())
-        span_z = float(bz_vals.max() - bz_vals.min())
-
-        lbl_text = OVERWORLD_MAP_BIOME_STYLE.get(bid, (BIOME_DISPLAY_NAMES.get(bid, bid.upper()), (0, 0, 0)))[0]
-        half_w = len(lbl_text) * 2.8
-
-        # Evaluate a compact grid of interior candidates near the centroid, keeping clear of markers, edges, and Z=0.
-        best_pos = (cx, cz)
-        best_score = -1e9
-        for fx in (0.0, -0.14, 0.14):
-            for fz in (0.0, -0.22, 0.22, -0.34, 0.34):
-                cand_x = cx + fx * span_x
-                cand_z = cz + fz * span_z
-                if cand_x - half_w < -WORLD_BOUND + 6.0 or cand_x + half_w > WORLD_BOUND - 6.0:
-                    continue
-                ci = int(round((cand_x + WORLD_BOUND) / step))
-                cj = int(round((cand_z + WORLD_BOUND) / step))
-                if not (6 <= ci < size - 6 and 6 <= cj < size - 6):
-                    continue
-                if not mask[cj, ci]:
-                    continue
-                # Keep the label comfortably inside the biome (check a small neighborhood)
-                if not (mask[cj - 5, ci] and mask[cj + 5, ci] and mask[cj, ci - 5] and mask[cj, ci + 5]):
-                    continue
-                min_d = 999.0
-                for ax, az in avoid_points:
-                    dx = max(0.0, abs(cand_x - ax) - half_w)
-                    dz = abs(cand_z - az)
-                    d = (dx * dx + dz * dz) ** 0.5
-                    if d < min_d:
-                        min_d = d
-                # Cap marker clearance benefit once comfortably clear (~32u), penalize drift from centroid and Z=0 overlap
-                score = min(min_d, 32.0) - 0.18 * (((cand_x - cx) ** 2 + (cand_z - cz) ** 2) ** 0.5)
-                if abs(cand_z) < 9.0:
-                    score -= (9.0 - abs(cand_z)) * 1.4
-                if score > best_score:
-                    best_score = score
-                    best_pos = (cand_x, cand_z)
-        labels[bid] = best_pos
-    return labels
-
-
-def _overworld_region_rgba(
-    size: int = 384,
-    avoid_points: list[tuple[float, float]] | tuple[tuple[float, float], ...] = (),
-) -> tuple[np.ndarray, dict[str, tuple[float, float]]]:
-    """Rasterize the exact full-extent biome territories and crisp boundary outlines over [-WORLD_BOUND, +WORLD_BOUND]^2."""
-    xs = np.linspace(-WORLD_BOUND, WORLD_BOUND, size, dtype=np.float32)
-    zs = np.linspace(-WORLD_BOUND, WORLD_BOUND, size, dtype=np.float32)
-    gx, gz = np.meshgrid(xs, zs)  # row 0 = South (-WORLD_BOUND), row size-1 = North (+WORLD_BOUND)
-
-    ws = np.stack(biome_weights(gx, gz), axis=0)
-    dom = np.argmax(ws, axis=0)
-
-    palette = np.array(
-        [OVERWORLD_MAP_BIOME_STYLE.get(bid, ("", (168, 176, 192)))[1] for bid in BIOME_IDS],
-        dtype=np.float32,
-    )
-    base = np.array([22.0, 26.0, 36.0], dtype=np.float32)
-    col = palette[dom]
-
-    # Translucent biome fill over the dark map canvas
-    rgb = base * 0.75 + col * 0.25
-
-    # Subtle water shading so coastlines and rivers read cleanly without overpowering biome fills
-    h = sample_terrain_height(gx, gz)
-    w = sample_water_level(gx, gz)
-    in_water = h < (w - 0.04)
-    water_col = np.array([24.0, 74.0, 104.0], dtype=np.float32)
-    rgb = np.where(in_water[..., None], rgb * 0.65 + water_col * 0.35, rgb)
-
-    # Crisp 2px biome boundary outlines + 1px world-edge border
-    edge = np.zeros((size, size), dtype=bool)
-    vx = dom[:, 1:] != dom[:, :-1]
-    edge[:, 1:] |= vx
-    edge[:, :-1] |= vx
-    vy = dom[1:, :] != dom[:-1, :]
-    edge[1:, :] |= vy
-    edge[:-1, :] |= vy
-    edge[0, :] = True
-    edge[-1, :] = True
-    edge[:, 0] = True
-    edge[:, -1] = True
-    rgb = np.where(edge[..., None], base * 0.34 + col * 0.66, rgb)
-
-    rgba = np.empty((size, size, 4), dtype=np.uint8)
-    rgba[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
-    rgba[..., 3] = 255
-    labels = _compute_biome_label_positions(gx, gz, dom, avoid_points=avoid_points)
-    return rgba, labels
-
-
-def _build_overworld_region_texture(
-    size: int = 384,
-    avoid_points: list[tuple[float, float]] | tuple[tuple[float, float], ...] = (),
-) -> tuple[Texture, dict[str, tuple[float, float]]]:
-    """Build the cached Full Map biome-region texture and interior label anchors."""
-    rgba, labels = _overworld_region_rgba(size=size, avoid_points=avoid_points)
-    ptex = PandaTexture("overworld_region_map_tex")
-    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+def _pil_texture(img: Image.Image) -> Texture:
+    """Upload a painted image once; mipmaps keep its lettering clean when the window is small."""
+    rgba = img.convert("RGBA").transpose(Image.FLIP_TOP_BOTTOM)
+    ptex = PandaTexture("realm_map_tex")
+    ptex.setup2dTexture(rgba.width, rgba.height, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
     ptex.setRamImageAs(rgba.tobytes(), "RGBA")
     ptex.setWrapU(PandaTexture.WM_clamp)
     ptex.setWrapV(PandaTexture.WM_clamp)
     ptex.setMagfilter(PandaTexture.FT_linear)
-    ptex.setMinfilter(PandaTexture.FT_linear)
-    return Texture(ptex), labels
-
-
-def _farshore_region_rgba(size: int = 384) -> np.ndarray:
-    """Rasterize the Far Shore's full-extent regions (Southern Sea, Wyrmfall Strand, Ember Savannah, Hearthwind Camp)."""
-    xs = np.linspace(farshore.X_MIN, farshore.X_MAX, size, dtype=np.float32)
-    zs = np.linspace(farshore.Z_MIN, farshore.Z_MAX, size, dtype=np.float32)
-    gx, gz = np.meshgrid(xs, zs)
-
-    shore_z = farshore._shore_z(gx)
-    jungle_z = farshore._jungle_z(gx)
-    h = farshore.terrain_height(gx, gz)
-    in_camp = ((gx - farshore.CAMP_CENTER[0]) ** 2 + (gz - farshore.CAMP_CENTER[1]) ** 2) <= (farshore.CAMP_RADIUS**2)
-    in_sea = (gz < shore_z) & (h < farshore.SEA_LEVEL - 0.04)
-    in_strand = (~in_sea) & (gz < shore_z + 17.0)
-    in_jungle = (~in_sea) & (gz >= jungle_z)
-
-    reg = np.full((size, size), 2, dtype=np.int32)
-    reg[in_jungle] = 4
-    reg[in_strand] = 1
-    reg[in_sea] = 0
-    reg[in_camp] = 3
-    in_flats = farshore.in_flats(gx, gz) & (h < 2.6)
-    reg[in_flats] = 5
-
-    palette = np.array(
-        [
-            [84.0, 190.0, 226.0],   # 0: Southern Sea
-            [232.0, 214.0, 168.0],  # 1: Wyrmfall Strand
-            [226.0, 188.0, 90.0],   # 2: Ember Savannah
-            [236.0, 214.0, 176.0],  # 3: Hearthwind Camp
-            [72.0, 182.0, 96.0],    # 4: Primeval Jungle
-            [126.0, 176.0, 174.0],  # 5: Drowning Flats
-        ],
-        dtype=np.float32,
-    )
-    base = np.array([22.0, 26.0, 36.0], dtype=np.float32)
-    col = palette[reg]
-    rgb = base * 0.75 + col * 0.25
-
-    in_pond = ((reg == 2) | (reg == 4)) & (h < farshore.SEA_LEVEL - 0.04)
-    in_pond |= in_flats & (h < farshore.flats.LOW_TIDE + 0.12)  # its channels and standing pools
-    water_col = np.array([24.0, 74.0, 104.0], dtype=np.float32)
-    rgb = np.where(in_pond[..., None], rgb * 0.55 + water_col * 0.45, rgb)
-
-    edge = np.zeros((size, size), dtype=bool)
-    vx = reg[:, 1:] != reg[:, :-1]
-    edge[:, 1:] |= vx
-    edge[:, :-1] |= vx
-    vy = reg[1:, :] != reg[:-1, :]
-    edge[1:, :] |= vy
-    edge[:-1, :] |= vy
-    edge[0, :] = True
-    edge[-1, :] = True
-    edge[:, 0] = True
-    edge[:, -1] = True
-    rgb = np.where(edge[..., None], base * 0.34 + col * 0.66, rgb)
-
-    rgba = np.empty((size, size, 4), dtype=np.uint8)
-    rgba[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
-    rgba[..., 3] = 255
-    return rgba
-
-
-def _build_farshore_region_texture(size: int = 384) -> Texture:
-    """Build the cached Far Shore Full Map region texture."""
-    rgba = _farshore_region_rgba(size=size)
-    ptex = PandaTexture("farshore_region_map_tex")
-    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
-    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
-    ptex.setWrapU(PandaTexture.WM_clamp)
-    ptex.setWrapV(PandaTexture.WM_clamp)
-    ptex.setMagfilter(PandaTexture.FT_linear)
-    ptex.setMinfilter(PandaTexture.FT_linear)
+    ptex.setMinfilter(PandaTexture.FT_linear_mipmap_linear)
     return Texture(ptex)
 
 

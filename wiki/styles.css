@@ -1093,7 +1093,9 @@ button.equip-item.clickable:hover {
 .world-map-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  max-width: 1128px;
+  margin: 0 auto;
+  aspect-ratio: 282 / 199;
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid rgba(245, 185, 99, 0.34);
@@ -1131,24 +1133,16 @@ button.equip-item.clickable:hover {
   fill-opacity: 0.26;
 }
 
+/* The names are painted on the map: these buttons lie over them for clicks, keyboard and screen readers. */
 .map-pin {
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 5;
-  padding: 3px 8px;
+  padding: 0;
+  border: 0;
   border-radius: 6px;
-  border: 1px solid rgba(245, 185, 99, 0.45);
-  background: rgba(15, 20, 32, 0.86);
-  color: #fff;
-  font: 700 clamp(0.62rem, 1.05vw, 0.8rem) "Fredoka", sans-serif;
-  white-space: nowrap;
+  background: transparent;
   cursor: pointer;
-}
-
-.map-pin:hover,
-.map-pin:focus-visible {
-  border-color: #ffc857;
-  z-index: 6;
 }
 
 .map-pin:focus-visible {
@@ -1197,19 +1191,16 @@ button.equip-item.clickable:hover {
   .world-map-view {
     padding: 14px 12px 6px;
   }
-  /* Names would overlap on a narrow map: show dots and let the terrain take the tap. */
-  .map-pin {
-    width: 10px;
-    height: 10px;
-    padding: 0;
-    border-radius: 50%;
-    background: #ffc857;
+  /* Keep the painted names readable on a phone: the map scrolls sideways instead of shrinking. */
+  .world-map-card {
+    overflow-x: auto;
+    padding: 14px 12px;
   }
-  .map-pin-label {
-    display: none;
+  .world-map-stage {
+    width: 760px;
   }
   .world-map-tooltip {
-    width: min(240px, 78%);
+    width: 240px;
     padding: 10px 12px;
   }
 }
