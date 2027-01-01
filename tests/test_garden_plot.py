@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 from assets.items.cooking_items import add_ingredient_to_inventory
+from assets.professions.cooking import ingredient_item_id
 from assets.professions.core import PlayerProfile
 from assets.professions.herbalism import HERB_CATALOG
 from core.currency import Currency
@@ -48,6 +49,19 @@ class TestGardenPlot(unittest.TestCase):
         ok, msg = plot.harvest(0, pack, profile, 0, 10.0 + need)
         self.assertTrue(ok, msg)
         self.assertIn(plantable_herbs(pack)[0][2], (2, 3))
+        self.assertTrue(plot.beds[0].empty)
+
+    def test_shiny_harvest_gives_one_shiny_herb(self) -> None:
+        plot, profile, pack = GardenPlot(), PlayerProfile(), self._pack()
+        plot.agree(0.0)
+        plot.plant(0, COMMON.id, pack, 10.0)
+        plot.beds[0].shiny_boost = 1.0  # certain shiny
+        ok, msg = plot.harvest(0, pack, profile, 0, 10.0 + GROW_HOURS["common"])
+        self.assertTrue(ok, msg)
+        self.assertIn("1 Shiny", msg)
+        counts = {s.item_id: s.quantity for s in pack.active_bag.slots if s is not None}
+        self.assertEqual(counts[ingredient_item_id(COMMON.id, shiny=True)], 1)
+        self.assertIn(counts[ingredient_item_id(COMMON.id)], (1, 2))
         self.assertTrue(plot.beds[0].empty)
 
     def test_rent_blocks_planting_but_not_harvest_and_never_stacks(self) -> None:

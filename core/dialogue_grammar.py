@@ -305,7 +305,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Ghosts and Echo Shades phase right through physical steel seventy percent of the time—bring a magic staff",
         "marsh frogs in Lantern Fen bolt for cover the moment a Red Salamander slithers near",
         "Old Halvar spotted massive Yeti tracks up by the northwest timberline on Alpine Peaks",
-        "depleted Sea Hags and Dread Skulls start swinging their staves in melee once their spell charges run dry",
         "fighting one Brown Bear under the Dark Forest oaks can pull a second bear straight into the fray",
         "friendly Dwarven Miners outside Echoing Caverns are always up for a trade or a hand of cards",
         "Lantern Turtles dozing on the Fen lily pads never bother a soul—Old Wick says they bring calm water",
@@ -525,7 +524,6 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
     ),
     "overworld_idle": (
         "watch out—heard #monster# are #rumor_action# near #dungeon#",
-        "word to the wise: #monster_quirk#",
         "#monster_quirk#",
         "if you're heading toward Crownwatch road, #faire_chatter#",
         "been saving up copper because #faire_chatter#",

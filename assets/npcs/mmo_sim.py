@@ -1058,9 +1058,7 @@ _PERSONALITY_LINES: dict[str, tuple[str, ...]] = {
         "yo have you seen how huge this world got?! #dungeon# next on my list!!",
         "let's gooo! heard #faire_chatter#—gotta check that out!",
     ),
-    "zen": (
-        "as Brother Aldric says, steady steps carry you safely past #dungeon#",
-    ),
+    "zen": (),
 }
 
 _FISH_WAIT_LINES = [
