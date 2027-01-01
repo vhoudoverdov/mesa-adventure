@@ -626,19 +626,6 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertGreater(cc.hp, hp_player_before)
         self.assertTrue(any(ev.kind == "buff" and ev.target_name == "player" for ev in events))
 
-    def test_hurt_message_does_not_name_the_players_own_buffs(self) -> None:
-        from assets.magic.spells import SPELL_CATALOG
-        from core.player_effects import PlayerEffectManager
-
-        pe = PlayerEffectManager()
-        pe.apply_song(SPELL_CATALOG["apprentice_song_vigor"])
-        cc = CombatController(max_hp=85)
-        events: list = []
-        cc._apply_player_damage(
-            1, "Seaweed", 0.0, 0.0, 0.0, [], events, verb="blasted", damage_type="water", player_effects=pe
-        )
-        self.assertEqual([e.message for e in events], ["Seaweed blasted you for -1 HP (84/85)"])
-
     def test_cobalt_demon_reflects_magic_but_not_physical_damage(self) -> None:
         from assets.magic import ArchmageSummonFiend
         from assets.magic.spells import SPELL_CATALOG

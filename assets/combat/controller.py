@@ -3161,6 +3161,7 @@ class CombatController:
                 )
             )
         else:
+            ward_note = f" [{ward_name}]" if ward_name else ""
             events.append(
                 CombatEvent(
                     kind="player_hurt",
@@ -3170,7 +3171,7 @@ class CombatController:
                     y=py + 1.5,
                     z=pz,
                     target_name=attacker_name,
-                    message=f"{attacker_name} {verb} you for -{dmg_in} HP ({self.hp}/{self.max_hp})",
+                    message=f"{attacker_name} {verb} you for -{dmg_in} HP{ward_note} ({self.hp}/{self.max_hp})",
                 )
             )
 
