@@ -227,8 +227,8 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             # Fast travel is blocked deep underground in Sunken Undercroft and Desecrated Fane!
             self.assertIsNotNone(game.fast_travel_blocked_reason())
             self.assertIsNotNone(game.portal_blocked_reason())  # Wizard's Portal has no gate override (yet)
-            game.toggle_fast_travel()
-            self.assertFalse(game.show_fast_travel)
+            game.fast_travel("mesa")
+            self.assertEqual(game.current_zone, "bell_shrine")
             # Enter Desecrated Fane directly at its Sanctum from Sunken Undercroft, verify fast travel blocked & return
             fane_dng = game._get_dungeon("desecrated_fane")
             fane_sanctum = next((rm.room_id for rm in fane_dng.rooms if rm.archetype == "sun_sanctum"), 0)

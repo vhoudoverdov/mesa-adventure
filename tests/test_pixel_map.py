@@ -91,6 +91,17 @@ class TestPixelMap(unittest.TestCase):
             self.assertLessEqual(plate, pm.FORT_W * pm.SCALE, site.name)
         self.assertLessEqual(pm.FLAG_LEFT, {s.site_id for s in OUTPOST_SITES})
 
+    def test_region_biome_at_art_resolves_land_and_ignores_outer_sea(self) -> None:
+        frame = self.over.frame
+        for bid, (_text, x, z) in pm.OVERWORLD_LABELS.items():
+            ax, ay = frame.to_art(x, z)
+            self.assertEqual(pm.region_biome_at_art(self.over, ax, ay), bid)
+        # Corners and out-of-bounds pixels lie in the outer sea / border frame
+        self.assertIsNone(pm.region_biome_at_art(self.over, 0.0, 0.0))
+        self.assertIsNone(pm.region_biome_at_art(self.over, pm.ART_W - 1.0, pm.ART_H - 1.0))
+        self.assertIsNone(pm.region_biome_at_art(self.over, -5.0, 50.0))
+        self.assertIsNone(pm.region_biome_at_art(self.over, pm.ART_W + 5.0, 50.0))
+
 
 if __name__ == "__main__":
     unittest.main()
