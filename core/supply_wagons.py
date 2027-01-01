@@ -1,8 +1,8 @@
-"""Supply wagons: chartered forts send spare goods to each other or sell them at Crownwatch market.
+"""Supply wagons: chartered forts send spare goods to each other, to Crownwatch Castle, or sell them at its market.
 
 A fort with a supply line (`FortHolding.line`) sets aside the crew's share that is not going into works. Every
 `WAGON_LOAD` goods fill a wagon, which takes a few in-game hours to arrive. Goods sent to another fort go into its
-building site first and its stores second; goods sent to market pay into the sending fort's treasury.
+building site first and its stores second; goods sent to the castle build its wings (`core/crown_seat.py`); goods sent to market pay into the sending fort's treasury.
 
 Raiders may stop a wagon on the road (`ambush_risk`: the realm frontline, raider strongholds beside the road and their
 Hound Kennels raise it; Road Outriders at either end and the Royal Road lower it). A stopped wagon waits
@@ -23,6 +23,12 @@ from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, Outpo
 MARKET_ID: str = "market"
 MARKET_NAME: str = "Crownwatch market"
 MARKET_POS: tuple[float, float] = (128.0, 168.0)      # the open ground on the village's south side
+CASTLE_ID: str = "castle"
+CASTLE_NAME: str = "Crownwatch Castle"
+CASTLE_POS: tuple[float, float] = (145.5, 200.0)      # at the foot of the causeway
+TOWN_STOPS: dict[str, tuple[str, tuple[float, float]]] = {
+    MARKET_ID: (MARKET_NAME, MARKET_POS), CASTLE_ID: (CASTLE_NAME, CASTLE_POS),
+}
 MARKET_COPPER_PER_GOOD: float = 7.0                   # times the good's live market index
 
 WAGON_LOAD: int = 8
@@ -47,22 +53,22 @@ def _roll(text: str) -> float:
 
 def stop_pos(stop_id: str) -> tuple[float, float]:
     """World `(x, z)` where wagons load or unload."""
-    if stop_id == MARKET_ID:
-        return MARKET_POS
+    if stop_id in TOWN_STOPS:
+        return TOWN_STOPS[stop_id][1]
     site = OUTPOST_SITE_BY_ID[stop_id]
     return site.x, site.z
 
 
 def stop_name(stop_id: str) -> str:
-    if stop_id == MARKET_ID:
-        return MARKET_NAME
+    if stop_id in TOWN_STOPS:
+        return TOWN_STOPS[stop_id][0]
     site = OUTPOST_SITE_BY_ID.get(stop_id)
     return site.name if site is not None else ""
 
 
 def can_link(origin: str, dest: str) -> bool:
-    """A line runs from a fort to the market or to another fort."""
-    return origin in OUTPOST_SITE_BY_ID and origin != dest and (dest == MARKET_ID or dest in OUTPOST_SITE_BY_ID)
+    """A line runs from a fort to the market, the castle or another fort."""
+    return origin in OUTPOST_SITE_BY_ID and origin != dest and (dest in TOWN_STOPS or dest in OUTPOST_SITE_BY_ID)
 
 
 def trip_hours(origin: str, dest: str) -> float:

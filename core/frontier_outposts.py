@@ -12,7 +12,8 @@ when the player rides up. A raid on a fort the player has chartered can also be 
 and saved with it, so a battle cut short by quitting is finished by the AI from where it stood.
 
 Hired crews raise buildings and Great Works, raider strongholds raise their own (`core/fort_works.py`), and forts send
-goods along the roads on supply wagons (`core/supply_wagons.py`); all of it is stepped here once an hour.
+goods along the roads on supply wagons (`core/supply_wagons.py`). The forts also build, staff and endanger Crownwatch
+Castle (`core/crown_seat.py`, `self.crown`); all of it is stepped here once an hour.
 
 All deterministic rolls use `zlib.crc32` (never `hash()`). Persisted under `"frontier_outposts"`.
 """
@@ -80,9 +81,11 @@ from core.fort_works import (
     RaiderWorks,
     phase_for,
 )
+from core.crown_seat import CrownSeat
 from core.guilds import GUILD_BY_ID, GUILD_SPECS
 from core.supply_wagons import (
     AMBUSH_HOURS,
+    CASTLE_ID,
     MARKET_COPPER_PER_GOOD,
     MARKET_ID,
     WAGON_LOAD,
@@ -458,6 +461,8 @@ class FrontierOutpostsSim:
         self.holdings: FortHoldings = FortHoldings()
         self.wagons: SupplyWagons = SupplyWagons()
         self.wagons_held: set[int] = set()   # serials being fought over in front of the player (never saved)
+        self.crown: CrownSeat = CrownSeat(self._seed)     # what the forts build at Crownwatch Castle
+        self._tension_args: tuple[dict[str, float], dict[str, float], dict[str, bool]] = ({}, {}, {})   # last hour's
         self.grand_sieges_won: int = 0
         self.grand_siege_cooldown_h: float = 0.0
 
@@ -1042,7 +1047,10 @@ class FrontierOutpostsSim:
         origin_site = OUTPOST_SITE_BY_ID[origin_site_id]
         target_site = OUTPOST_SITE_BY_ID[target_site_id]
         squad = self._pick_skirmish_squad(origin_site, frozenset())
-        n_heroes = 2 if h.count("captain") > 0 else 1
+        heroes = squad[:2 if h.count("captain") > 0 else 1]
+        guest = self.crown.feast_guest(self, heroes)
+        if guest:
+            heroes += (guest,)
         # Hostile mirror: unsabotaged Raider Gauntlet reinforces defenders (+15%); biome projection shapes roster.
         scale = 1.15 if self.hostile_corridor_neighbors(target_site_id) else 1.0
         if tst.raider_has("ditch"):
@@ -1056,7 +1064,7 @@ class FrontierOutpostsSim:
         seed = _crc(f"assault|{self._seed}|{origin_site_id}|{target_site_id}|{tst.occupation_serial}|{tst.siege_serial}")
         return assault_battle(
             origin_site_id, target_site_id, target_tier=tst.tier, troops=dict(h.troops),
-            strengths={u: h.strengths(u) for u in h.troops}, heroes=squad[:n_heroes], seed=seed,
+            strengths={u: h.strengths(u) for u in h.troops}, heroes=heroes, seed=seed,
             veterancies={u: h.veterancies(u) for u in h.troops}, specialization=h.specialization,
             sabotaged=tst.sabotaged, raider_scale=scale, extra_species=extra_species,
         )
@@ -1232,6 +1240,7 @@ class FrontierOutpostsSim:
                     self._remember(f"{who} fought off the raiders and retook {site.name}")
                 return line, 2
             st.sync_prosperity()
+            self.crown.note_defence(sk.explorer_handles)
             gname = GUILD_BY_ID[st.sponsor_guild].name if st.sponsor_guild in GUILD_BY_ID else "the frontier scouts"
             line = f"Defenders ({who}) repelled a raider assault at {site.name}, keeping {gname}'s {prev_title} standing!"
             self._remember(f"{who} held {site.name} against a raider attack")
@@ -1467,8 +1476,8 @@ class FrontierOutpostsSim:
         return rich_good(OUTPOST_SITE_BY_ID[site_id].primary_biome)
 
     def line_options(self, site_id: str) -> list[str]:
-        """Where `site_id` can send wagons: nowhere, the market, or the player's other forts on the same shore."""
-        return [""] + [d for d in (MARKET_ID, *self.holdings.forts) if can_link(site_id, d)]
+        """Where `site_id` can send wagons: nowhere, the market, the castle, or the player's other forts on the same shore."""
+        return [""] + [d for d in (MARKET_ID, CASTLE_ID, *self.holdings.forts) if can_link(site_id, d)]
 
     def cycle_line(self, site_id: str) -> tuple[bool, str]:
         h = self.holdings.get(site_id)
@@ -1535,7 +1544,14 @@ class FrontierOutpostsSim:
                 self._unload_wagon(w, home, market)
 
     def _unload_wagon(self, w: SupplyWagon, home: Any | None, market: Any | None) -> None:
+        if w.dest == CASTLE_ID:
+            self.crown.receive(self, w.goods)
+            self.crown.stock_stall(self, w.goods)
+            if home is not None:
+                home.note(f"{w.cargo:g} goods reached the castle.")
+            return
         if w.dest == MARKET_ID:
+            self.crown.stock_stall(self, w.goods)
             if home is None:
                 return
             pay = 0
@@ -2084,6 +2100,8 @@ class FrontierOutpostsSim:
                 st.sync_prosperity()
 
         self._step_wagons(market)
+        self.crown.step_hour(self)
+        self._tension_args = (site_push, site_infest, site_storm)
 
         # 5. Spaced-out Realm Flashpoint Director (`10-18h` between new skirmishes; <= 1 active unless Blood Moon)
         self.next_flashpoint_h = max(0.0, self.next_flashpoint_h - 1.0)
@@ -2285,34 +2303,7 @@ class FrontierOutpostsSim:
         if not eligible:
             return None
 
-        # Score each eligible crossroads by tension so flashpoints naturally hit contested borders
-        def _tension(s: OutpostSiteSpec) -> float:
-            st = self.states[s.site_id]
-            base = 1.0 + ((_crc(f"ten|{self._seed}|{self.flashpoint_serial}|{s.site_id}") % 100) / 100.0) * 0.45
-            if st.stage in FRIENDLY_OUTPOST_STAGES:
-                # Favor raider assaults at night, in storms, or when explorers are overextended
-                if is_night:
-                    base += 0.55
-                if site_storm.get(s.site_id):
-                    base += 0.45
-                base += site_infest.get(s.site_id, 0.0) * 0.40
-                if friendly_count >= 4:
-                    is_citadel = self.holdings.is_chartered(s.site_id) and st.tier >= 4
-                    base += 0.30 if is_citadel else 0.65
-                elif friendly_count <= 2:
-                    base -= 0.45
-            else:
-                # Favor explorer pushes by day or when raiders hold most of the frontier
-                if not is_night:
-                    base += 0.55
-                base += site_push.get(s.site_id, 0.5) * 0.40
-                if friendly_count <= 2:
-                    base += 0.70
-                elif friendly_count >= 4:
-                    base -= 0.40
-            return base
-
-        chosen = max(eligible, key=_tension)
+        chosen = max(eligible, key=lambda s: self._tension(s, is_night, friendly_count, site_push, site_infest, site_storm))
         st = self.states[chosen.site_id]
         squad = self._pick_skirmish_squad(chosen, busy_handles)
         if not squad:
@@ -2335,6 +2326,47 @@ class FrontierOutpostsSim:
             line = f"Frontier push at {chosen.name}: {who} are clashing with raiders to reclaim the crossroads!"
             self._remember(f"{who} are fighting raiders right now to retake {chosen.name}")
         return (chosen.primary_biome, line, 1)
+
+    def _tension(self, s: OutpostSiteSpec, is_night: bool, friendly_count: int, site_push: dict[str, float],
+                 site_infest: dict[str, float], site_storm: dict[str, bool]) -> float:
+        """How ripe a crossroads is for the next flashpoint, so that they hit contested borders."""
+        st = self.states[s.site_id]
+        base = 1.0 + ((_crc(f"ten|{self._seed}|{self.flashpoint_serial}|{s.site_id}") % 100) / 100.0) * 0.45
+        if st.stage in FRIENDLY_OUTPOST_STAGES:
+            # Favor raider assaults at night, in storms, or when explorers are overextended
+            if is_night:
+                base += 0.55
+            if site_storm.get(s.site_id):
+                base += 0.45
+            base += site_infest.get(s.site_id, 0.0) * 0.40
+            if friendly_count >= 4:
+                is_citadel = self.holdings.is_chartered(s.site_id) and st.tier >= 4
+                base += 0.30 if is_citadel else 0.65
+            elif friendly_count <= 2:
+                base -= 0.45
+        else:
+            # Favor explorer pushes by day or when raiders hold most of the frontier
+            if not is_night:
+                base += 0.55
+            base += site_push.get(s.site_id, 0.5) * 0.40
+            if friendly_count <= 2:
+                base += 0.70
+            elif friendly_count >= 4:
+                base -= 0.40
+        return base
+
+    def raid_forecast(self, *, hour: float | None = None) -> tuple[str, int] | None:
+        """`(site_id, hours)` of the friendly fort most likely to be raided next, as the castle's rangers judge it."""
+        wait = self.next_flashpoint_h
+        ready = [s for s in OUTPOST_SITES if self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES
+                 and self.states[s.site_id].skirmish is None and self.states[s.site_id].skirmish_cooldown_h <= wait]
+        if not ready:
+            return None
+        then = None if hour is None else (float(hour) + wait) % 24.0
+        night = then is not None and (then >= 19.0 or then < 5.5)
+        friendly = sum(st.stage in FRIENDLY_OUTPOST_STAGES for st in self.states.values())
+        best = max(ready, key=lambda s: self._tension(s, night, friendly, *self._tension_args))
+        return best.site_id, max(1, int(round(wait)))
 
     def _pick_skirmish_squad(self, site: OutpostSiteSpec, busy_handles: frozenset[str]) -> tuple[str, ...]:
         """Select 2-3 free named wanderers (preferring local corridor handles with mixed combat roles)."""
@@ -2458,6 +2490,7 @@ class FrontierOutpostsSim:
             "sites": {sid: st.to_dict() for sid, st in self.states.items()},
             "rumors": list(self._recent_rumors[-8:]),
             "gar": self.holdings.to_dict(),
+            "crown": self.crown.to_dict(),
         }
         if self.grand_sieges_won > 0:
             out["gsw"] = int(self.grand_sieges_won)
@@ -2476,6 +2509,8 @@ class FrontierOutpostsSim:
         self.holdings = FortHoldings()
         self.wagons = SupplyWagons()
         self.wagons_held = set()
+        self.crown = CrownSeat(self._seed)
+        self._tension_args = ({}, {}, {})
         self.grand_sieges_won = 0
         self.grand_siege_cooldown_h = 0.0
         if not isinstance(data, dict):
@@ -2500,6 +2535,7 @@ class FrontierOutpostsSim:
             self._recent_rumors = [str(x) for x in raw_r][-8:]
         self.holdings.load_dict(data.get("gar"), valid_sites=frozenset(OUTPOST_SITE_BY_ID))
         self.wagons.load_dict(data.get("wag"))
+        self.crown = CrownSeat.from_dict(data.get("crown"), self._seed)
         for sid, st in self.states.items():             # remind the Warden of a raid that was under way when saved
             if st.skirmish is not None and self.can_command(sid):
                 self.holdings.raid_alert(sid, OUTPOST_SITE_BY_ID[sid].name, st.skirmish.hours_left)

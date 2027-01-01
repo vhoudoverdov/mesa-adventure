@@ -587,13 +587,23 @@ def wagon_sprite(ambushed: bool) -> Image.Image:
     return Image.fromarray(art).resize((7 * SCALE, 5 * SCALE), Image.NEAREST)
 
 
+def warhost_sprite() -> Image.Image:
+    """The raider warhost marching on Crownwatch Castle: a red war banner over two ranks of spears."""
+    rows = ("..okRRRR.", "..okRRrr.", "..okRr...", "o.oko.o.o", "sosososos", "oRoRoRoRo", "rrrrrrrrr", "k.k.k.k.k")
+    art = np.zeros((8, 9, 4), np.uint8)
+    pal = dict(_BASE_PALETTE)
+    pal.update(R=(224, 62, 48), r=(150, 34, 34), s=(206, 206, 214))
+    _stamp(art, rows, 4.5, 7, pal)
+    return Image.fromarray(art).resize((9 * SCALE, 8 * SCALE), Image.NEAREST)
+
+
 def supply_roads(world: Any) -> list[list[tuple[float, float]]]:
-    """The routes supply wagons drive between the forts and the market (shared with the wagon sim's cache)."""
+    """The routes supply wagons drive between the forts, the market and the castle (shared with the wagon sim's cache)."""
     from core.frontier_outposts_site import OUTPOST_SITES
-    from core.supply_wagons import MARKET_ID
+    from core.supply_wagons import CASTLE_ID, MARKET_ID
     from core.wagon_routes import route
 
-    return [list(route(world, site.site_id, MARKET_ID)[0]) for site in OUTPOST_SITES]
+    return [list(route(world, site.site_id, MARKET_ID)[0]) for site in OUTPOST_SITES] + [list(route(world, MARKET_ID, CASTLE_ID)[0])]
 
 
 def paint_overworld(world: Any) -> Image.Image:

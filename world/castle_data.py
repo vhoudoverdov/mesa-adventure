@@ -14,6 +14,9 @@ the isometric camera never looks through a ceiling, and the walkable space is si
 axis-aligned `WalkRect`s (flat floors or ramps). Collision projects the player back onto that union,
 then pushes out of furniture AABBs and NPC bodies.
 
+What the frontier forts have built here (`core/crown_seat.py`) comes on top: `apply_seat` adds the wings' furniture,
+keepers and envoys and shuts a looted stall. The scene is built from the same state, so call it before building one.
+
 Performance: this module is pure data (built eagerly, ~zero cost). The 3D `CastleScene` is created
 lazily by `ZoneSpec.scene_factory` on entry and destroyed on exit.
 """
@@ -25,6 +28,7 @@ from dataclasses import dataclass
 from assets.npcs.townsfolk import TownsfolkNPC
 from core.currency import COPPER_PER_SILVER, Currency
 from core.economy import NPC_PURSE_SCALE
+from world.castle_wings import GARDEN_DOOR, standing, wing_npcs, wing_obstacles
 
 # --- Floor levels -----------------------------------------------------------------------------------------
 MAIN_Y: float = 0.0
@@ -346,13 +350,26 @@ class CastleWorldData:
     def __init__(self) -> None:
         self.name: str = "Crownwatch Castle"
         self.exit_pos: tuple[float, float] = CASTLE_EXIT_POS
-        self.npcs: list[TownsfolkNPC] = make_castle_npcs()
+        self.residents: list[TownsfolkNPC] = make_castle_npcs()
+        self.npcs: list[TownsfolkNPC] = list(self.residents)
         self.walk_rects: tuple[WalkRect, ...] = WALK_RECTS
+        self.obstacles: tuple[tuple[float, float, float, float, float], ...] = OBSTACLES
+        self.wings: dict[str, str] = {}                              # wing_id -> state (`CrownSeat.state_of`)
+        self.envoys: dict[str, tuple[int, int, int]] = {}            # site_id -> colour of its standard
+
+    def apply_seat(self, wings: dict[str, str], envoys: dict[str, tuple[str, tuple[int, int, int]]], shut_merchant: str = "") -> None:
+        """Furnish the castle for the wings' states and the envoys present (`envoys`: site_id -> (fort name, colour))."""
+        self.wings = dict(wings)
+        self.envoys = {sid: rgb for sid, (_name, rgb) in envoys.items()}
+        self.obstacles = OBSTACLES + tuple(wing_obstacles(wings))
+        self.npcs = [n for n in self.residents if n.npc_id != shut_merchant]
+        self.npcs += wing_npcs(wings, {sid: name for sid, (name, _rgb) in envoys.items()})
 
     # ---- queries -------------------------------------------------------------------------------------------
     @property
     def merchants(self) -> list[TownsfolkNPC]:
-        return [n for n in self.npcs if n.shop_id]
+        """Every stallkeeper of the castle, also one whose stall is shut for now."""
+        return [n for n in self.residents if n.shop_id]
 
     def walk_rect_at(self, x: float, z: float) -> WalkRect | None:
         """First walk patch containing (x, z); stair patches win so ramp heights stay continuous."""
@@ -371,8 +388,10 @@ class CastleWorldData:
         return r.region if r is not None else "hall"
 
     def light_profile(self, x: float, z: float) -> str:
-        """`"dark"` deep in the Undercroft, `"warm"` in the tavern/market, else `"stone"`."""
+        """`"dark"` deep in the Undercroft, `"warm"` in the tavern/market, else `"stone"`. Working masons light their end."""
         reg = self.region_at(x, z)
+        if reg == "undercroft" and z > 1.0 and self.wings.get("masons") == "working":
+            return "stone"
         if reg in ("undercroft", "undercroft_stair"):
             return "dark"
         if reg in ("tavern", "market", "tavern_stair", "market_stair"):
@@ -411,7 +430,7 @@ class CastleWorldData:
             y = self.sample_ground(x, z)[0]
         x, z = self._project_walkable(x, z, r)
 
-        for (mnx, mxx, mnz, mxz, fy) in OBSTACLES:
+        for (mnx, mxx, mnz, mxz, fy) in self.obstacles:
             if y < fy - 0.8 or y > fy + 3.2:
                 continue
             nx = max(mnx, min(mxx, x))
@@ -476,6 +495,10 @@ class CastleWorldData:
 
     def is_near_sealed_door(self, px: float, pz: float, radius: float = 2.6) -> bool:
         return math.hypot(px - SEALED_DOOR_POS[0], pz - SEALED_DOOR_POS[1]) <= radius
+
+    def is_near_garden_door(self, px: float, pz: float, radius: float = 1.7) -> bool:
+        """By the postern to the Royal Garden, once the garden is open."""
+        return standing(self.wings.get("garden", "none")) and math.hypot(px - GARDEN_DOOR[0], pz - GARDEN_DOOR[1]) <= radius
 
     def is_near_throne(self, px: float, pz: float, radius: float = 2.6) -> bool:
         return math.hypot(px - THRONE_POS[0], pz - THRONE_POS[1]) <= radius

@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, WALL_SOUTH_Z, local_to_world
-from core.supply_wagons import SupplyWagon, stop_pos
+from core.supply_wagons import CASTLE_ID, MARKET_ID, SupplyWagon, stop_pos
 
 Point = tuple[float, float]
 
@@ -23,7 +23,7 @@ _ROUTES: dict[tuple[int, str, str], tuple[list[Point], list[float]]] = {}
 
 
 def stop_door(stop_id: str) -> Point:
-    """Where a wagon loads: outside a fort's front gate, or at the market."""
+    """Where a wagon loads: outside a fort's front gate, at the market or before the castle."""
     site = OUTPOST_SITE_BY_ID.get(stop_id)
     return stop_pos(stop_id) if site is None else local_to_world(site, 0.0, WALL_SOUTH_Z - 3.4)
 
@@ -90,7 +90,12 @@ def route(world: Any, origin: str, dest: str) -> tuple[list[Point], list[float]]
     got = _ROUTES.get(key)
     if got is None:
         back = _ROUTES.get((id(world), dest, origin))
-        pts = back[0][::-1] if back else _search(world, stop_door(origin), stop_door(dest), (origin, dest))
+        if back:
+            pts = back[0][::-1]
+        elif dest == CASTLE_ID and origin != MARKET_ID:       # the castle road is the market road and a little further
+            pts = route(world, origin, MARKET_ID)[0] + route(world, MARKET_ID, CASTLE_ID)[0][1:]
+        else:
+            pts = _search(world, stop_door(origin), stop_door(dest), (origin, dest))
         run = [0.0]
         for p, q in zip(pts, pts[1:]):
             run.append(run[-1] + math.dist(p, q))

@@ -103,6 +103,7 @@ from core.black_market import (
 from ui.auction_house_ui import AuctionHouseUI
 from ui.fort_command_ui import FortCommandUI
 from ui.war_table_ui import WarTableUI
+from ui.castle_court_ui import CastleCourtUI
 from ui.holdings_ledger_ui import HoldingsLedgerUI
 from ui.history_book_ui import HistoryBookUI
 from core.action_bar import SLOT_KEYS, SPELL, spell_key
@@ -179,6 +180,7 @@ from world.bell_shrine_data import (
     BellShrineWorldData,
 )
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
+from world.castle_garden import in_garden_footprint
 from world.castle_data import CASTLE_ENTRY_SPAWN, CATACOMBS_RETURN_SPAWN, CastleWorldData
 from core.cinder_life import CinderLife
 from world.cinder_city_data import CITY_ENTRY_SPAWN, CinderCityWorldData
@@ -203,6 +205,7 @@ if TYPE_CHECKING:
     from world.tavern_darts_visuals import TavernDartsVisuals
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
+    CASTLE_EXTERIOR_CENTER,
     CAVERNS_RETURN_SPAWN,
     CHAPEL_RETURN_SPAWN,
     FAST_TRAVEL_SPOTS,
@@ -474,6 +477,7 @@ class MesaUrsinaApp:
         self._war_table_serial: int = 0
         self._raid_site: str = ""  # chartered fort whose raid is on the War Table right now
         self.holdings_ui = HoldingsLedgerUI(on_action=self._on_holdings_action)
+        self.castle_court_ui = CastleCourtUI(on_action=self._on_castle_action)
         self._holdings_editable: tuple[str, ...] = ()
         self._holdings_event_timer: float = 0.0
         self.inventory_ui.on_open_chronicle = self._open_chronicle_from_inventory
@@ -756,6 +760,7 @@ class MesaUrsinaApp:
         self.modals.register("fort_command", self.fort_command_ui, close_on_zone_change=True)
         self.modals.register("war_table", self.war_table_ui, close_on_zone_change=True)
         self.modals.register("holdings_ledger", self.holdings_ui, close_on_zone_change=True)
+        self.modals.register("castle_court", self.castle_court_ui, close_on_zone_change=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True, is_item_window=True)
@@ -1077,6 +1082,7 @@ class MesaUrsinaApp:
     def _build_castle_scene(self) -> CastleScene:
         from world.castle_scene import CastleScene
 
+        self._apply_castle_seat()
         return CastleScene(self.castle_data)
 
     def _build_cinder_city_scene(self) -> CinderCityScene:
@@ -2961,6 +2967,13 @@ class MesaUrsinaApp:
             parts = m.id.split("~")
             if len(parts) >= 4 and parts[1] == "wg":  # raiders round a stopped supply wagon (`_update_supply_wagons`)
                 if int(parts[2]) in fo.wagons_held:
+                    keep.append(m)
+                else:
+                    m.removed = True
+                continue
+            if len(parts) >= 4 and parts[1] == "wh":  # the vanguard of a warhost (`_update_warhost`)
+                march = fo.crown.march
+                if march is not None and march.held and str(march.serial) == parts[2]:
                     keep.append(m)
                 else:
                     m.removed = True
@@ -6185,6 +6198,33 @@ class MesaUrsinaApp:
         snap = fo.visual_snapshot()
         self.world_data.set_frontier_outposts(snap)
         self.world_scene.sync_frontier_outposts(snap)
+        self._sync_castle_growth()
+
+    def _castle_banner_rgb(self, guild_id: str) -> tuple[int, int, int]:
+        from core.guilds import GUILD_BY_ID
+
+        return tuple(GUILD_BY_ID[guild_id].rgb) if guild_id in GUILD_BY_ID else (196, 168, 112)
+
+    def _sync_castle_growth(self) -> None:
+        """Show what the forts have added to the outside of Crownwatch Castle (`core/crown_seat.py`)."""
+        fo = self.profile.emergence.frontier_outposts
+        wings, walls, raising, friends, beacon, _shut, siege = fo.crown.visual_key(fo)
+        growth = (walls, raising, tuple((sid, self._castle_banner_rgb(guild)) for sid, guild, _here in friends), beacon, siege)
+        player = getattr(self, "player", None)               # not there yet on the first call
+        inside = player is not None and self.current_zone == "overworld" and in_garden_footprint(player.x, player.z, *CASTLE_EXTERIOR_CENTER)
+        # never shut the garden on a player who is standing in it
+        garden_open = dict(wings)["garden"] in ("working", "dark") or (inside and self.world_data.royal_garden_open)
+        self.world_data.set_castle(growth, garden_open)
+        self.world_scene.castle_growth.sync(growth)
+
+    def _apply_castle_seat(self) -> None:
+        """Furnish the castle's interior for the wings and envoys of this hour. Runs right before its scene is built."""
+        from core.crown_seat import site_name
+
+        fo = self.profile.emergence.frontier_outposts
+        wings, _walls, _raising, friends, _beacon, shut, _siege = fo.crown.visual_key(fo)
+        envoys = {sid: (site_name(sid), self._castle_banner_rgb(guild)) for sid, guild, here in friends if here}
+        self.castle_data.apply_seat(dict(wings), envoys, shut)
 
     def _handle_frontier_outpost_prop(self, site_id: str) -> None:
         """Handle `[F]` on a Frontier Outpost charter post: sabotage a hostile camp, or open the Fort Command window
@@ -6935,6 +6975,158 @@ class MesaUrsinaApp:
         self.persist()
         self._refresh_holdings_ledger(msg)
 
+    # --- The throne room: wings, envoys and the castle's defence (`core/crown_seat.py`, `ui/castle_court_ui.py`) ---
+    def _castle_court_view(self) -> dict:
+        from core.crown_view import court_view
+
+        em = self.profile.emergence
+        return court_view(em.frontier_outposts, purse=int(self.profile.currency.total_copper), market=em.market, hour=self.time_of_day)
+
+    def _open_castle_court(self, tab: str = "") -> None:
+        self.castle_court_ui.open(self._castle_court_view(), tab)
+
+    def _refresh_castle_court(self, message: str | None = None) -> None:
+        if not self.castle_court_ui.is_open:
+            return
+        self.castle_court_ui.refresh(self._castle_court_view())
+        if message is not None:
+            self.castle_court_ui.set_message(message)
+
+    def _on_castle_action(self, kind: str, arg: str) -> None:
+        """Buttons in the throne room window."""
+        em = self.profile.emergence
+        fo = em.frontier_outposts
+        crown = fo.crown
+        if kind == "command":
+            self._open_castle_defence()
+            return
+        if kind == "build":
+            _ok, msg = crown.set_project(fo, arg)
+        elif kind == "grant":
+            _ok, msg = crown.grant(fo, arg)
+        elif kind == "buy":
+            _ok, msg = crown.buy_stall(fo, arg, self.profile.currency, em.market)
+            self.inventory_ui.refresh_currency()
+        elif kind == "admit":
+            site_id, _sep, unit_id = arg.partition("|")
+            _ok, msg = crown.admit(fo, site_id, unit_id)
+        elif kind == "relief":
+            _ok, msg = crown.send_relief(fo, arg)
+        else:
+            return
+        self._sync_frontier_outposts()
+        self.persist()
+        self._refresh_castle_court(msg)
+
+    def _open_castle_defence(self) -> None:
+        """Offer command of the battle at the castle gates (`CrownSeat.begin_command`)."""
+        from ui.war_table_ui import RaidSetup
+
+        fo = self.profile.emergence.frontier_outposts
+        crown = fo.crown
+        if self.war_table_ui.is_open or not crown.can_command():
+            return
+        march = crown.march
+        battle = crown.build_battle(fo)
+        ours = [u for u in battle.units if u.side == "garrison"]
+        relief = sum(u.source == "relief" for u in ours)
+        stakes = [
+            f"Your side: {len(ours) - relief} regiments and explorers of the castle, {relief} from your forts.",
+            f"Raiders: {len(battle.units) - len(ours)} regiments.",
+            "Win: every wing stands and the raiders' stronghold is left weakened.",
+            "Lose: two wings burn, the walls lose a level and a market stall shuts for days.",
+            "Relief regiments go home afterwards with the strength they have left.",
+            "Once you take command, the result stands.",
+        ]
+
+        def _begin() -> bool:
+            if not crown.begin_command(battle):
+                return False
+            self.persist()
+            return True
+
+        def _dismiss() -> None:
+            if march.battle is None:
+                march.live = False
+
+        march.live = True  # the raiders wait while the player decides
+        self.castle_court_ui.close()
+        self._war_table_site, self._raid_site = "", ""
+        self.war_table_ui.open_raid(RaidSetup(
+            battle, stakes, begin=_begin, settle=self._settle_castle_defence, checkpoint=self.persist, dismiss=_dismiss, castle=True,
+        ))
+
+    def _settle_castle_defence(self) -> list[str]:
+        """Apply the battle the player commanded and pay for a victory. Returns lines for the result screen."""
+        from core.crown_seat import SIEGE_BOUNTY
+
+        em = self.profile.emergence
+        report = em.frontier_outposts.crown.settle(em.frontier_outposts)
+        if report is None:
+            return []
+        em.rumors.post(report.line, origin_biome="crownwatch")
+        notes = list(report.notes)
+        if report.won:
+            copper, xp, deeds, standing = SIEGE_BOUNTY
+            self.profile.currency.add(copper)
+            self._award_experience(xp, persist=False)
+            em.guilds.note_player_deed(deeds)
+            em.factions.adjust("crownwatch", standing, reason="held Crownwatch Castle")
+            self.inventory_ui.refresh_currency()
+            notes.insert(0, f"The King's reward: {format_copper(copper)} and {xp} XP.")
+        self._interaction_frame_cache = None
+        self._sync_frontier_outposts()
+        self.persist()
+        return notes
+
+    def _update_warhost(self) -> None:
+        """The vanguard of a warhost marching on the castle, met on the road. Beating it weakens the warhost."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core import blood_moon as bm
+        from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SPAWN_ID_PREFIX
+        from core.wagon_routes import wagon_xz
+
+        fo = self.profile.emergence.frontier_outposts
+        march = fo.crown.march
+        if march is None:
+            return
+        if self.current_zone != "overworld" or march.at_gates or march.vanguard_beaten:
+            march.held = False  # `_update_frontier_outposts` clears its raiders away
+            return
+        x, z, _facing = wagon_xz(self.world_data, march, march.hour_fraction(fo.hour_fraction))
+        dist = math.hypot(x - self.player.x, z - self.player.z)
+        monsters = self.world_data.monsters
+        prefix = f"{OUTPOST_SPAWN_ID_PREFIX}wh~{march.serial}~"
+        if march.held:
+            if any(m.alive and not m.removed for m in monsters if m.id.startswith(prefix)):
+                march.held = dist <= 110.0
+                return
+            line = fo.crown.beat_vanguard(fo)
+            if line:
+                self.world_history.record(line, category="world", importance=2)
+                self.set_toast(line, 4.0)
+                self.persist()
+        elif dist <= 60.0:
+            site = OUTPOST_SITE_BY_ID[march.origin]
+            band = bm.local_level_band(monsters, x, z)
+            for idx in range(6):
+                ang = math.tau * idx / 6.0 + 0.4
+                sx, sz = self.world_data.resolve_collisions(x + math.sin(ang) * 4.2, z + math.cos(ang) * 4.2, player_radius=0.65)
+                mid = f"{prefix}{idx}"
+                try:
+                    rm = spawn_monster(
+                        site.raider_species[idx % len(site.raider_species)], mid, sx, sz,
+                        y=float(self.world_data.sample_ground(sx, sz)[0]), temperament="aggressive",
+                        facing_deg=math.degrees(math.atan2(self.player.x - sx, self.player.z - sz)),
+                        seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF, level=bm.pick_level(band, 0.40 + 0.10 * idx),
+                    )
+                except (KeyError, ValueError):
+                    continue
+                monsters.append(rm)
+                march.held = True
+
     def _update_holdings_events(self, dt: float) -> None:
         """Toast the owner events (raid begun, fort lost, troops deserted), put the rest in chat, and keep open holdings windows live."""
         self._holdings_event_timer += dt
@@ -6943,16 +7135,19 @@ class MesaUrsinaApp:
         self._holdings_event_timer = 0.0
         fo = self.profile.emergence.frontier_outposts
         for ev in fo.holdings.pop_events():
-            if ev.get("kind") not in ("raid", "lost", "deserted"):  # finished works, wagons, scouts: chat only
+            if ev.get("kind") not in ("raid", "lost", "deserted", "siege"):  # finished works, wagons, scouts: chat only
                 self.mmo.push_system(str(ev.get("text", "")), rgb=(224, 206, 156))
                 continue
             if ev.get("kind") == "raid" and not fo.can_command(str(ev.get("site_id", ""))):
                 continue  # already decided, e.g. while the player slept
+            if ev.get("kind") == "siege" and not fo.crown.can_command():
+                continue
             self.set_toast(str(ev.get("text", "")), 5.0)
         if self.fort_command_ui.is_open:
             self._refresh_fort_command()
         if self.holdings_ui.is_open:
             self._refresh_holdings_ledger()
+        self._refresh_castle_court()
 
     def _unlock_inn_station(self, station_id: str, npc=None) -> None:
         st = self.profile.emergence.inn_stations
@@ -8795,10 +8990,26 @@ class MesaUrsinaApp:
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(npc.name, "Crownwatch Castle", line, rgb=(214, 228, 255))
+                crown = self.profile.emergence.frontier_outposts.crown
+                if npc.npc_id.startswith("castle_envoy_"):
+                    self._open_castle_court("court")
+                elif npc.npc_id.startswith("castle_keeper_"):
+                    self._open_castle_court("works" if npc.npc_id.endswith("_masons") else "services")
+                elif npc.npc_id == "castle_captain_aldric" and crown.march is not None:
+                    self._open_castle_court("defence")
         elif k == "castle_drink":
             self._order_castle_drink(ix.target)
         elif k == "castle_throne":
-            self.set_toast("The King and Queen regard you in silence from their thrones; the guards do not stir.", 3.2)
+            self._open_castle_court()
+        elif k == "castle_garden_out":
+            self.exit_interior("castle")
+            self.player.teleport(*self.world_data.royal_garden_entry())
+            self.cam_rig.snap_to(self.player, yaw_deg=-90.0)
+            self._sync_mercenary_to_active_zone()
+        elif k == "castle_garden_in":
+            from world.castle_wings import GARDEN_RETURN
+
+            self.enter_interior("castle", spawn_override=GARDEN_RETURN)
         elif k == "bell_shrine_ring":
             direction = self.bell_shrine_data.start_elevator(
                 player=self.player,
@@ -9385,6 +9596,9 @@ class MesaUrsinaApp:
             return True
         if self.fort_command_ui.is_open:
             self.fort_command_ui.handle_input(key)
+            return True
+        if self.castle_court_ui.is_open:
+            self.castle_court_ui.handle_input(key)
             return True
         if self.holdings_ui.is_open:
             self.holdings_ui.handle_input(key)
@@ -10341,7 +10555,7 @@ class MesaUrsinaApp:
             self._castle_room_lbl = room_lbl
         ui_ok = self.is_hud_unobstructed
         if self.castle_scene is not None:
-            self.castle_scene.update(self.elapsed, show_ui=ui_ok and not self.inventory_ui.is_open)
+            self.castle_scene.update(self.elapsed, show_ui=ui_ok and not self.inventory_ui.is_open and not self.castle_court_ui.is_open)
         self.mmo_vis.update_chat_only(show_chat=ui_ok)
 
     def _tick_zone_cinder_city(self, dt: float) -> None:
@@ -10615,6 +10829,7 @@ class MesaUrsinaApp:
             opp_sp.sit_progress = 1.0
             opp_sp.speed_ratio = 0.0
         self._update_supply_wagons()
+        self._update_warhost()
         if self.current_zone == "overworld":
             self._update_blood_moon(dt)
             self._update_frontier_outposts(dt)

@@ -15,7 +15,7 @@ from core.frontier_outposts import ActiveSkirmish, FrontierOutpostsSim
 from core.frontier_outposts_site import (
     OUTPOST_ADJACENCY, OUTPOST_SITES, WALL_HALF_X, WALL_SOUTH_Z, local_to_world, stage_collider_boxes,
 )
-from core.supply_wagons import AMBUSH_HOURS, MARKET_ID, WAGON_LOAD, SupplyWagons, ambush_risk, can_link, trip_hours
+from core.supply_wagons import AMBUSH_HOURS, CASTLE_ID, MARKET_ID, WAGON_LOAD, SupplyWagons, ambush_risk, can_link, trip_hours
 
 SID = OUTPOST_SITES[0].site_id
 CREW = ("woodcutter", "miner", "herbalist")
@@ -407,7 +407,7 @@ class TestSupplyWagons(unittest.TestCase):
         fo, b = fort(tier=5, crew=(), sid=other, fo=fo)
         return fo, a, b, other
 
-    def test_lines_link_forts_and_the_market(self) -> None:
+    def test_lines_link_forts_the_market_and_the_castle(self) -> None:
         self.assertTrue(can_link(SID, MARKET_ID))
         self.assertFalse(can_link(SID, SID))
         self.assertTrue(can_link(SID, OUTPOST_SITES[1].site_id))
@@ -415,10 +415,10 @@ class TestSupplyWagons(unittest.TestCase):
         self.assertFalse(can_link("nowhere", MARKET_ID))
         fo, a, b, other = self._pair()
         seen = []
-        for _ in range(3):
+        for _ in range(4):
             fo.cycle_line(SID)
             seen.append(a.line)
-        self.assertEqual(seen, [MARKET_ID, other, ""])
+        self.assertEqual(seen, [MARKET_ID, CASTLE_ID, other, ""])
 
     def test_wagon_carries_goods_to_another_forts_building_site(self) -> None:
         fo, a, b, other = self._pair()

@@ -29,7 +29,11 @@ from world import farshore_data as farshore
 from world.garden_fence import add_fence_colliders
 from world.garden_fence import gate_collider_boxes as garden_gate_boxes
 from world.garden_fence import near_gate as near_garden_gate
-from world.castle_garden import garden_collider, garden_core_collider
+from world.castle_garden import (
+    GARDEN_ENTRY, GARDEN_HALF_V, GARDEN_HERB_BEDS, GARDEN_U0, GARDEN_U1, garden_axis, garden_collider, garden_core_collider,
+    garden_floor_height, garden_open_colliders, near_postern,
+)
+from world.castle_growth import GrowthKey, growth_colliders
 from world.cemetery_data import (
     CEMETERY_CENTER,
     CEMETERY_GROUND_Y,
@@ -1597,8 +1601,10 @@ class WorldData:
         self.bridges.append(BridgeDeck(cas_x - 6.54, cas_z, half_x=0.20, half_z=1.12, base_y=cas_y + 0.42, curve_amp=0.0))
         self.bridges.append(BridgeDeck(cas_x - 6.92, cas_z, half_x=0.20, half_z=1.14, base_y=cas_y + 0.22, curve_amp=0.0))
         # Sealed walled Royal Garden behind the keep (core box first so castle & garden never bounce a point)
-        self.add_box_collider(*garden_core_collider(cas_x, cas_z, (cas_box.x, cas_box.z, cas_box.half_x, cas_box.half_z)))
-        self.add_box_collider(*garden_collider(cas_x, cas_z))
+        self._garden_sealed = (
+            garden_core_collider(cas_x, cas_z, (cas_box.x, cas_box.z, cas_box.half_x, cas_box.half_z)), garden_collider(cas_x, cas_z))
+        self.royal_garden_open = False
+        self._royal_garden_boxes = [self.add_box_collider(*spec) for spec in self._garden_sealed]
         self.landmarks.append(
             Landmark("crownwatch_castle", "Crownwatch Castle", "crownwatch", cas_x - 2.4, cas_z, 7.5, kind="building")
         )
@@ -1839,6 +1845,11 @@ class WorldData:
                     rot_deg=rot,
                 )
             )
+        # The Royal Garden's beds: out of reach until the garden is opened (`set_castle`)
+        lawn_y = garden_floor_height(cas_x, cas_z, lambda x, z: float(sample_terrain_height(x, z)))
+        for i, (herb_id, u, v) in enumerate(GARDEN_HERB_BEDS):
+            self.herb_nodes.append(HerbNode(id=f"royal_garden_herb_{i + 1}", herb_id=herb_id, biome="crownwatch", x=cas_x + u,
+                                            y=lawn_y, z=garden_axis(cas_x, cas_z) + v, scale=1.0, rot_deg=40.0 * i))
 
         # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
         overworld_monsters = [
@@ -2252,6 +2263,39 @@ class WorldData:
             self.remove_box_collider(box)
         self.garden_gate_open = bool(is_open)
         self._garden_gate_boxes = [self.add_box_collider(*spec) for spec in garden_gate_boxes(is_open)]
+
+    def set_castle(self, growth: GrowthKey, garden_open: bool) -> None:
+        """Colliders for what the frontier has added to Crownwatch Castle, and its Royal Garden open or sealed."""
+        cx, cz = CASTLE_EXTERIOR_CENTER
+        if growth != getattr(self, "_castle_growth_key", None):
+            self._castle_growth_key = growth
+            for box in getattr(self, "_castle_growth_boxes", ()):
+                self.remove_box_collider(box)
+            self._castle_growth_boxes = [self.add_box_collider(*spec) for spec in growth_colliders(growth, cx, cz)]
+        if garden_open == self.royal_garden_open:
+            return
+        self.royal_garden_open = bool(garden_open)
+        for box in self._royal_garden_boxes:
+            self.remove_box_collider(box)
+        specs = garden_open_colliders(cx, cz) if garden_open else self._garden_sealed
+        self._royal_garden_boxes = [self.add_box_collider(*spec) for spec in specs]
+        if garden_open:                                      # the lawn is level, a little above the ground under it
+            floor = garden_floor_height(cx, cz, lambda x, z: float(sample_terrain_height(x, z))) + 0.03
+            self._garden_deck = BridgeDeck(cx + 0.5 * (GARDEN_U0 + 1.2 + GARDEN_U1), garden_axis(cx, cz),
+                                           0.5 * (GARDEN_U1 - GARDEN_U0 - 1.2), GARDEN_HALF_V, floor, 0.0)
+            self.bridges.append(self._garden_deck)
+        else:
+            self.bridges.remove(self._garden_deck)
+        self._rebuild_bridge_grid()
+
+    def is_near_garden_postern(self, px: float, pz: float) -> bool:
+        return self.royal_garden_open and near_postern(px, pz, *CASTLE_EXTERIOR_CENTER)
+
+    def royal_garden_entry(self) -> tuple[float, float, float]:
+        """Where the player comes out of the castle into the Royal Garden: `(x, z, facing)`."""
+        cx, cz = CASTLE_EXTERIOR_CENTER
+        u, v, facing = GARDEN_ENTRY
+        return cx + u, garden_axis(cx, cz) + v, facing
 
     def set_inn_stations(self, unlocked) -> None:
         """Register solid colliders only for the backyard inn stations currently unlocked."""
