@@ -17,6 +17,7 @@ from assets.monsters.visuals._common import (
 from assets.monsters.visuals import props as _mod_props
 from assets.monsters.visuals.props import (
     _create_loot_item_entity,
+    FlameTotemVisual,
     LootChestVisual,
 )
 from assets.monsters.visuals import equipment as _mod_equipment
@@ -283,6 +284,7 @@ MONSTER_VISUAL_BUILDERS = {
     "wyrd_rat": WyrdRatVisual,
     "three_eyed_crow": ThreeEyedCrowVisual,
     "loot_chest": LootChestVisual,
+    "flame_totem": FlameTotemVisual,
 }
 
 _SUBMODULES = (_mod__common, _mod_props, _mod_equipment, _mod_mercenaries, _mod_aquatic, _mod_undead, _mod_beasts, _mod_humanoids, _mod_fiends, _mod_oozes, _mod_critters, _mod_tomb_bosses)

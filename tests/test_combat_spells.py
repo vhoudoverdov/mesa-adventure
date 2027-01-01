@@ -3155,5 +3155,199 @@ class TestMorphSpells(MesaWorldTestCase):
             self.assertAlmostEqual(tuck_bob, 0.0, places=5)
 
 
+class TestArchmageTotemFlame(unittest.TestCase):
+    """Tests for Archwizard's Totem: Flame spell, FlameTotem unit, 1-totem cap, and staff pools."""
+
+    def test_spell_definition_and_staff_pools(self) -> None:
+        from assets.items.magic_catalog import FULL_SPELL_LIBRARY, MAGIC_STAFF_CATALOG
+        from assets.magic import ArchmageTotemFlame, MAGIC_CATALOG, SPELL_CATALOG, SpellRank
+        from core.spellbook import LEARNABLE_SPELL_IDS
+
+        self.assertIn("archmage_totem_flame", SPELL_CATALOG)
+        self.assertIn("archmage_totem_flame", MAGIC_CATALOG)
+        self.assertIn("archmage_totem_flame", LEARNABLE_SPELL_IDS)
+        sp = SPELL_CATALOG["archmage_totem_flame"]
+        self.assertIsInstance(sp, ArchmageTotemFlame)
+        self.assertEqual(sp.name, "Archwizard's Totem: Flame")
+        self.assertEqual(sp.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(sp.summon_species, "flame_totem")
+        self.assertEqual(sp.summon_duration_s, 300.0)
+        self.assertEqual(sp.element, "fire")
+        self.assertEqual(sp.max_active_totems, 1)
+
+        # Rolls on staves
+        self.assertIn("archmage_totem_flame", FULL_SPELL_LIBRARY)
+        for staff_id in ("sceptre_of_the_pact", "ivory_stave_of_dying_stars", "dragonbreath_blasting_rod"):
+            pool_ids = {e.spell_id for e in MAGIC_STAFF_CATALOG[staff_id].spell_pool}
+            self.assertIn("archmage_totem_flame", pool_ids, staff_id)
+
+    def test_flame_totem_brittle_stationary_and_unlimited_fireballs(self) -> None:
+        from assets.combat.controller import CombatController
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import FlameTotem, Skeleton
+        from assets.monsters.base import sync_player_allies_to_zone
+        from core.status_effects import charm_block_reason, is_status_immune
+
+        class _FlatWorld:
+            def sample_ground(self, x, z):
+                return 0.0, "mesa"
+
+            def resolve_collisions(self, x, z, player_radius=0.35):
+                return x, z
+
+            def has_line_of_sight(self, x0, z0, x1, z1):
+                return True
+
+        sp = SPELL_CATALOG["archmage_totem_flame"]
+        totem, is_hostile = sp.spawn_summon(2.0, 2.0, 0.0)
+        self.assertFalse(is_hostile)
+        self.assertIsInstance(totem, FlameTotem)
+        self.assertTrue(totem.is_player_ally)
+        self.assertTrue(totem.is_totem)
+        self.assertTrue(totem.is_stationary_summon)
+        self.assertEqual(totem.max_hp, 6)
+        self.assertEqual(totem.move_speed, 0.0)
+        self.assertEqual(totem.summon_lifetime, 300.0)
+
+        # Immune to poison/sleep/dread/charm
+        for kind in ("poison", "sleep", "dread"):
+            self.assertTrue(is_status_immune(totem, kind), kind)
+        self.assertTrue(bool(charm_block_reason(totem)))
+
+        # Knockback never moves the planted totem
+        totem.take_damage(1, 0.0, 0.0, knockback=5.0)
+        self.assertEqual((totem.vx, totem.vz), (0.0, 0.0))
+
+        # Casts Adept's Fireball repeatedly on cooldown without running out of charges, and never moves
+        cc = CombatController()
+        world = _FlatWorld()
+        foe = Skeleton("sk_1", x=8.0, z=2.0, y=0.0, temperament="aggressive")
+        monsters = [totem, foe]
+        events = []
+
+        cc._update_player_ally(totem, 0.05, 50.0, 0.0, 50.0, monsters, world, events)
+        self.assertEqual((totem.x, totem.z), (2.0, 2.0))  # did not regroup or walk toward player/foe
+        self.assertEqual(len(cc.projectiles), 1)
+        bolt = cc.projectiles[0]
+        self.assertEqual(bolt.spell_id, "adept_fireball")
+        self.assertTrue(bolt.from_player)
+        self.assertTrue(bolt.is_explosive)
+        self.assertEqual(bolt.splash_damage, 2)
+
+        # Advance past cooldown -> casts again with effectively unlimited charges
+        for _ in range(70):
+            cc._update_player_ally(totem, 0.05, 50.0, 0.0, 50.0, monsters, world, events)
+        self.assertGreaterEqual(len(cc.projectiles), 2)
+        self.assertGreater(totem.fireball_slot.uses_remaining, 1000)
+
+        # Stays planted in its zone rather than teleporting with the player on zone change
+        dest: list = []
+        sync_player_allies_to_zone(
+            player_x=0.0,
+            player_z=0.0,
+            player_facing_deg=0.0,
+            dest_world=world,
+            dest_monsters=dest,
+            source_monster_lists=[monsters],
+        )
+        self.assertNotIn(totem, dest)
+        self.assertIn(totem, monsters)
+
+    def test_single_totem_limit_replaces_oldest_and_is_extensible(self) -> None:
+        from assets.combat.controller import CombatController
+        from assets.magic import SPELL_CATALOG, enforce_totem_limit
+        from assets.monsters import Skeleton
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from core.spell_targeting import GroundTarget
+
+        class _FlatWorld:
+            def sample_ground(self, x, z):
+                return 0.0, "mesa"
+
+            def resolve_collisions(self, x, z, player_radius=0.35):
+                # Block x >= 8.0 to simulate a solid wall
+                if x >= 8.0:
+                    return 7.0, z
+                return x, z
+
+        staff_item = InventoryItem(
+            item_id="sceptre_of_the_pact_stave",
+            name="Sceptre of the Pact",
+            category="weapon",
+            subtype="staff",
+            rarity="renowned",
+            icon_key="staff",
+            spell_id="archmage_totem_flame",
+            charges=5,
+            max_charges=5,
+            stats={"Damage": "3-5"},
+        )
+
+        cc = CombatController()
+        cc.equip(weapon_from_inventory_item(staff_item))
+        world = _FlatWorld()
+        monsters: list = []
+
+        # Clicking a person ("player") fizzles without consuming a charge
+        cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
+        ev_person = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, monsters, target="player", world=world)
+        self.assertEqual([e.kind for e in ev_person], ["alert"])
+        self.assertEqual(staff_item.charges, 5)
+
+        # Clicking blocked ground fizzles without consuming a charge
+        cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
+        ev_wall = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, monsters, target=GroundTarget(8.5, 0.0, 0.0), world=world)
+        self.assertEqual([e.kind for e in ev_wall], ["alert"])
+        self.assertEqual(staff_item.charges, 5)
+
+        # Clicking occupied ground fizzles without consuming a charge
+        blocker = Skeleton("sk_blk", x=4.0, z=0.0, y=0.0)
+        monsters.append(blocker)
+        cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
+        ev_occ = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, monsters, target=GroundTarget(4.0, 0.0, 0.0), world=world)
+        self.assertEqual([e.kind for e in ev_occ], ["alert"])
+        self.assertEqual(staff_item.charges, 5)
+        monsters.clear()
+
+        # Clicking open ground plants the totem right at the clicked spot
+        cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
+        ev1 = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, monsters, target=GroundTarget(3.5, 0.0, 2.0), world=world)
+        self.assertTrue(any(e.kind == "summon" for e in ev1))
+        first = monsters[0]
+        self.assertEqual(first.species_id, "flame_totem")
+        self.assertAlmostEqual(first.x, 3.5)
+        self.assertAlmostEqual(first.z, 2.0)
+        self.assertFalse(first.is_dissipating)
+
+        # Second cast on open ground replaces the first totem (limit = 1)
+        cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
+        ev2 = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, monsters, target=GroundTarget(-2.5, 0.0, 1.5), world=world)
+        self.assertTrue(any(e.kind == "summon" for e in ev2))
+        self.assertTrue(first.is_dissipating)
+        active = [m for m in monsters if getattr(m, "is_totem", False) and not m.is_dissipating]
+        self.assertEqual(len(active), 1)
+        self.assertAlmostEqual(active[0].x, -2.5)
+        self.assertAlmostEqual(active[0].z, 1.5)
+
+        # Extensibility: cap=2 allows two simultaneous totems before replacing the oldest
+        sp = SPELL_CATALOG["archmage_totem_flame"]
+        t1, _ = sp.spawn_summon(0.0, 0.0, 0.0)
+        t1.summon_lifetime = 120.0
+        t2, _ = sp.spawn_summon(2.0, 0.0, 0.0)
+        t2.summon_lifetime = 250.0
+        pool = [t1, t2]
+        self.assertEqual(enforce_totem_limit(pool, summoner_id="player", max_totems=3), [])
+        replaced = enforce_totem_limit(pool, summoner_id="player", max_totems=2)
+        self.assertEqual(replaced, [t1])
+        self.assertTrue(t1.is_dissipating)
+        self.assertFalse(t2.is_dissipating)
+
+
 if __name__ == "__main__":
     unittest.main()

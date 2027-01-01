@@ -4630,6 +4630,51 @@ class MesaUrsinaApp:
 
         return pick_screen_target(projected, float(mouse.x), float(mouse.y))
 
+    def _pick_ground_spell_target(self) -> object | None:
+        """Raycast the mouse cursor onto the ground for ground-targeted spells (e.g. Totems)."""
+        if (
+            self.health_bar_ui.is_pointer_over()
+            or self.merc_health_bar_ui.is_pointer_over()
+            or self.summon_buff_bars_ui.summon_at_pointer() is not None
+            or self.inventory_ui.is_pointer_over()
+            or self.mercenary_inv_ui.is_pointer_over()
+            or self.mmo_vis.is_pointer_over_chat()
+            or self.overworld_minimap.is_pointer_over()
+            or self.tomb_minimap.is_pointer_over()
+            or self.indoor_clock.is_pointer_over()
+            or self.buff_bar_ui.is_pointer_over()
+            or self.spell_bar_ui.is_pointer_over()
+        ):
+            return None
+        from panda3d.core import Point2, Point3
+        from core.spell_targeting import GroundTarget
+
+        aspect = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
+        ndc = Point2(float(mouse.x) * 2.0 / aspect, float(mouse.y) * 2.0)
+        near_cam, far_cam = Point3(), Point3()
+        if not camera.lens.extrude(ndc, near_cam, far_cam):
+            return None
+        p0 = scene.get_relative_point(camera, near_cam)
+        p1 = scene.get_relative_point(camera, far_cam)
+        dy = float(p1.y - p0.y)
+        if abs(dy) < 1e-5:
+            return None
+        plane_y = float(self.player.y)
+        gx, gy, gz = float(self.player.x), plane_y, float(self.player.z)
+        for _ in range(3):
+            t = (plane_y - float(p0.y)) / dy
+            if t <= 0.0:
+                return None
+            gx = float(p0.x) + float(p1.x - p0.x) * t
+            gz = float(p0.z) + float(p1.z - p0.z) * t
+            if self.active_world is not None:
+                gy = float(self.active_world.sample_ground(gx, gz)[0])
+                plane_y = gy
+            else:
+                gy = plane_y
+                break
+        return GroundTarget(gx, gy, gz)
+
     @staticmethod
     def _project_world_actor(
         projected: list[tuple[object, float, float, float, float, float]],
@@ -4903,8 +4948,15 @@ class MesaUrsinaApp:
                 item.charges = min(item.max_charges, item.charges + 1)
                 self.set_toast("Cannot summon creatures inside a peaceful sanctuary!", 2.6)
                 return
+            from assets.magic import enforce_totem_limit
             from assets.monsters.base import pick_companion_spawn_pos
 
+            max_totems = int(getattr(spell, "max_active_totems", 0) or 0)
+            replaced = (
+                enforce_totem_limit(self.active_monsters, summoner_id="player", max_totems=max_totems)
+                if max_totems > 0
+                else []
+            )
             sx, sz = pick_companion_spawn_pos(
                 self.player.x,
                 self.player.z,
@@ -4917,7 +4969,11 @@ class MesaUrsinaApp:
             summoned, is_hostile = spell.spawn_summon(sx, sz, sy)
             self.active_monsters.append(summoned)
             if not is_hostile:
-                msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side ({item.charges}/{item.max_charges} left)!"
+                if max_totems > 0:
+                    rep_note = " (earlier totem fades)" if replaced else ""
+                    msg = f"Cast {spell.name}! {summoned.name} is planted{rep_note} ({item.charges}/{item.max_charges} left)!"
+                else:
+                    msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side ({item.charges}/{item.max_charges} left)!"
             else:
                 msg = f"Cast {spell.name} — BACKFIRED! {summoned.name} broke free and attacks you! ({item.charges}/{item.max_charges} left)"
         elif eff_type == "healing":
@@ -8749,7 +8805,11 @@ class MesaUrsinaApp:
                 return
 
         self.player.clear_emote()
-        target = self._pick_staff_spell_target()
+        active_sp = self.combat.weapon.get_active_spell() if hasattr(self.combat.weapon, "get_active_spell") else None
+        if active_sp is not None and str(getattr(active_sp, "target_type", "")).lower() == "ground":
+            target = self._pick_ground_spell_target()
+        else:
+            target = self._pick_staff_spell_target()
         cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
         events = self.combat.try_cast_staff_spell(
             self.player.x,
@@ -8873,7 +8933,24 @@ class MesaUrsinaApp:
             self.mining.cancel()
         self.player.clear_emote()
 
-        if aimed:
+        if str(getattr(spell, "target_type", "")).lower() == "ground":
+            if clicked and not aimed:
+                from assets.monsters.base import pick_companion_spawn_pos
+                from core.spell_targeting import GroundTarget
+
+                sx, sz = pick_companion_spawn_pos(
+                    self.player.x,
+                    self.player.z,
+                    self.player.facing_deg,
+                    self.active_monsters,
+                    world=self.active_world,
+                    base_dist=2.4,
+                )
+                sy = float(self.active_world.sample_ground(sx, sz)[0]) if self.active_world is not None else self.player.y
+                target = GroundTarget(sx, sy, sz)
+            else:
+                target = self._pick_ground_spell_target()
+        elif aimed:
             target = self._pick_staff_spell_target()
         elif spell.effect_type == "dispel":
             target = None if clicked else self._pick_staff_spell_target()

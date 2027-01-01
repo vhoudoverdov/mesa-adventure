@@ -427,6 +427,7 @@ MONSTER_TAXONOMY: dict[str, MonsterLevelSpec] = {
     "tesseract": _spec(31, 29, 34, role="caster", rank="elite"),
     "yeti": _spec(32, 30, 35, role="brute", rank="elite"),
     "petrified_golem": _spec(34, 32, 37, role="brute", rank="elite"),
+    "flame_totem": _spec(26, 26, 26, role="caster", rank="standard"),
     "arch_tesseract": _spec(36, 35, 38, role="boss", rank="boss"),
     # Sanctum bosses, one per tomb (assets/monsters/tomb_bosses.py)
     "sun_pharaoh": _spec(10, 9, 11, role="boss", rank="boss"),

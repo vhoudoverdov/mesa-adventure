@@ -314,6 +314,11 @@ MONSTER_LORE: dict[str, str] = {
         "A towering colossus fused from badlands sandstone, fossilized timber, and "
         "glowing amber resin, standing vigil within the Ossuary."
     ),
+    "flame_totem": (
+        "A carved wooden jungle tiki planted by Archwizard magic, painted with "
+        "bright ochre, emerald, and ember markings. Brittle if struck, yet it spits "
+        "Adept's Fireballs tirelessly until its five-minute enchantment burns away."
+    ),
     "runeforge_sentinel": (
         "An ancient dwarven bronze-and-basalt automaton awakened in the Sunken Runeforge Hold, "
         "its furnace core flaring into searing overdrive when battered."

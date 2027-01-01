@@ -607,6 +607,18 @@ ICONS: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[str, ..
         "..ss...ss.",
         ".sss...sss",
     )),
+    "flame_totem": ((252, 234, 212), (206, 86, 32), (
+        "....OY....",
+        "...ROYR...",
+        "..GNNNNNG.",
+        "..NYNNNYN.",
+        "..NNNTNNN.",
+        "..NKOOOKN.",
+        "..NGGGGGN.",
+        "..NNRNRNN.",
+        ".GNNNNNNG.",
+        "..KKKKKK..",
+    )),
     "lockpick": ((244, 240, 228), (140, 88, 48), (
         "..yyyy....",
         ".yYYYYy...",

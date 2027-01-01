@@ -1613,6 +1613,7 @@ class CombatController:
             target = "player"  # nothing to aim
 
         from core.spell_targeting import (
+            GroundTarget,
             apply_beneficial_spell_to_monster,
             apply_slow_to_monster,
             is_valid_staff_spell_target,
@@ -1645,6 +1646,38 @@ class CombatController:
                             message=f"{spell.name} fizzles — no line of sight.")
             )
             return events
+
+        if isinstance(target, GroundTarget):
+            gx, gz = float(target.x), float(target.z)
+            if world is not None:
+                rx, rz = world.resolve_collisions(gx, gz, player_radius=0.48)
+                if math.hypot(rx - gx, rz - gz) > 0.35:
+                    events.append(
+                        CombatEvent(
+                            kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name,
+                            message=f"{spell.name} fizzles — that ground is blocked.",
+                        )
+                    )
+                    return events
+                if hasattr(world, "sample_water_depth") and float(world.sample_water_depth(gx, gz)) > 0.5:
+                    events.append(
+                        CombatEvent(
+                            kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name,
+                            message=f"{spell.name} fizzles — cannot plant in deep water.",
+                        )
+                    )
+                    return events
+            for m in monsters:
+                if not m.alive or m.removed or m.is_dissipating:
+                    continue
+                if math.hypot(m.x - gx, m.z - gz) < float(m.collision_radius) + 0.45:
+                    events.append(
+                        CombatEvent(
+                            kind="alert", x=px, y=py + 1.25, z=pz, target_name=spell.name,
+                            message=f"{spell.name} fizzles — that space is occupied.",
+                        )
+                    )
+                    return events
 
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
@@ -1939,21 +1972,36 @@ class CombatController:
             )
             return events
 
-        # 6. Summoning spells (Apprentice's/Adept's/Archmage's/Wizard's Summon)
+        # 6. Summoning spells (Apprentice's/Adept's/Archmage's/Wizard's Summon & Totems)
         if eff_type == "summon" and hasattr(spell, "spawn_summon"):
-            sx, sz = pick_companion_spawn_pos(
-                px,
-                pz,
-                facing_deg,
-                monsters,
-                world=world,
-                base_dist=2.4,
+            from assets.magic import enforce_totem_limit
+
+            max_totems = int(getattr(spell, "max_active_totems", 0) or 0)
+            replaced = (
+                enforce_totem_limit(monsters, summoner_id="player", max_totems=max_totems)
+                if max_totems > 0
+                else []
             )
+            if isinstance(target, GroundTarget):
+                sx, sz = float(target.x), float(target.z)
+            else:
+                sx, sz = pick_companion_spawn_pos(
+                    px,
+                    pz,
+                    facing_deg,
+                    monsters,
+                    world=world,
+                    base_dist=2.4,
+                )
             sy = world.sample_ground(sx, sz)[0] if world is not None else py
             summoned, is_hostile = spell.spawn_summon(sx, sz, sy, rng=rng)
             monsters.append(summoned)
             if not is_hostile:
-                msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side [{rem}/{max_c} charges]{depleted_note}"
+                if max_totems > 0:
+                    rep_note = " (earlier totem fades)" if replaced else ""
+                    msg = f"Cast {spell.name}! {summoned.name} is planted{rep_note} [{rem}/{max_c} charges]{depleted_note}"
+                else:
+                    msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side [{rem}/{max_c} charges]{depleted_note}"
             else:
                 msg = f"Cast {spell.name} — BACKFIRED! {summoned.name} broke free and attacks you! [{rem}/{max_c} charges]{depleted_note}"
             events.append(
@@ -3354,6 +3402,8 @@ class CombatController:
         Only worlds that define `is_isolated_location` (tomb ledges, closed grates) may keep the two apart: a
         height difference alone is just a hill, and must never leave a companion standing where it was.
         """
+        if getattr(ally, "is_stationary_summon", False) or float(ally.move_speed) <= 0.0:
+            return False
         limit = self.ALLY_REGROUP_DIST_FIGHTING if fighting else self.ALLY_REGROUP_DIST
         if math.hypot(px - ally.x, pz - ally.z) <= limit:
             return False
@@ -3698,6 +3748,20 @@ class CombatController:
                             )
 
             # Offensive spellcasting (inverted: bolts hit monsters, never player!)
+            if getattr(ally, "is_stationary_summon", False):
+                los_ok = has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)
+                if hasattr(ally, "try_cast_spell"):
+                    projs = ally.try_cast_spell(dt, best_enemy.x, best_enemy.y, best_enemy.z, player_alive=los_ok)
+                    for p in projs:
+                        p.from_player = True
+                        p.owner_name = ally.name
+                        self.projectiles.append(p)
+                for p in ally.pop_projectiles():
+                    p.from_player = True
+                    p.owner_name = ally.name
+                    self.projectiles.append(p)
+                ally.speed_ratio = 0.0
+                return
             if hasattr(ally, "try_cast_spell"):
                 projs = ally.try_cast_spell(dt, best_enemy.x, best_enemy.y, best_enemy.z, player_alive=True)
                 for p in projs:
@@ -3991,6 +4055,12 @@ class CombatController:
                         )
         else:
             # No enemies nearby — tick whirlwind timers & follow player with emergent peer spacing
+            if getattr(ally, "is_stationary_summon", False):
+                ally.engaged = False
+                ally.speed_ratio = 0.0
+                if hasattr(ally, "try_cast_spell"):
+                    ally.try_cast_spell(dt, ally.x, ally.y, ally.z, player_alive=False)
+                return
             if hasattr(ally, "try_whirlwind"):
                 ally.try_whirlwind(dt, [])
             ally.engaged = False
@@ -4419,9 +4489,16 @@ class CombatController:
         elif kind in ("heal", "regen", "bless", "ward", "haste", "enrage", "fervor"):
             self._hedge_mage_cast_support(ally, atk, kind, plan.target, monsters, px, py, pz, events, note, player_effects)
         elif kind == "summon":
+            from assets.magic import enforce_totem_limit
+
+            max_totems = int(getattr(atk, "max_active_totems", 0) or 0)
+            if max_totems > 0:
+                enforce_totem_limit(monsters, summoner_id=ally.id, max_totems=max_totems)
             sx, sz = pick_companion_spawn_pos(ally.x, ally.z, ally.facing_deg, monsters, world=world, base_dist=2.2)
             sy = world.sample_ground(sx, sz)[0] if world is not None else ally.y
-            summoned, is_hostile = atk.spawn_summon(sx, sz, sy, rng=ally._rng)
+            summoned, is_hostile = atk.spawn_summon(
+                sx, sz, sy, rng=ally._rng, summoner_id=(ally.id if max_totems > 0 else "player")
+            )
             self._pending_ally_spawns.append(summoned)
             if is_hostile:
                 msg = f"{ally.name} cast {atk.name} — BACKFIRED! {summoned.name} broke free and attacks!{note}"

@@ -1,10 +1,11 @@
-"""Breakable dungeon LootChest 3D rig and floor loot item entity builder."""
+"""Breakable dungeon LootChest 3D rig, floor loot item entity builder, and FlameTotem 3D tiki rig."""
 from __future__ import annotations
 
 import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import LootChest, LootDropItem
+from assets.monsters.base import Monster
 from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
@@ -214,3 +215,213 @@ class LootChestVisual:
         else:
             _set_enabled(self.label_text, True)
             self.label_text.position = pos_ui
+
+
+class FlameTotemVisual:
+    """3D carved wooden jungle tiki totem with tribal paint, glowing eyes/mouth, and a flickering flame crown."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.world_root = world_root
+        self.root = Entity(
+            parent=world_root,
+            position=(monster.x, monster.y, monster.z),
+            rotation_y=monster.facing_deg,
+        )
+        self.body = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        # Jungle wood & tribal paint palette
+        wood_dark = (78, 46, 26)
+        wood_mid = (118, 72, 38)
+        wood_warm = (146, 92, 48)
+        wood_light = (176, 118, 66)
+        jungle_deep = (34, 96, 48)
+        jungle_leaf = (62, 148, 64)
+        jungle_teal = (36, 166, 154)
+        paint_red = (206, 52, 42)
+        paint_ochre = (238, 178, 52)
+        ivory_fang = (242, 232, 206)
+        socket_dark = (34, 18, 14)
+        ember_orange = (252, 118, 28)
+        ember_gold = (255, 214, 68)
+        ember_core = (255, 244, 168)
+
+        def part(pos, sc, rgb, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            ent = Entity(
+                parent=par or self.body,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        # Base carved plinth & jungle fern fronds around the foot
+        part((0.0, 0.08, 0.0), (0.64, 0.16, 0.60), wood_dark)
+        part((0.0, 0.20, 0.0), (0.54, 0.10, 0.50), jungle_deep)
+        for ang, lx, lz in ((28, -0.34, 0.26), (-28, 0.34, 0.26), (152, -0.34, -0.26), (-152, 0.34, -0.26)):
+            part((lx, 0.24, lz), (0.14, 0.05, 0.34), jungle_leaf, rot=(-24, ang, 0))
+
+        # Lower carved wooden trunk + tribal painted bands
+        part((0.0, 0.54, 0.0), (0.46, 0.60, 0.42), wood_mid)
+        part((0.0, 0.34, 0.0), (0.52, 0.08, 0.48), jungle_teal)
+        part((0.0, 0.56, 0.0), (0.50, 0.09, 0.46), paint_red)
+        part((0.0, 0.56, 0.245), (0.26, 0.05, 0.04), paint_ochre)
+        part((0.0, 0.74, 0.0), (0.52, 0.07, 0.48), jungle_teal)
+
+        # Main carved Tiki Mask head block
+        part((0.0, 1.18, 0.0), (0.56, 0.72, 0.48), wood_warm)
+
+        # Side carved wooden ear-fins with jungle markings
+        for sx in (-1.0, 1.0):
+            part((sx * 0.34, 1.18, -0.02), (0.12, 0.48, 0.18), wood_dark)
+            part((sx * 0.36, 1.28, 0.02), (0.10, 0.10, 0.14), jungle_teal)
+            part((sx * 0.36, 1.08, 0.02), (0.10, 0.10, 0.14), paint_ochre)
+
+        # Heavy furrowed carved brow & tribal forehead stripe
+        part((0.0, 1.46, 0.27), (0.60, 0.13, 0.10), wood_dark)
+        part((0.0, 1.54, 0.25), (0.52, 0.06, 0.08), paint_ochre)
+        part((0.0, 1.47, 0.33), (0.14, 0.07, 0.04), paint_red)
+
+        # Recessed dark sockets + glowing ember tiki eyes (proud of head front z=0.24)
+        self._eye_glows: list[Entity] = []
+        for sx in (-1.0, 1.0):
+            part((sx * 0.14, 1.32, 0.258), (0.16, 0.11, 0.04), socket_dark, rot=(0, 0, sx * -10))
+            eye = part((sx * 0.14, 1.32, 0.285), (0.10, 0.065, 0.03), ember_gold, emissive=True, rot=(0, 0, sx * -10))
+            self._eye_glows.append(eye)
+
+        # Broad carved tiki nose + nostrils
+        part((0.0, 1.19, 0.275), (0.11, 0.20, 0.09), wood_light)
+        part((0.0, 1.08, 0.295), (0.19, 0.07, 0.07), wood_dark)
+
+        # Wide fierce carved tiki mouth with fiery maw & ivory fangs
+        part((0.0, 0.96, 0.258), (0.40, 0.18, 0.045), socket_dark)
+        self.mouth_glow = part((0.0, 0.96, 0.284), (0.31, 0.10, 0.03), ember_orange, emissive=True)
+        for fx in (-0.11, 0.11):
+            part((fx, 1.01, 0.302), (0.045, 0.055, 0.03), ivory_fang)
+            part((fx * 0.65, 0.91, 0.302), (0.04, 0.05, 0.03), ivory_fang)
+
+        # Crown headdress & fire-bowl
+        part((0.0, 1.59, 0.0), (0.62, 0.12, 0.54), wood_dark)
+        for sx in (-1.0, 1.0):
+            part((sx * 0.26, 1.72, -0.06), (0.12, 0.24, 0.08), jungle_leaf, rot=(0, 0, sx * -18))
+            part((sx * 0.14, 1.76, -0.14), (0.10, 0.26, 0.08), paint_red, rot=(-12, 0, sx * -8))
+        part((0.0, 1.68, 0.0), (0.38, 0.08, 0.34), paint_red, emissive=True)
+
+        # Animated 3-tier flickering flame plume atop the totem
+        self.flame_outer = part((0.0, 1.84, 0.0), (0.28, 0.28, 0.28), ember_orange, emissive=True, rot=(0, 45, 0))
+        self.flame_mid = part((0.0, 1.96, 0.0), (0.18, 0.24, 0.18), ember_gold, emissive=True, rot=(0, 22, 0))
+        self.flame_core = part((0.0, 2.04, 0.0), (0.10, 0.14, 0.10), ember_core, emissive=True, rot=(0, 0, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="quad",
+            rotation_x=90,
+            position=(monster.x, monster.y + 0.03, monster.z),
+            scale=(0.86, 0.86, 1.0),
+            color=color.rgba(10, 8, 6, 130),
+            unlit=True,
+        )
+
+        # Ally HP bar & nameplate
+        self.hp_bg = _plate_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.11, 0.011, 1.0), color=color.rgba(18, 16, 14, 210), enabled=False),
+            7,
+        )
+        self.hp_fill = _plate_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.11, 0.011, 1.0), color=color.rgb32(252, 164, 58), enabled=False),
+            8,
+        )
+        self.label_text = _plate_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.58,
+                color=color.rgb32(255, 214, 118),
+                use_tags=False,
+                enabled=False,
+            ),
+            9,
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive and not m.is_dissipating)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        s_scale = max(0.05, float(getattr(m, "summon_scale", 1.0)))
+        self.root.scale = (s_scale, s_scale, s_scale)
+
+        if not m.alive and not m.is_dissipating:
+            fall = min(1.0, m.death_timer / 0.35)
+            self.body.rotation_z = 82.0 * fall
+            self.body.y = -0.14 * fall
+            for ent in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        # Subtle cast recoil & flickering flame animation
+        cast_t = float(getattr(m, "cast_anim_timer", 0.0))
+        flare = min(1.0, cast_t / 0.35)
+        self.body.rotation_x = -8.0 * flare
+        self.body.rotation_z = 0.0
+        self.body.y = 0.0
+
+        flicker = math.sin(time_s * 11.0 + m.x * 2.1) * 0.06
+        flicker2 = math.cos(time_s * 15.0 + m.z * 1.7) * 0.05
+        f_boost = 1.0 + 0.45 * flare
+        self.flame_outer.scale = (0.28 * f_boost, (0.28 + flicker) * f_boost, 0.28 * f_boost)
+        self.flame_outer.rotation_y = (time_s * 65.0) % 360.0
+        self.flame_mid.scale = (0.18 * f_boost, (0.24 + flicker2) * f_boost, 0.18 * f_boost)
+        self.flame_mid.rotation_y = (-time_s * 95.0) % 360.0
+        self.flame_core.scale = (0.10 * f_boost, (0.14 - flicker) * f_boost, 0.10 * f_boost)
+        self.mouth_glow.scale = (0.31, 0.10 + 0.04 * flare, 0.03)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 160, 140) if flashing else color.rgb32(*rgb)
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.38, m.z)) if (show_ui and not m.is_dissipating) else None
+        if ui_pos is not None and dist2 <= (28.0 * 28.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.11 * ratio
+            self.hp_fill.position = (ux - 0.055 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.020, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            for ent in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, True)
+        else:
+            for ent in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)

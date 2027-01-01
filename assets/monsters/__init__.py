@@ -42,6 +42,7 @@ from assets.monsters.crab import Crab
 from assets.monsters.crownwatch_guard import CrownwatchGuard
 from assets.monsters.echo_shade import EchoShade
 from assets.monsters.firefly import Firefly
+from assets.monsters.flame_totem import FlameTotem
 from assets.monsters.forestman import Forestman
 from assets.monsters.frog import Frog
 from assets.monsters.ghost import Ghost
@@ -229,6 +230,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "crab": Crab,
     "glow_moth": GlowMoth,
     "firefly": Firefly,
+    "flame_totem": FlameTotem,
     "snake": Snake,
     "sara": Sara,
     "church_mouse": ChurchMouse,
@@ -380,6 +382,7 @@ __all__ = [
     "Crab",
     "GlowMoth",
     "Firefly",
+    "FlameTotem",
     "Snake",
     "Sara",
     "ChurchMouse",

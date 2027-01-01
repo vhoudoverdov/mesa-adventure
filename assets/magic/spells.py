@@ -185,6 +185,7 @@ SPELL_ELEMENT_OVERRIDES: dict[str, str] = {
     "archmage_stop": "time", "wizard_unwind": "time", "wizard_portal": "arcane",
     "apprentice_summon_skeleton": "shadow", "apprentice_summon_zombie": "shadow",
     "archmage_summon_fiend": "shadow", "adept_summon_bear": "nature",
+    "archmage_totem_flame": "fire",
     "wizard_summon_undead_cleric": "holy",
     "adept_hex_of_frailty": "shadow", "adept_dread": "shadow", "archmage_silence": "arcane",
     "adept_lullaby": "nature", "archmage_charm": "arcane", "apprentice_dispel": "holy",
@@ -724,7 +725,7 @@ class AdeptFireball(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("cinder_flagellant", "magma", "shattered_sentinel")
+        return ("cinder_flagellant", "magma", "shattered_sentinel", "flame_totem")
 
     @property
     def description(self) -> str:
@@ -3277,6 +3278,84 @@ class WizardSummonUndeadCleric(SummonSpell):
         )
 
 
+DEFAULT_MAX_ACTIVE_TOTEMS: int = 1
+
+
+def enforce_totem_limit(
+    monsters: list,
+    *,
+    summoner_id: str = "player",
+    max_totems: int = DEFAULT_MAX_ACTIVE_TOTEMS,
+) -> list:
+    """Enforce the per-caster active totem cap before placing a new totem.
+
+    Dissipates the oldest active totem(s) owned by `summoner_id` until fewer than
+    `max_totems` remain, returning the totems that were replaced.
+    """
+    cap = max(1, int(max_totems))
+    active = [
+        m
+        for m in monsters
+        if getattr(m, "is_totem", False)
+        and m.alive
+        and not m.removed
+        and not m.is_dissipating
+        and getattr(m, "summoner_id", None) == summoner_id
+    ]
+    if len(active) < cap:
+        return []
+    # Lowest remaining summon_lifetime == oldest placed totem.
+    active.sort(key=lambda m: float(m.summon_lifetime) if m.summon_lifetime is not None else 1e9)
+    replaced = []
+    while len(active) >= cap:
+        oldest = active.pop(0)
+        oldest.begin_summon_dissipate()
+        replaced.append(oldest)
+    return replaced
+
+
+class TotemSpell(SummonSpell, ABC):
+    """Base class for stationary totem-summoning spells targeting open ground with a per-caster cap."""
+
+    target_type: str = "ground"
+    max_active_totems: int = DEFAULT_MAX_ACTIVE_TOTEMS
+
+    @property
+    def cast_range(self) -> float:
+        return 10.0
+
+
+class ArchmageTotemFlame(TotemSpell):
+    """Archwizard-rank spell that plants a brittle wooden jungle tiki Flame Totem for 5 minutes."""
+
+    rank: SpellRank = SpellRank.ARCHMAGE
+    summon_species: str = "flame_totem"
+    summon_duration_s: float = 300.0
+    damage_type: str = "fire"
+    color_rgb: tuple[int, int, int] = (244, 118, 34)
+    core_rgb: tuple[int, int, int] = (255, 224, 92)
+
+    @property
+    def id(self) -> str:
+        return "archmage_totem_flame"
+
+    @property
+    def name(self) -> str:
+        return "Archwizard's Totem: Flame"
+
+    @property
+    def cooldown(self) -> float:
+        return 2.5
+
+    @property
+    def description(self) -> str:
+        return (
+            "Plants a carved jungle wooden tiki totem that stands fast for 5 minutes, "
+            "relentlessly hurling Adept's Fireball at nearby foes. Brittle if struck; "
+            "only one totem may stand at a time."
+        )
+
+
 class AdeptBoneStir(SummonSpell):
     """Lich signature: raises a whole rank of Skeletons at once (monster-only, not in any gear pool)."""
 
@@ -4994,6 +5073,7 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_summon_gargoyle": AdeptSummonGargoyle(),
     "archmage_summon_fiend": ArchmageSummonFiend(),
     "archmage_summon_stone_golem": ArchmageSummonStoneGolem(),
+    "archmage_totem_flame": ArchmageTotemFlame(),
     "wizard_summon_undead_cleric": WizardSummonUndeadCleric(),
 }
 
