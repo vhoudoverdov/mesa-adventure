@@ -408,8 +408,10 @@ def resolve_contextual_interaction(
                 (32, 20, 52),
                 target="crownwatch_catacombs",
             )
+        if castle_data.is_near_garden_door(px, pz):
+            return ContextualInteraction("castle_garden_out", "[F] Step out into the Royal Garden", (206, 246, 190), (34, 54, 30))
         if castle_data.is_near_throne(px, pz):
-            return ContextualInteraction("castle_throne", "[F] Admire the Crownwatch Throne", (255, 224, 134), (48, 32, 18))
+            return ContextualInteraction("castle_throne", "[F] Address the Throne", (255, 224, 134), (48, 32, 18))
         return None
 
     if zone == "cinder_city" and cinder_city_data is not None:
@@ -480,6 +482,9 @@ def resolve_contextual_interaction(
         site = shop_at(px, pz)
         if site is not None:
             return ContextualInteraction("enter_zone", f"[F] Enter {site.name}", (255, 232, 170), (48, 34, 24), target=site.zone_id)
+
+    if hasattr(world_data, "is_near_garden_postern") and world_data.is_near_garden_postern(px, pz):
+        return ContextualInteraction("castle_garden_in", "[F] Go back into Crownwatch Castle", (198, 224, 255), (34, 42, 78))
 
     # Overworld entrances (buildings & dungeons)
     overworld_entrances = (

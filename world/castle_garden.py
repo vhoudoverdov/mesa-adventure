@@ -1,10 +1,11 @@
 """Crownwatch Castle's walled Royal Garden: an enclosed formal garden behind the castle's rear (+X) facade.
 
-The garden is purely scenic. It is sealed on every side (castle rear + three ashlar walls, no gate), so
+The garden starts sealed: castle rear plus three ashlar walls, no gate. Once the infirmary's fort has opened it
+(`core/crown_seat.py`), the postern leads in and `garden_open_colliders` replace the solid blocks. While it is sealed,
 the player can look into it from the isometric camera - over the low walls and through the wrought-iron
 grille windows in the side walls - but never walk in. One solid `BoxCollider` (see `garden_collider`)
-covers the whole footprint, with `garden_core_collider` keeping it from fighting the castle's own box. A small oak postern door in the rear of the keep is the (not yet
-implemented) way in from the castle interior; nothing about the interior itself changes.
+covers the whole footprint, with `garden_core_collider` keeping it from fighting the castle's own box.
+A small oak postern door in the rear of the keep is the way in from the castle's main hall.
 
 Layout (all offsets in world units from `CASTLE_EXTERIOR_CENTER`; u = +X away from the castle,
 v = +Z measured from the garden axis, which runs through the keep's postern door at dz = +0.42):
@@ -111,6 +112,40 @@ def garden_core_collider(
     bx, bz, bhx, bhz = castle_box
     x0, x1 = bx - bhx, cx + GARDEN_U1
     return (0.5 * (x0 + x1), bz, 0.5 * (x1 - x0), bhz)
+
+
+def garden_open_colliders(cx: float, cz: float) -> list[tuple[float, float, float, float]]:
+    """Walls, hedges, fountains and chest as separate boxes `(x, z, half_x, half_z)`: the garden once it can be entered
+    (they replace `garden_collider` and `garden_core_collider`)."""
+    u0, u1, hv, iv = GARDEN_U0, GARDEN_U1, GARDEN_HALF_V, GARDEN_HALF_V - WALL_T
+    spans = [(u1 - WALL_T, u1, -hv, hv)]                                              # (u0, u1, v0, v1)
+    for s in (-1.0, 1.0):
+        def side(ua: float, ub: float, va: float, vb: float, s: float = s) -> None:
+            spans.append((ua, ub, min(s * va, s * vb), max(s * va, s * vb)))
+
+        side(u0, u1, iv, hv)
+        side(u0, u0 + WALL_T, CASTLE_SIDE_DZ - s * GARDEN_AXIS_DZ, hv)
+        side(5.75, FOUNTAIN_U - 2.9, 1.15, iv - 0.25)                                 # parterres
+        side(FOUNTAIN_U + 2.9, 15.9, 1.15, iv - 0.25)
+        side(16.1, u1, 1.95, hv)                                                      # yew hedge
+        side(6.6, 7.4, 0.88, 1.15)                                                    # rose arbour
+        side(FOUNTAIN_U - 1.19, FOUNTAIN_U + 1.19, SIDE_FOUNTAIN_V - 1.19, SIDE_FOUNTAIN_V + 1.19)
+    spans.append((FOUNTAIN_U - 1.8, FOUNTAIN_U + 1.8, -1.8, 1.8))
+    spans += [(14.35, 15.25, -0.62, 0.62), (u1 - WALL_T - 1.16, u1, -1.1, 1.1)]       # chest, wall fountain
+    az = garden_axis(cx, cz)
+    return [(cx + 0.5 * (a + b), az + 0.5 * (c + d), 0.5 * (b - a), 0.5 * (d - c)) for a, b, c, d in spans]
+
+
+GARDEN_ENTRY: tuple[float, float, float] = (5.35, 0.0, 90.0)     # (u, v, facing) in front of the postern steps
+GARDEN_HERB_BEDS: tuple[tuple[str, float, float], ...] = (       # (herb_id, u, v) on the lawns beside the cross walk
+    ("crownwatch_sage", 9.2, 4.4), ("common_lavender", 12.8, 4.4), ("common_lavender", 9.2, -4.4), ("crownwatch_sage", 12.8, -4.4),
+)
+
+
+def near_postern(px: float, pz: float, cx: float, cz: float) -> bool:
+    """Inside the garden, by the door back into the castle."""
+    u, v = px - cx, pz - garden_axis(cx, cz)
+    return 4.4 <= u <= 6.4 and abs(v) <= 1.5
 
 
 def in_garden_footprint(x: float, z: float, cx: float, cz: float, margin: float = 0.0) -> bool:

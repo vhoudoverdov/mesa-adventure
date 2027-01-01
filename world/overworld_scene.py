@@ -49,6 +49,7 @@ from world.frontier_outposts_visuals import FrontierOutpostsVisual
 from world.inn_stations_visuals import InnStationsVisual
 from world.garden_fence import in_clearing as in_garden_clearing
 from world.garden_plot_visuals import GardenBedVisual, GardenFenceVisual
+from world.castle_growth import CastleGrowthVisual
 from world.castle_garden import emit_castle_garden, garden_fountains, in_garden_footprint
 from world.door_props import emit_planked_door
 from world.mushroom_props import emit_giant_toadstool, emit_small_mushroom, giant_shape, has_young
@@ -549,6 +550,8 @@ class WorldScene:
         self.fish_pond = FishPondVisual(self.root, sample_terrain_height)
         self.inn_stations = InnStationsVisual(self.root, sample_terrain_height)
         self.frontier_outposts = FrontierOutpostsVisual(self.root, sample_terrain_height, self.data.fort_fields)
+        cas_x, cas_z = CASTLE_EXTERIOR_CENTER
+        self.castle_growth = CastleGrowthVisual(self.root, cas_x, float(sample_terrain_height(cas_x, cas_z)), cas_z)
         self._npc_ui_root = PlateGroup(parent=camera.ui)
         # Overworld NPC rigs are spawned lazily by proximity (`_update_overworld_npc_visuals`): built when the player
         # comes within NPC_SPAWN_RANGE and destroyed beyond NPC_DESPAWN_RANGE, so a populated world costs memory only
@@ -9343,6 +9346,7 @@ class WorldScene:
             _set_enabled(pond_root, ((pond_root.x - px) ** 2 + (pond_root.z - pz) ** 2) <= prop_r2)
             self.inn_stations.set_cull(px, pz, prop_r2)
             self.frontier_outposts.set_cull(px, pz, prop_r2)
+            self.castle_growth.set_cull(px, pz, prop_r2)
             for bed in self._garden_beds:
                 _set_enabled(bed.root, ((bed.root.x - px) ** 2 + (bed.root.z - pz) ** 2) <= prop_r2)
             for hvis in self._herb_visuals:
@@ -9518,6 +9522,7 @@ class WorldScene:
         self.garden_fence.update(dt, self.data.garden_gate_open)
         self.inn_stations.update(time_s)
         self.frontier_outposts.update(time_s)
+        self.castle_growth.update(time_s)
 
         # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
         self._update_overworld_npc_visuals(px, pz, dt_s=dt)

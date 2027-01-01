@@ -684,7 +684,7 @@ class FullMapOverlay:
         self._overworld_tex: Texture | None = None
         self._farshore_tex: Texture | None = None
         self._fort_tex: dict[tuple[Any, ...], Texture] = {}
-        self._wagon_tex: dict[bool, Texture] = {}
+        self._wagon_tex: dict[bool | str, Texture] = {}
 
     def _ensure_built(self) -> None:
         """Build the full-screen map frame with its lock and close icons on first use."""
@@ -1184,6 +1184,12 @@ class FullMapOverlay:
                 gx, gz, _face = wagon_xz(world, wag, fo.hour_fraction)
                 if farshore.is_far(gx) == at_far:
                     self._picture(self._wagon_texture(bool(wag.ambushed)), *w2m(gx, gz), 7 * cell, 5 * cell, 57)
+            host = fo.crown.march                            # raiders on their way to the castle (`core/crown_seat.py`)
+            if host is not None and not at_far:
+                gx, gz, _face = wagon_xz(world, host, host.hour_fraction(fo.hour_fraction))
+                if "warhost" not in self._wagon_tex:
+                    self._wagon_tex["warhost"] = _pil_texture(pixel_map.warhost_sprite())
+                self._picture(self._wagon_tex["warhost"], *w2m(gx, gz), 9 * cell, 8 * cell, 58)
 
         # The player: a gold arrow on a dark one, so it reads on snow and sand alike
         umx, umy = w2m(px, pz)
@@ -1769,6 +1775,11 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 else:
                     brgb = (224, 206, 156)
                 add_blip(site.x, site.z, 0.011, brgb)
+            if fo.crown.march is not None:
+                from core.wagon_routes import wagon_xz
+
+                gx, gz, _face = wagon_xz(world, fo.crown.march, fo.crown.march.hour_fraction(fo.hour_fraction))
+                add_blip(gx, gz, 0.016, (255, 40, 34))
             if fo.wagons.wagons:
                 from core.wagon_routes import wagon_xz
 

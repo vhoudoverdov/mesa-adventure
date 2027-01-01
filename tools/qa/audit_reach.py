@@ -58,8 +58,10 @@ def _things(zone: Zone):
             yield kind, node, NODE_RANGE + 0.82 * float(getattr(node, "scale", 1.0)) - 0.82
 
 
-# Prompts that depend on state: something placed during play, or the other floor of the Bell Shrine.
-RUNTIME_PROMPTS = {"overworld/is_near_campfire", "bell_shrine/is_near_fane_entrance", "bell_shrine_lower/is_near_exit"}
+# Prompts that depend on state: something placed during play, the other floor of the Bell Shrine, or a castle without wings
+# (`castle_grown` covers its garden door).
+RUNTIME_PROMPTS = {"overworld/is_near_campfire", "bell_shrine/is_near_fane_entrance", "bell_shrine_lower/is_near_exit",
+                   "castle/is_near_garden_door"}
 
 
 def _offers_npc(data, reach: Reach, npc) -> bool:

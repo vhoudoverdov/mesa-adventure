@@ -17,6 +17,8 @@ from world.cinder_city_data import CITY_ENTRY_SPAWN, CinderCityWorldData
 from world.cinder_marks_data import INFIRMARY_POS, camp_colliders
 from world.fortress_data import FortressWorldData
 from world.library_data import LibraryWorldData
+from core.crown_seat import WING_SPECS
+from core.frontier_outposts_site import OUTPOST_SITES
 from world.overworld_data import FAST_TRAVEL_SPOTS, VOYAGE_SPOTS, WorldData
 from world.shop_hall_data import ShopHallWorldData
 from world.shop_sites import SHOP_SITES
@@ -61,6 +63,13 @@ def _interior(name: str, data: Any, spawn) -> Zone:
     return Zone(name, data, (spawn[0], spawn[1], 0.0), resolve, ground)
 
 
+def _grown_castle() -> CastleWorldData:
+    """Crownwatch Castle with every wing at work and every envoy at court (`core/crown_seat.py`)."""
+    data = CastleWorldData()
+    data.apply_seat({w.wing_id: "working" for w in WING_SPECS}, {s.site_id: (s.name, (200, 200, 200)) for s in OUTPOST_SITES}, "")
+    return data
+
+
 def interiors() -> list[Zone]:
     out = [
         _interior("tavern", TavernWorldData(seed=SEED), TAVERN_ENTRY_SPAWN),
@@ -68,7 +77,7 @@ def interiors() -> list[Zone]:
     ]
     for name, data in (("library", LibraryWorldData()), ("temple", TempleWorldData()),
                        ("fortress", FortressWorldData()), ("bell_shrine", BellShrineWorldData()),
-                       ("castle", CastleWorldData())):
+                       ("castle", CastleWorldData()), ("castle_grown", _grown_castle())):
         out.append(_interior(name, data, data.exit_pos))
     shrine = BellShrineWorldData()
     shrine.level = "lower"  # the belfry floor reached by the elevator
@@ -100,11 +109,13 @@ def overworld() -> Zone:
     for x, z, r in camp_colliders(3):  # the Cinderstead Outskirts at their largest, infirmary and all
         data.add_collider(x, z, r)
     data.cinder_infirmary = lambda x, z: math.hypot(x - INFIRMARY_POS[0], z - INFIRMARY_POS[1]) <= 2.4
+    data.set_castle((3, False, tuple((s.site_id, (200, 200, 200)) for s in OUTPOST_SITES), True, True), True)  # walls and garden
+    gx, gz, _facing = data.royal_garden_entry()
     spot = next(iter(FAST_TRAVEL_SPOTS.values()))
     ashore = VOYAGE_SPOTS["farshore"]
     return Zone("overworld", data, (spot.x, spot.z, 0.0), lambda x, z, y: data.resolve_collisions(x, z),
                 lambda x, z, y: data.sample_ground(x, z)[0], step=0.6,
-                also_from=((ashore.x, ashore.z, 0.0),))
+                also_from=((ashore.x, ashore.z, 0.0), (gx, gz, 0.0)))
 
 
 def dungeon_themes() -> list[str]:

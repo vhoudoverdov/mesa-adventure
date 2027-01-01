@@ -1098,6 +1098,18 @@ def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: d
                           band_label=band_label, difficulty=diff, mode=mode, specialization=specialization)
 
 
+def castle_battle(*, tier: int, guard: dict[str, int], heroes: tuple[str, ...], relief: list[tuple[str, int, int]],
+                  species: tuple[str, ...], band_label: str, budget: float, seed: int, site_name: str) -> WarTableBattle:
+    """A raider warhost at the gates of Crownwatch Castle (`core/crown_seat.py`): the castle guard, rallying explorers and
+    relief from the player's forts against `budget` points of raiders under a Warlord."""
+    army = garrison_army(guard, heroes[:RAID_HEROES], relief=relief, field_cap=field_cap_for_tier(5))
+    lord = ArmyEntry("ogre", "Warhost Warlord", RAIDER_CLASSES["warlord"])
+    foes = [lord] + raider_army(mixed_warband(species, ["orc", "goblin", "banner_shaman", "keep_sapper"], seed),
+                                max(6.0, budget - lord.cls.points))
+    return WarTableBattle(army, foes, tier=tier, seed=seed, site_name=site_name, biome="crownwatch", band_label=band_label,
+                          difficulty="castle")
+
+
 def assault_battle(origin_site_id: str, target_site_id: str, *, target_tier: int, troops: dict[str, int],
                    strengths: dict[str, list[int]], heroes: tuple[str, ...], seed: int,
                    veterancies: dict[str, list[int]] | None = None, specialization: str = "",
@@ -1108,7 +1120,7 @@ def assault_battle(origin_site_id: str, target_site_id: str, *, target_tier: int
 
     target = OUTPOST_SITE_BY_ID[target_site_id]
     army = garrison_army(
-        troops, heroes[:2], strengths,
+        troops, heroes[:3], strengths,
         veterancies=veterancies, apothecary=(specialization == "apothecary"), include_volunteers=False,
         field_cap=FIELD_CAP_T5,
     )

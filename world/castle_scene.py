@@ -28,6 +28,7 @@ from world.castle_data import (
     CastleWorldData,
 )
 from world.castle_royals import build_throne_room
+from world.castle_wings import build_wings
 from world.door_props import emit_planked_door
 from world.mesh_utils import batch_static_bucket, destroy_scene_light
 
@@ -93,6 +94,10 @@ class CastleScene:
         self._build_tavern()
         self._build_undercroft()
         self._build_market()
+        build_wings(
+            self._span, lambda x, y, z, size: self._flame_specs.append((x, y, z, size, self._rng.uniform(0.0, 6.28))),
+            self.data.wings, self.data.envoys,
+        )
         _batch_bucket(self._lit, emissive=False)
         _batch_bucket(self._glow, emissive=True)
 
