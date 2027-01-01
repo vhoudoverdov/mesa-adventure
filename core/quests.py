@@ -332,8 +332,6 @@ class QuestLog:
         # The player's pack and Inn stash, for `have_item` objectives; never persisted.
         self.pack: Any = None
         self.stash: Any = None
-        # Optional `(kind, amount)` callback for the Realm Leaders (see `core/guilds.py`); never persisted.
-        self.deed_hook: Any = None
 
     def count_items(self, inventory: Any, item_id: str) -> int:
         """Total quantity of `item_id` in `inventory`; a gathered ingredient also counts its shiny form."""
@@ -356,13 +354,6 @@ class QuestLog:
                 text = obj.text.removesuffix(" (stashed)")
                 stashed = not obj.done and self.count_items(self.stash, obj.target_id) > 0
                 obj.text = f"{text} (stashed)" if stashed else text
-
-    def _note_deed(self, kind: str, amount: int) -> None:
-        if self.deed_hook is not None:
-            try:
-                self.deed_hook(kind, int(amount))
-            except Exception:
-                note_swallowed()
 
     def has_active(self, quest_id: str | None = None, template_id: str | None = None) -> bool:
         for q in self.active():
@@ -467,7 +458,6 @@ class QuestLog:
             "item": "gather_item",
         }
         obj_kind = kind_map.get(subkind, subkind)
-        self._note_deed("gather", amount)
         return self.record_progress(
             obj_kind,
             target_id=item_id,
@@ -485,9 +475,8 @@ class QuestLog:
         biome_id: str | None = None,
         amount: int = 1,
     ) -> tuple[list[Quest], list[Quest]]:
-        """Convenience dispatcher for Cooking and Alchemy crafts (scores Guild deeds + quest progress)."""
+        """Convenience dispatcher for Cooking and Alchemy crafts."""
         n = max(1, int(amount))
-        self._note_deed("craft", n)
         return self.record_progress(
             f"craft_{profession_id}",
             target_id=item_id,
@@ -505,7 +494,6 @@ class QuestLog:
         amount: int = 1,
     ) -> tuple[list[Quest], list[Quest]]:
         """Convenience dispatcher for defeating monsters."""
-        self._note_deed("kill", amount)
         return self.record_progress(
             "defeat_monster",
             target_id=species_id,

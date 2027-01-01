@@ -4,8 +4,9 @@ Builds the latent-RTS layer on top of `core/frontier_outposts.py`:
 
 - **Warden's Charter.** A friendly fort the player has personally supported (`OutpostState.player_contrib`
   >= `CHARTER_MIN_CONTRIB`, from bolstering, reclaiming and defending it) can be chartered for a one-time
-  fee that scales with tier. The number of charters is capped by the player's Realm Deeds
-  (`charter_cap`). The sponsor guild keeps its banners; the player is the patron.
+  fee that scales with tier. The number of charters is capped at `MAX_CHARTERS` (3), or `MAX_CHARTERS_MARSHAL`
+  (6, all forts) with a Marshal's Commission (`charter_cap`). The sponsor guild keeps its banners; the player
+  is the patron.
 - **Fort treasury.** Each chartered fort keeps its own coffer. Road tolls (tier, prosperity and the realm
   frontline drive them; a Tier 4+ forge adds output) flow in every in-game hour. Troop hire fees and the
   weekly wage bill are paid *from the treasury*, never from the player's purse. The player deposits coin
@@ -43,6 +44,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.fort_works import (
+    ARCHER_TOWER_DEFENSE,
+    ARCHER_TOWER_LOSS_MULT,
+    ARCHER_TOWER_PUSH,
+    ARCHER_TOWER_RELIEF,
+    ARCHER_TOWER_RISK_MULT,
+    BALLISTA_BASTION_DEFENSE,
+    BALLISTA_BASTION_LOSS_MULT,
+    BALLISTA_BASTION_PUSH,
+    BALLISTA_BASTION_RELIEF,
+    BALLISTA_BASTION_RISK_MULT,
+    BALLISTA_BASTION_TOLL_BONUS,
     BARTER_RATE,
     COTTAGE_WORKERS,
     DEFAULT_SPLIT,
@@ -70,9 +82,8 @@ from core.fort_works import (
 WAGE_PERIOD_HOURS: float = 168.0            # one in-game week
 CHARTER_MIN_CONTRIB: float = 40.0           # personal support needed before a Quartermaster offers a charter
 CHARTER_FEES: tuple[int, ...] = (1500, 2500, 3500, 5000, 6500)   # by fort tier 1..5
-CHARTER_DEEDS_STEP: float = 150.0           # +1 charter slot per this many lifetime Realm Deeds
 MAX_CHARTERS: int = 3
-MAX_CHARTERS_MARSHAL: int = 5               # with a Marshal's Commission (Grand Siege victory / T5 mastery)
+MAX_CHARTERS_MARSHAL: int = 6               # with a Marshal's Commission (Grand Siege victory / T5 mastery)
 BARRACKS_CAPACITY: tuple[int, ...] = (2, 4, 6, 9, 12)            # troops housed at tier 1..5
 BASE_TOLL_PER_HOUR: tuple[float, ...] = (0.6, 1.2, 2.0, 3.2, 5.2)
 FORGE_OUTPUT_PER_HOUR: dict[int, float] = {4: 1.4, 5: 2.8}
@@ -95,7 +106,19 @@ FRONTLINE_TOLL_MULT: dict[str, float] = {
 }
 OUTRIDER_TOLL_BONUS: float = 0.08           # +8% tolls per Outrider (max 4 count)
 OUTRIDER_ESCORT_STEP: float = 0.05          # -5% caravan ambush risk per Outrider on linked routes
-OUTRIDER_ESCORT_FLOOR: float = 0.80
+OUTRIDER_ESCORT_FLOOR: float = 0.50         # combined floor for Outriders + tower/ranged suppression
+RANGED_TROOP_IDS: tuple[str, ...] = ("ballista", "crossbowman")
+RANGED_ESCORT_STEP: float = 0.03            # -3% road ambush risk per ranged garrison regiment (max 4)
+RANGED_ESCORT_MAX: int = 4
+MAX_TOWER_LEVEL: int = 3
+TOWER_LEVEL_DEFENSE: tuple[float, ...] = (0.0, 0.04, 0.08, 0.12)
+TOWER_LEVEL_AMBUSH_DROP: tuple[float, ...] = (0.0, 0.08, 0.15, 0.22)
+TOWER_LEVEL_RELIEF: tuple[float, ...] = (0.0, 0.45, 0.90, 1.35)
+TOWER_LEVEL_PUSH: tuple[float, ...] = (0.0, 0.03, 0.06, 0.09)
+TOWER_LEVEL_TOLL_BONUS: tuple[float, ...] = (0.0, 0.04, 0.08, 0.12)
+TOWER_LEVEL_LOSS_MULT: tuple[float, ...] = (1.0, 0.94, 0.88, 0.82)
+TOWER_LEVEL_RAID_MULT: tuple[float, ...] = (1.0, 0.98, 0.96, 0.94)
+MAX_RAID_RELIEF: float = 5.5
 MAX_PUSH_PER_HOUR: float = 0.45
 MAX_DEFENSE_BONUS: float = 0.25
 MAX_DEFENSE_BY_TIER: tuple[float, ...] = (0.25, 0.25, 0.25, 0.35, 0.45)  # higher tiers let full garrisons actually matter
@@ -183,6 +206,41 @@ CITADEL_SPECS: tuple[CitadelSpec, ...] = (
     ),
 )
 CITADEL_SPEC_BY_ID: dict[str, CitadelSpec] = {c.spec_id: c for c in CITADEL_SPECS}
+
+
+@dataclass(frozen=True)
+class TowerUpgradeSpec:
+    """One treasury-funded fort tower fortification upgrade tier (`FortHolding.tower_level`)."""
+
+    level: int
+    upgrade_id: str
+    name: str
+    min_tier: int
+    fee_copper: int
+    blurb: str
+    icon_rgb: tuple[int, int, int]
+    accent_rgb: tuple[int, int, int]
+
+
+TOWER_UPGRADES: tuple[TowerUpgradeSpec, ...] = (
+    TowerUpgradeSpec(
+        1, "tower_lv1", "Reinforced Watchtowers", 2, 450,
+        "+4% def, -8% ambushes, +4% tolls, faster fire",
+        (146, 112, 72), (236, 204, 118),
+    ),
+    TowerUpgradeSpec(
+        2, "tower_lv2", "Stone Arrow-Slit Towers", 3, 900,
+        "+8% def, -15% ambushes, +1 range, scouts foes",
+        (124, 130, 140), (232, 206, 124),
+    ),
+    TowerUpgradeSpec(
+        3, "tower_lv3", "Iron-Shod Ballista Turrets", 4, 1600,
+        "+12% def, -22% ambushes, 2 dmg + nerve shock",
+        (92, 98, 112), (218, 224, 236),
+    ),
+)
+TOWER_UPGRADE_BY_LEVEL: dict[int, TowerUpgradeSpec] = {t.level: t for t in TOWER_UPGRADES}
+TOWER_UPGRADE_BY_ID: dict[str, TowerUpgradeSpec] = {t.upgrade_id: t for t in TOWER_UPGRADES}
 
 
 @dataclass(frozen=True)
@@ -304,13 +362,9 @@ def charter_fee(tier: int) -> int:
     return CHARTER_FEES[max(1, min(5, int(tier))) - 1]
 
 
-def charter_cap(player_deeds: float, *, marshal_commission: bool = False) -> int:
-    """Charters the player may hold: 1, +1 per `CHARTER_DEEDS_STEP` lifetime Realm Deeds
-    (max `MAX_CHARTERS`, or `MAX_CHARTERS_MARSHAL` with a Marshal's Commission)."""
-    base = max(1, min(MAX_CHARTERS, 1 + int(max(0.0, float(player_deeds)) // CHARTER_DEEDS_STEP)))
-    if marshal_commission:
-        return min(MAX_CHARTERS_MARSHAL, base + 2)
-    return base
+def charter_cap(*, marshal_commission: bool = False) -> int:
+    """Charters the player may hold: `MAX_CHARTERS` (3), or `MAX_CHARTERS_MARSHAL` (6) with a Marshal's Commission."""
+    return MAX_CHARTERS_MARSHAL if marshal_commission else MAX_CHARTERS
 
 
 def barracks_capacity(tier: int) -> int:
@@ -389,6 +443,7 @@ class FortHolding:
     idle_hours: float = 0.0
     drill_hours: float = 0.0
     line: str = ""                           # supply line: a fort's site_id, `supply_wagons.MARKET_ID` or ""
+    tower_level: int = 0                     # 0..MAX_TOWER_LEVEL treasury-funded tower fortification tier
 
     def count(self, unit_id: str) -> int:
         return max(0, int(self.troops.get(unit_id, 0)))
@@ -396,6 +451,10 @@ class FortHolding:
     @property
     def total_troops(self) -> int:
         return sum(self.count(u) for u in self.troops)
+
+    @property
+    def ranged_count(self) -> int:
+        return sum(self.count(u) for u in RANGED_TROOP_IDS)
 
     # --- workers ---
     def worker_count(self, unit_id: str) -> int:
@@ -440,7 +499,11 @@ class FortHolding:
 
     @property
     def toll_bonus(self) -> float:
-        return MARKET_TOLL_BONUS if "market" in self.works else 0.0
+        bonus = MARKET_TOLL_BONUS if "market" in self.works else 0.0
+        bonus += TOWER_LEVEL_TOLL_BONUS[max(0, min(MAX_TOWER_LEVEL, int(self.tower_level)))]
+        if "ballista_bastion" in self.works:
+            bonus += BALLISTA_BASTION_TOLL_BONUS
+        return bonus
 
     def worker_room(self, tier: int) -> int:
         """Workers this fort can house."""
@@ -647,6 +710,8 @@ class FortHolding:
             out["dh"] = round(self.drill_hours, 2)
         if self.line:
             out["ln"] = self.line
+        if self.tower_level > 0:
+            out["tl"] = int(max(0, min(MAX_TOWER_LEVEL, self.tower_level)))
         return out
 
     def _load_works(self, data: dict[str, Any]) -> None:
@@ -743,6 +808,7 @@ class FortHolding:
                 veterancy=veterancy,
                 specialization=spz,
                 workers=workers,
+                tower_level=max(0, min(MAX_TOWER_LEVEL, int(data.get("tl", 0)))),
             )
             h._load_works(data)
             for good, amount in stores.items():
@@ -782,7 +848,13 @@ class FortHoldings:
         if h is None:
             return 0.0
         raw = sum(TROOP_BY_ID[u].push * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
-        return min(MAX_PUSH_PER_HOUR, raw * self._effect_mult(h))
+        tl = max(0, min(MAX_TOWER_LEVEL, int(h.tower_level)))
+        extra = TOWER_LEVEL_PUSH[tl]
+        if "archer_tower" in h.works:
+            extra += ARCHER_TOWER_PUSH
+        if "ballista_bastion" in h.works:
+            extra += BALLISTA_BASTION_PUSH
+        return min(MAX_PUSH_PER_HOUR, raw * self._effect_mult(h)) + extra
 
     def defense_bonus(self, site_id: str, tier: int = 3) -> float:
         """Extra explorer odds when an off-screen raider assault hits this fort (cap scales with fort tier)."""
@@ -791,19 +863,87 @@ class FortHoldings:
             return 0.0
         cap = MAX_DEFENSE_BY_TIER[max(1, min(5, int(tier))) - 1]
         raw = sum(TROOP_BY_ID[u].defense * h.effective(u) for u in h.troops if u in TROOP_BY_ID)
-        return min(cap, raw * self._effect_mult(h)) + (MAST_DEFENSE if "mast" in h.works else 0.0)
+        tl = max(0, min(MAX_TOWER_LEVEL, int(h.tower_level)))
+        extra = TOWER_LEVEL_DEFENSE[tl]
+        if "mast" in h.works:
+            extra += MAST_DEFENSE
+        if "archer_tower" in h.works:
+            extra += ARCHER_TOWER_DEFENSE
+        if "ballista_bastion" in h.works:
+            extra += BALLISTA_BASTION_DEFENSE
+        return min(cap, raw * self._effect_mult(h)) + extra
+
+    def tower_ambush_multiplier(self, site_id: str) -> float:
+        """Ambush-risk multiplier from this fort's towers, defensive works, and manned ranged troops."""
+        h = self.forts.get(site_id)
+        if h is None:
+            return 1.0
+        tl = max(0, min(MAX_TOWER_LEVEL, int(h.tower_level)))
+        mult = 1.0 - TOWER_LEVEL_AMBUSH_DROP[tl]
+        if "archer_tower" in h.works:
+            mult *= ARCHER_TOWER_RISK_MULT
+        if "ballista_bastion" in h.works:
+            mult *= BALLISTA_BASTION_RISK_MULT
+        ranged_n = min(RANGED_ESCORT_MAX, h.ranged_count)
+        if ranged_n > 0:
+            mult *= 1.0 - RANGED_ESCORT_STEP * ranged_n
+        return max(OUTRIDER_ESCORT_FLOOR, mult)
 
     def escort_multiplier(self, site_id: str) -> float:
-        """Caravan ambush-risk multiplier from Outriders escorting this fort's linked routes."""
+        """Caravan ambush-risk multiplier from Outriders, watchtowers, defensive works and ranged garrisons."""
         n = self.count(site_id, "outrider")
-        if n <= 0:
-            return 1.0
-        return max(OUTRIDER_ESCORT_FLOOR, 1.0 - OUTRIDER_ESCORT_STEP * n)
+        outrider_mult = max(0.80, 1.0 - OUTRIDER_ESCORT_STEP * n) if n > 0 else 1.0
+        return max(OUTRIDER_ESCORT_FLOOR, outrider_mult * self.tower_ambush_multiplier(site_id))
 
     def raid_relief(self, site_id: str) -> float:
-        """Hourly `raid_pressure` reduction from the garrison."""
+        """Hourly `raid_pressure` reduction from the garrison, upgraded towers, and defensive bastions."""
         h = self.forts.get(site_id)
-        return 0.0 if h is None else min(3.0, 0.4 * h.total_troops)
+        if h is None:
+            return 0.0
+        tl = max(0, min(MAX_TOWER_LEVEL, int(h.tower_level)))
+        relief = 0.4 * h.total_troops + TOWER_LEVEL_RELIEF[tl]
+        if "archer_tower" in h.works:
+            relief += ARCHER_TOWER_RELIEF
+        if "ballista_bastion" in h.works:
+            relief += BALLISTA_BASTION_RELIEF
+        return min(MAX_RAID_RELIEF, relief)
+
+    def tower_level_of(self, site_id: str) -> int:
+        h = self.forts.get(site_id)
+        return max(0, min(MAX_TOWER_LEVEL, int(h.tower_level))) if h is not None else 0
+
+    def upgrade_tower_check(self, site_id: str, level: int, tier: int) -> tuple[bool, str]:
+        """Check whether `site_id` can upgrade its towers to `level` (1..MAX_TOWER_LEVEL)."""
+        h = self.forts.get(site_id)
+        spec = TOWER_UPGRADE_BY_LEVEL.get(int(level))
+        if h is None:
+            return False, "Charter this fort before upgrading its towers."
+        if spec is None:
+            return False, "Unknown tower upgrade."
+        if h.tower_level >= spec.level:
+            return False, f"{spec.name} already built."
+        if h.tower_level + 1 < spec.level:
+            prev = TOWER_UPGRADE_BY_LEVEL[spec.level - 1]
+            return False, f"Build {prev.name} first."
+        if int(tier) < spec.min_tier:
+            return False, f"{spec.name} require a Tier {spec.min_tier} fort."
+        if h.treasury < spec.fee_copper:
+            return False, f"The treasury needs {spec.fee_copper}c for {spec.name}."
+        return True, ""
+
+    def upgrade_tower(self, site_id: str, level: int, tier: int, site_name: str = "") -> tuple[bool, str]:
+        """Pay from the fort treasury to upgrade `site_id` towers to `level`."""
+        ok, reason = self.upgrade_tower_check(site_id, level, tier)
+        if not ok:
+            return False, reason
+        h = self.forts[site_id]
+        spec = TOWER_UPGRADE_BY_LEVEL[int(level)]
+        h.treasury -= spec.fee_copper
+        h.tower_level = spec.level
+        h.note(f"Upgraded to {spec.name} ({spec.fee_copper}c).")
+        if site_name:
+            self._chronicle.append(f"{site_name} raised {spec.name}.")
+        return True, f"Upgraded to {spec.name} for {spec.fee_copper}c from the treasury."
 
     def toll_estimate(self, site_id: str, tier: int, prosperity: float, frontline_tier: str, *,
                       corridor_bonus: float = 0.0, relay_bonus: bool = False,
@@ -851,18 +991,43 @@ class FortHoldings:
             self._chronicle.append(f"{site_name} was dedicated as a Tier 5 {spec.name}.")
         return True, f"Dedicated {spec.name} for {spec.fee_copper}c from the treasury."
 
-    def live_roster(self, site_id: str, max_n: int = LIVE_TROOP_SLOTS) -> list[tuple[str, int]]:
-        """`[(unit_id, idx), ...]` of the troops who ride out to a live skirmish (front line first)."""
+    def live_roster(self, site_id: str, max_n: int = LIVE_TROOP_SLOTS, *, tier: int = 1) -> list[tuple[str, int]]:
+        """`[(unit_id, idx), ...]` of the troops who join a live skirmish (front line first, plus ranged wall
+        perches within the same `max_n` rig budget so no extra rigs are spawned)."""
         h = self.forts.get(site_id)
-        if h is None:
+        if h is None or max_n <= 0:
             return []
-        out: list[tuple[str, int]] = []
+        has_perch_2 = (
+            int(tier) >= 3
+            or h.tower_level >= 2
+            or ("archer_tower" in h.works and "ballista_bastion" in h.works)
+        )
+        has_perch_1 = (
+            has_perch_2
+            or int(tier) >= 2
+            or h.tower_level >= 1
+            or "archer_tower" in h.works
+            or "ballista_bastion" in h.works
+        )
+        perch_cap = 2 if has_perch_2 else (1 if has_perch_1 else 0)
+        perched: list[tuple[str, int]] = []
+        if perch_cap > 0:
+            for u in RANGED_TROOP_IDS:
+                for i in range(h.count(u)):
+                    if len(perched) >= min(perch_cap, max_n):
+                        break
+                    perched.append((u, i))
+        picked_set = set(perched)
+        ground_cap = max(0, max_n - len(perched))
+        ground: list[tuple[str, int]] = []
         for u in LIVE_PRIORITY:
             for i in range(h.count(u)):
-                if len(out) >= max_n:
-                    return out
-                out.append((u, i))
-        return out
+                if (u, i) in picked_set:
+                    continue
+                if len(ground) >= ground_cap:
+                    break
+                ground.append((u, i))
+        return ground + perched
 
     def hire_check(self, site_id: str, unit_id: str, tier: int) -> tuple[bool, str]:
         h = self.forts.get(site_id)
@@ -1335,9 +1500,18 @@ class FortHoldings:
         return out
 
     def loss_mult(self, site_id: str) -> float:
-        """Multiplier on the chance to lose a regiment for good (an Infirmary lowers it)."""
+        """Multiplier on the chance to lose a regiment for good (Infirmary and defensive towers lower it)."""
         h = self.forts.get(site_id)
-        return INFIRMARY_LOSS_MULT if h is not None and "infirmary" in h.works else 1.0
+        if h is None:
+            return 1.0
+        mult = INFIRMARY_LOSS_MULT if "infirmary" in h.works else 1.0
+        tl = max(0, min(MAX_TOWER_LEVEL, int(h.tower_level)))
+        mult *= TOWER_LEVEL_LOSS_MULT[tl]
+        if "archer_tower" in h.works:
+            mult *= ARCHER_TOWER_LOSS_MULT
+        if "ballista_bastion" in h.works:
+            mult *= BALLISTA_BASTION_LOSS_MULT
+        return mult
 
     def refuges(self, site_id: str, tiers: dict[str, int]) -> list[tuple[str, int]]:
         """`[(other chartered site_id, free barracks places), ...]`, roomiest first. `tiers` maps site to fort tier."""

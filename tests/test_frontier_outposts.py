@@ -742,10 +742,9 @@ class FrontierOutpostsTests(unittest.TestCase):
         self.assertEqual(st.stage, "bivouac")
         self.assertEqual(st.tier, 1)
         self.assertEqual(st.razed_from_tier, 5)
-        cop, xp, deeds, stand = war_spoils_bounty(st.razed_from_tier)
+        cop, xp, stand = war_spoils_bounty(st.razed_from_tier)
         self.assertGreaterEqual(cop, 400)
         self.assertGreaterEqual(xp, 300)
-        self.assertGreater(deeds, 20.0)
         self.assertGreaterEqual(stand, 5)
 
         # 6. Persistence round-trip preserves tier, build_hours, sabotaged, razed_from_tier

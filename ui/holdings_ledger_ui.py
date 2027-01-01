@@ -28,7 +28,7 @@ _TAB_IDS: tuple[str, ...] = tuple(t for t, _l in TABS)
 _BLURBS: dict[str, str] = {
     "forts": "Chartered frontier forts: tolls fill each fort's treasury, which pays its own troops and workers.",
     "trade": "Shares in Captain Vane's caravan routes. Safer roads pay more; raiders can hit a convoy.",
-    "guild": "Dividends follow your guild's rank on the Realm Leaders board.",
+    "guild": "Dividends follow your guild's rank in the Moot standings.",
     "bank": "Weekly interest rises when explorers hold the frontier.",
     "sponsor": "Kit out a named explorer for 4 weeks; they send home a cut plus bonuses for career milestones.",
     "kitchen": "Bramwell's hands harvest your garden bed and net your inn pond, selling to the pantry. "

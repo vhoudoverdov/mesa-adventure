@@ -28,7 +28,7 @@ def _raid(troops: dict[str, int], *, tier: int = 3, second: bool = False) -> Fro
         st = fo.states[sid]
         st.stage, st.tier, st.skirmish = ("waystation" if tier < 4 else "thriving_post"), tier, None
         st.control, st.player_contrib = 60.0, CHARTER_MIN_CONTRIB
-        assert fo.buy_charter(sid, Currency(50_000), 500.0)[0]
+        assert fo.buy_charter(sid, Currency(50_000))[0]
     fo.holdings.get(SID).troops = dict(troops)
     fo.holdings.get(SID).treasury = 5_000
     fo.states[SID].skirmish = ActiveSkirmish("raid_assault", ("cactus_jack", "mesa_milo"), serial=3)

@@ -495,7 +495,6 @@ class MesaUrsinaApp:
 
         set_shiny_bonus_provider(self.player_effects.total_shiny_bonus)  # Alchemy luck potions
         self.quest_log = self.profile.quest_log
-        self.quest_log.deed_hook = self._on_player_deed
         self.quest_log.pack = self.profile.inventory
         self.quest_log.stash = self.profile.inn_stash
         self._story_props: dict[str, tuple] = {}  # site -> (entity, x, y, z)
@@ -2294,6 +2293,7 @@ class MesaUrsinaApp:
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
         self.world_history.record(f"You sailed to {spot.label}.", category="travel")
         if destination == "farshore":
+            self._note_mail_deed("far_shore", spot.label, spot.biome_id)
             self._zoom_before_voyage = self.cam_rig.target_zoom
         else:
             self.cam_rig.target_zoom = self._zoom_before_voyage
@@ -2698,9 +2698,9 @@ class MesaUrsinaApp:
         return fallen
 
     def _reward_fort_battle(self, site, ost, *, won: bool, player_helped: bool, razed: bool) -> None:
-        """Deeds, standing and the toast after a contested fort is decided (3D skirmish or War Table), plus spoils when
+        """Standing and the toast after a contested fort is decided (3D skirmish or War Table), plus spoils when
         a stronghold was `razed` (a successful defence of a young bivouac must not pay the old bounty again)."""
-        from core.frontier_outposts import RECLAIM_DEEDS, RECLAIM_STANDING, war_spoils_bounty
+        from core.frontier_outposts import RECLAIM_STANDING, war_spoils_bounty
 
         if not won:
             self.set_toast(f"Raiders carried the skirmish at {site.name}!", 4.2)
@@ -2708,8 +2708,7 @@ class MesaUrsinaApp:
         if not player_helped:
             return
         razed_t = ost.razed_from_tier if razed and ost.stage == "bivouac" else 0
-        b_cop, b_xp, b_deeds, b_stand = war_spoils_bounty(razed_t) if razed_t >= 2 else (0, 0, 0.0, 0)
-        self.profile.emergence.guilds.note_player_deed(RECLAIM_DEEDS + b_deeds)
+        b_cop, b_xp, b_stand = war_spoils_bounty(razed_t) if razed_t >= 2 else (0, 0, 0)
         _, fac_line = self.profile.emergence.factions.adjust(
             "crownwatch", RECLAIM_STANDING + b_stand, reason=f"defended {site.name}"
         )
@@ -2719,6 +2718,7 @@ class MesaUrsinaApp:
             self._award_experience(b_xp, persist=False)
         if fac_line:
             self.world_history.record(fac_line, category="world", importance=1)
+        self._note_mail_deed("fort_reclaim", site.name, site.primary_biome)
         if razed_t >= 2 and b_cop > 0:
             self.set_toast(
                 f"Razed Tier {razed_t} stronghold at {site.name}! War Spoils: {format_copper(b_cop)} & +{b_xp} XP!", 4.8
@@ -2850,7 +2850,7 @@ class MesaUrsinaApp:
 
         from assets.monsters import spawn_monster
         from core import blood_moon as bm
-        from core.frontier_outposts import RECLAIM_DEEDS, RECLAIM_STANDING
+        from core.frontier_outposts import RECLAIM_STANDING
         from core.frontier_outposts_site import (
             OUTPOST_SITES,
             OUTPOST_SPAWN_ID_PREFIX,
@@ -3067,8 +3067,7 @@ class MesaUrsinaApp:
                         from core.frontier_outposts import war_spoils_bounty
 
                         razed_t = ost.razed_from_tier
-                        b_cop, b_xp, b_deeds, b_stand = war_spoils_bounty(razed_t) if razed_t >= 2 else (0, 0, 0.0, 0)
-                        self.profile.emergence.guilds.note_player_deed(RECLAIM_DEEDS + b_deeds)
+                        b_cop, b_xp, b_stand = war_spoils_bounty(razed_t) if razed_t >= 2 else (0, 0, 0)
                         _, fac_line = self.profile.emergence.factions.adjust(
                             "crownwatch", RECLAIM_STANDING + b_stand, reason=f"reclaimed {site.name}"
                         )
@@ -3284,8 +3283,8 @@ class MesaUrsinaApp:
             self.persist()
 
     def _pay_world_event_claim(self, claim) -> None:
-        """Pay the player's contribution-gated world-event reward: guild deeds always; on a win XP, copper and a
-        hoard of Renowned (rarely Sacred) drops at the boss's feet. Off-screen results and token effort pay nothing."""
+        """Pay the player's contribution-gated world-event reward: on a win XP, copper and a hoard of Renowned
+        (rarely Sacred) drops at the boss's feet. Off-screen results and token effort pay nothing."""
         import random as _random
         import zlib
 
@@ -3305,10 +3304,9 @@ class MesaUrsinaApp:
         if reward is None:
             return
         pct = int(round(share * 100))
-        self.profile.emergence.guilds.note_player_deed(reward.deed_points)
         if not reward.win:
             self.mmo.push_system(
-                f"You stood against the {spec.title} ({pct}% of its strength): +{reward.deed_points:.0f} deeds for your valor.",
+                f"You stood against the {spec.title} ({pct}% of its strength) before falling back.",
                 rgb=(190, 210, 255),
             )
             self.world_history.record(f"You stood against the {spec.title} in the {spec.zone_label} and were turned back.", category="world")
@@ -3331,14 +3329,15 @@ class MesaUrsinaApp:
             names.append(item.name)
         shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
         self.mmo.push_system(
-            f"{spec.title}'s hoard ({pct}% contribution): +{xp} XP, {format_copper(copper)}, "
-            f"+{reward.deed_points:.0f} deeds. Treasures: {shown}.",
+            f"{spec.title}'s hoard ({pct}% contribution): +{xp} XP, {format_copper(copper)}. "
+            f"Treasures: {shown}.",
             rgb=(255, 224, 134),
         )
         self.set_toast(f"{spec.title} slain! {len(names)} treasures dropped at its feet.", 4.6)
         self.world_history.record(
             f"You helped fell the {spec.title} ({pct}% contribution) and claimed its hoard: {shown}.", category="world"
         )
+        self._note_mail_deed("world_boss", spec.title, dominant_biome(bx, bz))
         self.persist()
 
     def _guild_ranks(self) -> dict[str, int]:
@@ -5352,6 +5351,7 @@ class MesaUrsinaApp:
                     category="inn",
                     importance=2,
                 )
+                self._note_mail_deed("card_cup", f"The Pinecrest Card Cup (#{reward.edition})", "valley")
                 self.set_toast(prize_msg, 5.5)
                 self.mmo.push_system(prize_msg, rgb=(255, 224, 118))
                 msg = prize_msg
@@ -5832,6 +5832,7 @@ class MesaUrsinaApp:
         sh_note = f" and {fm_sh.name}" if added_sh else ""
         self.profile.emergence.record_event(f"Someone raided the hidden Forestmen chest inside Hollow Tree Fortress (+{loot_c}c{sh_note})")
         self.world_history.record(f"Looted {format_copper(loot_c)}{sh_note} from the Hollow Tree Fortress treasure chest.", category="discovery")
+        self._note_mail_deed("hollow_raid", "Hollow Tree Fortress", "dark_forest")
         self.mmo.push_combat(f"Looted {format_copper_long(loot_c)}{sh_note}", rgb=(255, 224, 118))
         self.persist()
         self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}{sh_note}!", 3.8)
@@ -6160,7 +6161,7 @@ class MesaUrsinaApp:
         if ost.stage in HOSTILE_OUTPOST_STAGES:
             report = fo.scout(site.site_id)
             if fo.can_sabotage(site.site_id):
-                from core.frontier_outposts import SABOTAGE_DEEDS, SABOTAGE_STANDING, SABOTAGE_XP
+                from core.frontier_outposts import SABOTAGE_STANDING, SABOTAGE_XP
 
                 tgt_lbl = "Shaman Altar" if ost.tier >= 4 else "Beast Pen"
 
@@ -6170,7 +6171,6 @@ class MesaUrsinaApp:
                         self.set_toast(msg, 3.6)
                         return
                     self._interaction_frame_cache = None
-                    self.profile.emergence.guilds.note_player_deed(SABOTAGE_DEEDS)
                     _, fac_line = self.profile.emergence.factions.adjust(
                         "crownwatch", SABOTAGE_STANDING, reason=f"sabotaged {site.name}"
                     )
@@ -6189,7 +6189,7 @@ class MesaUrsinaApp:
                     f"{fo.status_banner_text(site.site_id)}.\n\n"
                     + (f"{report}\n\n" if report else "")
                     + f"Sabotage the enemy {tgt_lbl} to strip their garrison aura and weaken defenders "
-                    f"(+{SABOTAGE_XP} XP, +{int(SABOTAGE_DEEDS)} Realm Deeds)?",
+                    f"(+{SABOTAGE_XP} XP)?",
                     _do_sabotage,
                 )
                 return
@@ -6347,10 +6347,9 @@ class MesaUrsinaApp:
         em.rumors.post(report.line, origin_biome=site.primary_biome)
         self._reward_fort_battle(site, ost, won=report.won, player_helped=True, razed=False)
         if report.grand_siege_won:
-            b_cop, b_xp, b_deeds, b_stand = GRAND_SIEGE_BOUNTY
+            b_cop, b_xp, b_stand = GRAND_SIEGE_BOUNTY
             self.profile.currency.add(b_cop)
             self.profile.add_xp(b_xp)
-            em.guilds.note_player_deed(b_deeds)
             em.factions.adjust("crownwatch", b_stand, reason=f"broke Grand Siege at {site.name}")
             self.inventory_ui.refresh_currency()
             self.set_toast(f"Grand Siege broken! +{format_copper(b_cop)} · +{b_xp} XP · Marshal's Commission!", 5.0)
@@ -6378,7 +6377,7 @@ class MesaUrsinaApp:
         tst = fo.states[target_site_id]
         ours = [u for u in battle.units if u.side == "garrison"]
         foes = [u for u in battle.units if u.side == "raiders"]
-        b_cop, b_xp, _d, _s = war_spoils_bounty(tst.tier, dread_hegemony=fo.dread_hegemony_active())
+        b_cop, b_xp, _s = war_spoils_bounty(tst.tier, dread_hegemony=fo.dread_hegemony_active())
         stakes = [
             f"Campaign: {origin.name} column ({len(ours)} regiments) storming {target.name} (T{tst.tier}).",
             f"Defenders: {len(foes)} regiments behind Tier {tst.tier} barricades"
@@ -6395,10 +6394,9 @@ class MesaUrsinaApp:
             self.world_history.record(report.line, category="world", importance=report.importance)
             em.rumors.post(report.line, origin_biome=target.primary_biome)
             if report.won and report.razed_tier >= 2:
-                c, xp, deeds, stand = war_spoils_bounty(report.razed_tier, dread_hegemony=report.dread_hegemony)
+                c, xp, stand = war_spoils_bounty(report.razed_tier, dread_hegemony=report.dread_hegemony)
                 self.profile.currency.add(c)
                 self.profile.add_xp(xp)
-                em.guilds.note_player_deed(deeds)
                 em.factions.adjust("crownwatch", stand, reason=f"stormed {target.name}")
                 self.inventory_ui.refresh_currency()
             self._interaction_frame_cache = None
@@ -6439,9 +6437,8 @@ class MesaUrsinaApp:
         ost = fo.states.get(str(site_id))
         if site is None or ost is None:
             return None
-        deeds = float(self.profile.emergence.guilds.player_deeds)
         status = fo.charter_status(site.site_id)
-        can_ch, why = fo.can_charter(site.site_id, deeds)
+        can_ch, why = fo.can_charter(site.site_id)
         hold = fo.holdings.get(site.site_id)
         units = []
         for spec in TROOP_SPECS:
@@ -6592,9 +6589,18 @@ class MesaUrsinaApp:
         cur = self.profile.currency
         msg = ""
         if kind == "charter":
-            ok, msg, c_line = fo.buy_charter(sid, cur, float(self.profile.emergence.guilds.player_deeds))
+            ok, msg, c_line = fo.buy_charter(sid, cur)
             if ok and c_line:
                 self.world_history.record(c_line, category="world", importance=2)
+            if ok:
+                from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+
+                _site = OUTPOST_SITE_BY_ID.get(sid)
+                self._note_mail_deed(
+                    "fort_charter",
+                    _site.name if _site is not None else sid,
+                    _site.primary_biome if _site is not None else "valley",
+                )
         elif kind == "hire":
             ok, msg = fo.hire_troop(sid, arg)
         elif kind == "dismiss":
@@ -6705,7 +6711,7 @@ class MesaUrsinaApp:
 
     def _fort_bolster(self, site_id: str) -> None:
         """Deliver raw ore/herbs/timber to speed up a friendly fort's construction."""
-        from core.frontier_outposts import BOLSTER_DEEDS, BOLSTER_QTY, BOLSTER_STANDING, BOLSTER_XP
+        from core.frontier_outposts import BOLSTER_QTY, BOLSTER_STANDING, BOLSTER_XP
         from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
 
         fo = self.profile.emergence.frontier_outposts
@@ -6725,7 +6731,6 @@ class MesaUrsinaApp:
             self.set_toast(msg, 3.6)
             return
         self._interaction_frame_cache = None
-        self.profile.emergence.guilds.note_player_deed(BOLSTER_DEEDS)
         _, fac_line = self.profile.emergence.factions.adjust("crownwatch", BOLSTER_STANDING, reason=f"bolstered {site.name}")
         self._award_experience(BOLSTER_XP, persist=False)
         if c_line:
@@ -6733,10 +6738,11 @@ class MesaUrsinaApp:
             self.profile.emergence.rumors.post(c_line, origin_biome=site.primary_biome)
         if fac_line:
             self.world_history.record(fac_line, category="world", importance=1)
+        self._note_mail_deed("fort_reclaim", site.name, site.primary_biome)
         self._sync_frontier_outposts()
         self.inventory_ui.refresh()
         self.persist()
-        self.set_toast(f"{msg} (+{BOLSTER_XP} XP, +{int(BOLSTER_DEEDS)} Realm Deeds)", 3.8)
+        self.set_toast(f"{msg} (+{BOLSTER_XP} XP)", 3.8)
 
     # --- Ledger of Holdings: passive income (`core/passive_holdings.py`, `ui/holdings_ledger_ui.py`) ---------
     _HOLDINGS_HOSTS: dict[str, str] = {
@@ -6980,10 +6986,9 @@ class MesaUrsinaApp:
         em.rumors.post(report.line, origin_biome="crownwatch")
         notes = list(report.notes)
         if report.won:
-            copper, xp, deeds, standing = SIEGE_BOUNTY
+            copper, xp, standing = SIEGE_BOUNTY
             self.profile.currency.add(copper)
             self._award_experience(xp, persist=False)
-            em.guilds.note_player_deed(deeds)
             em.factions.adjust("crownwatch", standing, reason="held Crownwatch Castle")
             self.inventory_ui.refresh_currency()
             notes.insert(0, f"The King's reward: {format_copper(copper)} and {xp} XP.")
@@ -7500,6 +7505,8 @@ class MesaUrsinaApp:
                 if res.species.biome == "savannah" and not self.fishing.from_pond:
                     self._gain_standing("hearthwind", 1, "fished the waterholes")
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
+                if beat_pb:
+                    self._note_mail_deed("big_fish", f"{res.species.name} ({res.size_cm:.1f} cm)", res.species.biome)
                 self.profile.emergence.festivals.record_midsummer_catch(
                     res.species.name, res.size_cm, self.world_history.calendar.year
                 )
@@ -7675,10 +7682,6 @@ class MesaUrsinaApp:
             self.profile.emergence.frontier_outposts,
         )
         self.history_book_ui.set_category("economy")
-
-    def _on_player_deed(self, kind: str, amount: int) -> None:
-        """Score gathering/hunting on the Realm Leaders board (see `core/guilds.py`)."""
-        self.profile.emergence.guilds.note_player_deed((3.0 if kind == "kill" else 2.0) * max(1, amount))
 
     def _on_history_book_closed(self) -> None:
         if self._history_pre_inv_open:
@@ -7867,6 +7870,12 @@ class MesaUrsinaApp:
         else:
             self._open_stocking_menu([])
 
+    def _note_mail_deed(self, kind: str, subject: str, biome: str = "valley") -> None:
+        """Record a notable player deed so realm mail may reference it days later after word travels."""
+        self.profile.emergence.mailbox.note_player_deed(
+            kind, subject, biome, calendar=self.world_history.calendar
+        )
+
     def _send_player_mail(self, raw_handle: str, note_text: str) -> tuple[bool, str]:
         ok, msg = self.profile.emergence.mailbox.send_player_mail(
             raw_handle,
@@ -7969,6 +7978,10 @@ class MesaUrsinaApp:
             self.mmo.push_system(msg, rgb=(255, 224, 134))
             if chron:
                 self.world_history.record(chron, category="inn", importance=2)
+            from core.festivals import FESTIVAL_BY_ID
+
+            _fspec = FESTIVAL_BY_ID.get(fest.active_festival_id or "")
+            self._note_mail_deed("festival", _fspec.name if _fspec is not None else "the seasonal festival", "valley")
             self._sync_character_stats()
             self.inventory_ui.refresh()
             self.persist()
@@ -8490,12 +8503,14 @@ class MesaUrsinaApp:
                         category="combat",
                     )
                     self.profile.emergence.record_event("A brave explorer slew the rare Yeti Stalker in Alpine Peaks")
+                    self._note_mail_deed("dungeon_boss", "the rare Yeti Stalker", "alpine")
                     self.set_toast("Rare Encounter Defeated: Yeti Stalker! Recorded in the Chronicle.", 4.2)
                     self.persist()
                 elif getattr(ev, "monster_species_id", None) in TOMB_BOSS_SPECIES:
                     where = self.tomb_dungeon.display_name if self.tomb_dungeon is not None else "the depths"
                     self.world_history.record(f"You slew {ev.target_name} in {where}.", category="combat")
                     self.profile.emergence.record_event(f"A brave explorer slew {ev.target_name} in {where}")
+                    self._note_mail_deed("dungeon_boss", ev.target_name, cur_b)
                     self.set_toast(f"{ev.target_name} has fallen! Recorded in the Chronicle.", 4.2)
                     if ev.monster_species_id == far_shore.CHART_HOLDER_SPECIES:
                         self._claim_sea_chart()
@@ -8508,6 +8523,7 @@ class MesaUrsinaApp:
                         category="combat",
                     )
                     self.profile.emergence.record_event("A brave explorer shattered The Arch-Tesseract in the Astral Realm")
+                    self._note_mail_deed("dungeon_boss", "The Arch-Tesseract", "crownwatch")
                     relic = make_inventory_item("fragment_of_a_dead_star")
                     slot_i = self.profile.inventory.add_item(relic)
                     if slot_i is not None:

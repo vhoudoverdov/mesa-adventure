@@ -325,9 +325,8 @@ class PetVisual:
         self.rig = PetRig(pet.spec, parent)
         self.shadow = Entity(
             parent=parent,
-            model="quad",
-            rotation_x=90,
-            scale=(0.5, 0.5, 1.0),
+            model="cube",
+            scale=(0.5, 0.03, 0.5),
             color=color.rgba32(10, 14, 24, 80),
             shader=unlit_shader,
             unlit=True,
@@ -347,7 +346,7 @@ class PetVisual:
         self.shadow.position = (p.x, p.ground_y + 0.03, p.z)
         k = max(0.55, 1.0 - lift * 0.28)
         base = 0.62 if p.is_hover else 0.52
-        self.shadow.scale = (base * k, base * k, 1.0)
+        self.shadow.scale = (base * k, 0.03, base * k)
 
     def destroy(self) -> None:
         self.rig.destroy()

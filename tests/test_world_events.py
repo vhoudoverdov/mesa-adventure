@@ -442,51 +442,31 @@ class _FlatWorld:
 
 
 class TestWorldEventRewards(unittest.TestCase):
-    def test_party_deeds_flow_to_the_guild_board_for_a_win_and_less_for_a_wipe(self) -> None:
+    def test_party_points_flow_to_the_guild_moot_for_a_win_and_less_for_a_wipe(self) -> None:
         from core.guilds import GuildSim
 
         g = GuildSim(rng=random.Random(1))
         sim = _join_everyone(power_needed=1.0)
-        sim.deed_sink = g.note_named_deed
+        sim.moot_sink = g.note_guild_points
         _run(sim, 1 + 1 + _SPEC.muster_hours)
-        party = sim.party_handles()
         sim.state.outcome = "win"
         sim._engage(sim.spec)
         sim.state.outcome = "win"
         _run(sim, _SPEC.fight_hours)
         self.assertEqual(sim.phase, "dormant")
-        for h in party:
-            self.assertGreater(g.named_deeds[h], 0.0)
-        leader_pts = max(g.named_deeds.values())
-        self.assertGreaterEqual(leader_pts, _SPEC.party_deed_points * 0.7)
-        rows = g.leaders(10)
-        self.assertTrue({r.handle for r in rows} & set(party))  # they show on the Realm Leaders board
-        self.assertGreater(sum(s.period_points for s in g.states.values()), 0.0)
-        self.assertAlmostEqual(sim.total_party_deeds, sum(g.named_deeds.values()), places=3)
+        win_total = sum(s.period_points for s in g.states.values())
+        self.assertGreater(win_total, 0.0)
+        self.assertAlmostEqual(sim.total_party_points, win_total, places=3)
 
         g2 = GuildSim(rng=random.Random(1))
         lose = _join_everyone(power_needed=1.0)
-        lose.deed_sink = g2.note_named_deed
+        lose.moot_sink = g2.note_guild_points
         _run(lose, 1 + 1 + _SPEC.muster_hours)
         lose.state.outcome = "wipe"
         _run(lose, _SPEC.fight_hours)
-        self.assertLess(sum(g2.named_deeds.values()), sum(g.named_deeds.values()) * (_SPEC.wipe_deed_fraction + 0.05))
-        self.assertGreater(sum(g2.named_deeds.values()), 0.0)
-
-    def test_guild_named_deeds_persist_and_rank_the_player(self) -> None:
-        from core.guilds import GuildSim
-
-        g = GuildSim(rng=random.Random(2))
-        g.note_named_deed("cactus_jack", 80.0)
-        g.note_named_deed("cactus_jack", 0.0)
-        g.note_named_deed("", 50.0)
-        g.note_player_deed(40.0)
-        self.assertEqual(g.player_rank(), 2)  # one named wanderer is ahead of the player
-        blob = g.to_dict()
-        g2 = GuildSim(rng=random.Random(3))
-        g2.load_dict(blob)
-        self.assertEqual(g2.named_deeds, {"cactus_jack": 80.0})
-        self.assertEqual(g2.leaders(1)[0].handle, "cactus_jack")
+        wipe_total = sum(s.period_points for s in g2.states.values())
+        self.assertLess(wipe_total, win_total * (_SPEC.wipe_moot_fraction + 0.05))
+        self.assertGreater(wipe_total, 0.0)
 
     def test_reward_table_is_contribution_gated(self) -> None:
         from core.world_events import compute_player_reward, contribution_share
@@ -501,13 +481,10 @@ class TestWorldEventRewards(unittest.TestCase):
         self.assertIsNotNone(top)
         self.assertLess(token.xp_factor, top.xp_factor)
         self.assertLess(token.copper_legacy, top.copper_legacy)
-        self.assertLess(token.deed_points, top.deed_points)
         self.assertEqual(len(token.items) - (1 if len(token.items) > _SPEC.hoard_renowned else 0), _SPEC.hoard_renowned)
         self.assertGreaterEqual(len(top.items), _SPEC.hoard_renowned + 1)  # a top contribution earns an extra piece
         wipe = compute_player_reward(_SPEC, 1, 0.5, False)
         self.assertEqual((wipe.items, wipe.copper_legacy, wipe.xp_factor), ((), 0, 0.0))
-        self.assertGreater(wipe.deed_points, 0.0)
-        self.assertLess(wipe.deed_points, top.deed_points * 0.3)
 
     def test_hoard_is_renowned_seeded_and_sacred_is_rare(self) -> None:
         from assets.items import ITEM_CATALOG
@@ -569,16 +546,18 @@ class TestWorldEventRewards(unittest.TestCase):
         _run(again, 1)
         self.assertEqual(again.state.player_damage, 0)  # a new event starts a fresh tally
 
-    def test_emergence_manager_wires_deeds_into_the_guild_board(self) -> None:
+    def test_emergence_manager_wires_moot_points_into_guilds(self) -> None:
         from core.emergence import EmergenceManager
 
         em = EmergenceManager(seed=11)
-        self.assertEqual(em.world_event_sim.deed_sink, em.guilds.note_named_deed)
-        em.world_event_sim.deed_sink("cactus_jack", 33.0)
+        self.assertEqual(em.world_event_sim.moot_sink, em.guilds.note_guild_points)
+        gid = em.guilds.guild_of("cactus_jack").guild_id
+        before = em.guilds.states[gid].period_points
+        em.world_event_sim.moot_sink("cactus_jack", 33.0)
         blob = em.to_dict()
         em2 = EmergenceManager(seed=11)
         em2.load_dict(blob)
-        self.assertAlmostEqual(em2.guilds.named_deeds["cactus_jack"], 33.0)
+        self.assertAlmostEqual(em2.guilds.states[gid].period_points, before + 33.0, places=2)
 
 
 class TestWorldEventSlashCommand(unittest.TestCase):

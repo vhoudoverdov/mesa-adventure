@@ -2835,11 +2835,8 @@ class TestPhase3BugFixesAndSchemas(unittest.TestCase):
         self.assertEqual(PROFESSION_IDS, ("fishing", "mining", "herbalism", "cooking", "alchemy"))
         self.assertEqual(len(PROFESSION_SPECS), 5)
         self.assertEqual(set(PROFESSION_REGISTRY), set(PROFESSION_IDS))
-        deeds: list[tuple[str, int]] = []
         ql = QuestLog()
-        ql.deed_hook = lambda kind, amt: deeds.append((kind, amt))
         ql.record_craft("cooking", item_id="dish_canyon_fish_stew", item_name="Canyon Fish Stew", amount=2)
-        self.assertEqual(deeds, [("craft", 2)])
 
         all_cat = all_items_catalog()
         self.assertIn("short_sword", all_cat)

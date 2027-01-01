@@ -69,12 +69,11 @@ class WorldEventSpec:
     power_needed: float = 4.2       # sum of party skill the boss demands at ratio 1.0 (~4 average explorers)
     lead_interest: float = 0.014    # per explorer-hour chance a free explorer volunteers to lead (x skill)
     join_interest: float = 0.034    # per explorer-hour chance once a leader exists (x skill)
-    # --- rewards & deeds (see `compute_player_reward` and `WorldEventSim._award_party_deeds`) ---
+    # --- rewards & guild Moot points (see `compute_player_reward` and `WorldEventSim._award_party_points`) ---
     boss_hp_ref: int = 5200         # boss max HP: a player's damage share is measured against this
-    party_deed_points: float = 60.0     # guild deeds each named party member banks for a victory (x skill)
-    leader_deed_bonus: float = 1.25
-    wipe_deed_fraction: float = 0.15    # a brave failure still earns a little
-    player_deed_points: float = 150.0   # the player's Realm Leaders deeds at full contribution
+    party_moot_points: float = 60.0     # guild Moot points each named party member banks for a victory (x skill)
+    leader_moot_bonus: float = 1.25
+    wipe_moot_fraction: float = 0.15    # a brave failure still earns a little
     qualify_share: float = 0.02         # the player needs >= this share of the boss's HP in real damage for anything
     xp_mult: float = 6.0                # x the boss's base kill XP, scaled by contribution
     copper_pot: int = 900               # legacy-scale copper (the caller applies `scale_income`)
@@ -118,8 +117,7 @@ YETI_PATRIARCH_SPEC = WorldEventSpec(
     boss_pos=(_AX - 24.0, _AZ + 28.5),   # high glacial shelf behind the Yeti Lair
     power_needed=4.5,                    # slightly fiercer than the Warlord
     boss_hp_ref=5600,
-    party_deed_points=65.0,
-    player_deed_points=165.0,
+    party_moot_points=65.0,
     copper_pot=960,
     announce="A towering {title} has descended upon the {zone}!",
     leader_lines=(
@@ -181,7 +179,6 @@ class PlayerReward:
     xp_factor: float         # multiply the boss's base kill XP
     copper_legacy: int       # pass through `core.economy.scale_income`
     items: tuple[str, ...]
-    deed_points: float
 
 
 def contribution_share(spec: WorldEventSpec, player_damage: int) -> float:
@@ -214,14 +211,13 @@ def compute_player_reward(spec: WorldEventSpec, serial: int, share: float, win: 
         return None
     scale = 0.4 + 0.6 * min(1.0, share / spec.top_share)  # 40% for a token effort .. 100% at a top contribution
     if not win:
-        return PlayerReward(share, False, 0.0, 0, (), round(spec.player_deed_points * spec.wipe_deed_fraction * scale, 1))
+        return PlayerReward(share, False, 0.0, 0, ())
     return PlayerReward(
         share=share,
         win=True,
         xp_factor=round(spec.xp_mult * scale, 3),
         copper_legacy=int(round(spec.copper_pot * scale)),
         items=hoard_item_ids(spec, serial, share),
-        deed_points=round(spec.player_deed_points * scale, 1),
     )
 
 
@@ -272,10 +268,10 @@ class WorldEventSim:
         self._chat: list[tuple[str, str, str]] = []  # (kind "system"|"say", handle, text)
         self._victors: list[str] = []                 # handles who won the last fight (see `pop_victors`)
         self._results: list[EventResult] = []         # finished fights awaiting `EmergenceManager.settle_world_events`
-        self.deed_sink: Callable[[str, float], None] | None = None  # `GuildSim.note_named_deed`, set by the owner
+        self.moot_sink: Callable[[str, float], None] | None = None  # `GuildSim.note_guild_points`, set by the owner
         self.boss_xy: tuple[float, float] | None = None  # live boss position, mirrored by the game each second
         self._claims: list[PlayerClaim] = []
-        self.total_party_deeds: float = 0.0
+        self.total_party_points: float = 0.0
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -626,13 +622,13 @@ class WorldEventSim:
         out, self._results = self._results, []
         return out
 
-    # ------------------------------------------------------------------ rewards & deeds
+    # ------------------------------------------------------------------ rewards & guild Moot points
     def _finish(
         self, spec: WorldEventSpec, *, win: bool, party: list[str], leader: str, by_player: bool, live: bool = False
     ) -> None:
-        """An event just ended: pay the named party's guild deeds now and queue a claim for the player."""
+        """An event just ended: credit the named party's guild Moot points now and queue a claim for the player."""
         if party:
-            self._award_party_deeds(spec, party, leader, win)
+            self._award_party_points(spec, party, leader, win)
         self._results.append(EventResult(spec, win, tuple(party)))
         st = self.state
         self._claims.append(
@@ -643,21 +639,21 @@ class WorldEventSim:
         )
         del self._claims[:-4]
 
-    def _award_party_deeds(self, spec: WorldEventSpec, party: list[str], leader: str, win: bool) -> float:
-        """Realm Leaders deeds (and the member's guild Moot points) for the named explorers who fought.
+    def _award_party_points(self, spec: WorldEventSpec, party: list[str], leader: str, win: bool) -> float:
+        """Guild Moot points for the named explorers who fought.
 
-        A victory pays `party_deed_points` x the member's skill (the leader a bonus); a wipe pays a small fraction.
+        A victory pays `party_moot_points` x the member's skill (the leader a bonus); a wipe pays a small fraction.
         """
         total = 0.0
-        frac = 1.0 if win else spec.wipe_deed_fraction
+        frac = 1.0 if win else spec.wipe_moot_fraction
         for h in party:
-            pts = spec.party_deed_points * explorer_skill(h) * frac * (spec.leader_deed_bonus if h == leader else 1.0)
-            if self.deed_sink is not None:
-                self.deed_sink(h, pts)
+            pts = spec.party_moot_points * explorer_skill(h) * frac * (spec.leader_moot_bonus if h == leader else 1.0)
+            if self.moot_sink is not None:
+                self.moot_sink(h, pts)
             total += pts
-        self.total_party_deeds += total
+        self.total_party_points += total
         if win:
-            self._log(f"The guild halls tallied {total:.0f} deeds for {leader or party[0]}'s party.", "world")
+            self._log(f"The guild halls tallied {total:.0f} Moot points for {leader or party[0]}'s party.", "world")
         return total
 
     def pop_player_claim(self) -> PlayerClaim | None:
@@ -813,7 +809,7 @@ class WorldEventSim:
             "player_damage": int(st.player_damage),
             "accum": round(self._accum, 3),
             "totals": [self.total_events, self.total_victories, self.total_wipes],
-            "party_deeds": round(self.total_party_deeds, 1),
+            "party_points": round(self.total_party_points, 1),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -849,9 +845,9 @@ class WorldEventSim:
         except (TypeError, ValueError, IndexError):
             pass
         try:
-            self.total_party_deeds = max(0.0, float(data.get("party_deeds", 0.0) or 0.0))
+            self.total_party_points = max(0.0, float(data.get("party_points", data.get("party_deeds", 0.0)) or 0.0))
         except (TypeError, ValueError):
-            self.total_party_deeds = 0.0
+            self.total_party_points = 0.0
         self.live = False
         self.live_elapsed = 0.0
         self._bump()

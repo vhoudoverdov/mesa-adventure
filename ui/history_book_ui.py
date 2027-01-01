@@ -11,7 +11,7 @@ from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 # The Chronicle's category tabs plus the Treasure Ledger (most valuable items; see `core/item_market.py`).
 TREASURE_TAB = "treasures"
-# Guild table, current Moot and the Realm Leaders (see `core/guilds.py`).
+# Guild table and current Moot (see `core/guilds.py`).
 STANDINGS_TAB = "standings"
 BOOK_TABS: tuple[str, ...] = (*HISTORY_CATEGORIES, TREASURE_TAB, STANDINGS_TAB)
 _RANKED_TABS = (TREASURE_TAB, STANDINGS_TAB)
@@ -652,7 +652,7 @@ class HistoryBookUI:
         return wrap_to_width(self._line_texts[0], text, self._TEXT_W, indent).split("\n")
 
     def _standings_lines(self) -> list[tuple[str, tuple[int, int, int]]]:
-        """Guild table for the running Moot plus the Realm Leaders (see `core/guilds.py`)."""
+        """Guild table for the running Moot (see `core/guilds.py`)."""
         from core.guilds import GUILD_BY_ID, MOOT_HOURS
 
         g = self._guilds
@@ -668,18 +668,6 @@ class HistoryBookUI:
             tail = f"      {g.member_count(spec.guild_id)} members, renown {st.renown}, {st.titles} Moot title{'s' if st.titles != 1 else ''}"
             out.append((head, spec.rgb))
             out.append((tail, (96, 70, 46)))
-        out.append(("", (52, 36, 24)))
-        out.append(("The Realm Leaders (lifetime deeds):", (68, 36, 20)))
-        for row in g.leaders():
-            spec = GUILD_BY_ID.get(row.guild_id)
-            tag = "no guild" if spec is None else spec.name
-            rgb = (150, 52, 28) if row.is_player else (52, 36, 24)
-            out.append((f"{row.rank:>2}. {row.handle}  {row.deeds} deeds  ({tag})", rgb))
-        rank = g.player_rank()
-        if rank is not None and rank > 10:
-            out.append((f"    ... you stand {rank} on the board with {int(g.player_deeds)} deeds.", (150, 52, 28)))
-        elif rank is None:
-            out.append(("    You have not yet earned a place on the board; gather and hunt to climb it.", (112, 86, 58)))
 
         fo = self._frontier_outposts
         if fo is not None:

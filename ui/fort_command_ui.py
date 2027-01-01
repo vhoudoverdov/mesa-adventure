@@ -434,7 +434,7 @@ class FortCommandUI:
         count = int(u.get("count", 0))
         mx = int(u.get("max_count", 0))
         vet = int(u.get("max_vet", 0))
-        stars = "★★" if vet >= 2 else ("★" if vet == 1 else "")
+        stars = "**" if vet >= 2 else ("*" if vet == 1 else "")
         card["count"].text = f"{stars}x{count}" + (f"/{mx}" if mx > 0 else "")
         card["name"].text = fit_line(card["name"], str(u.get("name", uid)), _CARD_W - 0.012)
         card["cost"].text = fit_line(card["cost"], f"Hire {format_copper(int(u.get('hire', 0)))} · "

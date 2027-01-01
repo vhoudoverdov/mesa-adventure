@@ -9,7 +9,7 @@ Owned by `EmergenceManager.work_orders` and ticked hourly alongside `MarketSim`:
 - **Shortage Bounties:** Whenever `MarketSim.price_index(good) >= SHORTAGE_THRESHOLD` (1.18x) for a
   raw good (`ore`, `herbs`, `fish`, `hides`) that a crafter uses, that vendor offers a live Shortage Bounty
   paying `BOUNTY_REWARD_MULT` (0.85x fair * index, strictly below vendor buy markup so it is never
-  flippable) + Guild Deeds in exchange for 4 raw units, physically relieving the market shortage.
+  flippable) in exchange for 4 raw units, physically relieving the market shortage.
 """
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ SHORTAGE_THRESHOLD: float = 1.18          # market price index >= 1.18 triggers 
 BOUNTY_QTY: int = 4                       # raw units required per Shortage Bounty turn-in
 BOUNTY_REWARD_MULT: float = 0.85          # strictly < 1.10x commodity buy markup, well above 0.50x sell ratio
 BOUNTY_COOLDOWN_HOURS: float = 12.0       # per-vendor cooldown between bounty turn-ins
-BOUNTY_DEED_POINTS: float = 2.0
 
 
 @dataclass(frozen=True)
@@ -390,8 +389,6 @@ class WorkOrderSim:
         currency.add(reward)
         if market is not None and hasattr(market, "goods") and good in market.goods:
             market.goods[good].stock += float(BOUNTY_QTY) * 2.0
-        if guilds is not None and hasattr(guilds, "note_player_deed"):
-            guilds.note_player_deed(BOUNTY_DEED_POINTS)
         self.bounty_cooldowns[shop_id] = BOUNTY_COOLDOWN_HOURS
         self.completed_bounties += 1
         spec = self.spec_for(shop_id)

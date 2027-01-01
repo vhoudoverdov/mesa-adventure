@@ -72,7 +72,7 @@ RELIEF_CAP: int = 4
 WINGS_BURNED: int = 2
 STALL_SHUT_HOURS: float = 96.0
 SHUT_MERCHANTS: tuple[str, ...] = ("castle_jeweler_ysolde", "castle_quartermaster_hale", "castle_armorer_brannoc")
-SIEGE_BOUNTY: tuple[int, int, float, int] = (900, 500, 50.0, 10)     # copper, XP, Realm Deeds, standing
+SIEGE_BOUNTY: tuple[int, int, int] = (900, 500, 10)     # copper, XP, standing
 
 
 @dataclass(frozen=True)
