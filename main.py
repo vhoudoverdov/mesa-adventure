@@ -959,6 +959,10 @@ class MesaUrsinaApp:
         self._fort_crew = FortCrew(self.mmo, self.world_data)
         self._stronghold_timer: float = 0.0
         self._stronghold_mustered: set[tuple[str, int]] = set()  # garrisons already put in the world this visit
+        self._beachhead_guard: tuple = ()  # regiments drawn on guard at the Crown's beachhead
+        self._landing_won: bool = False  # the ship sails once the War Table is closed
+        self._far_alarm: str = ""  # a fort at home is under attack and Orlan has not been asked yet
+        self._court_at_port: bool = False
         self._fleet_vis: Any = None  # `HostFleetVisuals`, built when the first fleet sails
         self._wagon_vis: Any = None  # `SupplyWagonVisuals`, built when the first wagon rolls
         self._skirmish_proj_ents: dict[int, Any] = {}
@@ -2280,7 +2284,8 @@ class MesaUrsinaApp:
             body,
             action="sail",
             on_primary=lambda: self.sail("farshore"),
-            secondary_label="Not Yet",
+            secondary_label="War Plans",
+            on_secondary=lambda: self._open_castle_court("invasion", only="THE INVASION FLEET", at_port=True),
         )
         return True
 
@@ -2910,6 +2915,13 @@ class MesaUrsinaApp:
             if len(parts) >= 5 and parts[1] == "hf":  # a wave of the force a fleet put ashore (`_update_host_fleet`)
                 fleet = fo.host.fleet
                 if fleet is not None and fleet.held and [str(fleet.serial), str(fleet.waves_beaten)] == parts[2:4]:
+                    keep.append(m)
+                else:
+                    m.removed = True
+                continue
+            if len(parts) >= 4 and parts[1] == "bh":  # the vanguard of an attack on the beachhead (`_update_beachhead`)
+                attack = fo.host.invasion.attack
+                if attack is not None and attack.held and str(attack.serial) == parts[2]:
                     keep.append(m)
                 else:
                     m.removed = True
@@ -6146,7 +6158,7 @@ class MesaUrsinaApp:
         snap = fo.visual_snapshot()
         self.world_data.set_frontier_outposts(snap)
         self.world_scene.sync_frontier_outposts(snap)
-        self.world_data.set_host_strongholds(fo.host.strongholds.visual_snapshot())
+        self.world_data.set_host_strongholds(fo.host.visual_snapshot())
         self._sync_castle_growth()
 
     def _castle_banner_rgb(self, guild_id: str) -> tuple[int, int, int]:
@@ -6963,10 +6975,13 @@ class MesaUrsinaApp:
         from core.crown_view import court_view
 
         em = self.profile.emergence
-        return court_view(em.frontier_outposts, purse=int(self.profile.currency.total_copper), market=em.market, hour=self.time_of_day)
+        return court_view(em.frontier_outposts, purse=int(self.profile.currency.total_copper), market=em.market, hour=self.time_of_day,
+                          at_port=self._court_at_port)
 
-    def _open_castle_court(self, tab: str = "") -> None:
-        self.castle_court_ui.open(self._castle_court_view(), tab)
+    def _open_castle_court(self, tab: str = "", *, only: str = "", at_port: bool = False) -> None:
+        """The throne room window, or just one tab of it elsewhere (`only` is then its title)."""
+        self._court_at_port = at_port
+        self.castle_court_ui.open(self._castle_court_view(), tab, only)
 
     def _refresh_castle_court(self, message: str | None = None) -> None:
         if not self.castle_court_ui.is_open:
@@ -6983,6 +6998,10 @@ class MesaUrsinaApp:
         if kind == "command":
             self._open_castle_defence()
             return
+        if kind == "land":
+            if self._court_at_port:
+                self._open_invasion_battle()
+            return
         if kind == "build":
             _ok, msg = crown.set_project(fo, arg)
         elif kind == "grant":
@@ -6995,6 +7014,15 @@ class MesaUrsinaApp:
             _ok, msg = crown.admit(fo, site_id, unit_id)
         elif kind == "relief":
             _ok, msg = crown.send_relief(fo, arg)
+        elif kind == "gift":
+            _ok, msg = fo.host.invasion.give(self.profile.currency)
+            self.inventory_ui.refresh_currency()
+        elif kind == "fortify":
+            _ok, msg = fo.host.invasion.fortify()
+        elif kind == "muster":
+            _ok, msg = fo.host.invasion.muster(fo, arg)
+        elif kind == "recall":
+            _ok, msg = fo.host.invasion.dismiss(fo, int(arg))
         else:
             return
         self._sync_frontier_outposts()
@@ -7226,9 +7254,14 @@ class MesaUrsinaApp:
         from core.frontier_outposts_site import OUTPOST_SPAWN_ID_PREFIX
         from core.host_strongholds import STRONGHOLDS, patrol_post
 
+        if self._landing_won and not self.war_table_ui.is_open:  # however the result screen was closed
+            self._landing_won = False
+            if self.current_zone == "overworld" and not farshore.is_far(self.player.x):
+                self.sail("farshore")
         px, pz = self.player.x, self.player.z
         if self.current_zone != "overworld" or not farshore.is_far(px):
             self._stronghold_mustered.clear()
+            self._leave_beachhead()
             return
         self._stronghold_timer -= dt
         if self._stronghold_timer > 0.0:
@@ -7236,7 +7269,7 @@ class MesaUrsinaApp:
         self._stronghold_timer = 0.5
         host = self.profile.emergence.frontier_outposts.host
         holds = host.strongholds
-        snap = holds.visual_snapshot()
+        snap = host.visual_snapshot()
         self.world_data.set_host_strongholds(snap)
         self.world_scene.strongholds.sync(snap)
         seen = holds.sight(px, pz)
@@ -7245,6 +7278,7 @@ class MesaUrsinaApp:
             line = f"You found {seen.title}. {seen.gives}"
             self.world_history.record(line, category="world", importance=2)
             self.mmo.push_system(line, rgb=(224, 206, 156))
+        self._update_beachhead(px, pz)
         monsters = self.world_data.monsters
         for spec in STRONGHOLDS:
             dist = math.hypot(spec.site.x - px, spec.site.z - pz)
@@ -7278,6 +7312,168 @@ class MesaUrsinaApp:
                     m._patrol_step = step = step + 1
                     m.home_x, m.home_z = patrol_post(spec, slot, step)
                 m._wander_x, m._wander_z = m.home_x, m.home_z
+
+    # --- The Crown's beachhead (`core/crown_invasion.py`) ---
+    def _leave_beachhead(self) -> None:
+        attack = self.profile.emergence.frontier_outposts.host.invasion.attack
+        if attack is not None:
+            attack.held = False  # `_update_frontier_outposts` clears its vanguard away
+        if self._beachhead_guard:
+            self._beachhead_guard = ()
+            self.mmo.release_outpost_troops("beachhead")
+
+    def _update_beachhead(self, px: float, pz: float) -> None:
+        """The regiments on guard, and the vanguard of an attack when the player goes out to meet it."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core.crown_invasion import BEACHHEAD, BEACHHEAD_ID, POSTS, VANGUARD, VANGUARD_LEVEL, VANGUARD_LOCAL
+        from core.frontier_outposts_site import OUTPOST_SPAWN_ID_PREFIX, local_to_world
+
+        iv = self.profile.emergence.frontier_outposts.host.invasion
+        near = iv.held and math.hypot(BEACHHEAD.x - px, BEACHHEAD.z - pz) < 90.0
+        guard = tuple(r.unit_id for r in iv.ashore) if near else ()
+        if guard != self._beachhead_guard:
+            self._beachhead_guard = guard
+            self.mmo.release_outpost_troops(BEACHHEAD_ID)
+            if guard:
+                posts = [(*local_to_world(BEACHHEAD, x, z), BEACHHEAD.rot_deg + face) for x, z, face in POSTS]
+                self.mmo.spawn_outpost_troops(BEACHHEAD_ID, [(u, i) for i, u in enumerate(guard)], posts)
+        attack = iv.attack
+        if attack is None or attack.at_walls or attack.vanguard_beaten:
+            return
+        monsters = self.world_data.monsters
+        prefix = f"{OUTPOST_SPAWN_ID_PREFIX}bh~{attack.serial}~"
+        x, z = local_to_world(BEACHHEAD, *VANGUARD_LOCAL)
+        dist = math.hypot(x - px, z - pz)
+        if attack.held:
+            if any(m.alive and not m.removed for m in monsters if m.id.startswith(prefix)):
+                attack.held = dist <= 110.0
+                return
+            line = iv.beat_vanguard()
+            if line:
+                self.world_history.record(line, category="world", importance=2)
+                self.set_toast(line, 4.5)
+                self.persist()
+        elif dist <= 60.0:
+            for idx, species in enumerate(VANGUARD):
+                ang = math.tau * idx / len(VANGUARD) + 0.4
+                sx, sz = self.world_data.resolve_collisions(x + math.sin(ang) * 3.8, z + math.cos(ang) * 3.8, player_radius=0.65)
+                mid = f"{prefix}{idx}"
+                monsters.append(spawn_monster(
+                    species, mid, sx, sz, y=float(self.world_data.sample_ground(sx, sz)[0]), temperament="aggressive",
+                    facing_deg=180.0, seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF, level=VANGUARD_LEVEL + idx % 3,
+                ))
+            attack.held = True
+
+    def _handle_beachhead_prop(self) -> None:
+        """`[F]` at the beachhead's banner: take command when the Host is at the walls, else see to the army."""
+        iv = self.profile.emergence.frontier_outposts.host.invasion
+        if iv.can_command():
+            self._open_invasion_battle()
+        elif iv.held:
+            self._open_castle_court("invasion", only="WYRMWATCH")
+
+    def _open_invasion_battle(self) -> None:
+        """Offer command of the landing, or of the beachhead's defence (`Invasion.begin`)."""
+        from core.crown_invasion import BEACHHEAD, LANDING_COST, RETRY_HOURS
+        from ui.war_table_ui import RaidSetup
+
+        fo = self.profile.emergence.frontier_outposts
+        iv = fo.host.invasion
+        landing = not iv.held
+        if self.war_table_ui.is_open or not (iv.can_land(fo) if landing else iv.can_command()):
+            return
+        battle = iv.build_landing(fo) if landing else iv.build_defence(fo)
+        ours = [u for u in battle.units if u.side == "garrison"]
+        sent = sum(u.source == "troop" for u in ours)
+        heroes, crew = (sum(u.source == s for u in ours) for s in ("hero", "volunteer"))
+        side = [f"{n} {one if n == 1 else many}" for n, one, many in (
+            (sent, "regiment", "regiments"), (heroes, "band of explorers", "bands of explorers"), (crew, "ship's crew", "ships' crews")) if n]
+        sides = [f"Your side: {', '.join(side)}.", f"The Host: {len(battle.units) - len(ours)} regiments."]
+        if landing:
+            stakes = sides + [
+                f"Win: {BEACHHEAD.name}, a fort of your own on the Far Shore.",
+                "Lose: survivors sail home. Destroyed regiments are gone.",
+                f"Either way the ships cost {format_copper(LANDING_COST)} from the war chest.",
+                f"After a defeat new ships take {int(RETRY_HOURS)} hours.",
+            ]
+            words = {
+                "heading": "The Landing at Wyrmfall Strand", "title": "The Landing", "sides": "The Crown's army against the Host",
+                "ask": "Will you lead the landing?", "away": "Not now: the army waits at Coral Cove.",
+                "lost": "Thrown Back into the Sea", "stay": "The ships cannot come back in under fire.",
+            }
+        else:
+            stakes = sides + [
+                f"Win: {BEACHHEAD.name} stands, and its regiments gain experience.",
+                "Lose: the fort is gone and survivors sail home.",
+                "Once you take command, the result stands.",
+            ]
+            words = {
+                "heading": f"The Defence of {BEACHHEAD.name}", "title": "The Host Is at the Walls!",
+                "sides": f"Tier {iv.tier} beachhead against the Host", "away": "Not now: its captains will fight without you.",
+                "lost": f"{BEACHHEAD.name} Has Fallen", "stay": "There is only the sea behind you.",
+            }
+
+        def _begin() -> bool:
+            if not iv.begin(fo, battle):
+                return False
+            self.persist()
+            return True
+
+        def _dismiss() -> None:
+            if iv.battle is None:
+                iv.live = False
+
+        iv.live = True  # the Host waits while the player decides
+        self.castle_court_ui.close()
+        self._war_table_site, self._raid_site = "", ""
+        self.war_table_ui.open_raid(RaidSetup(
+            battle, stakes, begin=_begin, settle=lambda: self._settle_invasion(landing), checkpoint=self.persist, dismiss=_dismiss, words=words,
+        ))
+
+    def _settle_invasion(self, landing: bool) -> list[str]:
+        """Apply the battle the player commanded and pay for a victory. Returns lines for the result screen."""
+        from core.crown_invasion import ATTACK_BOUNTY, LANDING_BOUNTY
+
+        em = self.profile.emergence
+        report = em.frontier_outposts.host.invasion.settle(em.frontier_outposts)
+        if report is None:
+            return []
+        em.rumors.post(report.line, origin_biome="coast")
+        notes = list(report.notes)
+        if report.won:
+            copper, xp, standing = LANDING_BOUNTY if landing else ATTACK_BOUNTY
+            self.profile.currency.add(copper)
+            self._award_experience(xp, persist=False)
+            em.factions.adjust("crownwatch", standing, reason="landed on the Far Shore" if landing else "held the beachhead")
+            self.inventory_ui.refresh_currency()
+            notes.insert(0, f"The King's reward: {format_copper(copper)} and {xp} XP.")
+            self._landing_won = landing
+        self._interaction_frame_cache = None
+        self._sync_frontier_outposts()
+        self.persist()
+        return notes
+
+    def _answer_far_alarm(self) -> None:
+        """A fort at home is under attack while the player is on the Far Shore: Orlan offers passage, once a raid."""
+        from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+
+        sid = self._far_alarm
+        if not sid:
+            return
+        fo = self.profile.emergence.frontier_outposts
+        if self.current_zone != "overworld" or not farshore.is_far(self.player.x) or not fo.can_command(sid):
+            self._far_alarm = ""
+            return
+        if not self.is_hud_unobstructed or self.side_job_modal.is_open or any(m.engaged and m.alive for m in self.world_data.monsters):
+            return  # ask once the fighting is over
+        self._far_alarm = ""
+        self._confirm_side_job(
+            "Orlan's Signal",
+            f"A flare goes up over the landing. Raiders are attacking {OUTPOST_SITE_BY_ID[sid].name}.\n\nSail home to Coral Cove with Orlan at once?",
+            lambda: self.sail("coral_cove"),
+        )
 
     def _handle_stronghold_prop(self, sid: str) -> None:
         """Handle `[F]` at the war totem of one of the Host's strongholds: raze it, sabotage it or look it over."""
@@ -7341,14 +7537,17 @@ class MesaUrsinaApp:
         self._holdings_event_timer = 0.0
         fo = self.profile.emergence.frontier_outposts
         for ev in fo.holdings.pop_events():
-            if ev.get("kind") not in ("raid", "lost", "deserted", "siege"):  # finished works, wagons, scouts: chat only
+            if ev.get("kind") not in ("raid", "lost", "deserted", "siege", "beachhead"):  # finished works, wagons, scouts: chat only
                 self.mmo.push_system(str(ev.get("text", "")), rgb=(224, 206, 156))
                 continue
             if ev.get("kind") == "raid" and not fo.can_command(str(ev.get("site_id", ""))):
                 continue  # already decided, e.g. while the player slept
+            if ev.get("kind") == "raid" and farshore.is_far(self.player.x):
+                self._far_alarm = str(ev.get("site_id", ""))
             if ev.get("kind") == "siege" and not fo.crown.can_command():
                 continue
             self.set_toast(str(ev.get("text", "")), 5.0)
+        self._answer_far_alarm()
         if self.fort_command_ui.is_open:
             self._refresh_fort_command()
         if self.holdings_ui.is_open:
@@ -9530,6 +9729,8 @@ class MesaUrsinaApp:
             self._handle_frontier_outpost_prop(ix.target)
         elif k == "host_stronghold":
             self._handle_stronghold_prop(ix.target)
+        elif k == "beachhead":
+            self._handle_beachhead_prop()
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":

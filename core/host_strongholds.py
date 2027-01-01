@@ -217,6 +217,7 @@ class Stronghold:
 class Strongholds:
     def __init__(self) -> None:
         self.states: dict[str, Stronghold] = {s.sid: Stronghold() for s in STRONGHOLDS}
+        self.pace: float = 1.0               # of rebuilding; the Crown's beachhead slows it (`core/crown_invasion.py`)
 
     # --- what they give the war -----------------------------------------------------------------------------
     def raid_lapses(self, key: str) -> bool:
@@ -319,7 +320,7 @@ class Strongholds:
             if st.standing:
                 continue
             was = st.status
-            st.razed_h = max(0.0, st.razed_h - (1.0 if s.sid == "hs_seat" else slow))
+            st.razed_h = max(0.0, st.razed_h - self.pace * (1.0 if s.sid == "hs_seat" else slow))
             if st.status != was:
                 st.new_garrison()
             if st.standing:
@@ -330,7 +331,7 @@ class Strongholds:
         """Hours until `sid` stands again, allowing for the seat coming back first."""
         left = self.states[sid].razed_h
         seat = 0.0 if sid == "hs_seat" else self.states["hs_seat"].razed_h
-        return math.ceil(left / NO_SEAT_RATE if left <= seat * NO_SEAT_RATE else left + seat * (1.0 - NO_SEAT_RATE))
+        return math.ceil((left / NO_SEAT_RATE if left <= seat * NO_SEAT_RATE else left + seat * (1.0 - NO_SEAT_RATE)) / self.pace)
 
     # --- telling it -----------------------------------------------------------------------------------------
     def visual_snapshot(self) -> dict[str, tuple[str, str, int]]:

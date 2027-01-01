@@ -15,6 +15,7 @@ from assets.professions.fishing import find_cast_target
 from assets.professions.herbalism import find_nearby_herb
 from assets.professions.mining import find_nearby_deposit
 from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, nearest_outpost_site
+from core.crown_invasion import BEACHHEAD, near_beachhead_banner
 from core.host_strongholds import nearest_stronghold
 from core.inn_stations import STATION_BY_ID
 from core.inn_stations_site import nearest_unlocked_station
@@ -649,6 +650,11 @@ def resolve_contextual_interaction(
                 target=near_outpost.site_id,
             )
 
+        if hasattr(frontier_outposts, "host") and frontier_outposts.host.invasion.held and near_beachhead_banner(px, pz):
+            iv = frontier_outposts.host.invasion
+            if iv.can_command():
+                return ContextualInteraction("beachhead", f"[F] Command the Defence of {BEACHHEAD.name}", (255, 168, 152), (56, 24, 24))
+            return ContextualInteraction("beachhead", f"[F] {BEACHHEAD.name} Command (T{iv.tier})", (224, 228, 240), (32, 38, 50))
         hold = nearest_stronghold(px, pz)
         if hold is not None and hasattr(frontier_outposts, "host"):
             forts = frontier_outposts.host.strongholds

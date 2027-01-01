@@ -1150,6 +1150,38 @@ def castle_battle(*, tier: int, guard: dict[str, int], heroes: tuple[str, ...], 
                           difficulty="castle")
 
 
+_HOST_BAND: tuple[str, ...] = ("orc", "pirate", "keep_sapper", "ogre", "banner_shaman", "goblin", "ogre_mage")
+
+
+def _overseas_army(army: list[tuple[str, int, int]], heroes: tuple[str, ...]) -> list[ArmyEntry]:
+    """Explorers, then the regiments in the order given, so that `core.crown_invasion` can match them up afterwards."""
+    return [ArmyEntry("hero", h, GARRISON_CLASSES["hero"], source="hero") for h in heroes[:RAID_HEROES]] + [
+        ArmyEntry(u, TROOP_BY_ID[u].name, GARRISON_CLASSES[u], max(1, min(MAX_STRENGTH, int(s))), "troop", vet=vet_rank(w))
+        for u, s, w in army]
+
+
+def _host_band(beasts: bool) -> tuple[str, ...]:
+    return ("orc", "raptor", *_HOST_BAND[1:]) if beasts else _HOST_BAND
+
+
+def landing_battle(*, army: list[tuple[str, int, int]], heroes: tuple[str, ...], budget: float, beasts: bool,
+                   altar_aura: bool, seed: int) -> WarTableBattle:
+    """The Crown's army storming the Host's camp on Wyrmfall Strand (`core/crown_invasion.py`)."""
+    return WarTableBattle(_overseas_army(army, heroes), raider_army(_host_band(beasts), budget), tier=3, seed=seed,
+                          site_name="Wyrmfall Strand", biome="farshore", band_label="the Host", difficulty="landing",
+                          mode="assault", altar_aura=altar_aura)
+
+
+def beachhead_battle(*, army: list[tuple[str, int, int]], heroes: tuple[str, ...], tier: int, budget: float, beasts: bool,
+                     site_name: str, seed: int) -> WarTableBattle:
+    """The Host at the walls of the Crown's beachhead. Sailors fill a garrison thinner than `MIN_TROOPS`."""
+    ours = _overseas_army(army, heroes)
+    ours += [ArmyEntry("militia", "Ship's Crew", GARRISON_CLASSES["militia"], source="volunteer")
+             for _ in range(max(0, MIN_TROOPS - len(army)))]
+    return WarTableBattle(ours, raider_army(_host_band(beasts), budget), tier=tier, seed=seed, site_name=site_name,
+                          biome="farshore", band_label="the Host", difficulty="beachhead", tower_level=max(0, tier - 2))
+
+
 def assault_battle(origin_site_id: str, target_site_id: str, *, target_tier: int, troops: dict[str, int],
                    strengths: dict[str, list[int]], heroes: tuple[str, ...], seed: int,
                    veterancies: dict[str, list[int]] | None = None, specialization: str = "",

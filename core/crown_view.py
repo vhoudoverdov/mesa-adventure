@@ -16,7 +16,8 @@ from core.frontier_outposts_site import OUTPOST_SITES
 Button = tuple[str, str, str, bool]
 Row = tuple[str, str, tuple[Button, ...]]
 
-TABS: tuple[tuple[str, str], ...] = (("works", "Wings"), ("court", "Court"), ("services", "Services"), ("defence", "Defence"))
+TABS: tuple[tuple[str, str], ...] = (("works", "Wings"), ("court", "Court"), ("services", "Services"), ("defence", "Defence"),
+                                     ("invasion", "Invasion"))
 _GOOD_NAME: dict[str, str] = {"wood": "timber", "ore": "ore", "herbs": "herbs"}
 _FAVOR: dict[int, str] = {-3: "its envoy has left", -2: "its envoy has left", -1: "holds a grudge", 0: "loyal", 1: "pleased",
                           2: "devoted", 3: "devoted"}
@@ -163,12 +164,15 @@ _BLURB: dict[str, str] = {
     "court": "Two envoys, one answer. The fort you refuse will remember it.",
     "services": "What the wings can do for you today.",
     "defence": "If raiders break in, wings burn and must be rebuilt.",
+    "invasion": "Land on the Far Shore and hold a fort there. Fewer raids will reach the mainland.",
 }
 
 
-def court_view(fo: Any, *, purse: int = 0, market: Any | None = None, hour: float | None = None) -> dict[str, Any]:
+def court_view(fo: Any, *, purse: int = 0, market: Any | None = None, hour: float | None = None,
+               at_port: bool = False) -> dict[str, Any]:
     c: cs.CrownSeat = fo.crown
-    rows = {"works": _works(c, fo), "court": _court(c, fo), "services": _services(c, fo, purse, market, hour), "defence": _defence(c, fo)}
-    urgent = "defence" if c.march is not None else ("court" if c.petition is not None else "works")
+    rows = {"works": _works(c, fo), "court": _court(c, fo), "services": _services(c, fo, purse, market, hour), "defence": _defence(c, fo),
+            "invasion": fo.host.invasion.rows(fo, purse, at_port=at_port)}
+    urgent = "defence" if c.march is not None else "invasion" if fo.host.invasion.attack is not None else ("court" if c.petition is not None else "works")
     return {"tabs": {t: {"blurb": _BLURB[t], "rows": r} for t, r in rows.items()}, "tab": urgent, "purse": int(purse),
             "log": list(c.log[-4:])}

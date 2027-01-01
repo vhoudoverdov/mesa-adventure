@@ -2152,6 +2152,7 @@ class FrontierOutpostsSim:
         self.next_flashpoint_h = max(0.0, self.next_flashpoint_h - 1.0)
         active_n = sum(1 for st in self.states.values() if st.skirmish is not None)
         max_concurrent = 2 if blood_moon_active else 1
+        self.host.invasion.step_hour(self)
         out.extend(("coast", line, 1) for line in self.host.strongholds.step_hour())
         out.extend(self._step_fleet())
         fleet = self.host.fleet
@@ -2317,8 +2318,9 @@ class FrontierOutpostsSim:
         if self.states[site.site_id].stage not in FRIENDLY_OUTPOST_STAGES:
             self.host.push_planned = True
             return None
-        if self.host.strongholds.raid_lapses(f"{self._seed}|{self.flashpoint_serial}"):
-            self._next_flashpoint()              # the Host has no harbour to send this one from
+        key = f"{self._seed}|{self.flashpoint_serial}"
+        if self.host.strongholds.raid_lapses(key) or self.host.invasion.draws_off(key):
+            self._next_flashpoint()              # no harbour to send this one from, or it is needed against the beachhead
             self.next_flashpoint_h += lead       # the hours it would have taken stay quiet
             return None
         line = self.host.launch(site.site_id, lead, grand=grand)
@@ -2542,7 +2544,8 @@ class FrontierOutpostsSim:
         if self.host.fleet is not None and r.random() < (0.60 if biome_id == "coast" else 0.30):
             return self.host.rumor()
         if self.host.known and r.random() < (0.20 if biome_id == "coast" else 0.06):
-            return self.host.strongholds.rumor(r.randrange(1 << 16))
+            news = self.host.invasion.rumor() if r.random() < 0.5 else ""
+            return news or self.host.strongholds.rumor(r.randrange(1 << 16))
         active = self.active_skirmish_sites()
         if active and r.random() < 0.55:
             site, st = r.choice(active)

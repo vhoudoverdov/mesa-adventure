@@ -22,6 +22,7 @@ from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 from core.fort_paths import fort_paths_for
+from core.crown_invasion import BEACHHEAD, BEACHHEAD_ID
 from core.host_strongholds import PIER, STRONGHOLD_BY_ID, STRONGHOLDS, works_rects
 from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, local_to_world, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
@@ -2347,18 +2348,21 @@ class WorldData:
         self._fort_paths = [r for r in routes if r is not None]
 
     def set_host_strongholds(self, snapshot: dict[str, tuple[str, str, int]]) -> None:
-        """Register solid boxes for the Host's strongholds on the Far Shore (`core/host_strongholds.py`)."""
+        """Register solid boxes for the forts on the Far Shore (`HostWar.visual_snapshot`)."""
         if snapshot == getattr(self, "_stronghold_key", None):
             return
         for box in getattr(self, "_stronghold_boxes", ()):
             self.remove_box_collider(box)
         self._stronghold_key = dict(snapshot)
         self._stronghold_boxes, self._stronghold_paths = [], []
-        for spec in STRONGHOLDS:
-            stage, _guild, tier = snapshot[spec.sid]
-            rects = stage_collider_boxes(spec.site, stage, tier) + (works_rects(spec.sid) if tier >= 5 else [])
+        sites = [s.site for s in STRONGHOLDS] + ([BEACHHEAD] if BEACHHEAD_ID in snapshot else [])
+        for site in sites:
+            stage, _guild, tier = snapshot[site.site_id]
+            rects = stage_collider_boxes(site, stage, tier)
+            if tier >= 5 and site is not BEACHHEAD:
+                rects = rects + works_rects(site.site_id)
             self._stronghold_boxes += [self.add_box_collider(*r) for r in rects]
-            paths = fort_paths_for(spec.site, stage, tier, ())
+            paths = fort_paths_for(site, stage, tier, ())
             if paths is not None:
                 self._stronghold_paths.append(paths)
 

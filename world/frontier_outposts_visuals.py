@@ -1740,6 +1740,8 @@ def outpost_stage_boxes(
 
     `ground` lets the walls follow sloping land; the buildings inside stand on the fort's flat floor.
     """
+    if stage == "none":                      # bare ground (the Crown's beachhead before there is one)
+        return []
     boxes = _stage_core_boxes(stage, sponsor_guild, tier)
     enclosure = fort_enclosure(stage, tier)
     if enclosure is not None:

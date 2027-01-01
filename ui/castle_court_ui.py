@@ -2,7 +2,8 @@
 
 Pure view over `core.crown_view.court_view`. Every button only calls `on_action(kind, arg)`; the caller applies it and
 sends a fresh view through `refresh`. Actions: ("build", wing), ("grant", site), ("buy", site), ("admit", "site|unit"),
-("relief", site), ("command", ""). Esc / F closes, Tab cycles tabs, the wheel pages long lists.
+("relief", site), ("command", ""), and for the invasion ("gift", ""), ("fortify", ""), ("land", ""), ("muster", site),
+("recall", index). Away from the castle `open(view, tab, only=title)` shows that one tab under its own title. Esc / F closes, Tab cycles tabs, the wheel pages long lists.
 """
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ class CastleCourtUI:
         self.tab = _TAB_IDS[0]
         self._page = 0
         self._view: dict[str, Any] = {}
+        self.only = ""                        # title when a single tab is shown away from the castle
         self.root = Entity(parent=camera.ui, enabled=False)
         self._backdrop = Entity(parent=camera.ui, enabled=False)
         self._built = False
@@ -68,13 +70,13 @@ class CastleCourtUI:
             ((0, h / 2 - 0.032, -0.22), (w - 0.04, 0.046), _HEADER, 134),
         ):
             _ui_layer(Entity(parent=self.root, model="quad", position=pos, scale=scale, color=color.rgba32(*rgb, 252)), order)
-        self._text(0.0, h / 2 - 0.032, 0.86, (246, 206, 108), (0, 0), "THE COURT OF CROWNWATCH")
+        self._title = self._text(0.0, h / 2 - 0.032, 0.86, (246, 206, 108), (0, 0), "THE COURT OF CROWNWATCH")
         self._close_btn = CloseToggleButton(parent=self.root, position=(w / 2 - 0.040, h / 2 - 0.032, -0.27), on_click=self.close,
                                             size=0.028, base_order=150)
         x0 = -w / 2 + 0.045
         self._tab_btns: dict[str, _Button] = {}
         for i, (tid, label) in enumerate(TABS):
-            self._tab_btns[tid] = _Button(self.root, x0 + 0.095 + i * 0.200, 0.325, 0.190, 0.042, label,
+            self._tab_btns[tid] = _Button(self.root, x0 + 0.080 + i * 0.170, 0.325, 0.160, 0.042, label,
                                           (lambda t=tid: self.set_tab(t)), _TAB_OFF, text_scale=0.64)
         self._purse = self._text(w / 2 - 0.045, 0.325, 0.62, (110, 76, 40), (0.5, 0))
         self._blurb = self._text(x0, 0.262, 0.60, _INK_SOFT)
@@ -95,8 +97,10 @@ class CastleCourtUI:
         self._foot = self._text(0.0, -0.402, 0.54, (110, 90, 60), (0, 0))
 
     # --- lifecycle ------------------------------------------------------------------------------------------
-    def open(self, view: dict[str, Any], tab: str = "") -> None:
+    def open(self, view: dict[str, Any], tab: str = "", only: str = "") -> None:
         self._ensure_built()
+        self.only = only
+        self._title.text = only or "THE COURT OF CROWNWATCH"
         self.is_open = self.root.enabled = self._backdrop.enabled = True
         self._msg.text = ""
         self._view = view
@@ -119,7 +123,7 @@ class CastleCourtUI:
             return False
         if key in ("escape", "f"):
             self.close()
-        elif key == "tab":
+        elif key == "tab" and not self.only:
             self.set_tab(_TAB_IDS[(_TAB_IDS.index(self.tab) + 1) % len(_TAB_IDS)])
         elif key in ("scroll up", "page up", "scroll down", "page down"):
             self._page += 1 if "down" in key else -1
@@ -146,6 +150,7 @@ class CastleCourtUI:
         self._purse.text = f"Purse: {format_copper(int(view.get('purse', 0)))}"
         for tid, b in self._tab_btns.items():
             b.rgb = _TAB_ON if tid == self.tab else _TAB_OFF
+            b.show(not self.only)
             b.set_active(True)
         self._blurb.text = fit_line(self._blurb, tab["blurb"], self._PANEL_W - 0.09)
         shown = rows[self._page * _ROWS:(self._page + 1) * _ROWS]
@@ -166,4 +171,4 @@ class CastleCourtUI:
         log = list(view.get("log") or [])[-_LOG:]
         for i, t in enumerate(self._log):
             t.text = fit_line(t, log[i], self._PANEL_W - 0.09) if i < len(log) else ""
-        self._foot.text = "[Tab] Next tab    [Esc] Close" + (f"    Wheel: page {self._page + 1} of {pages}" if pages > 1 else "")
+        self._foot.text = ("" if self.only else "[Tab] Next tab    ") + "[Esc] Close" + (f"    Wheel: page {self._page + 1} of {pages}" if pages > 1 else "")

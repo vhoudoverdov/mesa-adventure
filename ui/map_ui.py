@@ -1417,7 +1417,8 @@ class FullMapOverlay:
         if fo is not None and at_far:
             top = self._draw_stronghold_panel(fo.host.strongholds, top)
         self._draw_realm_legend(
-            top, here=here, forts=fo is not None and not at_far, travel=on_travel_outpost is not None, strongholds=found)
+            top, here=here, forts=fo is not None and not at_far, travel=on_travel_outpost is not None, strongholds=found,
+            beachhead=fo is not None and at_far and fo.host.invasion.held)
 
         # Supply wagons on the road (`core/supply_wagons.py`): red canvas when raiders have stopped one
         if fo is not None:
@@ -1557,6 +1558,16 @@ class FullMapOverlay:
             cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
             cy = ay - pixel_map.FORT_ANCHOR[1] + pixel_map.FORT_H * 0.5
             self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
+        iv = fo.host.invasion
+        if iv.held:
+            from core.crown_invasion import BEACHHEAD
+
+            rgb = pixel_map.FIGHT_RGB if iv.attack is not None else pixel_map.HELD_RGB
+            tex = self._fort_texture(BEACHHEAD.name, rgb, iv.tier, False, False, (255, 244, 230), True)
+            ax, ay = frame.to_art(BEACHHEAD.x, BEACHHEAD.z)
+            cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
+            cy = ay - pixel_map.FORT_ANCHOR[1] + pixel_map.FORT_H * 0.5
+            self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
         return found
 
     def _draw_stronghold_panel(self, holds: Any, top: float) -> float:
@@ -1618,7 +1629,8 @@ class FullMapOverlay:
             top -= height + PANEL_GAP
         return top
 
-    def _draw_realm_legend(self, top: float, *, here: bool, forts: bool, travel: bool, strongholds: bool) -> None:
+    def _draw_realm_legend(self, top: float, *, here: bool, forts: bool, travel: bool, strongholds: bool,
+                           beachhead: bool = False) -> None:
         rows: list[tuple[str, str]] = [("you", "You are here")] if here else []
         if forts:
             rows += [("held", "Held fort"), ("raid", "Raider fort"), ("fight", "Fort under attack")]
@@ -1627,6 +1639,8 @@ class FullMapOverlay:
             rows += [("level", "Number on flag: fort level"), ("road", "Supply road")]
         if strongholds:
             rows += [("raid", "Stronghold of the Host"), ("fight", "Sabotaged or being rebuilt")]
+        if beachhead:
+            rows.append(("held", "The Crown's beachhead"))
         if not rows:
             return
         height = 0.054 + 0.0228 * len(rows)
@@ -2095,8 +2109,11 @@ class OverworldMiniMap(_DraggableCornerPanel):
                     brgb = (224, 206, 156)
                 add_blip(site.x, site.z, 0.011, brgb)
             if at_far:
+                from core.crown_invasion import BEACHHEAD
                 from core.host_strongholds import STRONGHOLDS
 
+                if fo.host.invasion.held:
+                    add_blip(BEACHHEAD.x, BEACHHEAD.z, 0.012, (255, 174, 52) if fo.host.invasion.attack is not None else (96, 156, 255))
                 for spec in STRONGHOLDS:
                     hold = fo.host.strongholds.states[spec.sid]
                     if hold.scouted:

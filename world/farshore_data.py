@@ -77,6 +77,8 @@ STRONGHOLD_PADS: dict[str, tuple[float, float, float, float]] = {
     "hs_seat": (CENTER_X - 72.0, 234.0, 1.60, 0.0),
 }
 STRONGHOLD_PAD_RADIUS, STRONGHOLD_PAD_FALL = 14.5, 6.0
+# The Crown's beachhead (`core/crown_invasion.py`), just west of the landing. Its gate looks out to sea.
+BEACHHEAD_PAD: tuple[float, float, float, float] = (CENTER_X - 46.0, -32.0, 1.25, 0.0)
 
 # Ore and herbs of the Far Shore (savannah + Primeval Jungle): (node id, mineral deposit or herb id, x, z, scale, yaw).
 ORE_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
@@ -287,7 +289,7 @@ def _carve(x, z, h):
         d = np.hypot(x - px, z - pz)
         bowl = -POND_DEPTH * np.clip(1.0 - (d / r) ** 2, 0.0, 1.0)
         h = np.where(d < r, bowl, h * _smooth((d - r) / POND_BANK))
-    for px, pz, top, _rot in STRONGHOLD_PADS.values():
+    for px, pz, top, _rot in (*STRONGHOLD_PADS.values(), BEACHHEAD_PAD):
         pad = _smooth((STRONGHOLD_PAD_RADIUS + STRONGHOLD_PAD_FALL - np.hypot(x - px, z - pz)) / STRONGHOLD_PAD_FALL)
         h = h * (1.0 - pad) + top * pad
     return np.asarray(h)
@@ -296,6 +298,11 @@ def _carve(x, z, h):
 def stronghold_distance(x, z):
     """Distance from `(x, z)` to the middle of the nearest of the Host's strongholds."""
     return np.minimum.reduce([np.hypot(x - px, z - pz) for px, pz, _y, _r in STRONGHOLD_PADS.values()])[()]
+
+
+def _off_forts(x: float, z: float, gap: float) -> bool:
+    """True where scenery may stand: `gap` outside the level ground of every stronghold and of the beachhead."""
+    return min(float(stronghold_distance(x, z)), math.hypot(x - BEACHHEAD_PAD[0], z - BEACHHEAD_PAD[1])) > STRONGHOLD_PAD_RADIUS + gap
 
 
 def pond_distance(x, z):
@@ -510,7 +517,7 @@ def _layout() -> tuple[tuple[tuple[str, float, float, float, float], ...], tuple
 
 SCENERY, JUNGLE_TREES = _layout()
 # Cleared after the scatter, so that nothing outside the strongholds moves when one is added
-SCENERY = tuple(s for s in SCENERY if stronghold_distance(s[1], s[2]) > STRONGHOLD_PAD_RADIUS + 1.0)
+SCENERY = tuple(s for s in SCENERY if _off_forts(s[1], s[2], 1.0))
 JUNGLE_TREES = tuple(t for t in JUNGLE_TREES if stronghold_distance(t[0], t[1]) > STRONGHOLD_PAD_RADIUS + 2.5)
 FLATS_SCENERY: tuple[tuple[str, float, float, float, float], ...] = tuple(
     (kind, CENTER_X + lx, z, k, yaw)

@@ -13,6 +13,8 @@
 
 - **Strongholds**: four forts on the Far Shore feed all this (`core/host_strongholds.py`, `strongholds`). Losing them
   makes raids rarer and sets new fleets out with less than full strength (`Fleet.muster`).
+- **Invasion**: the Crown can land an army of its own on the Far Shore (`core/crown_invasion.py`, `invasion`). While its
+  beachhead stands, fewer raids sail and strongholds are rebuilt slower.
 
 Never toasts. Lines go to the Chronicle, rumours and chat like other fort news.
 """
@@ -22,6 +24,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from core.crown_invasion import BEACHHEAD_ID, HARRIED_RATE, Invasion
 from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
 from core.host_strongholds import Strongholds
 from core.supply_wagons import LANDING_ID, ROAD_WINDING, stop_pos
@@ -193,6 +196,7 @@ class HostWar:
         self.orders: int = 0
         self.charted: bool = False           # the player has found Orlan's southern chart
         self.strongholds: Strongholds = Strongholds()
+        self.invasion: Invasion = Invasion()
 
     @property
     def known(self) -> bool:
@@ -201,6 +205,14 @@ class HostWar:
     @property
     def name(self) -> str:
         return "the Host" if self.known else "the black ships"
+
+    def visual_snapshot(self) -> dict[str, tuple[str, str, int]]:
+        """What stands on the Far Shore: the strongholds, and the Crown's beachhead once there is one."""
+        out = self.strongholds.visual_snapshot()
+        beachhead = self.invasion.visual()
+        if beachhead is not None:
+            out[BEACHHEAD_ID] = beachhead
+        return out
 
     def target_known(self, *, rangers: bool = False) -> bool:
         """Whether the player can tell where the fleet is bound."""
@@ -276,6 +288,8 @@ class HostWar:
             out["f"] = self.fleet.to_dict()
         if held := self.strongholds.to_dict():
             out["sh"] = held
+        if crown := self.invasion.to_dict():
+            out["iv"] = crown
         return out
 
     @classmethod
@@ -288,4 +302,6 @@ class HostWar:
         h.push_planned, h.charted = bool(data.get("p", False)), bool(data.get("c", False))
         h.fleet = Fleet.from_dict(data.get("f"))
         h.strongholds = Strongholds.from_dict(data.get("sh"))
+        h.invasion = Invasion.from_dict(data.get("iv"))
+        h.strongholds.pace = HARRIED_RATE if h.invasion.held else 1.0
         return h

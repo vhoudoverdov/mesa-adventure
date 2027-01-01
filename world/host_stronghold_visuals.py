@@ -1,4 +1,4 @@
-"""The Host's four strongholds on the Far Shore (`core/host_strongholds.py`).
+"""The Host's four strongholds on the Far Shore (`core/host_strongholds.py`), and the Crown's beachhead beside them.
 
 Each is the raiders' tier 5 fort (`world/frontier_outposts_visuals.py`) with its own works behind the north wall:
 ships at a pier, furnaces, beast cages or the warlord's spire. The works stand only while the fort does; the footprints
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from core.crown_invasion import BEACHHEAD, BEACHHEAD_ID
 from core.host_strongholds import PIER, SHIP_BERTHS, STRONGHOLD_BY_ID, STRONGHOLDS
 from world.farshore_data import STRONGHOLD_PADS
 from world.frontier_outposts_visuals import (
@@ -166,11 +167,11 @@ def works_boxes(sid: str, standing: bool) -> list[BoxSpec]:
 
 class HostStrongholdsVisual(FrontierOutpostsVisual):
     def __init__(self, parent: Any, height_fn: Any) -> None:
-        super().__init__(parent, height_fn, sites=[s.site for s in STRONGHOLDS])
+        super().__init__(parent, height_fn, sites=[*(s.site for s in STRONGHOLDS), BEACHHEAD])
         self._works_up: dict[str, bool] = {}
 
     def sync(self, snapshot: Mapping[str, tuple[Any, ...]]) -> None:
-        super().sync(snapshot)
+        super().sync({BEACHHEAD_ID: ("none", "", 1), **snapshot})
         for sid in STRONGHOLD_BY_ID:
             up = snapshot[sid][:3] == ("raider_camp", "", 5)
             if self._works_up.get(sid) != up:
