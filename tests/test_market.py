@@ -209,6 +209,25 @@ class TestMarket(unittest.TestCase):
         self.assertTrue(any("Trade shock" in e.text for e in hist.filtered("economy")))
         self.assertFalse(any(e.category == "trade" for e in hist.entries))
 
+    def test_good_label_subject_verb_agreement(self) -> None:
+        _, m = _sim()
+        for g in GOODS:
+            m.goods[g].index = 1.0
+        m.goods["herbs"].index = 1.35
+        rumor = m.sample_market_rumor(random.Random(1))
+        self.assertIsNotNone(rumor)
+        self.assertIn("wild herbs are", rumor)
+        self.assertNotIn("wild herbs is", rumor)
+        aside = m.npc_aside("lib_aldous")
+        self.assertIsNotNone(aside)
+        self.assertIn("wild herbs have climbed", aside)
+
+        m.goods["herbs"].index = 1.0
+        m.goods["ore"].index = 1.35
+        ore_rumor = m.sample_market_rumor(random.Random(1))
+        self.assertIsNotNone(ore_rumor)
+        self.assertIn("ore is", ore_rumor)
+
 
 if __name__ == "__main__":
     unittest.main()

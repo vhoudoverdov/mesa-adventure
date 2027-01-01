@@ -561,14 +561,15 @@ class VirtualExplorerSim:
         # Priority 3: Real market price drift or shock (|index - 1.0| >= 0.12)
         if market is not None and good is not None:
             idx = market.index(good)
-            if abs(idx - 1.0) >= 0.12 and rng.random() < 0.25:
-                from core.market import GOOD_LABEL
+            if abs(idx - 1.0) >= 0.12 and rng.random() < 0.15:
+                from core.market import GOOD_LABEL, good_is_plural
 
                 label = GOOD_LABEL.get(good, good)
+                be = "are" if good_is_plural(good) else "is"
                 pct = int(round(abs(idx - 1.0) * 100.0))
                 if idx > 1.0:
                     text = rng.choice((
-                        f"{label} is up ~{pct}% at the Faire, good time to haul",
+                        f"{label} {be} up ~{pct}% at the Faire, good time to haul",
                         f"vendors are paying top coin for {label} right now",
                     ))
                 else:

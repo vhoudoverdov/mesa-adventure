@@ -2859,7 +2859,11 @@ class MesaUrsinaApp:
             raider_world_positions,
         )
         from core.fort_garrison import FULL_STRENGTH
-        from core.frontier_skirmish import FrontierSkirmishSession, skirmish_staging_positions, troop_staging_positions
+        from core.frontier_skirmish import (
+            FrontierSkirmishSession,
+            skirmish_staging_positions,
+            troop_perch_positions,
+        )
         from world.overworld_data import sample_terrain_height
 
         fo = self.profile.emergence.frontier_outposts
@@ -2950,11 +2954,20 @@ class MesaUrsinaApp:
                 staging = skirmish_staging_positions(site, len(sk.explorer_handles))
                 explorers = self.mmo.attach_outpost_skirmish(sk.explorer_handles, staging)
                 troops: list = []
-                if sk.kind == "raid_assault" and fo.holdings.is_chartered(site.site_id):
-                    # The player's garrison musters in the courtyard beside the rallying explorers.
-                    roster = fo.holdings.live_roster(site.site_id)
+                hold_for_sk = fo.holdings.get(site.site_id)
+                if sk.kind == "raid_assault" and hold_for_sk is not None:
+                    # The player's garrison musters in the courtyard, with ranged troops perched on the towers.
+                    roster = fo.holdings.live_roster(site.site_id, tier=ost.tier)
                     troops = self.mmo.spawn_outpost_troops(
-                        site.site_id, roster, troop_staging_positions(site, len(roster))
+                        site.site_id,
+                        roster,
+                        troop_perch_positions(
+                            site,
+                            roster,
+                            fort_tier=ost.tier,
+                            tower_level=int(hold_for_sk.tower_level),
+                            fort_works=tuple(hold_for_sk.works),
+                        ),
                     )
                 if not explorers and not troops:
                     continue
@@ -3000,6 +3013,8 @@ class MesaUrsinaApp:
                     fort_tier=ost.tier,
                     fort_faction=fort_fac,
                     sabotaged=ost.sabotaged,
+                    tower_level=int(hold_for_sk.tower_level) if (hold_for_sk is not None and fort_fac == "explorers") else 0,
+                    fort_works=tuple(hold_for_sk.works) if (hold_for_sk is not None and fort_fac == "explorers") else (),
                 )
                 self._outpost_skirmishes[site.site_id] = sess
                 if troops:  # regiments under strength ride out already hurt
@@ -3370,11 +3385,11 @@ class MesaUrsinaApp:
             )
         if npc.npc_id == "merchant_orin" and em.astral is not None and random.random() < 0.45:
             return em.astral.orin_aside()
-        if em.market is not None and random.random() < 0.35:
+        if em.market is not None and random.random() < 0.25:
             aside = em.market.npc_aside(npc.npc_id)
             if aside:
                 return aside
-        if em.item_market is not None and random.random() < 0.18:
+        if em.item_market is not None and random.random() < 0.14:
             remark = em.item_market.remark(npc.npc_id)
             if remark:
                 return remark
@@ -6248,6 +6263,8 @@ class MesaUrsinaApp:
             return practice_battle(
                 site_id, tier=tier, troops=troops, difficulty=difficulty, serial=serial,
                 veterancies=veterancies, specialization=spz,
+                tower_level=int(hold.tower_level) if hold is not None else 0,
+                fort_works=tuple(hold.works) if hold is not None else (),
             )
 
         self._war_table_site, self._raid_site = str(site_id), ""
@@ -6425,8 +6442,8 @@ class MesaUrsinaApp:
     def _build_fort_view(self, site_id: str) -> dict | None:
         """Plain view model for `FortCommandUI` (all rules stay in `FrontierOutpostsSim` / `FortHoldings`)."""
         from core.fort_garrison import (
-            CHARTER_MIN_CONTRIB, CITADEL_SPEC_BY_ID, CITADEL_SPECS, TROOP_SPECS, WORKER_HOURS_PER_GOOD, WORKER_LOAD_QTY,
-            WORKER_SPECS, barracks_capacity, rich_good, worker_capacity,
+            CHARTER_MIN_CONTRIB, CITADEL_SPEC_BY_ID, CITADEL_SPECS, TOWER_UPGRADES, TROOP_SPECS,
+            WORKER_HOURS_PER_GOOD, WORKER_LOAD_QTY, WORKER_SPECS, barracks_capacity, rich_good, worker_capacity,
         )
         from core.fort_works import GREAT_SPECS, WORK_SPECS, cost_label, plots_for_tier, work_cost, work_name
         from core.supply_wagons import stop_name
@@ -6481,8 +6498,21 @@ class MesaUrsinaApp:
             "The crew also raises buildings: see Works. More workers build faster, but each one costs more to hire and all "
             "of them draw weekly wages.",
         ]
-        works: dict[str, list[dict]] = {"works": [], "great": []}
-        for tab, specs in (("works", WORK_SPECS), ("great", GREAT_SPECS)):
+        works: dict[str, list[dict]] = {"works": [], "defenses": [], "great": []}
+        # Treasury-funded tower fortification tiers first on the Towers tab
+        cur_tl = int(hold.tower_level) if hold is not None else 0
+        for tspec in TOWER_UPGRADES:
+            t_state = "built" if cur_tl >= tspec.level else "open"
+            ok_up, _why_up = fo.holdings.upgrade_tower_check(site.site_id, tspec.level, ost.tier)
+            works["defenses"].append({
+                "unit_id": tspec.upgrade_id, "name": tspec.name, "state": t_state, "min_tier": tspec.min_tier,
+                "cost": format_copper(tspec.fee_copper), "locked": ost.tier < tspec.min_tier and t_state == "open",
+                "blurb": tspec.blurb, "percent": 100 if t_state == "built" else 0,
+                "can_queue": ok_up, "is_upgrade": True,
+            })
+        for tab, specs in (("works", [w for w in WORK_SPECS if not w.defense]),
+                           ("defenses", [w for w in WORK_SPECS if w.defense]),
+                           ("great", GREAT_SPECS)):
             for w in specs:
                 wid = w.work_id
                 state = "open"
@@ -6499,6 +6529,15 @@ class MesaUrsinaApp:
                     "blurb": w.blurb,
                     "percent": int(hold.work_progress(wid) * 100) if hold is not None else 0, "can_queue": ok_q,
                 })
+        ambush_drop = int(round((1.0 - fo.holdings.tower_ambush_multiplier(site.site_id)) * 100)) if hold is not None else 0
+        relief_h = fo.holdings.raid_relief(site.site_id) if hold is not None else 0.0
+        ranged_n = hold.ranged_count if hold is not None else 0
+        defense_info = [
+            f"Tower upgrades are funded from the fort treasury (no plot needed); Bastions are built by workers on fort plots. "
+            f"Hired Crossbowmen & Ballista Crews ({ranged_n} here) man the elevated tower perches in live skirmishes.",
+            f"Active suppression: -{ambush_drop}% nearby road ambushes · -{relief_h:.1f}/h raid pressure · "
+            f"+{int(round(fo.holdings.defense_bonus(site.site_id, tier=ost.tier) * 100))}% off-screen defense.",
+        ]
         great_info = [
             "A Great Work takes one fort's crew about two weeks, and it serves every fort you hold. Each fort can raise one, "
             "and no two forts can raise the same one.",
@@ -6573,6 +6612,9 @@ class MesaUrsinaApp:
             "worker_capacity": hold.worker_room(ost.tier) if hold is not None else worker_capacity(ost.tier),
             "crew_info": crew_info,
             "works": works["works"],
+            "defenses": works["defenses"],
+            "defense_info": defense_info,
+            "tower_level": cur_tl,
             "great": works["great"],
             "great_info": great_info,
             "plots_used": hold.plots_used() if hold is not None else 0,
@@ -6611,6 +6653,8 @@ class MesaUrsinaApp:
             ok, msg = fo.holdings.dismiss_worker(sid, arg)
         elif kind == "queue_work":
             ok, msg = fo.queue_work(sid, arg)
+        elif kind == "upgrade_tower":
+            ok, msg = fo.upgrade_tower(sid, int(arg) if str(arg).isdigit() else 0)
         elif kind == "cancel_work":
             ok, msg = fo.holdings.cancel_work(sid, arg, rich=fo.rich_good_at(sid))
         elif kind == "demolish_work":

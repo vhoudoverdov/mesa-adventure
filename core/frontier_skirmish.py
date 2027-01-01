@@ -88,6 +88,7 @@ class SkirmishCombatant:
     callout_cd: float = 3.5
     damage_dealt: int = 0
     unit_id: str = ""              # garrison troop type (`core.fort_garrison`); "" for named explorers
+    perched: bool = False          # True when stationed on an elevated watchtower / wall perch
 
 
 @dataclass
@@ -130,6 +131,8 @@ class FrontierSkirmishSession:
         fort_tier: int = 1,
         fort_faction: str = "explorers",
         sabotaged: bool = False,
+        tower_level: int = 0,
+        fort_works: tuple[str, ...] = (),
     ) -> None:
         self.site = site
         self.serial = int(skirmish_serial)
@@ -137,6 +140,8 @@ class FrontierSkirmishSession:
         self.fort_tier = max(1, min(5, int(fort_tier)))
         self.fort_faction = str(fort_faction)
         self.sabotaged = bool(sabotaged)
+        self.tower_level = max(0, min(3, int(tower_level))) if self.fort_faction == "explorers" else 0
+        self.fort_works: frozenset[str] = frozenset(str(w) for w in fort_works) if self.fort_faction == "explorers" else frozenset()
         self.raiders: list[Any] = list(raiders)
         self.combatants: list[SkirmishCombatant] = []
         self.projectiles: list[SkirmishProjectile] = []
@@ -146,12 +151,21 @@ class FrontierSkirmishSession:
         self.player_helped: bool = False
         self.elapsed: float = 0.0
         self.outcome: str | None = None   # None | "explorers_won" | "raiders_won"
-        # Active watchtower / lookout perch firing slots (T2: 1 tower, T3+: 2 towers)
+        # Active watchtower / lookout perch firing slots (T2: 1 tower, T3+: 2 towers, plus defensive Fort Works)
         self._tower_cds: list[float] = []
-        if self.fort_tier >= 2:
+        self._tower_kinds: list[str] = []   # "watchtower" | "archer_tower" | "ballista_bastion"
+        if self.fort_tier >= 2 or self.tower_level >= 1:
             self._tower_cds.append(1.8)
-        if self.fort_tier >= 3:
+            self._tower_kinds.append("watchtower")
+        if self.fort_tier >= 3 or self.tower_level >= 2:
             self._tower_cds.append(3.1)
+            self._tower_kinds.append("watchtower")
+        if "archer_tower" in self.fort_works:
+            self._tower_cds.append(1.2)
+            self._tower_kinds.append("archer_tower")
+        if "ballista_bastion" in self.fort_works:
+            self._tower_cds.append(2.2)
+            self._tower_kinds.append("ballista_bastion")
 
         # Scale explorer HP & damage from real raider stats + explorer gear so fights stay tense (20-50s)
         ref_raider_hp = max(40, int(sum(max(1, int(getattr(r, "max_hp", 80))) for r in self.raiders) / max(1, len(self.raiders))))
@@ -168,10 +182,12 @@ class FrontierSkirmishSession:
             max_hp = max(45, int(round(max(ref_raider_hp * 0.95, ref_raider_dmg * 7.5) * hp_mult * vit_bonus)))
             dmg_mult = {"fighter": 0.16, "rogue": 0.14, "ranger": 0.17, "caster": 0.18}[role]
             base_dmg = max(6, int(round(ref_raider_hp * dmg_mult * power)))
+            unit_id = str(getattr(sp, "troop_unit", "") or "")
+            perched = bool(getattr(sp, "troop_perched", False))
             bolt_rgb = (
                 _CASTER_BOLT_RGBS[idx % len(_CASTER_BOLT_RGBS)]
                 if role == "caster"
-                else (238, 212, 128)
+                else ((186, 214, 244) if unit_id == "ballista" else (238, 212, 128))
             )
             c = SkirmishCombatant(
                 sp=sp,
@@ -186,7 +202,8 @@ class FrontierSkirmishSession:
                 attack_cd=0.35 + idx * 0.25,
                 heal_cd=0.6,
                 callout_cd=2.0 + idx * 1.8,
-                unit_id=str(getattr(sp, "troop_unit", "") or ""),
+                unit_id=unit_id,
+                perched=perched,
             )
             self._sync_sp_hp(c)
             self.combatants.append(c)
@@ -309,7 +326,27 @@ class FrontierSkirmishSession:
             dist = math.hypot(dx, dz)
             sp.facing_deg = math.degrees(math.atan2(dx, dz))
 
-            if c.role in ("ranger", "caster"):
+            if c.perched:
+                # Perched tower archer / ballista crew: holds the high platform, never backpedals off the tower.
+                if c.unit_id == "ballista":
+                    foe = max(raiders, key=lambda r: (int(getattr(r, "hp", 1)), -math.hypot(r.x - sp.x, r.z - sp.z)))
+                else:
+                    foe = min(raiders, key=lambda r: math.hypot(r.x - sp.x, r.z - sp.z))
+                dx, dz = foe.x - sp.x, foe.z - sp.z
+                dist = math.hypot(dx, dz)
+                sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                sp.speed_ratio = 0.0
+                sp.fight_swing = c.attack_cd < 0.28
+                perch_range = 20.0 + 2.0 * self.tower_level
+                if dist <= perch_range and c.attack_cd <= 0.0:
+                    dmg_boost = 1.0 + 0.12 * self.tower_level + (0.15 if "archer_tower" in self.fort_works else 0.0)
+                    if c.unit_id == "ballista" and "ballista_bastion" in self.fort_works:
+                        dmg_boost += 0.20
+                    self._launch_projectile(c, foe, dmg_mult=dmg_boost)
+                    cadence = 1.85 if c.unit_id == "ballista" else 1.25
+                    cadence *= max(0.70, 1.0 - 0.08 * self.tower_level - (0.08 if "archer_tower" in self.fort_works else 0.0))
+                    c.attack_cd = cadence
+            elif c.role in ("ranger", "caster"):
                 # Ranged kiting: backpedal (slower than a charging raider so unguarded ranged allies can be caught!)
                 if dist < 4.2 and dist > 0.05:
                     bx = sp.x - (dx / dist) * 3.0
@@ -349,9 +386,10 @@ class FrontierSkirmishSession:
                 sp.chat_text = msg
                 events.append(SkirmishEvent("callout", sp.x, sp.y + 1.9, sp.z, actor=c.handle, text=msg))
 
-        # 3. Raider AI: two-way aggro against closest explorer (when not engaged with the player!)
+        # 3. Raider AI: two-way aggro against closest ground explorer (or volley perched archers if no ground foes remain!)
         raiders = self.live_raiders()
         active_ex = [c for c in self.combatants if not c.retreated and not c.retreating and c.hp > 0]
+        ground_ex = [c for c in active_ex if not c.perched]
         for r in raiders:
             # If the player is right next to this raider and engaged, yield movement to CombatController
             if player_pos is not None and getattr(r, "engaged", False):
@@ -359,9 +397,10 @@ class FrontierSkirmishSession:
                     continue
             if not active_ex:
                 continue
+            targets = ground_ex if ground_ex else active_ex
             # Raiders favor frontline fighters within 4.5u, else closest explorer
             target_c = min(
-                active_ex,
+                targets,
                 key=lambda c: math.hypot(c.sp.x - r.x, c.sp.z - r.z) - (1.8 if c.role == "fighter" else 0.0),
             )
             dx, dz = target_c.sp.x - r.x, target_c.sp.z - r.z
@@ -369,7 +408,7 @@ class FrontierSkirmishSession:
             r.facing_deg = math.degrees(math.atan2(dx, dz))
             rid = str(getattr(r, "id", id(r)))
             self._raider_cds[rid] = max(0.0, self._raider_cds.get(rid, 0.0) - dt)
-            atk_r = max(2.15, float(getattr(r, "attack_range", 2.0)))
+            atk_r = 10.5 if target_c.perched else max(2.15, float(getattr(r, "attack_range", 2.0)))
             if dist > atk_r:
                 spd = max(3.15, float(getattr(r, "move_speed", 3.15)))
                 step_d = min(dist - atk_r * 0.85, spd * dt)
@@ -385,8 +424,8 @@ class FrontierSkirmishSession:
             else:
                 if self._raider_cds[rid] <= 0.0:
                     r.attack_swing_timer = 0.34
-                    self._raider_cds[rid] = max(1.20, float(getattr(r, "attack_cooldown", 1.55)))
-                    base_atk = float(getattr(r, "attack_damage", 10))
+                    self._raider_cds[rid] = max(1.20, float(getattr(r, "attack_cooldown", 1.55))) * (1.35 if target_c.perched else 1.0)
+                    base_atk = float(getattr(r, "attack_damage", 10)) * (0.50 if target_c.perched else 1.0)
                     # Monster T4-T5 Shaman Altar Aura (+20% raider attack damage unless sabotaged!)
                     if self.fort_faction == "raiders" and self.fort_tier >= 4 and not self.sabotaged:
                         base_atk *= 1.20
@@ -411,23 +450,46 @@ class FrontierSkirmishSession:
                         )
                     )
 
-        # 3b. Active Watchtower Archers (Explorer T2+: 1 tower, T3+: 2 towers) & Monster Lookout Perches!
+        # 3b. Active Watchtower Archers (Explorer T2+: 1 tower, T3+: 2 towers, plus upgraded bastions) & Monster Lookout Perches!
         if self._tower_cds:
-            tower_locals = ((-0.55, 0.78), (2.35, 2.55)) if self.fort_faction == "explorers" else ((-2.85, 1.45), (2.55, 2.25))
+            tower_locals = (
+                ((-0.55, 0.78), (2.35, 2.55), (8.22, -5.14), (-8.22, -5.14))
+                if self.fort_faction == "explorers"
+                else ((-2.85, 1.45), (2.55, 2.25))
+            )
             for ti in range(len(self._tower_cds)):
                 self._tower_cds[ti] = max(0.0, self._tower_cds[ti] - dt)
                 if self._tower_cds[ti] > 0.0:
                     continue
+                kind = self._tower_kinds[ti] if ti < len(self._tower_kinds) else "watchtower"
                 tlx, tlz = tower_locals[ti % len(tower_locals)]
                 twx, twz = local_to_world(self.site, tlx, tlz)
-                twy = float(world_data.sample_ground(twx, twz)[0]) + 3.0
+                twy = float(world_data.sample_ground(twx, twz)[0]) + (3.3 if kind != "watchtower" else 3.0)
                 if self.fort_faction == "explorers" and raiders:
-                    foe = min(raiders, key=lambda r: math.hypot(r.x - twx, r.z - twz))
+                    if kind == "ballista_bastion" or self.tower_level >= 3:
+                        # Heavy turrets / Ballista Bastion prioritize highest-HP brute raiders
+                        foe = max(raiders, key=lambda r: (int(getattr(r, "hp", 1)), -math.hypot(r.x - twx, r.z - twz)))
+                    else:
+                        foe = min(raiders, key=lambda r: math.hypot(r.x - twx, r.z - twz))
                     dx, dz = foe.x - twx, foe.z - twz
                     dy = (foe.y + 0.95) - twy
                     dist = max(0.05, math.sqrt(dx * dx + dy * dy + dz * dz))
-                    spd = 14.5
-                    tower_dmg = max(6, int(round(max(1, int(getattr(foe, "max_hp", 80))) * 0.11)))
+                    if kind == "ballista_bastion":
+                        spd = 18.0
+                        dmg_frac = 0.20 + 0.02 * self.tower_level
+                        rgb = (182, 218, 252)
+                        cd = max(2.4, 3.6 - 0.25 * self.tower_level)
+                    elif kind == "archer_tower":
+                        spd = 15.5
+                        dmg_frac = 0.13 + 0.015 * self.tower_level
+                        rgb = (255, 226, 118)
+                        cd = max(1.6, 2.5 - 0.20 * self.tower_level)
+                    else:
+                        spd = 14.5 + 1.0 * self.tower_level
+                        dmg_frac = 0.11 + 0.02 * self.tower_level
+                        rgb = (212, 226, 246) if self.tower_level >= 3 else (252, 224, 118)
+                        cd = max(2.0, 3.2 - 0.35 * self.tower_level)
+                    tower_dmg = max(6, int(round(max(1, int(getattr(foe, "max_hp", 80))) * dmg_frac)))
                     self.projectiles.append(
                         SkirmishProjectile(
                             proj_id=self._next_proj_id,
@@ -439,12 +501,12 @@ class FrontierSkirmishSession:
                             vz=(dz / dist) * spd,
                             target_id=str(getattr(foe, "id", "")),
                             damage=tower_dmg,
-                            rgb=(252, 224, 118),
-                            ttl=min(1.6, dist / spd + 0.35),
+                            rgb=rgb,
+                            ttl=min(2.0, dist / spd + 0.35),
                         )
                     )
                     self._next_proj_id += 1
-                    self._tower_cds[ti] = 3.2
+                    self._tower_cds[ti] = cd
                 elif self.fort_faction == "raiders" and active_ex and not self.sabotaged:
                     tgt_c = min(active_ex, key=lambda c: math.hypot(c.sp.x - twx, c.sp.z - twz))
                     perch_dmg = max(3, int(round(tgt_c.max_hp * 0.06 * (1.0 - tgt_c.armor_mit))))
@@ -487,18 +549,19 @@ class FrontierSkirmishSession:
         raider.since_hit = 0.0
         events.append(SkirmishEvent("hit_raider", raider.x, raider.y + 1.4, raider.z, amount=dmg))
 
-    def _launch_projectile(self, c: SkirmishCombatant, foe: Any) -> None:
+    def _launch_projectile(self, c: SkirmishCombatant, foe: Any, *, dmg_mult: float = 1.0) -> None:
         sp = c.sp
         dx, dz = foe.x - sp.x, foe.z - sp.z
-        dy = (foe.y + 0.95) - (sp.y + 1.15)
+        launch_y = sp.y + (1.35 if c.perched else 1.15)
+        dy = (foe.y + 0.95) - launch_y
         dist = max(0.05, math.sqrt(dx * dx + dy * dy + dz * dz))
-        spd = 13.5 if c.role == "ranger" else 10.5
-        dmg = max(5, int(round(c.base_damage * self.rng.uniform(0.88, 1.22))))
+        spd = 16.5 if (c.perched and c.unit_id == "ballista") else (15.0 if c.perched else (13.5 if c.role == "ranger" else 10.5))
+        dmg = max(5, int(round(c.base_damage * dmg_mult * self.rng.uniform(0.88, 1.22))))
         self.projectiles.append(
             SkirmishProjectile(
                 proj_id=self._next_proj_id,
                 x=sp.x,
-                y=sp.y + 1.15,
+                y=launch_y,
                 z=sp.z,
                 vx=(dx / dist) * spd,
                 vy=(dy / dist) * spd,
@@ -506,7 +569,7 @@ class FrontierSkirmishSession:
                 target_id=str(getattr(foe, "id", "")),
                 damage=dmg,
                 rgb=c.bolt_rgb,
-                ttl=min(1.6, dist / spd + 0.35),
+                ttl=min(2.0, dist / spd + 0.35),
             )
         )
         self._next_proj_id += 1
@@ -543,6 +606,45 @@ def troop_staging_positions(site: OutpostSiteSpec, n_troops: int) -> list[tuple[
         wx, wz = local_to_world(site, ox, oz)
         facing = math.degrees(math.atan2(site.x - wx, site.z - wz)) + 180.0
         out.append((wx, wz, facing))
+    return out
+
+
+def troop_perch_positions(
+    site: OutpostSiteSpec,
+    roster: list[tuple[str, int]],
+    *,
+    fort_tier: int = 1,
+    tower_level: int = 0,
+    fort_works: tuple[str, ...] = (),
+) -> list[tuple[float, float, float, float]]:
+    """Return `(x, z, facing_deg, perch_dy)` for every troop in `roster`.
+
+    Ranged garrison units (`crossbowman`, `ballista`) reuse their existing rig on elevated watchtower platforms
+    (`perch_dy > 0`) when the fort has watchtowers or defensive bastions; melee troops muster on the ground.
+    """
+    ground_offsets = ((-1.8, -1.7), (1.8, -1.7), (-5.0, -2.0), (5.0, -2.0))
+    perch_locals: list[tuple[float, float, float]] = []
+    works_set = set(fort_works)
+    if fort_tier >= 2 or tower_level >= 1 or "archer_tower" in works_set or "ballista_bastion" in works_set:
+        perch_locals.append((-0.55, 0.78, 2.55))
+    if fort_tier >= 3 or tower_level >= 2 or ("archer_tower" in works_set and "ballista_bastion" in works_set):
+        perch_locals.append((2.35, 2.55, 2.65))
+    g_idx = 0
+    p_idx = 0
+    out: list[tuple[float, float, float, float]] = []
+    for unit_id, _idx in roster:
+        if unit_id in ("crossbowman", "ballista") and p_idx < len(perch_locals):
+            ox, oz, dy = perch_locals[p_idx]
+            p_idx += 1
+            wx, wz = local_to_world(site, ox, oz)
+            facing = math.degrees(math.atan2(site.x - wx, site.z - wz)) + 180.0
+            out.append((wx, wz, facing, dy))
+        else:
+            ox, oz = ground_offsets[g_idx % len(ground_offsets)]
+            g_idx += 1
+            wx, wz = local_to_world(site, ox, oz)
+            facing = math.degrees(math.atan2(site.x - wx, site.z - wz)) + 180.0
+            out.append((wx, wz, facing, 0.0))
     return out
 
 
