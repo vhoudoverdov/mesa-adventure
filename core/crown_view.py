@@ -16,7 +16,8 @@ from core.frontier_outposts_site import OUTPOST_SITES
 Button = tuple[str, str, str, bool]
 Row = tuple[str, str, tuple[Button, ...]]
 
-TABS: tuple[tuple[str, str], ...] = (("works", "Wings"), ("court", "Court"), ("services", "Services"), ("defence", "Defence"))
+TABS: tuple[tuple[str, str], ...] = (("works", "Wings"), ("court", "Court"), ("services", "Services"), ("defence", "Defence"),
+                                     ("invasion", "Invasion"))
 _GOOD_NAME: dict[str, str] = {"wood": "timber", "ore": "ore", "herbs": "herbs"}
 _FAVOR: dict[int, str] = {-3: "its envoy has left", -2: "its envoy has left", -1: "holds a grudge", 0: "loyal", 1: "pleased",
                           2: "devoted", 3: "devoted"}
@@ -127,6 +128,9 @@ def _services(c: cs.CrownSeat, fo: Any, purse: int, market: Any | None, hour: fl
 def _defence(c: cs.CrownSeat, fo: Any) -> list[Row]:
     m = c.march
     rows: list[Row] = [(f"Walls: {cs.WALL_NAMES[c.walls]}", f"Guard: {sum(c.guard().values())} regiments. Attacks beaten off: {c.sieges_won}.", ())]
+    rows += [(head, detail, ()) for head, detail in fo.host.status_rows(rangers=c.working(fo, "rangers"))]
+    if fo.host.known:
+        rows += [(head, detail, ()) for head, detail in fo.host.strongholds.rows()]
     if m is None:
         held = fo.frontline_counts()[2]
         if not any(c.standing(w) for w in c.built):
@@ -160,12 +164,15 @@ _BLURB: dict[str, str] = {
     "court": "Two envoys, one answer. The fort you refuse will remember it.",
     "services": "What the wings can do for you today.",
     "defence": "If raiders break in, wings burn and must be rebuilt.",
+    "invasion": "Hold a fort on the Far Shore, push the front, and march on the Hollow Throne to win peace.",
 }
 
 
-def court_view(fo: Any, *, purse: int = 0, market: Any | None = None, hour: float | None = None) -> dict[str, Any]:
+def court_view(fo: Any, *, purse: int = 0, market: Any | None = None, hour: float | None = None,
+               at_port: bool = False, at_banner: bool = False) -> dict[str, Any]:
     c: cs.CrownSeat = fo.crown
-    rows = {"works": _works(c, fo), "court": _court(c, fo), "services": _services(c, fo, purse, market, hour), "defence": _defence(c, fo)}
-    urgent = "defence" if c.march is not None else ("court" if c.petition is not None else "works")
+    rows = {"works": _works(c, fo), "court": _court(c, fo), "services": _services(c, fo, purse, market, hour), "defence": _defence(c, fo),
+            "invasion": fo.host.invasion.rows(fo, purse, at_port=at_port, at_banner=at_banner)}
+    urgent = "defence" if c.march is not None else "invasion" if fo.host.invasion.attack is not None else ("court" if c.petition is not None else "works")
     return {"tabs": {t: {"blurb": _BLURB[t], "rows": r} for t, r in rows.items()}, "tab": urgent, "purse": int(purse),
             "log": list(c.log[-4:])}

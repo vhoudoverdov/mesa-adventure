@@ -22,6 +22,9 @@ from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 from core.fort_paths import fort_paths_for
+from core.crown_invasion import BEACHHEAD, BEACHHEAD_ID
+from core.war_tide import CAIRN, CAIRN_ID
+from core.host_strongholds import PIER, STRONGHOLD_BY_ID, STRONGHOLDS, works_rects
 from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, local_to_world, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
 from core.pond_site import POND_CENTER, POND_HALF_X, POND_HALF_Z
@@ -1040,6 +1043,10 @@ class WorldData:
                 farshore.JETTY_X, farshore.JETTY_Z, half_x=farshore.JETTY_HALF_X, half_z=farshore.JETTY_HALF_Z,
                 base_y=farshore.JETTY_Y, curve_amp=0.0,
             )
+        )
+        pier_x, pier_z = local_to_world(STRONGHOLD_BY_ID["hs_harbour"].site, PIER[0], PIER[1])
+        self.bridges.append(
+            BridgeDeck(pier_x, pier_z, half_x=PIER[3], half_z=PIER[2], base_y=farshore.STRONGHOLD_PADS["hs_harbour"][2], curve_amp=0.0)
         )
         for npc in (*make_farshore_residents(sample_terrain_height), *make_hearthwind_residents(sample_terrain_height)):
             self.overworld_npcs.append(npc)
@@ -2341,9 +2348,30 @@ class WorldData:
         routes = (fort_paths_for(site, *_stg_tier(site.site_id), _plots(site.site_id)) for site in OUTPOST_SITES)
         self._fort_paths = [r for r in routes if r is not None]
 
+    def set_host_strongholds(self, snapshot: dict[str, tuple[str, str, int]]) -> None:
+        """Register solid boxes for the forts on the Far Shore (`HostWar.visual_snapshot`)."""
+        if snapshot == getattr(self, "_stronghold_key", None):
+            return
+        for box in getattr(self, "_stronghold_boxes", ()):
+            self.remove_box_collider(box)
+        self._stronghold_key = dict(snapshot)
+        self._stronghold_boxes, self._stronghold_paths = [], []
+        if CAIRN_ID in snapshot:
+            self._stronghold_boxes.append(self.add_box_collider(CAIRN.x, CAIRN.z, 1.15, 1.15, 0.0))
+        sites = [s.site for s in STRONGHOLDS] + ([BEACHHEAD] if BEACHHEAD_ID in snapshot else [])
+        for site in sites:
+            stage, _guild, tier = snapshot[site.site_id]
+            rects = stage_collider_boxes(site, stage, tier)
+            if tier >= 5 and site is not BEACHHEAD:
+                rects = rects + works_rects(site.site_id)
+            self._stronghold_boxes += [self.add_box_collider(*r) for r in rects]
+            paths = fort_paths_for(site, stage, tier, ())
+            if paths is not None:
+                self._stronghold_paths.append(paths)
+
     def fort_waypoint(self, x: float, z: float, tx: float, tz: float) -> tuple[float, float]:
         """Where to walk first to get to `(tx, tz)`: a gate or corner when a fort's wall is in the way, else the target."""
-        for paths in getattr(self, "_fort_paths", ()):
+        for paths in getattr(self, "_stronghold_paths" if farshore.is_far(x) else "_fort_paths", ()):
             wp = paths.waypoint(x, z, tx, tz)
             if wp is not None:
                 return wp

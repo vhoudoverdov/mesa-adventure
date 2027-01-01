@@ -611,6 +611,16 @@ def warhost_sprite() -> Image.Image:
     return Image.fromarray(art).resize((9 * SCALE, 8 * SCALE), Image.NEAREST)
 
 
+def fleet_sprite() -> Image.Image:
+    """A raiding ship of the Host: black sail, red mark."""
+    rows = ("....k....", "..BBkBB..", "..BRBRB..", "..BBRBB..", "....k....", "h...k...h", "hhhhhhhhh", ".hhhhhhh.")
+    art = np.zeros((8, 9, 4), np.uint8)
+    pal = dict(_BASE_PALETTE)
+    pal.update(B=(44, 40, 52), R=(232, 62, 48), h=(104, 62, 46))
+    _stamp(art, rows, 4.5, 7, pal)
+    return Image.fromarray(art).resize((9 * SCALE, 8 * SCALE), Image.NEAREST)
+
+
 def supply_roads(world: Any) -> list[list[tuple[float, float]]]:
     """The routes supply wagons drive between the forts, the market and the castle (shared with the wagon sim's cache)."""
     from core.frontier_outposts_site import OUTPOST_SITES

@@ -274,7 +274,7 @@ class GardenPlot(SeasonLease):
         shiny_roll = ((seed_val >> 8) % 1000) / 1000.0
         got_shiny = bed.shiny_boost > 0.0 and shiny_roll < bed.shiny_boost
         if got_shiny and qty >= 1:
-            if not add_ingredient_to_inventory(inventory, herb.id, 1, is_shiny=True):
+            if not add_ingredient_to_inventory(inventory, herb.id, 1, shiny=True):
                 return False, "Your pack is full."
             if qty > 1 and not add_ingredient_to_inventory(inventory, herb.id, qty - 1):
                 # Pack ran out after shiny; still succeed with the 1 shiny

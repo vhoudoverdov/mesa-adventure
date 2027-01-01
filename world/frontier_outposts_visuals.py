@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 import zlib
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from core.fort_works import PlotView
 from core.frontier_outposts_site import (
@@ -1740,6 +1740,8 @@ def outpost_stage_boxes(
 
     `ground` lets the walls follow sloping land; the buildings inside stand on the fort's flat floor.
     """
+    if stage == "none":                      # bare ground (the Crown's beachhead before there is one)
+        return []
     boxes = _stage_core_boxes(stage, sponsor_guild, tier)
     enclosure = fort_enclosure(stage, tier)
     if enclosure is not None:
@@ -1801,7 +1803,8 @@ def site_ground_y(site: OutpostSiteSpec, height_fn: Any) -> float:
 class FrontierOutpostsVisual:
     """Live batched Ursina structures for the Frontier Outposts and their fields (`0` PointLights)."""
 
-    def __init__(self, parent: Any, height_fn: Any, fields: Mapping[str, tuple[Any, ...]] | None = None) -> None:
+    def __init__(self, parent: Any, height_fn: Any, fields: Mapping[str, tuple[Any, ...]] | None = None,
+                 sites: Sequence[OutpostSiteSpec] = OUTPOST_SITES) -> None:
         from ursina import Entity
 
         self._parent = parent
@@ -1810,14 +1813,14 @@ class FrontierOutpostsVisual:
         self._roots: dict[str, Any] = {}
         # Children of a site root: the fort itself, and its plots, so a new building phase leaves the fort's mesh alone.
         self._parts: dict[tuple[str, str], Any] = {}
-        self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in OUTPOST_SITES}
+        self._sites: dict[str, OutpostSiteSpec] = {s.site_id: s for s in sites}
         self._active_keys: dict[str, tuple[str, str, int, tuple[PlotView, ...]]] = {}
-        self._in_range: dict[str, bool] = {s.site_id: True for s in OUTPOST_SITES}
+        self._in_range: dict[str, bool] = {s.site_id: True for s in sites}
         self._fx_nodes: dict[
             str, list[tuple[Any, str, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int]]]
         ] = {}
 
-        for site in OUTPOST_SITES:
+        for site in sites:
             gy = site_ground_y(site, height_fn)
             root = Entity(parent=parent, position=(site.x, gy, site.z), rotation_y=site.rot_deg, enabled=True)
             self._roots[site.site_id] = root
@@ -1855,8 +1858,8 @@ class FrontierOutpostsVisual:
         ] = []
 
         for pos, scale, rgb, rot, emissive, fx_tag in boxes:
-            if emissive and (fx_tag in ("flame_outer", "flame_core") or fx_tag.startswith("smoke_")):
-                is_smoke = fx_tag.startswith("smoke_")
+            if emissive and (fx_tag in ("flame_outer", "flame_core") or fx_tag.startswith(("smoke_", "plume_"))):
+                is_smoke = fx_tag.startswith(("smoke_", "plume_"))
                 if is_smoke:
                     w_idx = int(fx_tag.split("_", 1)[1])
                     init_t = (0.18 + (w_idx / 7.0) * 0.72) % 1.0
@@ -1962,6 +1965,13 @@ class FrontierOutpostsVisual:
                     f = 0.90 + 0.18 * math.sin(t * 9.6 + 0.9)
                     ent.scale_y = base_sc[1] * f
                     ent.y = (base_pos[1] - base_sc[1] * 0.5) + ent.scale_y * 0.5
+                elif tag.startswith("plume_"):      # chimney smoke: drifts up and away from where it was placed
+                    idx = int(tag.split("_", 1)[1])
+                    u = (t * 0.11 + idx / 7.0) % 1.0
+                    a = math.sin(math.pi * u)
+                    ent.position = (base_pos[0] + 1.5 * u * u + 0.2 * math.sin(u * 7.0 + idx), base_pos[1] + 4.2 * u, base_pos[2])
+                    ent.scale = tuple(s * (0.7 + 1.5 * u) for s in base_sc)
+                    ent.color = color.rgba32(rgb[0], rgb[1], rgb[2], int(150 * a))
                 elif tag.startswith("smoke_"):
                     idx = int(tag.split("_", 1)[1])
                     phase = idx / 7.0

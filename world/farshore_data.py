@@ -69,6 +69,18 @@ YURTS: tuple[tuple[float, float, float, float], ...] = tuple(
 # The tusk gate looks down the way in from the landing.
 CAMP_GATE_TOWARD = (CENTER_X + 69.0, 76.0)
 
+# Level ground for the Host's strongholds (`core/host_strongholds.py`): (x, z, height, rotation of the fort).
+STRONGHOLD_PADS: dict[str, tuple[float, float, float, float]] = {
+    "hs_harbour": (CENTER_X - 212.0, -2.0, 0.95, 270.0),   # an islet of its own at the south end of the Drowning Flats
+    "hs_foundry": (CENTER_X + 108.0, 4.0, 1.75, 0.0),
+    "hs_pens": (CENTER_X - 16.0, 142.0, 1.50, 0.0),
+    "hs_seat": (CENTER_X - 72.0, 234.0, 1.60, 0.0),
+}
+STRONGHOLD_PAD_RADIUS, STRONGHOLD_PAD_FALL = 14.5, 6.0
+# The Crown's beachhead (`core/crown_invasion.py`), just west of the landing. Its gate looks out to sea.
+BEACHHEAD_PAD: tuple[float, float, float, float] = (CENTER_X - 46.0, -32.0, 1.25, 0.0)
+CAIRN_POS: tuple[float, float] = (CENTER_X - 9.0, -42.0)     # captured warlords' banners (`core/war_tide.py`), by the landing
+
 # Ore and herbs of the Far Shore (savannah + Primeval Jungle): (node id, mineral deposit or herb id, x, z, scale, yaw).
 ORE_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (
     ("savannah_copper_1", "copper", CENTER_X - 92.0, 36.0, 1.14, 20.0),
@@ -271,14 +283,27 @@ def _smooth(t):
 
 
 def _carve(x, z, h):
-    """Level the camp ground and sink each waterhole and jungle lagoon into the terrain."""
+    """Level the camp and stronghold grounds and sink each waterhole and jungle lagoon into the terrain."""
     camp = _smooth((CAMP_RADIUS + 8.0 - np.hypot(x - CAMP_CENTER[0], z - CAMP_CENTER[1])) / 8.0)
     h = h * (1.0 - camp) + CAMP_GROUND_Y * camp
     for px, pz, r in ALL_PONDS:
         d = np.hypot(x - px, z - pz)
         bowl = -POND_DEPTH * np.clip(1.0 - (d / r) ** 2, 0.0, 1.0)
         h = np.where(d < r, bowl, h * _smooth((d - r) / POND_BANK))
+    for px, pz, top, _rot in (*STRONGHOLD_PADS.values(), BEACHHEAD_PAD):
+        pad = _smooth((STRONGHOLD_PAD_RADIUS + STRONGHOLD_PAD_FALL - np.hypot(x - px, z - pz)) / STRONGHOLD_PAD_FALL)
+        h = h * (1.0 - pad) + top * pad
     return np.asarray(h)
+
+
+def stronghold_distance(x, z):
+    """Distance from `(x, z)` to the middle of the nearest of the Host's strongholds."""
+    return np.minimum.reduce([np.hypot(x - px, z - pz) for px, pz, _y, _r in STRONGHOLD_PADS.values()])[()]
+
+
+def _off_forts(x: float, z: float, gap: float) -> bool:
+    """True where scenery may stand: `gap` outside the level ground of every stronghold and of the beachhead."""
+    return min(float(stronghold_distance(x, z)), math.hypot(x - BEACHHEAD_PAD[0], z - BEACHHEAD_PAD[1])) > STRONGHOLD_PAD_RADIUS + gap
 
 
 def pond_distance(x, z):
@@ -376,7 +401,10 @@ def ground_rgb(x: np.ndarray, z: np.ndarray, y: np.ndarray, par: np.ndarray, ste
     rgb = blend(rgb, rock, np.maximum(steep, np.clip((y[..., None] - 2.6) / 1.4, 0.0, 1.0)))
     lx, x_rim = x - CENTER_X, _x_rim(x, z)
     basin = flats.basin_weight(lx, z, x_rim, z - _shore_z(x)) * (1.0 - _smooth((y - 2.0) / 1.5))
-    return flats.ground_rgb(rgb, lx, z, y, par, basin, x_rim)
+    rgb = flats.ground_rgb(rgb, lx, z, y, par, basin, x_rim)
+    # Bare, scorched earth under the Host's strongholds
+    scorched = np.clip((STRONGHOLD_PAD_RADIUS + 1.5 - np.asarray(stronghold_distance(x, z))) / 4.0, 0.0, 0.85)
+    return blend(rgb, shade((104.0, 84.0, 72.0), (84.0, 66.0, 58.0)), scorched[..., None])
 
 
 def _layout() -> tuple[tuple[tuple[str, float, float, float, float], ...], tuple[tuple[float, float, float, float], ...]]:
@@ -489,9 +517,13 @@ def _layout() -> tuple[tuple[tuple[str, float, float, float, float], ...], tuple
 
 
 SCENERY, JUNGLE_TREES = _layout()
+# Cleared after the scatter, so that nothing outside the strongholds moves when one is added
+SCENERY = tuple(s for s in SCENERY if _off_forts(s[1], s[2], 1.0))
+JUNGLE_TREES = tuple(t for t in JUNGLE_TREES if stronghold_distance(t[0], t[1]) > STRONGHOLD_PAD_RADIUS + 2.5)
 FLATS_SCENERY: tuple[tuple[str, float, float, float, float], ...] = tuple(
     (kind, CENTER_X + lx, z, k, yaw)
     for kind, lx, z, k, yaw in flats.layout(
         lambda lx, z: float(flats.basin_weight(lx, z, _x_rim(CENTER_X + lx, z), z - _shore_z(CENTER_X + lx))),
     )
+    if stronghold_distance(CENTER_X + lx, z) > STRONGHOLD_PAD_RADIUS + STRONGHOLD_PAD_FALL
 )

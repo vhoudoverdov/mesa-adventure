@@ -12,7 +12,7 @@ Esc cancel / close.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ursina import Entity, Text, camera, color, mouse
@@ -79,6 +79,7 @@ class RaidSetup:
     dismiss: Callable[[], None]
     refuge: str = ""                      # where a retreat leads; "" = nowhere to go
     castle: bool = False                  # the battle is for Crownwatch Castle, not for a fort
+    words: dict[str, str] = field(default_factory=dict)   # own wording: heading, title, sides, ask, away, lost, stay
 
 
 class WarTableUI:
@@ -356,9 +357,12 @@ class WarTableUI:
         for f in self._floats:
             f["t"] = 0.0
             f["back"].enabled = f["txt"].enabled = False
-        self._title.text = f"{'Raid on' if self._raid is not None else 'War Table:'} {battle.site_name}"
+        self._title.text = self._word("heading", f"{'Raid on' if self._raid is not None else 'War Table:'} {battle.site_name}")
         self._redraw_board()
         self.refresh()
+
+    def _word(self, key: str, default: str) -> str:
+        return self._raid.words.get(key, default) if self._raid is not None else default
 
     def _show_briefing(self) -> None:
         b = self.battle
@@ -367,13 +371,13 @@ class WarTableUI:
         self._show_overlay_buttons()
         castle = self._raid is not None and self._raid.castle
         self._o_sub.text = fit_line(
-            self._o_sub, f"{'The castle guard' if castle else f'Tier {b.tier} fort'} against {b.band_label}", 0.66)
+            self._o_sub, self._word("sides", f"{'The castle guard' if castle else f'Tier {b.tier} fort'} against {b.band_label}"), 0.66)
         if self._raid is not None:
             self._o_head.color = color.rgb32(*_RED)
-            self._o_title.text = "Raiders Are at the Gates!" if castle else "Your Fort Is Under Attack!"
+            self._o_title.text = self._word("title", "Raiders Are at the Gates!" if castle else "Your Fort Is Under Attack!")
             self._fill_lines(self._raid.stakes)
-            self._o_pick.text = "Will you command the defence?"
-            self._o_foot.text = "Not now: the raid goes on without you."
+            self._o_pick.text = self._word("ask", "Will you command the defence?")
+            self._o_foot.text = self._word("away", "Not now: the raid goes on without you.")
             return
         self._o_head.color = color.rgb32(*_BLUE)
         self._o_title.text = "Practice Battle"
@@ -412,8 +416,8 @@ class WarTableUI:
         self._over.enabled = True
         self._show_overlay_buttons()
         self._o_head.color = color.rgb32(*(_BLUE if won else _RED))
-        self._o_title.text = "Victory!" if won else (
-            "Assault Repulsed" if b.is_assault else "The Castle Was Sacked" if b.difficulty == "castle" else "The Fort Has Fallen")
+        self._o_title.text = "Victory!" if won else self._word(
+            "lost", "Assault Repulsed" if b.is_assault else "The Castle Was Sacked" if b.difficulty == "castle" else "The Fort Has Fallen")
         self._o_sub.text = b.reason
         ours, foes = [u for u in b.units if u.side == GARRISON], [u for u in b.units if u.side == RAIDERS]
         kept = [u for u in ours if not u.routed]
@@ -564,8 +568,8 @@ class WarTableUI:
         if self._raid is None or self._raid_state != "fighting" or b is None or b.finished or self._anim:
             return
         if not self._raid.refuge:
-            self._set_hint("The castle guard will not leave its walls." if self._raid.castle
-                           else "You hold no other fort with room to fall back to.")
+            self._set_hint(self._word("stay", "The castle guard will not leave its walls." if self._raid.castle
+                                      else "You hold no other fort with room to fall back to."))
         elif self._confirmed("retreat", f"Abandon the fort and fall back to {self._raid.refuge}? Press R again."):
             b.retreat()
             self._after_command()

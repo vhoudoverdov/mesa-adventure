@@ -669,6 +669,8 @@ PANEL_GAP = 0.012
 PANEL_RGB = (240, 224, 184)
 PANEL_INK = (58, 36, 28)
 PANEL_DIM = (116, 84, 60)
+TAB_Y, TAB_H, TABS_R = 0.3815, 0.027, 0.220     # right edge: clear of the clock and coordinates
+SIDE_TABS = ((False, "Mainland", 0.100), (True, "Far Shore", 0.100))
 
 
 class FullMapOverlay:
@@ -695,6 +697,9 @@ class FullMapOverlay:
         self._fort_hitboxes: list[tuple[str, str, float, float, float, float]] = []
         self._on_travel_outpost: Callable[[str], str | None] | None = None
         self._on_travel_biome: Callable[[str], str | None] | None = None
+        self._side_tabs: list[tuple[bool, float, float]] = []  # `(far_side, centre x, width)` of the realm map's two tabs
+        self._redraw_side: Callable[[bool], None] | None = None
+        self._shown_far: bool = False
         self._notice_until: float = 0.0
         self._notice_text_str: str = ""
 
@@ -858,6 +863,8 @@ class FullMapOverlay:
         self._map_click_region = None
         self._on_travel_outpost = None
         self._on_travel_biome = None
+        self._side_tabs.clear()
+        self._redraw_side = None
         if self._built and self._last_hover_hint:
             self._last_hover_hint = ""
             self.hover_hint.text = ""
@@ -913,6 +920,27 @@ class FullMapOverlay:
                 return ("biome", bid, FAST_TRAVEL_SPOTS[bid].label)
         return None
 
+    @property
+    def has_sides(self) -> bool:
+        """True while the realm map offers its Mainland and Far Shore tabs."""
+        return self.is_open and bool(self._side_tabs)
+
+    def switch_side(self, far_side: bool | None = None) -> None:
+        """Show the other side of the sea, or the one asked for."""
+        want = not self._shown_far if far_side is None else far_side
+        if self.has_sides and want != self._shown_far and self._redraw_side is not None:
+            self._redraw_side(want)
+
+    def _side_tab_at(self, mx: float, my: float) -> bool | None:
+        """The side whose tab is under screen point `(mx, my)`; None when there is no tab there."""
+        if not self.has_sides:
+            return None
+        lx, ly = float(mx) - float(self.root.x), float(my) - float(self.root.y)
+        for far_side, cx, w in self._side_tabs:
+            if abs(lx - cx) <= w * 0.5 and abs(ly - TAB_Y) <= TAB_H * 0.5:
+                return far_side
+        return None
+
     @staticmethod
     def _pointer_xy() -> tuple[float, float] | None:
         try:
@@ -921,12 +949,16 @@ class FullMapOverlay:
             return None
 
     def handle_click(self, mx: float | None = None, my: float | None = None) -> bool:
-        """Trigger fort or biome fast travel if the click lands on one. Returns True when handled."""
+        """Switch side on a tab, or fast travel to a fort or biome. Returns True when the click lands on one."""
         if mx is None or my is None:
             pt = self._pointer_xy()
             if pt is None:
                 return False
             mx, my = pt
+        side = self._side_tab_at(mx, my)
+        if side is not None:
+            self.switch_side(side)
+            return True
         hit = self.travel_target_at(mx, my)
         if hit is None:
             self._hide_click_notice()
@@ -1001,6 +1033,7 @@ class FullMapOverlay:
                     self.is_pointer_over()
                     and not self._lock_btn.is_pointer_over()
                     and not self._close_btn.is_pointer_over()
+                    and self._side_tab_at(mouse.x, mouse.y) is None
                 ):
                     self._dragging = True
                     self._drag_offset = (float(self.root.x) - float(mouse.x), float(self.root.y) - float(mouse.y))
@@ -1310,16 +1343,37 @@ class FullMapOverlay:
         on_travel_biome: Callable[[str], str | None] | None = None,
         location_label: str | None = None,
     ) -> None:
-        """Draw the realm map: painted terrain (`ui/pixel_map.py`) with live forts, supply wagons and the player on top."""
+        """Open the realm map on the player's side of the sea. Once the voyage is open, tabs show the other side too."""
+
+        def draw(far_side: bool) -> None:
+            self._draw_realm_map(
+                world, profile, px, pz, yaw_deg, far_side, on_travel_outpost, on_travel_biome, location_label)
+            self._redraw_side = draw
+
+        draw(bool(farshore.is_far(px)))
+
+    def _draw_realm_map(
+        self, world: WorldData, profile: PlayerProfile, px: float, pz: float, yaw_deg: float, at_far: bool,
+        on_travel_outpost: Callable[[str], str | None] | None, on_travel_biome: Callable[[str], str | None] | None,
+        location_label: str | None,
+    ) -> None:
+        """One side's painted terrain (`ui/pixel_map.py`) with live forts, supply wagons and the player on top.
+
+        `at_far` is the side shown. Travel is offered only on the side the player is on: only Orlan's ship crosses.
+        """
         self._ensure_built()
         self.is_open = True
         self.root.enabled = True
         self._clear_content()
         self._style_frame(True)
 
-        at_far = farshore.is_far(px)
+        self._shown_far = at_far
+        player_far = bool(farshore.is_far(px))
+        here = player_far == at_far
+        if not here:
+            on_travel_outpost = on_travel_biome = None
         title = "The Far Shore" if at_far else "The Realm of Mesa"
-        self.header.text = f"{title}  ({location_label})" if location_label else title
+        self.header.text = f"{title}  ({location_label})" if location_label and here else title
         self.coord_line.text = ""
         self.coord_line.enabled = False
         self.legend.text = (
@@ -1327,6 +1381,9 @@ class FullMapOverlay:
             if at_far or on_travel_biome is None
             else "Click a region or fort to fast travel   ·   [M] / [Esc] Close"
         )
+        if profile.far_shore.unlocked or player_far:
+            self._draw_side_tabs(at_far)
+            self.legend.text = f"[Tab] {'Mainland' if at_far else 'Far Shore'}   ·   {self.legend.text}"
 
         if at_far:
             if self._farshore_tex is None:
@@ -1356,7 +1413,14 @@ class FullMapOverlay:
             self._draw_frontier_bar(fo)
             self._draw_forts(fo, frame, to_ui, cell, on_travel_outpost)
             top = self._draw_fort_panels(fo, top)
-        self._draw_realm_legend(top, forts=fo is not None and not at_far)
+        found = self._draw_strongholds(fo, frame, to_ui, cell) if fo is not None and at_far else False
+        if fo is not None and at_far:
+            if fo.host.known:
+                self._draw_war_bar(fo.host.tide)
+            top = self._draw_stronghold_panel(fo.host.strongholds, top)
+        self._draw_realm_legend(
+            top, here=here, forts=fo is not None and not at_far, travel=on_travel_outpost is not None, strongholds=found and not fo.host.tide.peace,
+            beachhead=fo is not None and at_far and fo.host.invasion.held)
 
         # Supply wagons on the road (`core/supply_wagons.py`): red canvas when raiders have stopped one
         if fo is not None:
@@ -1373,9 +1437,27 @@ class FullMapOverlay:
                     self._wagon_tex["warhost"] = _pil_texture(pixel_map.warhost_sprite())
                 self._picture(self._wagon_tex["warhost"], *w2m(gx, gz), 9 * cell, 8 * cell, 58)
 
+            fleet = fo.host.fleet                            # raiders from across the sea (`core/host_war.py`)
+            if fleet is not None and not at_far:
+                from core.host_war import fleet_xz
+
+                gx, gz, _face = fleet_xz(world, fleet, fo.hour_fraction)
+                kind = "fleet" if fleet.at_sea else "warhost"
+                if kind not in self._wagon_tex:
+                    self._wagon_tex[kind] = _pil_texture(pixel_map.fleet_sprite() if fleet.at_sea else pixel_map.warhost_sprite())
+                fx, fy = w2m(gx, gz)
+                self._picture(self._wagon_tex[kind], fx, fy, 9 * cell, 8 * cell, 58)
+                if fo.host.target_known(rangers=fo.crown.working(fo, "rangers")):
+                    from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+
+                    goal = OUTPOST_SITE_BY_ID[fleet.target]
+                    tx, ty = w2m(goal.x, goal.z)
+                    for i in range(1, 12):                   # a dotted red line to the fort it is bound for
+                        self._quad(fx + (tx - fx) * i / 12.0, fy + (ty - fy) * i / 12.0, 0.0055, 0.0055, (214, 48, 40), 57)
+
         # The player: a gold arrow on a dark one, so it reads on snow and sand alike
         umx, umy = w2m(px, pz)
-        for size, rgb, order in ((0.040, pixel_map.INK, 62), (0.028, (255, 226, 70), 63)):
+        for size, rgb, order in ((0.040, pixel_map.INK, 62), (0.028, (255, 226, 70), 63)) if here else ():
             self._content_entities.append(
                 _ui_layer(
                     Entity(
@@ -1386,6 +1468,18 @@ class FullMapOverlay:
                 )
             )
         _boost_layers(self._content_holder)
+
+    def _draw_side_tabs(self, shown_far: bool) -> None:
+        """Mainland and Far Shore tabs in the title row; the side on show is lit."""
+        cx = TABS_R - sum(w + 0.004 for _f, _l, w in SIDE_TABS)
+        for far_side, label, w in SIDE_TABS:
+            lit = far_side == shown_far
+            cx += w * 0.5
+            self._quad(cx, TAB_Y, w, TAB_H, pixel_map.INK, 57)
+            self._quad(cx, TAB_Y, w - 0.005, TAB_H - 0.005, PANEL_RGB if lit else (104, 78, 78), 58)
+            self._text(label, cx, TAB_Y, 0.60, PANEL_INK if lit else (226, 206, 180), 0)
+            self._side_tabs.append((far_side, cx, w))
+            cx += w * 0.5 + 0.004
 
     def _wagon_texture(self, ambushed: bool) -> Texture:
         tex = self._wagon_tex.get(ambushed)
@@ -1417,6 +1511,28 @@ class FullMapOverlay:
         self._quad(needle, y, 0.007, 0.029, (232, 168, 52), 61)
         self._text(status_txt, PANEL_L, y, 0.60, status_rgb)
 
+    def _draw_war_bar(self, tide: Any) -> None:
+        """The Crown against the Host, above the Far Shore map (`core/war_tide.py`). The gold mark is where the throne can be attacked."""
+        from core.war_tide import REELING
+
+        left, right = MAP_X - MAP_W * 0.5, MAP_X + MAP_W * 0.5
+        y = MAP_Y + MAP_H * 0.5 + 0.021
+        self._text("The Crown", left, y, 0.60, (132, 186, 255))
+        self._text("The Host", right, y, 0.60, (255, 128, 120), 0.5)
+        x0, x1 = left + 0.110, right - 0.100
+        w = x1 - x0
+        frac = 1.0 if tide.peace else max(0.02, min(0.98, (tide.front + 100.0) / 200.0))
+        self._quad((x0 + x1) * 0.5, y, w + 0.006, 0.026, pixel_map.INK, 57)
+        self._quad(x0 + w * frac * 0.5, y, w * frac, 0.020, (56, 112, 208), 58)
+        if frac < 1.0:
+            self._quad(x0 + w * (1.0 + frac) * 0.5, y, w * (1.0 - frac), 0.020, (204, 56, 46), 58)
+            self._quad(x0 + w * 0.5, y, 0.0020, 0.020, (*pixel_map.INK, 170), 59)
+            self._quad(x0 + w * (REELING + 100.0) / 200.0, y, 0.0040, 0.026, (255, 226, 110), 59)
+            self._quad(x0 + w * frac, y, 0.012, 0.034, pixel_map.INK, 60)
+            self._quad(x0 + w * frac, y, 0.007, 0.029, (232, 168, 52), 61)
+        status = tide.headline() if tide.peace else f"{tide.headline()} ({tide.front:+.0f})"
+        self._text(status, PANEL_L, y, 0.60, (150, 220, 150) if tide.peace else (255, 226, 170))
+
     def _draw_forts(
         self, fo: Any, frame: pixel_map.MapFrame, to_ui: Callable[[float, float], tuple[float, float]], cell: float,
         on_travel_outpost: Callable[[str], None] | None,
@@ -1434,7 +1550,8 @@ class FullMapOverlay:
             else:
                 rgb, mark_rgb = pixel_map.HELD_RGB, (255, 226, 110)
             tex = self._fort_texture(
-                site.name.split()[0], rgb, max(1, min(5, int(ost.tier))), bool(can_go), ost.stage == "sacked",
+                site.name.split()[0], rgb, max(1, min(5, int(ost.tier))),
+                bool(can_go) and on_travel_outpost is not None, ost.stage == "sacked",
                 mark_rgb, site.site_id in pixel_map.FLAG_LEFT,
             )
             ax, ay = frame.to_art(site.x, site.z)
@@ -1445,6 +1562,57 @@ class FullMapOverlay:
                 # Walls and nameplate take the click; the flag and the empty corners do not
                 hx, hy = to_ui(ax + 0.5, ay + 4.25)
                 self._fort_hitboxes.append((site.site_id, site.name, hx, hy, 34 * cell, 19.5 * cell))
+
+    def _draw_strongholds(
+        self, fo: Any, frame: pixel_map.MapFrame, to_ui: Callable[[float, float], tuple[float, float]], cell: float,
+    ) -> bool:
+        """The Host's strongholds the player has found on the Far Shore. True when there is one to draw."""
+        from core.host_strongholds import STRONGHOLDS
+
+        found = False
+        for spec in STRONGHOLDS:
+            st = fo.host.strongholds.states[spec.sid]
+            if not st.scouted:
+                continue
+            found = True
+            rgb = (116, 108, 106) if fo.host.tide.peace else pixel_map.FIGHT_RGB if st.status in ("sabotaged", "camp") else pixel_map.HOSTILE_RGB
+            tier = {"ruins": None, "camp": 3}.get(st.status, 5)
+            tex = self._fort_texture(spec.site.name.split()[-1], rgb, tier, False, st.status == "ruins", (255, 244, 230), spec.sid == "hs_seat")
+            ax, ay = frame.to_art(spec.site.x, spec.site.z)
+            cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
+            cy = ay - pixel_map.FORT_ANCHOR[1] + pixel_map.FORT_H * 0.5
+            self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
+        iv = fo.host.invasion
+        if iv.held:
+            from core.crown_invasion import BEACHHEAD
+
+            rgb = pixel_map.FIGHT_RGB if iv.attack is not None else pixel_map.HELD_RGB
+            tex = self._fort_texture(BEACHHEAD.name, rgb, iv.tier, False, False, (255, 244, 230), True)
+            ax, ay = frame.to_art(BEACHHEAD.x, BEACHHEAD.z)
+            cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
+            cy = ay - pixel_map.FORT_ANCHOR[1] + pixel_map.FORT_H * 0.5
+            self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
+        return found
+
+    def _draw_stronghold_panel(self, holds: Any, top: float) -> float:
+        """How each stronghold the player has found is faring. Returns the y where the next panel can start."""
+        rows = holds.map_rows()
+        hidden = len(holds.states) - len(rows)
+        row = 0.041
+        height = 0.056 + row * len(rows) + (0.026 if hidden else 0.0)
+        self._panel(top, height, "Strongholds of the Host")
+        left, right = PANEL_L + 0.019, PANEL_R - 0.017
+        y = top - 0.058
+        for name, note, detail, status in rows:
+            rgb = {"standing": (190, 44, 38), "ruins": PANEL_DIM}.get(status, (176, 104, 12))
+            self._quad(left + 0.004, y - 0.002, 0.008, 0.018, rgb, 59)
+            self._text(name, left + 0.015, y, 0.60, PANEL_INK)
+            self._text(note, right, y, 0.54, rgb, 0.5)
+            self._text(detail, left + 0.015, y - 0.0165, 0.52, PANEL_DIM)
+            y -= row
+        if hidden:
+            self._text(f"{hidden} not yet found", left, y, 0.56, PANEL_DIM)
+        return top - height - PANEL_GAP
 
     def _draw_fort_panels(self, fo: Any, top: float) -> float:
         """Fort progress and realm bonuses. Returns the y where the next panel can start."""
@@ -1485,11 +1653,20 @@ class FullMapOverlay:
             top -= height + PANEL_GAP
         return top
 
-    def _draw_realm_legend(self, top: float, forts: bool) -> None:
-        rows: list[tuple[str, str]] = [("you", "You are here")]
+    def _draw_realm_legend(self, top: float, *, here: bool, forts: bool, travel: bool, strongholds: bool,
+                           beachhead: bool = False) -> None:
+        rows: list[tuple[str, str]] = [("you", "You are here")] if here else []
         if forts:
-            rows += [("held", "Held fort"), ("raid", "Raider fort"), ("fight", "Fort under attack"),
-                     ("travel", "Bright border: click to travel"), ("level", "Number on flag: fort level"), ("road", "Supply road")]
+            rows += [("held", "Held fort"), ("raid", "Raider fort"), ("fight", "Fort under attack")]
+            if travel:
+                rows.append(("travel", "Bright border: click to travel"))
+            rows += [("level", "Number on flag: fort level"), ("road", "Supply road")]
+        if strongholds:
+            rows += [("raid", "Stronghold of the Host"), ("fight", "Sabotaged or being rebuilt")]
+        if beachhead:
+            rows.append(("held", "The Crown's beachhead"))
+        if not rows:
+            return
         height = 0.054 + 0.0228 * len(rows)
         self._panel(top, height, "Legend")
         x = PANEL_L + 0.032
@@ -1955,11 +2132,26 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 else:
                     brgb = (224, 206, 156)
                 add_blip(site.x, site.z, 0.011, brgb)
+            if at_far:
+                from core.crown_invasion import BEACHHEAD
+                from core.host_strongholds import STRONGHOLDS
+
+                if fo.host.invasion.held:
+                    add_blip(BEACHHEAD.x, BEACHHEAD.z, 0.012, (255, 174, 52) if fo.host.invasion.attack is not None else (96, 156, 255))
+                for spec in STRONGHOLDS:
+                    hold = fo.host.strongholds.states[spec.sid]
+                    if hold.scouted:
+                        add_blip(spec.site.x, spec.site.z, 0.012, (236, 82, 74) if hold.standing else (150, 120, 112))
             if fo.crown.march is not None:
                 from core.wagon_routes import wagon_xz
 
                 gx, gz, _face = wagon_xz(world, fo.crown.march, fo.crown.march.hour_fraction(fo.hour_fraction))
                 add_blip(gx, gz, 0.016, (255, 40, 34))
+            if fo.host.fleet is not None:
+                from core.host_war import fleet_xz
+
+                gx, gz, _face = fleet_xz(world, fo.host.fleet, fo.hour_fraction)
+                add_blip(gx, gz, 0.015, (255, 40, 34))
             if fo.wagons.wagons:
                 from core.wagon_routes import wagon_xz
 
