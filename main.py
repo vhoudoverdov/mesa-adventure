@@ -957,6 +957,9 @@ class MesaUrsinaApp:
         from assets.npcs.fort_crew import FortCrew
 
         self._fort_crew = FortCrew(self.mmo, self.world_data)
+        self._stronghold_timer: float = 0.0
+        self._stronghold_mustered: set[tuple[str, int]] = set()  # garrisons already put in the world this visit
+        self._fleet_vis: Any = None  # `HostFleetVisuals`, built when the first fleet sails
         self._wagon_vis: Any = None  # `SupplyWagonVisuals`, built when the first wagon rolls
         self._skirmish_proj_ents: dict[int, Any] = {}
         self.time_speed_idx: int = 0
@@ -2301,6 +2304,8 @@ class MesaUrsinaApp:
         if destination == "farshore":
             self._frame_landfall()
         self.world_scene.stream_around(spot.x, spot.z)
+        self._stronghold_timer = 0.0
+        self._update_strongholds(0.0)            # raise the Host's forts now, not in the first steps ashore
         self._sync_mercenary_to_active_zone()
         self._last_merc_biome = spot.biome_id
         self.set_toast(f"You make landfall at {spot.label}.", 4.0)
@@ -2880,9 +2885,13 @@ class MesaUrsinaApp:
             if not is_outpost_monster(m):
                 keep.append(m)
                 continue
+            parts = m.id.split("~")
+            if len(parts) >= 5 and parts[1] == "hs":  # the garrison of a stronghold of the Host (`_update_strongholds`)
+                if self._keep_stronghold_monster(m, parts[2], parts[3], int(parts[4])):
+                    keep.append(m)
+                continue
             if m.removed:
                 continue
-            parts = m.id.split("~")
             if len(parts) >= 4 and parts[1] == "wg":  # raiders round a stopped supply wagon (`_update_supply_wagons`)
                 if int(parts[2]) in fo.wagons_held:
                     keep.append(m)
@@ -2892,6 +2901,13 @@ class MesaUrsinaApp:
             if len(parts) >= 4 and parts[1] == "wh":  # the vanguard of a warhost (`_update_warhost`)
                 march = fo.crown.march
                 if march is not None and march.held and str(march.serial) == parts[2]:
+                    keep.append(m)
+                else:
+                    m.removed = True
+                continue
+            if len(parts) >= 5 and parts[1] == "hf":  # a wave of the force a fleet put ashore (`_update_host_fleet`)
+                fleet = fo.host.fleet
+                if fleet is not None and fleet.held and [str(fleet.serial), str(fleet.waves_beaten)] == parts[2:4]:
                     keep.append(m)
                 else:
                     m.removed = True
@@ -2974,6 +2990,7 @@ class MesaUrsinaApp:
                 band = bm.local_level_band(monsters, site.x, site.z)
                 sk_band = fo.skirmish_band_for(site.site_id)
                 sk_species = sk_band.species if sk_band is not None else tuple(site.raider_species)
+                sk_species = sk_species[:max(1, round(len(sk_species) * sk.strength))]  # fewer if met on the road
                 sk_positions = raider_world_positions(site, count=len(sk_species))
                 sk_lvl_fracs = garrison_level_fractions(len(sk_species), tier=ost.tier, sabotaged=ost.sabotaged)
                 sk_raiders: list = []
@@ -6127,6 +6144,7 @@ class MesaUrsinaApp:
         snap = fo.visual_snapshot()
         self.world_data.set_frontier_outposts(snap)
         self.world_scene.sync_frontier_outposts(snap)
+        self.world_data.set_host_strongholds(fo.host.strongholds.visual_snapshot())
         self._sync_castle_growth()
 
     def _castle_banner_rgb(self, guild_id: str) -> tuple[int, int, int]:
@@ -7088,6 +7106,230 @@ class MesaUrsinaApp:
                     continue
                 monsters.append(rm)
                 march.held = True
+
+    def _update_host_fleet(self, dt: float) -> None:
+        """The Host's ships off Coral Cove, and the force they put ashore when the player meets it (`core/host_war.py`)."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core import blood_moon as bm
+        from core.frontier_outposts_site import OUTPOST_SPAWN_ID_PREFIX
+        from core.host_strongholds import war_beasts
+        from core.host_war import INTERCEPT_STANDING, WAVE_SPECIES, fleet_xz
+
+        em = self.profile.emergence
+        fo = em.frontier_outposts
+        fleet = fo.host.fleet
+        if self.profile.far_shore.unlocked:
+            fo.host.charted = True
+        if self.current_zone != "overworld":
+            if fleet is not None:
+                fleet.held = False  # `_update_frontier_outposts` clears its raiders away
+            if self._fleet_vis is not None:
+                self._fleet_vis.clear()
+            return
+        px, pz = self.player.x, self.player.z
+        if fleet is not None and self._fleet_vis is None:
+            from world.host_fleet_visuals import HostFleetVisuals
+
+            self._fleet_vis = HostFleetVisuals(self.world_scene.root)
+        if self._fleet_vis is not None:
+            sailed = None
+            if fleet is not None:
+                done = fleet.sea_done + (fleet.hour_fraction(fo.hour_fraction) if fleet.at_sea else 0.0)
+                sailed = min(1.0, done / max(0.01, fleet.sea_total))
+            self._fleet_vis.sync(sailed, fleet is not None and fleet.grand, (px, pz), self.elapsed, dt)
+        if fleet is None or not (fleet.held or fleet.can_intercept) or farshore.is_far(px):
+            return
+        monsters = self.world_data.monsters
+        prefix = f"{OUTPOST_SPAWN_ID_PREFIX}hf~{fleet.serial}~{fleet.waves_beaten}~"
+        x, z, _facing = fleet_xz(self.world_data, fleet, fo.hour_fraction)
+        dist = math.hypot(x - px, z - pz)
+        if fleet.held:
+            if any(m.alive and not m.removed for m in monsters if m.id.startswith(prefix)):
+                fleet.held = dist <= 110.0
+                return
+            lines = fo.beat_host_wave()
+            for line in lines:
+                self.world_history.record(line, category="world", importance=2)
+            for line in lines[1:]:
+                self.mmo.push_system(line, rgb=(224, 206, 156))
+            if lines:
+                self.set_toast(lines[0], 4.5)
+            if fo.host.fleet is None:
+                _, fac_line = em.factions.adjust("crownwatch", INTERCEPT_STANDING, reason="turned back a raiding force")
+                if fac_line:
+                    self.world_history.record(fac_line, category="world", importance=2)
+            self.persist()
+        elif dist <= 60.0:
+            wave = WAVE_SPECIES[fleet.waves_beaten]
+            if fleet.beasts and fleet.waves_beaten:
+                wave = war_beasts(wave)
+            band = bm.local_level_band(monsters, x, z)
+            for idx, species in enumerate(wave):
+                ang = math.tau * idx / len(wave) + 0.4
+                sx, sz = self.world_data.resolve_collisions(x + math.sin(ang) * 3.8, z + math.cos(ang) * 3.8, player_radius=0.65)
+                mid = f"{prefix}{idx}"
+                try:
+                    rm = spawn_monster(
+                        species, mid, sx, sz, y=float(self.world_data.sample_ground(sx, sz)[0]), temperament="aggressive",
+                        facing_deg=math.degrees(math.atan2(px - sx, pz - sz)),
+                        seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF,
+                        level=bm.pick_level(band, 0.35 + 0.10 * idx + (0.15 if fleet.grand else 0.0)),
+                    )
+                except (KeyError, ValueError):
+                    continue
+                monsters.append(rm)
+                fleet.held = True
+
+    def _keep_stronghold_monster(self, m, sid: str, epoch: str, slot: int) -> bool:
+        """Count a fallen defender of one of the Host's strongholds, and say whether `m` should stay in the world."""
+        holds = self.profile.emergence.frontier_outposts.host.strongholds
+        st = holds.states.get(sid)
+        if st is None or str(st.epoch) != epoch:
+            if m.alive:
+                m.removed = True
+            return m.alive is False and not m.removed
+        if not m.alive:
+            if not getattr(m, "_fall_counted", False):
+                m._fall_counted = True
+                if holds.note_down(sid, slot):
+                    self._stronghold_cleared(sid)
+            return not m.removed
+        if not m.removed and math.hypot(m.x - self.player.x, m.z - self.player.z) > 125.0:
+            m.removed = True
+            self._stronghold_mustered.discard((sid, st.epoch))
+        return not m.removed
+
+    def _stronghold_cleared(self, sid: str) -> None:
+        """The last defender fell: a standing fort can be razed, a building crew's work is lost."""
+        from core.host_strongholds import STRONGHOLD_BY_ID
+
+        holds = self.profile.emergence.frontier_outposts.host.strongholds
+        self._interaction_frame_cache = None
+        line = holds.set_back(sid)
+        if line:
+            self.world_history.record(line, category="world", importance=2)
+            self._sync_frontier_outposts()
+            self.set_toast(line, 4.5)
+        else:
+            self.set_toast(f"The garrison of {STRONGHOLD_BY_ID[sid].site.name} is dead. Burn it from the war totem in the yard!", 5.0)
+        self.persist()
+
+    def _update_strongholds(self, dt: float) -> None:
+        """The Host's strongholds while the player is on the Far Shore: models, garrisons, patrols (`core/host_strongholds.py`)."""
+        import zlib
+
+        from assets.monsters import spawn_monster
+        from core.frontier_outposts_site import OUTPOST_SPAWN_ID_PREFIX
+        from core.host_strongholds import STRONGHOLDS, patrol_post
+
+        px, pz = self.player.x, self.player.z
+        if self.current_zone != "overworld" or not farshore.is_far(px):
+            self._stronghold_mustered.clear()
+            return
+        self._stronghold_timer -= dt
+        if self._stronghold_timer > 0.0:
+            return
+        self._stronghold_timer = 0.5
+        host = self.profile.emergence.frontier_outposts.host
+        holds = host.strongholds
+        snap = holds.visual_snapshot()
+        self.world_data.set_host_strongholds(snap)
+        self.world_scene.strongholds.sync(snap)
+        seen = holds.sight(px, pz)
+        if seen is not None:
+            host.charted = True
+            line = f"You found {seen.title}. {seen.gives}"
+            self.world_history.record(line, category="world", importance=2)
+            self.mmo.push_system(line, rgb=(224, 206, 156))
+        monsters = self.world_data.monsters
+        for spec in STRONGHOLDS:
+            dist = math.hypot(spec.site.x - px, spec.site.z - pz)
+            if dist > 82.0:
+                continue
+            st = holds.states[spec.sid]
+            prefix = f"{OUTPOST_SPAWN_ID_PREFIX}hs~{spec.sid}~{st.epoch}~"
+            here = {m.id: m for m in monsters if m.id.startswith(prefix)}
+            # Nobody appears in front of the player: the gaps in a garrison that was already out fill only from afar
+            if (spec.sid, st.epoch) not in self._stronghold_mustered or dist > 45.0:
+                self._stronghold_mustered.add((spec.sid, st.epoch))
+                for slot, species, (x, z), level in holds.roster(spec.sid):
+                    mid = f"{prefix}{slot}"
+                    if mid in here:
+                        continue
+                    sx, sz = self.world_data.resolve_collisions(x, z, player_radius=0.65)
+                    m = spawn_monster(
+                        species, mid, sx, sz, y=float(self.world_data.sample_ground(sx, sz)[0]), temperament="aggressive",
+                        facing_deg=spec.site.rot_deg + 180.0, seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF, level=level,
+                    )
+                    monsters.append(m)
+                    here[mid] = m
+            if st.status not in ("standing", "sabotaged"):
+                continue
+            for slot in (6, 7):                      # the patrols walk the walls
+                m = here.get(f"{prefix}{slot}")
+                if m is None or not m.alive or m.engaged:
+                    continue
+                step = getattr(m, "_patrol_step", 0)
+                if math.hypot(m.x - m.home_x, m.z - m.home_z) < 1.6:
+                    m._patrol_step = step = step + 1
+                    m.home_x, m.home_z = patrol_post(spec, slot, step)
+                m._wander_x, m._wander_z = m.home_x, m.home_z
+
+    def _handle_stronghold_prop(self, sid: str) -> None:
+        """Handle `[F]` at the war totem of one of the Host's strongholds: raze it, sabotage it or look it over."""
+        from core.currency import format_copper
+        from core.frontier_outposts import SABOTAGE_STANDING, SABOTAGE_XP, war_spoils_bounty
+        from core.host_strongholds import SABOTAGE_HOURS, SABOTAGED_LEVELS, STRONGHOLD_BY_ID
+
+        holds = self.profile.emergence.frontier_outposts.host.strongholds
+        spec = STRONGHOLD_BY_ID.get(str(sid))
+        if spec is None:
+            return
+
+        def _done(line: str, standing: int, why: str, toast: str) -> None:
+            self._interaction_frame_cache = None
+            _, fac_line = self.profile.emergence.factions.adjust("crownwatch", standing, reason=f"{why} {spec.site.name}")
+            self.world_history.record(line, category="world", importance=2)
+            if fac_line:
+                self.world_history.record(fac_line, category="world", importance=1)
+            self.profile.emergence.rumors.post(line, origin_biome="coast")
+            self._sync_frontier_outposts()
+            self.persist()
+            self.set_toast(toast, 5.5)
+
+        if holds.can_raze(sid):
+            def _do_raze() -> None:
+                line = holds.raze(sid)
+                if not line:
+                    return
+                coin, xp, standing = (v * (2 if sid == "hs_seat" else 1) for v in war_spoils_bounty(5))
+                self.profile.currency.add(coin)
+                self._award_experience(xp, persist=False)
+                _done(line, standing, "razed", f"You burned {spec.site.name}! {spec.razed} War spoils: {format_copper(coin)} and +{xp} XP.")
+
+            self._confirm_side_job(f"Raze {spec.site.name}", f"Nobody is left to defend it.\n\nBurn the {spec.kind} of the Host to the ground? {spec.razed}", _do_raze)
+            return
+        if holds.can_sabotage(sid):
+            def _do_sabotage() -> None:
+                line = holds.sabotage(sid)
+                if not line:
+                    return
+                for m in self.world_data.monsters:
+                    if m.alive and m.id.startswith(f"outpost~hs~{sid}~"):
+                        m.set_level(m.level - SABOTAGED_LEVELS, heal_to_full=False)
+                self._award_experience(SABOTAGE_XP, persist=False)
+                _done(line, SABOTAGE_STANDING, "sabotaged", f"The {spec.target} are wrecked. {spec.site.name} is crippled for {int(SABOTAGE_HOURS)} hours!")
+
+            self._confirm_side_job(
+                f"Sabotage {spec.site.name}",
+                f"{holds.status_text(sid)} {spec.gives}\n\nWreck its {spec.target} (+{SABOTAGE_XP} XP)? For {int(SABOTAGE_HOURS)} hours it will be half "
+                "as much use to the Host, and its garrison weaker. Kill the whole garrison to raze it.",
+                _do_sabotage,
+            )
+            return
+        self.set_toast(f"{spec.site.name}: {holds.status_text(sid)}", 4.0)
 
     def _update_holdings_events(self, dt: float) -> None:
         """Toast the owner events (raid begun, fort lost, troops deserted), put the rest in chat, and keep open holdings windows live."""
@@ -9284,6 +9526,8 @@ class MesaUrsinaApp:
             self._handle_inn_station_prop(ix.target)
         elif k == "frontier_outpost":
             self._handle_frontier_outpost_prop(ix.target)
+        elif k == "host_stronghold":
+            self._handle_stronghold_prop(ix.target)
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":
@@ -11011,6 +11255,8 @@ class MesaUrsinaApp:
             opp_sp.speed_ratio = 0.0
         self._update_supply_wagons()
         self._update_warhost()
+        self._update_host_fleet(dt)
+        self._update_strongholds(dt)
         if self.current_zone == "overworld":
             self._update_blood_moon(dt)
             self._update_frontier_outposts(dt)

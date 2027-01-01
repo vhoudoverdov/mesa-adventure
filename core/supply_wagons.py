@@ -26,6 +26,8 @@ MARKET_POS: tuple[float, float] = (128.0, 168.0)      # the open ground on the v
 CASTLE_ID: str = "castle"
 CASTLE_NAME: str = "Crownwatch Castle"
 CASTLE_POS: tuple[float, float] = (145.5, 200.0)      # at the foot of the causeway
+LANDING_ID: str = "landing"                           # the beach by Coral Cove where the Host lands (never a wagon stop)
+LANDING_POS: tuple[float, float] = (24.0, -125.0)
 TOWN_STOPS: dict[str, tuple[str, tuple[float, float]]] = {
     MARKET_ID: (MARKET_NAME, MARKET_POS), CASTLE_ID: (CASTLE_NAME, CASTLE_POS),
 }
@@ -55,6 +57,8 @@ def stop_pos(stop_id: str) -> tuple[float, float]:
     """World `(x, z)` where wagons load or unload."""
     if stop_id in TOWN_STOPS:
         return TOWN_STOPS[stop_id][1]
+    if stop_id == LANDING_ID:
+        return LANDING_POS
     site = OUTPOST_SITE_BY_ID[stop_id]
     return site.x, site.z
 

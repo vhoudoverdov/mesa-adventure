@@ -127,6 +127,9 @@ def _services(c: cs.CrownSeat, fo: Any, purse: int, market: Any | None, hour: fl
 def _defence(c: cs.CrownSeat, fo: Any) -> list[Row]:
     m = c.march
     rows: list[Row] = [(f"Walls: {cs.WALL_NAMES[c.walls]}", f"Guard: {sum(c.guard().values())} regiments. Attacks beaten off: {c.sieges_won}.", ())]
+    rows += [(head, detail, ()) for head, detail in fo.host.status_rows(rangers=c.working(fo, "rangers"))]
+    if fo.host.known:
+        rows += [(head, detail, ()) for head, detail in fo.host.strongholds.rows()]
     if m is None:
         held = fo.frontline_counts()[2]
         if not any(c.standing(w) for w in c.built):

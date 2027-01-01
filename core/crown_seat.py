@@ -588,7 +588,7 @@ class CrownSeat:
         self.march = March(self.march_n, origin.site_id, max(14.0, hours), strength=strength, passes=harriers(origin.site_id))
         self.menace = 0.0
         fo._remember(f"a raider warhost has left {origin.name} for {CASTLE_NAME}")
-        self._report(fo, f"A raider warhost has left {origin.name} for {CASTLE_NAME}. It will reach the gates in about "
+        self._report(fo, f"On orders from {fo.host.name}, a raider warhost has left {origin.name} for {CASTLE_NAME}. It will reach the gates in about "
                          f"{self.march.hours_to_gates} hours. The map shows where it is.")
 
     def _step_march(self, fo: Any) -> None:

@@ -15,6 +15,7 @@ from assets.professions.fishing import find_cast_target
 from assets.professions.herbalism import find_nearby_herb
 from assets.professions.mining import find_nearby_deposit
 from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, nearest_outpost_site
+from core.host_strongholds import nearest_stronghold
 from core.inn_stations import STATION_BY_ID
 from core.inn_stations_site import nearest_unlocked_station
 from core.living_dungeons import ROGUELIKE_DUNGEONS
@@ -647,6 +648,13 @@ def resolve_contextual_interaction(
                 (32, 38, 50),
                 target=near_outpost.site_id,
             )
+
+        hold = nearest_stronghold(px, pz)
+        if hold is not None and hasattr(frontier_outposts, "host"):
+            forts = frontier_outposts.host.strongholds
+            verb = f"Raze {hold.site.name}" if forts.can_raze(hold.sid) else (
+                f"Sabotage the {hold.target} of {hold.site.name}" if forts.can_sabotage(hold.sid) else f"Inspect {hold.site.name}")
+            return ContextualInteraction("host_stronghold", f"[F] {verb}", (255, 168, 128), (62, 26, 22), target=hold.sid)
 
     find_cf = getattr(world_data, "find_nearby_campfire", None)
     if find_cf is not None:

@@ -1356,7 +1356,8 @@ class FullMapOverlay:
             self._draw_frontier_bar(fo)
             self._draw_forts(fo, frame, to_ui, cell, on_travel_outpost)
             top = self._draw_fort_panels(fo, top)
-        self._draw_realm_legend(top, forts=fo is not None and not at_far)
+        found = self._draw_strongholds(fo, frame, to_ui, cell) if fo is not None and at_far else False
+        self._draw_realm_legend(top, forts=fo is not None and not at_far, strongholds=found)
 
         # Supply wagons on the road (`core/supply_wagons.py`): red canvas when raiders have stopped one
         if fo is not None:
@@ -1372,6 +1373,24 @@ class FullMapOverlay:
                 if "warhost" not in self._wagon_tex:
                     self._wagon_tex["warhost"] = _pil_texture(pixel_map.warhost_sprite())
                 self._picture(self._wagon_tex["warhost"], *w2m(gx, gz), 9 * cell, 8 * cell, 58)
+
+            fleet = fo.host.fleet                            # raiders from across the sea (`core/host_war.py`)
+            if fleet is not None and not at_far:
+                from core.host_war import fleet_xz
+
+                gx, gz, _face = fleet_xz(world, fleet, fo.hour_fraction)
+                kind = "fleet" if fleet.at_sea else "warhost"
+                if kind not in self._wagon_tex:
+                    self._wagon_tex[kind] = _pil_texture(pixel_map.fleet_sprite() if fleet.at_sea else pixel_map.warhost_sprite())
+                fx, fy = w2m(gx, gz)
+                self._picture(self._wagon_tex[kind], fx, fy, 9 * cell, 8 * cell, 58)
+                if fo.host.target_known(rangers=fo.crown.working(fo, "rangers")):
+                    from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
+
+                    goal = OUTPOST_SITE_BY_ID[fleet.target]
+                    tx, ty = w2m(goal.x, goal.z)
+                    for i in range(1, 12):                   # a dotted red line to the fort it is bound for
+                        self._quad(fx + (tx - fx) * i / 12.0, fy + (ty - fy) * i / 12.0, 0.0055, 0.0055, (214, 48, 40), 57)
 
         # The player: a gold arrow on a dark one, so it reads on snow and sand alike
         umx, umy = w2m(px, pz)
@@ -1446,6 +1465,27 @@ class FullMapOverlay:
                 hx, hy = to_ui(ax + 0.5, ay + 4.25)
                 self._fort_hitboxes.append((site.site_id, site.name, hx, hy, 34 * cell, 19.5 * cell))
 
+    def _draw_strongholds(
+        self, fo: Any, frame: pixel_map.MapFrame, to_ui: Callable[[float, float], tuple[float, float]], cell: float,
+    ) -> bool:
+        """The Host's strongholds the player has found on the Far Shore. True when there is one to draw."""
+        from core.host_strongholds import STRONGHOLDS
+
+        found = False
+        for spec in STRONGHOLDS:
+            st = fo.host.strongholds.states[spec.sid]
+            if not st.scouted:
+                continue
+            found = True
+            rgb = pixel_map.FIGHT_RGB if st.status in ("sabotaged", "camp") else pixel_map.HOSTILE_RGB
+            tier = {"ruins": None, "camp": 3}.get(st.status, 5)
+            tex = self._fort_texture(spec.site.name.split()[-1], rgb, tier, False, st.status == "ruins", (255, 244, 230), spec.sid == "hs_seat")
+            ax, ay = frame.to_art(spec.site.x, spec.site.z)
+            cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
+            cy = ay - pixel_map.FORT_ANCHOR[1] + pixel_map.FORT_H * 0.5
+            self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
+        return found
+
     def _draw_fort_panels(self, fo: Any, top: float) -> float:
         """Fort progress and realm bonuses. Returns the y where the next panel can start."""
         from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES, next_tier_progress
@@ -1485,11 +1525,13 @@ class FullMapOverlay:
             top -= height + PANEL_GAP
         return top
 
-    def _draw_realm_legend(self, top: float, forts: bool) -> None:
+    def _draw_realm_legend(self, top: float, forts: bool, strongholds: bool = False) -> None:
         rows: list[tuple[str, str]] = [("you", "You are here")]
         if forts:
             rows += [("held", "Held fort"), ("raid", "Raider fort"), ("fight", "Fort under attack"),
                      ("travel", "Bright border: click to travel"), ("level", "Number on flag: fort level"), ("road", "Supply road")]
+        if strongholds:
+            rows += [("raid", "Stronghold of the Host"), ("fight", "Sabotaged or being rebuilt")]
         height = 0.054 + 0.0228 * len(rows)
         self._panel(top, height, "Legend")
         x = PANEL_L + 0.032
@@ -1955,11 +1997,23 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 else:
                     brgb = (224, 206, 156)
                 add_blip(site.x, site.z, 0.011, brgb)
+            if at_far:
+                from core.host_strongholds import STRONGHOLDS
+
+                for spec in STRONGHOLDS:
+                    hold = fo.host.strongholds.states[spec.sid]
+                    if hold.scouted:
+                        add_blip(spec.site.x, spec.site.z, 0.012, (236, 82, 74) if hold.standing else (150, 120, 112))
             if fo.crown.march is not None:
                 from core.wagon_routes import wagon_xz
 
                 gx, gz, _face = wagon_xz(world, fo.crown.march, fo.crown.march.hour_fraction(fo.hour_fraction))
                 add_blip(gx, gz, 0.016, (255, 40, 34))
+            if fo.host.fleet is not None:
+                from core.host_war import fleet_xz
+
+                gx, gz, _face = fleet_xz(world, fo.host.fleet, fo.hour_fraction)
+                add_blip(gx, gz, 0.015, (255, 40, 34))
             if fo.wagons.wagons:
                 from core.wagon_routes import wagon_xz
 

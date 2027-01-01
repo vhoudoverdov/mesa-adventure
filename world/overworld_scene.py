@@ -47,6 +47,7 @@ from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES, COMPOST_POS
 from world.daily_forage_visuals import DailyForageVisuals
 from world.fish_pond_visuals import FishPondVisual
 from world.frontier_outposts_visuals import FrontierOutpostsVisual
+from world.host_stronghold_visuals import HostStrongholdsVisual
 from world.inn_stations_visuals import InnStationsVisual
 from world.mailbox_visuals import MailboxVisuals
 from world.garden_fence import in_clearing as in_garden_clearing
@@ -556,6 +557,7 @@ class WorldScene:
         self.mailboxes = MailboxVisuals(self.root, sample_terrain_height)
         self.daily_forage_vis = DailyForageVisuals(self.root, sample_terrain_height)
         self.frontier_outposts = FrontierOutpostsVisual(self.root, sample_terrain_height, self.data.fort_fields)
+        self.strongholds = HostStrongholdsVisual(self.root, sample_terrain_height)
         cas_x, cas_z = CASTLE_EXTERIOR_CENTER
         self.castle_growth = CastleGrowthVisual(self.root, cas_x, float(sample_terrain_height(cas_x, cas_z)), cas_z)
         self._npc_ui_root = PlateGroup(parent=camera.ui)
@@ -9362,6 +9364,7 @@ class WorldScene:
             self.daily_forage_vis.set_cull(px, pz, prop_r2)
             _set_enabled(self.compost_bin.root, ((self.compost_bin.root.x - px) ** 2 + (self.compost_bin.root.z - pz) ** 2) <= prop_r2)
             self.frontier_outposts.set_cull(px, pz, prop_r2)
+            self.strongholds.set_cull(px, pz, prop_r2)
             self.castle_growth.set_cull(px, pz, prop_r2)
             for bed in self._garden_beds:
                 _set_enabled(bed.root, ((bed.root.x - px) ** 2 + (bed.root.z - pz) ** 2) <= prop_r2)
@@ -9538,6 +9541,7 @@ class WorldScene:
         self.garden_fence.update(dt, self.data.garden_gate_open)
         self.inn_stations.update(time_s)
         self.frontier_outposts.update(time_s)
+        self.strongholds.update(time_s)
         self.castle_growth.update(time_s)
 
         # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
