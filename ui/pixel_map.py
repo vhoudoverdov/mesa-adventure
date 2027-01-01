@@ -183,10 +183,17 @@ SPRITES: dict[str, tuple[str, ...]] = {
                 "..oootooo..", "...ottto...", "...ottto..."),
 }
 _FORT = (
-    "o.o.o.........o.o.o", "oCoCo.........oCoCo", "oCCCo.........oCCCo", "oWWwo.o.o.o.o.oWWwo", "oWkwooWoWoWoWooWkwo",
-    "oWWwoWWWWWWwwwoWWwo", "oWWwoCCCCCCCccoWWwo", "oWWwoWWWoooWwwoWWwo", "oWWwoWWottttowoWWwo", "oWWwoWWottttowoWWwo",
-    "oWWwoWWottttowoWWwo", "ooooooooooooooooooo",
+    "o.o.o.....o.o.o", "oCCCo.....oCCCo", "oWWwoo.o.ooWWwo", "oWkwoWoWoWoWkwo", "oWWwoCCCCcoWWwo", "oWWwoWooowoWWwo",
+    "oWWwootttooWWwo", "oWWwootttooWWwo", "oWWwootttooWWwo", "ooooooooooooooo",
 )
+# Fort levels, lettered on the flag.
+DIGITS: dict[int, tuple[str, ...]] = {
+    1: (".#.", "##.", ".#.", ".#.", "###"),
+    2: ("##.", "..#", ".#.", "#..", "###"),
+    3: ("##.", "..#", ".#.", "..#", "##."),
+    4: ("#.#", "#.#", "###", "..#", "..#"),
+    5: ("###", "#..", "##.", "..#", "##."),
+}
 _BASE_PALETTE: dict[str, RGB] = {
     k: _hex(v)
     for k, v in dict(
@@ -520,23 +527,23 @@ def paint_map(
 
 
 # ---------------------------------------------------------------- forts
-FORT_W, FORT_H = 44, 43                # art pixels
-FORT_ANCHOR = (22, 25)                 # the fort's map position inside its sprite
+FORT_W, FORT_H = 44, 35                # art pixels
+FORT_ANCHOR = (22, 19)                 # the fort's map position inside its sprite
 
 
 def fort_sprite(
-    name: str, rgb: RGB, tier: int | None, emblem: str = "cross", *, travel: bool = False, ruined: bool = False,
-    emblem_rgb: RGB = (255, 226, 110), flip: bool = False,
+    name: str, rgb: RGB, tier: int | None, *, travel: bool = False, ruined: bool = False,
+    mark_rgb: RGB = (255, 226, 110), flip: bool = False,
 ) -> Image.Image:
-    """A fort with its flag, nameplate and level pips, as an RGBA image at `SCALE`.
+    """A fort with its flag and nameplate, as an RGBA image at `SCALE`.
 
-    `emblem` is `cross` (held), `skull` (raiders), `swords` (under attack) or `none`. `travel` lights the nameplate's
-    border, `ruined` blackens the walls, and `tier=None` leaves the pips off.
+    The flag carries the fort's level (1 to 5) in `mark_rgb`, or a plain cross when `tier` is None. `travel` lights the
+    nameplate's border and `ruined` blackens the walls.
     """
     art = np.zeros((FORT_H, FORT_W, 4), np.uint8)
     cx, base = FORT_ANCHOR[0], FORT_ANCHOR[1] + 3
     yy, xx = np.mgrid[0:FORT_H, 0:FORT_W]
-    ring = ((xx - cx) / 12.0) ** 2 + ((yy - base + 1) / 4.4) ** 2
+    ring = ((xx - cx) / 9.8) ** 2 + ((yy - base + 1) / 3.8) ** 2
     for limit, fill in ((1.34, INK), (1.06, rgb), (0.72, (214, 180, 124))):
         art[ring < limit] = (*fill, 255)
     pal = dict(_BASE_PALETTE, C=rgb, c=tuple(int(v * 0.68) for v in rgb), W=_hex("faf2de"), w=_hex("cec0aa"))
@@ -544,25 +551,25 @@ def fort_sprite(
         pal.update(W=_hex("7c7070"), w=_hex("5c5054"))
     _stamp(art, _FORT, cx + 0.5, base + 1, pal)
 
-    flag = np.zeros((11, 16, 4), np.uint8)           # pole in columns 0-1, cloth to the right
-    flag[0:10, 2:15] = (*INK, 255)
-    flag[1:9, 2:13] = (*rgb, 255)
-    flag[1:3, 2:13] = (*(min(255, v + 50) for v in rgb), 255)
-    flag[3:7, 13:15] = 0
-    flag[2:8, 12] = (*INK, 255)
-    marks = {
-        "cross": ((6, 3), (6, 4), (6, 5), (5, 4), (7, 4)),
-        "skull": ((5, 2), (6, 2), (7, 2), (4, 3), (6, 3), (8, 3), (4, 4), (5, 4), (6, 4), (7, 4), (8, 4), (5, 5), (7, 5), (5, 6), (7, 6)),
-        "swords": ((4, 2), (5, 3), (6, 4), (7, 5), (8, 6), (8, 2), (7, 3), (5, 5), (4, 6)),
-    }.get(emblem, ())
-    for mx, my in marks:
-        flag[my, mx] = (*(emblem_rgb if emblem == "cross" else (255, 244, 230) if emblem == "skull" else INK), 255)
-    top = base - 26
-    cloth = flag[:, ::-1] if flip else flag
-    left = cx + 1 - 16 if flip else cx - 1
-    spot = art[top:top + 11, left:left + 16]
-    spot[cloth[..., 3] > 0] = cloth[cloth[..., 3] > 0]
-    art[top:base - 6, cx - 1:cx + 1] = (*INK, 255)
+    flag = np.zeros((9, 12, 4), np.uint8)            # pole in columns 0-1, cloth to the right
+    flag[:, 2:12] = (*INK, 255)
+    flag[1:8, 2:10] = (*rgb, 255)
+    flag[1, 2:10] = (*(min(255, v + 50) for v in rgb), 255)
+    flag[3:6, 10:12] = 0
+    flag[2:7, 9] = (*INK, 255)
+    if flip:
+        flag = flag[:, ::-1]
+    mark = ("...", ".#.", "###", ".#.", "...") if tier is None else DIGITS[tier]
+    mark_x = 5 if flip else 4                        # placed after the flip, so the number is never mirrored
+    for my, row in enumerate(mark):
+        for mx, ch in enumerate(row):
+            if ch == "#":
+                flag[2 + my, mark_x + mx] = (*mark_rgb, 255)
+    top = base - 21
+    left = cx + 1 - 12 if flip else cx - 1
+    spot = art[top:top + 9, left:left + 12]
+    spot[flag[..., 3] > 0] = flag[flag[..., 3] > 0]
+    art[top:base - 5, cx - 1:cx + 1] = (*INK, 255)
 
     img = Image.fromarray(art).resize((FORT_W * SCALE, FORT_H * SCALE), Image.NEAREST)
     draw = ImageDraw.Draw(img)
@@ -577,12 +584,6 @@ def fort_sprite(
     draw.rectangle(inner, fill=(*(int(v * 0.8) for v in rgb), 255))
     img.paste((*INK, 255), (x + 3, y + 3), mask)
     img.paste((255, 255, 255, 255), (x, y), mask)
-    if tier is not None:
-        px, py, cell = int((cx + 0.5) * SCALE) - 45, box[3] + 4, 18
-        for i in range(5):
-            draw.rectangle([px + i * cell, py, px + i * cell + 17, py + 17], fill=(*INK, 255))
-            draw.rectangle([px + i * cell + 4, py + 4, px + i * cell + 13, py + 13],
-                           fill=(255, 208, 74, 255) if i < tier else (104, 84, 78, 255))
     return img
 
 

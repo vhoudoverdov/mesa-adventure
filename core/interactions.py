@@ -18,6 +18,7 @@ from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, nearest_outpost_
 from core.inn_stations import STATION_BY_ID
 from core.inn_stations_site import nearest_unlocked_station
 from core.living_dungeons import ROGUELIKE_DUNGEONS
+from core.mailbox import nearest_mailbox
 from world.tomb_dungeon import DIR_LABELS, OVERWORLD_EXIT_ID
 
 DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {d.dungeon_id: d.exit_label for d in ROGUELIKE_DUNGEONS}
@@ -138,6 +139,10 @@ def resolve_contextual_interaction(
     pond: Any = None,
     inn_stations: Any = None,
     frontier_outposts: Any = None,
+    mailbox: Any = None,
+    daily_forage: Any = None,
+    rain_soak: Any = None,
+    tide_level: float = 0.0,
     calendar_day_stamp: int = -1,
     now_hours: float = 0.0,
 ) -> ContextualInteraction | None:
@@ -517,14 +522,22 @@ def resolve_contextual_interaction(
     if garden is not None:
         bed_idx = garden.nearest_bed(px, pz)
         if bed_idx is not None:
-            stage = garden.beds[bed_idx].stage(now_hours)
+            bed = garden.beds[bed_idx]
+            stage = bed.stage(now_hours)
             if not garden.unlocked:
                 label = "Herb Bed (ask Bramwell)"
             elif stage == 0:
                 label = "[F] Plant Herb"
+            elif stage == 3:
+                label = "[F] Harvest"
+            elif not bed.watered_today(now_hours):
+                label = "[F] Water Herb Bed"
             else:
-                label = "[F] Harvest" if stage == 3 else "[F] Inspect Bed"
+                label = "[F] Inspect Bed"
             return ContextualInteraction("garden", label, (156, 242, 168), (24, 46, 30), target=bed_idx)
+        if hasattr(garden, "near_compost") and garden.near_compost(px, pz):
+            c_lbl = f"[F] Compost Bin ({garden.compost_charges}/5)" if garden.unlocked else "Compost Bin (ask Bramwell)"
+            return ContextualInteraction("compost_bin", c_lbl, (186, 224, 144), (36, 48, 24))
 
     if pond is not None and pond.near(px, pz):
         show_hint = True
@@ -532,9 +545,25 @@ def resolve_contextual_interaction(
             label = "Fish Pond (ask Bramwell)"
         elif pond.ripe(now_hours):
             label, show_hint = "[F] Fish the Pond", False
+        elif pond.empty:
+            label = "[F] Stock the Pond"
+        elif hasattr(pond, "can_feed") and pond.can_feed(now_hours):
+            label = "[F] Feed the Pond"
         else:
-            label = "[F] Stock the Pond" if pond.empty else "[F] Check the Pond"
+            label = "[F] Check the Pond"
         return ContextualInteraction("pond", label, (158, 228, 255), (20, 40, 56), show_hint=show_hint)
+
+    if mailbox is not None:
+        mb_site = nearest_mailbox(px, pz)
+        if mb_site is not None:
+            unread = int(getattr(mailbox, "unread_count", 0))
+            tag = f" ({unread} new!)" if unread > 0 else ""
+            return ContextualInteraction("mailbox", f"[F] {mb_site.name}{tag}", (255, 228, 152), (42, 52, 76), target=mb_site.box_id)
+
+    if daily_forage is not None and calendar_day_stamp >= 0:
+        spot = daily_forage.nearest_spot(px, pz, calendar_day_stamp, rain_soak=rain_soak, tide_level=tide_level)
+        if spot is not None:
+            return ContextualInteraction("daily_forage", f"[F] Search {spot.label}", (186, 246, 206), (24, 48, 38), target=spot)
 
     if inn_stations is not None and getattr(inn_stations, "unlocked", None):
         near_sid = nearest_unlocked_station(px, pz, inn_stations.unlocked)

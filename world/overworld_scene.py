@@ -43,12 +43,14 @@ from world.bottle_props import add_bottle
 from core.frontier_outposts_site import in_outpost_clearing
 from core.inn_stations_site import in_clearing as in_backyard_clearing
 from core.pond_site import in_clearing as in_pond_clearing
-from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES
+from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES, COMPOST_POS
+from world.daily_forage_visuals import DailyForageVisuals
 from world.fish_pond_visuals import FishPondVisual
 from world.frontier_outposts_visuals import FrontierOutpostsVisual
 from world.inn_stations_visuals import InnStationsVisual
+from world.mailbox_visuals import MailboxVisuals
 from world.garden_fence import in_clearing as in_garden_clearing
-from world.garden_plot_visuals import GardenBedVisual, GardenFenceVisual
+from world.garden_plot_visuals import CompostBinVisual, GardenBedVisual, GardenFenceVisual
 from world.castle_growth import CastleGrowthVisual
 from world.castle_garden import emit_castle_garden, garden_fountains, in_garden_footprint
 from world.door_props import emit_planked_door
@@ -547,8 +549,12 @@ class WorldScene:
             for x, z in BED_SITES[:1]
         ]
         self.garden_fence = GardenFenceVisual(self.root, sample_terrain_height, self.data.garden_gate_open)
+        cbx, cbz = COMPOST_POS
+        self.compost_bin = CompostBinVisual(cbx, float(sample_terrain_height(cbx, cbz)), cbz, parent=self.root)
         self.fish_pond = FishPondVisual(self.root, sample_terrain_height)
         self.inn_stations = InnStationsVisual(self.root, sample_terrain_height)
+        self.mailboxes = MailboxVisuals(self.root, sample_terrain_height)
+        self.daily_forage_vis = DailyForageVisuals(self.root, sample_terrain_height)
         self.frontier_outposts = FrontierOutpostsVisual(self.root, sample_terrain_height, self.data.fort_fields)
         cas_x, cas_z = CASTLE_EXTERIOR_CENTER
         self.castle_growth = CastleGrowthVisual(self.root, cas_x, float(sample_terrain_height(cas_x, cas_z)), cas_z)
@@ -796,9 +802,16 @@ class WorldScene:
         self._loaded_prop_chunks[key] = (chunk_root, cx, cz)
 
     def sync_garden(self, plot, now_hours: float) -> None:
-        """Show each bed's crop at its current growth stage (rebuilds only on change)."""
+        """Show each bed's crop at its current growth stage and compost bin level."""
         for bed, visual in zip(plot.beds, self._garden_beds):
-            visual.sync(bed.herb_id, bed.stage(now_hours))
+            visual.sync(bed.herb_id, bed.stage(now_hours), watered=bed.watered_today(now_hours))
+        self.compost_bin.sync(getattr(plot, "compost_charges", 0))
+
+    def sync_mailboxes(self, has_unread: bool) -> None:
+        self.mailboxes.sync(has_unread)
+
+    def sync_daily_forage(self, spots) -> None:
+        self.daily_forage_vis.sync(spots)
 
     def sync_pond(self, pond, now_hours: float) -> None:
         """Show the pond's ripe fish as shadows under the water."""
@@ -9345,6 +9358,9 @@ class WorldScene:
             pond_root = self.fish_pond.root
             _set_enabled(pond_root, ((pond_root.x - px) ** 2 + (pond_root.z - pz) ** 2) <= prop_r2)
             self.inn_stations.set_cull(px, pz, prop_r2)
+            self.mailboxes.set_cull(px, pz, prop_r2)
+            self.daily_forage_vis.set_cull(px, pz, prop_r2)
+            _set_enabled(self.compost_bin.root, ((self.compost_bin.root.x - px) ** 2 + (self.compost_bin.root.z - pz) ** 2) <= prop_r2)
             self.frontier_outposts.set_cull(px, pz, prop_r2)
             self.castle_growth.set_cull(px, pz, prop_r2)
             for bed in self._garden_beds:

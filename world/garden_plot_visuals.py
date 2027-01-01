@@ -20,7 +20,11 @@ from world.garden_fence import (
 
 TIMBER = (112, 76, 46)
 SOIL = (84, 58, 38)
+SOIL_WET = (54, 36, 22)
 FURROW = (64, 44, 30)
+FURROW_WET = (42, 28, 18)
+COMPOST_RICH = (62, 46, 28)
+COMPOST_GREEN = (76, 114, 52)
 
 RAIL_T = 0.14
 RAIL_TOP = 0.22  # above the highest ground under the bed
@@ -50,8 +54,10 @@ def bed_boxes() -> list[tuple[tuple[float, float, float], tuple[float, float, fl
 class GardenBedVisual:
     def __init__(self, x: float, y: float, z: float, parent: Entity) -> None:
         self.root = Entity(parent=parent, position=(x, y, z))
+        self._soil_ents: list[Entity] = []
+        self._furrow_ents: list[Entity] = []
         for pos, size, rgb in bed_boxes():
-            Entity(
+            ent = Entity(
                 parent=self.root,
                 model="cube",
                 position=pos,
@@ -59,11 +65,24 @@ class GardenBedVisual:
                 color=color.rgb32(*rgb),
                 shader=lit_with_shadows_shader,
             )
+            if rgb == SOIL:
+                self._soil_ents.append(ent)
+            elif rgb == FURROW:
+                self._furrow_ents.append(ent)
         self._crop: Entity | None = None
         self._key: tuple[str, int] = ("", 0)
+        self._wet: bool = False
 
-    def sync(self, herb_id: str, stage: int) -> None:
-        """Rebuild the crop only when the planted herb or its stage changes."""
+    def sync(self, herb_id: str, stage: int, watered: bool = False) -> None:
+        """Rebuild the crop when planted herb/stage changes and tint soil when watered today."""
+        if bool(watered) != self._wet:
+            self._wet = bool(watered)
+            s_rgb = SOIL_WET if self._wet else SOIL
+            f_rgb = FURROW_WET if self._wet else FURROW
+            for ent in self._soil_ents:
+                ent.color = color.rgb32(*s_rgb)
+            for ent in self._furrow_ents:
+                ent.color = color.rgb32(*f_rgb)
         if (herb_id, stage) == self._key:
             return
         self._key = (herb_id, stage)
@@ -76,6 +95,45 @@ class GardenBedVisual:
         for dx in (-0.55, 0.0, 0.55):
             ent, _ = create_herb_entity(HERB_BY_ID[herb_id], parent=self._crop, scale=STAGE_SCALE[stage], is_shiny=False)
             ent.position = (dx, 0.0, 0.0)
+
+
+class CompostBinVisual:
+    """Slatted timber compost bin beside Bramwell's garden fence; mound rises with stored charges."""
+
+    def __init__(self, x: float, y: float, z: float, parent: Entity) -> None:
+        self.root = Entity(parent=parent, position=(x, y, z))
+        # Four corner posts + slatted walls (non-coplanar)
+        for sx in (-0.42, 0.42):
+            for sz in (-0.42, 0.42):
+                Entity(parent=self.root, model="cube", position=(sx, 0.28, sz), scale=(0.10, 0.84, 0.10),
+                       color=color.rgb32(*TIMBER), shader=lit_with_shadows_shader)
+        for slat_y in (0.16, 0.36, 0.56):
+            for sz in (-0.42, 0.42):
+                Entity(parent=self.root, model="cube", position=(0.0, slat_y, sz), scale=(0.74, 0.12, 0.06),
+                       color=color.rgb32(126, 86, 52), shader=lit_with_shadows_shader)
+            for sx in (-0.42, 0.42):
+                Entity(parent=self.root, model="cube", position=(sx, slat_y, 0.0), scale=(0.06, 0.12, 0.74),
+                       color=color.rgb32(126, 86, 52), shader=lit_with_shadows_shader)
+        self._mound = Entity(
+            parent=self.root, model="cube", position=(0.0, 0.22, 0.0), scale=(0.70, 0.20, 0.70),
+            color=color.rgb32(*COMPOST_RICH), shader=lit_with_shadows_shader,
+        )
+        self._leaf = Entity(
+            parent=self.root, model="cube", position=(0.06, 0.35, -0.04), scale=(0.28, 0.06, 0.24),
+            color=color.rgb32(*COMPOST_GREEN), shader=lit_with_shadows_shader, enabled=False,
+        )
+        self._charges: int = -1
+
+    def sync(self, charges: int) -> None:
+        c = max(0, int(charges))
+        if c == self._charges:
+            return
+        self._charges = c
+        h = 0.14 + c * 0.09
+        self._mound.scale_y = h
+        self._mound.y = 0.04 + h * 0.5
+        self._leaf.y = 0.04 + h + 0.03
+        self._leaf.enabled = c > 0
 
 
 WOOD = (108, 72, 46)  # weathered post-and-rail timber

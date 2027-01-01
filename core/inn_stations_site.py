@@ -27,14 +27,16 @@ BACKYARD_CENTER: tuple[float, float] = (-1.8, 145.6)
 BACKYARD_CLEAR_HALF_X: float = 7.8
 BACKYARD_CLEAR_HALF_Z: float = 4.6
 
-# Three well-spaced sites behind the inn:
+# Four well-spaced sites behind the inn:
 # - West: Herb Drying Rack
 # - Center-back: Elixir Aging Cask (leaves a ~2.7u courtyard gap north of the back stoop)
-# - East: Smelting Crucible
+# - East-center: Smelting Crucible
+# - Far-east: Apiary Beehive (tucked toward Bramwell's herb garden)
 STATION_SITES: tuple[StationSite, ...] = (
     StationSite("herb_rack", x=-5.4, z=145.0, half_x=1.22, half_z=0.62),
     StationSite("aging_cask", x=-1.8, z=146.2, half_x=1.08, half_z=0.72),
     StationSite("smelting_crucible", x=1.8, z=145.0, half_x=1.12, half_z=0.88),
+    StationSite("apiary_hive", x=4.8, z=145.8, half_x=0.75, half_z=0.65),
 )
 
 SITE_BY_ID: dict[str, StationSite] = {s.station_id: s for s in STATION_SITES}

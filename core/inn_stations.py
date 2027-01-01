@@ -56,7 +56,18 @@ INN_STATIONS: tuple[InnStationSpec, ...] = (
         interval_hours=16.0,
         blurb="Refines 3 stashed ores into 1 Shiny mineral every 16h.",
     ),
+    InnStationSpec(
+        "apiary_hive",
+        "Apiary Beehive",
+        cost_copper=1800,
+        raw_good="wood",
+        raw_qty=4,
+        interval_hours=36.0,
+        blurb="Produces 1x Wild Honeycomb every 36h (30% faster while a blooming herb grows in Bramwell's garden).",
+    ),
 )
+
+APIARY_BLOOM_SPEED_MULT: float = 1.30  # 30% faster honeycomb production when a blooming herb grows nearby
 
 _AGE_UP: tuple[tuple[str, str], ...] = (("_d_q", "_t_q"), ("_t_q", "_e_q"), ("_d", "_t"), ("_t", "_e"))
 
@@ -121,10 +132,16 @@ class InnStationsSim:
             return f"No inn stations installed yet. Next: {nxt.name} ({nxt.cost_copper}c + {nxt.raw_qty}x {nxt.raw_good})."
         names = [STATION_BY_ID[sid].name for sid in sorted(self.unlocked) if sid in STATION_BY_ID]
         nxt = self.next_locked()
-        tail = f" Next: {nxt.name} ({nxt.cost_copper}c + {nxt.raw_qty}x {nxt.raw_good})." if nxt else " All 3 stations active!"
+        tail = f" Next: {nxt.name} ({nxt.cost_copper}c + {nxt.raw_qty}x {nxt.raw_good})." if nxt else f" All {len(INN_STATIONS)} stations active!"
         return f"Active inn stations: {', '.join(names)} (refined {self.total_refined}x).{tail}"
 
-    def tick_hours(self, dt_game_hours: float, inn_stash: Any | None) -> list[str]:
+    def tick_hours(
+        self,
+        dt_game_hours: float,
+        inn_stash: Any | None,
+        *,
+        bloom_boost: bool = False,
+    ) -> list[str]:
         """Advance unlocked stations; refine items in `inn_stash` when an interval elapses."""
         dt = max(0.0, float(dt_game_hours))
         if dt <= 0.0 or inn_stash is None or not self.unlocked:
@@ -134,7 +151,8 @@ class InnStationsSim:
             sid = spec.station_id
             if sid not in self.unlocked:
                 continue
-            acc = self.accums.get(sid, 0.0) + dt
+            step_dt = dt * APIARY_BLOOM_SPEED_MULT if (sid == "apiary_hive" and bloom_boost) else dt
+            acc = self.accums.get(sid, 0.0) + step_dt
             while acc >= spec.interval_hours:
                 acc -= spec.interval_hours
                 line = self._run_station_once(sid, inn_stash)
@@ -142,7 +160,7 @@ class InnStationsSim:
                     self.total_refined += 1
                     notices.append(line)
                 else:
-                    # Keep accumulator capped when stash has no matching inputs
+                    # Keep accumulator capped when stash has no matching inputs or is full
                     acc = min(acc, spec.interval_hours * 0.5)
                     break
             self.accums[sid] = acc
@@ -155,7 +173,17 @@ class InnStationsSim:
             return self._refine_stack(stash, prefix="min_", subtype="mineral", need=3, suffix="_shiny", verb="Smelting Crucible refined")
         if station_id == "aging_cask":
             return self._age_potion(stash)
+        if station_id == "apiary_hive":
+            return self._produce_honeycomb(stash)
         return None
+
+    def _produce_honeycomb(self, stash: Any) -> str | None:
+        if get_item("rg_honeycomb") is None:
+            return None
+        out_item = make_inventory_item("rg_honeycomb", quantity=1)
+        if stash.add_item(out_item) is None:
+            return None
+        return f"Apiary Beehive yielded 1x {out_item.name} into your inn stash."
 
     def _refine_stack(
         self,
