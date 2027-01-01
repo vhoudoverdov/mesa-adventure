@@ -2207,8 +2207,12 @@ def sync_player_allies_to_zone(
     dest_monsters: list[Monster],
     source_monster_lists: Sequence[list[Monster]],
     explicit_allies: Sequence[Monster | None] = (),
+    player_y: float | None = None,
 ) -> list[Monster]:
-    """Gather all living player allies (mercenaries & friendly summons) across zones/rooms and place them in `dest_monsters`."""
+    """Gather all living player allies (mercenaries & friendly summons) across zones/rooms and place them in `dest_monsters`.
+
+    Pass `player_y` so multi-storey zones put them on the player's floor: an ally's own height belongs to the zone it left.
+    """
     seen_ids: set[str] = set()
     allies: list[Monster] = []
 
@@ -2255,7 +2259,7 @@ def sync_player_allies_to_zone(
 
     for idx, ally in enumerate(allies):
         fwd_off, right_off = formation_offsets[idx % len(formation_offsets)]
-        ref_y = float(ally.y)
+        ref_y = float(ally.y if player_y is None else player_y)
         if hasattr(type(dest_world), "resolve_collisions_3d"):
             mx, mz = dest_world.resolve_collisions_3d(
                 player_x + fx * fwd_off + rx * right_off,

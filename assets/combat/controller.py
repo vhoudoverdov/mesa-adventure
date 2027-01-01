@@ -3345,6 +3345,36 @@ class CombatController:
             )
         )
 
+    # How far the player may get ahead before a companion is brought back to their side.
+    ALLY_REGROUP_DIST: float = 22.0
+    ALLY_REGROUP_DIST_FIGHTING: float = 30.0  # a companion in a fight gets a little longer to finish it
+
+    def _regroup_ally_if_left_behind(self, ally, px, py, pz, world, living_allies, fighting: bool) -> bool:
+        """Put a companion the player has outrun back in formation beside them; True when it was moved.
+
+        Only worlds that define `is_isolated_location` (tomb ledges, closed grates) may keep the two apart: a
+        height difference alone is just a hill, and must never leave a companion standing where it was.
+        """
+        limit = self.ALLY_REGROUP_DIST_FIGHTING if fighting else self.ALLY_REGROUP_DIST
+        if math.hypot(px - ally.x, pz - ally.z) <= limit:
+            return False
+        if hasattr(type(world), "is_isolated_location") and world.is_isolated_location(
+            px, pz, py, ally.x, ally.z, ally.y
+        ):
+            return False
+        slot_idx = next((i for i, cand in enumerate(living_allies or ()) if cand is ally), 0)
+        fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
+        if hasattr(type(world), "resolve_collisions_3d"):
+            nx, nz = world.resolve_collisions_3d(px + right_off, pz + fwd_off, py, player_radius=ally.collision_radius)
+        else:
+            nx, nz = world.resolve_collisions(px + right_off, pz + fwd_off, player_radius=ally.collision_radius)
+        ally.x, ally.y, ally.z = nx, float(py), nz  # the player's height picks the floor in multi-storey zones
+        ally.vx = ally.vz = 0.0
+        ally._follow_catching_up = False
+        ally._follow_vx = 0.0
+        ally._follow_vz = 0.0
+        return True
+
     def _update_player_ally(
         self,
         ally: Monster,
@@ -3541,6 +3571,11 @@ class CombatController:
             best_enemy = _threat.choose_enemy(ally, hostiles, dt, _THREAT_RNG, px, pz) or best_enemy
             best_dist = math.hypot(best_enemy.x - ally.x, best_enemy.z - ally.z)
         else:
+            ally._tid = None
+
+        regrouped = self._regroup_ally_if_left_behind(ally, px, py, pz, world, living_allies, best_enemy is not None)
+        if regrouped:
+            best_enemy = None
             ally._tid = None
 
         moved = False
@@ -3962,39 +3997,7 @@ class CombatController:
             ally.engaged = False
             follow_leash = float(getattr(ally, "follow_leash", 5.5))
             peers = living_allies if living_allies is not None else [ally]
-            dp = math.hypot(px - ally.x, pz - ally.z)
-            iso_fn = world.is_isolated_location if hasattr(type(world), "is_isolated_location") else None
-            player_isolated = (
-                bool(iso_fn(px, pz, py, ally.x, ally.z, ally.y))
-                if iso_fn is not None
-                else (abs(py - ally.y) > 0.72)
-            )
-            if dp > 22.0 and not player_isolated:
-                # Re-sync into spread formation beside player if separated across obstacles
-                ally._follow_catching_up = False
-                ally._follow_vx = 0.0
-                ally._follow_vz = 0.0
-                slot_idx = 0
-                for idx, cand in enumerate(peers):
-                    if cand is ally:
-                        slot_idx = idx
-                        break
-                fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
-                if hasattr(type(world), "resolve_collisions_3d"):
-                    nx, nz = world.resolve_collisions_3d(
-                        px + right_off,
-                        pz + fwd_off,
-                        ally.y,
-                        player_radius=ally.collision_radius,
-                    )
-                else:
-                    nx, nz = world.resolve_collisions(
-                        px + right_off,
-                        pz + fwd_off,
-                        player_radius=ally.collision_radius,
-                    )
-                ally.x, ally.z = nx, nz
-            elif not player_isolated or dp <= 22.0:
+            if not regrouped:
                 step_x, step_z, new_facing = compute_follower_follow_step(
                     ally,
                     px,
