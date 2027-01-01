@@ -13,7 +13,7 @@ from assets.professions import forgecraft as fc
 from assets.professions.core import PlayerProfile
 from assets.weapons import ShortSword
 from core import spellbook as sb
-from core.action_bar import ActionBar, is_bar_item, item_key, spell_key
+from core.action_bar import ACTION_SLOTS, ActionBar, is_bar_item, item_key, spell_key
 from core.stats import CharacterStats
 
 
@@ -56,21 +56,28 @@ class TestSpellbook(unittest.TestCase):
         profile.action_bar.assign(1, spell_key("apprentice_magic_bolt"))
         loaded = PlayerProfile.from_dict(profile.to_dict())
         self.assertTrue(loaded.spellbook.knows("apprentice_magic_bolt"))
-        self.assertEqual(loaded.action_bar.slots, ["", "spell:apprentice_magic_bolt", "", "", ""])
+        self.assertEqual(loaded.action_bar.slots, ["", "spell:apprentice_magic_bolt"] + [""] * (ACTION_SLOTS - 2))
 
     def test_bar_slots_move_swap_clear_and_stay_as_saved(self):
         bar = ActionBar()
         bar.add_first_empty(spell_key("apprentice_bless"))
         bar.add_first_empty(item_key("pot_x"))
         bar.assign(3, spell_key("apprentice_bless"))  # moves rather than duplicates
-        self.assertEqual(bar.slots, ["", "item:pot_x", "", "spell:apprentice_bless", ""])
-        bar.swap(1, 4)
+        self.assertEqual(bar.slots, ["", "item:pot_x", "", "spell:apprentice_bless"] + [""] * (ACTION_SLOTS - 4))
+        bar.swap(1, ACTION_SLOTS - 1)
         bar.clear(3)
         bar.hidden = True
         loaded = ActionBar()
         loaded.load_dict(bar.to_dict())
-        self.assertEqual(loaded.slots, ["", "", "", "", "item:pot_x"])
+        self.assertEqual(loaded.slots, [""] * (ACTION_SLOTS - 1) + ["item:pot_x"])
         self.assertTrue(loaded.hidden)
+
+    def test_five_slot_save_loads_into_the_ten_slot_bar(self):
+        old = [spell_key("apprentice_bless"), "", item_key("pot_x"), "", spell_key("adept_slow")]
+        bar = ActionBar()
+        bar.load_dict({"slots": old, "hidden": False})
+        self.assertEqual(ACTION_SLOTS, 10)
+        self.assertEqual(bar.slots, old + [""] * 5)
 
     def test_spell_pages_and_gear_stay_off_the_bar(self):
         self.assertFalse(is_bar_item(make_inventory_item("page_apprentice_bless")))
