@@ -212,6 +212,20 @@ class TestStrongholdsInTheSim(unittest.TestCase):
         fo.host.launch("dwarven_approach", 9.0)
         self.assertFalse(fo.host.fleet.beasts)
 
+    def test_map_lists_only_what_was_found(self) -> None:
+        from core.host_strongholds import Strongholds
+
+        holds = Strongholds()
+        self.assertEqual(holds.map_rows(), [])
+        for sid in ("hs_harbour", "hs_foundry", "hs_pens"):
+            holds.states[sid].scouted = True
+        holds.states["hs_foundry"].sab_h, holds.states["hs_pens"].razed_h = 19.5, 90.0
+        rows = holds.map_rows()
+        self.assertEqual([(r[0], r[1], r[3]) for r in rows], [
+            ("Blackwater Harbour", "Standing", "standing"), ("Cinderjaw Foundry", "Sabotaged, 20h", "sabotaged"),
+            ("Thornmaw Pens", "Razed", "ruins")])
+        self.assertIn(f"{holds.hours_to_rebuild('hs_pens')}h", rows[2][2])
+
     def test_castle_lists_only_what_was_found(self) -> None:
         holds = hs.Strongholds()
         self.assertEqual(len(holds.rows()), 1)

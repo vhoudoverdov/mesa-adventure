@@ -342,15 +342,31 @@ class Strongholds:
         return out
 
     def status_text(self, sid: str) -> str:
-        spec, st = STRONGHOLD_BY_ID[sid], self.states[sid]
+        st = self.states[sid]
         if st.status == "ruins":
             return f"Razed. Rebuilt in about {self.hours_to_rebuild(sid)}h."
         if st.status == "camp":
             return f"The Host is rebuilding it: about {self.hours_to_rebuild(sid)}h left."
-        roster, full = self.roster(sid), len(spec.garrison)
-        held = (f"{len(roster)} of {full} defenders, level {min(r[3] for r in roster)} and up." if roster
-                else "Nobody is left to defend it.")
-        return (f"Sabotaged for another {math.ceil(st.sab_h)}h. " if st.sab_h > 0.0 else "") + held
+        return (f"Sabotaged for another {math.ceil(st.sab_h)}h. " if st.sab_h > 0.0 else "") + self.garrison_text(sid)
+
+    def garrison_text(self, sid: str) -> str:
+        roster = self.roster(sid)
+        if not roster:
+            return "Nobody is left to defend it."
+        return f"{len(roster)} of {len(STRONGHOLD_BY_ID[sid].garrison)} defenders, level {min(r[3] for r in roster)} and up."
+
+    def map_rows(self) -> list[tuple[str, str, str, str]]:
+        """`(name, note, detail, status)` for the Far Shore map's panel: the strongholds the player has found."""
+        rows = []
+        for s in STRONGHOLDS:
+            st = self.states[s.sid]
+            if not st.scouted:
+                continue
+            note = {"standing": "Standing", "sabotaged": f"Sabotaged, {math.ceil(st.sab_h)}h",
+                    "camp": "Rebuilding", "ruins": "Razed"}[st.status]
+            detail = self.garrison_text(s.sid) if st.standing else f"Stands again in about {self.hours_to_rebuild(s.sid)}h."
+            rows.append((s.site.name, note, detail, st.status))
+        return rows
 
     def rows(self) -> list[tuple[str, str]]:
         """`(headline, detail)` for the castle's Defence tab: the strongholds the player has found."""

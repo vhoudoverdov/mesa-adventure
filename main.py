@@ -1944,6 +1944,8 @@ class MesaUrsinaApp:
             is_pointer_over=merc.is_pointer_over,
             cycle=merc.cycle_tab,
         )
+        focus.register(
+            "map", is_available=lambda: self.full_map.has_sides, cycle=self.full_map.switch_side, exclusive=True)
         for name, ui in (("auction", self.auction_ui), ("chronicle", self.history_book_ui), ("catch_book", self.catch_book)):
             focus.register(name, is_available=lambda ui=ui: ui.is_open, cycle=ui.cycle_tab, exclusive=True)
         return focus

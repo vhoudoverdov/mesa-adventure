@@ -151,6 +151,88 @@ class TestMapModesSmoke(unittest.TestCase):
                 game.toggle_full_map()
             game.modals.close_all()
 
+    def test_full_map_shows_the_other_side_of_the_sea(self) -> None:
+        from core.host_war import HostWar
+        from tests.test_host_war_smoke import TestHostWarSmoke
+        from tests.test_smoke import get_shared_offscreen_game
+        from ui import map_ui
+        from world import farshore_data as far
+
+        app, game = get_shared_offscreen_game()
+        game.modals.close_all()
+        if game.current_zone != "overworld":
+            game.fast_travel("mesa")
+        fm, fo, voyage = game.full_map, game.profile.emergence.frontier_outposts, game.profile.far_shore
+        old = (fo.host, voyage.unlocked, game.player.x, game.player.z)
+
+        def shot(name: str) -> None:
+            TestHostWarSmoke._shot(self, game, app, name)
+
+        def tab(far_side: bool) -> tuple[float, float]:
+            cx = next(x for side, x, _w in fm._side_tabs if side == far_side)
+            return float(fm.root.x) + cx, float(fm.root.y) + map_ui.TAB_Y
+
+        def words() -> str:
+            return " ".join(e.text for e in fm._content_entities if isinstance(e, map_ui.Text))
+
+        try:
+            fo.host = HostWar()
+            states = fo.host.strongholds.states
+
+            # Before Orlan has the chart there is nothing to switch to
+            voyage.unlocked = False
+            game.toggle_full_map()
+            self.assertFalse(fm.has_sides)
+            game.handle_input("tab")
+            self.assertEqual(fm.header.text, "The Realm of Mesa")
+            game.toggle_full_map()
+
+            voyage.unlocked = True
+            game.toggle_full_map()
+            self.assertTrue(fm.has_sides)
+            shot("map_mainland_tabs")
+            self.assertTrue(fm.handle_click(*tab(True)))
+            self.assertEqual(fm.header.text, "The Far Shore")
+            self.assertIn("4 not yet found", words())
+            self.assertNotIn("Blackwater", words())
+            self.assertNotIn("You are here", words())
+            shot("map_far_unscouted")
+            game.toggle_full_map()
+
+            for st in states.values():
+                st.scouted = True
+            states["hs_foundry"].sab_h, states["hs_pens"].razed_h, states["hs_seat"].razed_h = 20.0, 90.0, 5.0
+            game.toggle_full_map()
+            self.assertEqual(fm.header.text, "The Realm of Mesa")       # always opens where the player is
+            game.handle_input("tab")
+            self.assertIn("Blackwater Harbour", words())
+            self.assertIn("Sabotaged, 20h", words())
+            self.assertIsNone(fm.travel_target_at(float(fm.root.x) + map_ui.MAP_X, float(fm.root.y) + map_ui.MAP_Y))
+            shot("map_far_from_mainland")
+            game.handle_input("tab")
+            self.assertEqual(fm.header.text, "The Realm of Mesa")
+            self.assertIsNotNone(fm._on_travel_biome)
+            game.toggle_full_map()
+
+            # From the Far Shore the mainland can be looked at but not travelled to
+            game.player.teleport(far.LANDING[0], far.LANDING[1], 0.0)
+            game.toggle_full_map()
+            self.assertEqual(fm.header.text, "The Far Shore")
+            self.assertIn("You are here", words())
+            shot("map_far_from_far")
+            game.handle_input("tab")
+            self.assertEqual(fm.header.text, "The Realm of Mesa")
+            self.assertIsNone(fm._on_travel_biome)
+            self.assertNotIn("click to travel", words())
+            self.assertEqual(fm._fort_hitboxes, [])
+            shot("map_mainland_from_far")
+        finally:
+            if fm.is_open:
+                game.toggle_full_map()
+            fo.host, voyage.unlocked, x, z = old
+            game.player.teleport(x, z, 0.0)
+            game.modals.close_all()
+
 
 if __name__ == "__main__":
     unittest.main()
