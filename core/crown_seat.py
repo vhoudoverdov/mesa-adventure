@@ -25,6 +25,7 @@ from core.fort_garrison import FULL_STRENGTH, LIVE_PRIORITY, MAX_VET_WINS, TROOP
 from core.fort_works import BARTER_RATE
 from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_ADJACENCY, OUTPOST_SITE_BY_ID, OUTPOST_SITES
 from core.supply_wagons import CASTLE_ID, CASTLE_NAME, CASTLE_POS, MARKET_COPPER_PER_GOOD, ROAD_WINDING
+from core.war_tide import CASTLE_BURNED, CASTLE_HELD
 
 GOOD_IDS: tuple[str, ...] = ("wood", "ore", "herbs")
 
@@ -721,6 +722,7 @@ class CrownSeat:
         if not b.finished:
             WarTableAI.play_out(b)
         won = b.winner == GARRISON
+        fo.host.tide.move(CASTLE_HELD if won else CASTLE_BURNED)
         self.march, self.menace, self.cooldown_h = None, 0.0, MARCH_COOLDOWN_HOURS
         notes: list[str] = []
         back = lost = 0
@@ -805,7 +807,7 @@ class CrownSeat:
             self._step_march(fo)
             return
         raiders = fo.frontline_counts()[2]
-        if raiders >= MENACE_FORTS and self.cooldown_h <= 0.0 and any(self.standing(w) for w in self.built):
+        if raiders >= MENACE_FORTS and self.cooldown_h <= 0.0 and not fo.host.tide.peace and any(self.standing(w) for w in self.built):
             self.menace += 1.0 + 0.5 * (raiders - MENACE_FORTS)
             if self.menace >= MENACE_HOURS:
                 self._start_march(fo, raiders)

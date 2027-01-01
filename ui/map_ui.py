@@ -1415,9 +1415,11 @@ class FullMapOverlay:
             top = self._draw_fort_panels(fo, top)
         found = self._draw_strongholds(fo, frame, to_ui, cell) if fo is not None and at_far else False
         if fo is not None and at_far:
+            if fo.host.known:
+                self._draw_war_bar(fo.host.tide)
             top = self._draw_stronghold_panel(fo.host.strongholds, top)
         self._draw_realm_legend(
-            top, here=here, forts=fo is not None and not at_far, travel=on_travel_outpost is not None, strongholds=found,
+            top, here=here, forts=fo is not None and not at_far, travel=on_travel_outpost is not None, strongholds=found and not fo.host.tide.peace,
             beachhead=fo is not None and at_far and fo.host.invasion.held)
 
         # Supply wagons on the road (`core/supply_wagons.py`): red canvas when raiders have stopped one
@@ -1509,6 +1511,28 @@ class FullMapOverlay:
         self._quad(needle, y, 0.007, 0.029, (232, 168, 52), 61)
         self._text(status_txt, PANEL_L, y, 0.60, status_rgb)
 
+    def _draw_war_bar(self, tide: Any) -> None:
+        """The Crown against the Host, above the Far Shore map (`core/war_tide.py`). The gold mark is where the throne can be attacked."""
+        from core.war_tide import REELING
+
+        left, right = MAP_X - MAP_W * 0.5, MAP_X + MAP_W * 0.5
+        y = MAP_Y + MAP_H * 0.5 + 0.021
+        self._text("The Crown", left, y, 0.60, (132, 186, 255))
+        self._text("The Host", right, y, 0.60, (255, 128, 120), 0.5)
+        x0, x1 = left + 0.110, right - 0.100
+        w = x1 - x0
+        frac = 1.0 if tide.peace else max(0.02, min(0.98, (tide.front + 100.0) / 200.0))
+        self._quad((x0 + x1) * 0.5, y, w + 0.006, 0.026, pixel_map.INK, 57)
+        self._quad(x0 + w * frac * 0.5, y, w * frac, 0.020, (56, 112, 208), 58)
+        if frac < 1.0:
+            self._quad(x0 + w * (1.0 + frac) * 0.5, y, w * (1.0 - frac), 0.020, (204, 56, 46), 58)
+            self._quad(x0 + w * 0.5, y, 0.0020, 0.020, (*pixel_map.INK, 170), 59)
+            self._quad(x0 + w * (REELING + 100.0) / 200.0, y, 0.0040, 0.026, (255, 226, 110), 59)
+            self._quad(x0 + w * frac, y, 0.012, 0.034, pixel_map.INK, 60)
+            self._quad(x0 + w * frac, y, 0.007, 0.029, (232, 168, 52), 61)
+        status = tide.headline() if tide.peace else f"{tide.headline()} ({tide.front:+.0f})"
+        self._text(status, PANEL_L, y, 0.60, (150, 220, 150) if tide.peace else (255, 226, 170))
+
     def _draw_forts(
         self, fo: Any, frame: pixel_map.MapFrame, to_ui: Callable[[float, float], tuple[float, float]], cell: float,
         on_travel_outpost: Callable[[str], None] | None,
@@ -1551,7 +1575,7 @@ class FullMapOverlay:
             if not st.scouted:
                 continue
             found = True
-            rgb = pixel_map.FIGHT_RGB if st.status in ("sabotaged", "camp") else pixel_map.HOSTILE_RGB
+            rgb = (116, 108, 106) if fo.host.tide.peace else pixel_map.FIGHT_RGB if st.status in ("sabotaged", "camp") else pixel_map.HOSTILE_RGB
             tier = {"ruins": None, "camp": 3}.get(st.status, 5)
             tex = self._fort_texture(spec.site.name.split()[-1], rgb, tier, False, st.status == "ruins", (255, 244, 230), spec.sid == "hs_seat")
             ax, ay = frame.to_art(spec.site.x, spec.site.z)

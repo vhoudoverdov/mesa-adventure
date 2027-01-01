@@ -963,6 +963,7 @@ class MesaUrsinaApp:
         self._landing_won: bool = False  # the ship sails once the War Table is closed
         self._far_alarm: str = ""  # a fort at home is under attack and Orlan has not been asked yet
         self._court_at_port: bool = False
+        self._court_at_banner: bool = False
         self._fleet_vis: Any = None  # `HostFleetVisuals`, built when the first fleet sails
         self._wagon_vis: Any = None  # `SupplyWagonVisuals`, built when the first wagon rolls
         self._skirmish_proj_ents: dict[int, Any] = {}
@@ -6976,11 +6977,11 @@ class MesaUrsinaApp:
 
         em = self.profile.emergence
         return court_view(em.frontier_outposts, purse=int(self.profile.currency.total_copper), market=em.market, hour=self.time_of_day,
-                          at_port=self._court_at_port)
+                          at_port=self._court_at_port, at_banner=self._court_at_banner)
 
-    def _open_castle_court(self, tab: str = "", *, only: str = "", at_port: bool = False) -> None:
+    def _open_castle_court(self, tab: str = "", *, only: str = "", at_port: bool = False, at_banner: bool = False) -> None:
         """The throne room window, or just one tab of it elsewhere (`only` is then its title)."""
-        self._court_at_port = at_port
+        self._court_at_port, self._court_at_banner = at_port, at_banner
         self.castle_court_ui.open(self._castle_court_view(), tab, only)
 
     def _refresh_castle_court(self, message: str | None = None) -> None:
@@ -7001,6 +7002,10 @@ class MesaUrsinaApp:
         if kind == "land":
             if self._court_at_port:
                 self._open_invasion_battle()
+            return
+        if kind == "march":
+            if self._court_at_banner:
+                self._open_invasion_battle(march=True)
             return
         if kind == "build":
             _ok, msg = crown.set_project(fo, arg)
@@ -7372,26 +7377,39 @@ class MesaUrsinaApp:
         if iv.can_command():
             self._open_invasion_battle()
         elif iv.held:
-            self._open_castle_court("invasion", only="WYRMWATCH")
+            self._open_castle_court("invasion", only="WYRMWATCH", at_banner=True)
 
-    def _open_invasion_battle(self) -> None:
-        """Offer command of the landing, or of the beachhead's defence (`Invasion.begin`)."""
-        from core.crown_invasion import BEACHHEAD, LANDING_COST, RETRY_HOURS
+    def _open_invasion_battle(self, march: bool = False) -> None:
+        """Offer command of the landing, of the beachhead's defence, or of the march on the Hollow Throne (`Invasion`)."""
+        from core.crown_invasion import BEACHHEAD, LANDING_COST, RETRY_HOURS, THRONE_COST
         from ui.war_table_ui import RaidSetup
 
         fo = self.profile.emergence.frontier_outposts
         iv = fo.host.invasion
         landing = not iv.held
-        if self.war_table_ui.is_open or not (iv.can_land(fo) if landing else iv.can_command()):
+        if self.war_table_ui.is_open or not (iv.can_march(fo) if march else iv.can_land(fo) if landing else iv.can_command()):
             return
-        battle = iv.build_landing(fo) if landing else iv.build_defence(fo)
+        battle = iv.build_march(fo) if march else iv.build_landing(fo) if landing else iv.build_defence(fo)
         ours = [u for u in battle.units if u.side == "garrison"]
         sent = sum(u.source == "troop" for u in ours)
         heroes, crew = (sum(u.source == s for u in ours) for s in ("hero", "volunteer"))
         side = [f"{n} {one if n == 1 else many}" for n, one, many in (
             (sent, "regiment", "regiments"), (heroes, "band of explorers", "bands of explorers"), (crew, "ship's crew", "ships' crews")) if n]
         sides = [f"Your side: {', '.join(side)}.", f"The Host: {len(battle.units) - len(ours)} regiments."]
-        if landing:
+        if march:
+            lord = fo.host.tide.warlord
+            stakes = sides + [
+                f"Win: {lord.name} dies, and the realm is at peace for a long while.",
+                f"Lose: survivors fall back to {BEACHHEAD.name}. The front is thrown back.",
+                f"Either way it costs {format_copper(THRONE_COST)} from the war chest.",
+                "Destroyed regiments are gone for good.",
+            ]
+            words = {
+                "heading": "The Battle of the Hollow Throne", "title": "The Hollow Throne", "sides": f"The Crown's army against {lord.full}",
+                "ask": "Will you end this war?", "away": f"Not now: the army waits at {BEACHHEAD.name}.",
+                "lost": "The Throne Still Stands", "stay": "You have come too far to turn round now.",
+            }
+        elif landing:
             stakes = sides + [
                 f"Win: {BEACHHEAD.name}, a fort of your own on the Far Shore.",
                 "Lose: survivors sail home. Destroyed regiments are gone.",
@@ -7416,7 +7434,7 @@ class MesaUrsinaApp:
             }
 
         def _begin() -> bool:
-            if not iv.begin(fo, battle):
+            if not (iv.begin_march(fo, battle) if march else iv.begin(fo, battle)):
                 return False
             self.persist()
             return True
@@ -7429,12 +7447,12 @@ class MesaUrsinaApp:
         self.castle_court_ui.close()
         self._war_table_site, self._raid_site = "", ""
         self.war_table_ui.open_raid(RaidSetup(
-            battle, stakes, begin=_begin, settle=lambda: self._settle_invasion(landing), checkpoint=self.persist, dismiss=_dismiss, words=words,
+            battle, stakes, begin=_begin, settle=lambda: self._settle_invasion(landing, march), checkpoint=self.persist, dismiss=_dismiss, words=words,
         ))
 
-    def _settle_invasion(self, landing: bool) -> list[str]:
+    def _settle_invasion(self, landing: bool, march: bool = False) -> list[str]:
         """Apply the battle the player commanded and pay for a victory. Returns lines for the result screen."""
-        from core.crown_invasion import ATTACK_BOUNTY, LANDING_BOUNTY
+        from core.crown_invasion import ATTACK_BOUNTY, LANDING_BOUNTY, THRONE_BOUNTY
 
         em = self.profile.emergence
         report = em.frontier_outposts.host.invasion.settle(em.frontier_outposts)
@@ -7443,10 +7461,10 @@ class MesaUrsinaApp:
         em.rumors.post(report.line, origin_biome="coast")
         notes = list(report.notes)
         if report.won:
-            copper, xp, standing = LANDING_BOUNTY if landing else ATTACK_BOUNTY
+            copper, xp, standing = THRONE_BOUNTY if march else LANDING_BOUNTY if landing else ATTACK_BOUNTY
             self.profile.currency.add(copper)
             self._award_experience(xp, persist=False)
-            em.factions.adjust("crownwatch", standing, reason="landed on the Far Shore" if landing else "held the beachhead")
+            em.factions.adjust("crownwatch", standing, reason="took the Hollow Throne" if march else "landed on the Far Shore" if landing else "held the beachhead")
             self.inventory_ui.refresh_currency()
             notes.insert(0, f"The King's reward: {format_copper(copper)} and {xp} XP.")
             self._landing_won = landing

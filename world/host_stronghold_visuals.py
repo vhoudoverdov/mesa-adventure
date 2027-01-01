@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 
 from core.crown_invasion import BEACHHEAD, BEACHHEAD_ID
+from core.war_tide import CAIRN, CAIRN_ID
 from core.host_strongholds import PIER, SHIP_BERTHS, STRONGHOLD_BY_ID, STRONGHOLDS
 from world.farshore_data import STRONGHOLD_PADS
 from world.frontier_outposts_visuals import (
@@ -165,13 +166,43 @@ def works_boxes(sid: str, standing: bool) -> list[BoxSpec]:
     return b
 
 
+_CLOTHS = ((128, 32, 34), (190, 92, 30), (78, 108, 46), (92, 62, 122), (64, 74, 96))
+
+
+def cairn_boxes(banners: int) -> list[BoxSpec]:
+    """The Warlords' Cairn: piled stones, with the captured banner of each warlord who fell leaning on it."""
+    if banners <= 0:
+        return []
+    b: list[BoxSpec] = []
+    for i, (w, y, turn, rgb) in enumerate(((2.10, 0.20, 0.0, (112, 108, 104)), (1.66, 0.62, 17.0, (130, 126, 120)),
+                                           (1.24, 1.00, -12.0, (104, 100, 98)), (0.84, 1.36, 24.0, (138, 132, 124)))):
+        b.append(_spec((0.0, y - (0.35 if i == 0 else 0.0), 0.0), (w, 1.10 if i == 0 else 0.44, w), rgb, (0.0, turn, 0.0)))
+    b.append(_spec((0.0, 1.72, 0.0), (0.46, 0.36, 0.42), BONE_PALE))                                    # the first warlord's helm
+    for sx in (-1.0, 1.0):
+        b.append(_spec((sx * 0.34, 1.94, 0.0), (0.12, 0.52, 0.12), BONE_AGED, (0.0, 0.0, sx * 24.0)))
+        b.append(_spec((sx * 0.11, 1.74, -0.22), (0.09, 0.09, 0.03), SOOT_BLACK))
+    for i in range(min(banners, len(_CLOTHS))):                                                        # the first looks down the beach
+        x, z, face = ((0.0, -1.0, 0.0), (1.0, -0.35, -72.0), (-1.0, -0.35, 72.0), (0.62, 0.86, -144.0), (-0.62, 0.86, 144.0))[i]
+        out = 1.02
+        b.append(_spec((x * out, 1.35, z * out), (0.11, 3.5, 0.11), TIMBER_CHAR))
+        b.append(_spec((x * out, 2.96, z * out), (1.00, 0.10, 0.10), TIMBER_DARK, (0.0, face, 0.0)))
+        b.append(_spec((x * (out + 0.07), 2.30, z * (out + 0.07)), (0.84, 1.24, 0.05), _CLOTHS[i], (0.0, face, 0.0)))
+        b.append(_spec((x * (out + 0.11), 2.38, z * (out + 0.11)), (0.34, 0.34, 0.05), BONE_PALE, (0.0, face, 0.0)))
+    return b
+
+
 class HostStrongholdsVisual(FrontierOutpostsVisual):
     def __init__(self, parent: Any, height_fn: Any) -> None:
-        super().__init__(parent, height_fn, sites=[*(s.site for s in STRONGHOLDS), BEACHHEAD])
+        super().__init__(parent, height_fn, sites=[*(s.site for s in STRONGHOLDS), BEACHHEAD, CAIRN])
         self._works_up: dict[str, bool] = {}
+        self._cairn: int = 0
 
     def sync(self, snapshot: Mapping[str, tuple[Any, ...]]) -> None:
-        super().sync({BEACHHEAD_ID: ("none", "", 1), **snapshot})
+        super().sync({BEACHHEAD_ID: ("none", "", 1), CAIRN_ID: ("none", "", 0), **snapshot})
+        banners = int(snapshot[CAIRN_ID][2]) if CAIRN_ID in snapshot else 0
+        if banners != self._cairn:
+            self._cairn = banners
+            self._build_part(CAIRN_ID, "works", cairn_boxes(banners))
         for sid in STRONGHOLD_BY_ID:
             up = snapshot[sid][:3] == ("raider_camp", "", 5)
             if self._works_up.get(sid) != up:

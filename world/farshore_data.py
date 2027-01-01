@@ -79,6 +79,7 @@ STRONGHOLD_PADS: dict[str, tuple[float, float, float, float]] = {
 STRONGHOLD_PAD_RADIUS, STRONGHOLD_PAD_FALL = 14.5, 6.0
 # The Crown's beachhead (`core/crown_invasion.py`), just west of the landing. Its gate looks out to sea.
 BEACHHEAD_PAD: tuple[float, float, float, float] = (CENTER_X - 46.0, -32.0, 1.25, 0.0)
+CAIRN_POS: tuple[float, float] = (CENTER_X - 9.0, -42.0)     # captured warlords' banners (`core/war_tide.py`), by the landing
 
 # Ore and herbs of the Far Shore (savannah + Primeval Jungle): (node id, mineral deposit or herb id, x, z, scale, yaw).
 ORE_NODES: tuple[tuple[str, str, float, float, float, float], ...] = (

@@ -2,7 +2,7 @@
 
 Pure view over `core.crown_view.court_view`. Every button only calls `on_action(kind, arg)`; the caller applies it and
 sends a fresh view through `refresh`. Actions: ("build", wing), ("grant", site), ("buy", site), ("admit", "site|unit"),
-("relief", site), ("command", ""), and for the invasion ("gift", ""), ("fortify", ""), ("land", ""), ("muster", site),
+("relief", site), ("command", ""), and for the invasion ("gift", ""), ("fortify", ""), ("land", ""), ("march", ""), ("muster", site),
 ("recall", index). Away from the castle `open(view, tab, only=title)` shows that one tab under its own title. Esc / F closes, Tab cycles tabs, the wheel pages long lists.
 """
 from __future__ import annotations

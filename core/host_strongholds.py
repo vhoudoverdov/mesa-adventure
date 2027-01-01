@@ -12,6 +12,9 @@
   `CAMP_HOURS`, then the full fort again after `REBUILD_HOURS`. Without the warlord's seat the other three rebuild at
   half speed. Wiping out the building crew puts the work back to the start, for no war spoils.
 
+- **Tide** (`core/war_tide.py`): `HostWar` sets `notify` (what happens here moves the front), `idle` (nobody rebuilds
+  anything during the peace) and `boost` (later warlords keep stronger garrisons).
+
 Never toasts. What the player does is toasted by `main`; the Host's own news is rumour and Chronicle.
 """
 from __future__ import annotations
@@ -19,7 +22,7 @@ from __future__ import annotations
 import math
 import zlib
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from core.frontier_outposts_site import OutpostSiteSpec, charter_world_pos, local_to_world
 from world.farshore_data import STRONGHOLD_PADS
@@ -217,6 +220,9 @@ class Stronghold:
 class Strongholds:
     def __init__(self) -> None:
         self.states: dict[str, Stronghold] = {s.sid: Stronghold() for s in STRONGHOLDS}
+        self.notify: Callable[[str, str], None] = lambda what, sid: None     # "sabotaged", "razed", "set_back", "rebuilt"
+        self.idle: bool = False
+        self.boost: int = 0                  # levels added to every garrison
         self.pace: float = 1.0               # of rebuilding; the Crown's beachhead slows it (`core/crown_invasion.py`)
 
     # --- what they give the war -----------------------------------------------------------------------------
@@ -243,7 +249,7 @@ class Strongholds:
             return ()
         camp = st.status == "camp"
         species, posts = (spec.crew, CREW_LOCALS) if camp else (spec.garrison, POST_LOCALS)
-        base = spec.level - (2 if camp else SABOTAGED_LEVELS if st.sab_h > 0.0 else 0)
+        base = spec.level + self.boost - (2 if camp else SABOTAGED_LEVELS if st.sab_h > 0.0 else 0)
         captain = 4                     # the one by the totem is the strongest
         return tuple(
             (i, sp, local_to_world(spec.site, *posts[i]), base + (2 if i == captain else i % 2))
@@ -281,6 +287,7 @@ class Strongholds:
             return ""
         spec = STRONGHOLD_BY_ID[sid]
         self.states[sid].sab_h = SABOTAGE_HOURS
+        self.notify("sabotaged", sid)
         return f"You sabotaged the {spec.target} of {spec.title}."
 
     def can_raze(self, sid: str) -> bool:
@@ -294,6 +301,7 @@ class Strongholds:
         st.razed_h, st.sab_h, st.scouted = REBUILD_HOURS, 0.0, True
         st.times_razed += 1
         st.new_garrison()
+        self.notify("razed", sid)
         return f"You razed {spec.title}. {spec.razed}"
 
     def set_back(self, sid: str) -> str:
@@ -303,12 +311,29 @@ class Strongholds:
             return ""
         st.razed_h = REBUILD_HOURS
         st.new_garrison()
+        self.notify("set_back", sid)
         return f"You drove off the crew rebuilding {STRONGHOLD_BY_ID[sid].site.name}. The Host must start again."
+
+    def scatter(self) -> None:
+        """The warlord is dead: every stronghold is left in ruins, and nobody rebuilds it (`idle`)."""
+        for st in self.states.values():
+            st.razed_h, st.sab_h = REBUILD_HOURS, 0.0
+            st.new_garrison()
+        self.idle = True
+
+    def rise(self) -> None:
+        """A new warlord: building crews are at work in every stronghold."""
+        for st in self.states.values():
+            st.razed_h, st.sab_h = CAMP_HOURS, 0.0
+            st.new_garrison()
+        self.idle = False
 
     # --- time -----------------------------------------------------------------------------------------------
     def step_hour(self) -> list[str]:
         """One hour passes. Returns Chronicle lines for forts that were finished."""
         lines: list[str] = []
+        if self.idle:
+            return lines
         slow = NO_SEAT_RATE if not self.states["hs_seat"].standing else 1.0
         for s in STRONGHOLDS:
             st = self.states[s.sid]
@@ -324,6 +349,7 @@ class Strongholds:
             if st.status != was:
                 st.new_garrison()
             if st.standing:
+                self.notify("rebuilt", s.sid)
                 lines.append(f"The Host has raised {s.site.name} again on the Far Shore.")
         return lines
 
@@ -344,6 +370,8 @@ class Strongholds:
 
     def status_text(self, sid: str) -> str:
         st = self.states[sid]
+        if self.idle:
+            return "Abandoned since the warlord fell."
         if st.status == "ruins":
             return f"Razed. Rebuilt in about {self.hours_to_rebuild(sid)}h."
         if st.status == "camp":
@@ -365,6 +393,9 @@ class Strongholds:
                 continue
             note = {"standing": "Standing", "sabotaged": f"Sabotaged, {math.ceil(st.sab_h)}h",
                     "camp": "Rebuilding", "ruins": "Razed"}[st.status]
+            if self.idle:
+                rows.append((s.site.name, "Abandoned", "Empty since the warlord fell.", "ruins"))
+                continue
             detail = self.garrison_text(s.sid) if st.standing else f"Stands again in about {self.hours_to_rebuild(s.sid)}h."
             rows.append((s.site.name, note, detail, st.status))
         return rows
@@ -372,7 +403,7 @@ class Strongholds:
     def rows(self) -> list[tuple[str, str]]:
         """`(headline, detail)` for the castle's Defence tab: the strongholds the player has found."""
         found = [s for s in STRONGHOLDS if self.states[s.sid].scouted]
-        rows = [(s.title, f"{self.status_text(s.sid)} {s.gives}") for s in found]
+        rows = [(s.title, self.status_text(s.sid) + ("" if self.idle else f" {s.gives}")) for s in found]
         hidden = len(STRONGHOLDS) - len(found)
         if hidden:
             rows.append((f"{hidden} stronghold{'s' if hidden != 1 else ''} of the Host not yet found",

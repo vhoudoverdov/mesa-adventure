@@ -11,6 +11,8 @@ player knows who the Host is (`HostWar.known`).
   Coral Cove. Every stronghold of the Host that is down makes it easier.
 - **Beachhead** (`BEACHHEAD`): one fort on Wyrmfall Strand. The Host marches on it again and again (`Attack`). Each battle
   is commanded at the fort, or fought by its captains once `SIEGE_HOURS` have passed. If it falls, survivors sail home.
+- **March** (`can_march`, `build_march`): from a strong beachhead, once the front is far enough (`core/war_tide.py`), the
+  army can attack the Hollow Throne. Winning ends the war for a long peace; losing costs regiments, not the beachhead.
 - **What holding it does**: some raids on the mainland never sail (`draws_off`), and razed strongholds are rebuilt at
   `HARRIED_RATE` (`Strongholds.pace`). Without a beachhead nothing here touches the mainland war.
 
@@ -27,6 +29,7 @@ from typing import Any
 from core.crown_seat import Relief
 from core.fort_garrison import FULL_STRENGTH, LIVE_PRIORITY, MAX_VET_WINS, TROOP_BY_ID
 from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES, OUTPOST_SITE_BY_ID, OUTPOST_SITES, OutpostSiteSpec, charter_world_pos
+from core import war_tide
 from world.farshore_data import BEACHHEAD_PAD
 
 BEACHHEAD_ID: str = "beachhead"
@@ -72,6 +75,17 @@ VANGUARD_LEVEL: int = 62
 VANGUARD_LOCAL: tuple[float, float] = (-4.0, 36.0)           # inland of the fort, on the way the Host comes
 LANDING_BOUNTY: tuple[int, int, int] = (2000, 900, 15)       # copper, XP, Crownwatch standing
 ATTACK_BOUNTY: tuple[int, int, int] = (700, 400, 5)
+
+# --- The march on the Hollow Throne ---
+THRONE_TIER: int = 4                     # of the beachhead it sets out from
+THRONE_ARMY: int = 6
+THRONE_COST: int = 6000
+THRONE_POINTS: float = 70.0
+THRONE_GROWTH: float = 3.0               # for each warlord who fell before this one
+THRONE_EASE: float = 0.08                # share the Host lacks for each stronghold that is down
+THRONE_EASE_LEAN: float = 0.16           # and for the one the warlord leans on
+RANK_GROWTH: float = 2.0                 # points later warlords add to a landing's or an attack's army
+THRONE_BOUNTY: tuple[int, int, int] = (6000, 2500, 30)
 
 DRAW_OFF: float = 0.25                   # chance that a raid on the mainland never sails while the beachhead stands
 HARRIED_RATE: float = 0.5
@@ -134,6 +148,7 @@ class Invasion:
         self.next_attack_h: float = 0.0
         self.attack: Attack | None = None
         self.battle: Any | None = None       # a `WarTableBattle` the player has committed to
+        self.marching: bool = False          # that battle is the one for the Hollow Throne
         self.live: bool = False              # transient: the player is at the table (or deciding)
 
     # --- queries --------------------------------------------------------------------------------------------
@@ -151,7 +166,7 @@ class Invasion:
         return fo.states[site_id].stage in FRIENDLY_OUTPOST_STAGES
 
     def income(self, fo: Any) -> float:
-        return GRANT_PER_TIER * sum(fo.states[s.site_id].tier for s in OUTPOST_SITES if self.friendly(fo, s.site_id))
+        return GRANT_PER_TIER * fo.host.tide.levy() * sum(fo.states[s.site_id].tier for s in OUTPOST_SITES if self.friendly(fo, s.site_id))
 
     def wages(self) -> float:
         """Weekly wages of the army."""
@@ -288,13 +303,14 @@ class Invasion:
         down = sum(st.loss for st in holds.states.values())
         return landing_battle(
             army=[(r.unit_id, r.strength, r.wins) for r in self.army], heroes=self._heroes(fo),
-            budget=LANDING_POINTS * (1.0 - LANDING_EASE * down), beasts=holds.beasts,
+            budget=(LANDING_POINTS + RANK_GROWTH * fo.host.tide.rank) * (1.0 - LANDING_EASE * down), beasts=holds.beasts,
+            band=fo.host.tide.warlord.band,
             altar_aura=holds.states["hs_seat"].loss == 0.0, seed=_crc(f"landing|{fo._seed}|{self.landings}"),
         )
 
     def attack_points(self, fo: Any) -> float:
         a = self.attack
-        grown = min(ATTACK_POINTS_MAX, ATTACK_POINTS + ATTACK_GROWTH * self.held_off)
+        grown = min(ATTACK_POINTS_MAX, ATTACK_POINTS + ATTACK_GROWTH * self.held_off + RANK_GROWTH * fo.host.tide.rank)
         return grown * (a.strength if a is not None else 1.0) * fo.host.strongholds.muster()
 
     def build_defence(self, fo: Any) -> Any:
@@ -305,8 +321,54 @@ class Invasion:
         return beachhead_battle(
             army=[(r.unit_id, r.strength, r.wins) for r in self.ashore], heroes=self._heroes(fo), tier=self.tier,
             budget=self.attack_points(fo), beasts=fo.host.strongholds.beasts, site_name=BEACHHEAD.name,
-            seed=_crc(f"beachhead|{fo._seed}|{a.serial}"),
+            seed=_crc(f"beachhead|{fo._seed}|{a.serial}"), band=fo.host.tide.warlord.band,
         )
+
+    def march_needs(self, fo: Any) -> list[tuple[str, bool]]:
+        """Everything the march on the Hollow Throne waits for, and whether it is there."""
+        from core.currency import format_copper
+
+        out = [
+            (f"the front at {war_tide.REELING:+.0f} (now {fo.host.tide.front:+.0f})", fo.host.tide.front >= war_tide.REELING),
+            (f"{BEACHHEAD.name} at tier {THRONE_TIER}", self.tier >= THRONE_TIER),
+            (f"{THRONE_ARMY} regiments ashore", len(self.ashore) >= THRONE_ARMY),
+            (f"{format_copper(THRONE_COST)} in the war chest", self.chest >= THRONE_COST),
+        ]
+        if self.attack is not None:
+            out.append(("the attack on the fort beaten", False))
+        if self.cooldown_h > 0.0:
+            out.append((f"the army rested, in {math.ceil(self.cooldown_h)}h", False))
+        return out
+
+    def can_march(self, fo: Any) -> bool:
+        return (fo.host.known and self.held and self.battle is None and not fo.host.tide.peace
+                and all(ok for _t, ok in self.march_needs(fo)))
+
+    def build_march(self, fo: Any) -> Any:
+        from core.war_table import throne_battle
+
+        holds, lord = fo.host.strongholds, fo.host.tide.warlord
+        ease = sum(st.loss * (THRONE_EASE_LEAN if sid == lord.leans_on else THRONE_EASE) for sid, st in holds.states.items())
+        return throne_battle(
+            army=[(r.unit_id, r.strength, r.wins) for r in self.ashore], heroes=self._heroes(fo), warlord=lord.full,
+            budget=(THRONE_POINTS + THRONE_GROWTH * fo.host.tide.rank) * (1.0 - ease), beasts=holds.beasts,
+            seat_stands=holds.states["hs_seat"].standing, seed=_crc(f"throne|{fo._seed}|{len(fo.host.tide.fallen)}|{self.attack_n}"),
+            band=lord.band,
+        )
+
+    def begin_march(self, fo: Any, battle: Any) -> bool:
+        """The army leaves for the Hollow Throne. From here it is decided on the War Table and nowhere else."""
+        if not self.can_march(fo):
+            return False
+        self.chest -= THRONE_COST
+        self.battle, self.live, self.marching = battle, True, True
+        return True
+
+    def war_resumes(self, fo: Any) -> None:
+        """The peace is over. The Host will come for the beachhead again."""
+        self.held_off = 0
+        if self.held:
+            self._plan_attack(fo)
 
     def can_command(self) -> bool:
         return self.attack is not None and self.attack.at_walls and self.battle is None
@@ -335,7 +397,8 @@ class Invasion:
         if not b.finished:
             WarTableAI.play_out(b)
         self.battle, self.live = None, False
-        won, landing = b.winner == GARRISON, not self.held
+        won, landing, throne = b.winner == GARRISON, not self.held, self.marching
+        self.marching = False
         fought = self.army if landing else self.ashore
         before = len(self.army)
         for r, unit in zip(fought, [u for u in b.units if u.source == "troop"]):
@@ -344,7 +407,23 @@ class Invasion:
         lost = before - len(self.army)
         notes: list[str] = []
         name = BEACHHEAD.name
-        if won:
+        if throne:
+            lord = fo.host.tide.warlord.full
+            notes.append(f"{len(self.army)} regiments are back at {name}." + (f" {lost} were lost." if lost else ""))
+            self.attack = None
+            if won:
+                line = f"{lord} is dead. The Crown has taken the Hollow Throne, and the Host is scattered."
+                notes.append("There is peace. No fleet will sail from the Far Shore for a long while.")
+                fo.host.scatter()
+                if fo.host.fleet is not None:
+                    fo._next_flashpoint()            # whoever is at sea turns for home
+            else:
+                line = f"The march on the Hollow Throne failed. {lord} still leads the Host."
+                notes.append(f"The army can march again in {int(RETRY_HOURS)} hours.")
+                self.cooldown_h = RETRY_HOURS
+                fo.host.tide.move(war_tide.THRONE_LOST)
+        elif won:
+            fo.host.tide.move(war_tide.LANDED if landing else war_tide.BEACHHEAD_HELD)
             notes.append(f"{len(self.army)} regiments hold {name}." + (f" {lost} were lost." if lost else ""))
             if landing:
                 self.tier, self.held_off, self.build_h, self.fallen_h, self.unpaid_h = 2, 0, 0.0, 0.0, 0.0
@@ -356,6 +435,7 @@ class Invasion:
             self.attack = None
             self._plan_attack(fo)
         else:
+            fo.host.tide.move(war_tide.LANDING_LOST if landing else war_tide.BEACHHEAD_LOST)
             back, stranded = self._sail_home(fo)
             lost += stranded
             notes.append(f"{back} regiment{'s' if back != 1 else ''} reached home" + (f", {lost} lost." if lost else "."))
@@ -406,7 +486,7 @@ class Invasion:
             if self.build_h <= 0.0:
                 self.tier += 1
                 fo.holdings.report("invasion", "", f"{BEACHHEAD.name} on the Far Shore now stands at tier {self.tier}.")
-        if self.held:
+        if self.held and not fo.host.tide.peace:
             self._step_attack(fo)
 
     def _pay(self, fo: Any) -> None:
@@ -461,13 +541,13 @@ class Invasion:
             return f"the King's banner flies over {BEACHHEAD.name}, on the Far Shore itself"
         return f"{len(self.army)} regiments are camped at Coral Cove, waiting for ships" if self.army else ""
 
-    def rows(self, fo: Any, purse: int = 0, *, at_port: bool = False) -> list[Row]:
+    def rows(self, fo: Any, purse: int = 0, *, at_port: bool = False, at_banner: bool = False) -> list[Row]:
         """The castle window's Invasion tab: `(headline, detail, buttons)`."""
         from core.currency import format_copper
 
         if not fo.host.known:
             return [("Nobody knows where the black ships come from", "Beat the raiders they put ashore, or find Navigator Orlan's lost chart.", ())]
-        rows: list[Row] = []
+        rows: list[Row] = [(*fo.host.tide.row(), ())]
         name = BEACHHEAD.name
         a = self.attack
         if a is not None and a.at_walls:
@@ -482,6 +562,11 @@ class Invasion:
             ok, why = self.can_fortify()
             rows.append((f"{name}, tier {self.tier}. Attacks beaten off: {self.held_off}",
                          why, (("Fortify", "fortify", "", ok),) if self.tier + 1 in WALL_COSTS else ()))
+            if not fo.host.tide.peace:
+                missing = [t for t, ok in self.march_needs(fo) if not ok]
+                ready = f"Costs {format_copper(THRONE_COST)} from the war chest." + ("" if at_banner else f" Give the order at {name}'s banner.")
+                rows.append(("The march on the Hollow Throne", f"Still needed: {'; '.join(missing)}." if missing else ready,
+                             (("March", "march", "", not missing),) if at_banner else ()))
         else:
             needs = self.landing_needs(fo)
             missing = [t for t, ok in needs if not ok]
@@ -519,6 +604,8 @@ class Invasion:
             out["at"] = {"n": a.serial, "h": round(a.hours_left, 2), "s": round(a.siege_left, 2), "p": round(a.strength, 3), "v": a.vanguard_beaten}
         if self.battle is not None:
             out["bt"] = self.battle.to_dict()
+            if self.marching:
+                out["mt"] = True
         return out
 
     @classmethod
@@ -539,8 +626,10 @@ class Invasion:
                                max(1.0 - VANGUARD_LOSS, _num(at, "p", 1.0, hi=1.0)), bool(at.get("v")))
             if iv.attack.hours_left <= 0.0 and not iv.attack.at_walls:
                 iv.attack.siege_left = 1.0
-        if data.get("bt") is not None and (not iv.held or (iv.attack is not None and iv.attack.at_walls)):
+        iv.marching = iv.held and bool(data.get("mt"))
+        if data.get("bt") is not None and (not iv.held or iv.marching or (iv.attack is not None and iv.attack.at_walls)):
             from core.war_table import WarTableBattle
 
             iv.battle = WarTableBattle.from_dict(data["bt"])
+        iv.marching = iv.marching and iv.battle is not None
         return iv

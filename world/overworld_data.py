@@ -23,6 +23,7 @@ from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 from core.fort_paths import fort_paths_for
 from core.crown_invasion import BEACHHEAD, BEACHHEAD_ID
+from core.war_tide import CAIRN, CAIRN_ID
 from core.host_strongholds import PIER, STRONGHOLD_BY_ID, STRONGHOLDS, works_rects
 from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, OUTPOST_SITES, local_to_world, stage_collider_boxes
 from core.inn_stations_site import STATION_SITES
@@ -2355,6 +2356,8 @@ class WorldData:
             self.remove_box_collider(box)
         self._stronghold_key = dict(snapshot)
         self._stronghold_boxes, self._stronghold_paths = [], []
+        if CAIRN_ID in snapshot:
+            self._stronghold_boxes.append(self.add_box_collider(CAIRN.x, CAIRN.z, 1.15, 1.15, 0.0))
         sites = [s.site for s in STRONGHOLDS] + ([BEACHHEAD] if BEACHHEAD_ID in snapshot else [])
         for site in sites:
             stage, _guild, tier = snapshot[site.site_id]

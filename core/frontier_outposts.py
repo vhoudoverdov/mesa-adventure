@@ -88,6 +88,7 @@ from core.fort_works import (
 from core.crown_seat import CrownSeat
 from core.guilds import GUILD_BY_ID, GUILD_SPECS
 from core.host_strongholds import war_beasts
+from core import war_tide
 from core.host_war import MIN_LEAD_HOURS, PLAN_HOURS, STRENGTH_ODDS, HostWar
 from core.supply_wagons import (
     AMBUSH_HOURS,
@@ -1233,6 +1234,8 @@ class FrontierOutpostsSim:
         if player_helped:
             who = f"you and {who}" if who else "you"
 
+        if sk.by_sea:
+            self.host.tide.move((war_tide.RAID_HELD if explorers_won else war_tide.RAID_LOST) * (2.0 if sk.grand_siege else 1.0))
         if explorers_won:
             self.host.beaten += sk.by_sea
             was_hostile = st.stage in HOSTILE_OUTPOST_STAGES
@@ -2154,6 +2157,7 @@ class FrontierOutpostsSim:
         max_concurrent = 2 if blood_moon_active else 1
         self.host.invasion.step_hour(self)
         out.extend(("coast", line, 1) for line in self.host.strongholds.step_hour())
+        out.extend(("coast", line, 2) for line in self.host.step_tide(self))
         out.extend(self._step_fleet())
         fleet = self.host.fleet
         if fleet is None and not self.host.push_planned and MIN_LEAD_HOURS <= self.next_flashpoint_h <= PLAN_HOURS:
@@ -2319,10 +2323,12 @@ class FrontierOutpostsSim:
             self.host.push_planned = True
             return None
         key = f"{self._seed}|{self.flashpoint_serial}"
-        if self.host.strongholds.raid_lapses(key) or self.host.invasion.draws_off(key):
-            self._next_flashpoint()              # no harbour to send this one from, or it is needed against the beachhead
+        if self.host.strongholds.raid_lapses(key) or self.host.invasion.draws_off(key) or self.host.tide.lapses(key):
+            self._next_flashpoint()              # no harbour to send it from, needed against the beachhead, or there is peace
             self.next_flashpoint_h += lead       # the hours it would have taken stay quiet
             return None
+        if self.host.tide.peace:
+            return None                          # raiders from the hills: they need no ships, and give no warning
         line = self.host.launch(site.site_id, lead, grand=grand)
         return "coast", line, 2 if grand else 1
 
@@ -2366,7 +2372,7 @@ class FrontierOutpostsSim:
         # Grand Siege trigger: holding >= 4 T5 Citadels (or all 6 forts with 2+ T5s) provokes the Raider Coalition.
         t5 = [s for s in OUTPOST_SITES
               if self.states[s.site_id].stage in FRIENDLY_OUTPOST_STAGES and self.states[s.site_id].tier >= 5]
-        if not self.host.push_planned and self.grand_siege_cooldown_h <= lead and (len(t5) >= 4 or (friendly_count >= 6 and len(t5) >= 2)):
+        if not self.host.push_planned and not self.host.tide.peace and self.grand_siege_cooldown_h <= lead and (len(t5) >= 4 or (friendly_count >= 6 and len(t5) >= 2)):
             quiet = [s for s in t5 if self.states[s.site_id].skirmish is None]
             cands = [s for s in quiet if self.holdings.is_chartered(s.site_id)] or quiet
             if cands:
@@ -2544,7 +2550,8 @@ class FrontierOutpostsSim:
         if self.host.fleet is not None and r.random() < (0.60 if biome_id == "coast" else 0.30):
             return self.host.rumor()
         if self.host.known and r.random() < (0.20 if biome_id == "coast" else 0.06):
-            news = self.host.invasion.rumor() if r.random() < 0.5 else ""
+            pick = r.random()
+            news = self.host.tide.rumor() if pick < 0.35 or self.host.tide.peace else self.host.invasion.rumor() if pick < 0.65 else ""
             return news or self.host.strongholds.rumor(r.randrange(1 << 16))
         active = self.active_skirmish_sites()
         if active and r.random() < 0.55:

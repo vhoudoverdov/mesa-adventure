@@ -164,15 +164,15 @@ _BLURB: dict[str, str] = {
     "court": "Two envoys, one answer. The fort you refuse will remember it.",
     "services": "What the wings can do for you today.",
     "defence": "If raiders break in, wings burn and must be rebuilt.",
-    "invasion": "Land on the Far Shore and hold a fort there. Fewer raids will reach the mainland.",
+    "invasion": "Hold a fort on the Far Shore, push the front, and march on the Hollow Throne to win peace.",
 }
 
 
 def court_view(fo: Any, *, purse: int = 0, market: Any | None = None, hour: float | None = None,
-               at_port: bool = False) -> dict[str, Any]:
+               at_port: bool = False, at_banner: bool = False) -> dict[str, Any]:
     c: cs.CrownSeat = fo.crown
     rows = {"works": _works(c, fo), "court": _court(c, fo), "services": _services(c, fo, purse, market, hour), "defence": _defence(c, fo),
-            "invasion": fo.host.invasion.rows(fo, purse, at_port=at_port)}
+            "invasion": fo.host.invasion.rows(fo, purse, at_port=at_port, at_banner=at_banner)}
     urgent = "defence" if c.march is not None else "invasion" if fo.host.invasion.attack is not None else ("court" if c.petition is not None else "works")
     return {"tabs": {t: {"blurb": _BLURB[t], "rows": r} for t, r in rows.items()}, "tab": urgent, "purse": int(purse),
             "log": list(c.log[-4:])}

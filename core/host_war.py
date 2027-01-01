@@ -15,6 +15,8 @@
   makes raids rarer and sets new fleets out with less than full strength (`Fleet.muster`).
 - **Invasion**: the Crown can land an army of its own on the Far Shore (`core/crown_invasion.py`, `invasion`). While its
   beachhead stands, fewer raids sail and strongholds are rebuilt slower.
+- **Tide**: all of it moves one front (`core/war_tide.py`, `tide`), which decides when the war can be won, how long the
+  peace lasts and who leads the Host next.
 
 Never toasts. Lines go to the Chronicle, rumours and chat like other fort news.
 """
@@ -27,6 +29,7 @@ from typing import Any
 from core.crown_invasion import BEACHHEAD_ID, HARRIED_RATE, Invasion
 from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
 from core.host_strongholds import Strongholds
+from core import war_tide
 from core.supply_wagons import LANDING_ID, ROAD_WINDING, stop_pos
 
 PLAN_HOURS: float = 10.0              # the target is settled this long before the raid is due
@@ -197,6 +200,36 @@ class HostWar:
         self.charted: bool = False           # the player has found Orlan's southern chart
         self.strongholds: Strongholds = Strongholds()
         self.invasion: Invasion = Invasion()
+        self.tide: war_tide.WarTide = war_tide.WarTide()
+        self._wire()
+
+    def _wire(self) -> None:
+        """Let the strongholds feel the tide, and the tide feel what happens to them."""
+        def notify(what: str, sid: str) -> None:
+            self.tide.move({"sabotaged": war_tide.SABOTAGED, "set_back": war_tide.SET_BACK, "rebuilt": war_tide.REBUILT}.get(
+                what, war_tide.RAZED_SEAT if sid == "hs_seat" else war_tide.RAZED))
+
+        self.strongholds.notify = notify
+        self.strongholds.idle, self.strongholds.boost = self.tide.peace, self.tide.rank
+
+    @property
+    def stirred(self) -> bool:
+        """The player has carried the war to the Far Shore. Until then its tide leaves the mainland alone."""
+        return bool(self.invasion.landings or self.tide.fallen or any(st.times_razed for st in self.strongholds.states.values()))
+
+    def scatter(self) -> None:
+        """The warlord is dead (`Invasion.settle`)."""
+        self.tide.win()
+        self.strongholds.scatter()
+
+    def step_tide(self, fo: Any) -> list[str]:
+        """One hour of the war's tide. Returns Chronicle lines."""
+        if self.tide.step_hour(fo._seed, known=self.known):
+            self.strongholds.rise()
+            self.strongholds.boost = self.tide.rank
+            self.invasion.war_resumes(fo)
+        news, self.tide.news = self.tide.news, []
+        return news
 
     @property
     def known(self) -> bool:
@@ -212,6 +245,8 @@ class HostWar:
         beachhead = self.invasion.visual()
         if beachhead is not None:
             out[BEACHHEAD_ID] = beachhead
+        if self.tide.fallen:
+            out[war_tide.CAIRN_ID] = ("none", "", min(war_tide.CAIRN_BANNERS, len(self.tide.fallen)))
         return out
 
     def target_known(self, *, rangers: bool = False) -> bool:
@@ -221,9 +256,10 @@ class HostWar:
     def launch(self, target: str, lead_hours: float, *, grand: bool = False) -> str:
         """A fleet sails for `target`, due in about `lead_hours`. Returns the Chronicle line."""
         march = march_hours(target)
+        muster = self.strongholds.muster(grand=grand) - (self.tide.raid_ease() if self.stirred else 0.0)
         self.sent += 1
         self.fleet = Fleet(self.sent, target, max(1.0, lead_hours - march), march, grand=grand,
-                           muster=self.strongholds.muster(grand=grand), beasts=self.strongholds.beasts)
+                           muster=muster, beasts=self.strongholds.beasts)
         ships = "A great fleet under black sails stands" if grand else "Black sails stand"
         if self.known:
             return f"{ships} in from the south. The Host is bound for {OUTPOST_SITE_BY_ID[target].name}."
@@ -246,6 +282,7 @@ class HostWar:
         if turned:
             lines = [f"You turned back the force marching on {name}. Its ships put out to sea without it."]
             self.turned += 1
+            self.tide.move(war_tide.FORCE_TURNED)
             self.fleet = None
         elif f.waves_beaten >= WAVES:
             lines = [f"You bled the great army marching on {name}. It will reach the walls badly weakened."]
@@ -290,6 +327,8 @@ class HostWar:
             out["sh"] = held
         if crown := self.invasion.to_dict():
             out["iv"] = crown
+        if tide := self.tide.to_dict():
+            out["td"] = tide
         return out
 
     @classmethod
@@ -303,5 +342,7 @@ class HostWar:
         h.fleet = Fleet.from_dict(data.get("f"))
         h.strongholds = Strongholds.from_dict(data.get("sh"))
         h.invasion = Invasion.from_dict(data.get("iv"))
+        h.tide = war_tide.WarTide.from_dict(data.get("td"))
+        h._wire()
         h.strongholds.pace = HARRIED_RATE if h.invasion.held else 1.0
         return h
