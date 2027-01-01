@@ -2112,7 +2112,7 @@ class MMOSimulator:
         self,
         site_id: str,
         roster: list[tuple[str, int]],
-        staging_positions: list[tuple[float, float, float]],
+        staging_positions: list[tuple[float, ...]],
     ) -> list[SimulatedPlayer]:
         """Create temporary rigs for a chartered fort's garrison troops joining a live skirmish at `site_id`.
 
@@ -2129,9 +2129,13 @@ class MMOSimulator:
             spec = TROOP_BY_ID.get(unit_id)
             if spec is None or slot_i >= len(staging_positions):
                 continue
-            sx, sz, fdeg = staging_positions[slot_i]
-            sx, sz = self._snap_to_clear_ground(sx, sz, radius=0.35)
+            pos = staging_positions[slot_i]
+            sx, sz, fdeg = float(pos[0]), float(pos[1]), float(pos[2])
+            perch_dy = float(pos[3]) if len(pos) >= 4 else 0.0
+            if perch_dy <= 0.0:
+                sx, sz = self._snap_to_clear_ground(sx, sz, radius=0.35)
             gy, _ = self.world.sample_ground(sx, sz)
+            py = gy + max(0.0, perch_dy)
             handle = troop_display_name(site_id, unit_id, idx)
             prof = WandererProfile(
                 handle=handle,
@@ -2153,9 +2157,9 @@ class MMOSimulator:
                 profile=prof,
                 gear=build_troop_gear(unit_id, bucket_by_role.get(spec.role, "fighter"), spec.loadout),
                 x=sx,
-                y=gy,
+                y=py,
                 z=sz,
-                ground_y=gy,
+                ground_y=py,
                 facing_deg=fdeg,
                 state="idle",
             )
@@ -2163,6 +2167,7 @@ class MMOSimulator:
             sp.troop_unit = unit_id          # read by `FrontierSkirmishSession` / `main.py`
             sp.troop_power = spec.power
             sp.troop_role = spec.role
+            sp.troop_perched = perch_dy > 0.0
             self.troops.append(sp)
             self._troop_site[id(sp)] = site_id
             out.append(sp)
@@ -2212,6 +2217,19 @@ class MMOSimulator:
             sp.fight_swing = False
             sp.speed_ratio = 0.0
             sp.state = "idle"
+            if getattr(sp, "troop_perched", False):
+                self._troop_patrol[id(sp)] = {
+                    "site_id": site_id,
+                    "center": (cx, cz),
+                    "waypoints": ((sp.x, sp.z),),
+                    "idx": 0,
+                    "pause": 0.8,
+                    "left": max(5.0, float(duration_s)),
+                    "perched": True,
+                }
+                keep.append(sp)
+                patrolling += 1
+                continue
             # Build 4 close-in perimeter patrol points around the fort apron/walls (snapped to clear ground).
             base_ang = (patrolling * 1.57) + ((zlib.crc32(sp.profile.handle.encode("utf-8")) % 100) / 100.0) * 0.6
             pts: list[tuple[float, float]] = []
@@ -2249,6 +2267,12 @@ class MMOSimulator:
             if pat["left"] <= 0.0 or math.hypot(local_px - cx, local_pz - cz) > 95.0:
                 self._troop_site.pop(id(sp), None)
                 self._troop_patrol.pop(id(sp), None)
+                continue
+            if pat.get("perched"):
+                sp.state = "idle"
+                sp.speed_ratio = 0.0
+                sp.facing_deg = (sp.facing_deg + 18.0 * dt) % 360.0
+                keep.append(sp)
                 continue
             if pat["pause"] > 0.0:
                 pat["pause"] -= dt
@@ -2477,7 +2501,7 @@ class MMOSimulator:
             return None
         return market.remark_for(sp.profile.handle, rng=self.rng)
 
-    def _work_line_tagged(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.5) -> tuple[str, bool]:
+    def _work_line_tagged(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.35) -> tuple[str, bool]:
         """Pick a gathering/fishing aside and flag whether it is a live economy/price remark."""
         if self.rng.random() < p_market:
             remark = self._trade_remark(sp)
@@ -2485,7 +2509,7 @@ class MMOSimulator:
                 return remark, True
         return self.rng.choice(pool), False
 
-    def _work_line(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.5) -> str:
+    def _work_line(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.35) -> str:
         """Pick a gathering/fishing aside: often a price remark when notable, otherwise curated flavor."""
         line, _ = self._work_line_tagged(sp, pool, p_market=p_market)
         return line
@@ -3036,7 +3060,7 @@ class MMOSimulator:
                     sp.chat_cooldown = max(0.0, sp.quiet_until - self.elapsed)
                 elif dist_to_local < 28.0:
                     if sp.state == "fish_wait" and self.rng.random() < 0.55:
-                        line, is_econ = self._work_line_tagged(sp, _FISH_WAIT_LINES, 0.6)
+                        line, is_econ = self._work_line_tagged(sp, _FISH_WAIT_LINES, 0.40)
                     else:
                         line, is_econ = self._generate_explorer_chat(sp, phase_name)
                     self._say(sp, line, duration=4.5, to_log=True, is_economy=is_econ)
@@ -3048,7 +3072,7 @@ class MMOSimulator:
             speaker = self.rng.choice(other_zone_pool or remote_candidates)
             speaker.chat_cooldown = self.rng.uniform(36.0, 68.0)
             if speaker.state == "fish_wait" and self.rng.random() < 0.25:
-                r_line, r_is_econ = self._work_line_tagged(speaker, _FISH_WAIT_LINES, 0.6)
+                r_line, r_is_econ = self._work_line_tagged(speaker, _FISH_WAIT_LINES, 0.40)
             else:
                 r_line, r_is_econ = self._generate_explorer_chat(speaker, phase_name)
             self._say(speaker, r_line, duration=4.5, to_log=True, is_economy=r_is_econ)
@@ -3060,7 +3084,7 @@ class MMOSimulator:
             if cand is not None:
                 self._virtual_chat_cooldown = self.rng.uniform(60.0, 150.0)
                 card_mkt = getattr(self.emergence, "card_market", None)
-                if card_mkt is not None and self.rng.random() < 0.18:
+                if card_mkt is not None and self.rng.random() < 0.12:
                     c_text = card_mkt.remark(rng=self.rng)
                     if c_text:
                         self.push_chat(

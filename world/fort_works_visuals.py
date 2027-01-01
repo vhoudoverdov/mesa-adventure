@@ -366,6 +366,51 @@ def _war_college(b: list[BoxSpec]) -> None:
     b.append(_spec((0.0, 2.08, front - 0.135), (0.30, 0.34, 0.04), _AWNING))
 
 
+def _archer_tower(b: list[BoxSpec]) -> None:
+    """Tall timber-and-stone Arrow Bastion with arrow slits, elevated battlement deck, quiver rack & lantern."""
+    _pad(b, 0.72, 0.72, STONE_BASE)
+    _emit_masonry_block(b, cx=0.0, cz=0.0, width=1.18, depth=1.18, y0=0.16, y1=1.68, bottom_y=0.04, rows=4, cols_x=3,
+                        cols_z=3, seed_tag="archer_tower")
+    # Recessed arrow slits on front & sides (proud of the masonry face)
+    for y in (0.72, 1.24):
+        b.append(_spec((0.0, y, -0.62), (0.10, 0.34, 0.04), SOOT_BLACK))
+        b.append(_spec((-0.62, y, 0.0), (0.04, 0.34, 0.10), SOOT_BLACK))
+        b.append(_spec((0.62, y, 0.0), (0.04, 0.34, 0.10), SOOT_BLACK))
+    # Overhanging cornice deck (`y=1.68..1.90`) & battlements (`1.90..2.24`)
+    _emit_battlements(b, cx=0.0, cz=0.0, width=1.18, depth=1.18, y=1.68, per_x=3, per_z=3, merlon_h=0.34)
+    # Four interior roof posts (sunk 0.02 into cornice to avoid coplanar bottom faces) + roof + lantern
+    for sx in (-0.42, 0.42):
+        for sz in (-0.42, 0.42):
+            b.append(_spec((sx, 2.41, sz), (0.11, 1.06, 0.11), TIMBER_DARK))
+    _emit_shingled_gable_roof(b, cx=0.0, cz=0.0, eave_y=2.94, span_x=1.56, half_span_z=0.78, pitch_deg=36.0,
+                              sub_rgb=SHINGLE_SUB, tile_rgb=SHINGLE_BASE, courses=2, cols=3, seed_tag="archer_tower")
+    b.append(_spec((0.0, 2.66, -0.66), (0.14, 0.22, 0.14), LANTERN_GLOW, emissive=True))
+    # Quiver & arrow bundle on deck (sunk 0.02 into cornice)
+    b.append(_spec((0.20, 2.06, -0.18), (0.16, 0.36, 0.16), LEATHER_BROWN))
+    b.append(_spec((0.20, 2.30, -0.18), (0.12, 0.14, 0.12), BRASS_GOLD))
+
+
+def _ballista_bastion(b: list[BoxSpec]) -> None:
+    """Heavy masonry Ballista Bastion with crenellated parapet & outward-aimed timber-and-iron torsion ballista."""
+    _pad(b, 0.74, 0.74, STONE_CURB)
+    _emit_masonry_block(b, cx=0.0, cz=0.0, width=1.24, depth=1.24, y0=0.16, y1=1.48, bottom_y=0.04, rows=4, cols_x=3,
+                        cols_z=3, seed_tag="ballista_bastion")
+    # Overhanging cornice deck (`y=1.48..1.70`) & battlements (`1.70..2.02`)
+    _emit_battlements(b, cx=0.0, cz=0.0, width=1.24, depth=1.24, y=1.48, per_x=3, per_z=3, merlon_h=0.32)
+    # Mounted ballista frame on deck (pointing South / -Z outward from the fort wall)
+    b.append(_spec((0.0, 1.87, 0.08), (0.32, 0.38, 0.32), IRON_DARK))                 # swivel pedestal
+    b.append(_spec((0.0, 2.13, -0.04), (0.18, 0.14, 1.14), TIMBER_WARM))             # main grooved stock
+    b.append(_spec((0.0, 2.17, -0.42), (0.92, 0.12, 0.18), TIMBER_DARK))             # torsion box crossbar
+    for sx in (-1.0, 1.0):
+        b.append(_spec((sx * 0.42, 2.17, -0.42), (0.14, 0.28, 0.22), IRON_MID))      # torsion spring drums
+        b.append(_spec((sx * 0.54, 2.17, -0.24), (0.40, 0.08, 0.08), TIMBER_PALE,
+                       rot=(0.0, sx * 24.0, 0.0)))                                   # bow arms
+    b.append(_spec((0.0, 2.21, -0.12), (1.02, 0.035, 0.035), ROPE_HEMP))             # taut bowstring
+    b.append(_spec((0.0, 2.25, -0.22), (0.06, 0.06, 1.02), STEEL_BRIGHT))            # loaded iron bolt
+    b.append(_spec((0.0, 2.25, -0.76), (0.11, 0.11, 0.14), IRON_MID, rot=(0.0, 45.0, 0.0)))  # heavy bolt head
+    _crate(b, 0.32, 0.34, 1.68, s=0.26)                                              # spare bolt crate
+
+
 # --- Raider works ---------------------------------------------------------------------------------------------
 def _drums(b: list[BoxSpec]) -> None:
     b.append(_spec((0.0, -0.30, 0.0), (1.50, 0.80, 1.40), (84, 70, 54)))
@@ -437,6 +482,7 @@ _MODELS: dict[str, tuple[Callable[[list[BoxSpec]], None], float]] = {
     "storehouse": (_storehouse, 1.7), "cottages": (_cottages, 1.5), "market": (_market, 1.7), "mast": (_mast, 2.9),
     "infirmary": (_infirmary, 1.7), "drill_yard": (_drill_yard, 1.1), "workshop": (_sawmill, 1.8),
     "deep_mine": (_deep_mine, 2.3),
+    "archer_tower": (_archer_tower, 2.8), "ballista_bastion": (_ballista_bastion, 2.3),
     "beacon": (_beacon, 5.0), "royal_road": (_royal_road, 3.2), "war_college": (_war_college, 3.6),
     "drums": (_drums, 1.6), "kennels": (_kennels, 1.1), "ditch": (_ditch, 1.0), "siege_yard": (_siege_yard, 1.7),
     HERB_BED: (_herb_bed, 0.0),

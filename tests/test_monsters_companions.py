@@ -1836,7 +1836,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         audited_ids = (
             "brimstone_imp", "soot_imp", "arch_tesseract", "quicksilver",
             "skeleton", "zombie", "mage", "undead_cleric", "mummy", "drowned_deckhand", "dread_skull",
-            "badger", "bear", "brown_bear", "brown_horse", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
+            "badger", "hedgehog", "bear", "brown_bear", "brown_horse", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
             "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",

@@ -343,6 +343,18 @@ class TestSaving(unittest.TestCase):
         self.assertGreater(len(c.built) + len(c.sites) + sum(c.stores.values()), 0)
         self.assertTrue(any("castle" in line for line in h.log))
 
+    def test_castle_supply_line_survives_save_load(self) -> None:
+        fo, _ = make()
+        h_castle = charter(fo, "fen_causeway", militia=1)
+        h_market = charter(fo, "hollow_glade", militia=1)
+        h_castle.line = CASTLE_ID
+        h_market.line = MARKET_ID
+        saved = fo.to_dict()
+        reloaded = FrontierOutpostsSim(seed=5)
+        reloaded.load_dict(saved)
+        self.assertEqual(reloaded.holdings.forts["fen_causeway"].line, CASTLE_ID)
+        self.assertEqual(reloaded.holdings.forts["hollow_glade"].line, MARKET_ID)
+
     def test_every_tab_has_rows_in_every_situation(self) -> None:
         for friendly in (ALL, ["hollow_glade"], []):
             fo, c = make(friendly)

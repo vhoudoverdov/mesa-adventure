@@ -663,27 +663,24 @@ def build_emergence_context(
             reactive.append("Checked the Pinecrest Notice Board earlier—#notice_rumor#.")
             reactive.append("Easy copper if you want work: #notice_rumor#!")
 
-    fish_rec_fn = getattr(emergence, "sample_fish_record_rumor", None)
-    if callable(fish_rec_fn):
-        f_rumor = fish_rec_fn(rng=rng)
-        if f_rumor:
-            ctx["fish_record_rumor"] = f_rumor
-            reactive.append("Anglers along the creek are saying #fish_record_rumor#!")
-
     # Background NPC market: prices are only ever mentioned in passing (never announced), and only when notable.
     market = getattr(emergence, "market", None)
     if market is not None:
         m_rumor = market.sample_market_rumor(rng=rng)
         if m_rumor:
             ctx["market_rumor"] = m_rumor
-            reactive.append("Word at the stalls: #market_rumor#.")
-            reactive.append("Worth knowing before your next sale—#market_rumor#.")
-            reactive.append("Between us, #market_rumor#.")
+            reactive.append(
+                (rng or random).choice((
+                    "Word at the stalls: #market_rumor#.",
+                    "Worth knowing before your next sale—#market_rumor#.",
+                    "Between us, #market_rumor#.",
+                ))
+            )
         if npc_id:
             own_remark = market.remark_for(npc_id, rng=rng)
             if own_remark:
                 ctx["market_remark"] = own_remark
-                reactive.extend([own_remark, own_remark])
+                reactive.append(own_remark)
 
     # Greenwood Fence (night-only black market): a whispered rumor, never an announcement.
     fence = getattr(emergence, "black_market", None)

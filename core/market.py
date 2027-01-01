@@ -54,6 +54,13 @@ GOOD_LABEL: dict[str, str] = {
     "charms": "charms and trinkets",
 }
 
+PLURAL_GOODS: frozenset[str] = frozenset({"herbs", "hides", "tonics", "elixirs", "meals", "arms", "charms"})
+
+
+def good_is_plural(good: str) -> bool:
+    """Return True when `GOOD_LABEL[good]` takes plural verb agreement (`are`/`have`/`cost`)."""
+    return good in PLURAL_GOODS
+
 # Fair wholesale copper per unit (scaled to the post-#295 economy) - only used for purse bookkeeping.
 GOOD_BASE_COPPER: dict[str, int] = {
     "ore": 40, "herbs": 28, "fish": 32, "hides": 55, "wood": 38, "steel": 150, "tonics": 120, "elixirs": 170,
@@ -463,10 +470,11 @@ class MarketSim:
         if input_good:
             ev_in = self.event_for(input_good)
             idx_in = self.index(input_good)
+            have_in = "have" if good_is_plural(input_good) else "has"
             if dear and idx_in >= 1.0 + INDEX_NOTABLE:
-                return ev_in.cause if ev_in is not None else f"{GOOD_LABEL[input_good]} has been hard to come by"
+                return ev_in.cause if ev_in is not None else f"{GOOD_LABEL[input_good]} {have_in} been hard to come by"
             if not dear and idx_in <= 1.0 - INDEX_NOTABLE:
-                return f"{GOOD_LABEL[input_good]} has been cheap to come by"
+                return f"{GOOD_LABEL[input_good]} {have_in} been cheap to come by"
         return "the market is thin on them" if dear else "the market is flooded with them"
 
     def notable_goods(self) -> list[tuple[str, float]]:
@@ -482,11 +490,12 @@ class MarketSim:
         r = rng or self.rng
         good, idx = r.choice(notable[:4])
         label = GOOD_LABEL[good]
+        be = "are" if good_is_plural(good) else "is"
         ev = self.event_for(good)
         if idx > 1.0:
-            base = f"{label} is fetching about {_pct(idx)}% over the usual price"
+            base = f"{label} {be} fetching about {_pct(idx)}% over the usual price"
             return f"{base} since {ev.cause}" if ev is not None else base
-        base = f"{label} is going for about {_pct(idx)}% under the usual price"
+        base = f"{label} {be} going for about {_pct(idx)}% under the usual price"
         return f"{base} since {ev.cause}" if ev is not None else base
 
     def remark_for(self, npc_id: str, rng: random.Random | None = None) -> str | None:
@@ -497,15 +506,18 @@ class MarketSim:
             good = gat[0]
             idx = self.index(good)
             label = GOOD_LABEL[good]
+            plural = good_is_plural(good)
+            be = "are" if plural else "is"
+            recover = "they recover" if plural else "it recovers"
             if idx >= 1.0 + INDEX_NOTABLE:
                 return r.choice((
-                    f"{label} is fetching {_pct(idx)}% over the usual price lately—good time to be {_GATHER_VERB[good]}.",
+                    f"{label} {be} fetching {_pct(idx)}% over the usual price lately—good time to be {_GATHER_VERB[good]}.",
                     f"every buyer wants {label} right now; I'm holding my bundle for a better offer.",
                 ))
             if idx <= 1.0 - INDEX_NOTABLE:
                 return r.choice((
                     f"can barely give away my {label} lately—the market's flooded.",
-                    f"{label} is down {_pct(idx)}% at the stalls, so I'm not selling until it recovers.",
+                    f"{label} {be} down {_pct(idx)}% at the stalls, so I'm not selling until {recover}.",
                 ))
             purse = self.purse_of(npc_id)
             if purse > self._baseline_for(npc_id) * 1.6:
@@ -517,10 +529,12 @@ class MarketSim:
             if cr.actor == npc_id or npc_id.startswith(cr.actor):
                 for in_good, _ in cr.inputs:
                     idx = self.index(in_good)
+                    in_be = "are" if good_is_plural(in_good) else "is"
+                    out_cost = "cost" if good_is_plural(cr.output) else "costs"
                     if idx >= 1.0 + INDEX_NOTABLE:
-                        return f"{GOOD_LABEL[in_good]} is dear right now ({_pct(idx)}% over), so my {GOOD_LABEL[cr.output]} cost more to make."
+                        return f"{GOOD_LABEL[in_good]} {in_be} dear right now ({_pct(idx)}% over), so my {GOOD_LABEL[cr.output]} {out_cost} more to make."
                     if idx <= 1.0 - INDEX_NOTABLE:
-                        return f"{GOOD_LABEL[in_good]} is cheap right now, which makes {GOOD_LABEL[cr.output]} a bargain to make."
+                        return f"{GOOD_LABEL[in_good]} {in_be} cheap right now, which makes {GOOD_LABEL[cr.output]} a bargain to make."
                 return None
         return None
 
@@ -535,9 +549,13 @@ class MarketSim:
             cheap = [g for g, i in notable if i < 1.0]
             parts = []
             if dear:
-                parts.append(f"{GOOD_LABEL[dear[0]]} has climbed {_pct(self.index(dear[0]))}%")
+                d_g = dear[0]
+                d_have = "have" if good_is_plural(d_g) else "has"
+                parts.append(f"{GOOD_LABEL[d_g]} {d_have} climbed {_pct(self.index(d_g))}%")
             if cheap:
-                parts.append(f"{GOOD_LABEL[cheap[0]]} has slipped {_pct(self.index(cheap[0]))}%")
+                c_g = cheap[0]
+                c_have = "have" if good_is_plural(c_g) else "has"
+                parts.append(f"{GOOD_LABEL[c_g]} {c_have} slipped {_pct(self.index(c_g))}%")
             return "The trade ledgers show " + " while ".join(parts) + " against the usual price."
         focus = _MERCHANT_FOCUS.get(npc_id)
         if focus is None:
@@ -545,10 +563,11 @@ class MarketSim:
         sells, inp = focus
         idx = self.index(sells)
         label = GOOD_LABEL[sells]
+        sells_be = "are" if good_is_plural(sells) else "is"
         if idx >= 1.0 + INDEX_NOTABLE:
             return f"I've had to mark my {label} up about {_pct(idx)}%—{self._reason(sells, inp, True)}."
         if idx <= 1.0 - INDEX_NOTABLE:
-            return f"My {label} are running about {_pct(idx)}% cheaper than usual—{self._reason(sells, inp, False)}."
+            return f"My {label} {sells_be} running about {_pct(idx)}% cheaper than usual—{self._reason(sells, inp, False)}."
         if npc_id in self._currencies and self.purse_of(npc_id) < self._baseline_for(npc_id) * 0.2:
             return r.choice((
                 "Coin is tight at my stall today—I can't afford to pay full price for your wares.",

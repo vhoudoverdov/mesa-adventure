@@ -187,9 +187,10 @@ class FortCommandUI:
 
         # Right area: garrison cards
         self._tabs: dict[str, _Button] = {
-            tab: _Button(self.root, -0.165 + 0.130 * i, 0.270, 0.122, 0.036, label, (lambda t=tab: self._set_tab(t)), _TAB_OFF)
+            tab: _Button(self.root, -0.175 + 0.118 * i, 0.270, 0.110, 0.036, label, (lambda t=tab: self._set_tab(t)), _TAB_OFF,
+                         text_scale=0.54)
             for i, (tab, label) in enumerate((("garrison", "Garrison"), ("workers", "Workers"), ("works", "Works"),
-                                              ("great", "Great Works")))
+                                              ("defenses", "Towers"), ("great", "Great Works")))
         }
         self._b_tab_garrison, self._b_tab_workers = self._tabs["garrison"], self._tabs["workers"]
         ox, oy = _CARD_XS[3], _CARD_YS[1]                     # the crew's orders fill the free eighth place on Works
@@ -286,7 +287,11 @@ class FortCommandUI:
             uid = self._card_units[idx]
             if self._tab == "workers":
                 kind += "_worker"
-            elif self._tab in ("works", "great"):
+            elif self._tab == "defenses" and uid.startswith("tower_lv"):
+                if kind == "hire":
+                    self._on_action("upgrade_tower", uid.removeprefix("tower_lv"))
+                return
+            elif self._tab in ("works", "great", "defenses"):
                 if kind == "hire":
                     kind = "queue_work"
                 elif self._work_state(uid) != "built":
@@ -324,6 +329,7 @@ class FortCommandUI:
         w_total, w_cap = int(v.get("worker_total", 0)), int(v.get("worker_capacity", 0))
         housed = {"workers": f"Workers' quarters {w_total}/{w_cap}", "great": "One per fort",
                   "works": f"Plots {int(v.get('plots_used', 0))}/{int(v.get('plots_total', 0))}",
+                  "defenses": f"Towers Lv {int(v.get('tower_level', 0))}/3 · Plots {int(v.get('plots_used', 0))}/{int(v.get('plots_total', 0))}",
                   }.get(tab, f"Barracks {total}/{cap}")
         self._garrison_cap.text = f"{housed}   ·   Tier {int(v.get('tier', 1))}"
         for name, tab_btn in self._tabs.items():
@@ -332,7 +338,7 @@ class FortCommandUI:
         self._b_tab_workers.label(f"Workers ({w_total})" if w_total else "Workers")
         self._crew_info.text = "\n\n".join(
             wrap_to_width(self._crew_info, str(s), 0.83)
-            for s in (v.get({"workers": "crew_info", "great": "great_info"}.get(tab, "")) or ()))
+            for s in (v.get({"workers": "crew_info", "great": "great_info", "defenses": "defense_info"}.get(tab, "")) or ()))
         orders = dict(v.get("orders") or {}) if tab == "works" and chartered else {}
         self._orders_hdr.enabled = bool(orders)
         for kind, btn in self._orders.items():
@@ -478,10 +484,11 @@ class FortCommandUI:
         text = f"{u.get('blurb', '')}. Unlocks at T{int(u.get('min_tier', 1))}" if u.get("locked") else str(u.get("blurb", ""))
         card["cap"].text = wrap_lines(card["cap"], text, _CARD_W - 0.012, 2)
         can = chartered and not u.get("locked")
+        is_upgrade = bool(u.get("is_upgrade", False))
         card["hire"].show(can and state == "open")
-        card["hire"].label("Build")
+        card["hire"].label("Upgrade" if is_upgrade else "Build")
         card["hire"].set_active(bool(u.get("can_queue")))
         card["hire"].move(card["cx"], card["cy"] - 0.106)
-        card["dismiss"].show(can and state != "open")
+        card["dismiss"].show(can and state != "open" and not is_upgrade)
         card["dismiss"].label("Demolish" if state == "built" else "Cancel")
         card["dismiss"].move(card["cx"], card["cy"] - 0.106)

@@ -78,6 +78,7 @@ from core.fort_works import (
     work_cost,
     work_name,
 )
+from core.supply_wagons import TOWN_STOPS
 
 WAGE_PERIOD_HOURS: float = 168.0            # one in-game week
 CHARTER_MIN_CONTRIB: float = 40.0           # personal support needed before a Quartermaster offers a charter
@@ -1710,5 +1711,5 @@ class FortHoldings:
             if (valid_sites is None or str(sid) in valid_sites) and str(sid) not in self.forts and isinstance(works, list):
                 self.ruins[str(sid)] = list(dict.fromkeys(str(w) for w in works if str(w) in WORK_BY_ID))
         for sid, h in self.forts.items():
-            if h.line and valid_sites is not None and h.line != "market" and (h.line not in valid_sites or h.line == sid):
+            if h.line and valid_sites is not None and h.line not in TOWN_STOPS and (h.line not in valid_sites or h.line == sid):
                 h.line = ""

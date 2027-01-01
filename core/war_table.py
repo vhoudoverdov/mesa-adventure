@@ -334,6 +334,8 @@ class WarTableBattle:
     mode: str = "defense"           # "defense" | "assault" | "grand_siege"
     specialization: str = ""        # T5 Citadel wing ("foundry" | "apothecary" | "")
     altar_aura: bool = False        # unsabotaged Monster T4-T5 Shaman Altar (+1 raider attack in assault)
+    tower_level: int = 0            # 0..3 treasury-funded fort tower fortification level
+    fort_works: tuple[str, ...] = ()  # built Fort Works (e.g. "archer_tower", "ballista_bastion")
     units: list[Regiment] = field(default_factory=list)
     round: int = 1
     side: str = GARRISON
@@ -383,6 +385,12 @@ class WarTableBattle:
             self.towers.add((wc, 2))
         if t >= 3:
             self.towers.add((wc, 5))
+        if not self.is_assault:
+            has_tower_work = ("archer_tower" in self.fort_works) or ("ballista_bastion" in self.fort_works)
+            if self.tower_level >= 1 or has_tower_work:
+                self.towers.add((wc, 2))
+            if t >= 2 and (self.tower_level >= 2 or "archer_tower" in self.fort_works):
+                self.towers.add((wc, 5))
         n = {"dark_forest": 8, "taiga": 7, "hollow": 7, "badlands": 3, "dwarven": 4, "coast": 4}.get(self.biome, 5)
         if self.is_assault:
             spots = [(c, r) for c in range(2, 7) for r in range(ROWS) if not (c == 6 and r in GATE_ROWS)]
@@ -550,7 +558,12 @@ class WarTableBattle:
             behind_wall = (d.side == RAIDERS and d.cell[0] > self.wall_col) if self.is_assault else (d.side == GARRISON and d.cell[0] < self.wall_col)
             if d.cell in self.forest or behind_wall:
                 armor += 1
-            dmg = min(d.strength, max(1, _half_up(self._power(a, a.cls.shot + a_vet_atk + a_altar)) - armor))
+            wall_platform = (
+                1 if (not self.is_assault and a.side == GARRISON and at[0] <= self.wall_col
+                      and ("archer_tower" in self.fort_works or "ballista_bastion" in self.fort_works))
+                else 0
+            )
+            dmg = min(d.strength, max(1, _half_up(self._power(a, a.cls.shot + a_vet_atk + a_altar + wall_platform)) - armor))
             loss = self._nerve_loss(d, dmg, 0)
             return AttackPreview(dmg, loss, 0, 0, "shot", dmg >= d.strength or loss >= d.nerve, False)
         base = a.cls.attack + a_vet_atk + a_altar
@@ -779,16 +792,32 @@ class WarTableBattle:
     def _end_round(self) -> None:
         tower_target_side = GARRISON if self.is_assault else RAIDERS
         foundry_defense = (not self.is_assault) and self.specialization == "foundry"
-        t_range = TOWER_RANGE + (1 if foundry_defense else 0)
+        has_archer_work = (not self.is_assault) and ("archer_tower" in self.fort_works)
+        has_ballista_work = (not self.is_assault) and ("ballista_bastion" in self.fort_works)
+        tl = 0 if self.is_assault else max(0, min(3, int(self.tower_level)))
+        t_range = TOWER_RANGE + (1 if foundry_defense else 0) + (1 if (tl >= 2 or has_archer_work) else 0)
+        nerve_shock = 1 if (tl >= 3 or has_archer_work or has_ballista_work) else 0
         for idx, tower in enumerate(sorted(self.towers)):
             foes = [e for e in self.alive(tower_target_side) if dist(e.cell, tower) <= t_range]
             if foes:
                 tgt = min(foes, key=lambda e: (dist(e.cell, tower), e.strength, e.uid))
-                dmg = 2 if (foundry_defense and idx == 0) else 1
-                who = "Lookout perch" if self.is_assault else ("Foundry mortar" if dmg > 1 else "Tower archers")
+                dmg = 2 if (tl >= 3 or (foundry_defense and idx == 0)) else 1
+                who = (
+                    "Lookout perch" if self.is_assault
+                    else ("Foundry mortar" if foundry_defense and idx == 0
+                          else ("Ballista turret" if tl >= 3 else "Tower archers"))
+                )
                 self.events.append(Event("tower", target=tgt.uid, amount=dmg, cells=(tower, tgt.cell),
                                          text=f"{who} hit {tgt.name}: -{dmg}"))
-                self._hurt(tgt, dmg, 0)
+                self._hurt(tgt, dmg, nerve_shock)
+        if has_ballista_work:
+            origin = (WALL_COL, 3)
+            foes = [e for e in self.alive(RAIDERS) if dist(e.cell, origin) <= t_range + 2]
+            if foes:
+                tgt = max(foes, key=lambda e: (e.strength, e.cls.points, -dist(e.cell, origin), -e.uid))
+                self.events.append(Event("tower", target=tgt.uid, amount=2, cells=(origin, tgt.cell),
+                                         text=f"Ballista Bastion skewered {tgt.name}: -2"))
+                self._hurt(tgt, 2, 1)
         if self.is_assault and self.specialization == "foundry":
             # Assaulting from a Siege Foundry brings a field mortar volley against the nearest defender.
             foes = self.alive(RAIDERS)
@@ -850,6 +879,10 @@ class WarTableBattle:
             out["spz"] = self.specialization
         if self.altar_aura:
             out["al"] = True
+        if self.tower_level > 0:
+            out["tl"] = int(self.tower_level)
+        if self.fort_works:
+            out["fw"] = list(self.fort_works)
         return out
 
     @classmethod
@@ -862,9 +895,12 @@ class WarTableBattle:
             mode = str(d.get("md", "defense"))
             if mode not in ("defense", "assault", "grand_siege"):
                 mode = "defense"
+            raw_fw = d.get("fw")
+            fw = tuple(str(w) for w in raw_fw) if isinstance(raw_fw, list) else ()
             b = cls([], [], tier=int(d["t"]), seed=int(d["sd"]), site_name=str(d["sn"]), biome=str(d["bi"]),
                     band_label=str(d["bl"]), difficulty=str(d["df"]), retreated=bool(d["rt"]),
-                    mode=mode, specialization=str(d.get("spz", "")), altar_aura=bool(d.get("al", False)))
+                    mode=mode, specialization=str(d.get("spz", "")), altar_aura=bool(d.get("al", False)),
+                    tower_level=max(0, min(3, int(d.get("tl", 0)))), fort_works=fw)
             b.round, b.side, b.winner = max(1, min(b.max_rounds, int(d["r"]))), str(d["s"]), str(d["w"])
             b.reason, b.active = str(d["rs"]), int(d["a"])
             b.rng = random.Random(b.seed + b.round)
@@ -1050,7 +1086,8 @@ class WarTableAI:
 
 
 def practice_battle(site_id: str, *, tier: int, troops: dict[str, int], difficulty: str = "raid", serial: int = 0,
-                    veterancies: dict[str, list[int]] | None = None, specialization: str = "") -> WarTableBattle:
+                    veterancies: dict[str, list[int]] | None = None, specialization: str = "",
+                    tower_level: int = 0, fort_works: tuple[str, ...] = ()) -> WarTableBattle:
     """A no-stakes battle at a fort: its garrison (or volunteers) against a regional warband of matching size."""
     from core.explorer_roster import WANDERER_HANDLES
     from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, pick_skirmish_raiders
@@ -1068,14 +1105,16 @@ def practice_battle(site_id: str, *, tier: int, troops: dict[str, int], difficul
     scale = DIFFICULTIES[diff][1] - 0.04 * max(0, tier - 3)
     foes = raider_army(species, army_points(army) * scale)
     return WarTableBattle(army, foes, tier=tier, seed=seed, site_name=site.name, biome=site.primary_biome,
-                          band_label=band.label, difficulty=diff, specialization=specialization)
+                          band_label=band.label, difficulty=diff, specialization=specialization,
+                          tower_level=int(tower_level), fort_works=tuple(fort_works))
 
 
 def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: dict[str, list[int]],
                 heroes: tuple[str, ...], hero_strengths: tuple[int, ...] = (), band_label: str, species: tuple[str, ...],
                 seed: int, raider_scale: float = 1.0, veterancies: dict[str, list[int]] | None = None,
                 specialization: str = "", relief: list[tuple[str, int, int]] | None = None,
-                grand_siege: bool = False) -> WarTableBattle:
+                grand_siege: bool = False, tower_level: int = 0,
+                fort_works: tuple[str, ...] = ()) -> WarTableBattle:
     """A real raid (or Grand Siege): the fort's own regiments, rallying explorers, and any relief column against
     the skirmish's warband. `raider_scale` carries night, storms, and 3D skirmish carry-over."""
     from core.frontier_outposts_site import OUTPOST_SITE_BY_ID
@@ -1095,7 +1134,8 @@ def raid_battle(site_id: str, *, tier: int, troops: dict[str, int], strengths: d
     mode = "grand_siege" if grand_siege else "defense"
     diff = "grand_siege" if grand_siege else "real"
     return WarTableBattle(army, foes, tier=tier, seed=seed, site_name=site.name, biome=site.primary_biome,
-                          band_label=band_label, difficulty=diff, mode=mode, specialization=specialization)
+                          band_label=band_label, difficulty=diff, mode=mode, specialization=specialization,
+                          tower_level=int(tower_level), fort_works=tuple(fort_works))
 
 
 def castle_battle(*, tier: int, guard: dict[str, int], heroes: tuple[str, ...], relief: list[tuple[str, int, int]],

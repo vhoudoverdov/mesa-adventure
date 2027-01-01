@@ -1127,7 +1127,6 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
 
         em_ctx, reactive = build_emergence_context(em, "forest_rowan", rng=rng, biome_id="dark_forest")
         self.assertIn("notice_rumor", em_ctx)
-        self.assertIn("fish_record_rumor", em_ctx)
         self.assertIn("world_pulse", em_ctx)
         self.assertIn("top_treasure", em_ctx)
         self.assertTrue(any("#world_pulse#" in tpl for tpl in reactive))

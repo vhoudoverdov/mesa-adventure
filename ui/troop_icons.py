@@ -11,7 +11,7 @@ from typing import Callable
 
 from ursina import Entity, color
 
-from core.fort_garrison import TROOP_BY_ID, TROOP_SPECS, WORKER_BY_ID
+from core.fort_garrison import TOWER_UPGRADE_BY_ID, TROOP_BY_ID, TROOP_SPECS, WORKER_BY_ID
 from core.fort_works import WORK_BY_ID
 from ui.theme import ui_layer as _ui_layer
 
@@ -268,19 +268,53 @@ def _war_college(p: _Painter, ic: RGB, ac: RGB) -> None:
     p(0.0, 0.02, 0.14, 0.14, ac, rot=45)
 
 
+def _archer_tower(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.10, 0.36, 0.48, ic)
+    for dx in (-0.16, 0.0, 0.16):
+        p(dx, 0.20, 0.10, 0.14, _shade(ic, 1.15))
+    p(0.0, -0.06, 0.07, 0.20, _INK)
+    p(0.24, 0.10, 0.05, 0.56, ac, rot=-35)
+    p(0.36, 0.27, 0.11, 0.11, _STEEL, rot=-35, model="diamond")
+
+
+def _ballista_bastion(p: _Painter, ic: RGB, ac: RGB) -> None:
+    p(0.0, -0.24, 0.56, 0.24, ic)
+    for dx in (-0.22, 0.0, 0.22):
+        p(dx, -0.08, 0.12, 0.10, _shade(ic, 1.15))
+    p(0.0, 0.12, 0.56, 0.09, _WOOD)
+    p(0.0, 0.16, 0.08, 0.46, _STEEL)
+    p(0.0, 0.36, 0.16, 0.14, ac, model="diamond")
+
+
+def _tower_upgrade(p: _Painter, ic: RGB, ac: RGB, *, tier: int = 1) -> None:
+    p(0.0, -0.10, 0.42, 0.52, ic)
+    for dx in (-0.18, 0.0, 0.18):
+        p(dx, 0.22, 0.11, 0.14, _shade(ic, 1.2))
+    p(0.0, -0.08, 0.07, 0.22, _INK)
+    if tier >= 2:
+        p(0.0, 0.08, 0.22, 0.06, _INK)
+    if tier >= 3:
+        p(0.0, 0.32, 0.46, 0.07, _STEEL)
+        p(0.0, 0.34, 0.07, 0.24, ac)
+
+
 _EMBLEMS: dict[str, Callable[[_Painter, RGB, RGB], None]] = {
     "militia": _militia, "crossbowman": _crossbowman, "outrider": _outrider, "medic": _medic,
     "shieldwall": _shieldwall, "sapper": _sapper, "ballista": _ballista, "captain": _captain,
     "woodcutter": _woodcutter, "miner": _miner, "herbalist": _herbalist,
     "storehouse": _storehouse, "cottages": _cottages, "market": _market, "mast": _mast, "infirmary": _infirmary,
-    "drill_yard": _drill_yard, "workshop": _workshop, "beacon": _beacon, "royal_road": _royal_road,
+    "drill_yard": _drill_yard, "workshop": _workshop, "archer_tower": _archer_tower,
+    "ballista_bastion": _ballista_bastion, "beacon": _beacon, "royal_road": _royal_road,
     "war_college": _war_college,
+    "tower_lv1": lambda p, ic, ac: _tower_upgrade(p, ic, ac, tier=1),
+    "tower_lv2": lambda p, ic, ac: _tower_upgrade(p, ic, ac, tier=2),
+    "tower_lv3": lambda p, ic, ac: _tower_upgrade(p, ic, ac, tier=3),
 }
 
 
 def build_troop_icon(parent: Entity, unit_id: str, x: float, y: float, size: float = 0.06, order: int = 150) -> Entity:
     """Build the emblem for `unit_id` centred at (x, y) under `parent`; returns its root entity."""
-    spec = TROOP_BY_ID.get(unit_id) or WORKER_BY_ID.get(unit_id) or WORK_BY_ID.get(unit_id)
+    spec = TROOP_BY_ID.get(unit_id) or WORKER_BY_ID.get(unit_id) or WORK_BY_ID.get(unit_id) or TOWER_UPGRADE_BY_ID.get(unit_id)
     ic: RGB = spec.icon_rgb if spec else (150, 140, 120)
     ac: RGB = spec.accent_rgb if spec else (230, 220, 190)
     root = Entity(parent=parent, position=(x, y, 0), scale=(size, size, 1))
