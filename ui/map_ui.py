@@ -1289,12 +1289,12 @@ class FullMapOverlay:
         self.legend.position = (-0.659, -0.382) if pixel else (-0.64, -0.352)
 
     def _fort_texture(self, *key: Any) -> Texture:
-        """Cached fort sprite for `(name, rgb, tier, emblem, travel, ruined, emblem_rgb, flip)`."""
+        """Cached fort sprite for `(name, rgb, tier, travel, ruined, mark_rgb, flip)`."""
         tex = self._fort_tex.get(key)
         if tex is None:
-            name, rgb, tier, emblem, travel, ruined, emblem_rgb, flip = key
+            name, rgb, tier, travel, ruined, mark_rgb, flip = key
             tex = self._fort_tex[key] = _pil_texture(pixel_map.fort_sprite(
-                name, rgb, tier, emblem, travel=travel, ruined=ruined, emblem_rgb=emblem_rgb, flip=flip))
+                name, rgb, tier, travel=travel, ruined=ruined, mark_rgb=mark_rgb, flip=flip))
         return tex
 
     def open_overworld_map(
@@ -1421,26 +1421,21 @@ class FullMapOverlay:
         self, fo: Any, frame: pixel_map.MapFrame, to_ui: Callable[[float, float], tuple[float, float]], cell: float,
         on_travel_outpost: Callable[[str], None] | None,
     ) -> None:
-        """Forts: blue held, red raiders, amber under attack. A bright nameplate border means a click travels there."""
+        """Forts: blue held, red raiders, amber under attack, level on the flag. A bright nameplate border: click to travel."""
         from core.frontier_outposts_site import HOSTILE_OUTPOST_STAGES, OUTPOST_SITES
-        from core.guilds import GUILD_BY_ID
 
         for site in OUTPOST_SITES:
             ost = fo.state_for(site.site_id)
             can_go, _reason = fo.can_travel_to(site.site_id)
-            emblem_rgb = (255, 226, 110)
             if ost.skirmish is not None:
-                rgb, emblem = pixel_map.FIGHT_RGB, "swords"
+                rgb, mark_rgb = pixel_map.FIGHT_RGB, pixel_map.INK
             elif ost.stage in HOSTILE_OUTPOST_STAGES:
-                rgb, emblem = pixel_map.HOSTILE_RGB, "skull"
+                rgb, mark_rgb = pixel_map.HOSTILE_RGB, (255, 244, 230)
             else:
-                rgb, emblem = pixel_map.HELD_RGB, "cross"
-                if ost.stage in ("waystation", "thriving_post") and ost.sponsor_guild in GUILD_BY_ID:
-                    g = GUILD_BY_ID[ost.sponsor_guild].rgb
-                    emblem_rgb = tuple(int(v + (255 - v) * 0.6) for v in g)      # pale enough to read on blue
+                rgb, mark_rgb = pixel_map.HELD_RGB, (255, 226, 110)
             tex = self._fort_texture(
-                site.name.split()[0], rgb, max(1, min(5, int(ost.tier))), emblem, bool(can_go), ost.stage == "sacked",
-                emblem_rgb, site.site_id in pixel_map.FLAG_LEFT,
+                site.name.split()[0], rgb, max(1, min(5, int(ost.tier))), bool(can_go), ost.stage == "sacked",
+                mark_rgb, site.site_id in pixel_map.FLAG_LEFT,
             )
             ax, ay = frame.to_art(site.x, site.z)
             cx = ax - pixel_map.FORT_ANCHOR[0] + pixel_map.FORT_W * 0.5
@@ -1448,8 +1443,8 @@ class FullMapOverlay:
             self._picture(tex, *to_ui(cx, cy), pixel_map.FORT_W * cell, pixel_map.FORT_H * cell, 58)
             if on_travel_outpost is not None:
                 # Walls and nameplate take the click; the flag and the empty corners do not
-                hx, hy = to_ui(ax + 0.5, ay + 2.5)
-                self._fort_hitboxes.append((site.site_id, site.name, hx, hy, 34 * cell, 24 * cell))
+                hx, hy = to_ui(ax + 0.5, ay + 4.25)
+                self._fort_hitboxes.append((site.site_id, site.name, hx, hy, 34 * cell, 19.5 * cell))
 
     def _draw_fort_panels(self, fo: Any, top: float) -> float:
         """Fort progress and realm bonuses. Returns the y where the next panel can start."""
@@ -1494,7 +1489,7 @@ class FullMapOverlay:
         rows: list[tuple[str, str]] = [("you", "You are here")]
         if forts:
             rows += [("held", "Held fort"), ("raid", "Raider fort"), ("fight", "Fort under attack"),
-                     ("travel", "Bright border: click to travel"), ("pips", "Fort level, 1 to 5"), ("road", "Supply road")]
+                     ("travel", "Bright border: click to travel"), ("level", "Number on flag: fort level"), ("road", "Supply road")]
         height = 0.054 + 0.0228 * len(rows)
         self._panel(top, height, "Legend")
         x = PANEL_L + 0.032
@@ -1513,10 +1508,14 @@ class FullMapOverlay:
             elif kind == "travel":
                 for w, h, rgb, order in ((0.030, 0.017, pixel_map.INK, 59), (0.026, 0.013, pixel_map.TRAVEL_RGB, 60), (0.020, 0.008, (44, 96, 192), 61)):
                     self._quad(x, y, w, h, rgb, order)
-            elif kind == "pips":
-                for k in range(3):
-                    self._quad(x + (k - 1) * 0.0095, y, 0.0095, 0.0095, pixel_map.INK, 59)
-                    self._quad(x + (k - 1) * 0.0095, y, 0.0060, 0.0060, (255, 208, 74) if k < 2 else (104, 84, 78), 60)
+            elif kind == "level":
+                self._quad(x, y, 0.019, 0.019, pixel_map.INK, 59)
+                self._quad(x, y, 0.015, 0.015, pixel_map.HELD_RGB, 60)
+                px = 0.0022                          # the same numeral the flags carry
+                for row, line in enumerate(pixel_map.DIGITS[3]):
+                    for col, ch in enumerate(line):
+                        if ch == "#":
+                            self._quad(x + (col - 1) * px, y + (2 - row) * px, px, px, (255, 226, 110), 61)
             else:
                 self._quad(x, y, 0.028, 0.007, (150, 112, 66), 59)
                 self._quad(x, y + 0.001, 0.028, 0.005, (222, 188, 128), 60)

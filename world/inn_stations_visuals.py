@@ -188,10 +188,49 @@ def smelting_crucible_boxes() -> list[BoxSpec]:
     return boxes
 
 
+HIVE_CREAM = (218, 194, 134)
+HIVE_HONEY = (232, 178, 54)
+BEE_GOLD = (244, 206, 52)
+
+
+def apiary_hive_boxes() -> list[BoxSpec]:
+    """Wooden Langstroth beehive on a stone pad with pitched shingle cap, honey landing board & buzzing bees."""
+    return [
+        # Sunk flagstone pad (y in [-0.28, +0.12])
+        _spec((0.0, -0.08, 0.0), (1.36, 0.40, 1.12), STONE_MID),
+        # Four timber legs resting on stone pad (y = 0.12..0.44)
+        _spec((-0.40, 0.28, -0.30), (0.12, 0.32, 0.12), TIMBER_DARK),
+        _spec((0.40, 0.28, -0.30), (0.12, 0.32, 0.12), TIMBER_DARK),
+        _spec((-0.40, 0.28, 0.30), (0.12, 0.32, 0.12), TIMBER_DARK),
+        _spec((0.40, 0.28, 0.30), (0.12, 0.32, 0.12), TIMBER_DARK),
+        # Stand deck (y = 0.44..0.54)
+        _spec((0.0, 0.49, 0.0), (1.02, 0.10, 0.82), TIMBER_MID),
+        # Lower brood box (y = 0.54..0.94)
+        _spec((0.0, 0.74, 0.0), (0.82, 0.40, 0.68), HIVE_CREAM),
+        # Front landing board & dark entrance slot (clear of front face z=-0.34)
+        _spec((0.0, 0.57, -0.40), (0.56, 0.05, 0.12), TIMBER_WARM),
+        _spec((0.0, 0.62, -0.355), (0.36, 0.05, 0.03), IRON_DARK),
+        # Upper honey super (stepped slightly narrower so no coplanar faces; y = 0.94..1.28)
+        _spec((0.0, 1.11, 0.0), (0.76, 0.34, 0.62), HIVE_HONEY),
+        # Overhanging pitched shingle roof cap (y = 1.28..1.38 + sloped eaves)
+        _spec((0.0, 1.33, 0.0), (0.98, 0.10, 0.84), TIMBER_DARK),
+        _spec((0.0, 1.44, -0.22), (1.02, 0.08, 0.48), ROOF_SHINGLE, rot=(-18.0, 0.0, 0.0)),
+        _spec((0.0, 1.44, 0.22), (1.02, 0.08, 0.48), ROOF_SHINGLE, rot=(18.0, 0.0, 0.0)),
+        _spec((0.0, 1.54, 0.0), (1.06, 0.08, 0.12), TIMBER_DARK),
+        # Side wax-pot resting on the flagstone pad (sunk 0.02u into pad to avoid coplanar bottom with legs)
+        _spec((0.52, 0.22, -0.22), (0.20, 0.24, 0.20), WICKER),
+        _spec((0.52, 0.365, -0.22), (0.16, 0.05, 0.16), HIVE_HONEY),
+        # Two tiny animated bees hovering near the landing board
+        _spec((-0.24, 0.82, -0.58), (0.05, 0.04, 0.07), BEE_GOLD, emissive=True, fx_tag="bee1"),
+        _spec((0.22, 0.94, -0.54), (0.05, 0.04, 0.07), BEE_GOLD, emissive=True, fx_tag="bee2"),
+    ]
+
+
 STATION_BOX_BUILDERS = {
     "herb_rack": herb_rack_boxes,
     "aging_cask": aging_cask_boxes,
     "smelting_crucible": smelting_crucible_boxes,
+    "apiary_hive": apiary_hive_boxes,
 }
 
 
@@ -217,6 +256,7 @@ class InnStationsVisual:
         self._in_range: dict[str, bool] = {}
         self._flame_ent: Entity | None = None
         self._molten_ent: Entity | None = None
+        self._bee_ents: list[Entity] = []
 
         for site in STATION_SITES:
             gy = site_ground_y(site, height_fn)
@@ -236,6 +276,8 @@ class InnStationsVisual:
                     self._flame_ent = ent
                 elif fx_tag == "molten":
                     self._molten_ent = ent
+                elif fx_tag in ("bee1", "bee2"):
+                    self._bee_ents.append(ent)
             self._roots[site.station_id] = root
             self._sites[site.station_id] = site
             self._in_range[site.station_id] = True
@@ -260,13 +302,19 @@ class InnStationsVisual:
                 root.enabled = want
 
     def update(self, time_s: float) -> None:
-        """Gentle ember & molten metal pulse on the Smelting Crucible while visible."""
+        """Gentle ember & molten metal pulse on the Smelting Crucible and buzzing bees on the Apiary."""
         crucible = self._roots.get("smelting_crucible")
-        if crucible is None or not crucible.enabled:
-            return
-        if self._flame_ent is not None:
-            f = 0.90 + 0.16 * math.sin(time_s * 7.5)
-            self._flame_ent.scale_y = 0.28 * f
-            self._flame_ent.y = 0.34 + 0.14 * f
-        if self._molten_ent is not None:
-            self._molten_ent.y = 1.705 + 0.008 * math.sin(time_s * 3.2)
+        if crucible is not None and crucible.enabled:
+            if self._flame_ent is not None:
+                f = 0.90 + 0.16 * math.sin(time_s * 7.5)
+                self._flame_ent.scale_y = 0.28 * f
+                self._flame_ent.y = 0.34 + 0.14 * f
+            if self._molten_ent is not None:
+                self._molten_ent.y = 1.705 + 0.008 * math.sin(time_s * 3.2)
+        hive = self._roots.get("apiary_hive")
+        if hive is not None and hive.enabled and self._bee_ents:
+            for i, bee in enumerate(self._bee_ents):
+                phase = time_s * (3.4 + i * 0.9) + i * 2.1
+                bee.x = (-0.22 if i == 0 else 0.20) + 0.14 * math.sin(phase)
+                bee.y = (0.82 if i == 0 else 0.94) + 0.08 * math.cos(phase * 1.4)
+                bee.z = -0.56 + 0.08 * math.cos(phase * 0.8)

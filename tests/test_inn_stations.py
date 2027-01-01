@@ -26,11 +26,12 @@ class TestInnStations(unittest.TestCase):
         stash = Inventory()
         cur = Currency(20000)
 
-        # Gather unlock inputs into pack (5 herbs for rack + 5 herbs for cask + 5 ores for crucible)
+        # Gather unlock inputs into pack (5 herbs for rack + 5 herbs for cask + 5 ores for crucible + 4 wood for hive)
         add_ingredient_to_inventory(pack, HERB_CATALOG[0].id, 10)
         add_mineral_to_inventory(pack, MINERAL_CATALOG[0].id, 5)
+        pack.add_item(make_inventory_item("wood_pine", quantity=4))
 
-        for sid in ("herb_rack", "aging_cask", "smelting_crucible"):
+        for sid in ("herb_rack", "aging_cask", "smelting_crucible", "apiary_hive"):
             ok, msg = em.inn_stations.unlock_station(sid, pack, cur)
             self.assertTrue(ok, msg)
         self.assertIsNone(em.inn_stations.next_locked())
@@ -40,15 +41,21 @@ class TestInnStations(unittest.TestCase):
         stash.add_item(make_inventory_item("pot_minor_healing_d", quantity=1))
         add_mineral_to_inventory(stash, MINERAL_CATALOG[0].id, 3)
 
-        # Tick 18h -> all 3 stations fire once
+        # Tick 18h -> first 3 stations fire once; apiary needs 36h (or ~28h with bloom)
         notices = em.inn_stations.tick_hours(18.0, stash)
         self.assertEqual(len(notices), 3)
         self.assertEqual(em.inn_stations.total_refined, 3)
+
+        # Tick another 18h -> apiary produces Wild Honeycomb
+        hive_notices = em.inn_stations.tick_hours(18.0, stash)
+        self.assertEqual(len(hive_notices), 1)
+        self.assertIn("Honeycomb", hive_notices[0])
 
         ids_in_stash = {it.item_id for it in stash.active_bag.slots if it is not None}
         self.assertIn(f"ing_{HERB_CATALOG[0].id}_shiny", ids_in_stash)
         self.assertIn("pot_minor_healing_t", ids_in_stash)
         self.assertIn(f"min_{MINERAL_CATALOG[0].id}_shiny", ids_in_stash)
+        self.assertIn("rg_honeycomb", ids_in_stash)
 
     def test_cask_needs_ingredients_and_uses_them_up(self) -> None:
         em = EmergenceManager(seed=79)

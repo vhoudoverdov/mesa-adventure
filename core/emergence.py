@@ -24,8 +24,10 @@ from core.ecology import SEASON_LINES, EcologySim
 from core.explorer_careers import ExplorerCareerSim
 from core.factions import FactionStandingSim
 from core.far_shore_sim import FarShoreSim
+from core.daily_forage import DailyForageSim
 from core.festivals import FestivalSim
 from core.frontier_outposts import FrontierOutpostsSim
+from core.mailbox import MailboxSim
 from core.passive_holdings import PassiveHoldingsSim
 from core.item_market import ItemMarket
 from core.guilds import GuildSim, set_active_guilds
@@ -1000,6 +1002,8 @@ class EmergenceManager:
         )
         self.rumors: RumorNetwork = RumorNetwork()
         self.festivals: FestivalSim = FestivalSim()
+        self.daily_forage: DailyForageSim = DailyForageSim()
+        self.mailbox: MailboxSim = MailboxSim()
         self.world_scars: WorldScarsSim = WorldScarsSim()
         # The faction war inside Old Cinderstead, the comet's tide and the Outskirts camp (`core/cinder_wards.py`).
         self.cinder_wards: CinderWardsSim = CinderWardsSim(
@@ -2095,8 +2099,13 @@ class EmergenceManager:
             if self.history is not None:
                 self.history.record(notice, category="economy")
 
-        # 8f. Pinecrest Inn passive refining stations (zero-GPU hourly tick on personal stash).
-        for notice in self.inn_stations.tick_hours(dt_game_hours, inn_stash):
+        # 8f. Pinecrest Inn passive refining stations & garden rain auto-watering (zero-GPU hourly tick).
+        now_h = float(getattr(cal, "total_hours", 0.0)) if cal is not None else 0.0
+        if garden is not None and hasattr(garden, "apply_rain"):
+            v_soak = float(getattr(self.weather_fronts, "rain_soak", {}).get("valley", 0.0))
+            garden.apply_rain(now_h, v_soak)
+        bloom_boost = bool(garden is not None and hasattr(garden, "has_blooming_crop") and garden.has_blooming_crop(now_h))
+        for notice in self.inn_stations.tick_hours(dt_game_hours, inn_stash, bloom_boost=bloom_boost):
             if self.history is not None:
                 self.history.record(notice, category="economy")
 
@@ -2131,10 +2140,11 @@ class EmergenceManager:
                 self.history.record(line, category=cat, importance=3)
         self.settle_world_events()
 
-        # 8i. Seasonal festivals, Far Shore savannah/maritime sim, spatial rumor propagation, & world scars.
+        # 8i. Seasonal festivals, daily mail, Far Shore savannah/maritime sim, spatial rumor propagation, & world scars.
         for f_line in self.festivals.tick_hours(dt_game_hours, calendar=cal, market=self.market):
             self.record_event(f_line, category="world", origin_biome="crownwatch")
             new_events.append(f_line)
+        self.mailbox.tick_hours(dt_game_hours, calendar=cal, festivals=self.festivals)
         for fs_line in self.far_shore_sim.tick_hours(dt_game_hours, season=season):
             if self.history is not None:
                 self.history.record(fs_line, category="travel")
@@ -2440,6 +2450,8 @@ class EmergenceManager:
             "far_shore_sim": self.far_shore_sim.to_dict(),
             "rumors": self.rumors.to_dict(),
             "festivals": self.festivals.to_dict(),
+            "daily_forage": self.daily_forage.to_dict(),
+            "mailbox": self.mailbox.to_dict(),
             "world_scars": self.world_scars.to_dict(),
             "cinder_wards": self.cinder_wards.to_dict(),
             "frontier_outposts": self.frontier_outposts.to_dict(),
@@ -2524,6 +2536,8 @@ class EmergenceManager:
         self.far_shore_sim.load_dict(data.get("far_shore_sim"))
         self.rumors.load_dict(data.get("rumors"))
         self.festivals.load_dict(data.get("festivals"))
+        self.daily_forage.load_dict(data.get("daily_forage"))
+        self.mailbox.load_dict(data.get("mailbox"))
         self.world_scars.load_dict(data.get("world_scars"))
         self.cinder_wards.load_dict(data.get("cinder_wards"))
         self.frontier_outposts.load_dict(data.get("frontier_outposts"))

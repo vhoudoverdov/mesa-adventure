@@ -104,6 +104,8 @@ from ui.auction_house_ui import AuctionHouseUI
 from ui.fort_command_ui import FortCommandUI
 from ui.war_table_ui import WarTableUI
 from ui.castle_court_ui import CastleCourtUI
+from ui.almanac_ui import AlmanacUI, build_almanac_view
+from ui.compose_mail_ui import ComposeMailUI
 from ui.holdings_ledger_ui import HoldingsLedgerUI
 from ui.history_book_ui import HistoryBookUI
 from core.action_bar import SLOT_KEYS, SPELL, spell_key
@@ -135,10 +137,11 @@ from core.interactions import INTERIOR_EXIT_KINDS, resolve_contextual_interactio
 from core.living_dungeons import DUNGEON_BY_ID, ROGUELIKE_DUNGEONS
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core import merc_roster, merc_wages
-from core.fish_pond import MAX_STOCK, MIN_STOCK, stockable_fish
+from core.fish_pond import MAX_STOCK, MIN_STOCK, feedable_items, stockable_fish
 from core.inn_stations import INN_STATIONS, STATION_BY_ID
 from core.pond_site import POND_CENTER
-from core.garden_plot import BED_SITES, SEASON_RENT_COPPER, plantable_herbs
+from core.garden_plot import BED_SITES, COMPOST_POS, SEASON_RENT_COPPER, compostable_items, plantable_herbs
+from core.mailbox import MAILBOX_BY_ID, POSTAGE_COPPER
 from core.merc_errand import (
     ErrandOption,
     MercErrand,
@@ -759,6 +762,13 @@ class MesaUrsinaApp:
         self.modals.register("fort_command", self.fort_command_ui, close_on_zone_change=True)
         self.modals.register("war_table", self.war_table_ui, close_on_zone_change=True)
         self.modals.register("holdings_ledger", self.holdings_ui, close_on_zone_change=True)
+        self.almanac_ui = AlmanacUI(on_action=self._on_almanac_action)
+        self.modals.register("almanac", self.almanac_ui, close_on_zone_change=False)
+        self.compose_mail_ui = ComposeMailUI(
+            on_send=self._send_player_mail,
+            virtual_explorers_provider=lambda: self.profile.emergence.virtual_explorers,
+        )
+        self.modals.register("compose_mail", self.compose_mail_ui, close_on_zone_change=True)
         self.modals.register("castle_court", self.castle_court_ui, close_on_zone_change=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
         self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
@@ -7489,6 +7499,9 @@ class MesaUrsinaApp:
                 if res.species.biome == "savannah" and not self.fishing.from_pond:
                     self._gain_standing("hearthwind", 1, "fished the waterholes")
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
+                self.profile.emergence.festivals.record_midsummer_catch(
+                    res.species.name, res.size_cm, self.world_history.calendar.year
+                )
                 prog_q, done_notices = self.quest_log.record_gather(
                     "fish",
                     item_id=getattr(res.species, "species_id", None),
@@ -7694,8 +7707,16 @@ class MesaUrsinaApp:
             self._open_planting_menu(idx)
             return
         if stage < 3:
+            if not bed.watered_today(now):
+                ok, msg = plot.water(idx, now)
+                if ok:
+                    self.mmo.push_system(msg, rgb=(142, 224, 248))
+                    self.persist()
+                else:
+                    self.set_toast(msg, 2.8)
+                return
             name = HERB_BY_ID[bed.herb_id].name
-            self.set_toast(f"{name} is growing - about {math.ceil(bed.hours_left(now))} hours to go.", 3.0)
+            self.set_toast(f"{name} is growing (watered today) - about {math.ceil(bed.hours_left(now))} hours to go.", 3.0)
             return
         from assets.items.tool_catalog import equipped_tool_tier
 
@@ -7710,7 +7731,8 @@ class MesaUrsinaApp:
 
     def _open_planting_menu(self, idx: int, page: int = 0) -> None:
         herbs = plantable_herbs(self.profile.inventory)
-        if not herbs:
+        has_fest_seed = bool(self.profile.emergence.festivals.festival_seed_ready)
+        if not herbs and not has_fest_seed:
             self.set_toast("You need a gathered herb in your pack to plant.", 2.8)
             return
 
@@ -7722,12 +7744,34 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh()
             self.persist()
 
+        def _plant_festival_seed() -> None:
+            import zlib
+            from assets.professions.herbalism import HERB_CATALOG
+
+            pool = [h for h in HERB_CATALOG if h.rarity in ("uncommon", "rare")]
+            now_h = self.world_history.calendar.total_hours
+            picked = pool[zlib.crc32(f"fseed:{now_h:.1f}".encode()) % len(pool)]
+            ok, msg = self.profile.garden.plant(
+                idx, picked.id, self.profile.inventory, now_h, consume_item=False, festival_seed=True
+            )
+            if ok:
+                self.profile.emergence.festivals.festival_seed_ready = False
+                self.mmo.push_system(msg, rgb=(176, 244, 152))
+                self.persist()
+            else:
+                self.set_toast(msg, 2.8)
+
         per_page = 6
-        pages = (len(herbs) + per_page - 1) // per_page
-        options = [
+        pages = max(1, (len(herbs) + per_page - 1) // per_page)
+        options = []
+        if has_fest_seed and page == 0:
+            options.append(
+                NpcMenuOption("Plant Spring Festival Seed!", _plant_festival_seed, ROW_COLOR_ACTION, TXT_COLOR_GOLD)
+            )
+        options.extend(
             NpcMenuOption(f"{name} x{qty}", lambda h=hid: _plant(h), ROW_COLOR_ACTION, TXT_COLOR_LIGHT)
             for hid, name, qty in herbs[page * per_page : (page + 1) * per_page]
-        ]
+        )
         if pages > 1:
             options.append(
                 NpcMenuOption("More...", lambda: self._open_planting_menu(idx, (page + 1) % pages), ROW_COLOR_ALT, TXT_COLOR_GOLD)
@@ -7735,6 +7779,37 @@ class MesaUrsinaApp:
         x, z = BED_SITES[idx]
         anchor = SimpleNamespace(x=x, y=self.player.y, z=z)
         self.npc_menu_ui.open_menu("Plant which herb?", options, target=anchor)
+
+    def _handle_compost_bin(self) -> None:
+        plot = self.profile.garden
+        if not plot.unlocked:
+            self.set_toast("Ask Bramwell about the garden before using his compost bin.", 3.0)
+            return
+        items = compostable_items(self.profile.inventory)
+        if not items:
+            self.set_toast(
+                f"Compost Bin ({plot.compost_charges}/5). Add Murky Sludge (1x) or common herbs (2x) to enrich soil.",
+                3.2,
+            )
+            return
+
+        def _dump(item_id: str) -> None:
+            ok, msg = plot.add_compost(item_id, self.profile.inventory)
+            if ok:
+                self.mmo.push_system(msg, rgb=(176, 228, 134))
+                self.inventory_ui.refresh()
+                self.persist()
+            else:
+                self.set_toast(msg, 2.8)
+
+        options = [
+            NpcMenuOption(f"Compost {name} ({need}x; have {qty})", lambda i=iid: _dump(i), ROW_COLOR_ACTION, TXT_COLOR_LIGHT)
+            for iid, name, qty, need in items[:6]
+        ]
+        cx, cz = COMPOST_POS
+        self.npc_menu_ui.open_menu(
+            f"Compost Bin ({plot.compost_charges}/5)", options, target=SimpleNamespace(x=cx, y=self.player.y, z=cz)
+        )
 
     def _cast_into_pond(self, rod_tier: int) -> tuple[bool, str]:
         pond = self.profile.pond
@@ -7756,7 +7831,7 @@ class MesaUrsinaApp:
         return True, self.fishing.cast_pond(self.player.x, self.player.z, target, (species, size, shiny), self.profile)
 
     def _handle_fish_pond(self) -> None:
-        """[F] beside the inn pond: stock it, check on it or fish it."""
+        """[F] beside the inn pond: stock it, feed it, check on it or fish it."""
         pond = self.profile.pond
         now = self.world_history.calendar.total_hours
         if self.fishing.is_active or (pond.unlocked and pond.ripe(now)):
@@ -7764,11 +7839,137 @@ class MesaUrsinaApp:
         elif not pond.unlocked:
             self.set_toast("This pond belongs to the inn. Ask Bramwell about it.", 3.0)
         elif not pond.empty:
+            if pond.can_feed(now):
+                feeds = feedable_items(self.profile.inventory)
+                if feeds:
+                    def _do_feed(item_id: str) -> None:
+                        ok, msg = pond.feed(item_id, self.profile.inventory, now)
+                        if ok:
+                            self.mmo.push_system(msg, rgb=(142, 224, 248))
+                            self.inventory_ui.refresh()
+                            self.persist()
+                        else:
+                            self.set_toast(msg, 2.8)
+
+                    options = [
+                        NpcMenuOption(f"Feed {name} (have {qty})", lambda i=iid: _do_feed(i), ROW_COLOR_ACTION, TXT_COLOR_LIGHT)
+                        for iid, name, qty in feeds[:6]
+                    ]
+                    cx, cz = POND_CENTER
+                    self.npc_menu_ui.open_menu(
+                        f"Feed the Pond ({pond.feed_count}/3)", options, target=SimpleNamespace(x=cx, y=self.player.y, z=cz)
+                    )
+                    return
             self.set_toast(f"The fish are still settling in - about {math.ceil(pond.hours_left(now))} hours to go.", 3.0)
         elif pond.rent_due(now):
             self.set_toast("Your pond share is due. Settle up with Bramwell before stocking.", 3.2)
         else:
             self._open_stocking_menu([])
+
+    def _send_player_mail(self, raw_handle: str, note_text: str) -> tuple[bool, str]:
+        ok, msg = self.profile.emergence.mailbox.send_player_mail(
+            raw_handle,
+            note_text,
+            virtual_explorers=self.profile.emergence.virtual_explorers,
+            currency=self.profile.currency,
+            calendar=self.world_history.calendar,
+        )
+        if ok:
+            self.mmo.push_system(msg, rgb=(164, 224, 255))
+            self.inventory_ui.refresh()
+            self.persist()
+        return ok, msg
+
+    def _handle_mailbox(self, box_id: str) -> None:
+        mb = self.profile.emergence.mailbox
+        site = MAILBOX_BY_ID.get(box_id)
+
+        def _open_mail(lid: str) -> None:
+            letter, note = mb.open_letter(lid, self.profile.inventory, self.profile.currency, allow_claim=True)
+            if letter is None:
+                self.set_toast(note, 2.4)
+                return
+            if note:
+                self.mmo.push_system(note, rgb=(246, 222, 134))
+                self.inventory_ui.refresh()
+            self.persist()
+            self.letter_ui.open(f"{letter.subject} — {letter.sender}", letter.body)
+
+        options = [
+            NpcMenuOption(
+                f"Send a Letter ({POSTAGE_COPPER}c)",
+                lambda: self.compose_mail_ui.open(),
+                ROW_COLOR_ACTION,
+                TXT_COLOR_GOLD,
+            )
+        ]
+        for m in mb.letters[:5]:
+            tag = "[NEW] " if not m.read else ("[GIFT] " if (not m.claimed and (m.gift_copper or m.gift_item_id)) else "")
+            options.append(
+                NpcMenuOption(f"{tag}{m.subject} ({m.sender[:14]})", lambda lid=m.letter_id: _open_mail(lid),
+                              ROW_COLOR_ACTION if not m.read else ROW_COLOR_ALT,
+                              TXT_COLOR_GOLD if not m.read else TXT_COLOR_LIGHT)
+            )
+        anchor = SimpleNamespace(x=site.x, y=self.player.y, z=site.z) if site else SimpleNamespace(x=self.player.x, y=self.player.y, z=self.player.z)
+        self.npc_menu_ui.open_menu(site.name if site else "Mailbox", options, target=anchor)
+
+    def _handle_daily_forage(self, spot) -> None:
+        ok, msg, letter = self.profile.emergence.daily_forage.collect(
+            spot, self.profile.inventory, self.profile.currency, self.profile
+        )
+        if ok:
+            self.mmo.push_system(msg, rgb=(164, 242, 188))
+            self.inventory_ui.refresh()
+            self.persist()
+            if letter is not None:
+                self.letter_ui.open(*letter)
+        else:
+            self.set_toast(msg, 2.8)
+
+    def _almanac_view(self) -> dict:
+        from world.flats_data import TIDE, tide_phase_at
+
+        biome_id = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else "valley"
+        return build_almanac_view(
+            profile=self.profile,
+            calendar=self.world_history.calendar,
+            biome_id=biome_id,
+            tide_level=float(TIDE.level),
+            tide_phase=tide_phase_at(self.time_of_day),
+        )
+
+    def _toggle_almanac(self) -> None:
+        if self.almanac_ui.is_open:
+            self.almanac_ui.close()
+        else:
+            self.almanac_ui.open(self._almanac_view())
+
+    def _on_almanac_action(self, kind: str, arg: str) -> None:
+        if kind == "read_mail" and arg:
+            mb = self.profile.emergence.mailbox
+            letter, _note = mb.open_letter(arg, allow_claim=False)
+            if letter is not None:
+                self.almanac_ui.refresh(self._almanac_view())
+                self.letter_ui.open(f"{letter.subject} — {letter.sender}", letter.body)
+
+    def _perform_festival_ritual(self) -> None:
+        fest = self.profile.emergence.festivals
+        ok, msg, chron = fest.perform_ritual(
+            self.world_history.calendar.year,
+            self.profile.inventory,
+            self.profile.currency,
+            player_effects=self.player_effects,
+            guilds=self.profile.emergence.guilds,
+        )
+        if ok:
+            self.mmo.push_system(msg, rgb=(255, 224, 134))
+            if chron:
+                self.world_history.record(chron, category="inn", importance=2)
+            self._sync_character_stats()
+            self.inventory_ui.refresh()
+            self.persist()
+        else:
+            self.set_toast(msg, 3.2)
 
     def _open_stocking_menu(self, chosen: list[str], page: int = 0) -> None:
         """Toggle 2-4 different fish, then release them."""
@@ -8352,11 +8553,17 @@ class MesaUrsinaApp:
         if cached is not None and cached[0] == cache_key:
             full_ix = cached[1]
         else:
+            from world.flats_data import TIDE
+
             full_ix = resolve_contextual_interaction(
                 garden=self.profile.garden,
                 pond=self.profile.pond,
                 inn_stations=self.profile.emergence.inn_stations,
                 frontier_outposts=self.profile.emergence.frontier_outposts,
+                mailbox=self.profile.emergence.mailbox,
+                daily_forage=self.profile.emergence.daily_forage,
+                rain_soak=getattr(self.profile.emergence.weather_fronts, "rain_soak", None),
+                tide_level=float(TIDE.level),
                 calendar_day_stamp=(int(self.world_history.calendar.year) * 100 + int(self.world_history.calendar.day)),
                 now_hours=self.world_history.calendar.total_hours,
                 zone=self.current_zone,
@@ -8747,6 +8954,11 @@ class MesaUrsinaApp:
                     ),
                 ]
                 inn_opts.extend(self._tournament_menu_options())
+                fest_lbl = self.profile.emergence.festivals.ritual_label(self.world_history.calendar.year)
+                if fest_lbl:
+                    inn_opts.append(
+                        NpcMenuOption(fest_lbl, self._perform_festival_ritual, ROW_COLOR_ACTION, TXT_COLOR_GOLD)
+                    )
                 st = self.profile.emergence.inn_stations
                 st_lbl = f"Inn Stations ({len(st.unlocked)}/{len(INN_STATIONS)})"
                 inn_opts.append(
@@ -8996,8 +9208,14 @@ class MesaUrsinaApp:
             self._toggle_garden_gate()
         elif k == "garden":
             self._handle_garden_bed(ix.target)
+        elif k == "compost_bin":
+            self._handle_compost_bin()
         elif k == "pond":
             self._handle_fish_pond()
+        elif k == "mailbox":
+            self._handle_mailbox(ix.target)
+        elif k == "daily_forage":
+            self._handle_daily_forage(ix.target)
         elif k == "inn_station":
             self._handle_inn_station_prop(ix.target)
         elif k == "frontier_outpost":
@@ -9392,8 +9610,14 @@ class MesaUrsinaApp:
             self.story_note_ui.handle_input(key)
             return True
 
+        if self.compose_mail_ui.is_open:
+            self.compose_mail_ui.handle_input(key)
+            return
         if self.letter_ui.is_open:
             self.letter_ui.handle_input(key)
+            return
+        if self.almanac_ui.is_open:
+            self.almanac_ui.handle_input(key)
             return True
 
         if self.disenchant_modal.is_open:
@@ -9736,6 +9960,9 @@ class MesaUrsinaApp:
             else:
                 self.card_game_ui.open_binder()
             return True
+        if key == "h":
+            self._toggle_almanac()
+            return True
         return False
 
     def _input_right_click(self, key) -> bool:
@@ -10015,6 +10242,17 @@ class MesaUrsinaApp:
         tick_herbs(self.world_data.herb_nodes, dt)
         self.world_scene.sync_garden(self.profile.garden, self.world_history.calendar.total_hours)
         self.world_scene.sync_pond(self.profile.pond, self.world_history.calendar.total_hours)
+        self.world_scene.sync_mailboxes(self.profile.emergence.mailbox.unread_count > 0)
+        from world.flats_data import TIDE
+
+        _cal_day = int(self.world_history.calendar.year) * 100 + int(self.world_history.calendar.day)
+        self.world_scene.sync_daily_forage(
+            self.profile.emergence.daily_forage.uncollected_spots(
+                _cal_day,
+                rain_soak=getattr(self.profile.emergence.weather_fronts, "rain_soak", None),
+                tide_level=float(TIDE.level),
+            )
+        )
         self._sync_inn_stations()
         self._sync_frontier_outposts()
         self._sync_explorer_careers()
@@ -10154,7 +10392,7 @@ class MesaUrsinaApp:
             and not self.combat.is_ko
             and not self.modals.blocks_movement()
         ):
-            typing_chat = self.mmo_vis.is_chat_input_active
+            typing_chat = self.mmo_vis.is_chat_input_active or self.compose_mail_ui.is_open
             player_stopped = self.player_effects.is_stopped
             if player_stopped:
                 if self.fishing.is_active:
@@ -10966,6 +11204,7 @@ class MesaUrsinaApp:
             self.discard_modal.update(dt)
             self.story_note_ui.update()
             self.letter_ui.update()
+            self.almanac_ui.update()
             self.side_job_modal.update(dt)
             self.disenchant_modal.update(dt)
             self.inventory_ui.update(dt)

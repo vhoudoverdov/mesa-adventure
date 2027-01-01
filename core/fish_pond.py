@@ -17,6 +17,36 @@ from core.season_lease import SeasonLease
 MIN_STOCK: int = 2
 MAX_STOCK: int = 4
 MAX_BATCH: int = 4
+MAX_FEEDINGS: int = 3
+FEED_LENGTH_BONUS: float = 0.04  # +4% length per daily feeding (clamped to species max)
+FEED_HYBRID_UPGRADE_CHANCE: float = 0.14  # chance per feeding to upgrade 1 ordinary fish into an eligible hybrid
+
+
+def _calendar_day(now: float) -> int:
+    return max(0, int(float(now) // 24.0))
+
+
+def feedable_items(inventory: Any) -> list[tuple[str, str, int]]:
+    """`(item_id, name, qty)` for common non-shiny herbs or common fish scraps usable as pond feed."""
+    from assets.professions.herbalism import HERB_BY_ID
+
+    totals: dict[str, tuple[str, int]] = {}
+    for bag in inventory.bags:
+        for item in bag.slots:
+            if item is None or getattr(item, "equipped", False):
+                continue
+            iid = str(getattr(item, "item_id", ""))
+            qty = int(getattr(item, "quantity", 0))
+            if qty <= 0 or not iid.startswith("ing_") or iid.endswith("_shiny"):
+                continue
+            slug = iid[4:]
+            herb = HERB_BY_ID.get(slug)
+            fish = FISH_BY_ID.get(slug)
+            if (herb is not None and herb.rarity == "common") or (fish is not None and fish.rarity == "common"):
+                label = herb.name if herb is not None else fish.name
+                prev = totals.get(iid, (label, 0))
+                totals[iid] = (prev[0], prev[1] + qty)
+    return [(iid, name, qty) for iid, (name, qty) in sorted(totals.items())]
 
 # hybrid id -> (parents, chance for each fish in the batch)
 HYBRID_RECIPES: dict[str, tuple[tuple[str, ...], float]] = {
@@ -81,6 +111,9 @@ class FishPond(SeasonLease):
         self.stocked_at: float = 0.0  # calendar total_hours
         self.hatch_hours: float = 0.0
         self.batch: list[tuple[str, float, bool]] = []
+        self.stock_parents: list[str] = []
+        self.fed_day: int = -1
+        self.feed_count: int = 0
 
     @property
     def empty(self) -> bool:
@@ -92,9 +125,23 @@ class FishPond(SeasonLease):
     def ripe(self, now: float) -> bool:
         return not self.empty and self.hours_left(now) <= 0.0
 
+    def fed_today(self, now: float) -> bool:
+        return not self.empty and self.fed_day == _calendar_day(now)
+
+    def can_feed(self, now: float) -> bool:
+        return (
+            not self.empty
+            and not self.ripe(now)
+            and self.feed_count < MAX_FEEDINGS
+            and self.fed_day != _calendar_day(now)
+        )
+
     def surrender(self) -> None:
         super().surrender()
         self.batch = []
+        self.stock_parents = []
+        self.fed_day = -1
+        self.feed_count = 0
 
     def near(self, px: float, pz: float) -> bool:
         dx = max(0.0, abs(px - POND_CENTER[0]) - POND_HALF_X)
@@ -119,8 +166,49 @@ class FishPond(SeasonLease):
         self.stocked_at = float(now)
         rare = any(FISH_BY_ID[f].rarity == "rare" for f in ids)
         self.hatch_hours = 72.0 if rare else 48.0
+        self.stock_parents = list(ids)
+        self.fed_day = -1
+        self.feed_count = 0
         self.batch = breed_batch(ids, self.stocked_at, fishing_level)
         return True, f"Released {len(ids)} fish. Give them about {int(self.hatch_hours)} hours."
+
+    def feed(self, item_id: str, inventory: Any, now: float) -> tuple[bool, str]:
+        """Toss 1 common herb or fish scrap into the stocked pond (once/day, up to 3x) to boost size & hybrid odds."""
+        if self.empty:
+            return False, "The pond is empty — stock it first."
+        if self.ripe(now):
+            return False, "The pond is already ripe — cast your rod!"
+        if self.feed_count >= MAX_FEEDINGS:
+            return False, f"The pond fish are already well-fed ({MAX_FEEDINGS}/{MAX_FEEDINGS})."
+        day = _calendar_day(now)
+        if self.fed_day == day:
+            return False, "You already fed the pond today."
+        valid = {iid: name for iid, name, _q in feedable_items(inventory)}
+        if item_id not in valid:
+            return False, "You don't have that feed in your pack."
+        _take_one(inventory, item_id)
+        self.fed_day = day
+        self.feed_count += 1
+        # Boost length of every fish in the batch (+4% per feeding, clamped to species max_cm)
+        upgraded = False
+        eligible_hybrids = [
+            hid for hid, (needs, _ch) in HYBRID_RECIPES.items()
+            if self.stock_parents and set(needs) <= set(self.stock_parents)
+        ]
+        seed = zlib.crc32(f"pondfeed:{self.stocked_at:.2f}:{self.feed_count}".encode())
+        rng = random.Random(seed)
+        new_batch: list[tuple[str, float, bool]] = []
+        for fid, size, shiny in self.batch:
+            if not upgraded and eligible_hybrids and fid not in HYBRID_RECIPES and rng.random() < FEED_HYBRID_UPGRADE_CHANCE:
+                fid = rng.choice(eligible_hybrids)
+                sp = FISH_BY_ID[fid]
+                size = sp.min_cm + (sp.max_cm - sp.min_cm) * rng.triangular(0.15, 1.0, 0.50)
+                upgraded = True
+            sp = FISH_BY_ID[fid]
+            size = min(sp.max_cm, round(size * (1.0 + FEED_LENGTH_BONUS), 1))
+            new_batch.append((fid, size, shiny))
+        self.batch = new_batch
+        return True, f"Tossed {valid[item_id]} into the pond ({self.feed_count}/{MAX_FEEDINGS} fed). Ripples stir below!"
 
     def next_catch(self, tool_tier: int) -> tuple[int, FishSpecies, float, bool] | None:
         """First fish in the batch the rod can land, with its index; None when the rod is too weak."""
@@ -133,12 +221,19 @@ class FishPond(SeasonLease):
         del self.batch[idx]
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             **self.lease_dict(),
             "stocked_at": round(self.stocked_at, 4),
             "hatch_hours": self.hatch_hours,
             "batch": [list(row) for row in self.batch],
         }
+        if self.stock_parents:
+            out["parents"] = list(self.stock_parents)
+        if self.fed_day >= 0:
+            out["fd"] = self.fed_day
+        if self.feed_count > 0:
+            out["fc"] = self.feed_count
+        return out
 
     def load_dict(self, data: Any) -> None:
         self.__init__()
@@ -153,6 +248,9 @@ class FishPond(SeasonLease):
                 for fid, size, shiny in list(data.get("batch") or [])[:MAX_BATCH]
                 if str(fid) in FISH_BY_ID
             ]
+            self.stock_parents = [str(p) for p in (data.get("parents") or []) if str(p) in FISH_BY_ID]
+            self.fed_day = int(data.get("fd", -1))
+            self.feed_count = max(0, min(MAX_FEEDINGS, int(data.get("fc", 0))))
         except (TypeError, ValueError, AttributeError):
             self.__init__()
 

@@ -83,8 +83,8 @@ class TestPixelMap(unittest.TestCase):
         def px(**kw) -> bytes:
             return pm.fort_sprite("Sporelight", kw.pop("rgb", pm.HELD_RGB), kw.pop("tier", 2), **kw).tobytes()
 
-        looks = [px(), px(tier=3), px(travel=True), px(ruined=True), px(flip=True), px(emblem="skull"),
-                 px(rgb=pm.FIGHT_RGB, emblem="swords"), px(tier=None)]
+        looks = [px(), px(tier=3), px(travel=True), px(ruined=True), px(flip=True), px(mark_rgb=pm.INK),
+                 px(rgb=pm.FIGHT_RGB), px(tier=1), px(tier=4), px(tier=5), px(tier=None)]
         self.assertEqual(len(set(looks)), len(looks))
         for site in OUTPOST_SITES:
             plate = pm.text_mask(site.name.split()[0], 3).width + 42
