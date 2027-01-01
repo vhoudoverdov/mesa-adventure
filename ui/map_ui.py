@@ -5,6 +5,9 @@ only rebuilds block quads on room change or map open so gameplay stays locked at
 """
 from __future__ import annotations
 
+import textwrap
+import time
+
 import numpy as np
 from panda3d.core import Texture as PandaTexture
 from PIL import Image
@@ -17,6 +20,7 @@ from world import farshore_data as farshore
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
+    FAST_TRAVEL_SPOTS,
     WORLD_BOUND,
     WorldData,
     biome_weights,
@@ -680,11 +684,19 @@ class FullMapOverlay:
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
         self._built: bool = False
         self._last_status_line: str = ""
+        self._last_hover_hint: str = ""
         self._content_entities: list[Entity] = []
         self._overworld_tex: Texture | None = None
+        self._overworld_region: pixel_map.Region | None = None
         self._farshore_tex: Texture | None = None
         self._fort_tex: dict[tuple[Any, ...], Texture] = {}
         self._wagon_tex: dict[bool | str, Texture] = {}
+        self._map_click_region: pixel_map.Region | None = None
+        self._fort_hitboxes: list[tuple[str, str, float, float, float, float]] = []
+        self._on_travel_outpost: Callable[[str], str | None] | None = None
+        self._on_travel_biome: Callable[[str], str | None] | None = None
+        self._notice_until: float = 0.0
+        self._notice_text_str: str = ""
 
     def _ensure_built(self) -> None:
         """Build the full-screen map frame with its lock and close icons on first use."""
@@ -749,6 +761,18 @@ class FullMapOverlay:
             ),
             62,
         )
+        self.hover_hint = _fm_layer(
+            Text(
+                parent=self.root,
+                text="",
+                origin=(0.5, 0.0),
+                position=(0.659, -0.382),
+                scale=0.66,
+                color=color.rgb32(252, 224, 134),
+                use_tags=False,
+            ),
+            62,
+        )
 
         self._content_holder = Entity(parent=self.root)
 
@@ -781,10 +805,145 @@ class FullMapOverlay:
             locked=True,
         )
 
+        # Floating click-feedback callout shown near a clicked location when travel is refused
+        self._notice_root = Entity(parent=self.root, enabled=False)
+        self._notice_border = _fm_layer(
+            Entity(
+                parent=self._notice_root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(0.36, 0.07),
+                color=color.rgb32(*pixel_map.INK),
+            ),
+            72,
+        )
+        self._notice_accent = _fm_layer(
+            Entity(
+                parent=self._notice_root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(0.354, 0.064),
+                color=color.rgb32(198, 72, 62),
+            ),
+            73,
+        )
+        self._notice_bg = _fm_layer(
+            Entity(
+                parent=self._notice_root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(0.348, 0.058),
+                color=color.rgba32(36, 20, 22, 248),
+            ),
+            74,
+        )
+        self._notice_label = _fm_layer(
+            Text(
+                parent=self._notice_root,
+                text="",
+                origin=(0.0, 0.0),
+                position=(0.0, 0.0),
+                scale=0.58,
+                color=color.rgb32(255, 228, 214),
+                use_tags=False,
+            ),
+            75,
+        )
+
     def _clear_content(self) -> None:
         for e in self._content_entities:
             destroy(e)
         self._content_entities.clear()
+        self._fort_hitboxes.clear()
+        self._map_click_region = None
+        self._on_travel_outpost = None
+        self._on_travel_biome = None
+        if self._built and self._last_hover_hint:
+            self._last_hover_hint = ""
+            self.hover_hint.text = ""
+        self._hide_click_notice()
+
+    def _hide_click_notice(self) -> None:
+        self._notice_until = 0.0
+        self._notice_text_str = ""
+        if self._built and self._notice_root.enabled:
+            self._notice_root.enabled = False
+
+    def show_click_notice(self, message: str, lx: float, ly: float, duration: float = 3.5) -> None:
+        """Display a brief refusal callout near local map coordinates `(lx, ly)`."""
+        self._ensure_built()
+        lines = textwrap.wrap(message.strip(), width=36) or [message.strip()]
+        wrapped = "\n".join(lines)
+        max_chars = max(len(line) for line in lines)
+        box_w = max(0.24, min(0.56, max_chars * 0.0112 + 0.038))
+        box_h = max(0.048, len(lines) * 0.026 + 0.024)
+
+        # Position just above the click; flip below if near the top edge, and clamp inside the map window
+        ny = ly + box_h * 0.5 + 0.024
+        if ny + box_h * 0.5 > 0.355:
+            ny = ly - box_h * 0.5 - 0.024
+        nx = max(-0.655 + box_w * 0.5, min(0.655 - box_w * 0.5, lx))
+        ny = max(-0.355 + box_h * 0.5, min(0.355 - box_h * 0.5, ny))
+
+        self._notice_border.scale = (box_w + 0.010, box_h + 0.010)
+        self._notice_accent.scale = (box_w + 0.004, box_h + 0.004)
+        self._notice_bg.scale = (box_w, box_h)
+        self._notice_label.text = wrapped
+        self._notice_root.position = (nx, ny)
+        self._notice_root.enabled = True
+        self._notice_text_str = message
+        self._notice_until = time.monotonic() + float(duration)
+
+    def travel_target_at(self, mx: float, my: float) -> tuple[str, str, str] | None:
+        """Return `('outpost', site_id, name)` or `('biome', biome_id, label)` under screen point `(mx, my)`."""
+        if not self.is_open or not self.locked:
+            return None
+        lx = float(mx) - float(self.root.x)
+        ly = float(my) - float(self.root.y)
+        if self._on_travel_outpost is not None:
+            for site_id, site_name, hx, hy, hw, hh in self._fort_hitboxes:
+                if abs(lx - hx) <= hw * 0.5 and abs(ly - hy) <= hh * 0.5:
+                    return ("outpost", site_id, site_name)
+        if self._map_click_region is not None and self._on_travel_biome is not None:
+            cell = MAP_W / pixel_map.ART_W
+            ax = (lx - (MAP_X - MAP_W * 0.5)) / cell
+            ay = (MAP_Y + MAP_H * 0.5 - ly) / cell
+            bid = pixel_map.region_biome_at_art(self._map_click_region, ax, ay)
+            if bid is not None and bid in FAST_TRAVEL_SPOTS:
+                return ("biome", bid, FAST_TRAVEL_SPOTS[bid].label)
+        return None
+
+    @staticmethod
+    def _pointer_xy() -> tuple[float, float] | None:
+        try:
+            return float(mouse.x), float(mouse.y)
+        except Exception:
+            return None
+
+    def handle_click(self, mx: float | None = None, my: float | None = None) -> bool:
+        """Trigger fort or biome fast travel if the click lands on one. Returns True when handled."""
+        if mx is None or my is None:
+            pt = self._pointer_xy()
+            if pt is None:
+                return False
+            mx, my = pt
+        hit = self.travel_target_at(mx, my)
+        if hit is None:
+            self._hide_click_notice()
+            return False
+        lx = float(mx) - float(self.root.x)
+        ly = float(my) - float(self.root.y)
+        kind, target_id, _label = hit
+        reason: str | None = None
+        if kind == "outpost" and self._on_travel_outpost is not None:
+            reason = self._on_travel_outpost(target_id)
+        elif kind == "biome" and self._on_travel_biome is not None:
+            reason = self._on_travel_biome(target_id)
+        else:
+            return False
+        if reason and self.is_open:
+            self.show_click_notice(reason, lx, ly)
+        return True
 
     def update_status(self, status_line: str) -> None:
         """Update the top-right Time / FPS / Coordinates readout on the Full Map."""
@@ -793,6 +952,19 @@ class FullMapOverlay:
             self._last_status_line = status_line
             self.status_top_right.text = status_line
         self.update_drag()
+        if self._notice_root.enabled and time.monotonic() >= self._notice_until:
+            self._hide_click_notice()
+        pt = self._pointer_xy()
+        hit = self.travel_target_at(*pt) if pt is not None else None
+        if hit is None:
+            hint = ""
+        elif hit[0] == "outpost":
+            hint = f"Click to travel: {hit[2]}"
+        else:
+            hint = f"Click to fast travel: {hit[2]}"
+        if self._last_hover_hint != hint:
+            self._last_hover_hint = hint
+            self.hover_hint.text = hint
 
     def _handle_close_click(self) -> None:
         self._dragging = False
@@ -1134,7 +1306,8 @@ class FullMapOverlay:
         pz: float,
         yaw_deg: float,
         *,
-        on_travel_outpost: Callable[[str], None] | None = None,
+        on_travel_outpost: Callable[[str], str | None] | None = None,
+        on_travel_biome: Callable[[str], str | None] | None = None,
         location_label: str | None = None,
     ) -> None:
         """Draw the realm map: painted terrain (`ui/pixel_map.py`) with live forts, supply wagons and the player on top."""
@@ -1149,16 +1322,25 @@ class FullMapOverlay:
         self.header.text = f"{title}  ({location_label})" if location_label else title
         self.coord_line.text = ""
         self.coord_line.enabled = False
-        self.legend.text = "[M] / [Esc] Close"
+        self.legend.text = (
+            "[M] / [Esc] Close"
+            if at_far or on_travel_biome is None
+            else "Click a region or fort to fast travel   ·   [M] / [Esc] Close"
+        )
 
         if at_far:
             if self._farshore_tex is None:
                 self._farshore_tex = _pil_texture(pixel_map.paint_farshore(world))
             map_tex, frame = self._farshore_tex, pixel_map.farshore_frame()
         else:
+            if self._overworld_region is None:
+                self._overworld_region = pixel_map.overworld_region()
             if self._overworld_tex is None:
-                self._overworld_tex = _pil_texture(pixel_map.paint_overworld(world))
+                self._overworld_tex = _pil_texture(pixel_map.paint_overworld(world, reg=self._overworld_region))
             map_tex, frame = self._overworld_tex, pixel_map.overworld_frame()
+            self._map_click_region = self._overworld_region
+            self._on_travel_outpost = on_travel_outpost
+            self._on_travel_biome = on_travel_biome
         cell = MAP_W / pixel_map.ART_W          # window units per art pixel
         self._picture(map_tex, MAP_X, MAP_Y, MAP_W, MAP_H, 53)
 
@@ -1267,8 +1449,7 @@ class FullMapOverlay:
             if on_travel_outpost is not None:
                 # Walls and nameplate take the click; the flag and the empty corners do not
                 hx, hy = to_ui(ax + 0.5, ay + 2.5)
-                self._quad(hx, hy, 34 * cell, 24 * cell, (255, 255, 255, 0), 60, collider="box",
-                           on_click=(lambda sid=site.site_id, cb=on_travel_outpost: cb(sid)))
+                self._fort_hitboxes.append((site.site_id, site.name, hx, hy, 34 * cell, 24 * cell))
 
     def _draw_fort_panels(self, fo: Any, top: float) -> float:
         """Fort progress and realm bonuses. Returns the y where the next panel can start."""

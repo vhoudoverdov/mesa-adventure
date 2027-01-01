@@ -105,7 +105,7 @@ Press **`F8`** in-game to hot-relaunch immediately after editing code.
 | `F` / `R` / `E` / `B` | Contextual interact / Secondary action (lodging, KO respawn) / Tend bar at inn / Pitch or pack camp |
 | `I` / `O` / `L` / `Tab` | Character window / Mercenary bag / Spellbook / Cycle tabs in active window |
 | `C` / `Y` | 3D Catch Book / Bestiary Card Binder |
-| `M` / `U` / `G` | Cycle map / Fast-travel / Cycle chat (`K` switches tab) |
+| `M` / `G` | Cycle map (click Full Map to fast travel) / Cycle chat (`K` switches tab) |
 | `H` / `?` / `Esc` | Toggle HUD / Full Help & keybinds overlay / Close modal or exit |
 | `P` / `F5` / `F8` | Screenshot / Check for Git updates / Dev hot-relaunch |
 

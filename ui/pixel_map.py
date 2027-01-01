@@ -281,6 +281,17 @@ class Region:
     index: np.ndarray       # region index per cell
     water: np.ndarray
     height: np.ndarray
+    outer_sea: np.ndarray | None = None
+
+
+def region_biome_at_art(reg: Region, ax: float, ay: float) -> str | None:
+    """Biome id at art pixel `(ax, ay)`, or `None` outside the map or in the surrounding outer sea."""
+    ix, iy = int(ax), int(ay)
+    if not (0 <= ix < ART_W and 0 <= iy < ART_H):
+        return None
+    if reg.outer_sea is not None and bool(reg.outer_sea[iy, ix]):
+        return None
+    return reg.ids[int(reg.index[iy, ix])]
 
 
 def _warped_grid(frame: MapFrame, warp: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -323,8 +334,9 @@ def overworld_region() -> Region:
     gx, gz, off = _warped_grid(frame, 0.0)
     wx, wz, _ = _warped_grid(frame, 10.0)
     height = sample_terrain_height(gx, gz)
-    water = (height < sample_water_level(gx, gz) - 0.04) | _outer_sea(off)
-    return Region(frame, tuple(BIOME_IDS), np.argmax(np.stack(biome_weights(wx, wz)), axis=0), water, height)
+    sea = _outer_sea(off)
+    water = (height < sample_water_level(gx, gz) - 0.04) | sea
+    return Region(frame, tuple(BIOME_IDS), np.argmax(np.stack(biome_weights(wx, wz)), axis=0), water, height, sea)
 
 
 def farshore_region() -> Region:
@@ -343,7 +355,8 @@ def farshore_region() -> Region:
     index[flats] = 3
     water = (height < far.SEA_LEVEL - 0.04) & ~flats
     water |= flats & (height < far.flats.LOW_TIDE + 0.12)
-    return Region(frame, ids, index, water | _outer_sea(off), height)
+    sea = _outer_sea(off)
+    return Region(frame, ids, index, water | sea, height, sea)
 
 
 def _paint_ground(reg: Region) -> np.ndarray:
@@ -606,11 +619,11 @@ def supply_roads(world: Any) -> list[list[tuple[float, float]]]:
     return [list(route(world, site.site_id, MARKET_ID)[0]) for site in OUTPOST_SITES] + [list(route(world, MARKET_ID, CASTLE_ID)[0])]
 
 
-def paint_overworld(world: Any) -> Image.Image:
+def paint_overworld(world: Any, reg: Region | None = None) -> Image.Image:
     from core.frontier_outposts_site import OUTPOST_SITES
 
     return paint_map(
-        overworld_region(), landmark_icons(world.landmarks, False), OVERWORLD_LABELS, supply_roads(world),
+        overworld_region() if reg is None else reg, landmark_icons(world.landmarks, False), OVERWORLD_LABELS, supply_roads(world),
         [(s.x, s.z) for s in OUTPOST_SITES], [("Southern Sea", 20.0, -205.0)],
     )
 

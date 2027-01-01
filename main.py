@@ -252,7 +252,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
-  M                      Cycle Map (Minimap -> Full Map -> Zone & Time -> Off; no minimap in buildings)
+  M                      Cycle Map (Minimap -> Full Map [click to fast travel] -> Zone & Time -> Off)
   Tab                    Cycle tabs in the last-used tabbed window (yours by default)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
@@ -262,7 +262,6 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
   V                      Re-frame camera (indoors: clear view of the whole room)
-  U                      Open Fast-Travel destination picker (click or Up/Down + Enter)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
   X                      Toggle enemy health bars (saved automatically)
@@ -955,10 +954,7 @@ class MesaUrsinaApp:
         self.fps_ema: float = 60.0
         self.show_hud: bool = True
         self.show_help: bool = False
-        self.show_fast_travel: bool = False
         self.show_exit_confirm: bool = False
-        self._ft_keys: list[str] = list(FAST_TRAVEL_SPOTS.keys())
-        self._ft_selected: int = 0
         self.overworld_map_mode: str = "off"  # "off" | "minimap" | "full" | "clock"
         self.toast_until: float = 0.0
         self.repo_dir: Path = Path(__file__).resolve().parent
@@ -2043,12 +2039,6 @@ class MesaUrsinaApp:
         self._ko_built: bool = False
         self.ko_detail_text: Text | None = None
 
-        # [U] Fast-Travel destination picker overlay (built lazily on first [U])
-        self.fast_travel_root = Entity(parent=camera.ui, enabled=False)
-        self._fast_travel_built: bool = False
-        self._ft_row_bgs: list[Entity] = []
-        self._ft_row_txts: list[Text] = []
-
         # [Esc] Exit Confirmation overlay (built lazily on first Esc exit prompt)
         self.exit_confirm_root = Entity(parent=camera.ui, enabled=False)
         self._exit_confirm_built: bool = False
@@ -2103,58 +2093,6 @@ class MesaUrsinaApp:
             )
         assert self.ko_detail_text is not None
         return self.ko_detail_text
-
-    def _ensure_fast_travel_ui(self) -> None:
-        if self._fast_travel_built:
-            return
-        self._fast_travel_built = True
-        _ui_layer(Entity(parent=self.fast_travel_root, model="quad", collider="box", position=(0, 0.0, -0.20), scale=(2.2, 1.2), color=color.rgba32(6, 8, 14, 148)), 158)
-        _ui_layer(Entity(parent=self.fast_travel_root, model="quad", position=(0, 0.0, -0.22), scale=(0.94, 0.72), color=color.rgba32(14, 18, 30, 250)), 160)
-        _ui_layer(
-            Text(
-                parent=self.fast_travel_root,
-                text="FAST TRAVEL — SELECT DESTINATION",
-                origin=(0, 0),
-                position=(0.0, 0.305, -0.26),
-                scale=0.92,
-                color=color.rgb32(252, 220, 126),
-                use_tags=False,
-            ),
-            165,
-        )
-        for idx, bkey in enumerate(self._ft_keys):
-            spot = FAST_TRAVEL_SPOTS[bkey]
-            col = idx % 2
-            row = idx // 2
-            bx = -0.215 if col == 0 else 0.215
-            by = 0.220 - row * 0.082
-            bg = _ui_layer(
-                Entity(
-                    parent=self.fast_travel_root,
-                    model="quad",
-                    collider="box",
-                    position=(bx, by, -0.25),
-                    scale=(0.39, 0.064),
-                    color=color.rgba32(26, 34, 52, 240),
-                    on_click=(lambda k=bkey: self._select_fast_travel(k)),
-                ),
-                162,
-            )
-            txt = _ui_layer(
-                Text(
-                    parent=self.fast_travel_root,
-                    text=spot.label,
-                    origin=(0, 0),
-                    position=(bx, by, -0.26),
-                    scale=0.78,
-                    color=color.rgb32(226, 234, 246),
-                    use_tags=False,
-                ),
-                165,
-            )
-            self._ft_row_bgs.append(bg)
-            self._ft_row_txts.append(txt)
-        self._refresh_fast_travel_ui()
 
     def _ensure_exit_confirm_ui(self) -> None:
         """Build the quit-confirmation dialog the first time it is needed."""
@@ -2281,21 +2219,9 @@ class MesaUrsinaApp:
         self.persist(flush=True)
         application.quit()
 
-    def _refresh_fast_travel_ui(self) -> None:
-        for idx, (bg, txt) in enumerate(zip(self._ft_row_bgs, self._ft_row_txts)):
-            if idx == self._ft_selected:
-                bg.color = color.rgba32(58, 92, 134, 246)
-                txt.color = color.rgb32(255, 232, 132)
-            else:
-                bg.color = color.rgba32(26, 34, 52, 236)
-                txt.color = color.rgb32(220, 228, 240)
-
     def toggle_inventory(self) -> None:
         if self.catch_book.is_open or self.full_map.is_open or self.cooking_ui.is_open:
             return
-        if self.show_fast_travel:
-            self.show_fast_travel = False
-            self.fast_travel_root.enabled = False
         if self.show_help:
             self.show_help = False
             self.help_root.enabled = False
@@ -2390,29 +2316,6 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb" and self.active_dungeon_theme == "crownwatch_catacombs":
             return "Too deep beneath the castle — the stone of the dead swallows every road home!"
         return None
-
-    def toggle_fast_travel(self) -> None:
-        if not self.show_fast_travel:
-            reason = self.fast_travel_blocked_reason()
-            if reason is not None:
-                self.set_toast(reason, 3.4)
-                return
-        self.show_fast_travel = not self.show_fast_travel
-        if self.show_fast_travel:
-            self._ensure_fast_travel_ui()
-        self.fast_travel_root.enabled = self.show_fast_travel
-        if self.show_fast_travel:
-            self.show_help = False
-            self.help_root.enabled = False
-            cur_b = dominant_biome(self.player.x, self.player.z)
-            if cur_b in self._ft_keys:
-                self._ft_selected = self._ft_keys.index(cur_b)
-            self._refresh_fast_travel_ui()
-
-    def _select_fast_travel(self, biome_key: str) -> None:
-        self.show_fast_travel = False
-        self.fast_travel_root.enabled = False
-        self.fast_travel(biome_key)
 
     def _restore_hud_positions(self) -> None:
         """Apply any saved draggable HUD pane coordinates from the player profile."""
@@ -4590,7 +4493,6 @@ class MesaUrsinaApp:
         if (
             self.combat.is_ko
             or self.show_help
-            or self.show_fast_travel
             or self.show_exit_confirm
             or self.mmo_vis.is_chat_input_active
             or self.modals.blocks_movement()
@@ -7272,28 +7174,32 @@ class MesaUrsinaApp:
     def _close_all_windows(self) -> None:
         """Close every open window (modals, Catch Book, pack, mercenary bag); nothing reopens afterwards."""
         self._history_pre_inv_open = False  # so closing the Chronicle doesn't bring the pack back
+        if self.full_map.is_open:
+            self.toggle_full_map()
         self.modals.close_all()
         if self.inventory_ui.is_open:
             self.inventory_ui.close()
         if self.mercenary_inv_ui.visible:
             self.mercenary_inv_ui.hide()
 
-    def travel_to_outpost(self, site_id: str) -> None:
+    def travel_to_outpost(self, site_id: str) -> str | None:
         """Click-on-map waypoint travel to an established Frontier Outpost, or to the player's own fort under attack."""
         from core.frontier_outposts_site import OUTPOST_SITE_BY_ID, local_to_world
 
         reason = self.fast_travel_blocked_reason()
         if reason is not None:
-            self.set_toast(reason, 3.4)
-            return
+            if not self.full_map.is_open:
+                self.set_toast(reason, 3.4)
+            return reason
         fo = self.profile.emergence.frontier_outposts
         ok, why = fo.can_travel_to(site_id)
         if not ok:
-            self.set_toast(why, 3.4)
-            return
+            if not self.full_map.is_open:
+                self.set_toast(why, 3.4)
+            return why
         site = OUTPOST_SITE_BY_ID.get(site_id)
         if site is None:
-            return
+            return None
         self._close_all_windows()
         self.fishing.cancel()
         self.mining.cancel()
@@ -7316,13 +7222,12 @@ class MesaUrsinaApp:
         else:
             self.set_toast(f"Traveled to {site.name}!", 3.2)
 
-    def fast_travel(self, biome_key: str) -> None:
+    def fast_travel(self, biome_key: str) -> str | None:
         reason = self.fast_travel_blocked_reason()
         if reason is not None:
-            self.show_fast_travel = False
-            self.fast_travel_root.enabled = False
-            self.set_toast(reason, 3.4)
-            return
+            if not self.full_map.is_open:
+                self.set_toast(reason, 3.4)
+            return reason
         self._close_all_windows()
         self.fishing.cancel()
         self.mining.cancel()
@@ -7505,6 +7410,7 @@ class MesaUrsinaApp:
                     mz,
                     mfacing,
                     on_travel_outpost=self.travel_to_outpost,
+                    on_travel_biome=self.fast_travel,
                     location_label=loc_label,
                 )
 
@@ -7529,9 +7435,6 @@ class MesaUrsinaApp:
             # The book is full-screen: close the pack / mercenary bag / modals and hide the camera.ui buff strips
             # (their `update` is skipped while the book is open, so they would otherwise bleed through).
             self._close_all_windows()
-            if self.show_fast_travel:
-                self.show_fast_travel = False
-                self.fast_travel_root.enabled = False
             self.buff_bar_ui.root.enabled = False
             self.summon_buff_bars_ui.update((), show_hud=False, anchor_x=0.0, anchor_y=0.0)
             if self._pet_vis is not None:
@@ -9559,8 +9462,8 @@ class MesaUrsinaApp:
             return True
 
         if key == "tab":
-            # Confirm dialogs returned above; the help overlay and fast-travel list cover any window behind them.
-            if not self.show_help and not self.show_fast_travel:
+            # Confirm dialogs returned above; the help overlay covers any window behind it.
+            if not self.show_help:
                 self.tab_focus.cycle()
             return True
         return False
@@ -9728,11 +9631,8 @@ class MesaUrsinaApp:
         return False
 
     def _input_screens(self, key) -> bool:
-        """Escape, fast travel, Catch Book, map, help and window toggles. True when consumed."""
+        """Escape, Catch Book, map, help and window toggles. True when consumed."""
         if key == "escape":
-            if self.show_fast_travel:
-                self.toggle_fast_travel()
-                return True
             if self.catch_book.is_open:
                 self.toggle_catch_book()
                 return True
@@ -9754,27 +9654,6 @@ class MesaUrsinaApp:
                 self.set_toast("Chat: Compact", 1.4)
                 return True
             self.open_exit_confirm()
-            return True
-
-        if key == "u":
-            self.toggle_fast_travel()
-            return True
-
-        if self.show_fast_travel:
-            if key in ("up arrow", "w"):
-                self._ft_selected = (self._ft_selected - 2) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("down arrow", "s"):
-                self._ft_selected = (self._ft_selected + 2) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("left arrow", "a"):
-                self._ft_selected = (self._ft_selected - 1) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("right arrow", "d"):
-                self._ft_selected = (self._ft_selected + 1) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("enter", "return", "space"):
-                self._select_fast_travel(self._ft_keys[self._ft_selected])
             return True
 
         if key == "c":
@@ -9820,7 +9699,9 @@ class MesaUrsinaApp:
             return True
 
         if self.full_map.is_open:
-            if key == "p":
+            if key == "left mouse down":
+                self.full_map.handle_click()
+            elif key == "p":
                 out_p = self.save_screenshot()
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return True
@@ -10048,7 +9929,6 @@ class MesaUrsinaApp:
             self.is_profession_busy
             or self.show_help
             or self.modals.blocks_hint()
-            or self.show_fast_travel
             or self.show_exit_confirm
             or self.is_indoor_safe_zone
         ):
@@ -10270,7 +10150,6 @@ class MesaUrsinaApp:
         """Movement, professions and combat, frozen while a blocking screen is up."""
         if (
             not self.show_help
-            and not self.show_fast_travel
             and not self.show_exit_confirm
             and not self.combat.is_ko
             and not self.modals.blocks_movement()
