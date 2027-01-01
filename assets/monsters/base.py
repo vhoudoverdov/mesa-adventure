@@ -2226,6 +2226,7 @@ def sync_player_allies_to_zone(
             or not m.alive
             or m.removed
             or not m.is_player_ally
+            or getattr(m, "is_stationary_summon", False)
             or m.id in seen_ids
         ):
             return

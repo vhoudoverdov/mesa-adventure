@@ -81,6 +81,8 @@ def is_status_immune(monster, kind: str) -> bool:
         return True
     if kind in ("sleep", "dread", "charm") and bool(monster.never_engages):
         return True
+    if kind in ("poison", "sleep", "dread") and bool(getattr(monster, "is_totem", False)):
+        return True
     if kind in (monster.song_immunities or ()):
         return True
     return False
@@ -98,6 +100,8 @@ def charm_block_reason(monster) -> str:
         return "is too mighty to charm"
     if bool(monster.is_mercenary):
         return "has a will of its own"
+    if bool(getattr(monster, "is_totem", False)):
+        return "is a mindless wooden totem"
     if str(monster.family).lower() == "critter":
         return "is too small to be worth charming"
     return ""

@@ -193,6 +193,7 @@ _SPECIES_DATA: dict[str, tuple[Element, int, str, int, str, str]] = {
     "ogre": (Element.EARTH, 6, "rare", 430, "Ogre", "Craglands"),
     "ogre_mage": (Element.ARCANE, 7, "rare", 840, "Ogre Mage", "Craglands"),
     "petrified_golem": (Element.EARTH, 7, "rare", 920, "Petr. Golem", "Stone Crypts"),
+    "flame_totem": (Element.FIRE, 6, "rare", 840, "Flame Totem", "Archwizard Summon"),
     "congregation": (Element.HOLY, 8, "rare", 1550, "Congregation", "Deep Catacombs"),
     # Humanoid / Construct Bosses
     "anvil_warden": (Element.FIRE, 8, "mythic", 2650, "Anvil Warden", "Forge Boss"),

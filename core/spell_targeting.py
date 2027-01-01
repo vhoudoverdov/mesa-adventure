@@ -13,6 +13,15 @@ from dataclasses import dataclass
 
 
 @dataclass(slots=True)
+class GroundTarget:
+    """World-space ground point clicked for ground-targeted spells (e.g. Totems)."""
+
+    x: float
+    y: float
+    z: float
+
+
+@dataclass(slots=True)
 class PendingSpellTarget:
     """State representing a beneficial spell awaiting the player's target click."""
 
@@ -228,6 +237,19 @@ def is_valid_staff_spell_target(
         if target == "player":
             return True, ""
         return False, f"{spell.name} can only be cast on yourself."
+
+    # 1b. Ground-targeted spells (e.g. Archwizard's Totem: Flame)
+    if tgt_type == "ground":
+        if not isinstance(target, GroundTarget):
+            return False, f"{spell.name} must be aimed at open space on the ground."
+        limit = float(max_range) if max_range is not None else float(getattr(spell, "cast_range", 10.0) or 10.0)
+        return _check_range_and_facing(
+            float(target.x),
+            float(target.z),
+            limit,
+            require_facing=False,
+            label="Ground spot",
+        )
 
     # 2. Party-wide ally buffs (Archmage's Haste, Archmage's Enrage)
     if tgt_type == "all_allies":

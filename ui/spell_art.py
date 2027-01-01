@@ -61,6 +61,7 @@ SPELL_ICON_ART: dict[str, str] = {
     "adept_summon_gargoyle": "gargoyle",
     "archmage_summon_fiend": "fiend",
     "archmage_summon_stone_golem": "golem",
+    "archmage_totem_flame": "flame_totem",
     "adept_fiddle": "lockpick",
     "archmage_stop": "time_stop",
     "adept_bone_stir": "skeleton",

@@ -551,6 +551,46 @@ def _smooth_terrace(raw, step: float):
     return (fl + t * t * (3.0 - 2.0 * t)) * step
 
 
+def _stylized_hill(
+    lx,
+    lz,
+    cx: float,
+    cz: float,
+    height: float,
+    rx: float,
+    rz: float | None = None,
+    *,
+    angle_deg: float = 0.0,
+    power: float = 2.2,
+):
+    """Stylized OSRS-inspired rounded hill or walkable mountain dome.
+
+    `power > 2.0` broadens the walkable hilltop slightly while giving the flanks a crisp,
+    cliff-catching silhouette. Works on both scalars and NumPy arrays.
+    """
+    rz_val = rx if rz is None else rz
+    dx = lx - cx
+    dz = lz - cz
+    if angle_deg:
+        rad = math.radians(angle_deg)
+        c, s = math.cos(rad), math.sin(rad)
+        u = dx * c + dz * s
+        v = -dx * s + dz * c
+    else:
+        u, v = dx, dz
+    r2 = (u / rx) ** 2 + (v / rz_val) ** 2
+    if power == 2.0:
+        return height * np.exp(-r2)
+    return height * np.exp(-np.power(r2, 0.5 * power))
+
+
+def _clearing_mask(lx, lz, cx: float, cz: float, inner_r: float, outer_r: float):
+    """0 inside `inner_r` of `(cx, cz)`, smoothly rising to 1 at `outer_r`, to keep structures/forts level."""
+    d = np.hypot(lx - cx, lz - cz)
+    t = np.clip((d - inner_r) / max(0.5, outer_r - inner_r), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 def _mesa_height(x, z):
     # Meandering canyon river flowing north through Mesa toward Emerald Valley
     river_cx = -1.2 - 2.3 * np.sin(z * 0.19) - 0.06 * np.clip(z, 0.0, 80.0)
@@ -574,10 +614,21 @@ def _valley_height(x, z):
     river = -1.05 * np.exp(-((dist / 1.95) ** 2.2))
     # Damp hills inside the river channel so dry grass land-bridges never chop the river
     chan_mask = 1.0 - np.exp(-((dist / 2.75) ** 2.4))
-    hills = (
-        0.95 * np.sin(lx * 0.18 + 0.3) * np.cos(lz * 0.16)
-        + 0.45 * np.sin(lx * 0.40 + 1.1) * np.sin(-lz * 0.34 - 0.5)
-    ) * chan_mask
+    # Keep Pinewood Cabin & glade campfire on a gentle clearing
+    cabin_mask = _clearing_mask(lx, lz, -5.4, -0.5, 4.0, 9.0)
+    swells = (
+        1.15 * np.sin(lx * 0.16 + 0.3) * np.cos(lz * 0.15)
+        + 0.52 * np.sin(lx * 0.34 + 1.1) * np.sin(-lz * 0.30 - 0.5)
+    )
+    knolls = (
+        _stylized_hill(lx, lz, -22.0, 8.0, 3.6, 11.0, 9.5, angle_deg=18.0, power=2.3)
+        + _stylized_hill(lx, lz, -19.0, -18.0, 3.2, 10.5, 9.0, angle_deg=-15.0, power=2.2)
+        + _stylized_hill(lx, lz, 16.0, -4.0, 4.1, 10.5, 12.0, angle_deg=12.0, power=2.3)
+        + _stylized_hill(lx, lz, 24.0, -22.0, 3.4, 11.5, 9.5, angle_deg=-22.0, power=2.2)
+        + _stylized_hill(lx, lz, -28.0, 26.0, 4.4, 13.0, 10.0, angle_deg=25.0, power=2.3)
+        + _stylized_hill(lx, lz, 26.0, 22.0, 3.8, 11.0, 10.5, angle_deg=-10.0, power=2.2)
+    ) * cabin_mask
+    hills = (swells + knolls) * chan_mask
     north_ridge = np.maximum(0.0, (lz - 12.0) * 0.26) * (0.65 + 0.55 * np.sin(lx * 0.22) ** 2)
     h = hills + river + north_ridge + 0.30
     # Prevent stray puddles in dry Valley woods far from the river channel
@@ -589,11 +640,27 @@ def _alpine_height(x, z):
     ax, az = ALPINE_CENTER
     lx = x - ax
     lz = z - az
-    # Frozen glacial basin centered near (80.5, 52.5) -> local (-1.5, -1.5)
+    # Frozen glacial basin centered near local (-1.5, -1.5)
     lake_d2 = ((lx + 1.5) / 4.8) ** 2 + ((lz + 1.5) / 4.2) ** 2
     lake = -1.78 * np.exp(-lake_d2)
+    # Keep glacial lake, dock, Frostglow Shrine, Halvar's cabin, and Star Sanctum terrace unobstructed
+    clear_mask = (
+        _clearing_mask(lx, lz, -1.5, -1.5, 6.2, 12.5)
+        * _clearing_mask(lx, lz, -11.2, -4.2, 4.5, 10.0)
+        * _clearing_mask(lx, lz, 3.2, 4.5, 3.2, 7.5)
+        * _clearing_mask(lx, lz, 26.0, 24.0, 6.5, 14.0)
+    )
+    mounts = (
+        _stylized_hill(lx, lz, -24.0, -14.0, 5.8, 11.5, 10.0, angle_deg=20.0, power=2.3)
+        + _stylized_hill(lx, lz, -32.0, 14.0, 6.6, 11.5, 12.5, angle_deg=-18.0, power=2.3)
+        + _stylized_hill(lx, lz, -4.0, 26.0, 6.2, 12.0, 10.0, angle_deg=12.0, power=2.4)
+        + _stylized_hill(lx, lz, 6.0, -22.0, 4.8, 11.0, 9.5, angle_deg=-25.0, power=2.3)
+        + _stylized_hill(lx, lz, 26.0, -6.0, 6.4, 11.5, 12.5, angle_deg=15.0, power=2.3)
+        + _stylized_hill(lx, lz, 14.0, 8.0, 4.2, 8.5, 8.0, angle_deg=30.0, power=2.3)
+    ) * clear_mask
     peaks = (
-        0.85 * np.sin(lx * 0.19 - 0.4) * np.cos(lz * 0.18 - 0.5)
+        (0.85 + 0.20 * clear_mask) * np.sin(lx * 0.19 - 0.4) * np.cos(lz * 0.18 - 0.5)
+        + mounts
         + np.maximum(0.0, (lx - 5.0) * 0.24)
         + np.maximum(0.0, (lz - 5.0) * 0.22)
     )
@@ -602,7 +669,7 @@ def _alpine_height(x, z):
 
 
 def _taiga_height(x, z):
-    """Gentle snow-covered boreal forest hills with a winding chilly creek extending South from Alpine Peaks."""
+    """Snow-dusted boreal forest hills & walkable highland bluffs with a winding chilly creek."""
     tx, tz = TAIGA_CENTER
     lx = x - tx
     lz = z - tz
@@ -610,10 +677,22 @@ def _taiga_height(x, z):
     dist = np.abs(lx - creek_cx)
     creek = -1.18 * np.exp(-((dist / 1.85) ** 2.3))
     chan_mask = 1.0 - np.exp(-((dist / 2.65) ** 2.4))
-    hills = (
-        0.72 * np.sin(lx * 0.14 - 0.5) * np.cos(lz * 0.15 + 0.3)
-        + 0.34 * np.cos(lx * 0.31 + 0.8) * np.sin(lz * 0.28 - 0.4)
-    ) * chan_mask
+    # Keep Kask Trapper's Lodge and Frostpine Watch (`taiga_ridge` at local +58, +2) level
+    fort_mask = _clearing_mask(lx, lz, 58.0, 2.0, 15.0, 27.0)
+    clear_mask = _clearing_mask(lx, lz, -7.5, -5.5, 4.5, 10.0) * fort_mask
+    swells = (
+        1.05 * np.sin(lx * 0.13 - 0.5) * np.cos(lz * 0.14 + 0.3)
+        + 0.48 * np.cos(lx * 0.27 + 0.8) * np.sin(lz * 0.25 - 0.4)
+    ) * fort_mask
+    bluffs = (
+        _stylized_hill(lx, lz, -24.0, 10.0, 4.4, 11.5, 10.5, angle_deg=18.0, power=2.3)
+        + _stylized_hill(lx, lz, -22.0, -22.0, 4.2, 12.0, 10.0, angle_deg=-20.0, power=2.3)
+        + _stylized_hill(lx, lz, 18.0, 6.0, 4.6, 10.5, 11.5, angle_deg=-12.0, power=2.3)
+        + _stylized_hill(lx, lz, 20.0, -20.0, 4.0, 11.0, 10.0, angle_deg=24.0, power=2.2)
+        + _stylized_hill(lx, lz, 24.0, 28.0, 5.2, 12.5, 11.0, angle_deg=10.0, power=2.3)
+        + _stylized_hill(lx, lz, -16.0, 32.0, 4.5, 11.0, 9.5, angle_deg=-15.0, power=2.2)
+    ) * clear_mask
+    hills = (swells + bluffs) * chan_mask
     # Gentle northward rise toward Alpine Peaks
     alpine_slope = np.maximum(0.0, (lz - 14.0) * 0.08)
     h = hills + creek + alpine_slope + 0.42
@@ -636,19 +715,32 @@ def _prairie_height(x, z):
 
 
 def _dwarven_height(x, z):
-    """Rugged granite mountain range SW of Red-Rock Mesa with stepped mining terraces and outer crags."""
+    """Rugged granite mountain range SW of Red-Rock Mesa with walkable terraced peaks & mining spurs."""
     dx, dz = DWARVEN_CENTER
     lx = x - dx
     lz = z - dz
     r = np.hypot(lx, lz)
-    # Walkable terraced mining basin in the core, rising into craggy mountain ridges around the outer rim
-    basin_flatten = 1.0 - 0.72 * np.exp(-((r / 20.0) ** 2))
+    # Cozy terraced mining hollow around the Minehead (-8.5, -3.5) and Deepforge (+9, +4),
+    # framed closely by walkable granite mountain domes & spurs
+    basin_flatten = 1.0 - 0.68 * np.exp(-((r / 12.5) ** 2))
+    clear_mask = (
+        _clearing_mask(lx, lz, -8.5, -3.5, 5.0, 11.0)
+        * _clearing_mask(lx, lz, 9.0, 4.0, 4.5, 10.0)
+    )
     ridges = (
-        1.15 * np.sin(lx * 0.11 + 0.5) * np.cos(lz * 0.10 - 0.3)
-        + 0.62 * np.cos(lx * 0.23 - 0.9) * np.sin(lz * 0.21 + 0.7)
+        1.25 * np.sin(lx * 0.11 + 0.5) * np.cos(lz * 0.10 - 0.3)
+        + 0.68 * np.cos(lx * 0.22 - 0.9) * np.sin(lz * 0.20 + 0.7)
     ) * basin_flatten
+    mounts = (
+        _stylized_hill(lx, lz, -2.0, 24.0, 6.4, 12.0, 10.5, angle_deg=15.0, power=2.4)
+        + _stylized_hill(lx, lz, -26.0, 6.0, 6.8, 11.5, 12.5, angle_deg=-20.0, power=2.4)
+        + _stylized_hill(lx, lz, 24.0, -8.0, 5.6, 11.0, 11.5, angle_deg=22.0, power=2.3)
+        + _stylized_hill(lx, lz, 14.0, -26.0, 5.4, 11.0, 10.0, angle_deg=-14.0, power=2.3)
+        + _stylized_hill(lx, lz, -12.0, -24.0, 4.6, 9.5, 9.5, angle_deg=10.0, power=2.3)
+        + _stylized_hill(lx, lz, 24.0, 20.0, 5.8, 11.5, 10.5, angle_deg=-25.0, power=2.3)
+    ) * clear_mask
     outer_crags = np.maximum(0.0, (r - 28.0) * 0.14) * (0.65 + 0.45 * np.sin(lx * 0.14 + lz * 0.12) ** 2)
-    raw = ridges + outer_crags + 0.78
+    raw = ridges + mounts + outer_crags + 0.78
     return _smooth_terrace(raw, 0.44)
 
 
@@ -730,33 +822,60 @@ def _hollow_height(x, z):
 
 
 def _caldera_height(x, z):
-    """Obsidian Caldera: stepped volcanic basalt terraces with a dramatic outer crater rim."""
+    """Obsidian Caldera: stepped volcanic basalt buttes, walkable cinder mounds, and outer crater rim."""
     cx, cz = CALDERA_CENTER
     lx = x - cx
     lz = z - cz
     r = np.hypot(lx, lz)
+    # Keep Shattered Keep (+14, -12) and the Emberforge (-4, -4) sitting cleanly on level basalt shelves
+    clear_mask = (
+        _clearing_mask(lx, lz, 14.0, -12.0, 8.5, 15.0)
+        * _clearing_mask(lx, lz, -4.0, -4.0, 4.0, 9.0)
+    )
     rim = np.maximum(0.0, (r - 22.0) * 0.18) * (0.72 + 0.38 * np.cos(lx * 0.16 - lz * 0.14) ** 2)
     basalt = (
-        0.78 * np.sin(lx * 0.14 + 0.7) * np.cos(lz * 0.14 - 0.4)
-        + 0.34 * np.cos(lx * 0.29 - 0.3) * np.sin(lz * 0.27 + 0.5)
+        1.10 * np.sin(lx * 0.13 + 0.7) * np.cos(lz * 0.13 - 0.4)
+        + 0.52 * np.cos(lx * 0.27 - 0.3) * np.sin(lz * 0.25 + 0.5)
     )
-    raw = basalt + rim + 0.82
+    buttes = (
+        _stylized_hill(lx, lz, -20.0, 4.0, 6.0, 10.5, 11.0, angle_deg=18.0, power=2.5)
+        + _stylized_hill(lx, lz, -4.0, 20.0, 5.8, 11.0, 10.0, angle_deg=-16.0, power=2.4)
+        + _stylized_hill(lx, lz, 22.0, 14.0, 5.4, 11.5, 9.5, angle_deg=26.0, power=2.4)
+        + _stylized_hill(lx, lz, -16.0, -20.0, 5.6, 10.5, 11.0, angle_deg=-22.0, power=2.5)
+        + _stylized_hill(lx, lz, 0.0, -18.0, 3.8, 8.0, 7.5, angle_deg=12.0, power=2.3)
+    ) * clear_mask
+    raw = basalt + buttes + rim + 0.82
     return _smooth_terrace(raw, 0.46)
 
 
 def _dark_forest_height(x, z):
-    """Dark Forest: cozy rolling medieval woodland hills & soft raised hideout knolls."""
+    """Dark Forest: cozy rolling medieval woodland hills, mossy ridges & raised hideout knolls."""
     fx, fz = DARK_FOREST_CENTER
     lx = x - fx
     lz = z - fz
-    hills = (
-        0.58 * np.sin(lx * 0.08 + 0.4) * np.cos(lz * 0.11 - 0.3)
-        + 0.30 * np.cos(lx * 0.17 - lz * 0.13)
-        + 0.42
+    # Keep Hideout (-46, 2), Royal Wagon Camp (+42, -4), Forsaken Chapel (-72, -12),
+    # and Briarwatch Gate (`fen_causeway` at local -94, -20) clear and level
+    clear_mask = (
+        _clearing_mask(lx, lz, -46.0, 2.0, 5.0, 10.5)
+        * _clearing_mask(lx, lz, 42.0, -4.0, 5.5, 11.0)
+        * _clearing_mask(lx, lz, -72.0, -12.0, 6.5, 13.0)
+        * _clearing_mask(lx, lz, -94.0, -20.0, 15.0, 27.0)
     )
-    # Gentle raised clearing around the Great Hollow Tree Fortress
-    knoll = 0.45 * np.exp(-((lx / 14.0) ** 2 + (lz / 11.0) ** 2))
-    return np.maximum(hills + knoll, WATER_LEVEL_VALLEY + 0.10)
+    swells = (
+        0.95 * np.sin(lx * 0.085 + 0.4) * np.cos(lz * 0.11 - 0.3)
+        + 0.46 * np.cos(lx * 0.17 - lz * 0.13)
+    ) * _clearing_mask(lx, lz, -94.0, -20.0, 11.0, 22.0) + 0.52
+    woodland_hills = (
+        _stylized_hill(lx, lz, -24.0, -8.0, 3.6, 11.0, 9.5, angle_deg=15.0, power=2.3)
+        + _stylized_hill(lx, lz, -28.0, 16.0, 4.0, 12.5, 9.5, angle_deg=-18.0, power=2.3)
+        + _stylized_hill(lx, lz, -68.0, 12.0, 4.2, 12.0, 9.5, angle_deg=12.0, power=2.3)
+        + _stylized_hill(lx, lz, 22.0, 10.0, 3.8, 11.5, 9.5, angle_deg=-14.0, power=2.3)
+        + _stylized_hill(lx, lz, 24.0, -14.0, 3.4, 10.5, 9.0, angle_deg=20.0, power=2.2)
+        + _stylized_hill(lx, lz, 60.0, 8.0, 3.6, 11.5, 9.5, angle_deg=-10.0, power=2.2)
+    ) * clear_mask
+    # Prominent, flat-topped cozy hilltop perch for the Great Hollow Tree Fortress
+    knoll = _stylized_hill(lx, lz, 0.0, 0.0, 1.35, 14.0, 11.5, power=2.6)
+    return np.maximum(swells + woodland_hills + knoll, WATER_LEVEL_VALLEY + 0.10)
 
 
 def _crownwatch_height(x, z):
@@ -1640,9 +1759,9 @@ class WorldData:
         self.add_box_collider(fx - 13.55, fz + 6.10, 0.28, 1.65, 0.0)  # west canvas wall
         self.add_box_collider(fx - 9.45, fz + 6.10, 0.28, 1.65, 0.0)   # east canvas wall
         self.colliders.append(CircleCollider(fx - 11.5, fz + 6.15, 0.58))  # crystal-ball table
-        # Timber guide-rope fences lining the eastern & western faire approaches (posts + rope runs)
+        # Timber guide-rope fences lining the western faire approach (posts + rope runs)
         for side_z in (-2.5, 2.5):
-            for x0, x1 in ((-22.0, -15.0), (15.0, 22.0)):
+            for x0, x1 in ((-29.0, -15.0),):
                 self.add_box_collider(fx + 0.5 * (x0 + x1), fz + side_z, 0.5 * (x1 - x0) + 0.1, 0.1, 0.0)
         for bx_o, bz_o in ((-15.5, -3.1), (-15.5, 3.1), (15.5, -3.1), (15.5, 3.1), (-4.8, 3.4), (4.8, 3.4)):
             self.colliders.append(CircleCollider(fx + bx_o, fz + bz_o, 0.22))  # Heraldic banner poles

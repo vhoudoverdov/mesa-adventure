@@ -8228,15 +8228,16 @@ class WorldScene:
         # 1. The faire trade road (from just east of the Faire to Dark Forest) and its central plaza are
         # painted by the terrain shader (`FAIRE_ROAD_STYLE`), so they need no geometry here.
 
-        # Low timber posts & guide ropes lining the eastern and western faire approaches
+        # Low timber posts & guide ropes lining the western faire approach
         for side_z in (-2.5, 2.5):
-            for px_off in (-22.0, -18.5, -15.0, 15.0, 18.5, 22.0):
+            for px_off in (-29.0, -25.5, -22.0, -18.5, -15.0):
                 px = fx + px_off
                 pz = fz + side_z
                 py = _h(px, pz)
                 self._box((px, py + 0.48, pz), (0.14, 0.96, 0.14), timber)
-                if px_off in (-22.0, -18.5, 15.0, 18.5):
-                    self._box((px + 1.75, py + 0.70, pz), (3.5, 0.07, 0.07), canvas_tan)
+                if px_off in (-29.0, -25.5, -22.0, -18.5):
+                    py_next = _h(px + 3.5, pz)
+                    self._box((px + 1.75, 0.5 * (py + py_next) + 0.70, pz), (3.5, 0.07, 0.07), canvas_tan)
 
         # Tall heraldic banner poles welcoming travelers from both directions
         for bx, bz, bcol in (

@@ -21,10 +21,9 @@ Cluster = tuple[float, float, tuple[Box, ...]]
 _NO_ROT = (0.0, 0.0, 0.0)
 
 GARLAND_SPAN = 5.0
-# (x, z, rotation_y) of the garlands: Crownwatch square, the Grand Merchant Faire, and the road past the Pinecrest Inn.
+# (x, z, rotation_y) of the garlands: the Grand Merchant Faire and the road past the Pinecrest Inn.
 GARLAND_SITES: tuple[tuple[float, float, float], ...] = (
-    (125.5, 194.5, 90.0), (131.5, 190.0, 0.0), (131.5, 199.0, 0.0), (121.0, 188.5, 0.0),
-    (61.5, 194.5, 0.0), (69.0, 194.5, 0.0), (55.5, 199.0, 90.0), (66.0, 202.0, 90.0),
+    (61.5, 190.6, 0.0), (67.5, 190.6, 0.0),
     (-15.8, 129.5, 0.0), (11.2, 128.0, 0.0),
 )
 

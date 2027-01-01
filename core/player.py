@@ -216,9 +216,6 @@ class ExplorerController:
         self._armor_overlay_parts: list[Entity] = []
         self._equipped_armor_key: str | None = None
 
-        # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
-        part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
-
         # Inner neck connecting torso to head (enclosed by coral bandana when bareheaded; prevents floating head under helmets)
         part((0.0, 1.12, 0.0), (0.24, 0.20, 0.24), (234, 194, 160))
 
