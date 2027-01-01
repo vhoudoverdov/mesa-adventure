@@ -694,6 +694,23 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
                 game.update()
 
+            # [H] opens the Realm Almanac & Homestead Tracker (not the Help overlay); [?] toggles Help.
+            self.assertFalse(game.almanac_ui.is_open)
+            self.assertFalse(game.show_help)
+            game.handle_input("h")
+            self.assertTrue(game.almanac_ui.is_open)
+            self.assertFalse(game.show_help)
+            first_tab = game.almanac_ui.tab
+            game.handle_input("tab")
+            self.assertNotEqual(game.almanac_ui.tab, first_tab)
+            game.handle_input("h")
+            self.assertFalse(game.almanac_ui.is_open)
+            game.handle_input("?")
+            self.assertTrue(game.show_help)
+            self.assertFalse(game.almanac_ui.is_open)
+            game.handle_input("?")
+            self.assertFalse(game.show_help)
+
 
 def load_tests(
     loader: unittest.TestLoader,
