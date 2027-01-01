@@ -24,6 +24,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world import farshore_data as farshore
 from world.farshore_props import populate_farshore
+from world.transitional_props import populate_transitional_sub_biomes
 from world.cemetery_data import cemetery_blend
 from world.cemetery_props import CemeteryGateVisual, build_cemetery
 
@@ -467,6 +468,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "flats_props.py",
     "hearthwind_props.py",
     "jungle_props.py",
+    "transitional_props.py",
 )
 
 
@@ -2319,6 +2321,7 @@ class WorldScene:
         self._props_coast(rng)
         self._props_hollow(rng)
         self._props_caldera(rng)
+        populate_transitional_sub_biomes(self)
         populate_farshore(self)
 
     def _props_mesa(self):
