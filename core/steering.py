@@ -16,6 +16,7 @@ Design invariants (keep when editing):
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 import math
 
@@ -78,6 +79,53 @@ def _ground(world, x: float, z: float, y: float) -> tuple[float, bool]:
     if hasattr(type(world), "sample_ground_3d"):
         return world.sample_ground_3d(x, z, y)
     return world.sample_ground(x, z)
+
+
+ResolveFn = Callable[[float, float, float], "tuple[float, float]"]      # (x, z, radius) -> pushed-out (x, z)
+_PROBE_RADIUS = 0.12
+
+
+def resolver(world, y: float | None = None) -> ResolveFn:
+    """Collision push-out of `world` as a plain `(x, z, radius)` function; pass `y` to pick the floor in multi-storey zones."""
+    if y is not None and hasattr(type(world), "resolve_collisions_3d"):
+        return lambda x, z, r: world.resolve_collisions_3d(x, z, y, player_radius=r)
+    return lambda x, z, r: world.resolve_collisions(x, z, player_radius=r)
+
+
+def clear_walk(resolve: ResolveFn, x0: float, z0: float, x1: float, z1: float, step: float = 0.12) -> bool:
+    """True when nothing solid stands on the straight line between two points (endpoints included)."""
+    n = max(1, math.ceil(math.hypot(x1 - x0, z1 - z0) / step))
+    for i in range(n + 1):
+        x, z = x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n
+        rx, rz = resolve(x, z, _PROBE_RADIUS)
+        if math.hypot(rx - x, rz - z) > 0.02:
+            return False
+    return True
+
+
+def place_beside(
+    resolve: ResolveFn, lx: float, lz: float, spots: Iterable[tuple[float, float]], radius: float,
+    taken: Sequence[tuple[float, float]] = (),
+) -> tuple[float, float]:
+    """First of `spots` (best first) a companion can be put down on beside a leader standing at `(lx, lz)`.
+
+    Collision push-out leaves a wall by its nearest face, so a spot inside a wall may come out on the far side of it:
+    every place a companion is *put* (not walked to) must go through here. The leader's own footing is the last resort.
+    """
+    spots = list(spots)
+    rx, rz = resolve(lx, lz, _PROBE_RADIUS)
+    if spots and math.hypot(rx - lx, rz - lz) > 0.02:       # the leader is inside something: no line can be judged
+        return resolve(*spots[0], radius)
+    crowded = None
+    for scale in (1.0, 0.55):
+        for sx, sz in spots:
+            x, z = resolve(lx + (sx - lx) * scale, lz + (sz - lz) * scale, radius)
+            if math.hypot(x - lx, z - lz) < 0.55 or not clear_walk(resolve, lx, lz, x, z):
+                continue
+            if all(math.hypot(x - tx, z - tz) >= 0.6 for tx, tz in taken):
+                return x, z
+            crowded = crowded or (x, z)
+    return crowded or (lx, lz)
 
 
 def clear_distance(owner, world, ux: float, uz: float, reach: float, radius: float) -> float:

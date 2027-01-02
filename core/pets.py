@@ -42,6 +42,15 @@ def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
 
 
+def _slide(x: float, z: float, tx: float, tz: float, y: float, collide: CollideFn) -> tuple[float, float]:
+    """Move from `(x, z)` toward `(tx, tz)` in steps too short to come out on the far side of a wall."""
+    n = max(1, math.ceil(math.hypot(tx - x, tz - z) / 0.2))
+    sx, sz = (tx - x) / n, (tz - z) / n
+    for _ in range(n):
+        x, z = collide(x + sx, z + sz, y)
+    return x, z
+
+
 class CosmeticPet:
     """One follower. Pure state + steering; rendering reads `x/y/z/facing_deg/moving/phase`."""
 
@@ -81,7 +90,7 @@ class CosmeticPet:
         self._heading_x, self._heading_z = fx, fz
         ax, az = self._anchor(px, pz)
         if collide is not None:
-            ax, az = collide(ax, az, py)
+            ax, az = _slide(px, pz, ax, az, py, collide)
         self.x, self.z = ax, az
         gy, _w = ground(self.x, self.z, py)
         if abs(gy - py) > 1.5:  # anchor landed on a cliff/wall: just use the player's own footing
@@ -179,7 +188,7 @@ class CosmeticPet:
     def _advance(self, dt: float, vx: float, vz: float, py: float, ground: GroundFn, collide: CollideFn | None) -> None:
         nx, nz = self.x + vx * dt, self.z + vz * dt
         if collide is not None:
-            nx, nz = collide(nx, nz, self.ground_y)
+            nx, nz = _slide(self.x, self.z, nx, nz, self.ground_y, collide)
         gy, in_water = ground(nx, nz, self.ground_y)
         blocked = (not self.is_hover and in_water) or (gy > self.ground_y + STEP_UP_LIMIT)
         if blocked:

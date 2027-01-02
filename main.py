@@ -1795,9 +1795,14 @@ class MesaUrsinaApp:
             self.persist()
             self._sync_errand_button()
         elif event == "return":
-            merc.x = self.player.x - 1.4
+            from assets.monsters.base import formation_spots
+            from core.steering import place_beside, resolver
+
+            px, pz = self.player.x, self.player.z
+            merc.x, merc.z = place_beside(
+                resolver(self.active_world, self.player.y), px, pz,
+                [(px - 1.4, pz - 1.2), *formation_spots(px, pz, 0)], merc.collision_radius)
             merc.y = self.player.y
-            merc.z = self.player.z - 1.2
             merc.vx = 0.0
             merc.vz = 0.0
             merc.errand_fade = errand.fade_scale

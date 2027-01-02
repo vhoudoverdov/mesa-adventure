@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 
 from assets.magic import MagicProjectile
 from core.status_effects import FRAILTY_DAMAGE_BONUS, SLEEP_WAKE_BONUS
-from core.steering import clear_distance, face_detour, nav_of, steer_step
+from core.steering import clear_distance, clear_walk, face_detour, nav_of, place_beside, resolver, steer_step
 from world import farshore_data as farshore
 
 SUMMON_MATERIALIZE_DURATION: float = 0.50
@@ -1655,13 +1655,8 @@ class Monster(ABC):
                 if cand is self:
                     slot_idx = idx
                     break
-            fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
-            nx, nz = world.resolve_collisions(
-                leader_x + right_off,
-                leader_z + fwd_off,
-                player_radius=self.collision_radius,
-            )
-            self.x, self.z = nx, nz
+            self.x, self.z = place_beside(
+                resolver(world), leader_x, leader_z, formation_spots(leader_x, leader_z, slot_idx), self.collision_radius)
         else:
             step_x, step_z, new_facing = compute_follower_follow_step(
                 self,
@@ -1823,6 +1818,16 @@ COMPANION_FORMATION_OFFSETS: tuple[tuple[float, float], ...] = (
 )
 
 
+def formation_spots(leader_x: float, leader_z: float, slot_idx: int, facing_deg: float = 0.0) -> list[tuple[float, float]]:
+    """Places around a leader for companion `slot_idx`: its own, the same one mirrored, then everybody else's."""
+    yaw = math.radians(facing_deg)
+    fx, fz = math.sin(yaw), math.cos(yaw)
+    n = len(COMPANION_FORMATION_OFFSETS)
+    order = [COMPANION_FORMATION_OFFSETS[(slot_idx + k) % n] for k in range(n)]
+    order.insert(1, (order[0][0], -order[0][1]))
+    return [(leader_x + fx * fwd + fz * right, leader_z + fz * fwd - fx * right) for fwd, right in order]
+
+
 def pick_companion_spawn_pos(
     leader_x: float,
     leader_z: float,
@@ -1833,7 +1838,10 @@ def pick_companion_spawn_pos(
     base_dist: float = 2.4,
     collision_radius: float = 0.45,
 ) -> tuple[float, float]:
-    """Pick an unobstructed spawn position near `(leader_x, leader_z)` that avoids stacking onto existing companions."""
+    """Pick an unobstructed spawn position near `(leader_x, leader_z)` that avoids stacking onto existing companions.
+
+    Never one with a wall between it and the leader.
+    """
     base_yaw = math.radians(facing_deg)
     angle_offsets_deg = (0.0, 38.0, -38.0, 74.0, -74.0, 110.0, -110.0, 146.0, -146.0, 180.0)
     radii = (base_dist, base_dist + 0.90)
@@ -1842,12 +1850,17 @@ def pick_companion_spawn_pos(
         if m is not None and m.alive and not m.removed and not m.is_dissipating
     ]
 
-    best_pos = (
-        leader_x + math.sin(base_yaw) * base_dist,
-        leader_z + math.cos(base_yaw) * base_dist,
-    )
+    ring = [
+        (leader_x + math.sin(base_yaw + math.radians(a)) * base_dist, leader_z + math.cos(base_yaw + math.radians(a)) * base_dist)
+        for a in angle_offsets_deg
+    ]
+    best_pos = ring[0]
+    resolve = None
+    judge_walls = False
     if world is not None:
-        best_pos = world.resolve_collisions(best_pos[0], best_pos[1], player_radius=collision_radius)
+        resolve = resolver(world)
+        best_pos = place_beside(resolve, leader_x, leader_z, ring, collision_radius)
+        judge_walls = clear_walk(resolve, leader_x, leader_z, leader_x, leader_z)
     if not active_others:
         return best_pos
 
@@ -1857,9 +1870,11 @@ def pick_companion_spawn_pos(
             ang = base_yaw + math.radians(ang_off)
             cx = leader_x + math.sin(ang) * dist_r
             cz = leader_z + math.cos(ang) * dist_r
-            if world is not None:
-                cx, cz = world.resolve_collisions(cx, cz, player_radius=collision_radius)
+            if resolve is not None:
+                cx, cz = resolve(cx, cz, collision_radius)
             if math.hypot(cx - leader_x, cz - leader_z) < 0.85:
+                continue
+            if judge_walls and not clear_walk(resolve, leader_x, leader_z, cx, cz):
                 continue
             min_peer_gap = 1e9
             clear_enough = True
@@ -2253,40 +2268,13 @@ def sync_player_allies_to_zone(
     if not allies:
         return []
 
-    yaw_rad = math.radians(player_facing_deg)
-    fx, fz = math.sin(yaw_rad), math.cos(yaw_rad)
-    rx, rz = math.cos(yaw_rad), -math.sin(yaw_rad)
-    formation_offsets = COMPANION_FORMATION_OFFSETS
-
+    taken: list[tuple[float, float]] = []
     for idx, ally in enumerate(allies):
-        fwd_off, right_off = formation_offsets[idx % len(formation_offsets)]
         ref_y = float(ally.y if player_y is None else player_y)
-        if hasattr(type(dest_world), "resolve_collisions_3d"):
-            mx, mz = dest_world.resolve_collisions_3d(
-                player_x + fx * fwd_off + rx * right_off,
-                player_z + fz * fwd_off + rz * right_off,
-                ref_y,
-                player_radius=ally.collision_radius,
-            )
-            if math.hypot(mx - player_x, mz - player_z) < 0.55:
-                mx, mz = dest_world.resolve_collisions_3d(
-                    player_x + fx * fwd_off - rx * right_off,
-                    player_z + fz * fwd_off - rz * right_off,
-                    ref_y,
-                    player_radius=ally.collision_radius,
-                )
-        else:
-            mx, mz = dest_world.resolve_collisions(
-                player_x + fx * fwd_off + rx * right_off,
-                player_z + fz * fwd_off + rz * right_off,
-                player_radius=ally.collision_radius,
-            )
-            if math.hypot(mx - player_x, mz - player_z) < 0.55:
-                mx, mz = dest_world.resolve_collisions(
-                    player_x + fx * fwd_off - rx * right_off,
-                    player_z + fz * fwd_off - rz * right_off,
-                    player_radius=ally.collision_radius,
-                )
+        mx, mz = place_beside(
+            resolver(dest_world, ref_y), player_x, player_z, formation_spots(player_x, player_z, idx, player_facing_deg),
+            ally.collision_radius, taken)
+        taken.append((mx, mz))
         if hasattr(type(dest_world), "sample_ground_3d"):
             my, _ = dest_world.sample_ground_3d(mx, mz, ref_y)
         else:
