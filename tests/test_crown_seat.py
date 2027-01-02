@@ -475,6 +475,74 @@ class TestCastleLooks(unittest.TestCase):
             self.assertEqual(ix is not None and ix.kind == "castle_garden_out", state in ("working", "dark"))
             self.assertEqual(castle.resolve_collisions_3d(*GARDEN_RETURN[:2], 0.0), GARDEN_RETURN[:2])
 
+    def test_tavern_terrace_is_a_floor_up_there_and_a_wall_below(self) -> None:
+        import math
+        from core.interactions import resolve_contextual_interaction
+        from world import castle_terrace as ct
+        from world.castle_data import TERRACE_DOOR, TERRACE_RETURN, CastleWorldData
+        from world.overworld_data import CASTLE_EXTERIOR_CENTER, WorldData
+
+        world = WorldData()
+        cx, cz = CASTLE_EXTERIOR_CENTER
+        x, z, _f = world.castle_terrace_entry()
+        n_boxes, n_decks, lawn = len(world.box_colliders), len(world.bridges), world.sample_ground(x, z)[0]
+        self.assertFalse(world.on_castle_terrace(x, z, 99.0))
+        for walls in (1, 2, 3):
+            world.set_castle((walls, True, (), False, False), False)
+            deck = world.sample_ground(x, z)[0]
+            self.assertGreater(deck, lawn + 3.5)
+            self.assertEqual(world.resolve_collisions_3d(x, z, deck), (x, z))
+            ix = resolve_contextual_interaction(zone="overworld", px=x, py=deck, pz=z, facing_deg=180.0, world_data=world)
+            self.assertEqual(ix.kind, "castle_terrace_in")
+            for step in (0.05, 0.4):                         # walked and sprinted into every rail, table and corner
+                for i in range(24):
+                    px, pz = x, z
+                    for _ in range(int(6.0 / step)):
+                        a = math.radians(15.0 * i)
+                        px, pz = world.resolve_collisions_3d(px + step * math.sin(a), pz + step * math.cos(a), deck)
+                        self.assertTrue(world.on_castle_terrace(px, pz, deck))
+                        self.assertEqual(world.sample_ground(px, pz)[0], deck)
+                    lx, lz = ct.to_local(px, pz, cx, cz)
+                    for x0, x1, z0, z1 in ct.FURNITURE:
+                        self.assertFalse(x0 < lx < x1 and z0 < lz < z1)
+            # from the lawn it is solid on every side, and nobody is lifted onto it
+            for i in range(40):
+                gx, gz = cx + 0.4 + 9.0 * math.sin(0.1 * i - 2.0), cz - 7.0 - 7.0 * abs(math.cos(0.1 * i - 2.0))
+                gx, gz = world.resolve_collisions(gx, gz)
+                for _ in range(120):
+                    d = max(1e-6, math.hypot(x - gx, z - gz))
+                    gx, gz = world.resolve_collisions_3d(gx + (x - gx) / d * 0.1, gz + (z - gz) / d * 0.1, lawn)
+                    self.assertLess(world.sample_ground(gx, gz)[0], deck - 2.0)
+        world.set_castle((0, False, (), False, False), False)
+        self.assertEqual((len(world.box_colliders), len(world.bridges)), (n_boxes, n_decks))
+
+        castle = CastleWorldData()
+        for built in (False, True):
+            castle.apply_seat({}, {}, terrace=built)
+            at = castle.resolve_collisions_3d(*TERRACE_DOOR, 4.0)
+            ix = resolve_contextual_interaction(zone="castle", px=at[0], py=4.0, pz=at[1], facing_deg=90.0, world_data=None, castle_data=castle)
+            self.assertEqual(ix is not None and ix.kind == "castle_terrace_out", built)
+        self.assertEqual(castle.resolve_collisions_3d(*TERRACE_RETURN[:2], 4.0), TERRACE_RETURN[:2])
+
+    def test_companions_stay_up_on_the_terrace(self) -> None:
+        from assets.monsters.base import sync_player_allies_to_zone
+        from assets.monsters.mercenary import create_mercenary
+        from world.overworld_data import WorldData
+
+        world = WorldData()
+        world.set_castle((1, False, (), False, False), False)
+        x, z, facing = world.castle_terrace_entry()
+        deck = world.sample_ground(x, z)[0]
+        merc = create_mercenary("merc_rogue", 0.0, 0.0, 0.0)
+        pack = [merc]
+        sync_player_allies_to_zone(player_x=x, player_z=z, player_y=deck, player_facing_deg=facing, dest_world=world,
+                                   dest_monsters=pack, source_monster_lists=[], explicit_allies=(merc,))
+        self.assertEqual(merc.y, deck)
+        for i in range(240):
+            merc.vx = 3.0 if i % 60 == 0 else merc.vx        # knocked about now and then
+            merc.update_follower_follow(0.05, x, z - 1.5 * (i % 80 > 40), pack, world)
+            self.assertTrue(world.on_castle_terrace(merc.x, merc.z, merc.y), i)
+
     def test_royal_garden_opens_and_seals_again(self) -> None:
         from core.interactions import resolve_contextual_interaction
         from world.castle_garden import GARDEN_HERB_BEDS, garden_axis, in_garden_footprint

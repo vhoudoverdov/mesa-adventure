@@ -36,6 +36,7 @@ from world.castle_garden import (
     GARDEN_ENTRY, GARDEN_HALF_V, GARDEN_HERB_BEDS, GARDEN_U0, GARDEN_U1, garden_axis, garden_collider, garden_core_collider,
     garden_floor_height, garden_open_colliders, near_postern,
 )
+from world import castle_terrace
 from world.castle_growth import GrowthKey, growth_colliders
 from world.cemetery_data import (
     CEMETERY_CENTER,
@@ -1768,6 +1769,7 @@ class WorldData:
         self._garden_sealed = (
             garden_core_collider(cas_x, cas_z, (cas_box.x, cas_box.z, cas_box.half_x, cas_box.half_z)), garden_collider(cas_x, cas_z))
         self.royal_garden_open = False
+        self._terrace_deck: BridgeDeck | None = None         # the castle tavern's terrace, once built (`set_castle`)
         self._royal_garden_boxes = [self.add_box_collider(*spec) for spec in self._garden_sealed]
         self.landmarks.append(
             Landmark("crownwatch_castle", "Crownwatch Castle", "crownwatch", cas_x - 2.4, cas_z, 7.5, kind="building")
@@ -2446,6 +2448,7 @@ class WorldData:
             for box in getattr(self, "_castle_growth_boxes", ()):
                 self.remove_box_collider(box)
             self._castle_growth_boxes = [self.add_box_collider(*spec) for spec in growth_colliders(growth, cx, cz)]
+            self._set_terrace(growth[0] >= 1)
         if garden_open == self.royal_garden_open:
             return
         self.royal_garden_open = bool(garden_open)
@@ -2461,6 +2464,32 @@ class WorldData:
         else:
             self.bridges.remove(self._garden_deck)
         self._rebuild_bridge_grid()
+
+    def _set_terrace(self, built: bool) -> None:
+        if built == (self._terrace_deck is not None):
+            return
+        if built:
+            cx, cz = CASTLE_EXTERIOR_CENTER
+            floor = float(sample_terrain_height(cx, cz)) + castle_terrace.DECK_Y
+            self._terrace_deck = BridgeDeck(*castle_terrace.terrace_deck(cx, cz), floor, 0.0)
+            self.bridges.append(self._terrace_deck)
+        else:
+            self.bridges.remove(self._terrace_deck)
+            self._terrace_deck = None
+        self._rebuild_bridge_grid()
+
+    def on_castle_terrace(self, x: float, z: float, y: float, margin: float = 0.0) -> bool:
+        """True up on the castle tavern's terrace (not beside or below it)."""
+        deck = self._terrace_deck
+        return (deck is not None and y >= deck.base_y - castle_terrace.ON_TOP
+                and castle_terrace.over_terrace(x, z, *CASTLE_EXTERIOR_CENTER, margin))
+
+    def is_near_terrace_door(self, px: float, pz: float) -> bool:
+        return self._terrace_deck is not None and castle_terrace.near_door(px, pz, *CASTLE_EXTERIOR_CENTER)
+
+    def castle_terrace_entry(self) -> tuple[float, float, float]:
+        """Where the player comes out of the castle tavern onto its terrace: `(x, z, facing)`."""
+        return castle_terrace.entry(*CASTLE_EXTERIOR_CENTER)
 
     def is_near_garden_postern(self, px: float, pz: float) -> bool:
         return self.royal_garden_open and near_postern(px, pz, *CASTLE_EXTERIOR_CENTER)
@@ -2651,6 +2680,12 @@ class WorldData:
                 # spot that every box accepts, searched in outward rings.
                 x, z = self._escape_box_cluster(x, z, player_radius, box_bucket)
         return x, z
+
+    def resolve_collisions_3d(self, x: float, z: float, current_y: float, player_radius: float = 0.35) -> tuple[float, float]:
+        """`resolve_collisions` for a walker at height `current_y`: up on the castle terrace its rails hold them in."""
+        if self._terrace_deck is not None and self.on_castle_terrace(x, z, current_y, margin=1.0):
+            return castle_terrace.resolve_on_terrace(x, z, *CASTLE_EXTERIOR_CENTER, player_radius)
+        return self.resolve_collisions(x, z, player_radius=player_radius)
 
     @staticmethod
     def _escape_box_cluster(

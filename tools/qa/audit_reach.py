@@ -59,9 +59,9 @@ def _things(zone: Zone):
 
 
 # Prompts that depend on state: something placed during play, the other floor of the Bell Shrine, or a castle without wings
-# (`castle_grown` covers its garden door).
+# (`castle_grown` covers its garden and terrace doors).
 RUNTIME_PROMPTS = {"overworld/is_near_campfire", "bell_shrine/is_near_fane_entrance", "bell_shrine_lower/is_near_exit",
-                   "castle/is_near_garden_door"}
+                   "castle/is_near_garden_door", "castle/is_near_terrace_door"}
 
 
 def _offers_npc(data, reach: Reach, npc) -> bool:
