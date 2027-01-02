@@ -38,7 +38,7 @@ from assets.monsters import MONSTER_TYPES, spawn_monster  # noqa: E402
 from assets.weapons import InventoryStaffWeapon  # noqa: E402
 from core import status_effects as st  # noqa: E402
 from core.player_effects import PlayerEffectManager  # noqa: E402
-from core.spell_targeting import is_valid_staff_spell_target  # noqa: E402
+from core.spell_targeting import GroundTarget, is_valid_staff_spell_target  # noqa: E402
 from core.spellbook import _make_entry, is_learnable  # noqa: E402
 
 DT = 0.05
@@ -93,7 +93,7 @@ ALLOWED_TARGETS = {
     "harm": {"enemy"},
     "help": {"self", "allies", "all_allies", "self_or_allies", "any"},
     "dispel": {"any"},
-    "neutral": {"self", "lock"},
+    "neutral": {"self", "lock", "ground"},
 }
 
 
@@ -227,6 +227,13 @@ def check_click(sid: str, spell) -> None:
             fail("click", sid, "helpful spell rejects a companion")
         if side == "help" and not click(spell, "player"):
             fail("click", sid, "helpful spell rejects the player")
+    if spell.target_type == "ground":
+        if not click(spell, GroundTarget(0.0, 0.0, 3.0)):
+            fail("click", sid, "ground spell rejects open ground in range")
+        if click(spell, GroundTarget(0.0, 0.0, float(spell.cast_range) + 5.0)):
+            fail("click", sid, "ground spell accepts ground out of range")
+        if click(spell, "player") or click(spell, friend):
+            fail("click", sid, "ground spell can be aimed at the player or a companion")
 
 
 def check_factions(sid: str, spell) -> None:
