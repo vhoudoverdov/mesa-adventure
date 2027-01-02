@@ -14,9 +14,9 @@ PLAYER_SPELL_CD_CAP: float = 3.0
 from assets.monsters import ChestTrap, LootChest, Monster, TrapSpellStep
 from assets.monsters.tomb_bosses import TOMB_BOSS_SPECIES
 from assets.monsters.base import (
-    COMPANION_FORMATION_OFFSETS,
     compute_combat_peer_nudge,
     compute_follower_follow_step,
+    formation_spots,
     pick_companion_spawn_pos,
 )
 from assets.weapons import InventoryMaceWeapon, InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
@@ -25,7 +25,7 @@ from core.currency import CoinDrop, Currency, format_copper, roll_monster_curren
 from core import threat as _threat
 from core.elements import apply_elemental_hit, scale_incoming_elemental
 from core import status_effects as _status
-from core.steering import face_detour, nav_of, steer_step
+from core.steering import clear_walk, face_detour, nav_of, place_beside, resolver, steer_step
 from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
 from core.emergence import (
@@ -3396,7 +3396,20 @@ class CombatController:
     ALLY_REGROUP_DIST: float = 22.0
     ALLY_REGROUP_DIST_FIGHTING: float = 30.0  # a companion in a fight gets a little longer to finish it
 
-    def _regroup_ally_if_left_behind(self, ally, px, py, pz, world, living_allies, fighting: bool) -> bool:
+    ALLY_CUT_OFF_SECONDS: float = 10.0  # how long a companion may look for a way round whatever parts it from the player
+
+    def _is_cut_off(self, ally, dt: float, px: float, py: float, pz: float, world) -> bool:
+        """True once an idle companion has wanted to catch up for a while with something solid in between all that time."""
+        ally._cut_off_check = getattr(ally, "_cut_off_check", 0.0) + dt
+        if ally._cut_off_check >= 0.5:
+            waited, ally._cut_off_check = ally._cut_off_check, 0.0
+            if clear_walk(resolver(world, ally.y), ally.x, ally.z, px, pz, step=0.3):
+                ally._cut_off_s = 0.0
+            elif ally._follow_catching_up:
+                ally._cut_off_s = getattr(ally, "_cut_off_s", 0.0) + waited
+        return getattr(ally, "_cut_off_s", 0.0) >= self.ALLY_CUT_OFF_SECONDS
+
+    def _regroup_ally_if_left_behind(self, ally, dt, px, py, pz, world, living_allies, fighting: bool) -> bool:
         """Put a companion the player has outrun back in formation beside them; True when it was moved.
 
         Only worlds that define `is_isolated_location` (tomb ledges, closed grates) may keep the two apart: a
@@ -3405,18 +3418,16 @@ class CombatController:
         if getattr(ally, "is_stationary_summon", False) or float(ally.move_speed) <= 0.0:
             return False
         limit = self.ALLY_REGROUP_DIST_FIGHTING if fighting else self.ALLY_REGROUP_DIST
-        if math.hypot(px - ally.x, pz - ally.z) <= limit:
+        if math.hypot(px - ally.x, pz - ally.z) <= limit and (fighting or not self._is_cut_off(ally, dt, px, py, pz, world)):
             return False
         if hasattr(type(world), "is_isolated_location") and world.is_isolated_location(
             px, pz, py, ally.x, ally.z, ally.y
         ):
             return False
         slot_idx = next((i for i, cand in enumerate(living_allies or ()) if cand is ally), 0)
-        fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
-        if hasattr(type(world), "resolve_collisions_3d"):
-            nx, nz = world.resolve_collisions_3d(px + right_off, pz + fwd_off, py, player_radius=ally.collision_radius)
-        else:
-            nx, nz = world.resolve_collisions(px + right_off, pz + fwd_off, player_radius=ally.collision_radius)
+        others = [(a.x, a.z) for a in living_allies or () if a is not ally]
+        nx, nz = place_beside(resolver(world, py), px, pz, formation_spots(px, pz, slot_idx), ally.collision_radius, others)
+        ally._cut_off_s = 0.0
         ally.x, ally.y, ally.z = nx, float(py), nz  # the player's height picks the floor in multi-storey zones
         ally.vx = ally.vz = 0.0
         ally._follow_catching_up = False
@@ -3622,7 +3633,7 @@ class CombatController:
         else:
             ally._tid = None
 
-        regrouped = self._regroup_ally_if_left_behind(ally, px, py, pz, world, living_allies, best_enemy is not None)
+        regrouped = self._regroup_ally_if_left_behind(ally, dt, px, py, pz, world, living_allies, best_enemy is not None)
         if regrouped:
             best_enemy = None
             ally._tid = None
