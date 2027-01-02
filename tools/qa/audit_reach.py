@@ -71,9 +71,7 @@ def _offers_npc(data, reach: Reach, npc) -> bool:
     if finder is None or pos is None:
         return False
     order = [p for p in inspect.signature(finder).parameters if p != "radius"]
-    for x, y, z in reach.points:
-        if (x - pos[0]) ** 2 + (z - pos[1]) ** 2 > 25.0:
-            continue
+    for x, y, z in reach.points_within(pos[0], pos[1], 5.0):
         have = {"px": x, "x": x, "py": y, "pz": z, "z": z}
         if finder(*(have[p] for p in order)) is npc:
             return True
@@ -82,8 +80,8 @@ def _offers_npc(data, reach: Reach, npc) -> bool:
 
 def _can_strike(zone: Zone, reach: Reach, pos) -> bool:
     """True when some reachable spot in weapon range also has a clear line to `pos`."""
-    for x, _y, z in reach.points:
-        if (x - pos[0]) ** 2 + (z - pos[1]) ** 2 <= MONSTER_RANGE ** 2 and has_line_of_sight(zone.data, x, z, *pos):
+    for x, _y, z in reach.points_within(pos[0], pos[1], MONSTER_RANGE):
+        if has_line_of_sight(zone.data, x, z, *pos):
             return True
     return False
 
@@ -91,9 +89,9 @@ def _can_strike(zone: Zone, reach: Reach, pos) -> bool:
 def _mobility_reaches(zone: Zone, reach: Reach, pos, target_y: float, radius: float) -> bool:
     """True when Leap or Blink from some walkable spot in `reach` lands within `radius` of `pos` (at `target_y`)."""
     r2 = radius * radius
-    for x, y, z in reach.points:
+    for x, y, z in reach.points_within(pos[0], pos[1], 10.5):
         d = math.hypot(pos[0] - x, pos[1] - z)
-        if d > 10.5 or d < 0.5:
+        if d < 0.5:
             continue
         facing = math.degrees(math.atan2(pos[0] - x, pos[1] - z))
         for is_leap, spell_reach in ((True, 10.0), (False, 7.0)):

@@ -111,6 +111,8 @@ class TestWarTideSmoke(unittest.TestCase):
                 if m.id.startswith("outpost~"):
                     m.removed = True
             game.player.teleport(x, z, 0.0)
+            game._stronghold_timer = 0.0
+            game._update_strongholds(0.1)
             game._sync_frontier_outposts()
 
 

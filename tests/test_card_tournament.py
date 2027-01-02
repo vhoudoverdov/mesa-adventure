@@ -1,6 +1,7 @@
 """Unit tests for the seasonal Pinecrest Inn Card Tournament (`core/card_tournament.py`)."""
 from __future__ import annotations
 
+import copy
 import unittest
 
 from core.card_catalog import CARD_CATALOG
@@ -21,15 +22,12 @@ from core.card_tournament import (
 from core.currency import Currency
 from core.emergence import EmergenceManager
 from core.festivals import FESTIVAL_SPECS
-from core.history import WorldCalendar, WorldHistory
+from core.history import WorldHistory
 from world.tavern_data import TavernWorldData
 
 
-def _make_world(seed: int = 12345) -> tuple[WorldHistory, EmergenceManager]:
-    hist = WorldHistory()
-    em = EmergenceManager(seed=seed)
-    em.history = hist
-    return hist, em
+_PRE_REG_SEED = 99
+_PRE_REG_SNAPSHOT: tuple[WorldHistory, EmergenceManager] | None = None
 
 
 def _advance_to(hist: WorldHistory, em: EmergenceManager, target_hours: float, step: float = 1.0) -> None:
@@ -37,6 +35,21 @@ def _advance_to(hist: WorldHistory, em: EmergenceManager, target_hours: float, s
         dt = min(step, target_hours - hist.calendar.total_hours)
         hist.advance_hours(dt)
         em.tick_game_hours(dt)
+
+
+def _make_pre_reg_world() -> tuple[WorldHistory, EmergenceManager]:
+    """Return an isolated `(WorldHistory, EmergenceManager)` cloned just before Edition 1 registration opens.
+
+    Avoids repeating a ~420-hour full-world EmergenceManager warmup across every tournament test.
+    """
+    global _PRE_REG_SNAPSHOT
+    if _PRE_REG_SNAPSHOT is None:
+        hist = WorldHistory()
+        em = EmergenceManager(seed=_PRE_REG_SEED)
+        em.history = hist
+        _advance_to(hist, em, edition_reg_open_hours(1) - 1.0, step=12.0)
+        _PRE_REG_SNAPSHOT = (hist, em)
+    return copy.deepcopy(_PRE_REG_SNAPSHOT)
 
 
 class TestCardTournament(unittest.TestCase):
@@ -49,7 +62,7 @@ class TestCardTournament(unittest.TestCase):
             self.assertNotIn(td, festival_days)
 
     def test_unregistered_tournament_resolves_silently_over_hours(self) -> None:
-        hist, em = _make_world(seed=77)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
 
         # Advance into registration window (Day 17, 14:00)
@@ -88,7 +101,7 @@ class TestCardTournament(unittest.TestCase):
         self.assertEqual(len(t.active_explorer_handles()), 0)
 
     def test_registered_player_wins_cup_and_gets_reward(self) -> None:
-        hist, em = _make_world(seed=88)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         cur = Currency(500)
 
@@ -134,7 +147,7 @@ class TestCardTournament(unittest.TestCase):
         self.assertTrue(any("defeated" in txt for txt in inn_texts))
 
     def test_registered_player_loss_disqualifies_and_bracket_finishes(self) -> None:
-        hist, em = _make_world(seed=99)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         cur = Currency(300)
 
@@ -154,10 +167,13 @@ class TestCardTournament(unittest.TestCase):
         self.assertNotEqual(t.history[0].champion, PLAYER_TOKEN)
 
     def test_cup_names_read_naturally(self) -> None:
-        hist, em = _make_world(seed=5)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         self.assertEqual(edition_label(1), "Spring Pinecrest Card Cup (Year 1, Day 21)")
-        lines = [t.status_summary(hist.calendar)]
+        lines = [
+            EmergenceManager(seed=_PRE_REG_SEED).card_tournament.status_summary(WorldHistory().calendar),
+            t.status_summary(hist.calendar),
+        ]
         _advance_to(hist, em, edition_reg_open_hours(1) + 1.0, step=12.0)
         lines.append(t.status_summary(hist.calendar))
         _advance_to(hist, em, edition_start_hours(1) + 0.1, step=2.0)
@@ -170,7 +186,7 @@ class TestCardTournament(unittest.TestCase):
             self.assertNotRegex(line, r"(?i)\bthe the\b|\b(next|spring|summer|autumn|winter) the\b")
 
     def test_drawn_match_is_replayed(self) -> None:
-        hist, em = _make_world(seed=99)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         _advance_to(hist, em, edition_reg_open_hours(1) + 1.0, step=12.0)
         t.register_player(Currency(300), hist.calendar)
@@ -183,7 +199,7 @@ class TestCardTournament(unittest.TestCase):
         self.assertEqual((t.player_status, t.player_current_opponent()), ("active", opp))
 
     def test_round_clock_waits_at_the_table_and_quitting_concedes(self) -> None:
-        hist, em = _make_world(seed=99)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         _advance_to(hist, em, edition_reg_open_hours(1) + 1.0, step=12.0)
         t.register_player(Currency(300), hist.calendar)
@@ -215,7 +231,7 @@ class TestCardTournament(unittest.TestCase):
         self.assertEqual(t.player_status, "forfeited")
 
     def test_registered_player_forfeit_on_missed_deadline(self) -> None:
-        hist, em = _make_world(seed=101)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         cur = Currency(200)
 
@@ -232,7 +248,7 @@ class TestCardTournament(unittest.TestCase):
         self.assertTrue(any("forfeit" in n.lower() for n in notices))
 
     def test_persistence_and_tavern_sync(self) -> None:
-        hist, em = _make_world(seed=202)
+        hist, em = _make_pre_reg_world()
         t = em.card_tournament
         cur = Currency(300)
 
@@ -242,7 +258,7 @@ class TestCardTournament(unittest.TestCase):
 
         # Round-trip save/load
         saved = em.to_dict()
-        em2 = EmergenceManager(seed=202)
+        em2 = EmergenceManager(seed=_PRE_REG_SEED)
         em2.history = hist
         em2.load_dict(saved)
         self.assertEqual(em2.card_tournament.phase, "active")
