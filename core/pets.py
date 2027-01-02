@@ -66,12 +66,22 @@ class CosmeticPet:
         return self.spec.locomotion == "hover"
 
     # ------------------------------------------------------------------ placement
-    def place_near(self, px: float, py: float, pz: float, player_facing_deg: float, ground: GroundFn) -> None:
+    def place_near(
+        self,
+        px: float,
+        py: float,
+        pz: float,
+        player_facing_deg: float,
+        ground: GroundFn,
+        collide: CollideFn | None = None,
+    ) -> None:
         """Snap beside the player (behind-and-aside), settling on the ground."""
         rad = math.radians(player_facing_deg)
         fx, fz = math.sin(rad), math.cos(rad)
         self._heading_x, self._heading_z = fx, fz
         ax, az = self._anchor(px, pz)
+        if collide is not None:
+            ax, az = collide(ax, az, py)
         self.x, self.z = ax, az
         gy, _w = ground(self.x, self.z, py)
         if abs(gy - py) > 1.5:  # anchor landed on a cliff/wall: just use the player's own footing
@@ -101,6 +111,7 @@ class CosmeticPet:
         pz: float,
         ground: GroundFn,
         collide: CollideFn | None = None,
+        player_facing_deg: float | None = None,
     ) -> None:
         """Follow the player with easing, sidestepping when crowded, and animate the idle and moving poses."""
         dt = max(0.0, min(0.1, float(dt)))
@@ -108,11 +119,21 @@ class CosmeticPet:
             return
         self.phase += dt
 
-        # Track the player's smoothed travel direction (only while they are actually moving).
+        dist_player = math.hypot(self.x - px, self.z - pz)
+        if dist_player > SNAP_DISTANCE:
+            facing = (
+                player_facing_deg
+                if player_facing_deg is not None
+                else math.degrees(math.atan2(self._heading_x, self._heading_z))
+            )
+            self.place_near(px, py, pz, facing, ground, collide)
+            return
+
+        # Track the player's smoothed travel direction (only while they are actually moving, not teleporting).
         if self._last_px is not None and self._last_pz is not None:
             mx, mz = px - self._last_px, pz - self._last_pz
             mlen = math.hypot(mx, mz)
-            if mlen > 1e-3 and mlen / dt > 0.4:
+            if 1e-3 < mlen <= SNAP_DISTANCE and mlen / dt > 0.4:
                 blend = 1.0 - math.exp(-3.2 * dt)
                 nx, nz = mx / mlen, mz / mlen
                 hx = self._heading_x + (nx - self._heading_x) * blend
@@ -121,11 +142,6 @@ class CosmeticPet:
                 if hl > 1e-4:
                     self._heading_x, self._heading_z = hx / hl, hz / hl
         self._last_px, self._last_pz = px, pz
-
-        dist_player = math.hypot(self.x - px, self.z - pz)
-        if dist_player > SNAP_DISTANCE:
-            self.place_near(px, py, pz, math.degrees(math.atan2(self._heading_x, self._heading_z)), ground)
-            return
 
         ax, az = self._anchor(px, pz)
         to_ax, to_az = ax - self.x, az - self.z
@@ -221,12 +237,12 @@ class PetManager:
         return self.pet.spec.pet_id if self.pet is not None else ""
 
     def summon(self, pet_id: str, px: float, py: float, pz: float, player_facing_deg: float, ground: GroundFn,
-               zone_key: str | None = None) -> bool:
+               zone_key: str | None = None, collide: CollideFn | None = None) -> bool:
         spec = PET_SPEC_BY_ID.get(str(pet_id))
         if spec is None:
             return False
         self.pet = CosmeticPet(spec)
-        self.pet.place_near(px, py, pz, player_facing_deg, ground)
+        self.pet.place_near(px, py, pz, player_facing_deg, ground, collide)
         self._zone_key = zone_key
         return True
 
@@ -234,13 +250,22 @@ class PetManager:
         self.pet = None
         self._zone_key = None
 
+    def snap(self, px: float, py: float, pz: float, player_facing_deg: float, ground: GroundFn,
+             collide: CollideFn | None = None, zone_key: str | None = None) -> None:
+        """Immediately place the active pet beside the player (room/zone transition or teleport)."""
+        if self.pet is None:
+            return
+        if zone_key is not None:
+            self._zone_key = zone_key
+        self.pet.place_near(px, py, pz, player_facing_deg, ground, collide)
+
     def toggle(self, pet_id: str, px: float, py: float, pz: float, player_facing_deg: float, ground: GroundFn,
-               zone_key: str | None = None) -> bool:
+               zone_key: str | None = None, collide: CollideFn | None = None) -> bool:
         """Summon `pet_id`, or dismiss it if it is already the active pet. Returns True when a pet is now active."""
         if self.pet is not None and self.pet.spec.pet_id == pet_id:
             self.dismiss()
             return False
-        return self.summon(pet_id, px, py, pz, player_facing_deg, ground, zone_key)
+        return self.summon(pet_id, px, py, pz, player_facing_deg, ground, zone_key, collide)
 
     def update(self, dt: float, px: float, py: float, pz: float, player_facing_deg: float, ground: GroundFn,
                collide: CollideFn | None = None, zone_key: str | None = None) -> None:
@@ -248,11 +273,11 @@ class PetManager:
         if pet is None:
             return
         if zone_key != self._zone_key:
-            # Zone change / teleport: no walking across worlds, just reappear beside the player.
+            # Zone/room change: no walking across rooms or worlds, just reappear beside the player.
             self._zone_key = zone_key
-            pet.place_near(px, py, pz, player_facing_deg, ground)
+            pet.place_near(px, py, pz, player_facing_deg, ground, collide)
             return
-        pet.update(dt, px, py, pz, ground, collide)
+        pet.update(dt, px, py, pz, ground, collide, player_facing_deg=player_facing_deg)
 
 
 def roll_familiar_drop(species_id: str | None, xp_reward: int, rng: random.Random | None = None) -> str | None:

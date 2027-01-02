@@ -600,7 +600,11 @@ class TombBlockMiniMap(_DraggableCornerPanel):
             else (
                 "OSSUARY MAP"
                 if dungeon.theme == "the_ossuary"
-                else ("FANE MAP" if dungeon.theme == "desecrated_fane" else "TOMB MAP")
+                else (
+                    "FANE MAP"
+                    if dungeon.theme == "desecrated_fane"
+                    else ("VALOR MAP" if dungeon.theme == "valor" else "TOMB MAP")
+                )
             )
         )
         title_s = f"{prefix} ({dungeon.visited_count}/{total})  [M]"

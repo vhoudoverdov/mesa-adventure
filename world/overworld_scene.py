@@ -24,6 +24,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world import farshore_data as farshore
 from world.farshore_props import populate_farshore
+from world.transitional_props import populate_transitional_sub_biomes
 from world.cemetery_data import cemetery_blend
 from world.cemetery_props import CemeteryGateVisual, build_cemetery
 
@@ -40,7 +41,7 @@ from world.season_palette import (
 )
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
-from core.frontier_outposts_site import in_outpost_clearing
+from core.frontier_outposts_site import OUTPOST_SITES, in_outpost_clearing, local_to_world
 from core.inn_stations_site import in_clearing as in_backyard_clearing
 from core.pond_site import in_clearing as in_pond_clearing
 from core.garden_plot import BED_HALF_X, BED_HALF_Z, BED_SITES, COMPOST_POS
@@ -72,6 +73,7 @@ from world.tomb_exteriors import (
     emit_astral_realm_exterior,
     emit_echoing_caverns_exterior,
     emit_forsaken_chapel_exterior,
+    emit_valor_exterior,
     emit_ossuary_exterior,
     emit_shattered_keep_exterior,
     emit_smugglers_grotto_exterior,
@@ -97,6 +99,8 @@ from world.overworld_data import (
     CAVERNS_EXTERIOR_ROT,
     CASTLE_EXTERIOR_CENTER,
     CHAPEL_EXTERIOR_CENTER,
+    VALOR_EXTERIOR_CENTER,
+    VALOR_EXTERIOR_ROT,
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
     FAIRE_CENTER,
@@ -141,9 +145,9 @@ CHUNK_SIZE = 34.0
 NPC_SPAWN_RANGE = 64.0      # overworld NPC rigs are built inside this radius...
 NPC_DESPAWN_RANGE = 90.0    # ...and destroyed beyond this one (hysteresis stops pop-in/out flicker)
 NPC_STREAM_PERIOD = 0.5     # seconds between streaming passes
-CHUNK_VIEW_RADIUS = 58.0
+CHUNK_VIEW_RADIUS = 72.0
 TERRAIN_VIEW_RADIUS = 96.0
-# Isometric-only camera: tighter active radii (scaled by 1/zoom when zoomed out; never exceed the legacy radii).
+# Isometric-only camera: tighter active radii (scaled by 1/zoom when zoomed out; capped at loaded chunk radii).
 ISO_CHUNK_VIEW_RADIUS = 50.0
 ISO_TERRAIN_VIEW_RADIUS = 72.0
 # True streaming build/unload hysteresis radii (destroy distant chunks to cut runtime RAM & GPU VBOs).
@@ -449,6 +453,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "overworld_data.py",
     "tomb_exteriors.py",
     "castle_garden.py",
+    "fort_fields.py",
     "garden_fence.py",
     "../core/frontier_outposts_site.py",
     "../core/inn_stations_site.py",
@@ -467,6 +472,7 @@ _PROP_CACHE_SOURCES: tuple[str, ...] = (
     "flats_props.py",
     "hearthwind_props.py",
     "jungle_props.py",
+    "transitional_props.py",
 )
 
 
@@ -593,6 +599,7 @@ class WorldScene:
             for col in list(self.data.colliders[colliders_before:]):
                 if in_outpost_clearing(col.x, col.z):
                     self.data.remove_collider(col)
+            self._build_fort_grove_trees()
             added_colliders = [
                 [float(c.x), float(c.z), float(c.radius)]
                 for c in self.data.colliders[colliders_before:]
@@ -1390,6 +1397,7 @@ class WorldScene:
         snow: bool = False,
         palette_idx: int = 0,
         tall_tiers: bool = False,
+        add_collider: bool = True,
     ) -> None:
         """Plant one pine (trunk, root flare and needle tiers), skipping spots under water."""
         ty = float(sample_terrain_height(tx, tz))
@@ -1461,7 +1469,8 @@ class WorldScene:
                 shader=lit_with_shadows_shader,
                 double_sided=True,
             )
-        self.data.add_collider(tx, tz, 0.36 * sc)
+        if add_collider:
+            self.data.add_collider(tx, tz, 0.36 * sc)
 
     def _add_broadleaf_tree(self, tx: float, tz: float, sc: float = 1.0, palette_idx: int = 0) -> None:
         """Sculpted multi-cluster deciduous / autumn tree with flared roots, forked boughs & rich seasonal crown."""
@@ -2319,7 +2328,94 @@ class WorldScene:
         self._props_coast(rng)
         self._props_hollow(rng)
         self._props_caldera(rng)
+        self._scatter_valley_alpine_foothill_trees()
+        populate_transitional_sub_biomes(self)
         populate_farshore(self)
+
+    def _build_fort_grove_trees(self) -> None:
+        """Build each frontier fort's woodcutting grove using the biome's own native tree/flora builders."""
+        from world.cemetery_props import _build_dead_tree
+        from world.fort_fields import BIOME_GROVE_KIND
+
+        hollow_palettes = (
+            ((68, 212, 216), (174, 252, 250)),
+            ((162, 92, 236), (236, 188, 255)),
+            ((224, 88, 174), (255, 198, 234)),
+        )
+        for site in OUTPOST_SITES:
+            kind = BIOME_GROVE_KIND.get(site.primary_biome, "evergreen_pine")
+            for n, item in enumerate(self.data.fort_fields.get(site.site_id, ())):
+                if item.kind != "tree":
+                    continue
+                wx, wz = local_to_world(site, item.x, item.z)
+                yaw = (site.rot_deg + item.yaw) % 360.0
+                if kind == "coastal_palm":
+                    self._add_coastal_palm(
+                        wx,
+                        wz,
+                        sc=item.size * 0.92,
+                        lean_deg=10.0 + (n % 5) * 1.4,
+                        yaw_deg=(yaw + n * 47.0) % 360.0,
+                    )
+                elif kind == "dark_forest_tree":
+                    self._add_dark_forest_tree(
+                        wx,
+                        wz,
+                        sc=item.size * 0.62,
+                        rot_deg=yaw,
+                        add_collider=False,
+                    )
+                elif kind == "taiga_pine":
+                    sc = item.size * 1.05
+                    self._add_pine(
+                        wx,
+                        wz,
+                        sc=sc,
+                        snow=(n % 9) < 5,
+                        palette_idx=n,
+                        tall_tiers=(sc > 1.20),
+                        add_collider=False,
+                    )
+                elif kind == "evergreen_pine":
+                    sc = item.size * 1.05
+                    self._add_pine(
+                        wx,
+                        wz,
+                        sc=sc,
+                        snow=False,
+                        palette_idx=n,
+                        tall_tiers=(sc > 1.20),
+                        add_collider=False,
+                    )
+                elif kind == "giant_toadstool":
+                    wy = float(sample_terrain_height(wx, wz))
+                    cap_rgb, spot_rgb = hollow_palettes[n % len(hollow_palettes)]
+                    self._add_giant_bioluminescent_toadstool(
+                        wx,
+                        wy,
+                        wz,
+                        item.size * 0.85,
+                        cap_rgb,
+                        spot_rgb,
+                        rot_deg=yaw,
+                        variant=n,
+                    )
+                elif kind == "dead_tree":
+                    wy = float(sample_terrain_height(wx, wz))
+                    _build_dead_tree(
+                        self._box,
+                        lambda lx, lz, rot_y, y=0.0, tilt_z=0.0: Entity(
+                            parent=self._static_parent(lx, lz, emissive=False),
+                            position=(lx, y, lz),
+                            rotation=(0.0, rot_y, tilt_z),
+                        ),
+                        wx,
+                        wz,
+                        n,
+                        size=item.size * 0.95,
+                        y=wy - 0.06,
+                        lean=float(((n % 5) - 2) * 2.5),
+                    )
 
     def _props_mesa(self):
         """Scatter the props of the Red-Rock Mesa."""
@@ -2495,6 +2591,49 @@ class WorldScene:
                 palette_idx=len(planted), bloom_idx=0 if len(planted) == 1 else -1,
             )
             planted.append((cx, cz))
+
+    def _scatter_valley_alpine_foothill_trees(self) -> None:
+        """Sporadic foothill trees around (64, 124), blending west-to-east from Emerald Valley
+        broadleaf trees into green pines and then snow-covered alpine pines.
+
+        Uses its own generator so every other biome prop stays where it was.
+        """
+        rng = np.random.default_rng(64124)
+        x_lo, x_hi = 34.0, 92.0
+        z_lo, z_hi = 92.0, 150.0
+        keep_open = [
+            (FAIRE_CENTER[0], FAIRE_CENTER[1], 24.0),
+            *((h.x, h.z, 2.5) for h in self.data.herb_nodes),
+            *((o.x, o.z, 2.5) for o in self.data.ore_deposits),
+            *((m.x, m.z, 2.5) for m in self.data.monsters),
+        ]
+        planted: list[tuple[float, float]] = []
+        for _ in range(900):
+            if len(planted) >= 34:
+                break
+            tx = float(rng.uniform(x_lo, x_hi))
+            tz = float(rng.uniform(z_lo, z_hi))
+            if in_outpost_clearing(tx, tz) or in_garden_clearing(tx, tz) or in_pond_clearing(tx, tz):
+                continue
+            ty = float(sample_terrain_height(tx, tz))
+            if ty < float(sample_water_level(tx, tz)) + 0.25:
+                continue
+            if any(math.hypot(tx - px, tz - pz) < 5.0 for px, pz in planted):
+                continue
+            if any(math.hypot(tx - cx, tz - cz) < rad for cx, cz, rad in keep_open):
+                continue
+            if any(math.hypot(tx - c.x, tz - c.z) < c.radius + 3.6 for c in self.data.colliders):
+                continue
+            sc = float(rng.uniform(0.80, 1.85))
+            idx = len(planted)
+            t_prog = (tx - x_lo) / (x_hi - x_lo) + float(rng.uniform(-0.14, 0.14))
+            if t_prog < 0.34:
+                self._add_broadleaf_tree(tx, tz, sc=sc * 0.88, palette_idx=idx)
+            elif t_prog < 0.68:
+                self._add_pine(tx, tz, sc=sc, snow=False, palette_idx=idx, tall_tiers=(sc > 1.4))
+            else:
+                self._add_pine(tx, tz, sc=sc, snow=True, palette_idx=idx, tall_tiers=(sc > 1.4))
+            planted.append((tx, tz))
 
     def _props_borderlands(self, rng):
         """Scatter the props of the mixed foothill trees between biomes."""
@@ -4038,15 +4177,6 @@ class WorldScene:
         self._box((kx - 0.85, ky + 0.74, kz + 0.35), (0.28, 0.28, 0.28), (34, 34, 40))  # Iron bomb resting on crate
         self._box((kx - 0.85, ky + 0.92, kz + 0.35), (0.10, 0.12, 0.10), (255, 196, 62), emissive=True)
 
-        # Bubbling molten magma cauldron pool rimmed with jagged basalt in the NW Caldera basin
-        mx_p, mz_p = cal_x - 10.0, cal_z + 4.0
-        my_p = float(sample_terrain_height(mx_p, mz_p))
-        self._box((mx_p, my_p + 0.16, mz_p), (6.4, 0.36, 5.6), (38, 34, 46), rot_y=14)
-        self._box((mx_p, my_p + 0.32, mz_p), (4.6, 0.18, 3.8), (244, 88, 24), rot_y=14, emissive=True)
-        self._box((mx_p + 0.4, my_p + 0.38, mz_p - 0.3), (2.2, 0.12, 1.7), (255, 204, 62), rot_y=26, emissive=True)
-        for rx_o, rz_o, rh in ((-2.8, -1.8, 1.3), (2.9, -1.5, 1.6), (-2.4, 2.2, 1.1), (2.5, 2.1, 1.4)):
-            self._box((mx_p + rx_o, my_p + rh * 0.5, mz_p + rz_o), (1.15, rh, 1.05), (44, 38, 54), rot_y=rx_o * 19)
-
         # Smoking lava crags: stepped basalt peaks with molten craters; every third one is claimed by the Orcs
         spot = FAST_TRAVEL_SPOTS["caldera"]
         rock_pal = ((46, 36, 38), (60, 46, 44), (74, 54, 46), (54, 42, 46))
@@ -4057,7 +4187,6 @@ class WorldScene:
                 math.hypot(ox_c - efx, oz_c - efz) < 7.0
                 or math.hypot(ox_c - kp_x, oz_c - kp_z) < 12.5
                 or math.hypot(ox_c - camp_x, oz_c - camp_z) < 6.0
-                or math.hypot(ox_c - mx_p, oz_c - mz_p) < 5.5
             ):
                 continue
             oy_c = float(sample_terrain_height(ox_c, oz_c))
@@ -4108,21 +4237,6 @@ class WorldScene:
                     self._box((lava_x[ti] * sc, 0.5 * (y_lo + y1) * sc, (front[ti] + 0.025) * sc), (0.17 * sc, (y1 - y_lo) * sc, 0.05 * sc), (248, 92, 28), parent=cpiv_u, emissive=True)
                     z_in = front[ti + 1] if ti + 1 < len(tiers) else 0.23
                     self._box((lava_x[ti] * sc, (y1 + 0.025) * sc, 0.5 * (front[ti] + z_in) * sc), (0.24 * sc, 0.05 * sc, (front[ti] - z_in + 0.05) * sc), (255, 150, 42), parent=cpiv_u, emissive=True)
-
-        # Glowing molten magma cracks / fissures embedded in the basalt floor!
-        for k in range(22):
-            fx_c = cal_x + float(rng.uniform(-34.0, 34.0))
-            fz_c = cal_z + float(rng.uniform(-34.0, 34.0))
-            if (
-                math.hypot(fx_c - efx, fz_c - efz) < 5.5
-                or math.hypot(fx_c - kp_x, fz_c - kp_z) < 11.5
-                or math.hypot(fx_c - camp_x, fz_c - camp_z) < 5.0
-            ):
-                continue
-            fy_c = float(sample_terrain_height(fx_c, fz_c))
-            rot_f = float(rng.uniform(0, 180))
-            self._box((fx_c, fy_c + 0.05, fz_c), (0.62, 0.08, 3.2), (248, 92, 28), rot_y=rot_f, emissive=True)
-            self._box((fx_c, fy_c + 0.09, fz_c), (0.26, 0.06, 2.6), (255, 206, 68), rot_y=rot_f, emissive=True)
 
         # Enrich all 11 biomes with additional chunk-batched stationary props (0 extra draw calls!)
         self._build_extra_biome_props(rng)
@@ -4682,7 +4796,7 @@ class WorldScene:
                 self._box((-0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=-26, parent=rpiv)
                 self._box((0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=26, parent=rpiv)
 
-        # --- 11. OBSIDIAN CALDERA: Orc war-totems, charred siege stakes & glowing ember geodes ---
+        # --- 11. OBSIDIAN CALDERA: Orc war-totems ---
         cal_x, cal_z = CALDERA_CENTER
         for k in range(26):
             cx_v = cal_x + float(rng.uniform(-34.0, 34.0))
@@ -4690,17 +4804,13 @@ class WorldScene:
             if math.hypot(cx_v - KEEP_EXTERIOR_CENTER[0], cz_v - KEEP_EXTERIOR_CENTER[1]) < 11.0:
                 continue
             cy_v = float(sample_terrain_height(cx_v, cz_v))
+            ry_t = float(rng.uniform(0, 180))
             if k % 3 == 0:
                 # Orc war-totem pole with bleached skull trophy & crimson cloth strips
-                ry_t = float(rng.uniform(0, 180))
                 self._box((cx_v, cy_v + 0.95, cz_v), (0.22, 1.90, 0.22), (72, 48, 32), rot_y=ry_t)
                 self._box((cx_v, cy_v + 1.48, cz_v), (0.92, 0.14, 0.16), (78, 52, 34), rot_y=ry_t)
                 self._box((cx_v, cy_v + 1.88, cz_v), (0.38, 0.36, 0.38), (222, 212, 192), rot_y=ry_t)
                 self._box((cx_v, cy_v + 1.15, cz_v), (0.34, 0.56, 0.26), (164, 34, 28), rot_y=ry_t)
-            else:
-                # Glowing volcanic ember geode cluster
-                self._box((cx_v, cy_v + 0.28, cz_v), (0.64, 0.56, 0.64), (38, 34, 46), rot_y=float(rng.uniform(0, 180)))
-                self._box((cx_v, cy_v + 0.56, cz_v), (0.28, 0.24, 0.28), (255, 118, 36), emissive=True)
 
         # --- 12. DARK FOREST: Thick brown medieval trees + 3 classic green/brown/red/blue woodland landmarks ---
         self._build_dark_forest_structures(rng)
@@ -4717,7 +4827,13 @@ class WorldScene:
         self._build_cinderstead_town(rng)
 
     def _add_dark_forest_tree(
-        self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0, leaves: tuple = _WOODLAND_LEAVES
+        self,
+        x: float,
+        z: float,
+        sc: float = 1.0,
+        rot_deg: float = 0.0,
+        leaves: tuple = _WOODLAND_LEAVES,
+        add_collider: bool = True,
     ) -> None:
         """Tall old-growth broadleaf: flared thick trunk, forked boughs and a high crown of faceted puffs."""
         y = float(sample_terrain_height(x, z))
@@ -4758,7 +4874,8 @@ class WorldScene:
                 shader=lit_with_shadows_shader,
                 double_sided=True,
             )
-        self.data.add_collider(x, z, 0.72 * sc)
+        if add_collider:
+            self.data.add_collider(x, z, 0.72 * sc)
 
     def _scatter_badlands_bone_props(
         self,
@@ -5337,6 +5454,9 @@ class WorldScene:
         # --- Landmark 4: Forsaken Chapel (far West Dark Forest — desecrated Crownwatch-style church-tomb) ---
         ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
         self._add_forsaken_chapel_exterior(ch_x, ch_z)
+        # --- Alpine High-Ridge Landmark: Valor (lone sun-gilded Gothic spire at 205, 20, 109) ---
+        vx, vz = VALOR_EXTERIOR_CENTER
+        self._add_valor_exterior(vx, vz)
 
         # --- Thick Chocolate-Brown Medieval Trees across the rectangular Dark Forest ---
         clear_zones = (
@@ -6900,6 +7020,21 @@ class WorldScene:
         piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
         piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
         emit_forsaken_chapel_exterior(self._make_exterior_emitter(piv, piv_u))
+
+    def _add_valor_exterior(self, cx: float, cz: float) -> None:
+        """Build Valor, the lone sun-gilded Gothic spire nestled in the Alpine Peaks crevice."""
+        cy = float(sample_terrain_height(cx, cz))
+        piv = Entity(
+            parent=self._static_parent(cx, cz, emissive=False),
+            position=(cx, cy, cz),
+            rotation_y=VALOR_EXTERIOR_ROT,
+        )
+        piv_u = Entity(
+            parent=self._static_parent(cx, cz, emissive=True),
+            position=(cx, cy, cz),
+            rotation_y=VALOR_EXTERIOR_ROT,
+        )
+        emit_valor_exterior(self._make_exterior_emitter(piv, piv_u))
 
     def _add_staggered_gable_roof(
         self,

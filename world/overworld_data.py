@@ -102,6 +102,15 @@ DARK_FOREST_CENTER = (-64.0, 194.0)
 FORTRESS_EXTERIOR_CENTER = DARK_FOREST_CENTER
 CHAPEL_EXTERIOR_CENTER = (DARK_FOREST_CENTER[0] - 72.0, DARK_FOREST_CENTER[1] - 12.0)
 CHAPEL_RETURN_SPAWN = (CHAPEL_EXTERIOR_CENTER[0] + 5.6, CHAPEL_EXTERIOR_CENTER[1], 90.0)
+# Valor — lone sun-gilded Gothic spire nestled in the high eastern Alpine Peaks crevice (overlooks WSW)
+VALOR_EXTERIOR_CENTER = (210.5, 110.0)
+VALOR_EXTERIOR_ROT = -22.0
+_VALOR_RAD = math.radians(VALOR_EXTERIOR_ROT)
+VALOR_RETURN_SPAWN = (
+    round(VALOR_EXTERIOR_CENTER[0] - 6.2 * math.cos(_VALOR_RAD), 2),
+    round(VALOR_EXTERIOR_CENTER[1] + 6.2 * math.sin(_VALOR_RAD), 2),
+    -90.0 + VALOR_EXTERIOR_ROT,
+)
 CROWNWATCH_CENTER = (128.0, 194.0)
 FAIRE_CENTER = (62.0, 195.0)
 CROWNWATCH_CAMPFIRE = (157.0, 179.0)  # among the trees south-east of the village
@@ -424,6 +433,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "tavern": "THE PINECREST INN",
     "bell_shrine": "SUNKEN BELL-SHRINE",
     "desecrated_fane": "DESECRATED FANE",
+    "valor": "VALOR",
     "castle": "CROWNWATCH CASTLE",
 }
 
@@ -614,20 +624,25 @@ def _valley_height(x, z):
     river = -1.05 * np.exp(-((dist / 1.95) ** 2.2))
     # Damp hills inside the river channel so dry grass land-bridges never chop the river
     chan_mask = 1.0 - np.exp(-((dist / 2.75) ** 2.4))
-    # Keep Pinewood Cabin & glade campfire on a gentle clearing
-    cabin_mask = _clearing_mask(lx, lz, -5.4, -0.5, 4.0, 9.0)
+    # Keep Pinewood Cabin (-5.4, -0.5), Bramwell's herb garden & compost (+27.5, -2.0),
+    # and the inn's stone fish pond (-13.0, 0.0) on gentle, level clearings
+    clear_mask = (
+        _clearing_mask(lx, lz, -5.4, -0.5, 4.0, 9.0)
+        * _clearing_mask(lx, lz, 27.5, -2.0, 6.5, 14.0)
+        * _clearing_mask(lx, lz, -13.0, 0.0, 5.5, 11.5)
+    )
     swells = (
         1.15 * np.sin(lx * 0.16 + 0.3) * np.cos(lz * 0.15)
         + 0.52 * np.sin(lx * 0.34 + 1.1) * np.sin(-lz * 0.30 - 0.5)
-    )
+    ) * _clearing_mask(lx, lz, 27.5, -2.0, 5.0, 11.0)
     knolls = (
-        _stylized_hill(lx, lz, -22.0, 8.0, 3.6, 11.0, 9.5, angle_deg=18.0, power=2.3)
-        + _stylized_hill(lx, lz, -19.0, -18.0, 3.2, 10.5, 9.0, angle_deg=-15.0, power=2.2)
-        + _stylized_hill(lx, lz, 16.0, -4.0, 4.1, 10.5, 12.0, angle_deg=12.0, power=2.3)
-        + _stylized_hill(lx, lz, 24.0, -22.0, 3.4, 11.5, 9.5, angle_deg=-22.0, power=2.2)
+        _stylized_hill(lx, lz, -26.0, 10.0, 3.6, 11.0, 9.5, angle_deg=18.0, power=2.3)
+        + _stylized_hill(lx, lz, -20.0, -20.0, 3.2, 10.5, 9.0, angle_deg=-15.0, power=2.2)
+        + _stylized_hill(lx, lz, 10.0, -24.0, 4.1, 10.5, 11.5, angle_deg=12.0, power=2.3)
+        + _stylized_hill(lx, lz, 32.0, -24.0, 3.4, 11.0, 9.5, angle_deg=-22.0, power=2.2)
         + _stylized_hill(lx, lz, -28.0, 26.0, 4.4, 13.0, 10.0, angle_deg=25.0, power=2.3)
         + _stylized_hill(lx, lz, 26.0, 22.0, 3.8, 11.0, 10.5, angle_deg=-10.0, power=2.2)
-    ) * cabin_mask
+    ) * clear_mask
     hills = (swells + knolls) * chan_mask
     north_ridge = np.maximum(0.0, (lz - 12.0) * 0.26) * (0.65 + 0.55 * np.sin(lx * 0.22) ** 2)
     h = hills + river + north_ridge + 0.30
@@ -665,6 +680,14 @@ def _alpine_height(x, z):
         + np.maximum(0.0, (lz - 5.0) * 0.22)
     )
     raw = peaks + lake + 0.68
+    # Level a gentle alpine ridge terrace anchored just forward of Valor so the spire sits flush
+    # while the rising eastern snow ridge hugs its rear crevice tightly
+    vx_l = x - 206.8
+    vz_l = z - 109.4
+    v_dist = np.sqrt(vx_l * vx_l + vz_l * vz_l)
+    v_pad = np.clip((13.8 - v_dist) / 5.8, 0.0, 1.0)
+    v_pad = v_pad * v_pad * (3.0 - 2.0 * v_pad)
+    raw = raw * (1.0 - v_pad) + 19.90 * v_pad
     return _smooth_terrace(raw, 0.38)
 
 
@@ -926,6 +949,13 @@ def _landform_height(x: np.ndarray | float, z: np.ndarray | float):
         + wdf * _dark_forest_height(x, z)
         + wcw * _crownwatch_height(x, z)
         + wcin * _cinderstead_height(x, z)
+    )
+    # Cozy highland foothills filling out the open Prairie / Emerald Valley / Alpine Peaks borderland around (56, 106)
+    raw = raw + (
+        _stylized_hill(x, z, 46.0, 104.0, 4.2, 11.0, 10.0, angle_deg=18.0, power=2.3)
+        + _stylized_hill(x, z, 68.0, 112.0, 5.0, 11.5, 10.5, angle_deg=-16.0, power=2.3)
+        + _stylized_hill(x, z, 56.0, 126.0, 4.4, 12.0, 9.5, angle_deg=10.0, power=2.3)
+        + _stylized_hill(x, z, 58.0, 90.0, 3.6, 11.5, 9.5, angle_deg=-22.0, power=2.2)
     )
     # Gently level a verdant meadow clearing for the Grand Merchant Faire between Crownwatch & Dark Forest
     fx, fz = FAIRE_CENTER
@@ -1301,6 +1331,7 @@ class WorldData:
             emit_shattered_keep_exterior,
             emit_smugglers_grotto_exterior,
             emit_sun_tomb_exterior,
+            emit_valor_exterior,
             exterior_solid_footprints,
             exterior_walkable_surfaces,
         )
@@ -1314,6 +1345,7 @@ class WorldData:
             (emit_smugglers_grotto_exterior, {}, GROTTO_EXTERIOR_CENTER, GROTTO_EXTERIOR_ROT, (3.2, 0.0, -0.10)),
             (emit_astral_realm_exterior, {"include_dynamic": False}, ASTRAL_PORTAL_CENTER, 0.0, (0.0, 0.0, -0.08)),
             (emit_forsaken_chapel_exterior, {}, CHAPEL_EXTERIOR_CENTER, 0.0, (0.0, 0.0, 0.0)),
+            (emit_valor_exterior, {}, VALOR_EXTERIOR_CENTER, VALOR_EXTERIOR_ROT, (0.0, 0.0, 0.0)),
         )
         for emit, kwargs, (px, pz), piv_rot, (sdx, sdz, y_off) in specs:
             r = math.radians(piv_rot)
@@ -1648,6 +1680,12 @@ class WorldData:
         ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
         self.add_box_collider(ch_x - 0.6, ch_z, 2.85, 2.75, 0.0)
         self.landmarks.append(Landmark("dark_forest_chapel", "Forsaken Chapel", "dark_forest", ch_x + 2.2, ch_z, 5.5, kind="tomb"))
+        # Valor (high eastern ridge of Alpine Peaks — lone sun-gilded Gothic spire!)
+        val_x, val_z = VALOR_EXTERIOR_CENTER
+        val_r = math.radians(VALOR_EXTERIOR_ROT)
+        self.landmarks.append(
+            Landmark("alpine_valor", "Valor", "alpine", val_x - 3.6 * math.cos(val_r), val_z + 3.6 * math.sin(val_r), 6.0, kind="tomb")
+        )
 
         # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
         cw_x, cw_z = CROWNWATCH_CENTER
@@ -2124,14 +2162,17 @@ class WorldData:
             ("forestman", "dark_forest_forestman_3", df_x - 43.0, df_z - 1.4, "passive", 125.0, 1323),
             ("crownwatch_guard", "dark_forest_guard_1", df_x + 39.2, df_z - 6.8, "passive", 170.0, 1331),
             ("crownwatch_guard", "dark_forest_guard_2", df_x + 45.4, df_z - 6.2, "passive", -155.0, 1332),
-            # Alpine Peaks: 1 tight-knit pack of 3 Snow Wolves on the outer SE ridge + 1 rare secluded Yeti Stalker in the far NW pines
+            # Alpine Peaks: 3 tight-knit packs of 3 Snow Wolves (SE ridge, NW slope, high E ridge) + 1 rare secluded Yeti Stalker in the far NW pines
             ("snow_wolf", "alpine_snow_wolf_1", ax + 18.0, az - 16.5, "aggressive", -45.0, 1501),
             ("snow_wolf", "alpine_snow_wolf_2", ax + 21.5, az - 14.2, "aggressive", -110.0, 1502),
             ("snow_wolf", "alpine_snow_wolf_3", ax + 16.8, az - 19.2, "aggressive", 25.0, 1503),
+            ("snow_wolf", "alpine_snow_wolf_4", ax - 36.0, az + 19.0, "aggressive", -55.0, 1504),
+            ("snow_wolf", "alpine_snow_wolf_5", ax - 38.5, az + 20.5, "aggressive", 30.0, 1505),
+            ("snow_wolf", "alpine_snow_wolf_6", ax - 33.8, az + 17.2, "aggressive", -130.0, 1506),
+            ("snow_wolf", "alpine_snow_wolf_7", ax + 26.0, az - 10.0, "aggressive", -70.0, 1507),
+            ("snow_wolf", "alpine_snow_wolf_8", ax + 29.0, az - 8.8, "aggressive", -145.0, 1508),
+            ("snow_wolf", "alpine_snow_wolf_9", ax + 27.0, az - 7.6, "aggressive", 40.0, 1509),
             ("yeti", "alpine_yeti_stalker", YETI_LAIR_CENTER[0], YETI_LAIR_CENTER[1], "aggressive", 140.0, 1510),
-            # Petrified Badlands: breakable Metal Loot Chest + nearby Locked Loot Chest ahead of fast-travel spawn for quick testing
-            ("loot_chest", "badlands_test_loot_chest", bad_x - 31.2, bad_z + 20.4, "passive", -55.0, 1599),
-            ("loot_chest", "badlands_test_locked_chest", bad_x - 28.8, bad_z + 23.6, "passive", -95.0, 1600),
             # Cinderstead: 3 signature mid-game monsters (Wyrd-Hounds, Cinder-Bell Flagellants, Plague-Mask Scavengers) + 2 critters
             ("wyrd_hound", "cinderstead_wyrd_hound_1", cin_x - 9.0, cin_z - 5.0, "aggressive", 35.0, 1621),
             ("wyrd_hound", "cinderstead_wyrd_hound_2", cin_x - 11.2, cin_z - 2.4, "aggressive", 60.0, 1622),
@@ -2155,11 +2196,6 @@ class WorldData:
             _my_arr = ()
         for (_sp_idx, (sp_id, mid, mx, mz, temp, fdeg, mseed)) in enumerate(overworld_monsters):
             my = float(_my_arr[_sp_idx])
-            extra_kw = (
-                {"is_locked": True, "trap": DEFAULT_LOCKED_CHEST_TRAP}
-                if mid == "badlands_test_locked_chest"
-                else {}
-            )
             m_inst = spawn_monster(
                 species_id=sp_id,
                 monster_id=mid,
@@ -2169,7 +2205,6 @@ class WorldData:
                 temperament=temp,
                 facing_deg=fdeg,
                 seed=mseed,
-                **extra_kw,
             )
             if mid == "dark_forest_horse_1":
                 m_inst.coat_variant = "bay"
@@ -2323,6 +2358,19 @@ class WorldData:
         if px < ch_x + 0.6 or abs(pz - ch_z) > 2.6:
             return False
         dx, dz = px - (ch_x + 2.8), pz - ch_z
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def is_near_valor_entrance(self, px: float, pz: float, radius: float = 4.2) -> bool:
+        vx, vz = VALOR_EXTERIOR_CENTER
+        vr = math.radians(VALOR_EXTERIOR_ROT)
+        c, s = math.cos(vr), math.sin(vr)
+        rx, rz = px - vx, pz - vz
+        # Inverse rotate into Valor's local frame (where the front portal faces local -X)
+        lx = rx * c - rz * s
+        lz = rx * s + rz * c
+        if lx > -1.6 or abs(lz) > 2.8:
+            return False
+        dx, dz = lx - (-3.8), lz
         return (dx * dx + dz * dz) <= (radius * radius)
 
     def _rebuild_collider_grid(self) -> None:

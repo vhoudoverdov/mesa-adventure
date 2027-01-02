@@ -510,6 +510,7 @@ def resolve_contextual_interaction(
         ("is_near_grotto_entrance", "enter_dungeon", "smugglers_grotto", "[F] Enter Smuggler's Grotto", (128, 238, 224), (20, 42, 46)),
         ("is_near_astral_portal", "enter_dungeon", "astral_realm", "[F] Enter Astral Realm Portal", (142, 234, 255), (20, 26, 48)),
         ("is_near_chapel_entrance", "enter_dungeon", "forsaken_chapel", "[F] Enter Forsaken Chapel", (204, 198, 248), (30, 26, 48)),
+        ("is_near_valor_entrance", "enter_dungeon", "valor", "[F] Enter Valor", (255, 228, 148), (52, 42, 22)),
     )
     for check_fn_name, kind, target_id, label, text_rgb, bg_rgb in overworld_entrances:
         check_fn = getattr(world_data, check_fn_name, None)

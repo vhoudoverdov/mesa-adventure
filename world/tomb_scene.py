@@ -211,6 +211,7 @@ class TombScene:
         is_chapel = spec.theme == "forsaken_chapel"
         is_fane = spec.theme == "desecrated_fane"
         is_catacombs = spec.theme == "crownwatch_catacombs"
+        is_valor = spec.theme == "valor"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
             min(255, sand_warm[0] + (14 if is_keep else (26 if is_ossuary else (16 if is_cavern else 24)))),
@@ -243,18 +244,22 @@ class TombScene:
 
         # 1. Floor slab + tiled decking (cracked flagstones for Keep, bone-sandstone for Ossuary, slate for Caverns, sandstone for Tomb)
         floor_base = (
-            (58, 60, 72)
-            if is_chapel
+            (224, 212, 188)
+            if is_valor
             else (
-                (96, 102, 110)
-                if is_astral
+                (58, 60, 72)
+                if is_chapel
                 else (
-                    (40, 38, 38)
-                    if is_keep
+                    (96, 102, 110)
+                    if is_astral
                     else (
-                        (44, 62, 66)
-                        if is_grotto
-                        else ((18, 28, 24) if is_fane else ((66, 54, 44) if is_ossuary else ((34, 40, 50) if is_cavern else (82, 60, 44))))
+                        (40, 38, 38)
+                        if is_keep
+                        else (
+                            (44, 62, 66)
+                            if is_grotto
+                            else ((18, 28, 24) if is_fane else ((66, 54, 44) if is_ossuary else ((34, 40, 50) if is_cavern else (82, 60, 44))))
+                        )
                     )
                 )
             )
@@ -411,7 +416,7 @@ class TombScene:
             )
         )
         runner_trim = (84, 242, 255) if is_astral else (ossuary_amber if is_ossuary else gold_inlay)
-        if spec.layout_id == "colonnade_nave" and not spec.floor_zones:
+        if spec.layout_id == "colonnade_nave" and not spec.floor_zones and not is_valor:
             ew_runner = (("E" in spec.doors or "W" in spec.doors) and not ("N" in spec.doors and "S" in spec.doors)) or (hx > hz + 1.2)
             if ew_runner:
                 rlen = max(4.0, hx * 1.65)
@@ -479,6 +484,10 @@ class TombScene:
             self._build_astral_details(spec, lit_b, unlit_b)
         elif is_cavern:
             self._build_caverns_details(spec, lit_b, unlit_b)
+        elif is_valor:
+            from world.valor_interior import build_valor_room_details
+
+            build_valor_room_details(spec, self._box, self._ground_b, lit_b, unlit_b)
 
         # 2. Four perimeter walls with carved doorways ONLY for active exits in `spec.doors`
         wall_h = cy + 0.6
@@ -1155,9 +1164,10 @@ class TombScene:
                         self._box(lit_b, (rx + ig_top, 0.40 * rsc, rz), (0.22 * rsc, 0.16 * rsc, 0.64 * rsc), (212, 164, 76), rot=(0, rrot, 0))
             else:
                 self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
-        cable_rgb = bone_shade if is_ossuary else (58, 92, 54)
-        for vx, vz, vh in ((-hx + 3.0, -hz + 3.2, 2.2), (hx - 3.0, hz - 3.2, 2.0)):
-            self._box(lit_b, (vx, cy - vh * 0.5, vz), (0.14, vh, 0.14), cable_rgb)
+        if not is_valor:
+            cable_rgb = bone_shade if is_ossuary else (58, 92, 54)
+            for vx, vz, vh in ((-hx + 3.0, -hz + 3.2, 2.2), (hx - 3.0, hz - 3.2, 2.0)):
+                self._box(lit_b, (vx, cy - vh * 0.5, vz), (0.14, vh, 0.14), cable_rgb)
 
     def _build_centerpiece(
         self,
@@ -2140,6 +2150,11 @@ class TombScene:
             )
             ambient_light.color = color.rgb32(36, 38, 48)
             scene.fog_color = color.rgb32(10, 12, 18)
+        elif self.dungeon.theme == "valor":
+            # Magical perpetual golden-hour sunlight bathing Valor's immaculate ivory halls
+            sun_light.color = color.rgb32(255, 224, 154)
+            ambient_light.color = color.rgb32(126, 110, 88)
+            scene.fog_color = color.rgb32(46, 36, 26)
         else:
             sun_light.color = color.rgb32(
                 min(255, int(232 * torch_pulse)),

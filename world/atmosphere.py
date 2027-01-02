@@ -726,7 +726,9 @@ class AtmosphereController:
         dome = Entity(model=mesh, shader=unlit_shader, unlit=True, double_sided=True, fog=False)
         return dome, mesh, elevs
 
-    def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
+    def update(
+        self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016, fog_offset: float = 0.0
+    ) -> SkyState:
         """Set sky, sun, moon, fog and campfire light for the time of day and the biome around `anchor_pos`."""
         if not self._outdoor_enabled:
             h_bucket = int((time_of_day % 24.0) * 4.0)
@@ -876,9 +878,10 @@ class AtmosphereController:
             int(st.ambient_rgb[2] * 255),
         )
 
-        # Gradual biome-blended atmospheric distance fog
+        # Gradual biome-blended atmospheric distance fog (shifted outward when zoomed out so the player stays crisp)
+        f_off = max(0.0, float(fog_offset))
         scene.fog_color = color.rgb32(int(st.fog_rgb[0]), int(st.fog_rgb[1]), int(st.fog_rgb[2]))
-        scene.fog_density = st.fog_range
+        scene.fog_density = (st.fog_range[0] + f_off, st.fog_range[1] + f_off)
 
         # Batched single-draw-call star dome with gentle sky twinkle
         show_stars = st.star_alpha > 0.04

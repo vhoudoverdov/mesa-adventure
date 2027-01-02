@@ -156,6 +156,18 @@ THEME_LAYOUT_WEIGHTS: dict[str, dict[str, float]] = {
         "sunken_arena": 1.6,
         "split_terrace": 1.5,
     },
+    "valor": {
+        "classic_vault": 1.4,
+        "split_lane_ruin": 0.0,
+        "shattered_stumps": 0.0,
+        "colonnade_nave": 2.2,
+        "rotunda_ring": 1.8,
+        "twin_flanks": 1.6,
+        "open_arena": 1.6,
+        "canal_bridge": 0.0,
+        "sunken_arena": 0.0,
+        "split_terrace": 1.6,
+    },
 }
 
 
@@ -449,6 +461,7 @@ _THEME_WALL_FEATURES: dict[str, tuple[str, ...]] = {
     "forsaken_chapel": ("blind_arcade", "burial_niches", "crypt_grate"),
     "desecrated_fane": ("blind_arcade", "crypt_grate", "wall_breach"),
     "crownwatch_catacombs": ("burial_niches", "crypt_grate", "wall_breach"),
+    "valor": (),
 }
 
 
@@ -819,6 +832,8 @@ def _build_wall_features(
         return ()
     rng.shuffle(doorless)
     pool = _THEME_WALL_FEATURES.get(theme, ("burial_niches", "wall_breach", "blind_arcade"))
+    if not pool:
+        return ()
     count = min(len(doorless), max_features, 1 if rng.random() < 0.45 else 2)
     out: list[WallFeatureSpec] = []
     for w in doorless[:count]:

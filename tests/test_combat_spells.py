@@ -2818,9 +2818,9 @@ class TestPhase3BugFixesAndSchemas(unittest.TestCase):
         from core.ursina_headless_shim import ShimEntity, patch_ursina
         from ui.modal_manager import ModalManager
 
-        self.assertEqual(len(ROGUELIKE_DUNGEONS), 9)
+        self.assertEqual(len(ROGUELIKE_DUNGEONS), 10)
         self.assertEqual([d.dungeon_id for d in DUNGEON_SPECS if not d.roguelike], ["cinder_city"])
-        self.assertEqual(len({d.seed_offset for d in DUNGEON_SPECS}), 10)
+        self.assertEqual(len({d.seed_offset for d in DUNGEON_SPECS}), 11)
         self.assertNotIn("cinder_city", DUNGEON_EXIT_BIOME_LABELS)
         for d in ROGUELIKE_DUNGEONS:
             self.assertEqual(DUNGEON_EXIT_BIOME_LABELS[d.dungeon_id], d.exit_label)

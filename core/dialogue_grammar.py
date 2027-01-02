@@ -266,7 +266,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "bushy-tailed squirrels in Emerald Valley",
         "white stoats darting across Boreal Taiga",
         "marsh frogs hopping through Lantern Fen",
-        "Lantern Turtles dozing on the lily pads in Lantern Fen",
         "glowing moths drifting over Mushroom Hollow",
         "fireflies blinking along the Lantern Fen boardwalk",
         "beach crabs scuttling down at Coral Cove",
@@ -307,7 +306,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Old Halvar spotted massive Yeti tracks up by the northwest timberline on Alpine Peaks",
         "fighting one Brown Bear under the Dark Forest oaks can pull a second bear straight into the fray",
         "friendly Dwarven Miners outside Echoing Caverns are always up for a trade or a hand of cards",
-        "Lantern Turtles dozing on the Fen lily pads never bother a soul—Old Wick says they bring calm water",
     ),
     "faire_chatter": (
         "Captain Vane at the Grand Merchant Faire is brokering contracts for Barbarians, Shadow-Rogues, and Mages",
@@ -529,8 +527,7 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "been saving up copper because #faire_chatter#",
         "thinking about hiring a mercenary from Captain Vane before tackling #dungeon#",
         "Brother Aldric's blessing saved my hide on the last tomb delve",
-        "anyone brave enough to ride the Sunken Bell-Shrine shaft down toward Desecrated Fane?",
-        "if your staff runs out of charges fighting #monster#, Cantor Orin at the Faire can top it off",
+        "if your staff runs out of charges, Cantor Orin at the Faire can top it off",
     ),
     "townsfolk_librarian": (
         "We just cataloged new field notes on #spell_lore#.",

@@ -114,6 +114,7 @@ LANDMARK_ICONS: dict[str, Icon] = {
     "The Pinecrest Inn": Icon("Pinecrest Inn", "house"),
     "Halvar's Ice-Fishing Cabin": Icon("Halvar's Cabin", "house", text_dx=-3.5),
     "The Star Sanctum": Icon("Star Sanctum", "tower"),
+    "Valor": Icon("Valor", "tower"),
     "Echoing Caverns": Icon("Echoing Caverns", "cave", text_dx=6.5, text_dy=-1.5),
     "Sunken Bell-Shrine": Icon("Bell-Shrine", "chapel", dx=4.5),
     "Gallowmere Cemetery": Icon("Gallowmere", "grave", dx=5.0, text_dx=5.0),

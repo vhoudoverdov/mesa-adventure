@@ -1127,6 +1127,8 @@ class CameraRig:
     MODE_LABELS = {"isometric": "ISOMETRIC"}
     ISO_FOV = 48.0
     ISO_DIST = 20.5
+    MIN_ZOOM = 0.40
+    MAX_ZOOM = 1.75
     DEFAULT_PITCH = 34.0
     PITCH_BOUNDS = (22.0, 56.0)
 
@@ -1205,7 +1207,12 @@ class CameraRig:
         self.target_pitch_deg = max(min_p, min(max_p, self.target_pitch_deg + dpitch_deg))
 
     def adjust_zoom(self, factor: float) -> None:
-        self.target_zoom = max(0.65, min(1.75, self.target_zoom * factor))
+        self.target_zoom = max(self.MIN_ZOOM, min(self.MAX_ZOOM, self.target_zoom * factor))
+
+    @property
+    def extra_distance(self) -> float:
+        """Extra outdoor camera distance beyond default `ISO_DIST` when zoomed out (0 when zoomed in)."""
+        return max(0.0, self.ISO_DIST / max(0.1, self.zoom) - self.ISO_DIST)
 
     def update(self, dt: float, player: ExplorerController, world: WorldData, allow_input: bool = True) -> None:
         """Follow the player with the isometric camera, applying drag and zoom input and keeping it inside interiors."""
