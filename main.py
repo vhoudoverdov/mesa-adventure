@@ -2879,8 +2879,11 @@ class MesaUrsinaApp:
         )
         from core.fort_garrison import FULL_STRENGTH
         from core.frontier_skirmish import (
+            CHARTERED_RAID_STAGING_SECONDS,
             FrontierSkirmishSession,
+            skirmish_raider_positions,
             skirmish_staging_positions,
+            skirmish_wave_plan,
             troop_perch_positions,
         )
         from world.overworld_data import sample_terrain_height
@@ -2970,7 +2973,7 @@ class MesaUrsinaApp:
 
             if sk is None:
                 if sess is not None:
-                    self._teardown_skirmish_session(site.site_id, send_home=False, patrol_after=explorers_won)
+                    self._teardown_skirmish_session(site.site_id, send_home=False, patrol_after=False)
                 continue
 
             if self._raid_site == site.site_id and self.war_table_ui.is_open:
@@ -3008,14 +3011,39 @@ class MesaUrsinaApp:
                     )
                 if not explorers and not troops:
                     continue
+                from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES
+                fort_fac = "explorers" if ost.stage in FRIENDLY_OUTPOST_STAGES else "raiders"
+                tower_lv = int(hold_for_sk.tower_level) if (hold_for_sk is not None and fort_fac == "explorers") else 0
+                f_works = tuple(hold_for_sk.works) if (hold_for_sk is not None and fort_fac == "explorers") else ()
+                tower_n = (
+                    int(ost.tier >= 2 or tower_lv >= 1)
+                    + int(ost.tier >= 3 or tower_lv >= 2)
+                    + int("archer_tower" in f_works)
+                    + int("ballista_bastion" in f_works)
+                )
                 band = bm.local_level_band(monsters, site.x, site.z)
                 sk_band = fo.skirmish_band_for(site.site_id)
-                sk_species = sk_band.species if sk_band is not None else tuple(site.raider_species)
-                sk_species = sk_species[:max(1, round(len(sk_species) * sk.strength))]  # fewer if met on the road
-                sk_positions = raider_world_positions(site, count=len(sk_species))
-                sk_lvl_fracs = garrison_level_fractions(len(sk_species), tier=ost.tier, sabotaged=ost.sabotaged)
+                base_species = sk_band.species if sk_band is not None else tuple(site.raider_species)
+                waves = skirmish_wave_plan(
+                    base_species,
+                    fort_tier=ost.tier,
+                    troop_count=len(troops),
+                    tower_count=tower_n,
+                    grand_siege=bool(sk.grand_siege),
+                    strength=float(sk.strength),
+                    kind=sk.kind,
+                    serial=int(sk.serial),
+                )
+                wave0_species = waves[0]
+                is_chartered_raid = fo.can_command(site.site_id)
+                sk_positions = (
+                    skirmish_raider_positions(site, count=len(wave0_species))
+                    if sk.kind == "raid_assault"
+                    else raider_world_positions(site, count=len(wave0_species))
+                )
+                sk_lvl_fracs = garrison_level_fractions(len(wave0_species), tier=ost.tier, sabotaged=ost.sabotaged)
                 sk_raiders: list = []
-                for idx, (species, (rx, rz)) in enumerate(zip(sk_species, sk_positions)):
+                for idx, (species, (rx, rz)) in enumerate(zip(wave0_species, sk_positions)):
                     sx, sz = self.world_data.resolve_collisions(rx, rz, player_radius=0.65)
                     sy = float(sample_terrain_height(sx, sz))
                     mid = f"{OUTPOST_SPAWN_ID_PREFIX}sk~{site.site_id}~{sk.serial}~{idx}"
@@ -3027,8 +3055,8 @@ class MesaUrsinaApp:
                             sx,
                             sz,
                             y=sy,
-                            temperament="aggressive",
-                            facing_deg=math.degrees(math.atan2(px - sx, pz - sz)),
+                            temperament="passive" if is_chartered_raid else "aggressive",
+                            facing_deg=math.degrees(math.atan2(site.x - sx, site.z - sz)),
                             seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF,
                             level=lvl,
                         )
@@ -3041,8 +3069,6 @@ class MesaUrsinaApp:
                     self.mmo.release_outpost_troops(site.site_id)
                     continue
                 sk.live_active = True
-                from core.frontier_outposts_site import FRIENDLY_OUTPOST_STAGES
-                fort_fac = "explorers" if ost.stage in FRIENDLY_OUTPOST_STAGES else "raiders"
                 sess = FrontierSkirmishSession(
                     site,
                     sk.serial,
@@ -3051,8 +3077,10 @@ class MesaUrsinaApp:
                     fort_tier=ost.tier,
                     fort_faction=fort_fac,
                     sabotaged=ost.sabotaged,
-                    tower_level=int(hold_for_sk.tower_level) if (hold_for_sk is not None and fort_fac == "explorers") else 0,
-                    fort_works=tuple(hold_for_sk.works) if (hold_for_sk is not None and fort_fac == "explorers") else (),
+                    tower_level=tower_lv,
+                    fort_works=f_works,
+                    staging_seconds=CHARTERED_RAID_STAGING_SECONDS if is_chartered_raid else 0.0,
+                    pending_waves=waves[1:],
                 )
                 self._outpost_skirmishes[site.site_id] = sess
                 if troops:  # regiments under strength ride out already hurt
@@ -3071,6 +3099,42 @@ class MesaUrsinaApp:
                 player_pos=(px, pz),
                 player_engaged_raiders=player_engaged,
             )
+            if sess.needs_next_wave():
+                next_species = sess.pop_next_wave()
+                if next_species:
+                    band = bm.local_level_band(monsters, site.x, site.z)
+                    w_pos = skirmish_raider_positions(site, count=len(next_species))
+                    w_fracs = garrison_level_fractions(len(next_species), tier=ost.tier, sabotaged=ost.sabotaged)
+                    w_num = sess.wave_index + 1
+                    w_raiders: list = []
+                    for idx, (species, (rx, rz)) in enumerate(zip(next_species, w_pos)):
+                        sx, sz = self.world_data.resolve_collisions(rx, rz, player_radius=0.65)
+                        sy = float(sample_terrain_height(sx, sz))
+                        mid = f"{OUTPOST_SPAWN_ID_PREFIX}sk~{site.site_id}~{sk.serial}~w{w_num}_{idx}"
+                        lvl = bm.pick_level(band, w_fracs[idx])
+                        try:
+                            rm = spawn_monster(
+                                species,
+                                mid,
+                                sx,
+                                sz,
+                                y=sy,
+                                temperament="aggressive",
+                                facing_deg=math.degrees(math.atan2(site.x - sx, site.z - sz)),
+                                seed=zlib.crc32(mid.encode("utf-8")) & 0x7FFFFFFF,
+                                level=lvl,
+                            )
+                        except (KeyError, ValueError):
+                            continue
+                        monsters.append(rm)
+                        w_raiders.append(rm)
+                    if w_raiders:
+                        sess.add_wave_raiders(w_raiders)
+                        if sess.combatants:
+                            lead = sess.combatants[0]
+                            msg = f"More raiders on the road — wave {sess.wave_index + 1} of {sess.total_waves}!"
+                            lead.sp.chat_text = msg
+                            self.mmo.push_dialogue(lead.handle, site.name, msg, rgb=(255, 214, 148))
             for ev in sk_events:
                 if ev.kind in ("callout", "retreat", "heal") and ev.text:
                     self.mmo.push_dialogue(ev.actor, site.name, ev.text, rgb=(255, 214, 148))
@@ -6462,9 +6526,12 @@ class MesaUrsinaApp:
         for c in sess.combatants:
             if c.unit_id:
                 troops.setdefault(c.unit_id, []).append(_left(c))
-        hp = sum(max(0, r.hp) for r in sess.live_raiders())
+        ref_hp = sum(r.max_hp for r in sess.raiders) / max(1, len(sess.raiders))
+        unspawned = sum(len(w) for w in getattr(sess, "pending_waves", ()))
+        hp_now = sum(max(0, r.hp) for r in sess.live_raiders()) + unspawned * ref_hp
+        hp_total = sum(r.max_hp for r in sess.raiders) + unspawned * ref_hp
         return {
-            "raiders_left": hp / max(1, sum(r.max_hp for r in sess.raiders)),
+            "raiders_left": hp_now / max(1.0, hp_total),
             "explorer_strengths": tuple(by_handle.get(h, FULL_STRENGTH) for h in sk.explorer_handles),
             "troop_strengths": troops,
         }
