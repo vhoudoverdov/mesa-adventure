@@ -176,12 +176,19 @@ class Reach:
                 self.cells.setdefault((gx, gz), []).append(point)
                 queue.append((nx, nz, ny))
 
-    def near(self, x: float, z: float, radius: float, y: float | None = None) -> bool:
+    def points_within(self, x: float, z: float, radius: float):
+        """Yield reachable `(px, py, pz)` points within `radius` of `(x, z)` using the spatial grid."""
         span = int(math.ceil(radius / self.step)) + 1
         cx, cz = round(x / self.step), round(z / self.step)
+        r2 = radius * radius
         for ix in range(cx - span, cx + span + 1):
             for iz in range(cz - span, cz + span + 1):
                 for px, py, pz in self.cells.get((ix, iz), ()):
-                    if (px - x) ** 2 + (pz - z) ** 2 <= radius * radius and (y is None or abs(py - y) <= 2.0):
-                        return True
+                    if (px - x) ** 2 + (pz - z) ** 2 <= r2:
+                        yield px, py, pz
+
+    def near(self, x: float, z: float, radius: float, y: float | None = None) -> bool:
+        for _px, py, _pz in self.points_within(x, z, radius):
+            if y is None or abs(py - y) <= 2.0:
+                return True
         return False

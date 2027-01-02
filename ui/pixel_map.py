@@ -81,7 +81,7 @@ GROUND: dict[str, tuple[RGB, RGB, RGB]] = {
 OVERWORLD_LABELS: dict[str, tuple[str, float, float]] = {
     "mesa": ("Red-Rock Mesa", -28.0, -25.0),
     "valley": ("Emerald Valley", -12.0, 104.0),
-    "alpine": ("Alpine Peaks", 176.0, 102.0),
+    "alpine": ("Alpine Peaks", 174.0, 80.0),
     "taiga": ("Boreal Taiga", 162.0, -36.0),
     "prairie": ("Golden Prairie", 46.0, 52.0),
     "dwarven": ("Dwarven Mountains", -82.0, -41.0),
@@ -98,37 +98,35 @@ OVERWORLD_LABELS: dict[str, tuple[str, float, float]] = {
 
 @dataclass(frozen=True)
 class Icon:
-    """How a landmark is drawn. Shifts are in art pixels and keep icons and names beside a fort readable."""
+    """How a landmark is drawn. `dx` is in art pixels and keeps icons beside a fort readable."""
 
     label: str
     sprite: str
     palette: str = "house"
     variant: float = 0.8
     dx: float = 0.0
-    text_dx: float = 0.0
-    text_dy: float = 0.0
 
 
 LANDMARK_ICONS: dict[str, Icon] = {
     "Sunken Sun Tomb": Icon("Sunken Sun Tomb", "tomb", "tomb"),
     "The Pinecrest Inn": Icon("Pinecrest Inn", "house"),
-    "Halvar's Ice-Fishing Cabin": Icon("Halvar's Cabin", "house", text_dx=-3.5),
+    "Halvar's Ice-Fishing Cabin": Icon("Halvar's Cabin", "house"),
     "The Star Sanctum": Icon("Star Sanctum", "tower"),
     "Valor": Icon("Valor", "tower"),
-    "Echoing Caverns": Icon("Echoing Caverns", "cave", text_dx=6.5, text_dy=-1.5),
+    "Echoing Caverns": Icon("Echoing Caverns", "cave"),
     "Sunken Bell-Shrine": Icon("Bell-Shrine", "chapel", dx=4.5),
-    "Gallowmere Cemetery": Icon("Gallowmere", "grave", dx=5.0, text_dx=5.0),
+    "Gallowmere Cemetery": Icon("Gallowmere", "grave", dx=5.0),
     "The Ossuary": Icon("The Ossuary", "grave"),
     "Smuggler's Grotto": Icon("Smuggler's Grotto", "cave"),
-    "Astral Realm": Icon("Astral Realm", "tower", text_dx=-4.5),
+    "Astral Realm": Icon("Astral Realm", "tower"),
     "Shattered Keep": Icon("Shattered Keep", "castle", variant=0.2),
     "Hollow Tree Fortress": Icon("Hollow Tree", "bigtree"),
-    "Forsaken Chapel": Icon("Forsaken Chapel", "chapel", dx=11.0, text_dx=6.5),
+    "Forsaken Chapel": Icon("Forsaken Chapel", "chapel", dx=11.0),
     "Crownwatch Castle": Icon("Crownwatch Castle", "castle", variant=0.2),
     "Grand Merchant Faire": Icon("Merchant Faire", "tent"),
     "Cinderstead Crater": Icon("The Crater", "crater", "cinderstead"),
     "Kask Trapper's Lodge": Icon("Trapper's Lodge", "house"),
-    "Brokk's Deepforge": Icon("Deepforge", "house", text_dx=14.5, text_dy=-6.0),
+    "Brokk's Deepforge": Icon("Deepforge", "house"),
     "Hearthwind Camp": Icon("Hearthwind Camp", "tent"),
     "Mist Lagoon": Icon("Mist Lagoon", "lagoon"),
     "The Tidemother's Pit": Icon("Tidemother's Pit", "cave"),
@@ -430,10 +428,8 @@ def _place_props(
         blocked[max(0, int(y0)):max(0, int(y1)), max(0, int(x0)):max(0, int(x1))] = True
 
     busy = [(x, y) for _, x, y in icons] + list(forts)
-    for ic, x, y in icons:
-        half = _label_size(ic.label)[0] / 3.0 + 6.0      # names are lettered a third smaller than regions
+    for _ic, x, y in icons:
         block(x - 11, y - 9, x + 11, y + 15)
-        block(x + ic.text_dx - half, y - 2, x + ic.text_dx + half, y + 15)
     for x, y in forts:
         block(x - 20, y - 22, x + 20, y + 24)
     for text, x, y in labels:
@@ -515,8 +511,6 @@ def paint_map(
         _stamp(canvas, rows, x, y, pal)
 
     img = Image.fromarray(canvas).resize((OUT_W, OUT_H), Image.NEAREST)
-    for ic, x, y in icons:
-        _letter(img, ic.label, (x + ic.text_dx) * SCALE, (y + 3.2 + ic.text_dy) * SCALE, 2, (255, 250, 228))
     for text, x, y in names:
         _letter(img, text, x * SCALE, y * SCALE, 3, (255, 244, 212), (58, 36, 28))
     for text, x, y in sea_names:

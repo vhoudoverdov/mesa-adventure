@@ -62,49 +62,14 @@ class TestCinderWardsSmoke(unittest.TestCase):
             self.assertIsNone(g.combat.active_dungeon_theme)
             self._tick()
 
-    def test_bell_gideon_and_a_slain_lord(self) -> None:
+    def test_bell_gideon_purge_scent_and_a_slain_lord(self) -> None:
+        """Exercise bell, Gideon, infestation purge bounty, wyrd-scent hounds, and boss death in one city visit."""
+        from assets.combat.controller import CombatEvent
+        from core.quests import Quest, QuestObjective
         from world.cinder_city_data import BELL_POS
 
         g, sim = self.game, self.sim
         sim.gideon_ward, sim.gideon_kind, sim.gideon_timer = "tanners_row", "trouble", 99.0
-        g.enter_interior("cinder_city")
-        g.player.teleport(BELL_POS[0], BELL_POS[1] - 3.4, 0.0)
-        self._tick(1)
-        self.assertEqual(g._resolve_interaction().kind, "cinder_bell")
-        self._give("min_raw_wyrdstone", 3)
-        g.profile.currency.total_copper = 9000
-        g.cinder_life.use_bell()
-        self.assertTrue(sim.bell_repaired)
-        self.assertEqual(g.profile.currency.total_copper, 9000 - 2500)
-        g.cinder_life.use_bell()
-        self.assertGreater(sim.bell_cooldown, 0.0)
-        self._tick()
-
-        npc = g.cinder_city_data.gideon_npc
-        g.player.teleport(npc.x, npc.z - 1.6, 0.0)
-        self._tick(1)
-        self.assertEqual(g._resolve_interaction().kind, "cinder_gideon")
-        g.cinder_life.talk_to_gideon()
-        self.assertFalse(sim.gideon_met)
-        for m in g.cinder_city_data.monsters:
-            if getattr(m, "ward_group", "") == "gideon":
-                m.hp = 0
-        g.cinder_life.talk_to_gideon()
-        self.assertTrue(sim.gideon_met)
-
-        lord = next(m for m in g.cinder_city_data.monsters if m.id == "cc_boss_haldrin")
-        lord.hp = 0
-        self._tick()
-        self.assertEqual(sim.lord, "")
-        g.exit_interior("cinder_city")
-        g.enter_interior("cinder_city")
-        self.assertFalse(g.cinder_city_data.is_boss_alive("cc_boss_haldrin"))
-
-    def test_kills_here_count_toward_a_purge_bounty_for_the_city(self) -> None:
-        from assets.combat.controller import CombatEvent
-        from core.quests import Quest, QuestObjective
-
-        g = self.game
         st = self.em.living_dungeons.state("cinder_city")
         kept, st.infestation = st.infestation, 1.45
         purge = QuestObjective(text="", target=5, kind="defeat_monster", target_biome="cinder_city")
@@ -114,6 +79,8 @@ class TestCinderWardsSmoke(unittest.TestCase):
         self.assertTrue(g.quest_log.accept(quest))
         try:
             g.enter_interior("cinder_city")
+
+            # Infestation guardians spawn and kills count toward the purge bounty
             self.assertTrue([m for m in g.cinder_city_data.monsters if m.id.endswith("~inf")])
             self._tick()
             fell = CombatEvent(kind="kill", target_name="Crazed Burgher", message="t", monster_species_id="cinder_flagellant")
@@ -121,22 +88,56 @@ class TestCinderWardsSmoke(unittest.TestCase):
             self.assertEqual(purge.current, 1)
             g._handle_combat_events([fell])
             self.assertEqual(purge.current, 2)
-        finally:
-            g.quest_log.quests.remove(quest)
-            st.infestation = kept
 
-    def test_scent_brings_hounds_and_salve_hides_it(self) -> None:
-        g, sim = self.game, self.sim
-        g.enter_interior("cinder_city")
-        self._give("min_raw_wyrdstone", 6)
-        sim.exposure = 1.0 - 1e-9
-        g.cinder_life._stones_check = 0.0
-        self._tick(3)
-        self.assertTrue([m for m in g.cinder_city_data.monsters if m.id.startswith("wyrdpack~")])
-        self.assertTrue(g.cinder_life.wyrd_sight)
-        self.assertEqual(g.cinder_life.note_consumed("pot_ash_salve_d"), "Wyrd-scent masked")
-        self.assertEqual(sim.exposure, 0.0)
-        cw.spend_wyrdstone(g.profile.inventory, cw.carried_wyrdstone(g.profile.inventory))
+            # Bell repair + ring cooldown
+            g.player.teleport(BELL_POS[0], BELL_POS[1] - 3.4, 0.0)
+            self._tick(1)
+            self.assertEqual(g._resolve_interaction().kind, "cinder_bell")
+            self._give("min_raw_wyrdstone", 3)
+            g.profile.currency.total_copper = 9000
+            g.cinder_life.use_bell()
+            self.assertTrue(sim.bell_repaired)
+            self.assertEqual(g.profile.currency.total_copper, 9000 - 2500)
+            g.cinder_life.use_bell()
+            self.assertGreater(sim.bell_cooldown, 0.0)
+            self._tick()
+
+            # Gideon rescue interaction
+            npc = g.cinder_city_data.gideon_npc
+            g.player.teleport(npc.x, npc.z - 1.6, 0.0)
+            self._tick(1)
+            self.assertEqual(g._resolve_interaction().kind, "cinder_gideon")
+            g.cinder_life.talk_to_gideon()
+            self.assertFalse(sim.gideon_met)
+            for m in g.cinder_city_data.monsters:
+                if getattr(m, "ward_group", "") == "gideon":
+                    m.hp = 0
+            g.cinder_life.talk_to_gideon()
+            self.assertTrue(sim.gideon_met)
+
+            # Wyrd-scent spawns hounds + ash salve masks exposure
+            self._give("min_raw_wyrdstone", 6)
+            sim.exposure = 1.0 - 1e-9
+            g.cinder_life._stones_check = 0.0
+            self._tick(3)
+            self.assertTrue([m for m in g.cinder_city_data.monsters if m.id.startswith("wyrdpack~")])
+            self.assertTrue(g.cinder_life.wyrd_sight)
+            self.assertEqual(g.cinder_life.note_consumed("pot_ash_salve_d"), "Wyrd-scent masked")
+            self.assertEqual(sim.exposure, 0.0)
+            cw.spend_wyrdstone(g.profile.inventory, cw.carried_wyrdstone(g.profile.inventory))
+
+            # Slaying the lord persists across exit and re-entry
+            lord = next(m for m in g.cinder_city_data.monsters if m.id == "cc_boss_haldrin")
+            lord.hp = 0
+            self._tick()
+            self.assertEqual(sim.lord, "")
+            g.exit_interior("cinder_city")
+            g.enter_interior("cinder_city")
+            self.assertFalse(g.cinder_city_data.is_boss_alive("cc_boss_haldrin"))
+        finally:
+            if quest in g.quest_log.quests:
+                g.quest_log.quests.remove(quest)
+            st.infestation = kept
 
     def test_camp_grows_heals_and_is_defended(self) -> None:
         from world.cinder_marks_data import INFIRMARY_POS
