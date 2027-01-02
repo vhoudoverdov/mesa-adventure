@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from world import castle_terrace as terrace
+
 RGB = tuple[int, int, int]
 Vec3 = tuple[float, float, float]
 BoxSpec = tuple[Vec3, Vec3, RGB, float, bool, str]            # (centre, size, colour, rot_y, glows, flame tag)
@@ -113,8 +115,9 @@ def _beacon(b: _Boxes, lit: bool) -> None:
 
 
 def _parapets(b: _Boxes) -> None:
-    """Level 1: overhanging stone parapets with arrow slits along the side walls."""
-    for side, x0 in ((1.0, 5.20), (-1.0, 5.33)):             # the timbered hall on the left leans out a little further
+    """Level 1: an overhanging stone parapet with arrow slits along the north wall, and the tavern's terrace on the south."""
+    terrace.emit_terrace(b, GROUND)
+    for side, x0 in ((1.0, 5.20),):
         xa, xb = sorted((side * x0, side * (x0 + 0.26)))
         b.span(xa, xb, 4.32, 5.16, -1.90, 1.46, CORE)
         b.ashlar("x", side * (x0 + 0.26), side, -1.90, 1.46, 4.34, 5.14, 61)
@@ -187,7 +190,7 @@ def _outer_wall(b: _Boxes) -> None:
         _crenels(b, xa, xb, z0, z1, OUTER_H + 0.12)
         # side run: bastion -> garden wall
         x = side * BASTION_X
-        z0, z1 = GARDEN_JOIN_Z, BASTION_Z - BASTION_HALF
+        z0, z1 = GARDEN_JOIN_Z if side > 0 else terrace.Z1 - 0.02, BASTION_Z - BASTION_HALF      # the terrace fills the rest
         b.span(x - t, x + t, GROUND, OUTER_H, z0, z1, CORE)
         b.ashlar("x", x + t, 1.0, z0, z1, 0.02, OUTER_H - 0.02, 91)
         b.ashlar("x", x - t, -1.0, z0, z1, 0.02, OUTER_H - 0.02, 94)
@@ -195,9 +198,13 @@ def _outer_wall(b: _Boxes) -> None:
         _crenels(b, x - t, x + t, z0, z1, OUTER_H + 0.12)
 
 
-def _scaffold(b: _Boxes) -> None:
-    """Masons' scaffolding against both side walls."""
-    for side in (-1.0, 1.0):
+def _scaffold_sides(walls: int) -> tuple[float, ...]:
+    return (1.0,) if walls >= 1 else (-1.0, 1.0)             # no room beside the terrace once it stands
+
+
+def _scaffold(b: _Boxes, sides: tuple[float, ...]) -> None:
+    """Masons' scaffolding against the side walls."""
+    for side in sides:
         xi, xo = side * 5.72, side * 6.36
         for z in (-1.7, -0.1, 1.5):
             for x in (xi, xo):
@@ -255,7 +262,7 @@ def growth_boxes(key: GrowthKey) -> list[BoxSpec]:
     if walls >= 3:
         _outer_wall(b)
     if building:
-        _scaffold(b)
+        _scaffold(b, _scaffold_sides(walls))
     if siege:
         _siege_camp(b)
     return b.out
@@ -274,14 +281,15 @@ def growth_colliders(key: GrowthKey, cx: float, cz: float) -> list[tuple[float, 
             local.append((xa, xb, BASTION_Z - OUTER_T / 2, BASTION_Z + OUTER_T / 2))
             x = side * BASTION_X
             local.append((x - OUTER_T / 2, x + OUTER_T / 2, GARDEN_JOIN_Z, BASTION_Z - BASTION_HALF))
-        if building:
+        if building and side in _scaffold_sides(walls):
             xa, xb = sorted((side * 5.5, side * 6.45))
             local.append((xa, xb, -1.8, 1.6))
     if siege:
         local += [(x - 1.0, x + 1.0, z - 1.0, z + 1.0) for x, z, _r in CAMP_TENTS]
         local += [(x - 0.4, x + 0.4, z - 0.4, z + 0.4) for x, z in CAMP_FIRES]
         local += [(min(s * 3.3, s * 6.0), max(s * 3.3, s * 6.0), 9.45, 9.85) for s in (-1.0, 1.0)]
-    return [(cx - 0.5 * (z0 + z1), cz + 0.5 * (x0 + x1), 0.5 * (z1 - z0), 0.5 * (x1 - x0)) for x0, x1, z0, z1 in local]
+    out = [(cx - 0.5 * (z0 + z1), cz + 0.5 * (x0 + x1), 0.5 * (z1 - z0), 0.5 * (x1 - x0)) for x0, x1, z0, z1 in local]
+    return out + [terrace.terrace_collider(cx, cz)] if walls >= 1 else out
 
 
 class CastleGrowthVisual:

@@ -48,6 +48,8 @@ CASTLE_EXIT_POS: tuple[float, float] = (0.0, -19.0)
 # Interaction anchors
 SEALED_DOOR_POS: tuple[float, float] = (-47.2, -2.0)   # far West wall of the Undercroft (Catacombs gate)
 CATACOMBS_RETURN_SPAWN: tuple[float, float, float] = (-44.8, -2.0, 90.0)  # back in the Undercroft, facing East
+TERRACE_DOOR: tuple[float, float] = (30.0, 23.0)  # East wall of the tavern
+TERRACE_RETURN: tuple[float, float, float] = (28.6, 23.0, -90.0)
 THRONE_POS: tuple[float, float] = (0.0, 13.6)  # centre of the shared dais (King and Queen sit either side)
 KING_THRONE_X: float = -1.8
 QUEEN_THRONE_X: float = 1.8
@@ -222,7 +224,7 @@ OBSTACLES: tuple[tuple[float, float, float, float, float], ...] = (
     (-48.0, -47.66, -1.6, 1.6, LOWER_Y),
     (-4.4, -3.8, -6.4, -5.8, MAIN_Y), (3.8, 4.4, -6.4, -5.8, MAIN_Y),
     (-6.6, -5.8, 12.6, 13.4, GALLERY_Y), (5.8, 6.6, 12.6, 13.4, GALLERY_Y),
-    (28.6, 30.0, 21.0, 25.0, UPPER_Y),
+    (8.0, 11.0, 21.0, 25.0, UPPER_Y),  # the hearth, on into the West wall so that the way out is the room
 )
 
 
@@ -356,9 +358,12 @@ class CastleWorldData:
         self.obstacles: tuple[tuple[float, float, float, float, float], ...] = OBSTACLES
         self.wings: dict[str, str] = {}                              # wing_id -> state (`CrownSeat.state_of`)
         self.envoys: dict[str, tuple[int, int, int]] = {}            # site_id -> colour of its standard
+        self.terrace: bool = False                                   # the tavern's terrace is built (`world/castle_terrace.py`)
 
-    def apply_seat(self, wings: dict[str, str], envoys: dict[str, tuple[str, tuple[int, int, int]]], shut_merchant: str = "") -> None:
+    def apply_seat(self, wings: dict[str, str], envoys: dict[str, tuple[str, tuple[int, int, int]]], shut_merchant: str = "",
+                   terrace: bool = False) -> None:
         """Furnish the castle for the wings' states and the envoys present (`envoys`: site_id -> (fort name, colour))."""
+        self.terrace = bool(terrace)
         self.wings = dict(wings)
         self.envoys = {sid: rgb for sid, (_name, rgb) in envoys.items()}
         self.obstacles = OBSTACLES + tuple(wing_obstacles(wings))
@@ -499,6 +504,10 @@ class CastleWorldData:
     def is_near_garden_door(self, px: float, pz: float, radius: float = 1.7) -> bool:
         """By the postern to the Royal Garden, once the garden is open."""
         return standing(self.wings.get("garden", "none")) and math.hypot(px - GARDEN_DOOR[0], pz - GARDEN_DOOR[1]) <= radius
+
+    def is_near_terrace_door(self, px: float, pz: float, radius: float = 2.0) -> bool:
+        """By the tavern's door to its terrace, once the masons have built it."""
+        return self.terrace and math.hypot(px - TERRACE_DOOR[0], pz - TERRACE_DOOR[1]) <= radius
 
     def is_near_throne(self, px: float, pz: float, radius: float = 2.6) -> bool:
         return math.hypot(px - THRONE_POS[0], pz - THRONE_POS[1]) <= radius

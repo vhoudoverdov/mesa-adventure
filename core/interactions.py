@@ -417,6 +417,8 @@ def resolve_contextual_interaction(
             )
         if castle_data.is_near_garden_door(px, pz):
             return ContextualInteraction("castle_garden_out", "[F] Step out into the Royal Garden", (206, 246, 190), (34, 54, 30))
+        if castle_data.is_near_terrace_door(px, pz):
+            return ContextualInteraction("castle_terrace_out", "[F] Step out onto the Terrace", (255, 226, 150), (56, 34, 18))
         if castle_data.is_near_throne(px, pz):
             return ContextualInteraction("castle_throne", "[F] Address the Throne", (255, 224, 134), (48, 32, 18))
         return None
@@ -459,6 +461,12 @@ def resolve_contextual_interaction(
                         (24, 46, 28),
                         target=dep,
                     )
+        return None
+
+    on_terrace = getattr(world_data, "on_castle_terrace", None)
+    if on_terrace is not None and on_terrace(px, pz, py):    # nothing on the ground below is within reach from up here
+        if world_data.is_near_terrace_door(px, pz):
+            return ContextualInteraction("castle_terrace_in", "[F] Go back into The Crown & Tankard", (255, 226, 150), (56, 34, 18))
         return None
 
     # Overworld stationary Townsfolk / Faire Merchants

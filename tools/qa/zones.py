@@ -66,7 +66,7 @@ def _interior(name: str, data: Any, spawn) -> Zone:
 def _grown_castle() -> CastleWorldData:
     """Crownwatch Castle with every wing at work and every envoy at court (`core/crown_seat.py`)."""
     data = CastleWorldData()
-    data.apply_seat({w.wing_id: "working" for w in WING_SPECS}, {s.site_id: (s.name, (200, 200, 200)) for s in OUTPOST_SITES}, "")
+    data.apply_seat({w.wing_id: "working" for w in WING_SPECS}, {s.site_id: (s.name, (200, 200, 200)) for s in OUTPOST_SITES}, "", terrace=True)
     return data
 
 
@@ -111,11 +111,12 @@ def overworld() -> Zone:
     data.cinder_infirmary = lambda x, z: math.hypot(x - INFIRMARY_POS[0], z - INFIRMARY_POS[1]) <= 2.4
     data.set_castle((3, False, tuple((s.site_id, (200, 200, 200)) for s in OUTPOST_SITES), True, True), True)  # walls and garden
     gx, gz, _facing = data.royal_garden_entry()
+    tx, tz, _facing = data.castle_terrace_entry()         # reached through the castle's tavern, one floor up
     spot = next(iter(FAST_TRAVEL_SPOTS.values()))
     ashore = VOYAGE_SPOTS["farshore"]
-    return Zone("overworld", data, (spot.x, spot.z, 0.0), lambda x, z, y: data.resolve_collisions(x, z),
+    return Zone("overworld", data, (spot.x, spot.z, 0.0), data.resolve_collisions_3d,
                 lambda x, z, y: data.sample_ground(x, z)[0], step=0.6,
-                also_from=((ashore.x, ashore.z, 0.0), (gx, gz, 0.0)))
+                also_from=((ashore.x, ashore.z, 0.0), (gx, gz, 0.0), (tx, tz, 0.0)))
 
 
 def dungeon_themes() -> list[str]:

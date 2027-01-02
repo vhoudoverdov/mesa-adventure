@@ -3521,7 +3521,7 @@ class CombatController:
         if abs(ally.vx) > 0.02 or abs(ally.vz) > 0.02:
             nx = ally.x + ally.vx * dt
             nz = ally.z + ally.vz * dt
-            nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+            nx, nz = resolver(world, ally.y)(nx, nz, ally.collision_radius)
             ally.x, ally.z = nx, nz
             decay = max(0.0, 1.0 - 6.5 * dt)
             ally.vx *= decay
@@ -3892,11 +3892,7 @@ class CombatController:
                             dt,
                         )
                         if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
-                            nx, nz = world.resolve_collisions(
-                                ally.x + nudge_x,
-                                ally.z + nudge_z,
-                                player_radius=ally.collision_radius,
-                            )
+                            nx, nz = resolver(world, ally.y)(ally.x + nudge_x, ally.z + nudge_z, ally.collision_radius)
                             if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
                                 moved = True
                             ally.x, ally.z = nx, nz
@@ -4021,11 +4017,7 @@ class CombatController:
                         dt,
                     )
                     if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
-                        nx, nz = world.resolve_collisions(
-                            ally.x + nudge_x,
-                            ally.z + nudge_z,
-                            player_radius=ally.collision_radius,
-                        )
+                        nx, nz = resolver(world, ally.y)(ally.x + nudge_x, ally.z + nudge_z, ally.collision_radius)
                         gy_c = (
                             world.sample_ground_3d(nx, nz, ally.y)[0]
                             if hasattr(type(world), "sample_ground_3d")

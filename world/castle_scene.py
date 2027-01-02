@@ -24,6 +24,7 @@ from world.castle_data import (
     LOWER_Y,
     MAIN_Y,
     SEALED_DOOR_POS,
+    TERRACE_DOOR,
     UPPER_Y,
     CastleWorldData,
 )
@@ -680,6 +681,9 @@ class CastleScene:
         for k in (-0.5, 0.0, 0.5):
             self._flame_specs.append((x0 + 0.62, fy + 0.6, 23.0 + k, 7.0, self._rng.uniform(0, 6.28)))
 
+        if self.data.terrace:
+            self._build_terrace_door(x1, TERRACE_DOOR[1], fy)
+
         # Hanging sign over the stair head, lanterns
         self._span(17.0, 18.0, fy + 3.6, fy + 3.7, 16.3, 16.36, IRON)
         self._wbox(17.5, z0, (0.0, 1.0), 0.0, fy + 3.0, 0.45, 2.2, 0.9, 0.06, OAK)
@@ -687,6 +691,20 @@ class CastleScene:
         for x in (13.0, 25.0):
             self._torch(x, z0, (0.0, 1.0), 0.0, fy + 2.4)
         self._torch(x1, 20.0, (-1.0, 0.0), 0.0, fy + 2.4)
+
+    def _build_terrace_door(self, x: float, z: float, fy: float) -> None:
+        """Glazed oak double door in the tavern's East wall, out to the terrace (`world/castle_terrace.py`)."""
+        n = (-1.0, 0.0)
+        self._wbox(x, z, n, 0.0, fy + 1.55, 0.11, 2.60, 3.10, 0.22, OAK_DARK)
+        self._wbox(x, z, n, 0.0, fy + 3.18, 0.15, 2.90, 0.20, 0.30, OAK)
+        for s in (-1.0, 1.0):
+            self._wbox(x, z, n, s * 0.56, fy + 1.44, 0.24, 1.06, 2.80, 0.06, OAK)
+            self._wbox(x, z, n, s * 0.56, fy + 2.05, 0.275, 0.74, 1.10, 0.02, (150, 196, 226), emissive=True)
+            self._wbox(x, z, n, s * 0.56, fy + 2.05, 0.295, 0.06, 1.10, 0.03, OAK_DARK)
+            self._wbox(x, z, n, s * 0.56, fy + 2.05, 0.300, 0.74, 0.06, 0.03, OAK_DARK)
+            self._wbox(x, z, n, s * 0.56, fy + 0.70, 0.28, 0.74, 0.80, 0.03, OAK_DARK)
+            self._wbox(x, z, n, s * 0.14, fy + 1.30, 0.30, 0.09, 0.24, 0.07, GOLD)
+        self._span(x - 1.7, x - 0.25, fy, fy + 0.03, z - 1.1, z + 1.1, CARPET)
 
     # ------------------------------------------------------------------------------------------------------
     # West down: the dark Undercroft (future tomb behind the sealed door)

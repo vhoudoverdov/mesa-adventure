@@ -6322,9 +6322,12 @@ class MesaUrsinaApp:
         """Show what the forts have added to the outside of Crownwatch Castle (`core/crown_seat.py`)."""
         fo = self.profile.emergence.frontier_outposts
         wings, walls, raising, friends, beacon, _shut, siege = fo.crown.visual_key(fo)
-        growth = (walls, raising, tuple((sid, self._castle_banner_rgb(guild)) for sid, guild, _here in friends), beacon, siege)
         player = getattr(self, "player", None)               # not there yet on the first call
-        inside = player is not None and self.current_zone == "overworld" and in_garden_footprint(player.x, player.z, *CASTLE_EXTERIOR_CENTER)
+        outside = player is not None and self.current_zone == "overworld"
+        if outside and walls < 1 and self.world_data.on_castle_terrace(player.x, player.z, player.y):
+            walls = 1                                        # never pull the terrace down from under the player
+        growth = (walls, raising, tuple((sid, self._castle_banner_rgb(guild)) for sid, guild, _here in friends), beacon, siege)
+        inside = outside and in_garden_footprint(player.x, player.z, *CASTLE_EXTERIOR_CENTER)
         # never shut the garden on a player who is standing in it
         garden_open = dict(wings)["garden"] in ("working", "dark") or (inside and self.world_data.royal_garden_open)
         self.world_data.set_castle(growth, garden_open)
@@ -6335,9 +6338,9 @@ class MesaUrsinaApp:
         from core.crown_seat import site_name
 
         fo = self.profile.emergence.frontier_outposts
-        wings, _walls, _raising, friends, _beacon, shut, _siege = fo.crown.visual_key(fo)
+        wings, walls, _raising, friends, _beacon, shut, _siege = fo.crown.visual_key(fo)
         envoys = {sid: (site_name(sid), self._castle_banner_rgb(guild)) for sid, guild, here in friends if here}
-        self.castle_data.apply_seat(dict(wings), envoys, shut)
+        self.castle_data.apply_seat(dict(wings), envoys, shut, terrace=walls >= 1)
 
     def _handle_frontier_outpost_prop(self, site_id: str) -> None:
         """Handle `[F]` on a Frontier Outpost charter post: sabotage a hostile camp, or open the Fort Command window
@@ -9835,6 +9838,16 @@ class MesaUrsinaApp:
             from world.castle_wings import GARDEN_RETURN
 
             self.enter_interior("castle", spawn_override=GARDEN_RETURN)
+        elif k == "castle_terrace_out":
+            self.exit_interior("castle")
+            self.player.teleport(*self.world_data.castle_terrace_entry())
+            self.cam_rig.snap_to(self.player, yaw_deg=-40.0)  # the tavern behind, the village beyond
+            self._sync_mercenary_to_active_zone()
+            self.set_toast("The terrace of The Crown & Tankard", 2.4)
+        elif k == "castle_terrace_in":
+            from world.castle_data import TERRACE_RETURN
+
+            self.enter_interior("castle", spawn_override=TERRACE_RETURN)
         elif k == "bell_shrine_ring":
             direction = self.bell_shrine_data.start_elevator(
                 player=self.player,

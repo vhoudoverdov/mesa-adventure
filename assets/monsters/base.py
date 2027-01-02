@@ -1625,11 +1625,7 @@ class Monster(ABC):
             self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
 
         if abs(self.vx) > 0.02 or abs(self.vz) > 0.02:
-            kx, kz = world.resolve_collisions(
-                self.x + self.vx * dt,
-                self.z + self.vz * dt,
-                player_radius=self.collision_radius,
-            )
+            kx, kz = resolver(world, self.y)(self.x + self.vx * dt, self.z + self.vz * dt, self.collision_radius)
             self.x, self.z = kx, kz
             decay = max(0.0, 1.0 - 6.5 * dt)
             self.vx *= decay
@@ -1676,7 +1672,7 @@ class Monster(ABC):
                     nx, nz = steer_step(self, world, nx, nz, dt, self.collision_radius)
                     face_detour(self)
                 else:
-                    nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                    nx, nz = resolver(world, self.y)(nx, nz, self.collision_radius)
                 gy, in_water = world.sample_ground(nx, nz)
                 gy = self.water_surface_y(world, nx, nz, gy, in_water)
                 if not self.is_water_blocked(world, gy, in_water) and abs(gy - self.y) <= 0.95:

@@ -37,6 +37,8 @@ def _works(c: cs.CrownSeat, fo: Any) -> list[Row]:
         keeper = cs.site_name("dwarven_approach" if spec is None else spec.site_id)
         state = "site" if walls and c.project == pid else ("none" if walls else c.state_of(fo, pid))
         blurb = "Stronger defences when raiders attack" if spec is None else spec.blurb
+        if walls and c.walls == 0:
+            blurb += ", and a terrace outside the castle tavern"
         if walls and c.walls >= cs.MAX_WALLS:
             rows.append((f"{name}  (finished)", blurb, ()))
             continue
