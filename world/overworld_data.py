@@ -102,9 +102,9 @@ DARK_FOREST_CENTER = (-64.0, 194.0)
 FORTRESS_EXTERIOR_CENTER = DARK_FOREST_CENTER
 CHAPEL_EXTERIOR_CENTER = (DARK_FOREST_CENTER[0] - 72.0, DARK_FOREST_CENTER[1] - 12.0)
 CHAPEL_RETURN_SPAWN = (CHAPEL_EXTERIOR_CENTER[0] + 5.6, CHAPEL_EXTERIOR_CENTER[1], 90.0)
-# Valor — lone sun-gilded Gothic spire nestled in the high eastern Alpine Peaks crevice (overlooks WSW)
-VALOR_EXTERIOR_CENTER = (210.5, 110.0)
-VALOR_EXTERIOR_ROT = -22.0
+# Valor — lone sun-gilded Gothic spire nestled in the high eastern Alpine Peaks crevice (overlooks SW)
+VALOR_EXTERIOR_CENTER = (204.5, 116.0)
+VALOR_EXTERIOR_ROT = -45.0
 _VALOR_RAD = math.radians(VALOR_EXTERIOR_ROT)
 VALOR_RETURN_SPAWN = (
     round(VALOR_EXTERIOR_CENTER[0] - 6.2 * math.cos(_VALOR_RAD), 2),
@@ -681,9 +681,9 @@ def _alpine_height(x, z):
     )
     raw = peaks + lake + 0.68
     # Level a gentle alpine ridge terrace anchored just forward of Valor so the spire sits flush
-    # while the rising eastern snow ridge hugs its rear crevice tightly
-    vx_l = x - 206.8
-    vz_l = z - 109.4
+    # while the rising northeastern snow ridge hugs its rear crevice tightly
+    vx_l = x - 202.0
+    vz_l = z - 113.5
     v_dist = np.sqrt(vx_l * vx_l + vz_l * vz_l)
     v_pad = np.clip((13.8 - v_dist) / 5.8, 0.0, 1.0)
     v_pad = v_pad * v_pad * (3.0 - 2.0 * v_pad)

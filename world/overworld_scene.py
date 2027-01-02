@@ -5454,7 +5454,7 @@ class WorldScene:
         # --- Landmark 4: Forsaken Chapel (far West Dark Forest — desecrated Crownwatch-style church-tomb) ---
         ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
         self._add_forsaken_chapel_exterior(ch_x, ch_z)
-        # --- Alpine High-Ridge Landmark: Valor (lone sun-gilded Gothic spire at 205, 20, 109) ---
+        # --- Alpine High-Ridge Landmark: Valor (lone sun-gilded Gothic spire at 204.5, 20, 116.0) ---
         vx, vz = VALOR_EXTERIOR_CENTER
         self._add_valor_exterior(vx, vz)
 
