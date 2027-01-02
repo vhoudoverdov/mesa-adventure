@@ -12,8 +12,11 @@ from core.currency import Currency
 from core.garden_plot import (
     BED_SITES,
     GROW_HOURS,
+    MAX_SHINY_BOOST,
     SEASON_HOURS,
     SEASON_RENT_COPPER,
+    SHINY_SEED_BONUS,
+    WATER_SHINY_BONUS,
     GardenPlot,
     plantable_herbs,
 )
@@ -63,6 +66,65 @@ class TestGardenPlot(unittest.TestCase):
         self.assertEqual(counts[ingredient_item_id(COMMON.id, shiny=True)], 1)
         self.assertIn(counts[ingredient_item_id(COMMON.id)], (1, 2))
         self.assertTrue(plot.beds[0].empty)
+
+    def test_planting_shiny_herb_consumes_shiny_and_only_sometimes_grows_shiny(self) -> None:
+        pack = Inventory()
+        add_ingredient_to_inventory(pack, COMMON.id, 1, shiny=False)
+        add_ingredient_to_inventory(pack, COMMON.id, 1, shiny=True)
+        add_ingredient_to_inventory(pack, MYTHIC.id, 1, shiny=True)
+
+        listed = plantable_herbs(pack)
+        self.assertEqual(
+            listed,
+            [
+                (COMMON.id, COMMON.name, 1),
+                (f"{COMMON.id}_shiny", f"Shiny {COMMON.name}", 1),
+            ],
+        )
+
+        plot = GardenPlot()
+        plot.agree(0.0)
+        # Mythic shiny still cannot be planted
+        self.assertFalse(plot.plant(0, f"{MYTHIC.id}_shiny", pack, 0.0)[0])
+
+        # Planting shiny consumes the shiny item and leaves the normal herb untouched
+        ok, msg = plot.plant(0, f"{COMMON.id}_shiny", pack, 10.0)
+        self.assertTrue(ok, msg)
+        self.assertIn(f"Shiny {COMMON.name}", msg)
+        self.assertTrue(plot.beds[0].shiny_seed)
+        self.assertAlmostEqual(plot.beds[0].shiny_boost, SHINY_SEED_BONUS, places=4)
+        self.assertEqual(plantable_herbs(pack), [(COMMON.id, COMMON.name, 1)])
+
+        # Watering a shiny-seeded bed increases shiny_boost up to MAX_SHINY_BOOST (never decreases it)
+        ok, _ = plot.water(0, 10.0)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(plot.beds[0].shiny_boost, min(MAX_SHINY_BOOST, SHINY_SEED_BONUS + WATER_SHINY_BONUS), places=4)
+
+        # Save/load roundtrip preserves shiny_seed and shiny_boost
+        loaded = GardenPlot()
+        loaded.load_dict(plot.to_dict())
+        self.assertEqual(loaded.to_dict(), plot.to_dict())
+        self.assertTrue(loaded.beds[0].shiny_seed)
+        self.assertAlmostEqual(loaded.beds[0].shiny_boost, plot.beds[0].shiny_boost, places=4)
+
+        # Across many planting timestamps, shiny-seeded harvests only sometimes produce a shiny herb
+        shiny_hits = 0
+        trials = 40
+        for i in range(trials):
+            p = GardenPlot()
+            p.agree(0.0)
+            inv = Inventory()
+            add_ingredient_to_inventory(inv, COMMON.id, 1, shiny=True)
+            t0 = float(i * 7 + 1)
+            self.assertTrue(p.plant(0, f"{COMMON.id}_shiny", inv, t0)[0])
+            ok, _ = p.harvest(0, inv, PlayerProfile(), 0, t0 + GROW_HOURS["common"])
+            self.assertTrue(ok)
+            counts = {s.item_id: s.quantity for s in inv.active_bag.slots if s is not None}
+            shiny_qty = counts.get(ingredient_item_id(COMMON.id, shiny=True), 0)
+            self.assertIn(shiny_qty, (0, 1))
+            shiny_hits += shiny_qty
+        self.assertGreater(shiny_hits, 0)
+        self.assertLess(shiny_hits, trials)
 
     def test_rent_blocks_planting_but_not_harvest_and_never_stacks(self) -> None:
         plot, profile, pack = GardenPlot(), PlayerProfile(), self._pack()

@@ -1627,6 +1627,244 @@ def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:
     add_box((0.30, 7.82, 0.0), (0.12, 0.12, 0.52), tarnished_gold, rot_z=-20.0)
 
 
+def emit_valor_exterior(add_box: BoxEmitter) -> None:
+    """Valor: lone sun-gilded Gothic cathedral spire on the high Alpine Peaks ridge (faces -X West)."""
+    ivory_core = (198, 180, 148)
+    ivory_stone = (226, 210, 178)
+    ivory_sun = (244, 226, 186)
+    ivory_gold = (232, 198, 126)
+    gold_trim = (218, 176, 84)
+    plinth_stone = (162, 150, 132)
+    plinth_cap = (212, 196, 166)
+    slate_mid = (98, 96, 106)
+    slate_dark = (72, 70, 80)
+    arch_void = (24, 20, 18)
+    sun_glow = (255, 212, 118)
+    sun_core = (255, 238, 176)
+
+    # 1. Deep-seated ivory plinth foundation & westward (-X) approach stairs (walkable deck)
+    add_box((0.0, -0.45, 0.0), (6.60, 1.80, 7.60), plinth_stone)
+    add_box((0.0, 0.51, 0.0), (6.76, 0.12, 7.76), plinth_cap)
+    # Three stepped approach stairs on -X leading up to the grand portal (cleanly butted in X)
+    add_box((-3.72, 0.21, 0.0), (0.84, 0.42, 3.20), ivory_stone)
+    add_box((-4.46, 0.14, 0.0), (0.64, 0.28, 3.44), ivory_sun)
+    add_box((-5.09, 0.07, 0.0), (0.62, 0.14, 3.68), plinth_cap)
+    # Flanking stair balustrades
+    for sgn in (-1.0, 1.0):
+        add_box((-4.22, 0.56, sgn * 1.84), (1.76, 0.62, 0.28), ivory_stone)
+        add_box((-4.22, 0.91, sgn * 1.84), (1.84, 0.08, 0.34), gold_trim)
+        add_box((-5.16, 0.62, sgn * 1.84), (0.34, 0.88, 0.36), ivory_sun)
+        add_box((-5.16, 1.12, sgn * 1.84), (0.22, 0.16, 0.22), gold_trim)
+
+    # 2. Lower Cathedral Nave & Front Westwork (y = 0.57 .. 6.95)
+    # Main nave body (seated slightly inside plinth cap)
+    add_box((0.10, 3.72, 0.0), (5.60, 6.38, 5.40), ivory_core)
+    # Lower dado band & upper cornice molding
+    add_box((0.10, 1.06, 0.0), (5.72, 0.98, 5.52), ivory_stone)
+    add_box((0.10, 6.98, 0.0), (5.84, 0.18, 5.64), gold_trim)
+    # Side-wall vertical buttress pilasters & tall glowing lancet windows on +/-Z and +X rear apse
+    for sgn in (-1.0, 1.0):
+        sz_wall = sgn * 2.74
+        for bx in (-2.05, -0.65, 0.75, 2.15):
+            add_box((bx, 3.74, sgn * 2.86), (0.36, 6.26, 0.28), ivory_sun)
+            add_box((bx, 7.18, sgn * 2.86), (0.28, 0.42, 0.24), slate_dark)
+            add_box((bx, 7.50, sgn * 2.86), (0.12, 0.26, 0.12), gold_trim)
+        for wx in (-1.35, 0.05, 1.45):
+            add_box((wx, 3.95, sz_wall + sgn * 0.04), (0.76, 3.30, 0.10), ivory_gold)
+            add_box((wx, 3.95, sz_wall + sgn * 0.10), (0.50, 2.94, 0.04), arch_void)
+            add_box((wx, 3.95, sz_wall + sgn * 0.13), (0.38, 2.74, 0.03), sun_glow, emissive=True)
+            add_box((wx, 3.95, sz_wall + sgn * 0.16), (0.06, 2.74, 0.03), ivory_gold)
+    # Rear (+X) sanctuary lancets
+    for wz in (-1.20, 0.0, 1.20):
+        lh = 3.60 if wz == 0.0 else 2.80
+        add_box((2.94, 3.95, wz), (0.10, lh + 0.34, 0.72), ivory_gold)
+        add_box((3.00, 3.95, wz), (0.04, lh, 0.48), arch_void)
+        add_box((3.03, 3.95, wz), (0.03, lh - 0.18, 0.36), sun_glow, emissive=True)
+
+    # 3. Four Slender Corner Turrets framing the lower nave
+    for tx, tz in ((-2.76, -2.76), (-2.76, 2.76), (2.94, -2.76), (2.94, 2.76)):
+        add_box((tx, 4.26, tz), (0.94, 7.54, 0.94), ivory_stone)
+        add_box((tx, 8.10, tz), (1.06, 0.16, 1.06), gold_trim)
+        add_box((tx, 8.58, tz), (0.76, 0.80, 0.76), slate_mid)
+        add_box((tx, 9.26, tz), (0.48, 0.56, 0.48), slate_dark)
+        add_box((tx, 9.76, tz), (0.22, 0.44, 0.22), slate_mid)
+        add_box((tx, 10.14, tz), (0.08, 0.34, 0.08), gold_trim)
+
+    # 4. Grand West (-X) Front Facade: Pointed Portal, Rose Window & Upper Lancet Gable
+    # Projecting front portal bay (x = -2.70..-3.28)
+    add_box((-2.98, 4.06, 0.0), (0.58, 6.94, 4.24), ivory_sun)
+    # Flanking portal piers
+    for sgn in (-1.0, 1.0):
+        add_box((-3.24, 2.25, sgn * 1.48), (0.42, 3.36, 0.72), ivory_gold)
+        add_box((-3.24, 4.02, sgn * 1.48), (0.48, 0.16, 0.80), gold_trim)
+    # Deep pointed doorway recess & glowing inner threshold
+    add_box((-3.29, 1.98, 0.0), (0.14, 2.82, 2.18), ivory_gold)
+    add_box((-3.36, 1.92, 0.0), (0.06, 2.66, 1.80), arch_void)
+    add_box((-3.40, 1.88, 0.0), (0.04, 2.48, 1.56), (34, 26, 20))
+    # Subtle warm golden spill inside the open arch threshold
+    add_box((-3.44, 0.72, 0.0), (0.02, 0.26, 1.48), sun_glow, emissive=True)
+    # Stepped pointed Gothic gable pediment over doorway
+    add_box((-3.34, 3.46, 0.0), (0.24, 0.26, 2.24), ivory_gold)
+    add_box((-3.34, 3.72, 0.0), (0.24, 0.26, 1.56), ivory_sun)
+    add_box((-3.34, 3.96, 0.0), (0.24, 0.22, 0.88), gold_trim)
+    add_box((-3.34, 4.18, 0.0), (0.16, 0.24, 0.24), gold_trim)
+
+    # Grand Gothic Rose Window centered at y = 5.50 on -X facade (12-petal cathedral wheel)
+    ry_rose = 5.50
+    amber_glass = (238, 168, 62)
+    # 1. Carved 12-sided outer stone surround ring (R = 0.88..1.10, embedded cleanly into -3.27 wall)
+    for i in range(12):
+        ang_deg = i * 30.0
+        ang = math.radians(ang_deg)
+        cy = ry_rose + 0.99 * math.cos(ang)
+        cz = 0.99 * math.sin(ang)
+        cx = -3.360 - (0.008 if (i % 2) else 0.0)
+        add_box((cx, cy, cz), (0.24, 0.22, 0.590), ivory_gold, rot_x=ang_deg)
+    # 2. Recessed dark stone cavity & two-tone stained glass (exact 12-gon from 6 rotated slabs)
+    for i in range(6):
+        ang_deg = i * 30.0
+        add_box((-3.290 - i * 0.008, ry_rose, 0.0), (0.014, 1.739, 0.466), arch_void, rot_x=ang_deg)
+        add_box((-3.354 - i * 0.008, ry_rose, 0.0), (0.014, 1.623, 0.435), amber_glass, rot_x=ang_deg, emissive=True)
+        add_box((-3.418 - i * 0.008, ry_rose, 0.0), (0.014, 0.966, 0.259), sun_glow, rot_x=ang_deg, emissive=True)
+    # 3. Twelve radial Gothic wheel spokes (cardinal cross in gold, diagonals in gilded ivory)
+    for i in range(6):
+        ang_deg = i * 30.0
+        is_cardinal = i in (0, 3)
+        spoke_w = 0.072 if is_cardinal else 0.044
+        spoke_col = gold_trim if is_cardinal else ivory_gold
+        add_box((-3.480 - i * 0.008, ry_rose, 0.0), (0.036, 1.78, spoke_w), spoke_col, rot_x=ang_deg)
+    # 4. Concentric mid-wheel tracery ring (R = 0.50) & outer gilded inner-bevel lip (R = 0.89)
+    for i in range(12):
+        ang_deg = i * 30.0
+        ang = math.radians(ang_deg)
+        stagger = 0.008 if (i % 2) else 0.0
+        add_box(
+            (-3.532 - stagger, ry_rose + 0.50 * math.cos(ang), 0.50 * math.sin(ang)),
+            (0.044, 0.076, 0.288),
+            gold_trim,
+            rot_x=ang_deg,
+        )
+        add_box(
+            (-3.496 - stagger, ry_rose + 0.89 * math.cos(ang), 0.89 * math.sin(ang)),
+            (0.088, 0.072, 0.496),
+            gold_trim,
+            rot_x=ang_deg,
+        )
+    # 5. Central 8-sided gilded rosette hub & glowing sun-core eye
+    add_box((-3.576, ry_rose, 0.0), (0.016, 0.32, 0.32), sun_core, emissive=True)
+    add_box((-3.586, ry_rose, 0.0), (0.016, 0.32, 0.32), sun_core, rot_x=45.0, emissive=True)
+    for i in range(8):
+        ang_deg = i * 45.0
+        ang = math.radians(ang_deg)
+        stagger = 0.008 if (i % 2) else 0.0
+        add_box(
+            (-3.590 - stagger, ry_rose + 0.21 * math.cos(ang), 0.21 * math.sin(ang)),
+            (0.048, 0.074, 0.204),
+            gold_trim,
+            rot_x=ang_deg,
+        )
+    add_box((-3.618, ry_rose, 0.0), (0.020, 0.09, 0.09), gold_trim, rot_x=45.0)
+
+    # Upper front gallery & steeply gabled cathedral crown above rose window (y = 6.95..9.45)
+    add_box((-2.88, 7.82, 0.0), (0.68, 1.76, 3.68), ivory_stone)
+    for lz in (-1.08, -0.36, 0.36, 1.08):
+        add_box((-3.25, 7.82, lz), (0.06, 1.24, 0.40), arch_void)
+        add_box((-3.29, 7.82, lz), (0.03, 1.08, 0.28), sun_glow, emissive=True)
+    # Stepped front gable cresting
+    for gi, (gy, gz_w, gcol) in enumerate((
+        (8.84, 3.40, ivory_sun),
+        (9.12, 2.52, ivory_gold),
+        (9.38, 1.62, ivory_sun),
+        (9.62, 0.78, gold_trim),
+    )):
+        add_box((-2.88, gy, 0.0), (0.58 - gi * 0.04, 0.28, gz_w), gcol)
+    # Pitched slate nave roof behind front gable (stepped ridge along X)
+    for ri, (ry, rz, rcol) in enumerate((
+        (7.24, 5.10, slate_dark),
+        (7.58, 4.18, slate_mid),
+        (7.92, 3.24, slate_dark),
+        (8.26, 2.30, slate_mid),
+        (8.56, 1.36, slate_dark),
+    )):
+        add_box((0.26, ry, 0.0), (5.24 - ri * 0.04, 0.34, rz), rcol)
+
+    # 5. Sweeping Flying Buttresses (outer piers on +/-Z with 3 tiers of arched flyers)
+    for sgn in (-1.0, 1.0):
+        pier_z = sgn * 4.25
+        for bx in (-1.25, 1.15):
+            # Detached outer buttress pier + pinnacle
+            add_box((bx, 4.40, pier_z), (0.68, 7.70, 0.74), ivory_stone)
+            add_box((bx, 8.34, pier_z), (0.78, 0.16, 0.84), gold_trim)
+            add_box((bx, 8.86, pier_z), (0.54, 0.88, 0.56), slate_dark)
+            add_box((bx, 9.52, pier_z), (0.28, 0.46, 0.30), slate_mid)
+            add_box((bx, 9.90, pier_z), (0.10, 0.32, 0.10), gold_trim)
+            # 3 stepped flying-buttress struts leaning inward UP from outer pier to central tower
+            # (rot_x > 0 lifts -Z UP / drops +Z DOWN; so +Z pier uses +angle, -Z pier uses -angle)
+            for fi, (fy, fz_c, flen, fang) in enumerate((
+                (5.85, sgn * 3.32, 2.20, sgn * 26.0),
+                (8.35, sgn * 2.98, 2.65, sgn * 30.0),
+                (10.85, sgn * 2.52, 2.40, sgn * 34.0),
+            )):
+                add_box((bx, fy, fz_c), (0.34 - fi * 0.03, 0.30, flen), ivory_sun, rot_x=fang)
+                add_box((bx, fy + 0.18, fz_c), (0.24 - fi * 0.02, 0.08, flen - 0.12), gold_trim, rot_x=fang)
+
+    # 6. Mid-Tower Belfry & Arcaded Gallery (y = 8.4 .. 12.8)
+    add_box((0.0, 10.55, 0.0), (3.44, 4.30, 3.44), ivory_stone)
+    add_box((0.0, 8.54, 0.0), (3.64, 0.20, 3.64), gold_trim)
+    add_box((0.0, 12.78, 0.0), (3.68, 0.22, 3.68), gold_trim)
+    # Arcaded belfry lancets on all 4 faces
+    for u in (-0.96, -0.32, 0.32, 0.96):
+        for sgn in (-1.0, 1.0):
+            add_box((sgn * 1.75, 10.35, u), (0.06, 1.92, 0.36), arch_void)
+            add_box((sgn * 1.79, 10.35, u), (0.03, 1.72, 0.24), sun_glow, emissive=True)
+            add_box((u, 10.35, sgn * 1.75), (0.36, 1.92, 0.06), arch_void)
+            add_box((u, 10.35, sgn * 1.79), (0.24, 1.72, 0.03), sun_glow, emissive=True)
+    # Decorative dark medallion & gilded gable on -X and +X belfry faces
+    for sgn in (-1.0, 1.0):
+        add_box((sgn * 1.80, 11.92, 0.0), (0.12, 0.78, 0.78), gold_trim, rot_x=45.0)
+        add_box((sgn * 1.87, 11.92, 0.0), (0.06, 0.54, 0.54), arch_void, rot_x=45.0)
+    # 4 mid-tower corner pinnacles rising around the lantern base
+    for px in (-1.68, 1.68):
+        for pz in (-1.68, 1.68):
+            add_box((px, 11.60, pz), (0.56, 3.40, 0.56), ivory_sun)
+            add_box((px, 13.40, pz), (0.64, 0.14, 0.64), gold_trim)
+            add_box((px, 13.94, pz), (0.44, 0.94, 0.44), slate_dark)
+            add_box((px, 14.62, pz), (0.22, 0.46, 0.22), slate_mid)
+            add_box((px, 15.02, pz), (0.08, 0.36, 0.08), gold_trim)
+
+    # 7. Upper Gothic Lantern Spire (y = 12.88 .. 16.50)
+    add_box((0.0, 14.68, 0.0), (2.24, 3.60, 2.24), ivory_sun)
+    add_box((0.0, 16.54, 0.0), (2.42, 0.18, 2.42), gold_trim)
+    # Tall glowing golden lantern windows on all 4 sides
+    for sgn in (-1.0, 1.0):
+        add_box((sgn * 1.15, 14.68, 0.0), (0.06, 2.50, 0.86), arch_void)
+        add_box((sgn * 1.19, 14.68, 0.0), (0.03, 2.28, 0.66), sun_core, emissive=True)
+        add_box((sgn * 1.22, 14.68, 0.0), (0.03, 2.28, 0.08), gold_trim)
+        add_box((0.0, 14.68, sgn * 1.15), (0.86, 2.50, 0.06), arch_void)
+        add_box((0.0, 14.68, sgn * 1.19), (0.66, 2.28, 0.03), sun_core, emissive=True)
+        add_box((0.0, 14.68, sgn * 1.22), (0.08, 2.28, 0.03), gold_trim)
+    # 4 slender upper corner needle turrets
+    for px in (-1.12, 1.12):
+        for pz in (-1.12, 1.12):
+            add_box((px, 15.10, pz), (0.38, 3.10, 0.38), ivory_gold)
+            add_box((px, 17.04, pz), (0.30, 0.82, 0.30), slate_dark)
+            add_box((px, 17.64, pz), (0.14, 0.44, 0.14), slate_mid)
+            add_box((px, 17.98, pz), (0.06, 0.28, 0.06), gold_trim)
+
+    # 8. Crowning Tapered Slate Needle Spire & Golden Finial (y = 16.63 .. 20.6)
+    spire_tiers = (
+        (17.04, 1.96, 0.82, slate_dark),
+        (17.78, 1.50, 0.72, slate_mid),
+        (18.44, 1.08, 0.64, slate_dark),
+        (19.02, 0.70, 0.56, slate_mid),
+        (19.52, 0.38, 0.48, slate_dark),
+        (19.94, 0.18, 0.38, gold_trim),
+        (20.38, 0.08, 0.52, gold_trim),
+    )
+    for sy, sw, sh, scol in spire_tiers:
+        add_box((0.0, sy, 0.0), (sw, sh, sw), scol)
+
+
 TOMB_EXTERIOR_BUILDERS: dict[str, Callable[..., None]] = {
     "sun_tomb": emit_sun_tomb_exterior,
     "echoing_caverns": emit_echoing_caverns_exterior,
@@ -1635,4 +1873,5 @@ TOMB_EXTERIOR_BUILDERS: dict[str, Callable[..., None]] = {
     "smugglers_grotto": emit_smugglers_grotto_exterior,
     "astral_realm": emit_astral_realm_exterior,
     "forsaken_chapel": emit_forsaken_chapel_exterior,
+    "valor": emit_valor_exterior,
 }

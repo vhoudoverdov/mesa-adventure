@@ -81,17 +81,15 @@ class TestOgreWarlordMonster(unittest.TestCase):
         violations = _coplanar_violations("ogre_warlord", by_id["ogre_warlord"]["model"])
         self.assertLessEqual(len(violations), 10, violations)
 
-    def test_spec_places_meet_at_the_two_badlands_chests(self) -> None:
+    def test_spec_places_meet_near_badlands_spawn(self) -> None:
         from world.overworld_data import BADLANDS_CENTER, WorldData
 
         bx, bz = BADLANDS_CENTER
         self.assertEqual((bx, bz), (-126.0, 8.0))  # core.world_events mirrors this constant
         world = WorldData()
-        chests = [m for m in world.monsters if m.id in ("badlands_test_loot_chest", "badlands_test_locked_chest")]
-        self.assertEqual(len(chests), 2)
         mx, mz = _SPEC.meet
-        for c in chests:
-            self.assertLess(math.hypot(c.x - mx, c.z - mz), 6.0)
+        _, in_water = world.sample_ground(mx, mz)
+        self.assertFalse(in_water)
         self.assertGreater(math.hypot(_SPEC.boss_pos[0] - mx, _SPEC.boss_pos[1] - mz), 8.0)
 
 

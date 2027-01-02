@@ -293,6 +293,32 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertAlmostEqual(abs(rig.target_yaw_deg - rig.yaw_deg), 180.0)
         self.assertAlmostEqual(rig.yaw_deg, 170.0)
 
+    def test_camera_zoom_out_bounds_and_extra_distance(self) -> None:
+        from core.player import CameraRig, indoor_isometric_pose
+
+        rig = CameraRig()
+        self.assertEqual(rig.extra_distance, 0.0)
+        # Zooming out clamps at MIN_ZOOM (0.40) and reports the extra pull-back distance for fog offset
+        for _ in range(20):
+            rig.adjust_zoom(1.0 / 1.12)
+        self.assertAlmostEqual(rig.target_zoom, CameraRig.MIN_ZOOM)
+        self.assertLessEqual(CameraRig.MIN_ZOOM, 0.45)
+        rig.zoom = rig.target_zoom
+        expected_extra = CameraRig.ISO_DIST / CameraRig.MIN_ZOOM - CameraRig.ISO_DIST
+        self.assertAlmostEqual(rig.extra_distance, expected_extra, places=5)
+        self.assertGreater(rig.extra_distance, 25.0)
+        # Zooming in clamps at MAX_ZOOM and has zero extra distance
+        for _ in range(30):
+            rig.adjust_zoom(1.12)
+        self.assertAlmostEqual(rig.target_zoom, CameraRig.MAX_ZOOM)
+        rig.zoom = rig.target_zoom
+        self.assertEqual(rig.extra_distance, 0.0)
+        # Indoors still clamps zoom to >= 0.85 regardless of outdoor MIN_ZOOM
+        bounds = (-8.0, 8.0, -8.0, 8.0, 8.0)
+        pos_min, _, _ = indoor_isometric_pose((0.0, 0.0, 0.0), 30.0, 34.0, CameraRig.MIN_ZOOM, bounds)
+        pos_85, _, _ = indoor_isometric_pose((0.0, 0.0, 0.0), 30.0, 34.0, 0.85, bounds)
+        self.assertEqual(pos_min, pos_85)
+
     def test_front_facing_cam_yaw_places_camera_in_front_of_player(self) -> None:
         import math
 
@@ -442,7 +468,7 @@ class TestWorldAndBiomes(MesaWorldTestCase):
              "crownwatch_bank"},
         )
         # All landmarks must strictly be enterable tombs/dungeons or buildings 
-        self.assertEqual(len(self.world.landmarks), 29)
+        self.assertEqual(len(self.world.landmarks), 30)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_campfire_accelerated_health_regeneration(self):
@@ -529,15 +555,15 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertAlmostEqual(yeti.x, YETI_LAIR_CENTER[0], places=1)
         self.assertAlmostEqual(yeti.z, YETI_LAIR_CENTER[1], places=1)
 
-        # 3. Snow Wolves: exactly 1 tight pack of <= 4 wolves, with pack rally emergence
+        # 3. Snow Wolves: 3 tight packs of 3 wolves in Alpine Peaks, with pack rally emergence
         wolves = [m for m in self.world.monsters if m.species_id == "snow_wolf"]
-        self.assertGreaterEqual(len(wolves), 2)
-        self.assertLessEqual(len(wolves), 4)
+        self.assertEqual(len(wolves), 9)
         for w in wolves:
             self.assertIsInstance(w, SnowWolf)
             self.assertIsInstance(w, Beast)
-            # Tight single group (within 10u of packmate 0)
-            self.assertLess(math.hypot(w.x - wolves[0].x, w.z - wolves[0].z), 10.0)
+        for pack in (wolves[0:3], wolves[3:6], wolves[6:9]):
+            for w in pack:
+                self.assertLess(math.hypot(w.x - pack[0].x, w.z - pack[0].z), 10.0)
         w0 = SnowWolf("w_0", 0.0, 0.0, seed=1)
         w1 = SnowWolf("w_1", 5.0, 0.0, seed=2)
         w2 = SnowWolf("w_2", 6.0, 2.0, seed=3)

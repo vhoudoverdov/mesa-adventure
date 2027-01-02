@@ -1,9 +1,11 @@
 """The wood and the ore field beside every frontier fort: the reason somebody built a fort there in the first place.
 
 Both are tokens of what the land holds, not a forest and a quarry: a small grove, and a mine with a few outcrops.
-The wood lies West (local -X) and the ore field East (+X) of all eight sites, whoever holds them and whether or not a
-crew works there. `field_layout` is pure and deterministic; `WorldData.fort_fields` keeps one result per site, which the
-colliders, the 3D model (`field_boxes`) and the visible crew (`work_spots`) all share.
+The wood lies West (local -X) and the ore field East (+X) of all frontier sites, whoever holds them and whether or not
+a crew works there. `field_layout` is pure and deterministic; `WorldData.fort_fields` keeps one result per site, which
+the colliders, the visible crew (`work_spots`), the 3D grove trees (`WorldScene._build_fort_grove_trees`, using each
+biome's own native tree/flora builders), and the ground fixtures (`field_boxes`: stumps, log piles, outcrops, mine,
+rails and cart) all share.
 """
 from __future__ import annotations
 
@@ -25,18 +27,27 @@ ClearFn = Callable[[float, float, float], bool]      # world (x, z, radius) -> d
 _COLS, _ROWS = 5, 8                                  # places to try in each field, taken from the middle of the near edge outwards
 _TREES, _OUTCROPS = 10, 4                            # how many of them are filled; the crew needs about 4 of each to work at
 _CUT_WOOD: RGB = (222, 188, 132)
-_SNOW: RGB = (232, 238, 246)
 _IRON_ORE: RGB = (188, 122, 96)
 _ORES: tuple[RGB, ...] = (COPPER_ORE, BRASS_GOLD, AMETHYST_ORE, _IRON_ORE)
 
-# biome -> (tree shape, bark, leaf tones from the bottom tier up, rock)
-_LOOKS: dict[str, tuple[str, RGB, tuple[RGB, RGB, RGB], RGB]] = {
-    "badlands": ("flat", (120, 82, 56), ((112, 118, 58), (132, 136, 66), (150, 152, 78)), (150, 92, 68)),
-    "dark_forest": ("broad", (72, 54, 42), ((38, 74, 50), (48, 90, 58), (60, 106, 66)), (92, 98, 94)),
-    "taiga": ("pine", (88, 62, 44), ((40, 82, 70), (50, 98, 80), (62, 114, 90)), (112, 122, 138)),
-    "dwarven": ("pine", (92, 64, 44), ((54, 92, 56), (66, 108, 62), (80, 124, 70)), (102, 104, 114)),
-    "coast": ("broad", (124, 92, 60), ((78, 130, 70), (96, 150, 78), (118, 170, 90)), (152, 142, 122)),
-    "hollow": ("broad", (84, 66, 88), ((62, 94, 112), (78, 116, 128), (102, 142, 144)), (104, 92, 118)),
+# Native overworld tree/flora builder used by `WorldScene._build_fort_grove_trees` for each fort's primary biome.
+BIOME_GROVE_KIND: dict[str, str] = {
+    "badlands": "dead_tree",
+    "dark_forest": "dark_forest_tree",
+    "taiga": "taiga_pine",
+    "dwarven": "evergreen_pine",
+    "coast": "coastal_palm",
+    "hollow": "giant_toadstool",
+}
+
+# biome -> (bark/stem matching the native biome tree, rock)
+_LOOKS: dict[str, tuple[RGB, RGB]] = {
+    "badlands": ((60, 50, 52), (150, 92, 68)),
+    "dark_forest": ((96, 56, 30), (92, 98, 94)),
+    "taiga": ((98, 68, 48), (112, 122, 138)),
+    "dwarven": ((116, 76, 48), (102, 104, 114)),
+    "coast": ((138, 102, 66), (152, 142, 122)),
+    "hollow": ((226, 220, 208), (104, 92, 118)),
 }
 
 
@@ -108,32 +119,6 @@ def work_spots(items: tuple[FieldItem, ...], kind: str) -> list[tuple[tuple[floa
 
 
 # --- Models, round (0, 0) with the front to the South (-Z) -------------------------------------------------------
-def _tree(b: list[BoxSpec], shape: str, bark: RGB, leaves: tuple[RGB, RGB, RGB], snowy: bool) -> None:
-    lo, mid, hi = leaves
-    if shape == "pine":
-        b.append(_spec((0.0, 0.55, 0.0), (0.30, 2.10, 0.30), bark))
-        for y, w, h, rgb in ((1.18, 1.62, 0.62, lo), (1.76, 1.28, 0.60, mid), (2.32, 0.94, 0.58, lo), (2.86, 0.60, 0.56, hi)):
-            b.append(_spec((0.0, y, 0.0), (w, h, w), rgb))
-            if snowy:
-                b.append(_spec((0.0, y + h * 0.5 + 0.02, 0.0), (w - 0.16, 0.08, w - 0.16), _SNOW))
-        b.append(_spec((0.0, 3.26, 0.0), (0.28, 0.42, 0.28), _SNOW if snowy else hi))
-        return
-    if shape == "flat":                                      # umbrella thorn of the dry country
-        b.append(_spec((0.0, 0.62, 0.0), (0.27, 2.24, 0.27), bark))
-        b.append(_spec((0.26, 1.66, 0.04), (0.15, 0.96, 0.15), bark, rot=(0.0, 0.0, 34.0)))
-        b.append(_spec((-0.24, 1.70, -0.05), (0.15, 0.90, 0.15), bark, rot=(0.0, 0.0, -34.0)))
-        b.append(_spec((0.0, 2.10, 0.0), (2.06, 0.32, 1.86), lo))
-        b.append(_spec((0.14, 2.36, 0.08), (1.52, 0.30, 1.42), mid))
-        b.append(_spec((-0.10, 2.58, -0.06), (0.92, 0.26, 0.88), hi))
-        return
-    b.append(_spec((0.0, 0.50, 0.0), (0.34, 2.00, 0.34), bark))
-    b.append(_spec((0.0, 0.05, 0.0), (0.50, 0.40, 0.50), _clamp_rgb(bark, -10)))
-    b.append(_spec((0.0, 1.70, 0.0), (1.62, 0.86, 1.56), lo))
-    b.append(_spec((0.30, 1.96, -0.24), (1.18, 0.78, 1.20), _clamp_rgb(lo, 8)))
-    b.append(_spec((-0.10, 2.34, 0.08), (1.20, 0.72, 1.16), mid))
-    b.append(_spec((0.05, 2.82, 0.0), (0.72, 0.52, 0.70), hi))
-
-
 def _stump(b: list[BoxSpec], bark: RGB) -> None:
     b.append(_spec((0.0, 0.02, 0.0), (0.46, 0.66, 0.46), bark))
     b.append(_spec((0.0, 0.345, 0.0), (0.38, 0.05, 0.38), _CUT_WOOD))
@@ -218,16 +203,16 @@ def _cart(b: list[BoxSpec]) -> None:
 
 
 def field_boxes(site: OutpostSiteSpec, items: tuple[FieldItem, ...], ground: GroundFn) -> list[BoxSpec]:
-    """The 3D model of both fields, every piece on its own ground."""
-    shape, bark, leaves, rock = _LOOKS.get(site.primary_biome, _LOOKS["coast"])
+    """The 3D box models for both fields (stumps, logs, outcrops, mine, rails, cart); grove trees are built natively in `OverworldScene`."""
+    bark, rock = _LOOKS.get(site.primary_biome, _LOOKS["coast"])
     out: list[BoxSpec] = []
     planes: list[tuple[float, float, float, float, float]] = []      # (side, height, x, z, reach) of every level face so far
     for n, item in enumerate(items):
+        if item.kind == "tree":
+            continue
         part: list[BoxSpec] = []
         lift = 0.0
-        if item.kind == "tree":
-            _tree(part, shape, bark, tuple(_clamp_rgb(c, (n % 4) * 5 - 8) for c in leaves), site.primary_biome == "taiga")
-        elif item.kind == "stump":
+        if item.kind == "stump":
             _stump(part, bark)
         elif item.kind == "logs":
             _log_pile(part, bark)

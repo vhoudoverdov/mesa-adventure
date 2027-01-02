@@ -275,6 +275,36 @@ class TestFortWorks(unittest.TestCase):
             floor = float(sample_terrain_height(site.x, site.z))
             boxes = field_boxes(site, items, lambda lx, lz: float(sample_terrain_height(*local_to_world(site, lx, lz))) - floor)
             self.assertEqual(_obb_coplanar_violations(boxes), [], site.site_id)
+            # Wood half still builds stump & log pile boxes, while trees are built by biome-native builders
+            wood_half = tuple(i for i in items if i.x < 0.0)
+            self.assertGreater(len(field_boxes(site, wood_half, lambda lx, lz: 0.0)), 0, site.site_id)
+            trees_only = tuple(i for i in items if i.kind == "tree")
+            self.assertEqual(field_boxes(site, trees_only, lambda lx, lz: 0.0), [], site.site_id)
+
+    def test_fort_groves_match_biome_trees(self) -> None:
+        from world.fort_fields import BIOME_GROVE_KIND
+        from world.overworld_data import WATER_LEVEL_COAST, WorldData, sample_terrain_height, sample_water_level
+
+        wd = WorldData(seed=42)
+        expected = {
+            "badlands_pass": "dead_tree",
+            "fen_causeway": "dark_forest_tree",
+            "taiga_ridge": "taiga_pine",
+            "dwarven_approach": "evergreen_pine",
+            "cove_waypost": "coastal_palm",
+            "hollow_glade": "giant_toadstool",
+        }
+        for site in OUTPOST_SITES:
+            kind = BIOME_GROVE_KIND[site.primary_biome]
+            self.assertEqual(kind, expected[site.site_id], site.site_id)
+            trees = [i for i in wd.fort_fields[site.site_id] if i.kind == "tree"]
+            self.assertGreaterEqual(len(trees), 8, site.site_id)
+            for item in trees:
+                wx, wz = local_to_world(site, item.x, item.z)
+                y = float(sample_terrain_height(wx, wz))
+                self.assertGreater(y, float(sample_water_level(wx, wz)) + 0.14, (site.site_id, wx, wz))
+                if kind == "coastal_palm":
+                    self.assertGreater(y, WATER_LEVEL_COAST + 0.28, (site.site_id, wx, wz))
 
     def test_walkers_get_round_the_annexes(self) -> None:
         from types import SimpleNamespace

@@ -38,6 +38,8 @@ COMPOST_SPEED_MULT: float = 0.80  # 20% faster growth when planted on composted 
 WATER_HOURS_BONUS: float = 6.0
 WATER_SHINY_BONUS: float = 0.06
 MAX_WATER_SHINY_BONUS: float = 0.25
+SHINY_SEED_BONUS: float = 0.35
+MAX_SHINY_BOOST: float = 0.50
 
 # Rarity -> game hours to ripen. Rarities missing here (mythic) cannot be planted.
 GROW_HOURS: dict[str, float] = {"common": 24.0, "uncommon": 48.0, "rare": 72.0}
@@ -74,15 +76,32 @@ def compostable_items(inventory: Any) -> list[tuple[str, str, int, int]]:
 
 
 def plantable_herbs(inventory: Any) -> list[tuple[str, str, int]]:
-    """`(herb_id, name, quantity)` for every non-shiny herb in the pack that a bed can grow."""
-    totals: dict[str, int] = {}
+    """`(herb_key, name, quantity)` for every herb (normal or shiny) in the pack that a bed can grow."""
+    totals: dict[tuple[str, bool], int] = {}
     for bag in inventory.bags:
         for item in bag.slots:
+            if item is None:
+                continue
+            qty = int(getattr(item, "quantity", 0))
+            if qty <= 0:
+                continue
             iid = str(getattr(item, "item_id", ""))
-            herb = HERB_BY_ID.get(iid[4:]) if iid.startswith("ing_") else None
+            if not iid.startswith("ing_"):
+                continue
+            is_shiny = iid.endswith("_shiny")
+            raw_id = iid[4:-6] if is_shiny else iid[4:]
+            herb = HERB_BY_ID.get(raw_id)
             if herb is not None and herb.rarity in GROW_HOURS:
-                totals[herb.id] = totals.get(herb.id, 0) + int(item.quantity)
-    return [(hid, HERB_BY_ID[hid].name, qty) for hid, qty in sorted(totals.items())]
+                key = (herb.id, is_shiny)
+                totals[key] = totals.get(key, 0) + qty
+    out: list[tuple[str, str, int]] = []
+    for (hid, is_shiny), qty in sorted(totals.items()):
+        herb = HERB_BY_ID[hid]
+        if is_shiny:
+            out.append((f"{hid}_shiny", f"Shiny {herb.name}", qty))
+        else:
+            out.append((hid, herb.name, qty))
+    return out
 
 
 def _take_one(inventory: Any, item_id: str) -> bool:
@@ -105,6 +124,7 @@ class GardenBed:
     shiny_boost: float = 0.0
     composted: bool = False
     festival_seed: bool = False
+    shiny_seed: bool = False
 
     @property
     def empty(self) -> bool:
@@ -200,7 +220,8 @@ class GardenPlot(SeasonLease):
             return False, "Already watered today."
         bed.watered_day = day
         bed.water_bonus_hours += WATER_HOURS_BONUS
-        bed.shiny_boost = min(MAX_WATER_SHINY_BONUS, bed.shiny_boost + WATER_SHINY_BONUS)
+        cap = MAX_SHINY_BOOST if (bed.shiny_seed or bed.festival_seed) else MAX_WATER_SHINY_BONUS
+        bed.shiny_boost = max(bed.shiny_boost, min(cap, bed.shiny_boost + WATER_SHINY_BONUS))
         herb = HERB_BY_ID[bed.herb_id]
         if is_rain:
             return True, f"Pinecrest rain watered your {herb.name}."
@@ -226,7 +247,11 @@ class GardenPlot(SeasonLease):
         *,
         consume_item: bool = True,
         festival_seed: bool = False,
+        shiny_seed: bool = False,
     ) -> tuple[bool, str]:
+        if herb_id.endswith("_shiny"):
+            herb_id = herb_id[:-6]
+            shiny_seed = True
         herb = HERB_BY_ID.get(herb_id)
         if not self.unlocked:
             return False, "Ask Bramwell about the garden first."
@@ -236,17 +261,24 @@ class GardenPlot(SeasonLease):
             return False, "Something is already growing there."
         if herb is None or herb.rarity not in GROW_HOURS:
             return False, "You don't have a herb to plant."
-        if consume_item and not _take_one(inventory, f"ing_{herb_id}"):
+        item_id = f"ing_{herb_id}_shiny" if shiny_seed else f"ing_{herb_id}"
+        if consume_item and not _take_one(inventory, item_id):
             return False, "You don't have a herb to plant."
         used_compost = self.compost_charges > 0
         if used_compost:
             self.compost_charges -= 1
+        base_boost = 0.0
+        if festival_seed:
+            base_boost += 0.20
+        if shiny_seed:
+            base_boost += SHINY_SEED_BONUS
         self.beds[idx] = GardenBed(
             herb_id=herb_id,
             planted_at=float(now),
-            shiny_boost=0.20 if festival_seed else 0.0,
+            shiny_boost=min(MAX_SHINY_BOOST, base_boost),
             composted=used_compost,
             festival_seed=festival_seed,
+            shiny_seed=shiny_seed,
         )
         notes = []
         if used_compost:
@@ -254,7 +286,8 @@ class GardenPlot(SeasonLease):
         if festival_seed:
             notes.append("Festival Seed")
         suffix = f" ({', '.join(notes)})" if notes else ""
-        return True, f"Planted {herb.name}{suffix}."
+        label = f"Shiny {herb.name}" if shiny_seed else herb.name
+        return True, f"Planted {label}{suffix}."
 
     def harvest(self, idx: int, inventory: Any, profile: Any, tool_tier: int, now: float) -> tuple[bool, str]:
         bed = self.beds[idx]
@@ -305,6 +338,8 @@ class GardenPlot(SeasonLease):
                 row["cp"] = True
             if b.festival_seed:
                 row["fs"] = True
+            if b.shiny_seed:
+                row["ss"] = True
             beds_out.append(row)
         out: dict[str, Any] = {**self.lease_dict(), "beds": beds_out}
         if self.compost_charges > 0:
@@ -329,9 +364,10 @@ class GardenPlot(SeasonLease):
                             planted_at=float(raw.get("planted_at", 0.0)),
                             watered_day=int(raw.get("wd", -1)),
                             water_bonus_hours=max(0.0, float(raw.get("wb", 0.0))),
-                            shiny_boost=max(0.0, min(0.5, float(raw.get("sb", 0.0)))),
+                            shiny_boost=max(0.0, min(MAX_SHINY_BOOST, float(raw.get("sb", 0.0)))),
                             composted=bool(raw.get("cp", False)),
                             festival_seed=bool(raw.get("fs", False)),
+                            shiny_seed=bool(raw.get("ss", False)),
                         )
                     )
                 else:

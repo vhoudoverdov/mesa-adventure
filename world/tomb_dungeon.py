@@ -178,6 +178,59 @@ _CATACOMB_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tupl
     ((28, 34, 30), (44, 54, 48), (64, 76, 68)),   # moss-choked burial stone
 )
 
+# Valor palettes: immaculate sun-gilded ivory limestone, warm cream marble & alabaster
+_VALOR_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((168, 152, 126), (214, 198, 168), (238, 224, 194)),   # warm golden-hour limestone
+    ((176, 158, 130), (222, 206, 176), (244, 230, 200)),   # sunlit ivory marble
+    ((162, 148, 128), (206, 192, 166), (234, 220, 192)),   # pale cathedral travertine
+    ((174, 154, 122), (218, 200, 164), (242, 226, 188)),   # gilded amber alabaster
+)
+
+_VALOR_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Grand Foyer of Valor",),
+    "sun_sanctum": ("Sovereign Sanctum",),
+    "pillared_hall": (
+        "Gilded Banqueting Hall",
+        "Colonnade of Sentinels",
+        "Sunbeam Gallery",
+        "Grand Dining Hall",
+        "Hall of Trophies",
+        "Ivory Processional",
+    ),
+    "sunken_mosaic": (
+        "Sunlit Rotunda",
+        "Heraldic Salon",
+        "Marble Reception Hall",
+        "The Quiet Parlor",
+        "Court of Golden Light",
+        "High Lord's Drawing Room",
+    ),
+    "obelisk_chamber": (
+        "Gallery of the Spire",
+        "Sunward Nave",
+        "Chandelier Salon",
+        "High Terrace Parlor",
+        "Estate Conservatory",
+        "Chamber of Stillness",
+    ),
+    "catacomb_vault": (
+        "Gilded Wine & Silver Hall",
+        "Lord's Trophy Salon",
+        "Velvet Gallery",
+        "Quiet Hearth Room",
+        "Tapestry Chamber",
+        "Solarium Antechamber",
+    ),
+    "oasis_grotto": (
+        "Alabaster Court",
+        "Golden Hour Gallery",
+        "The Silent Banquet Room",
+        "Sun-Drenched Vestibule",
+        "Marble Hearth Salon",
+        "Hall of Silent Watch",
+    ),
+}
+
 _CATACOMB_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     "entry_vestibule": ("Gate of the Sealed Dead",),
     "sun_sanctum": ("Throne of the Last Dweller",),
@@ -795,6 +848,8 @@ class TombDungeon:
         is left alone. Returns the number of guardians added.
         """
         band = max(0, min(2, int(band)))
+        if self.theme == "valor":
+            return 0
         if band == self.infestation_band:
             return 0
         self.infestation_band = band
@@ -897,6 +952,8 @@ class TombDungeon:
             return "Desecrated Fane"
         if self.theme == "crownwatch_catacombs":
             return "Crownwatch Catacombs"
+        if self.theme == "valor":
+            return "Valor"
         return "Sunken Sun Tomb"
 
     def get_room(self, room_id: int) -> TombRoomSpec:
@@ -1065,6 +1122,10 @@ class TombDungeon:
                 title_table = _CATACOMB_TITLE_PARTS
                 palette_table = _CATACOMB_PALETTES
                 cy = max(cy, 8.0)
+            elif theme == "valor":
+                title_table = _VALOR_TITLE_PARTS
+                palette_table = _VALOR_PALETTES
+                cy = max(cy, 9.0)
             else:
                 title_table = _TITLE_PARTS
                 palette_table = _TOMB_PALETTES
@@ -1118,12 +1179,25 @@ class TombDungeon:
             rng.shuffle(corner_slots)
             ore_list: list[OreDeposit] = []
 
-            # Decorative weathered stone rubble in 2 room corners (3 in ruined Shattered Keep!)
+            # Decorative weathered stone rubble in 2 room corners (3 in ruined Shattered Keep, 0 in immaculate Valor!)
             rubble: list[tuple[float, float, float, float]] = []
-            rubble_n = 3 if theme == "shattered_keep" else 2
+            rubble_n = 0 if theme == "valor" else (3 if theme == "shattered_keep" else 2)
             for ox, oz in corner_slots[:rubble_n]:
                 if _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.0):
                     rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.96), 2), round(rng.uniform(-40, 40), 1)))
+
+            # Valor is an immaculate, sunbeam-lit estate with no burning braziers/torches or crumbling focal altars
+            room_pillars = layout.pillars
+            room_sconces = layout.wall_sconces
+            room_focals = layout.focal_features
+            if theme == "valor":
+                braziers = []
+                room_sconces = ()
+                pillars = []
+                room_pillars = ()
+                room_focals = ()
+                center_feat = "none"
+                layout_colliders = []
 
             # Spawn room Monsters (Room 0 is a safe entry vestibule)
             rm_monsters: list[Monster] = []
@@ -1154,6 +1228,8 @@ class TombDungeon:
                     cls._spawn_desecrated_fane(seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
                 elif theme == "echoing_caverns":
                     cls._spawn_echoing_caverns(seed, theme, archetype, depth, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
+                elif theme == "valor":
+                    pass  # Enemies intentionally deferred while fleshing out Valor's architecture & atmosphere
                 else:
                     cls._spawn_sun_tomb(seed, theme, archetype, hx, hz, rid, rm_doors, rm_monsters, rng, spawn_slots)
 
@@ -1337,9 +1413,9 @@ class TombDungeon:
                     return_portal_pos=return_portal_pos,
                     visited=(rid == 0),
                     layout_id=layout.layout_id,
-                    pillars=layout.pillars,
-                    wall_sconces=layout.wall_sconces,
-                    focal_features=layout.focal_features,
+                    pillars=room_pillars,
+                    wall_sconces=room_sconces,
+                    focal_features=room_focals,
                     floor_zones=layout.floor_zones,
                     wall_features=layout.wall_features,
                     shape_profile=layout.shape_profile,
@@ -1353,7 +1429,8 @@ class TombDungeon:
                 )
             )
 
-        cls._apply_mobility_features(rooms, main_path_ids, seed=seed, theme=theme)
+        if theme != "valor":
+            cls._apply_mobility_features(rooms, main_path_ids, seed=seed, theme=theme)
 
         # The dungeon compass is always active as a persistent HUD feature (never looted from chests).
         return cls(rooms=rooms, seed=seed, compass_room_id=None, theme=theme)
@@ -2381,6 +2458,11 @@ class TombRoomWorldData:
         s = self.spec
         for ox, oz, orad in collect_layout_colliders(s.pillars, s.brazier_coords, s.focal_features):
             self.colliders.append(CircleCollider(ox, oz, orad))
+        if s.theme == "valor":
+            from world.valor_interior import valor_room_colliders
+
+            for ox, oz, orad in valor_room_colliders(s):
+                self.colliders.append(CircleCollider(ox, oz, orad))
         for dep in s.ore_deposits:
             self.colliders.append(CircleCollider(dep.x, dep.z, 0.82 * dep.scale))
         # Doorway arch jambs flanking each open door so players pass cleanly through the arch

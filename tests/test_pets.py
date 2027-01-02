@@ -206,6 +206,39 @@ class PetFollowTests(unittest.TestCase):
         mgr.update(1.0 / 60.0, -80.0, 0.0, 40.0, 0.0, _flat, zone_key="tavern")  # new zone
         self.assertLess(math.hypot(mgr.pet.x + 80.0, mgr.pet.z - 40.0), 3.0)
 
+    def test_tomb_room_change_snaps_behind_player_instead_of_mid_room(self) -> None:
+        def room_collide(x: float, z: float, _y: float) -> tuple[float, float]:
+            return max(-8.4, min(8.4, x)), max(-8.4, min(8.4, z))
+
+        for pet_id in ("snowbell_chick", "inkfeather_owlet", "truffle_piglet"):
+            mgr = PetManager()
+            # Player leaves Room 0 through the North doorway; pet trails near z=+5.5.
+            self.assertTrue(
+                mgr.summon(pet_id, 0.0, 0.0, 7.0, 0.0, _flat, zone_key="tomb:sun_tomb:0", collide=room_collide)
+            )
+            self.assertGreater(mgr.pet.z, 4.0)
+            # Player enters Room 1 at the South doorway (z=-6.85) facing North (0 deg); gap is < SNAP_DISTANCE.
+            mgr.update(
+                1.0 / 60.0, 0.0, 0.0, -6.85, 0.0, _flat, collide=room_collide, zone_key="tomb:sun_tomb:1"
+            )
+            self.assertLess(mgr.pet.z, -6.85, pet_id)  # behind the player at the doorway, not ahead in the room
+            self.assertGreaterEqual(mgr.pet.z, -8.4, pet_id)  # clamped inside room walls
+            self.assertLess(math.hypot(mgr.pet.x, mgr.pet.z + 6.85), 2.5, pet_id)
+
+    def test_large_teleport_does_not_flip_heading_ahead_of_player(self) -> None:
+        mgr = PetManager()
+        self.assertTrue(mgr.summon("inkfeather_owlet", 0.0, 0.0, 10.0, 0.0, _flat, zone_key="tomb:sun_tomb:0"))
+        # Teleport backwards across a large room (> SNAP_DISTANCE) while still facing North (0 deg).
+        mgr.update(1.0 / 60.0, 0.0, 0.0, -10.0, 0.0, _flat, zone_key="tomb:sun_tomb:0")
+        self.assertLess(mgr.pet.z, -10.0)  # behind the player, not ahead at z > -10
+
+    def test_snap_repositions_even_in_same_room(self) -> None:
+        mgr = PetManager()
+        self.assertTrue(mgr.summon("snowbell_chick", 0.0, 0.0, 5.0, 0.0, _flat, zone_key="tomb:sun_tomb:0"))
+        mgr.snap(0.0, 0.0, -6.85, 0.0, _flat, zone_key="tomb:sun_tomb:0")
+        self.assertLess(mgr.pet.z, -6.85)
+        self.assertLess(math.hypot(mgr.pet.x, mgr.pet.z + 6.85), 2.5)
+
     def test_only_one_pet_and_toggle_dismisses(self) -> None:
         mgr = PetManager()
         args = (0.0, 0.0, 0.0, 0.0, _flat)

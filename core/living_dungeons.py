@@ -112,6 +112,17 @@ DUNGEON_SPECS: tuple[DungeonSpec, ...] = (
         exit_toast="Emerged into Dark Forest",
     ),
     DungeonSpec(
+        "valor",
+        "Valor",
+        "alpine",
+        3,
+        seed_offset=10000,
+        landmark_id="alpine_valor",
+        return_zone="overworld",
+        exit_label="Alpine Peaks",
+        exit_toast="Emerged onto the ridge of Alpine Peaks",
+    ),
+    DungeonSpec(
         "shattered_keep",
         "Shattered Keep",
         "caldera",

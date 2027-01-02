@@ -211,6 +211,7 @@ from world.overworld_data import (
     CASTLE_EXTERIOR_CENTER,
     CAVERNS_RETURN_SPAWN,
     CHAPEL_RETURN_SPAWN,
+    VALOR_RETURN_SPAWN,
     FAST_TRAVEL_SPOTS,
     START_SPOTS,
     VOYAGE_SPOTS,
@@ -3562,6 +3563,7 @@ class MesaUrsinaApp:
         self.player.teleport(sx, sz, sf)
         self.cam_rig.snap_to(self.player, yaw_deg=sf)
         self._sync_mercenary_to_active_zone()
+        self._snap_pet_to_player()
         self._refresh_tomb_card()
 
         if announce_entry:
@@ -3593,6 +3595,7 @@ class MesaUrsinaApp:
             "smugglers_grotto": GROTTO_RETURN_SPAWN,
             "astral_realm": ASTRAL_RETURN_SPAWN,
             "forsaken_chapel": CHAPEL_RETURN_SPAWN,
+            "valor": VALOR_RETURN_SPAWN,
             "desecrated_fane": BELL_SHRINE_FANE_RETURN_SPAWN,
             "crownwatch_catacombs": CATACOMBS_RETURN_SPAWN,
         }
@@ -3647,6 +3650,7 @@ class MesaUrsinaApp:
         self.player.teleport(sx, sz, sf)
         self.cam_rig.snap_to(self.player, yaw_deg=sf)
         self._sync_mercenary_to_active_zone()
+        self._snap_pet_to_player()
         self._refresh_tomb_card()
 
     def _update_ko_sequence(self, dt: float) -> None:
@@ -5324,10 +5328,29 @@ class MesaUrsinaApp:
         if self.pets.pet is not None:
             self._pet_vis = PetVisual(self.pets.pet)
 
+    def _pet_zone_key(self) -> str:
+        """Distinct key per zone (and per tomb chamber) so room transitions snap the familiar beside the player."""
+        if self.current_zone == "tomb" and self._tomb_scene is not None:
+            return f"tomb:{self.active_dungeon_theme}:{self._tomb_scene.current_room_id}"
+        return self.current_zone
+
+    def _snap_pet_to_player(self) -> None:
+        if self.pets.pet is None:
+            return
+        p = self.player
+        self.pets.snap(
+            p.x, p.y, p.z, p.facing_deg, self._pet_ground, self._pet_collide, zone_key=self._pet_zone_key()
+        )
+        if self._pet_vis is not None:
+            self._pet_vis.update(0.0, self.elapsed, visible=not self._is_tavern_cards_active())
+
     def _set_active_pet(self, pet_id: str, *, announce: bool) -> bool:
         """Summon/dismiss via the pet manager; keeps profile state + visual in sync. Returns True if a pet is active."""
         p = self.player
-        active = self.pets.toggle(pet_id, p.x, p.y, p.z, p.facing_deg, self._pet_ground, zone_key=self.current_zone)
+        active = self.pets.toggle(
+            pet_id, p.x, p.y, p.z, p.facing_deg, self._pet_ground, zone_key=self._pet_zone_key(),
+            collide=self._pet_collide,
+        )
         self.profile.active_pet = self.pets.active_pet_id
         if active:
             self.profile.pets_discovered.add(pet_id)
@@ -5358,7 +5381,10 @@ class MesaUrsinaApp:
             pid = self.profile.active_pet
             if pid and owns_pet_item(self.profile.inventory, pid):
                 p = self.player
-                self.pets.summon(pid, p.x, p.y, p.z, p.facing_deg, self._pet_ground, zone_key=self.current_zone)
+                self.pets.summon(
+                    pid, p.x, p.y, p.z, p.facing_deg, self._pet_ground, zone_key=self._pet_zone_key(),
+                    collide=self._pet_collide,
+                )
                 self._rebuild_pet_visual()
             elif pid:
                 self.profile.active_pet = ""
@@ -5377,7 +5403,7 @@ class MesaUrsinaApp:
                 return
         p = self.player
         self.pets.update(
-            dt, p.x, p.y, p.z, p.facing_deg, self._pet_ground, self._pet_collide, zone_key=self.current_zone
+            dt, p.x, p.y, p.z, p.facing_deg, self._pet_ground, self._pet_collide, zone_key=self._pet_zone_key()
         )
         if self._pet_vis is not None:
             self._pet_vis.update(dt, self.elapsed, visible=not self._is_tavern_cards_active())
@@ -8029,7 +8055,12 @@ class MesaUrsinaApp:
             if self.profile.inventory.get_equipped("profession", "fishing_rod") is None:
                 self.set_toast("Equip a Fishing Rod in your inventory [I] (double-click) to fish!", 2.6)
                 return
-            st = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z))
+            st = self.atmo.update(
+                self.time_of_day,
+                self.elapsed,
+                Vec3(self.player.x, self.player.y, self.player.z),
+                fog_offset=self.cam_rig.extra_distance,
+            )
             from assets.items.tool_catalog import equipped_tool_tier
 
             rod_tier = equipped_tool_tier(self.profile.inventory, "fishing_rod")
@@ -8334,7 +8365,12 @@ class MesaUrsinaApp:
                 NpcMenuOption("Plant Spring Festival Seed!", _plant_festival_seed, ROW_COLOR_ACTION, TXT_COLOR_GOLD)
             )
         options.extend(
-            NpcMenuOption(f"{name} x{qty}", lambda h=hid: _plant(h), ROW_COLOR_ACTION, TXT_COLOR_LIGHT)
+            NpcMenuOption(
+                f"{name} x{qty}",
+                lambda h=hid: _plant(h),
+                ROW_COLOR_ACTION,
+                TXT_COLOR_GOLD if hid.endswith("_shiny") else TXT_COLOR_LIGHT,
+            )
             for hid, name, qty in herbs[page * per_page : (page + 1) * per_page]
         )
         if pages > 1:
@@ -10892,7 +10928,13 @@ class MesaUrsinaApp:
             self.spellbook_ui.refresh()
         self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
         self.atmo.blood_moon = self.profile.emergence.blood_moon.intensity
-        sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
+        sky = self.atmo.update(
+            self.time_of_day,
+            self.elapsed,
+            Vec3(self.player.x, self.player.y, self.player.z),
+            dt=dt,
+            fog_offset=self.cam_rig.extra_distance,
+        )
         self._tick_zone(dt, sky)
 
         self._tick_player_effects(dt)
@@ -11519,7 +11561,7 @@ class MesaUrsinaApp:
                 and not self.inventory_ui.is_open
                 and not self._is_tavern_cards_active()
             ),
-            view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
+            view_scale=1.0 / min(1.0, max(self.cam_rig.MIN_ZOOM, self.cam_rig.zoom)),
         )
         if self._is_tavern_cards_active() and self.tavern_cards_vis is not None:
             self.tavern_cards_vis.update(dt)
